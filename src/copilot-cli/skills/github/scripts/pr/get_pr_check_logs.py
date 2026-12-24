@@ -108,6 +108,9 @@ _FAILING_CONCLUSIONS = (
 _FAILED_STEP_CONCLUSIONS = ("failure", "cancelled", "timed_out")
 
 
+_Json = dict[str, Any]
+
+
 def _is_failing(check: object) -> bool:
     """Return True if a normalized check object represents a failing check.
 
@@ -489,8 +492,8 @@ def fetch_workflow_run_logs(
     }
 
 
-def get_failed_steps(owner: str, repo: str, job_id: str) -> dict[str, object]:
-    """Return the failed step names of one Actions job.
+def get_failed_steps(owner: str, repo: str, job_id: str) -> _Json:
+    """Return the failed step names and the run attempt of one Actions job.
 
     An aggregate job such as "Enforce Blocking Issues" fails on a single step.
     Naming that step tells the reader where to look without reading the log.
@@ -521,7 +524,10 @@ def get_failed_steps(owner: str, repo: str, job_id: str) -> dict[str, object]:
         for s in steps
         if isinstance(s, dict) and s.get("conclusion") in _FAILED_STEP_CONCLUSIONS
     ]
-    return {"Steps": failed}
+    found: dict[str, object] = {"Steps": failed}
+    if job.get("run_attempt"):
+        found["RunAttempt"] = job["run_attempt"]
+    return found
 
 
 def _attach_failed_steps(
@@ -529,12 +535,17 @@ def _attach_failed_steps(
     owner: str,
     repo: str,
     job_id: str,
-) -> None:
-    """Record the failed step names (and any lookup error) on a check result."""
+) -> int | None:
+    """Record the failed step names (and any lookup error) on a check result.
+
+    Returns:
+        The run attempt the job belongs to, or None when it is unknown.
+    """
     steps = get_failed_steps(owner, repo, job_id)
     check_result["FailedSteps"] = steps["Steps"]
     if "Error" in steps:
         check_result["FailedStepsError"] = steps["Error"]
+    return steps.get("RunAttempt")
 
 
 def get_check_logs(
@@ -575,11 +586,12 @@ def get_check_logs(
             continue
 
         check_result["RunId"] = run_id
+        attempt = None
         if job_id:
             check_result["JobId"] = job_id
-            _attach_failed_steps(check_result, owner, repo, job_id)
+            attempt = _attach_failed_steps(check_result, owner, repo, job_id)
 
-        log_result = fetch_workflow_run_logs(owner, repo, run_id, job_id, check.get("RunAttempt"))
+        log_result = fetch_workflow_run_logs(owner, repo, run_id, job_id, attempt)
 
         if not log_result["Success"]:
             check_result["LogSource"] = "error"
@@ -714,7 +726,6 @@ def _payload_from_pull_request(
     return payload, 0
 
 
-_Json = dict[str, Any]
 _JOBS_PER_PAGE = 100
 
 
@@ -785,7 +796,6 @@ def _job_to_check(job: _Json) -> _Json:
         "Conclusion": conclusion,
         "IsFailing": conclusion in _FAILING_CONCLUSIONS,
         "DetailsUrl": job.get("html_url") or "",
-        "RunAttempt": job.get("run_attempt"),
     }
 
 

@@ -234,10 +234,29 @@ def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     expect_equal((rc, _names(out)), (0, ["late"]))
 
 
-def test_every_gh_view_reads_the_attempt_the_job_belongs_to(capsys) -> None:
+@pytest.mark.parametrize("args", [["--run-id", "111"], ["--checks-input"]])
+def test_every_gh_view_reads_the_attempt_the_job_belongs_to(capsys, args: list[str]) -> None:
     gh = _FakeGh(run_full=_gh("##[error]boom"))
-    earlier = {**_JOBS[1], "run_attempt": 1}
-    _main(capsys, ["--run-id", "111", "--job-id", "2"], _FakeActions([earlier]), gh)
+    job = {**_JOBS[1], "run_attempt": 1, "steps": []}
+
+    def answer(cmd: list[str], **_kwargs):
+        if cmd[-1].endswith("/actions/jobs/2"):
+            return _gh(json.dumps(job))
+        return gh(cmd)
+
+    if "--checks-input" in args:
+        check = {"Name": "j", "DetailsUrl": job["html_url"], "Conclusion": "FAILURE"}
+        args = [*args, json.dumps({"Success": True, "Checks": [check]})]
+    with (
+        patch("get_pr_check_logs_run_mode_copy.assert_gh_authenticated"),
+        patch(
+            "get_pr_check_logs_run_mode_copy.resolve_repo_params",
+            return_value=RepoInfo(owner="o", repo="r"),
+        ),
+        patch("get_pr_check_logs_run_mode_copy.gh_api_get", side_effect=_FakeActions([job])),
+        patch("get_pr_check_logs_run_mode_copy.subprocess.run", side_effect=answer),
+    ):
+        _mod.main([*args, "--output-format", "json"])
     views = [cmd for cmd in gh.calls if "view" in cmd]
     expect_equal([cmd[cmd.index("--attempt") + 1] for cmd in views], ["1", "1", "1"])
 
