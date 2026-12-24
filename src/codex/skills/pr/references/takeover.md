@@ -70,4 +70,4 @@ Report each item before you call the takeover done:
 
 ## Extension Points
 
-Map new upstream steps to local skills in `takeover-upstream-sync.md`.
+Map new upstream steps to local skills. Maintainers of the `rjmurillo/ai-agents` repository keep that map in `takeover-upstream-sync.md`, which some installs leave out.
