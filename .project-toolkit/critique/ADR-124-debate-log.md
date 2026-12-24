@@ -151,3 +151,14 @@ No seat voted again on these additions:
 - The harness now measures the scanner's cost: 3.03 s and 303,688 KiB. The reviewed text quoted a one-off
   run on a busy host at 9.3 s and 297,488 KiB. The proof now shows 0.76 s and 118,968 KiB.
 - The Hosts row says that no host is supported today.
+
+A code review the same day led to a second set of changes. Again no score, finding, or target result moved,
+and no seat voted on them:
+
+- Two adapter bugs could hide an invented name: a chained `?.`, and names in named arguments, attribute
+  properties, and property patterns. Both are fixed. Unjudged names are now 124 of 1,622 and 111 of 571.
+- The record now says that 3 documents held only nested examples, that preservation is weak evidence, and that
+  the proof drops 96 bare names across both sets. The 4.6% bound is gone, because fences share documents.
+- Status says the owner has not ratified the rejection and that #7501 stays open.
+- The table adds a narrower marker as an alternative, and the rollout row says what ends the report stage.
+- The rerun measured 3.36 s and 303,832 KiB for the scanner, and 0.97 s and 118,408 KiB for the proof.

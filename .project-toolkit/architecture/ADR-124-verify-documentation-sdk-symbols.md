@@ -17,8 +17,9 @@ implemented: false
 Rejected. A C# trial on 2026-12-24 showed that the .NET proof works and found no invented name for it to catch.
 Issue [#8244](https://github.com/rjmurillo/ai-agents/issues/8244) asked for a disposition after an evidence review.
 An agent recorded this one under a task brief that routed open choices to it.
-`rjmurillo` is the accountable owner, did not vote, and can reopen the record.
-Issue [#7501](https://github.com/rjmurillo/ai-agents/issues/7501) holds the original request.
+`rjmurillo` is the accountable owner, did not vote, and has not ratified it. They can reopen the record.
+Issue [#7501](https://github.com/rjmurillo/ai-agents/issues/7501) holds the original request. It stays open
+and tracks the scanner shortcuts and the removal of the markers.
 The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.
 
 ## Context
@@ -67,8 +68,10 @@ Ship no declaration bundle, adapter, or new gate rule.
 
 ### Evidence
 
-Commit `777e89842b` (2026-12-24) set the targets and the decision rule before the adapter was committed.
-The trial ran on 65 C# fences in 27 canonical documents at `9ab622853b` (2026-12-24).
+Commit [`777e89842b`](https://github.com/rjmurillo/ai-agents/commit/777e89842b9b67e7a84439bb7a190c68d2444f10) (2026-12-24) set the targets and the decision rule before the adapter was committed.
+A squash merge keeps that commit in the pull request history only.
+The trial ran on 65 C# fences in 24 of 27 canonical documents at `9ab622853b` (2026-12-24).
+The other 3 documents hold only nested C# examples, 7 in all, which no arm measured.
 
 | Measure | Scanner as shipped | Scanner, markers off | .NET proof | Target |
 | --- | ---: | ---: | ---: | --- |
@@ -78,18 +81,20 @@ The trial ran on 65 C# fences in 27 canonical documents at `9ab622853b` (2026-12
 | Findings left, canonical documents | 0 | 382 | 76 | at most 191 |
 | Occurrences of those names, canonical documents | 0 | 597 | 114 | none declared |
 | Occurrences of those names, generated copies | 0 | 770 | 120 | none declared |
-| Wall time | same scan | 3.03 s | 0.76 s | at most 10 s |
-| Peak RSS | same scan | 303,688 KiB | 118,968 KiB | at most 331,036 KiB |
+| Wall time | same scan | 3.36 s | 0.97 s | at most 10 s |
+| Peak RSS | same scan | 303,832 KiB | 118,408 KiB | at most 331,036 KiB |
 | Invented names the proof found in real documents | not measured | not measured | 0 | at least 1 |
 
 A finding is one name in one fence. An occurrence is one use of that name in the fence.
-The scanner time includes 2.69 seconds that index the repository. The proof time leaves out the adapter build.
+The scanner time includes 2.98 seconds that index the repository. The proof time leaves out the adapter build.
+The preserved row is weak evidence: the held-out cases share documents with the cases that steered the adapter.
 
 The last row failed. It covers the current corpus and the 65 fences from before the D24 repairs, at
 `d41431afe6` (2026-11-25). Every leftover name was a package SDK or a name the example made up.
 The trial agent wrote those labels, with no second reviewer.
-Names behind a receiver that did not bind stay unjudged: 122 of 1,618 current and 111 of 570 older.
-Zero hits in 65 fences still allows an error in up to about 4.6% of fences.
+Names behind a receiver that did not bind stay unjudged: 124 of 1,622 current and 111 of 571 older.
+The proof also drops 3 current and 93 older bare names, as the scanner does: lowercase names and names that
+another fence declares. The sample is small, so zero hits does not give an error rate.
 
 The panel found two invented names among the unjudged older ones: `LogInfo` on a Microsoft.Extensions logger
 and `Assert.DoesNotThrow` in xUnit. The D24 repairs removed both. Both belong to package SDKs, which the draft
@@ -105,22 +110,22 @@ so a C# marker hid no drift in repository C# types.
 
 ### What would reopen it
 
-A new ADR can propose this again with one of these facts:
+Nothing scheduled looks for these facts. A person or an agent who meets one can propose a new ADR:
 
 - An invented standard-library name reached a published document, or a trial on a refreshed corpus found one.
 - A plugin user reports false `unresolved_symbol` findings on framework names in their own documents.
 - A proposal covers package SDKs, where the only two real inventions appeared.
 
-It must also settle what Round 2 found missing:
+It must also settle what Round 2 found missing. Who publishes, hosts, and refreshes the bundle stays open:
 
 | Question | Required answer |
 | --- | --- |
 | Trust root | The scanner release carries the bundle digest. A pin, bundle, or scanner from the checkout under review never counts. |
 | Provisioning | An explicit command in the installed plugin fetches the bundle by digest. A scan never downloads. |
 | Hosts | No host is supported today. Linux, Windows, and macOS each pass the trial before the bundle ships there. This trial ran on Linux only. |
-| Rollout and rollback | It starts as a report beside the scanner. Removing the pin restores the scanner's verdict. |
+| Rollout and rollback | It starts as a report beside the scanner and never changes an exit code. A trial on a refreshed corpus that meets every target ends that stage. Removing the pin restores the scanner's verdict. |
 | Missing bundle | The scan reports `proof_unavailable`, and `/build`, `/test`, and `/review` use the scanner's verdict. |
-| Incomplete proof | With a valid bundle, a timeout, crash, or partial output is inconclusive and exits 1 in all three. A pull request must not be able to switch the proof off. |
+| Incomplete proof | After the report stage, with a valid bundle, a timeout, crash, or partial output is inconclusive and exits 1 in all three. A pull request must not be able to switch the proof off. |
 | Languages | Python and TypeScript each need their own pinned provider and their own trial. |
 
 ## Rationale
@@ -133,6 +138,7 @@ stays readable at `d4510de016` (2026-12-19). None of it is in force.
 | Keep the scanner and its markers | Needs no new release artifact. | Marked documents stay exempt for their whole file. | Selected. |
 | Ship the pinned bundle as drafted | Makes the framework the authority. | Every platform needs a bundle to publish, refresh, and roll back. | Rejected. No measured payoff. |
 | Ship a .NET-only advisory report | Smaller first step. | It needs the same bundle and trust root. | Rejected. It would have reported 0 invented names. |
+| Narrow a marker to one fence or one SDK name | Shows drift in the rest of the document without a bundle. | Every marked fence needs its own marker, and the scanner still cannot prove a framework name. | Not decided here. #7501 can take it up. |
 | Stay Proposed with a review date | Keeps the option open. | Nothing scheduled would change the evidence. | Rejected. The reopening facts do this job. |
 | Index framework member names | Gives fast lookups. | Cannot prove the member on the actual receiver. | Rejected in the draft. |
 | Search installed SDKs at run time | Needs less setup. | The same tree can pass on one host and fail on another. | Rejected in the draft. |

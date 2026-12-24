@@ -16,7 +16,7 @@ Seeded cases measure whether a detector can see an error. They say nothing about
 
 - Issue #8244 trial, `evals/adr-124-dotnet-proof/`, 2026-12-24.
 - 0 invented .NET names in 65 current C# fences at `9ab622853b` (2026-12-24).
-- 0 in the 65 fences from before the document repairs at `d41431afe6` (2026-11-25), with 111 of 570 names unjudged.
+- 0 in the 65 fences from before the document repairs at `d41431afe6` (2026-11-25), with 111 of 571 names unjudged.
 - Two invented names did exist in the older documents, `LogInfo` (Microsoft.Extensions.Logging) and `Assert.DoesNotThrow` (xUnit). Both are package names, which the proposal excluded.
 - The scanner's 382 findings with markers off fell to 76 under proof. All 76 were package SDK names or one example name.
 
@@ -26,4 +26,4 @@ Reject ADR-124. Keep the scanner and its `external-sdk` markers. Keep the trial 
 
 ## Consequence
 
-Declare a payoff target beside the accuracy targets before a detector is built. Count hits in documents nobody seeded. Check where the real errors sit before you fix the scope.
+In this trial the payoff target, declared beside the accuracy targets, was the only one that failed. Without it the scores alone argued for shipping. The hits in documents nobody seeded also showed that the real errors sat in package SDKs, outside the proposed scope.
