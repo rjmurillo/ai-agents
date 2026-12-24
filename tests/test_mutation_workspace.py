@@ -193,6 +193,7 @@ def test_git_pointer_environment_cannot_redirect_tracking_or_markers(
         "GIT_CONFIG_VALUE_0": "/",
         "GIT_DIR": str(common_dir.resolve()),
         "GIT_INDEX_FILE": str(REPO_ROOT / "invalid-index"),
+        **{f"GIT_{kind}_PATHSPECS": "1" for kind in ("GLOB", "ICASE", "LITERAL", "NOGLOB")},
         "GIT_TRACE": "/dev/stdout",
         "GIT_WORK_TREE": "/",
     }
@@ -433,36 +434,38 @@ def test_timeout_removes_marker_and_scratch() -> None:
     assert not scratch.exists()
 
 
-def test_recovery_refuses_changed_active_target(capsys: pytest.CaptureFixture[str]) -> None:
-    marker_root = marker_directory(REPO_ROOT)
+def test_recovery_refuses_changed_active_target(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, target = _create_repository(tmp_path / "repo")
+    marker_root = marker_directory(repo)
     marker_root.mkdir(parents=True, exist_ok=True)
     marker = marker_root / "test-modified-source.json"
-    scratch = (scratch_directory(REPO_ROOT) / "test-modified-source").resolve()
     marker.write_text(
         json.dumps(
             {
                 "schema_version": 1,
                 "pid": 999_999_999,
-                "repo_root": str(REPO_ROOT),
-                "scratch_worktree": str(scratch),
+                "repo_root": str(repo),
+                "scratch_worktree": str(scratch_directory(repo) / "test-modified-source"),
                 "targets": [
                     {
-                        "path": TARGET.as_posix(),
-                        "sha256": hashlib.sha256(b"different").hexdigest(),
+                        "path": target.name,
+                        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
                     }
                 ],
             }
         ),
         encoding="utf-8",
     )
-    try:
-        assert recover_markers(REPO_ROOT) == EXIT_BLOCKED
-        error = capsys.readouterr().err
-        assert TARGET.as_posix() in error
-        assert "MODIFIED" in error
-        assert marker.exists()
-    finally:
-        marker.unlink(missing_ok=True)
+    target.write_text("VALUE = 2\n", encoding="utf-8")
+
+    assert recover_markers(repo) == EXIT_BLOCKED
+
+    error = capsys.readouterr().err
+    assert target.name in error
+    assert "MODIFIED" in error
+    assert marker.exists()
 
 
 def test_non_file_marker_blocks_push(capsys: pytest.CaptureFixture[str]) -> None:
