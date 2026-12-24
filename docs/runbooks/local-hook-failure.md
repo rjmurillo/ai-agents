@@ -266,7 +266,7 @@ refuses a target with an uncommitted change, because that change may be a
 leftover mutant. Inspect the change:
 
 ```bash
-git status -- <path>
+git status --short -- <path>
 git diff HEAD -- <path>
 git ls-files -v -- <path>
 ```
@@ -276,7 +276,8 @@ Commit the change if it is yours. If it is a mutant, restore the path with
 
 If the diff is empty, use the case that matches:
 
-- `git status` shows a staged change (`MM`): the same restore command clears it.
+- `git status --short` shows `MM`: a staged change differs from the file. The
+  same restore command clears it.
 - `git ls-files -v` shows a lowercase letter or `S`: an index flag hides the
   change. Clear it with
   `git update-index --no-assume-unchanged -- <path>` and
@@ -285,16 +286,16 @@ If the diff is empty, use the case that matches:
   aside.
 - `git ls-files -v` shows `H` and `git status` is clean: only the line endings
   or a clean filter differ. Move the file aside, then restore the path.
-- A commit removed the path or made it a symlink: `recover` cannot compare it
-  with `HEAD`. Run `git status` with no path to make sure that no mutant is left
-  in the new location. Then put the old version back, recover, and undo it:
+- A commit removed the path, or made it or a parent directory a symlink:
+  `recover` cannot compare it with `HEAD`. Run `git status` with no path, and
+  commit or restore every tracked change, so that no mutant is left in a new
+  location. Then run `recover` on the commit before the removal:
 
   ```bash
-  git log -2 --format=%H -- <path>   # the second line is the old version
-  rm <path>                          # only when the path is a symlink
-  git show <old commit>:<path> > <path>
+  removal=$(git log -1 --format=%H -- <path>)
+  git switch --detach "$removal^"
   uv run --frozen python -m scripts.testing.mutation_workspace recover
-  rm <path>                          # then `git restore -- <path>` for a symlink
+  git switch -
   ```
 
 **The pre-push gate asks for a review marker.** Follow

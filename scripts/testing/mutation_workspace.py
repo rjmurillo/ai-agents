@@ -179,27 +179,41 @@ def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[T
 
 
 def _head_object(repo_root: Path, path: str) -> str | None:
-    """Return the object id ``HEAD`` records for ``path``, or None when ``HEAD`` lacks it."""
+    """Read the ``HEAD`` tree entry for ``path``.
+
+    Returns:
+        The object id, or None when ``HEAD`` lacks the path.
+    """
     entry = _run_git(repo_root, "--literal-pathspecs", "ls-tree", "HEAD", "--", path)
     if entry.returncode != 0:
-        raise MutationWorkspaceError(
-            f"cannot read mutation target from HEAD {path}: {entry.stderr.strip()}"
-        )
-    return entry.stdout.split()[2] if entry.stdout.strip() else None
+        message = f"cannot read mutation target from HEAD {path}: {entry.stderr.strip()}"
+        raise MutationWorkspaceError(message)
+    if not entry.stdout:
+        return None
+    metadata, _tab, _name = entry.stdout.partition("\t")
+    _mode, _kind, object_id = metadata.split()
+    return object_id
 
 
 def _is_regular_path(repo_root: Path, path: str) -> bool:
-    """Return True when ``path`` is a file and neither it nor a parent is a symlink."""
+    """Check for a file that is not reached through a symlink.
+
+    Returns:
+        True when ``path`` is a file and neither it nor a parent is a symlink.
+    """
     target = repo_root / path
     return target.is_file() and target.resolve() == target
 
 
 def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
-    """Return True when the index and the file at ``path`` both hold the ``HEAD`` content.
+    """Compare the index and the file at ``path`` with ``HEAD``.
 
     ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
     skip-worktree, so the content is hashed too. Git normalizes line endings and runs
     clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
+
+    Returns:
+        True when both hold the ``HEAD`` content.
     """
     status = _run_git(
         repo_root,
@@ -316,7 +330,8 @@ def _require_targets_recoverable(repo_root: Path, targets: Sequence[TargetSnapsh
     )
     if not all(_is_regular_path(repo_root, path) for path, _state in refused):
         message += " recover cannot compare a missing or symlinked path with HEAD."
-    raise MutationWorkspaceError(f"{message} See docs/runbooks/local-hook-failure.md.")
+    message += " See docs/runbooks/local-hook-failure.md."
+    raise MutationWorkspaceError(message)
 
 
 def _install_signal_handlers(state: _SignalState) -> dict[int, Any]:
