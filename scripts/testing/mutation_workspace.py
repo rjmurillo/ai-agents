@@ -188,19 +188,33 @@ def _head_object(repo_root: Path, path: str) -> str | None:
     return entry.stdout.split()[2] if entry.stdout.strip() else None
 
 
-def _exists_at(repo_root: Path, path: str) -> bool:
-    """Return True when ``path`` itself exists, not a file reached through a symlinked parent."""
-    parents = (repo_root / parent for parent in Path(path).parents)
-    return os.path.lexists(repo_root / path) and not any(p.is_symlink() for p in parents)
-
-
-def _holds_object(repo_root: Path, path: str, head_object: str, *, exact_bytes: bool) -> bool:
-    """Return True when the file or symlink at ``path`` holds the content of ``head_object``."""
+def _is_regular_path(repo_root: Path, path: str) -> bool:
+    """Return True when ``path`` is a file and neither it nor a parent is a symlink."""
     target = repo_root / path
-    if target.is_symlink():
-        link = _run_git(repo_root, "cat-file", "blob", head_object)
-        return link.returncode == 0 and os.readlink(target) == link.stdout
-    if not target.is_file():
+    return target.is_file() and target.resolve() == target
+
+
+def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
+    """Return True when the index and the file at ``path`` both hold the ``HEAD`` content.
+
+    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
+    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
+    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
+    """
+    status = _run_git(
+        repo_root,
+        "--literal-pathspecs",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=no",
+        "--",
+        path,
+    )
+    if status.returncode != 0:
+        raise MutationWorkspaceError(
+            f"cannot inspect mutation target state {path}: {status.stderr.strip()}"
+        )
+    if status.stdout or not _is_regular_path(repo_root, path):
         return False
     active_object = _require_git_stdout(
         repo_root,
@@ -210,45 +224,7 @@ def _holds_object(repo_root: Path, path: str, head_object: str, *, exact_bytes: 
         path,
         error=f"cannot hash active mutation target {path}",
     )
-    return active_object == head_object
-
-
-def _is_clean(repo_root: Path, *paths: str) -> bool:
-    """Return True when git reports no tracked change under ``paths``, or anywhere without one."""
-    status = _run_git(
-        repo_root,
-        "--literal-pathspecs",
-        "status",
-        "--porcelain=v1",
-        "--untracked-files=no",
-        "--",
-        *paths,
-    )
-    if status.returncode != 0:
-        raise MutationWorkspaceError(
-            f"cannot inspect mutation target state {' '.join(paths)}: {status.stderr.strip()}"
-        )
-    return not status.stdout
-
-
-def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
-    """Return True when the index and the working tree both hold the ``HEAD`` state of ``path``.
-
-    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
-    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
-    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
-    A path that is absent everywhere matches. When a commit removed the path or made it a
-    symlink, its content may now sit at another path, so the whole tracked tree must be clean.
-    """
-    if not _is_clean(repo_root, path):
-        return False
-    head_object = _head_object(repo_root, path)
-    exists = _exists_at(repo_root, path)
-    if (not exists or (repo_root / path).is_symlink()) and not _is_clean(repo_root):
-        return False
-    if head_object is None or not exists:
-        return head_object is None and not exists
-    return _holds_object(repo_root, path, head_object, exact_bytes=exact_bytes)
+    return active_object == _head_object(repo_root, path)
 
 
 def _require_targets_match_head(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
@@ -319,23 +295,28 @@ def _require_active_targets_unchanged(repo_root: Path, targets: Sequence[TargetS
 
 
 def _require_targets_recoverable(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
-    """Refuse recovery while a target may hold a leftover mutant.
+    """Refuse recovery unless each target holds its snapshot or its ``HEAD`` content.
 
-    A target that differs from its snapshot is safe when it matches ``HEAD``: a commit or
-    a rebase changed it after the harness died (issue #7809).
+    A commit or a rebase can change a target after the harness died (issue #7809). The
+    check covers only the paths the marker names, not content a commit moved elsewhere.
     """
-    uncommitted = [
-        f"{path} [{state}]"
+    refused = [
+        (path, state)
         for path, state in _validate_active_targets(repo_root, targets)
         if state != "UNCHANGED" and not _target_matches_head(repo_root, path, exact_bytes=True)
     ]
-    if uncommitted:
-        raise MutationWorkspaceError(
-            f"mutation targets differ from both the marker and HEAD: {', '.join(uncommitted)}. "
-            "The difference may be a leftover mutant. Inspect it with "
-            "`git status -- <path>` and `git diff HEAD -- <path>`, commit or restore the "
-            "path, then rerun recover. See docs/runbooks/local-hook-failure.md."
-        )
+    if not refused:
+        return
+    names = ", ".join(f"{path} [{state}]" for path, state in refused)
+    message = (
+        f"mutation targets match neither the marker nor HEAD: {names}. "
+        "The difference may be a leftover mutant. Inspect it with "
+        "`git status -- <path>` and `git diff HEAD -- <path>`, commit or restore the "
+        "path, then rerun recover."
+    )
+    if not all(_is_regular_path(repo_root, path) for path, _state in refused):
+        message += " recover cannot compare a missing or symlinked path with HEAD."
+    raise MutationWorkspaceError(f"{message} See docs/runbooks/local-hook-failure.md.")
 
 
 def _install_signal_handlers(state: _SignalState) -> dict[int, Any]:

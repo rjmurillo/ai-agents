@@ -259,8 +259,9 @@ command that the job prints:
 uv run --frozen python -m scripts.testing.mutation_workspace recover
 ```
 
-`recover` clears a marker when each target matches the marker or matches
-`HEAD`, so a commit or a rebase that changed a target does not block it. It
+`recover` clears a marker when the file at each target path holds the bytes
+from the marker or from `HEAD`, so a commit or a rebase that changed a target
+does not block it. It checks only the paths that the marker names. It
 refuses a target with an uncommitted change, because that change may be a
 leftover mutant. Inspect the change:
 
@@ -284,8 +285,17 @@ If the diff is empty, use the case that matches:
   aside.
 - `git ls-files -v` shows `H` and `git status` is clean: only the line endings
   or a clean filter differ. Move the file aside, then restore the path.
-- The path is gone or is a symlink: its content may be at another path. Run
-  `git status` with no path, and commit or restore each tracked change.
+- A commit removed the path or made it a symlink: `recover` cannot compare it
+  with `HEAD`. Run `git status` with no path to make sure that no mutant is left
+  in the new location. Then put the old version back, recover, and undo it:
+
+  ```bash
+  git log -2 --format=%H -- <path>   # the second line is the old version
+  rm <path>                          # only when the path is a symlink
+  git show <old commit>:<path> > <path>
+  uv run --frozen python -m scripts.testing.mutation_workspace recover
+  rm <path>                          # then `git restore -- <path>` for a symlink
+  ```
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).

@@ -79,19 +79,6 @@ def test_recover_clears_every_marker_after_a_rebase_changes_a_target(tmp_path: P
     assert mutation_workspace.check_markers(repo) == EXIT_OK
 
 
-def test_recover_clears_a_marker_whose_target_was_deleted_by_a_commit(tmp_path: Path) -> None:
-    repo, target = _create_repository(tmp_path / "repo")
-    (repo / "kept.py").write_text("KEPT = 1\n", encoding="utf-8")
-    scratch, marker = _stale_run(repo, target, "deleted")
-    target.unlink()
-    _commit(repo, "target.py", "kept.py")
-
-    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
-
-    assert not marker.exists()
-    assert not scratch.exists()
-
-
 def _edit_unstaged(repo: Path, target: Path) -> None:
     target.write_text("VALUE = 3\n", encoding="utf-8")
 
@@ -215,19 +202,15 @@ def _replace_file_with_symlink(package: Path) -> None:
 
 
 def _replace_parent_with_symlink(package: Path) -> None:
-    moved = package.with_name("moved")
-    package.rename(moved)
+    package.rename(package.with_name("moved"))
     make_symlink(package, Path("moved"), directory=True)
-    (moved / "target.py").rename(moved / "renamed.py")
-    make_symlink(moved / "target.py", Path("renamed.py"))
 
 
-@pytest.mark.parametrize("leftover_mutant", [False, True])
 @pytest.mark.parametrize(
     "move", [_delete, _replace_file_with_symlink, _replace_parent_with_symlink]
 )
-def test_recover_follows_a_target_that_a_commit_moved(
-    tmp_path: Path, move: Callable[[Path], None], leftover_mutant: bool
+def test_recover_refuses_a_target_that_a_commit_removed_or_symlinked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], move: Callable[[Path], None]
 ) -> None:
     repo, root_target = _create_repository(tmp_path / "repo")
     package = repo / "package"
@@ -240,14 +223,27 @@ def test_recover_follows_a_target_that_a_commit_moved(
     marker.write_text(json.dumps(payload), encoding="utf-8")
     move(package)
     _commit(repo, ".")
-    if leftover_mutant:
-        (package / "renamed.py").write_text("VALUE = 9\n", encoding="utf-8")
 
-    expected = EXIT_BLOCKED if leftover_mutant else EXIT_OK
-    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == expected
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_BLOCKED
 
-    assert marker.exists() is leftover_mutant
-    assert scratch.exists() is leftover_mutant
+    assert "missing or symlinked path" in capsys.readouterr().err
+    assert marker.exists()
+    assert scratch.exists()
+
+
+def test_recover_accepts_the_old_version_put_back_at_a_removed_path(tmp_path: Path) -> None:
+    repo, target = _create_repository(tmp_path / "repo")
+    scratch, marker = _stale_run(repo, target, "removed")
+    original = target.read_bytes()
+    target.unlink()
+    _commit(repo, "target.py")
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_BLOCKED
+
+    target.write_bytes(original)
+
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
+    assert not marker.exists()
+    assert not scratch.exists()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows forbids a colon in a file name")
@@ -280,7 +276,7 @@ def test_recover_keeps_the_marker_when_git_cannot_read_head(
 ) -> None:
     repo, target = _create_repository(tmp_path / "repo")
     scratch, marker = _stale_run(repo, target, "unreadable")
-    target.unlink()
+    target.write_text("VALUE = 2\n", encoding="utf-8")
     _commit(repo, "target.py")
     run_git = mutation_workspace_git.run_git
 
