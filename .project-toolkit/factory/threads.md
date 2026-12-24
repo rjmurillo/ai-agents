@@ -53,6 +53,17 @@ hard-block proof, and quota outage handling.
   sets the priority labels on friction issues from measured cost, so nobody
   re-ranks a tier by cost.
 
+### Worker model routing (Richard, 2026-12-23)
+
+- The default worker pick is `claudeAgent / claude-opus-5-6 / effort high`.
+- Harder tasks take `codex / gpt-6.2-sol / reasoningEffort high`, with the
+  `sol-loop` skill as the working loop.
+- The dispatcher's [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
+  defines a harder task and the nudge rule.
+- History: on 2026-12-19 Richard switched the default worker to
+  `codex / gpt-6.2-sol / reasoningEffort high` as a quota stand-in. The
+  2026-12-23 ruling supersedes that switch.
+
 ### Lights-out escalation (Richard, 2026-12-17)
 
 - Apply the [lights-out escalation test](protocol.md#lights-out-escalation)
