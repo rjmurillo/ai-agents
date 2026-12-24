@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from scripts.validation.pr_description import extract_mentioned_files, validate_pr_description
+from tests.lib.expectations import expect, expect_equal
+from tests.skills.claude_skills_import import import_skill_script
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = str(
@@ -899,3 +901,18 @@ class TestWarningSuppressionFromReferenceSection:
         issues = validate_pr_description(pr_files, mentioned, all_mentioned_files=all_mentioned)
         warnings = [i for i in issues if i.severity == "WARNING"]
         assert len(warnings) == 1
+
+
+def test_main_prints_one_json_object(capsys):
+    """`main` prints one flat JSON object on stdout; the summary goes to stderr."""
+    script = import_skill_script(
+        ".claude/skills/github/scripts/pr/validate_pr_description.py",
+        module_name="_main_validate_pr_description",
+    )
+
+    code = script.main(["--title", "feat: X", "--body", "Closes #123"])
+
+    captured = capsys.readouterr()
+    expect_equal(code, 0)
+    expect(json.loads(captured.out)["Success"], captured.out)
+    expect("PR Description Validation Results" in captured.err, captured.err)
