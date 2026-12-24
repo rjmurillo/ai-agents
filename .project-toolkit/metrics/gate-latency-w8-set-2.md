@@ -517,3 +517,67 @@ pairs and the moves of `origin/main`. Its last move in the session went to
 `408fc3c7ef` (2026-12-24), and the range `ebaf4a80d7..408fc3c7ef` holds a
 sixth commit of 2026-12-24 under the paths of the void rule,
 `1e51b5ec4b`. Neither arm holds it.
+
+## Replacement after the fixes to the refresh timeout in the pool, 2026-12-24 UTC
+
+Set 10 measured arm B at `ce39d5d9ea` (2026-12-24). Its tables stay in
+`gate-latency-w8-results.md` until the records of set 11 replace them.
+Four commits of 2026-12-24 change files under `scripts/validation/` after
+that commit: `3ad671e060`, `0f0c5758a6`, `c2726cf9d0` and `f13fea5cdb`.
+The first three answer findings of an independent review of this branch:
+a pool worker now treats a base refresh that times out as the serial run
+does. The fourth changes two docstrings. That voids set 10 under "What
+makes the numbers void" in `gate-latency-w8.md`.
+
+This entry was committed before any run of set 11. It reads no run time
+of that set, because none existed.
+
+- Arm A uses `1ccf63a751de1672c41c5fd362656e9f6d82cbc5` (2026-12-24),
+  the `origin/main` commit that arm B contains.
+- Arm B uses `eaebb3abf6667f94a0a520764dfaaee039b78b62` (2026-12-24). The
+  two reviews of the code read that commit before this entry was written,
+  and neither asked for a change. The commit that adds this entry comes
+  after it and changes only this file.
+- Both fixture branches per change class use the suffix `-set11`.
+
+Keep the fixture edits, alternating order, sample sizes, load rules,
+failure rules and percentile calculations. Both arms omit only
+`push-ref-policy` from the jobs selected by the fixture. Report the real
+push time separately in the pull request.
+
+The rules that set 10 applied apply again.
+
+- The section "Arm B runs that fall back from the workers", with its
+  note of 2026-12-20. The session of set 11 writes the copies of the
+  `worker_pool` objects to `gate-latency-w8/worker-pool-set11.json`, and
+  the files of the earlier sets stay.
+- The note of 2026-12-20 in "Method": both arms run with the headroom
+  wait of at most 60 s.
+- The start rule that the session of set 10 added: a run starts only when
+  `git rev-parse --is-shallow-repository` prints `false` in its worktree
+  and the load rule holds, both at one check.
+- The session records the commit of `origin/main` at the start of each
+  run, and Results give each move.
+
+One rule changes, and it reads no run time. Under "Load" the session stops
+after 1800 s of waiting for the start rule. In this set the session does
+not stop there. It records the time, the load figures and the processes
+that use the most CPU, and it starts the wait again. The limits stay:
+a run starts only at or under 16.0, and a pair is discarded above 32.0.
+Results list every wait that ran out. The 1-minute load average was 19.46
+at 21:10 UTC on 2026-12-24, before the session, and part of it came from
+work of other threads on this host that this workstream does not stop.
+
+The session runs the samples in the order of set 10: warm `python`, warm
+`markdown`, warm `workflows`, cold `python`.
+
+The set is reported whatever its figures are. No set is made again to get
+a better sample. If the arm B p95 of the warm `python` sample is above
+120 s, Results say that the target is not met.
+
+Arm B contains five merges of `origin/main` of 2026-12-24. The fifth,
+`ff70294297`, merged `1ccf63a751`. In the range `ebaf4a80d7..1ccf63a751`
+seven commits of 2026-12-24 change files on the list of "What makes the
+numbers void": `bd7e536aee`, `a46e57e65b`, `0f4ed420ac`, `9612cb263a`,
+`f642ebf660`, `1e51b5ec4b` and `bf93fc4281`. Both arms hold those
+changes.
