@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.cycle import CycleError
 from scripts.friction_judge.github_io import GitHubError
-from scripts.friction_judge.review_rate import monthly_rates, rate_text
+from scripts.friction_judge.review_rate import read_rates
 from scripts.github_core.api import is_rate_limit_refusal
 
 if TYPE_CHECKING:
@@ -207,22 +207,6 @@ def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listi
     return {name: _read(gh, *args) for name, args in queries.items()}
 
 
-class Rates(NamedTuple):
-    months: list[MonthRate]
-    error: str | None = None
-
-
-def _rates(gh: GitHub, now: datetime) -> Rates:
-    # The issue counts are still true when this read fails, so an outage here becomes a named
-    # field, never an empty one. Rejected credentials stop the command, as for the issue reads.
-    try:
-        return Rates(monthly_rates(gh.owner, gh.repo, now))
-    except GitHubError as exc:
-        if exc.exit_code == AUTH_EXIT:
-            raise
-        return Rates([], str(exc))
-
-
 def report(
     gh: GitHub, now: datetime, release_milestone: str = DEFAULT_RELEASE_MILESTONE
 ) -> QueueReport:
@@ -245,7 +229,7 @@ def report(
     try:
         lists = _reads(gh, now, release_milestone)
         orphans = orphan_candidates(gh, lists["release"].issues)
-        rates = _rates(gh, now)
+        rates = read_rates(gh.owner, gh.repo, now)
     except GitHubError as exc:
         detail = str(exc)
         token_denied = "resource not accessible by personal access token" in detail.lower()
@@ -273,7 +257,7 @@ def report(
     line = health_line(now, counts, truncated, findings, release_milestone)
     return {
         "generated_at": _stamp(now),
-        "health_line": f"{line} {rate_text(rates.months)}",
+        "health_line": f"{line} {rates.text}",
         "counts": counts,
         "truncated": truncated,
         "drift": findings,

@@ -8,6 +8,7 @@ import pytest
 
 from scripts.friction_judge import queue_health
 from scripts.friction_judge.findings import Cost, Finding, write_findings
+from scripts.friction_judge.review_rate import Rates
 from tests.friction_judge.fake_github import KNOWN_TOKENS
 
 if TYPE_CHECKING:
@@ -45,7 +46,7 @@ def _no_merged_pull_reads(monkeypatch: pytest.MonkeyPatch) -> None:
         "rate": 0.1,
         "truncated": False,
     }
-    monkeypatch.setattr(queue_health, "monthly_rates", lambda _owner, _repo, _now: [november])
+    monkeypatch.setattr(queue_health, "read_rates", lambda _owner, _repo, _now: Rates([november]))
 
 
 @pytest.fixture

@@ -9,6 +9,7 @@ import pytest
 
 from scripts.friction_judge import cycle, queue_health, review_rate
 from scripts.friction_judge.github_io import GitHubError
+from scripts.github_core import api
 from tests.friction_judge.test_queue_health import FakeQueue, issue
 from tests.lib.expectations import expect, expect_equal
 
@@ -73,7 +74,7 @@ class FakeSearch:
 @pytest.fixture(name="search")
 def _search(monkeypatch: pytest.MonkeyPatch) -> FakeSearch:
     fake = FakeSearch()
-    monkeypatch.setattr(review_rate.api, "gh_graphql", fake)
+    monkeypatch.setattr(api, "gh_graphql", fake)
     return fake
 
 
@@ -217,14 +218,14 @@ def _raising(error: Exception) -> Callable[[str, Variables], dict[str, SearchPag
     [
         (RuntimeError("GraphQL request failed: HTTP 502"), 3),
         (RuntimeError("GraphQL request failed: Bad credentials (HTTP 401)"), 4),
-        (review_rate.api.subprocess.TimeoutExpired("gh", 30), 3),
+        (api.subprocess.TimeoutExpired("gh", 30), 3),
         (FileNotFoundError("gh"), 3),
     ],
 )
 def test_a_failed_search_raises_and_never_reports_a_rate(
     monkeypatch: pytest.MonkeyPatch, error: Exception, code: int
 ) -> None:
-    monkeypatch.setattr(review_rate.api, "gh_graphql", _raising(error))
+    monkeypatch.setattr(api, "gh_graphql", _raising(error))
     with pytest.raises(GitHubError) as caught:
         review_rate.monthly_rates("o", "r", NOW)
     expect_equal(caught.value.exit_code, code)
@@ -245,7 +246,7 @@ def test_a_failed_search_raises_and_never_reports_a_rate(
 def test_a_malformed_answer_is_a_github_failure(
     monkeypatch: pytest.MonkeyPatch, answer: dict[str, SearchPage]
 ) -> None:
-    monkeypatch.setattr(review_rate.api, "gh_graphql", lambda _query, _variables: answer)
+    monkeypatch.setattr(api, "gh_graphql", lambda _query, _variables: answer)
     with pytest.raises(GitHubError) as caught:
         november(FakeSearch())
     expect_equal(caught.value.exit_code, 3)
@@ -257,7 +258,7 @@ def test_a_next_page_with_no_new_cursor_fails(
 ) -> None:
     info: PageInfo = {"hasNextPage": True, "endCursor": cursor}
     page: SearchPage = {"issueCount": 9, "pageInfo": info, "nodes": [pull()]}
-    monkeypatch.setattr(review_rate.api, "gh_graphql", lambda _query, _variables: {"search": page})
+    monkeypatch.setattr(api, "gh_graphql", lambda _query, _variables: {"search": page})
     with pytest.raises(GitHubError, match="no new cursor"):
         november(FakeSearch())
 
@@ -275,17 +276,15 @@ def month(name: str, hits: int, merged: int) -> MonthRate:
     }
 
 
-def test_the_line_ends_with_two_months_of_the_rate(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_line_ends_with_two_months_of_the_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     rates = [month("2026-10", 45, 752), month("2026-11", 56, 570)]
     asked: list[tuple[str, str, datetime]] = []
 
-    def read(owner: str, repo: str, now: datetime) -> list[MonthRate]:
+    def read(owner: str, repo: str, now: datetime) -> review_rate.Rates:
         asked.append((owner, repo, now))
-        return rates
+        return review_rate.Rates(rates)
 
-    monkeypatch.setattr(queue_health, "monthly_rates", read)
+    monkeypatch.setattr(queue_health, "read_rates", read)
     queue = FakeQueue()
     queue.opened = [issue(1)]
     result = queue_health.report(queue.github(), NOW)
@@ -301,30 +300,30 @@ def test_the_line_ends_with_two_months_of_the_rate(
     expect_equal(asked, [("o", "r", NOW)])
 
 
-def _failing_rates(code: int) -> Callable[[str, str, datetime], list[MonthRate]]:
-    def fail(_owner: str, _repo: str, _now: datetime) -> list[MonthRate]:
-        message = "merged pull request search failed: down"
-        raise GitHubError(message, exit_code=code)
-
-    return fail
+@pytest.fixture
+def _live_rates(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Undo the stub in conftest.py, so the report runs the real read over a failing search.
+    monkeypatch.setattr(queue_health, "read_rates", review_rate.read_rates)
 
 
+@pytest.mark.usefixtures("_live_rates")
 def test_an_outage_of_the_rate_read_is_named_and_keeps_the_queue_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(queue_health, "monthly_rates", _failing_rates(3))
+    monkeypatch.setattr(api, "gh_graphql", _raising(RuntimeError("HTTP 502")))
     queue = FakeQueue()
     queue.unmilestoned = [issue(7)]
     result = queue_health.report(queue.github(), NOW)
     expect(result["health_line"].endswith(" changes_requested=unavailable"), result["health_line"])
-    expect_equal(result["changes_requested_error"], "merged pull request search failed: down")
+    expect("HTTP 502" in str(result["changes_requested_error"]), "the error lost its cause")
     expect_equal([row["number"] for row in result["unmilestoned"]], [7])
 
 
+@pytest.mark.usefixtures("_live_rates")
 def test_rejected_credentials_on_the_rate_read_stop_the_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(queue_health, "monthly_rates", _failing_rates(4))
+    monkeypatch.setattr(api, "gh_graphql", _raising(RuntimeError("Bad credentials")))
     with pytest.raises(cycle.CycleError) as caught:
         queue_health.report(FakeQueue().github(), NOW)
     expect_equal(caught.value.code, 4)

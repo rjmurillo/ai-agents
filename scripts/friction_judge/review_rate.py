@@ -16,13 +16,10 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict
 
 from scripts.friction_judge.github_io import GitHubError
 from scripts.github_core import api
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 MONTHS = 2
 SLICE_DAYS = 7
@@ -218,10 +215,31 @@ def rate_field(rate: MonthRate) -> str:
     return f"changes_requested_{rate['month']}={counts}({share})"
 
 
-def rate_text(rates: Sequence[MonthRate]) -> str:
-    """Print every month, or say that the read failed.
+class Rates(NamedTuple):
+    """The months that were read, or the cause when the read failed."""
+
+    months: list[MonthRate]
+    error: str | None = None
+
+    @property
+    def text(self) -> str:
+        return " ".join(map(rate_field, self.months)) or UNAVAILABLE
+
+
+def read_rates(owner: str, repo: str, now: datetime) -> Rates:
+    """Read the monthly rates and turn an outage into a named result.
+
+    The caller also reports issue counts, and those stay true when this read fails.
 
     Returns:
-        The fields, or ``changes_requested=unavailable`` when ``rates`` is empty.
+        The months, or no month and the error.
+
+    Raises:
+        GitHubError: GitHub rejected the credentials. ``exit_code`` is 4.
     """
-    return " ".join(map(rate_field, rates)) or UNAVAILABLE
+    try:
+        return Rates(monthly_rates(owner, repo, now))
+    except GitHubError as exc:
+        if exc.exit_code == AUTH_EXIT:
+            raise
+        return Rates([], str(exc))

@@ -132,13 +132,11 @@ largest first.
 When the code that decides a case is outside the diff, open it before you
 judge. When you cannot open it, record the question in the PR body: a guess is
 not a match. A match names a line and the case that breaks it. Fix each match
-in the same run, and check the changed lines against the classes again. When a
-fix changes behavior, run the relevant tests and the covering eval again and
-record the new number. A failed test or a lower number sends the work back to
-the iteration loop, not to a PR. Leave a defect outside the diff alone and name
-it in the PR body. Report a suspected vulnerability privately, as `SECURITY.md`
-says, never in a PR or an issue. With no match left, open the PR. State in the
-PR body which classes matched, or that none did.
+in the same run. When a fix changes behavior, run the relevant tests and the
+covering eval again and record the new number. Leave a defect outside the diff
+alone and name it in the PR body, except a vulnerability, which goes only where
+`SECURITY.md` says. With no match left, open the PR. State in the PR body which
+classes matched, or that none did.
 
 ## Merge train
 

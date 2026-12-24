@@ -81,8 +81,7 @@ def test_the_worker_brief_puts_the_step_between_the_eval_and_the_pr() -> None:
         "in the same run",
         "run the relevant tests and the covering eval again",
         "outside the diff",
-        "sends the work back to the iteration loop, not to a PR",
-        "Report a suspected vulnerability privately, as `SECURITY.md` says",
+        "except a vulnerability, which goes only where `SECURITY.md` says",
     ],
 )
 def test_the_step_keeps_its_rules(phrase: str) -> None:
