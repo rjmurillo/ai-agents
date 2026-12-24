@@ -87,20 +87,6 @@
         4
       ]
     ],
-    "github/scripts/pr/get_pr_check_logs.py": [
-      [
-        "result = subprocess.run(",
-        0
-      ],
-      [
-        "result = subprocess.run(",
-        1
-      ],
-      [
-        "result = subprocess.run(",
-        2
-      ]
-    ],
     "github/scripts/pr/get_pr_review_comments.py": [
       [
         "result = subprocess.run(",

@@ -12512,3 +12512,44 @@ class TestRuleUpstreamProvenance:
         code, out = _run(capsys, "extract", "--kind", "rule", "--input", *_rule_report_pair(path))
         assert code == EXIT_OK
         assert out["provenance"]["upstream_model"] == "unknown-model"
+
+
+def _extract_with_spend_ceiling(tmp_path, capsys, spend_ceiling, runs):
+    report = _write(
+        tmp_path,
+        "report.json",
+        {
+            "error_count": 0,
+            "fixture_ids": ["C1"],
+            "per_fixture_pass_rates": {"C1": {"agent": runs}},
+            "spend_ceiling": spend_ceiling,
+        },
+    )
+    return _run(capsys, "extract", "--kind", "agent", "--input", report)
+
+
+@pytest.mark.parametrize(
+    "spend_ceiling",
+    [
+        {"incomplete": True},
+        {"incomplete": None},
+        {"incomplete": 1},
+        {"incomplete": 0},
+        {"incomplete": ""},
+        {"incomplete": []},
+        {},
+        None,
+        "incomplete",
+    ],
+)
+def test_agent_report_refuses_incomplete_spend_ceiling(tmp_path, capsys, spend_ceiling):
+    code, out = _extract_with_spend_ceiling(tmp_path, capsys, spend_ceiling, [1.0])
+    if code != EXIT_CONFIG or "incomplete agent report" not in out.get("error", ""):
+        pytest.fail(f"spend_ceiling {spend_ceiling!r}: expected a refusal, got {code} {out}")
+
+
+def test_agent_report_accepts_complete_spend_ceiling(tmp_path, capsys):
+    runs = [1.0, 0.0, 1.0]
+    code, out = _extract_with_spend_ceiling(tmp_path, capsys, {"incomplete": False}, runs)
+    if code != EXIT_OK or out.get("results") != {"C1": False}:
+        pytest.fail(f"complete capped report: expected a graded failure, got {code} {out}")

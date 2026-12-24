@@ -176,6 +176,9 @@ surfaces the environment-approval wait that otherwise only the Actions UI
 shows. `waiting_on_environment_approval` is the boolean agents branch on.
 Approving stays a human action in the GitHub UI.
 
+It returns no log text. For the failed log of a run, use
+`get_pr_check_logs.py --run-id <id>`.
+
 Parameters: `--run-id` (required), `--owner`, `--repo`.
 
 Exit 0 success; 2 usage error; 3 run not found (`Error.Type` `NotFound`) or API

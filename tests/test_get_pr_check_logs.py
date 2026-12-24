@@ -963,7 +963,12 @@ class TestCheckLogsFailedSteps:
             patch("get_pr_check_logs.get_failed_steps", return_value=steps),
             patch(
                 "get_pr_check_logs.fetch_workflow_run_logs",
-                return_value={"Success": True, "Content": "##[error]boom", "Source": "job"},
+                return_value={
+                    "Success": True,
+                    "Content": "##[error]boom",
+                    "Source": "job",
+                    "Scope": "job",
+                },
             ),
         ):
             [result] = get_check_logs("o", "r", [self._check()], 160, 30)
@@ -978,7 +983,12 @@ class TestCheckLogsFailedSteps:
             ),
             patch(
                 "get_pr_check_logs.fetch_workflow_run_logs",
-                return_value={"Success": True, "Content": "##[error]boom", "Source": "job"},
+                return_value={
+                    "Success": True,
+                    "Content": "##[error]boom",
+                    "Source": "job",
+                    "Scope": "job",
+                },
             ),
         ):
             [result] = get_check_logs("o", "r", [self._check()], 160, 30)
@@ -1004,7 +1014,12 @@ class TestCheckLogsFailedSteps:
             patch("get_pr_check_logs.get_failed_steps") as steps_mock,
             patch(
                 "get_pr_check_logs.fetch_workflow_run_logs",
-                return_value={"Success": True, "Content": "ok", "Source": "run-failed"},
+                return_value={
+                    "Success": True,
+                    "Content": "ok",
+                    "Source": "run-failed",
+                    "Scope": "run",
+                },
             ),
         ):
             [result] = get_check_logs(

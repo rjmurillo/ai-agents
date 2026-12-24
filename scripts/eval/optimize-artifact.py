@@ -1114,6 +1114,18 @@ def _single_input(paths: Sequence[Path], kind: str) -> Path:
 
 
 def _refuse_degraded_agent_report(report: Mapping[str, object]) -> None:
+    # A --ceiling-usd stop keeps error_count at 0 but drops planned repeats,
+    # so a partial score list can turn a failing fixture into a pass. A report
+    # written without a ceiling has no spend_ceiling key and still extracts.
+    # Only a JSON false declares completion; 0, "", [] and null do not.
+    ceiling = report.get("spend_ceiling", {"incomplete": False})
+    incomplete = ceiling.get("incomplete") if isinstance(ceiling, Mapping) else None
+    if json.dumps(incomplete) != "false":
+        message = (
+            "refusing to extract incomplete agent report: the spend ceiling stopped "
+            "the run before every planned call; rerun with a higher --ceiling-usd"
+        )
+        raise ConfigError(message)
     if "error_count" not in report:
         raise ConfigError(
             "refusing to extract agent report with missing error_count; "
