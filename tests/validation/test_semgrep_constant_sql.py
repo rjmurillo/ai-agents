@@ -56,6 +56,9 @@ def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
         'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", (value,))',
         'c.execute(f"SELECT a FROM {TABLE} WHERE a LIKE ?", (f"%{value}%",))',
         'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", values)',
+        'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", tuple(values))',
+        'c.execute(f"SELECT a FROM {TABLE}", values if values else ())',
+        'c.execute(f"SELECT a FROM {TABLE} WHERE a = :a", params={"a": f"%{value}%"})',
         'dict(\n    c.execute(\n        f"SELECT a FROM {TABLE}"\n    )\n)',
         'QUERY: str = f"SELECT a FROM {TABLE}"\nc.execute(QUERY)',
         'for name in ("a", TABLE):\n    c.execute(f"DELETE FROM {name}")',
@@ -102,6 +105,12 @@ def test_constant_sql_clears(tmp_path: Path, body: str) -> None:
         'c.execute(f"shard-{TABLE}", f"DELETE FROM {name}")',
         'c.execute("shard-" + TABLE, "DELETE FROM " + name)',
         'c.execute(f"shard-{TABLE}", sql="DELETE FROM {}".format(name))',
+        'c.execute(f"shard-{TABLE}", text(f"DELETE FROM {name}"))',
+        'c.execute(f"shard-{TABLE}", f"DELETE FROM {name}".strip())',
+        'c.execute(f"shard-{TABLE}", name or "DELETE FROM " + name)',
+        'c.execute(f"shard-{TABLE}", (sql := "DELETE FROM %s" % name))',
+        'c.execute(f"shard-{TABLE}", *[f"DELETE FROM {name}"])',
+        'c.execute(f"shard-{TABLE}", **{"sql": f"DELETE FROM {name}"})',
         'from db import execute\nexecute(f"DELETE FROM {name}"); c.execute("SELECT 1")',
         'from db import execute as run\nrun(f"DELETE FROM {name}"); c.execute("SELECT 1")',
         'import db.execute as run\nrun(f"DELETE FROM {name}"); c.execute("SELECT 1")',
@@ -222,11 +231,27 @@ def test_only_utf8_source_clears(tmp_path: Path, encoding: str, *, cleared: bool
     _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=cleared)
 
 
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        ("from db import execute\n", "ValueError: the file imports a function named execute"),
+        ("x = 1\ry = 2\n", "ValueError: the source is not UTF-8 or has a lone carriage return"),
+    ],
+)
+def test_refused_file_names_the_reason(
+    tmp_path: Path, source: str, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "source.py"
+    target.write_bytes(source.encode())
+    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), cleared=False)
+    _expect(actual=reason in capsys.readouterr().err, cleared=True)
+
+
 def test_printed_path_escapes_control_characters(tmp_path: Path) -> None:
-    target = tmp_path / "a\u202e\x9b.py"
+    target = tmp_path / "a\u202e\x9b\n\x1b.py"
     target.write_text('c.execute("a" + "b")\n', encoding="utf-8")
     location = constant_sql_location(_finding(target, 1, 1), tmp_path)
-    _expect(actual=str(location).endswith("a\\u202e\\x9b.py:1"), cleared=True)
+    _expect(actual=str(location).endswith("a\\u202e\\x9b\\n\\x1b.py:1"), cleared=True)
 
 
 def test_encoded_newline_cannot_hide_a_runtime_call(tmp_path: Path) -> None:

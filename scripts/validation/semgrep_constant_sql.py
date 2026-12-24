@@ -8,8 +8,9 @@ finding only when the source proves that no runtime value reaches the SQL.
 
 A shape the proof does not know keeps the finding blocking. The proof covers one
 file, takes the first argument as the SQL, and finds dynamic rebinding by name.
-It cannot see SQL that a wrapper takes as a later plain name, other code that
-sets this module's attribute, or reflection that avoids the listed names.
+It cannot see SQL that a wrapper takes from a later name, call result, or
+collection, other code that sets this module's attribute, or reflection that
+avoids the listed names.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import sys
 import tokenize
 from collections import Counter, defaultdict
 from functools import lru_cache
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, TypeAlias, TypeGuard
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +65,7 @@ def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
             "start": {"line": int(first)},
             "end": {"line": int(last)},
         } if rule_id == RAW_SQL_RULE_ID:
-            shown = path.encode("ascii", "backslashreplace").decode()
+            shown = _printable(path)
             try:
                 if _proves_constant((base_dir / path).read_bytes(), first, last):
                     location = f"{shown}:{first}"
@@ -76,9 +77,13 @@ def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
                 SyntaxError,
                 ValueError,
             ) as error:
-                reason = type(error).__name__
+                reason = _printable(f"{type(error).__name__}: {error}")
                 sys.stderr.write(f"NOTE: {shown}: constant-SQL proof failed: {reason}\n")
     return location
+
+
+def _printable(text: str) -> str:
+    return text.encode("unicode_escape").decode()
 
 
 def _proves_constant(source: bytes, first: int, last: int) -> bool:
@@ -91,15 +96,30 @@ def _proves_constant(source: bytes, first: int, last: int) -> bool:
 
 
 def _takes_constant_sql(call: ast.Call, names: _ConstantNames) -> bool:
-    match call.args:
-        case [sql, *others]:
-            others += [keyword.value for keyword in call.keywords]
+    sql, others = call.args[:1], call.args[1:]
+    # A wrapper can take the SQL later, so text that a later argument builds must
+    # also be constant. A collection holds bound parameters, unless `**` spreads it.
+    spread = [keyword.value if keyword.arg else keyword for keyword in call.keywords]
+    built = [
+        node
+        for argument in (*others, *spread)
+        if not isinstance(argument, ast.Tuple | ast.List | ast.Dict)
+        for node in ast.walk(argument)
+        if _builds_text(node)
+    ]
+    return bool(sql) and all(map(names.prove, sql + built))
+
+
+def _builds_text(node: ast.AST) -> TypeGuard[ast.expr]:
+    match node:
+        case (
+            ast.JoinedStr()
+            | ast.BinOp(op=ast.Add() | ast.Mod())
+            | ast.Call(func=ast.Attribute(attr="format" | "join"))
+        ):
+            return True
         case _:
             return False
-    # A wrapper can take the SQL later, so a later built string must also be constant.
-    # A tuple holds bound parameters.
-    built = [arg for arg in others if _parts(arg) and not isinstance(arg, ast.Tuple)]
-    return all(map(names.prove, [sql, *built]))
 
 
 @lru_cache(maxsize=1)
@@ -114,13 +134,15 @@ def _analyze(source: bytes) -> tuple[list[ast.Call], _ConstantNames]:
             the file imports a function named ``execute``, which the rule also matches.
     """
     if not _lines_match_semgrep(source):
-        raise ValueError  # The caller keeps the finding blocking.
+        message = "the source is not UTF-8 or has a lone carriage return"
+        raise ValueError(message)
     tree = ast.parse(source)
     if any(
         isinstance(node, ast.alias) and node.name.split(".")[-1] == "execute"
         for node in ast.walk(tree)
     ):
-        raise ValueError
+        message = "the file imports a function named execute"
+        raise ValueError(message)
     calls = [
         node
         for node in ast.walk(tree)
@@ -147,7 +169,8 @@ def _lines_match_semgrep(source: bytes) -> bool:
 def _parts(node: ast.expr) -> list[ast.expr] | None:
     """List the expressions that decide the value of ``node``.
 
-    A list display is unknown, because a later call can change its items.
+    A list display is unknown, because a later call can change its items. This
+    list of shapes is closed: ADR-054 sets the condition for another one.
 
     Returns:
         An empty list for a literal, or None for a shape the proof does not know.
