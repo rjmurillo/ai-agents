@@ -19,40 +19,32 @@ metadata:
 ---
 # skill-doctor
 
-Forked from warpdotdev/common-skills by the Warp team, under MIT.
+{{> always-on-preamble}}
+
+Forked from warpdotdev/common-skills (Warp team), MIT.
 Copyright (c) 2026 Denver Technologies, Inc. See `LICENSE`.
-Maintainers: read `references/upstream-sync.md` before reconciling upstream changes.
+Maintainers: read `references/upstream-sync.md` before reconciling upstream.
 
-Grade the user's agent setup by scoring recent local agent conversations, then surface unevaluated improvement candidates with handoff prompts and render one shareable report page.
+Rationale: ADR drift and session scoring are read-only diagnostics ending in one report with a fix per finding.
 
-The report can cover conversations in the current repository, in selected projects, or all local conversations, and can evaluate project skills alone or with global skills.
-
-Rationale: ADR drift and session scoring are both read-only diagnostics that end in one report with a fix per finding.
-
-Collection and rendering run locally.
-Scoring uses the active agent's configured model provider.
-Do not upload journals or excerpts to additional services.
-Share only artifacts the user explicitly authorizes.
+Collection and rendering are local; scoring uses the active agent's model provider.
+Do not upload journals or excerpts to additional services. Share only artifacts the user explicitly authorizes.
 
 ## Operating systems
 
-The collector and renderer support Linux, macOS, and Windows, run on python3 (standard library only), and use Git for automatic repository discovery.
-Use the Bash examples on Linux and macOS, or PowerShell examples on Windows.
-Use `python3` on POSIX and `python` on Windows.
-If Windows exposes only the Python launcher, substitute `py -3` for `python`.
-Quote script, project, and report paths, including paths with spaces or Unicode.
+Collector, renderer: Linux, macOS, Windows; python3 (standard library only); Git for repository auto-discovery.
+Linux and macOS: Bash examples, `python3`. Windows: PowerShell examples, `python` (`py -3` if only the launcher is exposed).
+Quote script, project, report paths (spaces, Unicode).
 
-Let `SKILL_ROOT` be the directory containing this SKILL.md.
-Set its absolute path from the loaded skill's actual file location.
-Do this before either example, even when plugin environment variables are unset.
-Never derive it from the user's working directory or require a Git checkout.
+Before either example, set `SKILL_ROOT` to the absolute path of the loaded SKILL.md's directory, even when plugin environment variables are unset.
+Never derive it from the working directory or require a Git checkout.
 
 ```bash
 : "${SKILL_ROOT:?Set SKILL_ROOT from the absolute path of the loaded SKILL.md}"
 test -f "$SKILL_ROOT/scripts/collect_sessions.py" || exit 2
 ```
 
-In PowerShell, set the same loaded-skill path and use native temporary storage:
+PowerShell:
 
 ```powershell
 if (-not $SKILL_ROOT -or -not (Test-Path (Join-Path $SKILL_ROOT 'scripts\collect_sessions.py'))) {
@@ -61,7 +53,7 @@ if (-not $SKILL_ROOT -or -not (Test-Path (Join-Path $SKILL_ROOT 'scripts\collect
 $REPORT_DIR = Join-Path ([System.IO.Path]::GetTempPath()) ("skill-doctor-" + [guid]::NewGuid())
 ```
 
-Create the report directory only after the startup gate and scope choices.
+Create the report directory only after startup gate and scope choices.
 
 ## Triggers
 
@@ -72,22 +64,20 @@ Create the report directory only after the startup gate and scope choices.
 
 ## Scripts
 
-| File under `$SKILL_ROOT/scripts` | Purpose |
+| Under `$SKILL_ROOT/scripts` | Purpose |
 | --- | --- |
-| `collect_sessions.py` | Collect selected journals into `inventory.json` and bounded transcripts. |
-| `render_report.py` | Render scored `report.json` into `report.html`; `--open` requests browser launch. |
-| `audit_scores.py` | Validate per-session rubric results in `scores.json` and compute the Step 3 aggregates. |
-| `assemble_report.py` | Fill the `report.json` numbers and `audit` sections from `scores.json`. |
-| `audit_manifest.py` | Validate an `audit_manifest.json` written by `collect_sessions.py --audit-manifest`. |
+| `collect_sessions.py` | Selected journals to `inventory.json` and bounded transcripts. |
+| `render_report.py` | Scored `report.json` to `report.html`; `--open` requests browser launch. |
+| `audit_scores.py` | Validate `scores.json`; compute Step 3 aggregates. |
+| `assemble_report.py` | Fill `report.json` numbers and `audit` from `scores.json`. |
+| `audit_manifest.py` | Validate `audit_manifest.json` from `collect_sessions.py --audit-manifest`. |
 | `audit_batches.py` | `assign` immutable review batches from `inventory.json`; `import` one batch of score rows into an accepted file. |
-| `public_export.py` | Write an aggregate-only summary of `report.json` that is safe to share. |
+| `public_export.py` | Share-safe, aggregate-only summary of `report.json`. |
 | `adr_drift.py` | ADR drift `locate` and `scan`; see `references/adr-drift.md`. |
-| `warp_decoder.py` | Imported Warp protobuf decoder, not a standalone CLI. |
-| `session_muse.py` | Muse journal adapter. |
+| `warp_decoder.py`, `session_muse.py` | Imported Warp protobuf decoder (not a standalone CLI); Muse journal adapter. |
 
-Every CLI accepts `--help`.
-Exit 0 means success, 1 means failure (for `audit_scores.py`, `audit_manifest.py`, `audit_batches.py`, `public_export.py`, and `render_report.py`: invalid input, an unsupported claim, or a private value in an export; nothing is written), 2 means invalid CLI arguments or an unreadable file, and 3 means a git failure in `adr_drift.py`.
-Use absolute script paths, as shown below, from any working directory.
+All CLIs accept `--help`. Exit 0: success; 1: failure (for `audit_scores.py`, `audit_manifest.py`, `audit_batches.py`, `public_export.py`, and `render_report.py`: invalid input, an unsupported claim, or a private value in an export; nothing is written); 2: invalid CLI arguments or an unreadable file; 3: git failure in `adr_drift.py`.
+Use absolute script paths.
 
 ## Process
 
@@ -95,51 +85,45 @@ Use absolute script paths, as shown below, from any working directory.
 
 #### Verify the executing harness
 
-Read `$SKILL_ROOT/references/supported-harnesses.md` and identify the harness executing this skill from the runtime context. If it is unsupported or cannot be identified confidently, follow the reference's stop behavior. Do not create a report directory or read conversation history.
+Per `$SKILL_ROOT/references/supported-harnesses.md`, identify the executing harness from runtime context. If unsupported or not confidently identified, follow its stop behavior: do not create a report directory or read conversation history.
 
 #### ADR-only fast path
 
-For only `check ADR drift`: confirm the repository, create `REPORT_DIR`, run Step 1a, then in Step 5 write the ADR-only `report.json` (`"mode": "adr_only"`) and render it. Skip the inventory copy and `assemble_report.py`.
+For only `check ADR drift`: confirm the repository, create `REPORT_DIR`, run Step 1a, write in Step 5 the ADR-only `report.json` (`"mode": "adr_only"`) and render it. Skip the inventory copy and `assemble_report.py`.
 
 #### Ask which conversations to grade
 
-When skill-bootstrap invokes this skill, reuse its validated repository and
-project-only skill scope. Ask only for missing scope, never repeat answered questions.
-Use the supplied repository paths for `--repo`, not the caller's working directory.
-Return artifacts to that parent run without applying proposed edits.
+When invoked by skill-bootstrap, reuse its validated repository and project-only skill scope. Ask only for missing scope, never an answered question.
+Pass supplied repository paths to `--repo`, not the caller's working directory.
+Return artifacts to the parent run; apply no proposed edits.
 Do not invoke skill-bootstrap from a bootstrap child run.
 
-First check whether the current directory is inside a git repository:
+Check for a current git repository:
 
 ```bash
 git rev-parse --show-toplevel
 ```
 
-Use the harness's user-question tool when available.
-
-When a current repository is available, ask **“Which conversations should I grade?”** with:
+With the harness's user-question tool if available, ask **“Which conversations should I grade?”** In a repository:
 
 1. **Conversations in this repository** - recommended. Covers the main checkout and its registered Git worktrees.
 2. **All conversations**.
 3. **Choose projects to analyze**.
 
-When there is no current repository, ask the same question with:
+Outside one, offer only **All conversations** (recommended) and **Choose projects to analyze**.
 
-1. **All conversations** - recommended.
-2. **Choose projects to analyze**.
-
-If the user chooses projects, ask for one or more project paths. Expand and validate every path as a git repository before continuing. The run produces one combined report across those projects.
+For chosen projects, ask for paths; expand and validate each as a git repository before continuing; produce one combined report.
 
 #### Ask which skills to evaluate
 
-Then ask **“Which skills should I evaluate?”** with:
+Then ask **“Which skills should I evaluate?”**
 
 1. **Project skills + global skills** - recommended.
 2. **Project skills only**.
 
-For an all-conversations run, “Project skills” means skills from local git repositories inferred from the conversations' working directories. After these answers, proceed immediately.
+For all conversations, “Project skills” means those of local git repositories inferred from their working directories. Then proceed immediately.
 
-Never write artifacts into the user's repo. Create one fresh, collision-free scratch directory per run and use it as `REPORT_DIR` for every artifact:
+Never write artifacts into the user's repo; all go in `REPORT_DIR`, a fresh, collision-free scratch directory per run:
 
 ```bash
 REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/skill-doctor-XXXXXXXX")"
@@ -147,14 +131,12 @@ REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/skill-doctor-XXXXXXXX")"
 
 ### Step 1: Collect
 
-Build the collector arguments from the startup answers:
+Collector arguments:
 
-- Current repository: `--repo "$REPO"`. The run adds the main checkout and registered worktrees from Git metadata.
-- Selected projects: repeat `--repo PATH` for every project.
-- Many checkouts of one repository: pass each authorized checkout as `--repo PATH`. The collector expands each Git common directory once and resolves each working directory once per run. Do not write a custom discovery script.
+- Current repository: `--repo "$REPO"`; the run adds the main checkout and registered worktrees from Git metadata.
+- Selected projects or many checkouts of one repository: `--repo PATH` per project and authorized checkout. The collector expands each Git common directory and resolves each working directory once per run; write no custom discovery script.
 - All conversations: `--all-conversations`.
-- Project and global skills: add `--include-global-skills`.
-- Project skills only: do not add `--include-global-skills`.
+- Project and global skills: add `--include-global-skills`; project skills only: omit it.
 
 ```bash
 python3 "$SKILL_ROOT/scripts/collect_sessions.py" \
@@ -163,39 +145,38 @@ python3 "$SKILL_ROOT/scripts/collect_sessions.py" \
   <skill-scope arguments>
 ```
 
-By default `--harness auto` scans every locally available supported source. Read `$SKILL_ROOT/references/supported-harnesses.md` for source identifiers, storage details, skill locations, and source-specific override flags.
+Default `--harness auto` scans every locally available supported source. `$SKILL_ROOT/references/supported-harnesses.md`: read it for source identifiers, storage, skill locations, and override flags.
 
-PowerShell example for Copilot history, the current repository, and project skills only:
+PowerShell (Copilot history, current repository, project skills only):
 
 ```powershell
 python (Join-Path $SKILL_ROOT 'scripts\collect_sessions.py') `
     --out $REPORT_DIR --harness copilot --repo (git rev-parse --show-toplevel)
 ```
 
-Replace the scope arguments with the user's choices before execution.
+Substitute the user's scope choices first.
 
-Read `$SKILL_ROOT/references/collection.md` (Collector flags) before you change a collector default.
+Read `$SKILL_ROOT/references/collection.md` (Collector flags) before changing a collector default.
 
-Read `$REPORT_DIR/inventory.json`, including `collection_status` and `collection_issues`.
-State `scope_resolution` in the report: included roots with their session counts, rejected roots with reasons, and that clone discovery is unsupported.
-Sessions from removed worktrees stay in scope by recorded branch (`removed_checkout_sessions`). A directory name never grants access.
-Note `stats.sessions_skipped_idle`: sessions whose last record is newer than `--min-idle-minutes` (default 15) are skipped because they may still be running; disclose the count.
-Disclose partial collection before interpreting usage or recommending changes.
-Same-name definitions with different content stay in usage and coverage.
-`skill_variants` in `inventory.json` lists each one with its paths and `sha256`, and names the current edit target.
-`stats.ambiguous_skills` counts these names. It is information, not a collection failure.
-Historical attribution for these names is `unresolved`: the transcript does not record which bytes ran.
+Read `$REPORT_DIR/inventory.json`, with `collection_status` and `collection_issues`.
+Report `scope_resolution`: included roots with session counts, rejected roots with reasons, and that clone discovery is unsupported.
+Sessions from removed worktrees stay in scope by recorded branch (`removed_checkout_sessions`). Directory names never grant access.
+Disclose `stats.sessions_skipped_idle`: sessions with a last record newer than `--min-idle-minutes` (default 15) are skipped as possibly still running.
+Disclose partial collection before interpreting usage or recommending.
+Same-name definitions with different content stay in usage and coverage; `skill_variants` in `inventory.json` lists each with paths, `sha256`, and the current edit target.
+`stats.ambiguous_skills` counts these names: information, not a collection failure.
+Their historical attribution is `unresolved`: transcripts do not record which bytes ran.
 Never present a fingerprint as the version a past conversation executed.
-A session's `skill_attribution` marks usage whose definition is unresolved, with `evidence` of `path`, `bare_name`, `qualified_name`, or `unrecorded`.
+A session's `skill_attribution` marks unresolved-definition usage, with `evidence` of `path`, `bare_name`, `qualified_name`, or `unrecorded`.
 If `sessions_sampled` is 0, report no scoreable conversations and stop.
-If `skills_found` is 0, continue with `skill_coverage` set to 0.
-Recommend creation only when a failed conversation demonstrates a capability gap.
+If `skills_found` is 0, continue with `skill_coverage` 0.
+Recommend creation only when a failed conversation shows a capability gap.
 
 #### Sampling disclosure
 
-Read `$SKILL_ROOT/references/collection.md` (Sampling disclosure) before you write the sampling part of the report. It holds the per-harness rule, the `inventory.json` fields to report per harness, the cap-coverage wording, and the skill-bootstrap seed handoff.
+Read `$SKILL_ROOT/references/collection.md` (Sampling disclosure) before writing the report's sampling part: per-harness rule, per-harness `inventory.json` fields, cap-coverage wording, skill-bootstrap seed handoff.
 
-When the run covered exactly one repository, you can pass the inventory to `skill-bootstrap` as a candidate seed under that handoff contract. In a bootstrap child run, return it to the caller instead of starting another run.
+If the run covered exactly one repository, you can pass the inventory to `skill-bootstrap` as a candidate seed under that handoff. In a bootstrap child run, return it to the caller instead of starting another run.
 
 ### Step 1a: ADR drift
 
@@ -203,102 +184,93 @@ When asked, follow the Workflow in `$SKILL_ROOT/references/adr-drift.md` (comman
 
 ### Step 2: Score each sampled transcript
 
-Score efficiency, code quality, procedure compliance, and verbosity. Batch by bytes: at most 150 KB per scorer (`--max-batch-bytes 150000`). Delegate only within the user's authorized data boundary. A locally launched agent can still use a remote model provider. Pass the following rubrics as context:
+Batch by bytes: at most 150 KB per scorer (`--max-batch-bytes 150000`). Delegate only within the user's authorized data boundary: local agents can still use remote model providers. Pass the rules below and:
 
 - `$SKILL_ROOT/scorers/efficiency.md`
 - `$SKILL_ROOT/scorers/code-quality.md`
 - `$SKILL_ROOT/scorers/procedure-compliance.md`
 - `$SKILL_ROOT/scorers/verbosity.md`
 
-Instructions: For each session in `inventory.json` with `sampled: true`, read its `transcript_path`. Ignore other files in `$REPORT_DIR/transcripts/`. Judge each on all four rubrics. Judge procedure compliance only by global rules and that session's own `cwd` rule files (cwd gone: that repo's main checkout, matched by remote or path; else `insufficient_evidence`). A shared brief names no repo's rules. For each scorer record: label, numeric score (from the rubric's label table), and a 1-3 sentence reason citing specifics from the transcript. Where a transcript lacks the evidence a scorer needs (no code changes, no assistant prose, no rule or tool detail), record `insufficient_evidence` for that scorer and exclude it from its average and the failed-conversation filter.
+Read the `transcript_path` of each `inventory.json` session with `sampled: true`. Ignore other files in `$REPORT_DIR/transcripts/`. Judge each on all four rubrics, procedure compliance only by global rules and that session's own `cwd` rule files (cwd gone: that repo's main checkout, matched by remote or path; else `insufficient_evidence`). A shared brief names no repo's rules. Record per scorer: label, numeric score (from the rubric's label table), and a 1-3 sentence reason citing transcript specifics. If a transcript lacks a scorer's evidence (no code changes, assistant prose, or rule or tool detail), record `insufficient_evidence` and exclude it from that average and the failed-conversation filter.
 
 ### Step 3: Aggregate
 
-Write every scored result to `$REPORT_DIR/scores.json` in the shape `$SKILL_ROOT/references/audit-workflow.md` defines, then compute the aggregates with the script instead of by hand:
+Write all scored results to `$REPORT_DIR/scores.json` (shape: `$SKILL_ROOT/references/audit-workflow.md`); compute aggregates by script, not by hand:
 
 ```bash
 python3 "$SKILL_ROOT/scripts/audit_scores.py" "$REPORT_DIR/scores.json" --out "$REPORT_DIR/score_artifact.json"
 ```
 
-Step 5 fills the `report.json` numbers from the artifact. The reference also covers `pre_cutoff`, batched reviews, and the aggregate formulas the script computes: curved dimension means, `skill_coverage`, the weighted `overall`, and a per-harness `overall` that is never averaged back into the combined one.
+Step 5 reads the artifact. That reference covers `pre_cutoff`, batched reviews, and the aggregate formulas the script computes: curved dimension means, `skill_coverage`, the weighted `overall`, and a per-harness `overall` that is never averaged back into the combined one.
 
-The upstream `overall` weights reward skill adoption independently of accepted outcomes.
-Skill coverage does not prove that skills improved those outcomes.
+Upstream `overall` weights reward skill adoption independently of accepted outcomes; skill coverage does not prove skills improved them.
 
-Then, define `failed_conversations` from each conversation's raw, uncurved scorer results. A conversation fails when at least one applicable efficiency, code-quality, procedure-compliance, or verbosity score is below `0.5`. An `insufficient_evidence` result does not make a conversation fail. A failure caused only by provider termination does not count: when a session's `stats.terminated_by` is set (for example `usage_limit_exceeded`, `server_overloaded`, or `usage_limit_reached`), the transcript ends at a provider cutoff, so a missing final report or terse ending there is not an agent defect. Leave such a conversation out of `failed_conversations` unless it also fails a score on evidence from before the cutoff, and state how many were left out in the findings. Use `failed_conversations` as the evidence for corrective suggestions and draft skill edits. A passing conversation can support only a cut: an instruction that did not apply, a skill that loaded unused, or steps a skill wasted. Start that candidate's `change` text with `Cut:` and cite the passing session. Source: <https://agentskills.io/skill-creation/best-practices> (read all traces, not only failures).
+Define `failed_conversations` from each conversation's raw, uncurved scorer results. A conversation fails when at least one applicable efficiency, code-quality, procedure-compliance, or verbosity score is below `0.5`. `insufficient_evidence` never fails one. A provider cutoff is not an agent defect: when a session's `stats.terminated_by` is set (e.g. `usage_limit_exceeded`, `server_overloaded`, or `usage_limit_reached`), do not count a missing final report or terse ending there; keep that conversation out of `failed_conversations` unless evidence from before the cutoff fails a score, and state in the findings how many were left out. Use `failed_conversations` as the evidence for corrective suggestions and draft skill edits. A passing conversation can support only a cut: an instruction that did not apply, a skill that loaded unused, or steps a skill wasted. Start its `change` text with `Cut:`; cite the passing session. Source: <https://agentskills.io/skill-creation/best-practices> (read all traces, not only failures).
 
-Then derive the substance:
+Derive:
 
-- `top_findings`: the 3 most impactful, specific patterns across sessions. These lead the report and the spoken summary. Make each summary concrete and concise, following the STE-100 standard.
-- `suggestions`: one candidate per supported finding, ranked by frequency times severity. Each names a skill (existing or proposed-new) or a tooling owner and a specific change: a trigger-description fix so it fires when it should, a missing step or check, a command to encode, a new skill to create. Suggestions must trace back to observed waste or defects in `failed_conversations` (or, for a `Cut:` candidate, in a cited passing conversation), not generic best practices. Cite the session (failed, or passing for a `Cut:` candidate), the scorer, and the moment that motivated each one. An installed skill that never triggered in a failed conversation is usually a description problem and worth a suggestion of its own. No static change bar suppresses a candidate; when evidence is too thin to name one, record what is missing.
+- `top_findings`: the 3 most impactful, specific cross-session patterns, concrete and concise per STE-100; they lead the report and spoken summary.
+- `suggestions`: one candidate per supported finding, ranked by frequency × severity. Each names a skill (existing or proposed-new) or tooling owner and a specific change: a trigger-description fix so it fires correctly, a missing step or check, a command to encode, a new skill. Trace each to observed waste or defects in `failed_conversations` (or a `Cut:` candidate's passing conversation), not generic best practices; cite that session, the scorer, and the motivating moment. An installed skill that never triggered in a failed conversation usually has a description problem worth its own suggestion. No static change bar suppresses a candidate; when evidence is too thin to name one, record what is missing.
 
 ### Step 4: Draft skill edits
 
-Follow `$SKILL_ROOT/references/skill-improvements.md` to propose improvements to project skills based on `failed_conversations`, plus `Cut:` candidates from passing conversations.
+Per `$SKILL_ROOT/references/skill-improvements.md`, propose project-skill improvements from `failed_conversations`, plus `Cut:` candidates from passing conversations.
 
-Every candidate keeps `status: "unevaluated"`. Static diagnosis cannot measure whether a change helps.
-Do not start skillopt or skillforge, and do not edit installed skill files. Drafts under `$REPORT_DIR/proposed/` are diagnosis output, not edits. The report supplies the handoff prompts; the user chooses the next action.
-Skillopt evaluates only `skill` candidates with an existing target. A `new-skill` candidate routes through skillforge first, and a `tooling` candidate goes to its named code owner; the renderer writes those routing notes in place of a skillopt run.
+Candidates keep `status: "unevaluated"`. Static diagnosis cannot measure benefit.
+Do not start skillopt or skillforge, and do not edit installed skill files. Never edit the user's real skill files here. Drafts under `$REPORT_DIR/proposed/` are diagnosis output, not edits. The user chooses the next action from the report's handoff prompts.
+Skillopt evaluates only `skill` candidates with an existing target. `new-skill` routes through skillforge first; `tooling` goes to its named code owner; for both, the renderer writes routing notes instead of a skillopt run.
 
-1. Read the skill's current file: `path` in its `skills` entry of `inventory.json`. Set `target` to that exact path and state its `sha256` in the suggestion's `change` text. When the name is in `skill_variants`, leave `target` empty, list every variant's `path` and `sha256` in `variants`, and draft no diff: the user selects the edit target. Never draft against a global-home copy while a repository copy exists.
-2. Write the full improved version to `$REPORT_DIR/proposed/<skill-name>/SKILL.md`, changing only what the evidence justifies. Improve the parts the sessions actually exercised: the trigger description that failed to fire, the missing preflight check, the step the agent had to figure out by trial and error.
-3. Produce a unified diff with Python's `difflib.unified_diff`, reading both files as UTF-8. Store it in the suggestion's `diff` field so it renders in the report.
+1. Read the skill file at its `inventory.json` `skills` entry `path`. Set `target` to that path and state its `sha256` in the suggestion's `change` text. When the name is in `skill_variants`, leave `target` empty, list every variant's `path` and `sha256` in `variants`, and draft no diff: the user selects the edit target. Never draft against a global-home copy while a repository copy exists.
+2. Write the full improved file to `$REPORT_DIR/proposed/<skill-name>/SKILL.md`, changing only what evidence justifies. Improve what sessions exercised, e.g. a trigger description that failed to fire, a missing preflight check, a step found by trial and error.
+3. Diff with `difflib.unified_diff`, reading both files as UTF-8, into the suggestion's `diff` field, which the report renders.
 
-For a proposed-new skill, write the complete new SKILL.md to the same `proposed/` directory and set `diff` to its full content as an addition.
-
-Do not modify the user's real skill files in this step.
+For proposed-new, write the complete SKILL.md to `proposed/` and set `diff` to its full content as an addition.
 
 ### Step 5: Write report.json and render
 
-Write `$REPORT_DIR/report.json` in the shape in `references/report-schema.md`. `assemble_report.py` fills `scores` with the curved dimension values, literal `skill_coverage`, and weighted `overall`; the raw rubric means never go there.
+Before writing `$REPORT_DIR/report.json`, read `$SKILL_ROOT/references/report-schema.md` (shape, full field list).
+`scores` holds curved dimension values, literal `skill_coverage`, and weighted `overall`; raw rubric means never go there.
 
-Read `$SKILL_ROOT/references/report-schema.md` for the full field list before you write the file.
-
-Copy `harness_coverage_complete`, `notice`, `top_level_notice`, each harness's `scoreable`, `skill_candidates`, and `sampled`, and `stats.per_thread` as `sampling.per_thread` from `inventory.json`.
-Write it without numbers, then run `assemble_report.py` per `$SKILL_ROOT/references/audit-workflow.md` to fill `scores`, `sessions_analyzed`, per-harness and per-type `overall`, and `audit`. That reference covers the shareable export too.
-Keep `evaluation.optimization` at `not_run` for every skill-doctor run.
+Copy from `inventory.json`: `harness_coverage_complete`, `notice`, `top_level_notice`, each harness's `scoreable`, `skill_candidates`, and `sampled`, and `stats.per_thread` (as `sampling.per_thread`).
+Write the file without numbers, then run `assemble_report.py` per `$SKILL_ROOT/references/audit-workflow.md` to fill `scores`, `sessions_analyzed`, per-harness and per-type `overall`, and `audit` (that reference covers the shareable export too).
+`evaluation.optimization` stays `not_run` in every skill-doctor run.
 Only a later skillopt result may set `evaluation.optimization` to `run` and a suggestion `status` of `accepted`, `rejected`, or `inconclusive`; that suggestion then needs its own `"evaluation": {"baseline": "<ref>", "candidate": "<ref>"}` object with non-empty references.
-The renderer exits 1 on a measured status without that evidence, a drafted diff for unresolved variants, or a "no beneficial change" verdict without scored evaluation.
-It builds the skillopt and skillforge handoff prompts from each suggestion's own fields. A harness with no scored session gets no `overall`.
+The renderer exits 1 on a measured status without that evidence, a diff for unresolved variants, or a "no beneficial change" verdict without scored evaluation.
+It builds the skillopt and skillforge handoff prompts from each suggestion's own fields. An unscored harness gets no `overall`.
 
 ```bash
 python3 "$SKILL_ROOT/scripts/render_report.py" "$REPORT_DIR/report.json" --open
 ```
 
-PowerShell equivalent:
+PowerShell:
 
 ```powershell
 python (Join-Path $SKILL_ROOT 'scripts\render_report.py') (Join-Path $REPORT_DIR 'report.json') --open
 ```
 
-For a bootstrap child run, omit `--open` and return the report path.
+In a bootstrap child run, omit `--open` and return the report path.
 
 After Step 1a, add `adr_drift` per `references/report-schema.md`.
 
-This writes one self-contained `$REPORT_DIR/report.html` and attempts to open it in the default browser. The scorecard, findings, and suggested edits appear on one page. Long diffs collapse behind a "Show more" toggle, and a "Share" button saves a 2400x1350 PNG locally. There is no separate card file.
+It writes self-contained `$REPORT_DIR/report.html` (one page: scorecard, findings, suggested edits) and tries to open the browser. Long diffs collapse behind a "Show more" toggle; a "Share" button saves a 2400x1350 PNG locally. No separate card file.
 
 ### Step 6: Output
 
-Tell the user the grade and the three findings, in text.
-Then state the `evaluation:` line that `render_report.py` printed, verbatim. It matches the report's evaluation status.
+Tell the user the grade and three findings in text, then the `evaluation:` line `render_report.py` printed, verbatim (it matches the report's status).
 Name each candidate with its status. Never describe an empty or static-only suggestion list as evidence that no change would help.
 
-After Step 1a, add one line of finding counts by group. For an ADR-only run, that line and the report path are the whole output.
+After Step 1a, add one line of finding counts by group; for an ADR-only run, that line and the report path are the whole output.
 
 Finish with the absolute path to `REPORT_DIR/report.html`.
 Do not apply suggested edits without the user's explicit instruction.
-The report carries no vendor branding. The fork's MIT attribution remains in `LICENSE` and the header of this file.
+The report carries no vendor branding; MIT attribution stays in `LICENSE` and this file's header.
 
 ## Verification
 
-- [ ] `inventory.json` reflects the chosen projects, sources, and skill scope.
-- [ ] The report states per-harness candidate and sampled counts, and says when the cap prevented full harness coverage.
-- [ ] Each proposed edit cites a failed conversation and its scorer evidence; a `Cut:` candidate cites the passing conversation instead.
-- [ ] Every candidate is `unevaluated` and carries both handoff prompts; nothing started skillopt or skillforge.
-- [ ] The spoken summary repeats the renderer's `evaluation:` line.
-- [ ] `report.html` exists and displays scores and proposed edits.
-- [ ] Standalone runs open the report; bootstrap child runs return its path.
-- [ ] Original skill files remain unchanged.
-- [ ] ADR drift left each repo unchanged; every finding has a fix.
-
-If no sessions were sampled, report that result instead of fabricating scores.
+- [ ] `inventory.json` matches chosen projects, sources, skills.
+- [ ] Report gives per-harness candidate and sampled counts; says if the cap prevented full harness coverage.
+- [ ] Each edit cites a failed conversation and scorer evidence (`Cut:`: the passing one).
+- [ ] Candidates are `unevaluated` with both handoff prompts; skillopt, skillforge not started; skill files unchanged.
+- [ ] Summary repeats the `evaluation:` line.
+- [ ] `report.html` shows scores and edits; standalone runs open it, bootstrap children return its path.
+- [ ] ADR drift changed no repo; every finding has a fix.
