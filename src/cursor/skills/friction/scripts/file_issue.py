@@ -1,11 +1,12 @@
 """The filing gate for a friction issue.
 
-Order: validate the body (exit 1, create nothing, when invalid), create the
-issue through the github skill's ``new_issue.py`` with the validated text, so the
-filed body is the body that passed, set each native relationship, read the
+Order: build the text ``new_issue.py`` will publish (the body, then the Step 0 block and
+the source marker it adds), validate that text (exit 1, create nothing, when invalid),
+create the issue through the github skill's ``new_issue.py``, set each native relationship, read the
 relationships back, then apply the given labels plus the labels the validator
-requires with ``set_issue_labels.py``. The factory queue lists issues by label, so
-an issue joins it only after its blockers exist. A relationship or label step
+requires with ``set_issue_labels.py``. The factory queue lists issues by the ``friction``
+label, so that label goes last, in its own call: an issue joins the queue only after its
+blockers and its state labels exist. A relationship or label step
 that fails after the issue exists exits 1 and prints the created number, so the
 caller repairs that issue and does not file it again.
 
@@ -61,11 +62,12 @@ try:
         create_issue,
         default_runner,
         issue_number_arg,
+        issue_provenance,
         parse_args,
         read_relationships,
         set_labels,
     )
-    from validate_issue import validate
+    from validate_issue import LABEL_FRICTION, validate
 finally:
     sys.path.remove(_HERE)
 
@@ -151,6 +153,34 @@ def _create_args(args: argparse.Namespace, body: str) -> list[str]:
     return command + _scope(args)
 
 
+def published_text(args: argparse.Namespace, body: str) -> str:
+    """Build the issue text ``new_issue.py`` publishes, with its own ``issue_provenance`` code.
+
+    Step 0 evidence that ``new_issue.py`` refuses adds no block here. That script reports the
+    refusal and creates nothing.
+
+    Returns:
+        The body with the Step 0 block and the source marker, when they apply.
+    """
+    provenance = issue_provenance()
+    answers = ("", "") if has_visible_step0(body) else (STEP0_Q3, STEP0_Q5)
+    _, block = provenance.step0_evidence(args.source, body, *answers)
+    text = f"{body.rstrip()}\n\n{block}" if block else body
+    return str(provenance.with_human_marker(args.source, text))
+
+
+def _set_labels(runner: Runner, number: int, labels: list[str], scope: list[str]) -> None:
+    """Apply every other label, then ``friction`` alone, which puts the issue in the queue.
+
+    ``set_issue_labels.py`` goes on after a label fails, so one call could queue an issue
+    without its ``friction:unmeasured`` label. A failed first call raises before the second.
+    """
+    others = [label for label in labels if label != LABEL_FRICTION]
+    if others:
+        set_labels(runner, number, others, scope)
+    set_labels(runner, number, [LABEL_FRICTION], scope)
+
+
 def _link(runner: Runner, args: argparse.Namespace, number: int) -> None:
     """Set each requested native relationship on the new issue."""
     wanted = [("blocked-by", n) for n in args.blocked_by]
@@ -213,7 +243,7 @@ def _file(runner: Runner, args: argparse.Namespace, body: str, labels: list[str]
         wants_relation = bool(args.blocked_by or args.parent)
         missing = missing_relations(runner, args, number) if wants_relation else []
         if not missing:
-            set_labels(runner, number, labels, _scope(args))
+            _set_labels(runner, number, labels, _scope(args))
     except GithubScriptError as exc:
         # The issue exists. Exit 1, not the script's code, so a caller never files it again.
         print(json.dumps({"created": number, "error": str(exc)}))
@@ -354,7 +384,12 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     body = _read_body(args.body_file)
     if body is None:
         return EXIT_CONFIG
-    result = validate(body)
+    try:
+        published = published_text(args, body)
+    except GithubScriptError as exc:
+        print(str(exc), file=sys.stderr)
+        return int(exc.code)
+    result = validate(published)
     if not result.valid:
         print(json.dumps({"created": None, "valid": False, "errors": result.errors}))
         return EXIT_INVALID

@@ -36,9 +36,9 @@ The agent writes the body to schema v1, runs `file_issue.py`, and passes `--mile
 
 1. It creates the issue.
 2. It sets each native relationship and reads the relationships back.
-3. When every requested relationship is there, it applies the labels you pass plus `friction` (and `friction:unmeasured` when the cost is unmeasured) with `set_issue_labels.py`, which creates a label the repository lacks.
+3. When every requested relationship is there, it applies the labels you pass (and `friction:unmeasured` when the cost is unmeasured), then `friction` in a second call, with `set_issue_labels.py`, which creates a label the repository lacks.
 
-The labels put the issue in the factory queue, so an issue with a missing blocker stays out of it. A relationship or label step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
+The `friction` label puts the issue in the factory queue, so an issue with a missing blocker or state label stays out of it. A relationship or label step that fails, or a relationship that is missing, exits 1 and prints the created issue number.
 
 If `new_issue.py` reports `Data.issue_number` after a post-create failure, or `Data.existing_issue` after a timeout, the gate prints the issue number as `created` and exits 1.
 
@@ -57,6 +57,8 @@ Labels:
 ## Advanced use
 
 Schema v1 needs a header (`Friction class` and `Scan window` lines) and four sections: `## Measured cost`, `## Evidence`, `## Suspected root cause`, and `## Fix target`. The fix target is one of `skill files`, `AGENTS.md and rules`, `codebase`, `environment and runner config`, `model routing`, or `factory definition`, followed by `:` and a detail. [`SKILL.md`](../../src/claude/skills/friction/SKILL.md) holds the full line shapes.
+
+`friction_schema.py` is the one parser of the schema. The gate and the factory loop both import it, so the gate refuses a body the loop cannot read: a required line in a code fence or indented four spaces, a total above 10^9, costs that add up to more than 10^12, or a `friction-finding` code block. The gate checks the text `new_issue.py` publishes, with the Step 0 block and the source marker.
 
 `total_runs` is the canonical evidence key. The validator reads `completed_runs` as an alias when a body has no `total_runs` line.
 

@@ -30,6 +30,7 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, cast
+from unittest import mock
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -148,12 +149,9 @@ def _file(body: str, source: str, failing: str = "") -> _Filing:
         path = Path(folder) / "body.md"
         path.write_text(body, encoding="utf-8")
         argv = ["--title", "T", "--body-file", str(path), "--milestone", "M", "--source", source]
-        file_issue.validate = validate
-        try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                file_issue.main(argv, runner=runner)
-        finally:
-            file_issue.validate = real_validate
+        quiet = contextlib.redirect_stdout(io.StringIO())
+        with mock.patch.object(file_issue, "validate", validate), quiet:
+            file_issue.main(argv, runner=runner)
     return seen
 
 

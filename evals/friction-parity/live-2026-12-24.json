@@ -1,0 +1,142 @@
+[
+  {
+    "number": 8200,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "area-workflows",
+      "priority:P3",
+      "area-skills",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 1 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No run records the extra work that a skill shipped without a no-skill baseline causes, so tokens or hours lost cannot be counted.\n- Closing measurement: For each skill added in the window, run its eval cases 3 times with the skill and 3 times with no skill, and record the pass-rate difference and tokens per passing run.\n\n## Evidence\n\n- failed_runs: 2\n- total_runs: 2\n- failure_rate: 2/2 (100%)\n- Runs: skills added to `templates/skills/*.SKILL.md.tmpl` on origin/main in the window (`pr`, `pr-quality`); `git log --diff-filter=A`. Neither has a no-skill baseline record; `evals/skill-rewrites/` holds rewrite cases for `pr`, `ship`, and `skill-doctor`, not a no-skill run.\n- Audit: eval-practice audit item 1 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\nADR-127 line 153 exempts a brand-new skill from the eval gate, and `skillopt` never measures a skill against no skill (`src/claude/skills/skillopt/SKILL.md:336-337`). Nothing makes the author record a no-skill baseline before writing the skill.\n\n## Fix target\n\nskill files: `src/claude/skills/skillopt/SKILL.md` (a no-skill baseline step), with an ADR-127 amendment for new skills\n\n## Guidance\nWrite the eval before the skill instructions, and record a run with no skill before the skill exists.\n\n## Covered today\n- Gated rewrites freeze cases before the skill changes: `scripts/validation/skill_rewrite_cases.py:5-6`, ADR-127 item 8 (`ADR-127-workflow-skills-are-script-drivers.md:200`).\n- A no-skill probe exists for gated rewrites: ADR-057 Amendment 2026-11-28 (`ADR-057-prompt-behavioral-evaluation.md:438`).\n- `skill-bootstrap` runs each case without and with the skill (`src/claude/skills/skill-bootstrap/SKILL.md:199`), but only `knowledge` mode makes that baseline mandatory (`:119`).\n\n## Gap\n- A brand-new skill is outside the gate: ADR-127 line 153 says \"A brand-new skill is not a gated change\".\n- `skillopt` never measures skill against no skill (`src/claude/skills/skillopt/SKILL.md:336-337`).\n- Nothing requires the empty-skill baseline to be recorded before the skill text is written. `evals/skill-rewrites/` holds cases for 3 skills (`pr`, `ship`, `skill-doctor`).\n\n## Step 0\n\n### Q3\n\nNew skills ship with no recorded no-skill baseline, so nobody can show the skill beats the model alone\n\n### Q5\n\nEval-practice audit item 1 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8201,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "priority:P3",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 2 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No record classifies an eval failure as a skill defect or an eval defect, so the failures that got the wrong response are not counted.\n- Closing measurement: Classify every failing case in `evals/skill-rewrites/` results over 30 days as skill defect or eval defect with a reason, and count the failures where the response (case edit or skill edit) did not match the class.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 2 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\n`scripts/validation/skill_rewrite_cases.py` blocks every case edit after the skill changes and does not ask whether the edit fixes a grader that contradicts the success criteria, so a grader fix and a weakening look the same.\n\n## Fix target\n\ncodebase: `scripts/validation/skill_rewrite_cases.py` (record a defect class and reason per failing case)\n\n## Guidance\nClassify every eval failure as a skill defect or an eval defect (grader too strict, unclear, or wrong; stimulus does not match real work). Change a grader or stimulus only when it does not match the success criteria or the real work.\n\n## Covered today\n- Run-level classes are enforced: ADR-057 line 440 (`genuine`, `timeout`, `harness_or_serving`, `refusal`, `grader_error`) and `scripts/validation/skill_rewrite_agent_stats.py`.\n- Procedure text says to suspect the grader first: `src/claude/skills/skillopt/references/eval-authoring.md` (`never_passes`), `src/claude/skills/skill-bootstrap/references/authoring-and-gates.md:232`, `skillopt/references/rollout-validity.md`.\n\n## Gap\n- No record ties each failing case to a skill-defect or eval-defect verdict with a reason.\n- `skill_rewrite_cases.py` blocks every case edit after the skill changes and needs a `retired.json` row for a dropped case. It does not ask whether the edit fixes a grader that contradicts the success criteria, so a real grader fix and a weakening look the same.\n- Searched `scripts/validation`, `scripts/eval`, `src/claude/skills/{skillopt,skill-bootstrap}` for `classif`, `defect`, `grader error`.\n\n## Step 0\n\n### Q3\n\nEval failures are not split into skill defects and eval defects, so a wrong grader and a weak skill get the same response\n\n### Q5\n\nEval-practice audit item 2 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8202,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "priority:P3",
+      "area-skills",
+      "Testing",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 3 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No script compares skill text with eval stimuli, so the number of skills that pass by quoting a stimulus is unknown.\n- Closing measurement: For every skill with eval cases, measure the longest shared word run between the skill text and each stimulus, and count the skills over a fixed overlap threshold.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 3 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\nOverfitting protection is prose only (`src/claude/skills/skillopt/references/description-optimization.md:65`). `scripts/eval/_routing_hygiene.py` checks answer-key leakage in the routing corpus, not in skill text.\n\n## Fix target\n\ncodebase: `scripts/eval` (a stimulus overlap check that runs on a skill change)\n\n## Guidance\nOn a pass, check that graders were not weakened during the fix cycle and that stimulus details were not copied into the skill.\n\n## Covered today (graders not weakened)\n- Cases are frozen once the skill changes: `scripts/validation/skill_rewrite_cases.py:185-215`.\n- Stored passes are append-only: `scripts/validation/skill_rewrite_history.py`.\n- A gated change may not also change the runner, the check, or the judge: `scripts/validation/check_skill_rewrite_evidence.py:413`.\n- ADR-127 line 211: \"Nobody lowers a threshold, drops a scenario, or changes a label to pass\".\n\n## Gap (overfitting)\n- No script compares the changed skill text with the eval stimuli. The only rule is prose: `src/claude/skills/skillopt/references/description-optimization.md:65` (\"Do not paste keywords from failed queries\").\n- `scripts/eval/_routing_hygiene.py` checks answer-key leakage in the routing corpus only, not skill text.\n- Author isolation from the `sel` split is procedure only (`src/claude/skills/skillopt/SKILL.md:69-77`).\n- Searched `scripts/validation`, `scripts/eval`, `src/claude/skills/{skillopt,skillforge}/scripts` for `overfit`, `leak`, `verbatim`.\n\n## Step 0\n\n### Q3\n\nA skill can pass its eval by quoting the stimuli, and no check would catch it\n\n### Q5\n\nEval-practice audit item 3 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8203,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "priority:P3",
+      "area-skills",
+      "Testing",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 4 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: The number of skill changes that passed with one failing run in three is not recorded per case.\n- Closing measurement: For each skill case result in the window, count the passes that had exactly one failing run in three, over all passing case results.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 4 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\nADR-057 sets 2 passes in 3 runs as a pass for a non-security case, one clean pass fewer than the guide's rule. The ADR records this as a decision, so a change needs an owner call (label `blocked:human`).\n\n## Fix target\n\nfactory definition: ADR-057 pass rule for non-security skill cases\n\n## Guidance\nA pass needs repeat runs; the guide uses three additional runs, because one passing run is weak evidence.\n\n## Covered today\n- Repeat runs are enforced: `scripts/validation/skill_rewrite_case_stats.py:15` passes a case at `passes >= ceil(2n/3)` and fails a case scored on fewer runs than required (`:228`, `:282`).\n- ADR-057 sets `DEFAULT_RUNS = 3` with a flakiness block at 0.4 (lines 126-128), and 5 runs at 100% for the security tier (lines 118-119).\n- Carried baseline cases must pass every run: `scripts/validation/skill_rewrite_receipt.py:83`.\n\n## Gap\n- For a non-security case, 2 passes in 3 runs is a pass. That is one fewer clean pass than the guide's rule (a first pass plus three more).\n- This is a recorded decision (ADR-057), so the change needs an owner call. The question: should a changed skill case need every run to pass, or more runs, before it counts?\n\n## Step 0\n\n### Q3\n\nA skill change can pass with one failing run in three, a lower consistency bar than the guide\n\n### Q5\n\nEval-practice audit item 4 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8204,
+    "labels": [
+      "enhancement",
+      "agent-orchestrator",
+      "agent-qa",
+      "area-prompts",
+      "area-infrastructure",
+      "priority:P3",
+      "automation",
+      "area-skills",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 5 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No script computes trigger rates, so how often a routing case passes only because the request names the skill is not counted.\n- Closing measurement: Count the cases in `evals/skill-description-routing/queries.json` whose request names the target skill, and add unrelated-request cases and record the share that load no skill.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 5 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\n`evals/README.md:108` tells case authors to name the skill the way a user does, while `description-optimization.md:125` says the opposite. The case kinds (`verbatim`, `close`, `paraphrase`, `boundary`) have no unrelated request that should load no skill.\n\n## Fix target\n\ncodebase: `evals/README.md:108` and `evals/skill-description-routing/queries.json` (a negative case kind)\n\n## Guidance\nGraders record whether the skill loaded; the skill name stays out of the test request; one unrelated request, where no skill should load, is a negative case.\n\n## Covered today\n- Skill-loaded graders: 130 `tool_used` graders under `evals/skills/` (route graders defined in `evals/README.md:112`).\n- `evals/skill-description-routing/` records the first `Skill` call as `correct`, `wrong`, or `none`.\n- Trigger-rate procedure with near-miss negatives: `src/claude/skills/skillopt/references/description-optimization.md:29`, `:36-40`.\n\n## Gap\n- `evals/README.md:108` tells case authors that the prompt \"names the skill the way a user does\". `description-optimization.md:125` says the opposite: \"Include should-trigger queries that never name the domain\".\n- `evals/skill-description-routing/queries.json` kinds are `verbatim`, `close`, `paraphrase`, `boundary`; none is an unrelated request that should load no skill.\n- No script requires a negative case in a skill's case set. `description-optimization.md:42`: \"No skillopt script computes trigger rates\".\n\n## Step 0\n\n### Q3\n\nRouting evals can pass because the request names the skill, and no case checks that an unrelated request loads nothing\n\n### Q5\n\nEval-practice audit item 5 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8205,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "area-workflows",
+      "priority:P3",
+      "automation",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 6 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: The model sweep records no duration and no skill-loaded field, so the cost of a routing decision made without them is not measurable from its output.\n- Closing measurement: Add duration and skill-loaded fields to `scripts/eval/_model_sweep_core.py` output, rerun the last sweep, and count the KEEP_PIN or DROP_PIN decisions that change.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 6 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\n`scripts/eval/_model_sweep_core.py` records no duration or skill-loaded field and states no minimum number of runs per model before a pin decision.\n\n## Fix target\n\ncodebase: `scripts/eval/_model_sweep_core.py` (duration, skill-loaded, and a run minimum)\n\n## Guidance\nCompare models on an unchanged eval (same stimuli, graders, skill, settings). Compare graders passed, skill loaded, time, tokens, and cost. Run each model several times before a routing decision.\n\n## Covered today\n- Same fixtures across models is enforced: `scripts/eval/_model_sweep_core.py:128-136` fails on different `fixture_set_sha` values.\n- Tokens and cost are recorded: `_model_sweep_core.py:80-86`. Roll-up: `scripts/eval/eval_model_routing.py` into `evals/model-routing/routing.json`.\n\n## Gap\n- `_model_sweep_core.py` records no duration and no skill-loaded field (`grep -cE \"duration|latency|elapsed|skill_loaded\"` returns 0).\n- The sweep runs agent fixtures (`eval-agent-vs-baseline.py`), not skill cases with `tool_used` graders, so \"skill loaded\" cannot be compared per model.\n- No minimum number of runs per model before a KEEP_PIN or DROP_PIN decision is stated in the sweep core.\n\n## Step 0\n\n### Q3\n\nRouting decisions compare models without time or skill-load data and with no stated run minimum\n\n### Q5\n\nEval-practice audit item 6 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8206,
+    "labels": [
+      "enhancement",
+      "agent-qa",
+      "area-workflows",
+      "priority:P3",
+      "automation",
+      "area-skills",
+      "task",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 7 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No CI run records the defects a skill eval would have caught, so tokens or hours lost to them cannot be counted.\n- Closing measurement: Run the eval for each skill changed in the window at its merge commit and its parent, and count the merges where the pass rate fell.\n\n## Evidence\n\n- failed_runs: 166\n- total_runs: 166\n- failure_rate: 166/166 (100%)\n- Runs: first-parent commits on origin/main in the window that touch `src/claude/skills/` or `templates/skills/` (`git log --first-parent`); no CI job runs a skill eval, so each one merged with no eval run.\n- Audit: eval-practice audit item 7 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\nNo CI job runs a skill eval: the owner deleted the agent-environment eval jobs (ADR-057 Amendment 2026-11-25). The evidence check covers gated changes only and cannot prove a model ran (ADR-127 line 248). Restoring a model-running job needs an owner decision on cost and credentials (label `blocked:human`).\n\n## Fix target\n\nenvironment and runner config: a CI job that runs the changed skill's eval on a skill PR\n\n## Guidance\nA PR that changes a skill runs that skill's eval before merge (GitHub ships this as the Evals Action pattern).\n\n## Covered today\n- `Validate PR` (a required context) runs `scripts/validation/check_skill_rewrite_evidence.py` (`.github/workflows/pr-validation.yml:336`). It checks committed eval results against HEAD with no model call.\n\n## Gap\n- No CI job runs a skill eval. ADR-057 Amendment 2026-11-25 records that the owner deleted the agent-environment eval jobs: \"No CI job runs the eval now.\"\n- ADR-127 line 248: \"The check cannot prove a model ran. A hand-built results file with matching hashes would pass.\"\n- The evidence check covers gated changes only. ADR-127 line 153 leaves new skills out, and other prompt edits stay advisory (ADR-057 line 135).\n- The deletion was an owner decision with a recorded reason (no deployments approved or run). Restoring a model-running job needs a new owner decision on cost and credentials.\n\n## Step 0\n\n### Q3\n\nSkill changes merge with no eval run in CI; the only check is committed evidence that a hand-built file can satisfy\n\n### Q5\n\nEval-practice audit item 7 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8207,
+    "labels": [
+      "documentation",
+      "enhancement",
+      "agent-qa",
+      "area-workflows",
+      "priority:P3",
+      "automation",
+      "area-skills",
+      "area-validation",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "Friction class: `eval-practice`. Source: `audit`.\nSource: GitHub Blog, 'How to use evals to make GitHub Copilot more effective' (2026-12-16). Audit run 2026-12-18 at commit `9b0da792a1` (origin/main).\nScan window: 2026-11-18T04:00:45Z to 2026-12-18T04:00:45Z.\n\nBackfilled 2026-12-18 to friction-issue schema v1 (`friction` skill). The audit sections below are the original filing, unchanged.\n\nAudit item 8 of 8.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: No record links a repeated session correction to an eval case, so the repeated corrections are not counted.\n- Closing measurement: Run `src/claude/skills/skillopt/scripts/mine_sessions.py rank` over 30 days of sessions and count the corrections that repeat in two or more sessions with no case in `evals/skills/<skill>/`.\n\n## Evidence\n\n- failed_runs: unmeasured\n- total_runs: unmeasured\n- failure_rate: unmeasured\n- Audit: eval-practice audit item 8 of 8, run 2026-12-18 at `9b0da792a1` (origin/main); the Gap section below cites each file and line.\n\n## Suspected root cause\n\nNothing requires a repeated correction to land a new case in `evals/skills/<skill>/`, no script checks that a skill has cases traced to a real correction, and no schedule runs the session mining.\n\n## Fix target\n\ncodebase: `src/claude/skills/skillopt/scripts/mine_sessions.py` (a scheduled run that files the cases)\n\n## Guidance\nGrow the eval from real work: add stimuli and graders from actual corrections and new situations, including by mining past sessions for repeated corrections.\n\n## Covered today\n- Procedure: `src/claude/skills/skillopt/references/description-optimization.md:115-127` turns a routing miss into three fixtures.\n- Mining tools: `src/claude/skills/skillopt/scripts/mine_sessions.py` (`rank`, `tasks`, `collect`); `skillopt/SKILL.md:312-315` asks for a defect confirmed in two sessions; `skill-bootstrap` uses verified friction as a gate (`SKILL.md:118`).\n\n## Gap\n- Nothing requires a repeated correction to land a new case in `evals/skills/<skill>/`.\n- No script checks that a skill has cases traced to a real correction. The `source` field (`outcome:<ref>` or `lens:<name>`, `evals/README.md:92`) is a convention.\n- No schedule runs the mining. Case growth depends on someone starting it by hand.\n\n## Step 0\n\n### Q3\n\nCorrections that repeat across sessions do not reach the eval, so the same mistakes stay untested\n\n### Q5\n\nEval-practice audit item 8 of 8 against the GitHub evals guide (2026-12-16), run 2026-12-18 at 9b0da792a1\n"
+  },
+  {
+    "number": 8209,
+    "labels": [
+      "enhancement",
+      "area-workflows",
+      "area-infrastructure",
+      "priority:P3",
+      "automation",
+      "metrics",
+      "source:agent",
+      "friction",
+      "friction:unmeasured"
+    ],
+    "body": "<!-- friction-key: improvement-loop:prerequisite:session-replay-runner -->\nFriction class: `factory-eval`. Source: `improvement-loop`.\nScan window: 2026-12-11T02:42:04Z to 2026-12-18T02:42:04Z.\n\n## Measured cost\n\n- cost: unmeasured\n- Reason: the only cost cited so far came from #8184, which closed as a false positive (the spend collector counted cache reads as spend), so no measured cost of the missing runner exists.\n- Closing measurement: tokens per accepted outcome on a fixed long-horizon task suite, or on replayed sessions, for each compaction or session-length setting, at least 3 runs per arm.\n\n## Evidence\n\n- failed_runs: 1\n- total_runs: 1\n- failure_rate: 1/1 (100%)\n- Improvement loop cycle 1 (2026-12-18, ledger #8197): #8184 ranked first by cost, and no eval could measure a fix before and after.\n- #8198: 12 of 12 found sessions carry 194k to 264k tokens per request, 95.3% to 97.6% cache reads, so the levers are session length and the auto-compaction threshold.\n- #8184 is closed as a false positive: its excess-token count included cache reads.\n\n## Suspected root cause\n\nNo runner replays a recorded multi-day session at its recorded state with one setting changed, and no fixed long-horizon task suite exists. A live before-and-after reading across a week of threads is observational, because the task mix changes between windows. So the loop cannot gate a fix for a token-outlier finding.\n\n## Fix target\n\ncodebase: a session replay runner under `scripts/eval/`, or a fixed long-horizon task suite under `evals/` (for example 3 orchestration tasks, at least 3 runs per arm) that reports tokens per accepted outcome for each compaction or session-length setting.\n\n## Step 0\n\n### Q3\n\nThe factory improvement loop: #8198 and every later token-outlier finding are blocked until this runner exists.\n\n### Q5\n\nCycle 1 on 2026-12-18: #8184 ranked first by cost and no eval could gate a fix; #8184 later closed as a false positive, so the runner's cost is unmeasured.\n"
+  }
+]

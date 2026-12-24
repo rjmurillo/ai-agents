@@ -120,6 +120,8 @@ config:
     - scripts/ci/**
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
+    - src/claude/skills/friction/scripts/__init__.py
+    - src/claude/skills/friction/scripts/friction_schema.py
     - scripts/github_core/**
     - scripts/__init__.py
     - scripts/hook_utilities/__init__.py

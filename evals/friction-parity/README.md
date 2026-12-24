@@ -29,6 +29,14 @@ Groups: `control`, `fixed-8211` (the two cases PR 8211 fixed), `issue-case-1` to
 Known open: the gate accepts any unit word, such as `dollars`. The factory maps only the
 units in `judge_format.cost_units` of the blueprint, which does not ship with the skill.
 
+`live-2026-12-24.json` holds the bodies of issues 8200 to 8207 and 8209, read on 2026-12-24.
+`tests/factory/test_friction_parity.py` checks that each still passes the gate.
+
+## Results
+
+- Before: 15 of 22 mismatches (commit 408fc3c7ef, 2026-12-24).
+- After: 0 of 22 mismatches (2026-12-24, the change for issue 8231).
+
 ## Run
 
 ```bash
