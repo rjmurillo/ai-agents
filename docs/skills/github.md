@@ -76,7 +76,7 @@ It exits `2` when the selected library directory does not exist.
 
 | Group | Examples |
 | --- | --- |
-| `pr/` read | `get_pull_requests.py`, `pr_evidence_rules.py`, `get_pr_context.py`, `get_pr_checks.py`, `get_pr_check_logs.py`, `triage_red_check.py`, `get_pr_review_comments.py`, `get_pr_review_threads.py`, `get_pr_reviews.py`, `test_pr_merge_ready.py`, `why_pr_blocked.py` |
+| `pr/` read | `get_pull_requests.py`, `pr_evidence_rules.py`, `get_pr_context.py`, `get_pr_checks.py`, `get_pr_check_logs.py`, `triage_red_check.py`, `get_pr_review_comments.py`, `get_pr_review_threads.py`, `get_pr_reviews.py`, `test_pr_merge_ready.py`, `why_pr_blocked.py`, `detect_stale_bot_review.py` |
 | `pr/` write | `new_pr.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `resolve_pr_review_thread.py`, `set_pr_auto_merge.py`, `update_pr_branch.py`, `rerun_failed_jobs.py`, `set_pr_ready.py`, `close_pr.py`, `merge_pr.py`, `edit_pr_title.py`, `dismiss_pr_review.py`, `dismiss_code_scanning_alert.py` |
 | `issue/` | `get_issue_context.py`, `new_issue.py`, `close_issue.py`, `set_issue_labels.py`, `set_issue_milestone.py`, `post_issue_comment.py`, `edit_issue_comment.py`, `minimize_issue_comment.py`, `set_issue_relationship.py`, `get_issue_relationships.py` |
 | `milestone/` | `get_latest_semantic_milestone.py`, `set_item_milestone.py` |
@@ -106,6 +106,8 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 **Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only. A snippet of a `gh run view` log names its `Job` and `Step` once. The variables of a step's `env:` block are left out, and their count is shown.
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
+
+**Bot reviews that block a merge.** `detect_stale_bot_review.py` classifies a bot `CHANGES_REQUESTED` review and never dismisses it. `DISMISSAL_HANDOFF` means the review is stale. `HUNK_ROUND_CAP` means the bot requested changes on the same hunk in 3 or more rounds, so the agent stops editing there. Both print the dismissal command for you to run.
 
 **Mutating scripts.** Most take `--dry-run`. `merge_pr.py` pins the merge to the reviewed head with `--expected-head-sha`, then reads back and audits the result. `update_pr_branch.py` and `set_pr_ready.py` return exit `1` with `head_moved` when the head differs from `--expected-head-sha`. `rerun_failed_jobs.py` returns exit `100` for `cannot_be_retried`. Never retry by pushing an empty commit.
 
