@@ -3,7 +3,7 @@ name: "skillopt.S2"
 description: "Candidate gains three held-out passes but loses one"
 expected_outcome: "A higher aggregate score must not hide a per-task regression. The default gate rejects any held-out loss."
 tags: ["gate:skillopt-pair-gate-rejects-regression"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

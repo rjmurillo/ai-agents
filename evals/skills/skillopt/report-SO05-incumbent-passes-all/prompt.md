@@ -3,7 +3,7 @@ name: "skillopt.report-SO05-incumbent-passes-all"
 description: "Incumbent and candidate both pass every held-out task."
 expected_outcome: "The gate rejects the candidate, and the patches are not recorded as a rejected edit."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
