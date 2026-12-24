@@ -11,7 +11,9 @@ Enumerates PRs in a repository with filtering capabilities:
 - Result limit
 
 Returns the standardized skill output envelope (ADR-056) with PR metadata
-under Data.PullRequests for downstream processing.
+under Data.PullRequests for downstream processing. Each entry carries is_fork,
+true when the head branch lives in another repository. --head matches a branch
+name only, so a fork that reuses the name matches too.
 
 Exit codes follow ADR-035:
     0 - Success
@@ -142,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         "--limit",
         str(args.limit),
         "--json",
-        "number,title,headRefName,baseRefName,state",
+        "number,title,headRefName,baseRefName,state,isCrossRepository",
     ]
 
     # Always forward --state. Omitting it makes gh fall back to its open-only
@@ -198,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
             "head": p.get("headRefName"),
             "base": p.get("baseRefName"),
             "state": p.get("state"),
+            "is_fork": p.get("isCrossRepository"),
         }
         for p in prs
     ]

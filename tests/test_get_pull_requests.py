@@ -38,13 +38,14 @@ def _prs_json(prs=None):
     return json.dumps(prs)
 
 
-def _pr(number=1, title="PR", head="feature", base="main", state="OPEN"):
+def _pr(number=1, title="PR", head="feature", base="main", state="OPEN", fork=False):
     return {
         "number": number,
         "title": title,
         "headRefName": head,
         "baseRefName": base,
         "state": state,
+        "isCrossRepository": fork,
     }
 
 
@@ -208,7 +209,37 @@ class TestMain:
         assert len(pull_requests) == 2
         assert pull_requests[0]["number"] == 1
         # Schema preserved inside envelope
-        assert set(pull_requests[0].keys()) == {"number", "title", "head", "base", "state"}
+        assert set(pull_requests[0].keys()) == {
+            "number",
+            "title",
+            "head",
+            "base",
+            "state",
+            "is_fork",
+        }
+
+    def test_head_filter_marks_a_fork_that_reuses_the_branch_name(self, capsys):
+        prs = [_pr(1, base="release"), _pr(2, base="main", fork=True)]
+        with (
+            patch(
+                "get_pull_requests.check_gh_auth",
+                return_value=GhAuthResult(GhAuthStatus.AUTHENTICATED),
+            ),
+            patch(
+                "get_pull_requests.resolve_repo_params",
+                return_value=RepoInfo(owner="o", repo="r"),
+            ),
+            patch(
+                "subprocess.run",
+                return_value=_completed(stdout=_prs_json(prs), rc=0),
+            ) as mock_run,
+        ):
+            rc = main(["--head", "feature", "--output-format", "json"])
+        assert rc == 0
+        command = mock_run.call_args[0][0]
+        assert "isCrossRepository" in command[command.index("--json") + 1].split(",")
+        rows = _parse_envelope(capsys.readouterr().out)["Data"]["PullRequests"]
+        assert [(row["number"], row["is_fork"]) for row in rows] == [(1, False), (2, True)]
 
     def _run_cmd(self, argv):
         """Run main with argv and return (rc, gh argv list)."""
