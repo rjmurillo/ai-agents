@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [templates/]
 |Canonical source for five ADR-109 artifact classes: agents, rules, skills, ho... (see: .project-toolkit/context/templates/details/templates.md)
 [Matters]

@@ -33,7 +33,7 @@ The skill runs the analyzer and returns a JSON classification: `Skill`, `Passive
 | --- | --- | --- |
 | `analyze_skill_placement.py` | JSON with `classification`, `confidence`, `reasoning`, and `recommendations` | `0` success, `1` error |
 | `compress_markdown_content.py` | Compressed markdown report (JSON on stdout by default) | `0` done, `1` input not found, `2` invalid level, `3` output write failed, `4` tiktoken not installed |
-| `extract_and_index.py` | Detail files plus a compact pipe-delimited index | `0` success, `1` error, `2` config, `3` external, `4` tiktoken not installed |
+| `extract_and_index.py` | Detail files plus a compact pipe-delimited index that opens with an `IMPORTANT` line telling the model to read the detail files | `0` success, `1` error, `2` config, `3` external, `4` tiktoken not installed |
 | `distill_artifact.py` | A cached markdown digest of a log or diff with line citations; no model call | `0` success, `2` config, `3` external |
 | `test_skill_passive_compliance.py` | Compliance report against the decision framework | `0` pass, `1` violations |
 

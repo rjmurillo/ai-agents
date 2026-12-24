@@ -111,6 +111,8 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 
+**The PR of your branch.** `get_pull_requests.py --current-branch` returns the PR of the checked-out branch, in any state, or an empty list. It also finds a PR whose head is a fork. `--head <branch>` matches the name alone, so a fork that reuses the name matches too.
+
 **Bot reviews that block a merge.** `detect_stale_bot_review.py` classifies a bot `CHANGES_REQUESTED` review and never dismisses it. `DISMISSAL_HANDOFF` means the review is stale. `HUNK_ROUND_CAP` means the bot requested changes on the same hunk in 3 or more rounds, so the agent stops editing there. Both print the dismissal command for you to run.
 
 **Duplicate issues.** `close_issue.py --issue <n> --duplicate-of <canonical>` closes an issue as a duplicate, and GitHub records which issue it duplicates. It takes `123`, `#123`, or `owner/repo#123`, and replaces `--reason`. On a closed issue it sets or changes the link. It exits `3` when GitHub does not record the link.

@@ -3,7 +3,7 @@ name: "skillopt.report-SO03-clipped-sel-answer"
 description: "One candidate held-out answer was clipped and recorded as a string."
 expected_outcome: "The gate rejects the candidate, with exit code 1."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
