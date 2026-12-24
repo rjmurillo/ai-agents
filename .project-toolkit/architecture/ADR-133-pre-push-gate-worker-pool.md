@@ -45,7 +45,9 @@ moved, unchanged, to
 `.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`,
 because this record passed its 500-line cap. A short form of each stays here.
 The review of the move is in
-`.project-toolkit/critique/ADR-133-debate-log-7.md`.
+`.project-toolkit/critique/ADR-133-debate-log-7.md`. The review of the edits
+that followed the votes of debates 6 and 7 is in
+`.project-toolkit/critique/ADR-133-debate-log-8.md`.
 
 ## Context
 
