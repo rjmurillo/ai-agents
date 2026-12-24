@@ -86,7 +86,7 @@ _INERT_FIELD_RE = re.compile(
 _INSTRUCTION_NAMES = frozenset({"claude.md", "claude.local.md", "agents.md", ".claude"})
 #: One `@` file mention, read both as a bare word and as a quoted path. Only a
 #: character measured to stop the expansion may stand before a skipped `@`.
-_MENTION_RE = re.compile(r"""(?<![A-Za-z0-9_"`\[(^,>:])@(?=(\S*))(?=(?:"([^"]*)|'([^'\n]*))?)""")
+_MENTION_RE = re.compile(r"""(?<![A-Za-z"`\[(^,>:])@(?=(\S*))(?=(?:"([^"]*)|'([^'\n]*))?)""")
 #: What the CLI trims from a mention: quotes, any whitespace, a byte order mark.
 _MENTION_EDGE_RE = re.compile(r"""^[\s\ufeff"']+|[\s\ufeff"']+$""")
 #: A value the CLI fills into a skill body. PowerShell's `$env:` is not one.
@@ -258,7 +258,9 @@ def child_reads(stdout: str, reference: str | None) -> tuple[_claude_stream.File
 def opened_reference(
     reads: tuple[_claude_stream.FileRead, ...], skill_name: str | None, reference: str | None
 ) -> bool | None:
-    """Tell whether the text of the skill's reference came back.
+    """Tell whether text of the skill's reference came back.
+
+    A `Read` of a line range counts, so this shows an opened file, not a full one.
 
     Returns:
         None when the run named no reference to look for.
@@ -340,8 +342,8 @@ def refuse_outside_mentions(prompt: str, skill_dir: Path | None) -> None:
         filled = count > 0 and "@" in prompt
     if filled or any(map(_mentions_outside_file, texts)):
         message = (
-            f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file "
-            "outside the workspace"
+            f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file outside "
+            "the workspace, or a prompt with an `@` for a skill that fills in arguments"
         )
         raise RuntimeError(message)
 

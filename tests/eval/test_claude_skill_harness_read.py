@@ -41,6 +41,12 @@ def read_stream(
     return "\n".join([*lines, answer, last])
 
 
+# A failed read of the reference, then a successful read of another file.
+FAILED_CALL = read_stream(result="error").replace('"t1"', '"t0"').splitlines()[1:3]
+OTHER_READ = read_stream(f"{INSTALLED}/SKILL.md").splitlines()
+MIXED_STREAM = "\n".join([OTHER_READ[0], *FAILED_CALL, *OTHER_READ[1:]])
+
+
 def run(skill_dir: Path, prompt: str = "x", reference: str | None = REF) -> HarnessReply:
     return harness.run_harness(
         prompt, model=base.MODEL, skill_dir=skill_dir, skill_name="demo", reference=reference
@@ -65,6 +71,13 @@ def write_skill(skill_dir: Path, body: str) -> None:
         pytest.param(read_stream("~/a.md"), [(None, True)], id="home"),
         pytest.param(read_stream("../ws2/a.md"), [(None, True)], id="traversal"),
         pytest.param(read_stream(None), [(None, True)], id="no path"),
+        pytest.param(read_stream("a\x00b", result="error"), [(None, False)], id="null byte"),
+        pytest.param(read_stream("a\ud800b", result="error"), [(None, False)], id="surrogate"),
+        pytest.param(
+            MIXED_STREAM,
+            [(f"{INSTALLED}/{REF}", False), (f"{INSTALLED}/SKILL.md", True)],
+            id="each result matches its own call",
+        ),
         pytest.param(read_stream("a.md").replace("cwd", "x"), [(None, True)], id="no workspace"),
     ],
 )
@@ -89,6 +102,7 @@ def test_text_from_outside_the_workspace_is_never_returned(
         pytest.param(PLAIN_STREAM, [False], id="no read"),
         pytest.param(read_stream(f"{INSTALLED}/SKILL.md"), [False], id="other file"),
         pytest.param(read_stream(result="error"), [False], id="failed read"),
+        pytest.param(MIXED_STREAM, [False], id="failed read beside another file"),
         pytest.param(read_stream("/etc/passwd", result="error"), [False], id="denied outside read"),
     ],
 )
@@ -162,6 +176,8 @@ def test_inert_frontmatter_is_accepted(skill_dir: Path) -> None:
         "@zz @/etc/passwd",
         "`see @/etc/passwd now`",
         "\ufeff@/etc/passwd",
+        "_@/etc/passwd",
+        "1@/etc/passwd",
         '@" /etc/passwd"',
         '@"\n/etc/passwd"',
         '@"\u00a0/etc/passwd"',

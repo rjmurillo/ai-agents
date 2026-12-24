@@ -224,7 +224,10 @@ def _inside(workspace: Path | None, path: str | None) -> str | None:
     """
     if workspace is None or not isinstance(path, str) or path.startswith("~"):
         return None
-    target = (workspace / path).resolve()
+    try:
+        target = (workspace / path).resolve()
+    except ValueError:  # a null byte or a lone surrogate names no file
+        return None
     return target.relative_to(workspace).as_posix() if target.is_relative_to(workspace) else None
 
 

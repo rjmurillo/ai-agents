@@ -987,7 +987,9 @@ Both arms require Claude Code 2.1.91 or later to disable project hooks and
 skill shell expansion. Every harness arm refuses a prompt or skill whose `@`
 mention names a file outside the workspace. The CLI expands such a mention
 without a tool call, even with `--tools ""`. They also refuse a skill that
-holds a link out of its directory or its own `CLAUDE.md` or `AGENTS.md`.
+holds a link out of its directory or its own `CLAUDE.md` or `AGENTS.md`, and any
+prompt with an `@` when the skill body holds a placeholder such as `$1` or
+`${NAME}`, because the CLI could fill the mention in.
 
 A third harness arm, `skill-read` (issue #7927), measures text that lives in a
 skill's reference file. `skill-routed` cannot, because `--tools ""` leaves the
@@ -995,7 +997,7 @@ model no way to open one. `skill-read` installs and invokes the skill the same
 way, grants the `Read` tool and nothing else, and needs a target with both
 `skill_path` and `reference_path`. Each cell records `harness.reference_read`:
 true only when the stream holds a `Read` of that file and its result came back
-without an error. `harness.file_reads` lists every `Read` with its
+without an error. A read of a line range counts too. `harness.file_reads` lists every `Read` with its
 workspace-relative path. The arm exits 2 for a skill whose frontmatter holds anything
 but inert keys, and a run that got text from outside the workspace errors instead of
 being judged or saved. A run that never opens the reference is scored and reads
