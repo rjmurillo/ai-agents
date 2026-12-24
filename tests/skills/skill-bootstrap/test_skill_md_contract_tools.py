@@ -133,6 +133,7 @@ CHECKLIST_ROUTES = (
     "Keep the Phase 1 boundary snapshot",
     "deliver the run as not accepted",
     "unless the user set a budget and the run reached it",
+    "Quote that budget and say where the run reached it",
     "report's Limits row",
 )
 
@@ -173,6 +174,9 @@ REFERENCE_ROOTS = (*SHIPPED_ROOTS, "src/cursor", "src/muse", "src/hermes/project
 def test_capability_eval_reference_points_at_the_optimization_order(root: str) -> None:
     gates = (_skill_dir(root) / "references/authoring-and-gates.md").read_text(encoding="utf-8")
     link = "(review-and-report.md#context-optimizer-then-skillopt)"
-    verify(link in _section(gates, "## Capability eval"), f"{root}: Phase 5 order link")
+    capability = _section(gates, "## Capability eval")
+    verify(link in capability, f"{root}: Phase 5 order link")
+    verify("ran before this eval (Phase 5 step 1)" in capability, f"{root}: optimizer ran first")
+    verify("[past-bug replay](#past-bug-replay)" in capability, f"{root}: replay before skillopt")
     report = (_skill_dir(root) / REPORT_REFERENCE).read_text(encoding="utf-8")
     verify("\n## context-optimizer then skillopt\n" in report, f"{root}: order section")
