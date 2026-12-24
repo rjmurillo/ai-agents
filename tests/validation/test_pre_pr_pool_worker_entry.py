@@ -215,11 +215,10 @@ class TestWorkerEntry:
 
     @staticmethod
     def test_it_refuses_an_error_that_does_not_pickle() -> None:
-        class LocalError(Exception):
-            """A class defined in a function has no importable name."""
+        error = ValueError(lambda: None)  # a lambda has no importable name
 
-        with pytest.raises(RuntimeError, match="LocalError does not cross the process") as raised:
-            pre_pr_pool_worker._check_transport(LocalError("a"))
+        with pytest.raises(RuntimeError, match="ValueError does not cross the process") as raised:
+            pre_pr_pool_worker._check_transport(error)
         expect(
             raised.value.__cause__ is not None, "the refusal carries the pickle error as its cause"
         )
