@@ -37,6 +37,8 @@ Forked from warpdotdev/common-skills (Warp team), MIT.
 Copyright (c) 2026 Denver Technologies, Inc. See `LICENSE`.
 Maintainers: read `references/upstream-sync.md` before reconciling upstream.
 
+Rationale: both workflows are read-only diagnostics that end in one report with a fix per finding.
+
 Collection and rendering are local; scoring uses the active agent's model provider.
 Do not upload journals or excerpts to additional services. Share only artifacts the user explicitly authorizes.
 
@@ -46,7 +48,7 @@ Collector, renderer: Linux, macOS, Windows; python3 (standard library only); Git
 Linux and macOS: Bash examples, `python3`. Windows: PowerShell examples, `python` (`py -3` if only the launcher is exposed).
 Quote script, project, report paths (spaces, Unicode).
 
-Before either example, set `SKILL_ROOT` to the absolute path of the directory containing this SKILL.md, from the loaded skill's actual file location, even when plugin environment variables are unset.
+Before either example, set `SKILL_ROOT` to the absolute path of the loaded SKILL.md's directory, even when plugin environment variables are unset.
 Never derive it from the working directory or require a Git checkout.
 
 ```bash
@@ -78,7 +80,7 @@ Create the report directory only after startup gate and scope choices.
 | --- | --- |
 | `collect_sessions.py` | Selected journals to `inventory.json` and bounded transcripts. |
 | `render_report.py` | Scored `report.json` to `report.html`; `--open` requests browser launch. |
-| `audit_scores.py` | Validate `scores.json` rubric results; compute Step 3 aggregates. |
+| `audit_scores.py` | Validate `scores.json`; compute Step 3 aggregates. |
 | `assemble_report.py` | Fill `report.json` numbers and `audit` from `scores.json`. |
 | `audit_manifest.py` | Validate `audit_manifest.json` from `collect_sessions.py --audit-manifest`. |
 | `audit_batches.py` | `assign` immutable review batches from `inventory.json`; `import` one batch of score rows into an accepted file. |

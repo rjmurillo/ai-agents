@@ -327,12 +327,10 @@ gate, so it is not a usable PR gate on a repo with debt. Two patterns avoid that
 
 Capture the current repo-wide findings once and commit the baseline; the gate then fails only on findings introduced after that snapshot. In the Examples locator, replace `--output human` with:
 
-```text
-# Save the current full scan as the baseline (JSON envelope form).
---include-adrs --include-skill-descriptions --output json > orphan-ref-baseline.json
-# Later runs suppress the baselined findings; new ones still fail.
---include-adrs --include-skill-descriptions --baseline orphan-ref-baseline.json
-```
+- To save the current full scan as the baseline (JSON envelope form):
+  `--include-adrs --include-skill-descriptions --output json > orphan-ref-baseline.json`
+- For later runs, which suppress the baselined findings and still fail on new ones:
+  `--include-adrs --include-skill-descriptions --baseline orphan-ref-baseline.json`
 
 `--baseline` under Inputs lists the three accepted file shapes. Keys are positional: editing a file shifts line numbers, so regenerate the
 baseline after touching a baselined file, or prefer the changed-files form for

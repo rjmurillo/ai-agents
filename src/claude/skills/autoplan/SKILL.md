@@ -42,7 +42,7 @@ Stable identity `project-toolkit:autoplan`; nothing renamed (REQ-039
 criterion 10, DESIGN-037). This repository's `.claude/skills` shows `autoplan`,
 the packaged plugin `project-toolkit:autoplan`; both select this router.
 `/autoplan` stays this repository's local alias. gstack ships an
-unrelated `autoplan` (four-phase CEO/design/engineering/DX review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. It never selects the gstack pipeline by an unqualified
+unrelated `autoplan` (four-phase CEO/design/engineering/DX review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. This router never selects gstack's by an unqualified
 request: that skill has no `intents` for the long-tail resolver to match.
 
 ## Triggers

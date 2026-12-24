@@ -135,9 +135,9 @@ Report a depth reduction as an improvement only when accepted outcomes hold and
 trust does not regress. Report accepted outcomes, human effort, cost, and
 latency, marking any unmeasured figure `unknown`.
 
-## Phase 0: Skill Triage
+Before each phase, open the References rows that match its work.
 
-At each phase, first open its References rows.
+## Phase 0: Skill Triage
 
 Classify the input, scan the skill ecosystem, score matches, then route to
 USE_EXISTING, IMPROVE_EXISTING, CREATE_NEW, COMPOSE, or CLARIFY. Recommend
