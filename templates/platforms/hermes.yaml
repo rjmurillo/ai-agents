@@ -17,10 +17,8 @@ artifacts:
     # (issue #7406).
     # 397 adds room for references/typescript-parser.md (issue #7435).
     # 398 adds references/python-parser.md (issue #7436).
-    # 399 adds references/powershell-parser.md (issue #7437).
-    # 400 adds the github skill's fix_presence.py (issue #7897). The delivery pack
-    # is now at the Hermes cap, so its next file needs a removal or a new pack.
-    packMaxFiles: 400
+    # 399 adds references/powershell-parser.md (issue #7437), leaving 1 under the cap.
+    packMaxFiles: 399
     # hermes-agent commit whose plugin_guard and install limits this table was
     # measured against. The guard test and the smoke test install this commit.
     hermesCommit: "63d0b94120027d487c9a5235b9ec64b696af1b26"
@@ -102,4 +100,5 @@ artifacts:
       plan/scripts/planner/planner.py: "The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08)."
       plan/scripts/planner/executor.py: "The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08)."
       review/resources/review-reference-notes.md: "Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591)."
+      github/references/copilot-prompts.md: "Low-traffic guide to @copilot directives, linked only from the skill's reference table. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
       retrospective/scripts/copilot_journal.py: "Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there."
