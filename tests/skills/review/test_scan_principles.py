@@ -14,6 +14,7 @@ import json
 import sys
 from hashlib import sha1
 from pathlib import Path
+from typing import Any
 
 _SCRIPT_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "review" / "scripts"
 _SCRIPT = _SCRIPT_DIR / "scan_principles.py"
@@ -347,3 +348,38 @@ def test_adopting_scan_keeps_script_language_error(tmp_path: Path) -> None:
 
     assert [v.severity for v in result.violations] == ["error"]
     assert "ADR-042" in result.violations[0].remediation
+
+
+def _scan_agent(tmp_path: Path, frontmatter: str) -> list[Any]:
+    agent = _write(tmp_path, _AGENT_DEMO, f"{frontmatter}# Demo\n")
+    return _mod.run_scan([agent], ("agent-definition",)).violations
+
+
+def test_agent_that_inherits_its_model_is_valid(tmp_path: Path) -> None:
+    """ADR-111: an agent with no model field inherits the host model (#8128)."""
+    assert _scan_agent(tmp_path, "---\nname: demo\ndescription: Does it.\n---\n") == []
+
+
+def test_agent_with_a_model_field_is_still_valid(tmp_path: Path) -> None:
+    """GP-004 does not judge a pin; check_model_pins.py owns that check."""
+    frontmatter = "---\nname: demo\ndescription: Does it.\nmodel: haiku\n---\n"
+
+    assert _scan_agent(tmp_path, frontmatter) == []
+
+
+def test_agent_without_description_warns_and_names_only_description(tmp_path: Path) -> None:
+    violations = _scan_agent(tmp_path, "---\nname: demo\n---\n")
+
+    assert [(v.principle, v.severity, v.message) for v in violations] == [
+        ("GP-004", "warning", "Agent definition missing fields: description")
+    ]
+    assert "model" not in violations[0].remediation
+
+
+def test_agent_without_frontmatter_remediation_does_not_suggest_a_model(tmp_path: Path) -> None:
+    """Following the remediation must not introduce a pin ADR-111 rejects."""
+    violations = _scan_agent(tmp_path, "")
+
+    assert [(v.principle, v.severity) for v in violations] == [("GP-004", "error")]
+    assert "description:" in violations[0].remediation
+    assert "model" not in violations[0].remediation
