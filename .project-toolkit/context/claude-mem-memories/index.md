@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [.claude-mem/memories/]
 |Committed claude-mem exports; three export wrappers in `.claude-mem/scripts/`. (see: .project-toolkit/context/claude-mem-memories/details/claude-memmemories.md)
 [Matters]

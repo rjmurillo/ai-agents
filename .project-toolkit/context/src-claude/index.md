@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [src/claude/]
 |`project-toolkit` plugin source (ADR-109 B6; `claude-agents` retired) in the ... (see: .project-toolkit/context/src-claude/details/srcclaude.md)
 [Matters]
