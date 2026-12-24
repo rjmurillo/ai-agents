@@ -34,20 +34,21 @@ import importlib
 import json
 import os
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NamedTuple
 
 from model_watch_registry import (
     DEFAULT_REGISTRY,
+    EXIT_CONFIG,
     MODEL_ID_RE,
-    ConfigError,
     Corpus,
-    ExternalError,
+    CorpusError,
     Fetch,
+    JsonValue,
     Registry,
     RunCmd,
     RunResult,
+    WatchError,
     detect,
     fetch_url,
     forced_models,
@@ -56,15 +57,21 @@ from model_watch_registry import (
     metric_at,
     tail_text,
 )
-from model_watch_report import GitHubIssues, render_report, write_outputs
+from model_watch_report import (
+    CorpusRow,
+    GitHubIssues,
+    MetricDiff,
+    ModelEntry,
+    Report,
+    render_report,
+    write_outputs,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 EXIT_OK = 0
 EXIT_FAILED = 1
-EXIT_CONFIG = 2
-EXIT_EXTERNAL = 3
 
 DRY_RUN_TIMEOUT_S = 600
 FETCH_TIMEOUT_S = 900
@@ -74,36 +81,43 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def run_command(argv: Sequence[str], timeout_s: int) -> RunResult:
-    """Run one argv through the shared runner, which stops the whole process tree on timeout.
+    """Run one argv through the shared runner, which stops the whole process group on timeout.
 
     Returns:
         The exit code (-1 on a timeout or a missing executable) and the captured output.
     """
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
-    runner = importlib.import_module("scripts.validation.subprocess_runner")
-    code, out, err = runner.run_subprocess(list(argv), timeout=timeout_s)
-    return RunResult(int(code), str(out), str(err))
+    runner = importlib.import_module("scripts.run_with_receipt_child")
+    try:
+        code, capture, timed_out = runner.run_child(list(argv), timeout_s)
+    except OSError as exc:
+        return RunResult(-1, "", f"cannot start {argv[0]}: {exc}")
+    out = capture.stream_bytes("out").decode("utf-8", errors="replace")
+    err = capture.stream_bytes("err").decode("utf-8", errors="replace")
+    if timed_out:
+        return RunResult(-1, out, f"timed out after {timeout_s}s\n{err}")
+    return RunResult(int(code), out, err)
 
 
-def prepare(corpus: Corpus, run_cmd: RunCmd) -> str | None:
+def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:
     """Fetch the git refs the corpus reads.
 
-    Returns:
-        An error string, or None on success.
+    Raises:
+        CorpusError: `git fetch` exited non-zero.
     """
     if not corpus.prepare_fetch:
-        return None
+        return
     result = run_cmd(["git", "fetch", "--quiet", "origin", *corpus.prepare_fetch], FETCH_TIMEOUT_S)
     if result.returncode != 0:
-        return f"git fetch exit {result.returncode}: {tail_text(result.stderr)}"
-    return None
+        msg = f"git fetch exit {result.returncode}: {tail_text(result.stderr)}"
+        raise CorpusError(msg)
 
 
 def _runner_argv(corpus: Corpus, model: str, extra: Sequence[str]) -> list[str]:
     if not MODEL_ID_RE.match(model):
         msg = f"model id {model!r} is not a plain id"
-        raise ConfigError(msg)
+        raise WatchError(msg, EXIT_CONFIG)
     return [sys.executable, corpus.runner, *corpus.args, "--model", model, *extra]
 
 
@@ -112,59 +126,63 @@ def _planned_calls(stdout: str) -> int | None:
         planned = json.loads(stdout).get("planned_calls")
     except (json.JSONDecodeError, AttributeError):
         return None
-    return (
-        planned
-        if isinstance(planned, int) and not isinstance(planned, bool) and planned > 0
-        else None
-    )
+    match planned:
+        case bool():
+            return None
+        case int() if planned > 0:
+            return planned
+        case _:
+            return None
 
 
-def plan_corpus(corpus: Corpus, model: str, run_cmd: RunCmd) -> dict[str, Any]:
+def plan_corpus(corpus: Corpus, model: str, run_cmd: RunCmd) -> int:
     """Run the corpus's own `--dry-run` for `model`.
 
     Returns:
-        A row with status PLANNED and the planned call count, or FAILED and a reason.
+        The planned call count.
+
+    Raises:
+        CorpusError: The dry run failed or printed no positive `planned_calls`.
     """
     result = run_cmd(_runner_argv(corpus, model, ["--dry-run"]), DRY_RUN_TIMEOUT_S)
     if result.returncode != 0:
-        return {
-            "status": "FAILED",
-            "reason": f"dry run exit {result.returncode}: {tail_text(result.stderr)}",
-        }
+        msg = f"dry run exit {result.returncode}: {tail_text(result.stderr)}"
+        raise CorpusError(msg)
     planned = _planned_calls(result.stdout)
     if planned is None:
-        return {
-            "status": "FAILED",
-            "reason": f"dry run printed no planned_calls: {tail_text(result.stdout)}",
-        }
-    return {"status": "PLANNED", "planned_calls": planned}
+        msg = f"dry run printed no planned_calls: {tail_text(result.stdout)}"
+        raise CorpusError(msg)
+    return planned
 
 
-def read_baseline(corpus: Corpus, root: Path) -> tuple[dict[str, Any] | None, str | None]:
+def read_baseline(corpus: Corpus, root: Path) -> JsonValue:
     """Load the saved baseline and check every metric path resolves in it.
 
     Returns:
-        The baseline JSON and None, or None and an error string.
+        The baseline JSON.
+
+    Raises:
+        CorpusError: The baseline is unreadable or lacks a metric.
     """
     try:
         data = json.loads((root / corpus.baseline).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return None, f"baseline unreadable: {exc}"
+        msg = f"baseline unreadable: {exc}"
+        raise CorpusError(msg) from exc
     missing = [name for name, path in corpus.metrics.items() if metric_at(data, path) is None]
     if missing:
-        return None, f"baseline lacks metrics: {', '.join(missing)}"
-    return data, None
+        msg = f"baseline lacks metrics: {', '.join(missing)}"
+        raise CorpusError(msg)
+    return data
 
 
-def diff_metrics(
-    corpus: Corpus, baseline: dict[str, Any], new: dict[str, Any]
-) -> list[dict[str, Any]]:
+def diff_metrics(corpus: Corpus, baseline: JsonValue, new: JsonValue) -> list[MetricDiff]:
     """Compare each headline metric.
 
     Returns:
         One row per metric with the baseline value, the new value, and the change.
     """
-    rows = []
+    rows: list[MetricDiff] = []
     for name, path in corpus.metrics.items():
         old, now = metric_at(baseline, path), metric_at(new, path)
         delta = None if old is None or now is None else round(now - old, 4)
@@ -172,76 +190,87 @@ def diff_metrics(
     return rows
 
 
-@dataclass
-class CheckOptions:
-    """Inputs and switches for one `check` pass."""
+class CheckOptions(NamedTuple):
+    """Inputs and switches for one `check` pass.
+
+    `prepared` maps a corpus id to the reason its fetch failed, or "" when it
+    succeeded, so each corpus is fetched once across all new models.
+    """
 
     catalog: str
     out_dir: Path
     root: Path
+    prepared: dict[str, str]
     live: bool = False
     smoke: bool = False
     forced: tuple[str, ...] = ()
-    prepared: dict[str, str | None] = field(default_factory=dict)
 
 
-def run_corpus(
-    corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd
-) -> tuple[dict[str, Any] | None, str]:
+def run_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) -> JsonValue:
     """Run the corpus live for `model`.
 
     Returns:
-        The results JSON and "", or None and an error string.
+        The results JSON the runner wrote.
+
+    Raises:
+        CorpusError: The run exited non-zero or wrote no readable results.
     """
     out = opts.out_dir / f"{corpus.id}--{model}.json"
     extra = ["--output", str(out), *(corpus.smoke_args if opts.smoke else ())]
     result = run_cmd(_runner_argv(corpus, model, extra), LIVE_TIMEOUT_S)
     if result.returncode != 0:
-        return None, f"live run exit {result.returncode}: {tail_text(result.stderr)}"
+        msg = f"live run exit {result.returncode}: {tail_text(result.stderr)}"
+        raise CorpusError(msg)
     try:
-        text = out.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return None, f"live run wrote no readable results: {exc}"
-    try:
-        return json.loads(text), ""
-    except json.JSONDecodeError as exc:
-        return None, f"live run wrote no readable results: {exc}"
+        return json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        msg = f"live run wrote no readable results: {exc}"
+        raise CorpusError(msg) from exc
 
 
-def _prepare_once(corpus: Corpus, opts: CheckOptions, run_cmd: RunCmd) -> str | None:
+def _prepare_reason(corpus: Corpus, run_cmd: RunCmd) -> str:
+    try:
+        prepare(corpus, run_cmd)
+    except CorpusError as exc:
+        return str(exc.reason)
+    return ""
+
+
+def _prepare_once(corpus: Corpus, opts: CheckOptions, run_cmd: RunCmd) -> None:
     if corpus.id not in opts.prepared:
-        opts.prepared[corpus.id] = prepare(corpus, run_cmd)
-    return opts.prepared[corpus.id]
+        opts.prepared.update({corpus.id: _prepare_reason(corpus, run_cmd)})
+    if opts.prepared[corpus.id]:
+        raise CorpusError(opts.prepared[corpus.id])
 
 
-def evaluate_corpus(
-    corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd
-) -> dict[str, Any]:
+def _head(corpus: Corpus, status: str) -> CorpusRow:
+    return CorpusRow(corpus=corpus.id, baseline=corpus.baseline, status=status)
+
+
+def evaluate_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) -> CorpusRow:
     """Plan one corpus for one new model, and with `opts.live` run it and diff it.
 
     Returns:
         The corpus row for the report.
     """
-    row: dict[str, Any] = {"corpus": corpus.id, "baseline": corpus.baseline}
     if not corpus.auto_run:
-        return row | {"status": "OPTED OUT", "reason": "auto_run is false in the registry"}
-    baseline, error = read_baseline(corpus, opts.root)
-    error = error or _prepare_once(corpus, opts, run_cmd)
-    if error or baseline is None:
-        return row | {"status": "FAILED", "reason": error or "no baseline"}
-    row |= plan_corpus(corpus, model, run_cmd)
-    if row["status"] != "PLANNED":
-        return row
+        return _head(corpus, "OPTED OUT") | {"reason": "auto_run is false in the registry"}
+    try:
+        baseline = read_baseline(corpus, opts.root)
+        _prepare_once(corpus, opts, run_cmd)
+        planned = plan_corpus(corpus, model, run_cmd)
+    except CorpusError as exc:
+        return _head(corpus, "FAILED") | {"reason": exc.reason}
     if not opts.live:
-        return row | {
-            "status": "NOT RUN",
-            "reason": "live re-run is off; pass --live to spend model calls",
-        }
-    new, error = run_corpus(corpus, model, opts, run_cmd)
-    if new is None:
-        return row | {"status": "FAILED", "reason": error}
+        reason = "live re-run is off; pass --live to spend model calls"
+        return _head(corpus, "NOT RUN") | {"planned_calls": planned, "reason": reason}
+    try:
+        new = run_corpus(corpus, model, opts, run_cmd)
+    except CorpusError as exc:
+        return _head(corpus, "FAILED") | {"planned_calls": planned, "reason": exc.reason}
     status = "SMOKE" if opts.smoke and corpus.smoke_args else "RAN"
-    return row | {"status": status, "diff": diff_metrics(corpus, baseline, new)}
+    diff = diff_metrics(corpus, baseline, new)
+    return _head(corpus, status) | {"planned_calls": planned, "diff": diff}
 
 
 def check(
@@ -250,7 +279,7 @@ def check(
     run_cmd: RunCmd,
     fetch: Fetch,
     issues: GitHubIssues | None,
-) -> tuple[dict[str, Any], bool]:
+) -> tuple[Report, bool]:
     """Run one full pass.
 
     `opts.forced` names model ids to re-run even when they are known or
@@ -265,16 +294,16 @@ def check(
         targets, source = forced_models(registry, opts.forced), "not read (--model)"
     else:
         targets, source = detect(registry, load_catalog(opts.catalog, fetch), handled), opts.catalog
-    models = []
+    models: list[ModelEntry] = []
     for new in targets:
         rows = [evaluate_corpus(c, new.model, opts, run_cmd) for c in registry.corpora]
-        models.append({**new.__dict__, "has_issue": new.model in handled, "corpora": rows})
-    report = {
-        "checked_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ"),
-        "catalog": source,
-        "live": opts.live,
-        "new_models": models,
-    }
+        models.append(ModelEntry(**new._asdict(), has_issue=new.model in handled, corpora=rows))
+    report = Report(
+        checked_at=dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ"),
+        catalog=source,
+        live=opts.live,
+        new_models=models,
+    )
     return report, any(row["status"] == "FAILED" for m in models for row in m["corpora"])
 
 
@@ -287,17 +316,18 @@ def cmd_check(
         1 when any corpus FAILED, else 0.
 
     Raises:
-        ConfigError: `--smoke` was given without live mode.
+        WatchError: `--smoke` was given without live mode (exit code 2).
     """
     registry = load_registry(Path(args.registry))
     live = args.live or environ.get(LIVE_ENV, "").strip().lower() == "true"
     if args.smoke and not live:
         msg = "--smoke needs --live"
-        raise ConfigError(msg)
+        raise WatchError(msg, EXIT_CONFIG)
     opts = CheckOptions(
         catalog=args.catalog or registry.catalog_url,
         out_dir=Path(args.out_dir),
         root=Path(args.root),
+        prepared={},
         live=live,
         smoke=args.smoke,
         forced=tuple(args.model),
@@ -317,7 +347,7 @@ def cmd_auto_runs(args: argparse.Namespace) -> int:
         0 on success.
 
     Raises:
-        ConfigError: The corpus id is missing or unknown.
+        WatchError: The corpus id is missing or unknown (exit code 2).
     """
     registry = load_registry(Path(args.registry))
     if args.action is None:
@@ -328,7 +358,7 @@ def cmd_auto_runs(args: argparse.Namespace) -> int:
     if not matches:
         known = [c.id for c in registry.corpora]
         msg = f"auto-runs {args.action} needs a known corpus id; known: {known}"
-        raise ConfigError(msg)
+        raise WatchError(msg, EXIT_CONFIG)
     matches[0]["auto_run"] = args.action == "on"
     registry.path.write_text(json.dumps(registry.raw, indent=2) + "\n", encoding="utf-8")
     print(f"{args.corpus}\t{args.action}")
@@ -392,14 +422,11 @@ def main(
     args = build_parser().parse_args(argv)
     try:
         if args.command == "check":
-            return cmd_check(args, run_cmd, fetch, os.environ if environ is None else environ)
+            return cmd_check(args, run_cmd, fetch, environ if environ is not None else os.environ)
         return cmd_auto_runs(args)
-    except ConfigError as exc:
+    except WatchError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return EXIT_CONFIG
-    except ExternalError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
-        return EXIT_EXTERNAL
+        return int(exc.exit_code)
 
 
 if __name__ == "__main__":

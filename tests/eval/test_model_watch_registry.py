@@ -21,6 +21,8 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from model_watch_registry import JsonObject
+
 
 def test_valid_registry_parses(tmp_path: Path) -> None:
     reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
@@ -44,21 +46,25 @@ def test_valid_registry_parses(tmp_path: Path) -> None:
         ({"corpora": []}, "at least one"),
         ({"known_models": ["Claude Opus"]}, "invalid entries"),
         ({"known_models": "claude-opus-5-5"}, "list of strings"),
+        ({"known_models": None}, "list of strings"),
+        ({"corpora": [corpus_entry(args=None)]}, "args must be a list of strings"),
+        ({"corpora": [corpus_entry(auto_run=1)]}, "auto_run"),
+        ({"providers": "anthropic"}, "providers must be a list"),
         ({"providers": [{"name": "a", "catalog_key": "a", "model_pattern": "("}]}, "compile"),
     ],
 )
-def test_invalid_registry_is_config_error(
-    tmp_path: Path, change: dict[str, object], message: str
-) -> None:
-    with pytest.raises(mwr.ConfigError, match=message):
+def test_invalid_registry_is_config_error(tmp_path: Path, change: JsonObject, message: str) -> None:
+    with pytest.raises(mwr.WatchError, match=message) as info:
         mwr.load_registry(write_registry(tmp_path, registry_dict() | change))
+    expect_equal(info.value.exit_code, mwr.EXIT_CONFIG)
 
 
 def test_unreadable_registry_is_config_error(tmp_path: Path) -> None:
     bad = tmp_path / "registry.json"
     bad.write_text("{not json", encoding="utf-8")
-    with pytest.raises(mwr.ConfigError, match="cannot read"):
+    with pytest.raises(mwr.WatchError, match="cannot read") as info:
         mwr.load_registry(bad)
+    expect_equal(info.value.exit_code, mwr.EXIT_CONFIG)
 
 
 def test_registry_cli_reports_valid_and_invalid_files(
@@ -82,29 +88,30 @@ def test_fetch_error_is_unavailable_not_empty() -> None:
     def boom(url: str) -> bytes:
         raise OSError(url)
 
-    with pytest.raises(mwr.ExternalError, match="UNAVAILABLE"):
+    with pytest.raises(mwr.WatchError, match="UNAVAILABLE") as info:
         mwr.load_catalog("https://x.test/a.json", fetch=boom)
+    expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
 
 
 def test_non_https_scheme_is_refused() -> None:
-    with pytest.raises(mwr.ExternalError, match="https"):
+    with pytest.raises(mwr.WatchError, match="https"):
         mwr.load_catalog("http://x.test/a.json", fetch=no_fetch)
 
 
 def test_fetch_url_refuses_plain_http() -> None:
-    with pytest.raises(mwr.ExternalError, match="must be https"):
+    with pytest.raises(mwr.WatchError, match="must be https"):
         mwr.fetch_url("http://x.test/a.json")
 
 
 @pytest.mark.parametrize("body", [b"not json", b"[1, 2]", b"\xff\xfe"])
 def test_malformed_body_is_external_error(body: bytes) -> None:
-    with pytest.raises(mwr.ExternalError):
+    with pytest.raises(mwr.WatchError):
         mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: body)
 
 
 def test_oversized_body_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mwr, "MAX_CATALOG_BYTES", 4)
-    with pytest.raises(mwr.ExternalError, match="larger"):
+    with pytest.raises(mwr.WatchError, match="larger"):
         mwr.load_catalog("https://x.test/a.json", fetch=lambda _url: b'{"a": 1}')
 
 
@@ -136,7 +143,7 @@ def test_detect_skips_models_with_a_watch_issue(tmp_path: Path) -> None:
 
 def test_detect_fails_closed_on_a_missing_provider(tmp_path: Path) -> None:
     reg = mwr.load_registry(write_registry(tmp_path, registry_dict()))
-    with pytest.raises(mwr.ExternalError, match="no models"):
+    with pytest.raises(mwr.WatchError, match="no models"):
         mwr.detect(reg, {"openai": {"models": {"gpt-6": {}}}}, handled=set())
 
 
@@ -148,10 +155,12 @@ def test_detect_fails_closed_on_a_missing_provider(tmp_path: Path) -> None:
         ({"a": {}}, None),
         ({"a": {"b": "1"}}, None),
         ({"a": {"b": False}}, None),
+        ({"a": {"b": True}}, None),
+        ({"a": {"b": None}}, None),
         ({"a": [1]}, None),
     ],
 )
-def test_metric_at_reads_only_numbers(data: dict[str, object], expected: float | None) -> None:
+def test_metric_at_reads_only_numbers(data: JsonObject, expected: float | None) -> None:
     expect_equal(mwr.metric_at(data, "a.b"), expected)
 
 
@@ -159,5 +168,7 @@ def test_shipped_registry_loads_and_every_baseline_metric_resolves() -> None:
     reg = mwr.load_registry(REPO / mwr.DEFAULT_REGISTRY)
     for corpus in reg.corpora:
         expect((REPO / corpus.runner).is_file(), f"runner missing: {corpus.runner}")
-        baseline, error = mw.read_baseline(corpus, REPO)
-        expect(error is None and baseline is not None, f"{corpus.id}: {error}")
+        try:
+            mw.read_baseline(corpus, REPO)
+        except mwr.CorpusError as exc:
+            pytest.fail(f"{corpus.id}: {exc.reason}")

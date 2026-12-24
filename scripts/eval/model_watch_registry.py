@@ -4,7 +4,7 @@
 The registry names the pinned providers, the model ids already seen, and the
 enrolled corpora. The catalog is third-party data, so every id is checked
 against a plain-id pattern and the provider's family pattern before it can
-reach an argv. A catalog that cannot be read raises ExternalError, never an
+reach an argv. A catalog that cannot be read raises WatchError, never an
 empty answer.
 
 Run directly to check a hand-edited registry:
@@ -21,9 +21,12 @@ import re
 import sys
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import NamedTuple, TypeAlias
+
+EXIT_OK = 0
+EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
 
 DEFAULT_REGISTRY = Path("evals/model-watch/registry.json")
 MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,63}$")
@@ -40,16 +43,29 @@ TAIL_CHARS = 400
 Fetch = Callable[[str], bytes]
 
 
-class ConfigError(Exception):
-    """The registry or an argument is invalid (exit 2)."""
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
+JsonObject: TypeAlias = "dict[str, JsonValue]"
 
 
-class ExternalError(Exception):
-    """The catalog or GitHub could not be read or written (exit 3)."""
+class WatchError(Exception):
+    """A run-ending problem. `exit_code` is EXIT_CONFIG or EXIT_EXTERNAL."""
+
+    def __init__(self, message: str, exit_code: int) -> None:
+        """Keep the message and the process exit code that `main` returns."""
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
-@dataclass(frozen=True)
-class Provider:
+class CorpusError(Exception):
+    """One corpus step failed. `reason` goes into that corpus's report row."""
+
+    def __init__(self, reason: str) -> None:
+        """Keep the one-line reason for the report."""
+        super().__init__(reason)
+        self.reason = reason
+
+
+class Provider(NamedTuple):
     """One pinned provider: its key in the catalog and the id family to watch."""
 
     name: str
@@ -57,8 +73,7 @@ class Provider:
     pattern: re.Pattern[str]
 
 
-@dataclass(frozen=True)
-class Corpus:
+class Corpus(NamedTuple):
     """One enrolled corpus: how to run it and where its saved baseline lives."""
 
     id: str
@@ -71,8 +86,7 @@ class Corpus:
     smoke_args: tuple[str, ...] = ()
 
 
-@dataclass
-class Registry:
+class Registry(NamedTuple):
     """The parsed registry plus the raw JSON, so `auto-runs` can write it back."""
 
     path: Path
@@ -80,11 +94,10 @@ class Registry:
     providers: list[Provider]
     known_models: frozenset[str]
     corpora: list[Corpus]
-    raw: dict[str, Any] = field(repr=False)
+    raw: JsonObject
 
 
-@dataclass(frozen=True)
-class NewModel:
+class NewModel(NamedTuple):
     """A catalog id in a pinned family that no registry entry or issue covers."""
 
     provider: str
@@ -93,33 +106,63 @@ class NewModel:
     release_date: str
 
 
-def _str_list(value: object, where: str, pattern: re.Pattern[str] | None = None) -> tuple[str, ...]:
+def _str_list(
+    value: JsonValue, where: str, pattern: re.Pattern[str] | None = None
+) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         msg = f"{where} must be a list of strings"
-        raise ConfigError(msg)
-    bad = [item for item in value if pattern is not None and not pattern.match(item)]
+        raise WatchError(msg, EXIT_CONFIG)
+    items = tuple(item for item in value if isinstance(item, str))
+    bad = [item for item in items if pattern is not None and not pattern.match(item)]
     if bad:
         msg = f"{where} has invalid entries: {bad[:3]}"
-        raise ConfigError(msg)
-    return tuple(value)
+        raise WatchError(msg, EXIT_CONFIG)
+    return items
 
 
-def _require_str(obj: dict[str, Any], key: str, where: str) -> str:
+def _optional_str_list(
+    obj: JsonObject, key: str, where: str, pattern: re.Pattern[str] | None = None
+) -> tuple[str, ...]:
+    if key not in obj:
+        return ()
+    return _str_list(obj[key], f"{where}.{key}", pattern)
+
+
+def _object_list(obj: JsonObject, key: str) -> list[JsonValue]:
     value = obj.get(key)
-    if not isinstance(value, str) or not value:
-        msg = f"{where}.{key} must be a non-empty string"
-        raise ConfigError(msg)
+    if not value:
+        return []
+    if not isinstance(value, list):
+        msg = f"registry.{key} must be a list"
+        raise WatchError(msg, EXIT_CONFIG)
     return value
 
 
-def _require_object(raw: object, where: str) -> dict[str, Any]:
+def _require_str(obj: JsonObject, key: str, where: str) -> str:
+    value = obj.get(key)
+    if not isinstance(value, str) or not value:
+        msg = f"{where}.{key} must be a non-empty string"
+        raise WatchError(msg, EXIT_CONFIG)
+    return value
+
+
+def _require_bool(obj: JsonObject, key: str, where: str) -> bool:
+    match obj.get(key):
+        case bool() as flag:
+            return flag
+        case _:
+            msg = f"{where}.{key} must be true or false"
+            raise WatchError(msg, EXIT_CONFIG)
+
+
+def _require_object(raw: JsonValue, where: str) -> JsonObject:
     if not isinstance(raw, dict):
         msg = f"{where} must be an object"
-        raise ConfigError(msg)
+        raise WatchError(msg, EXIT_CONFIG)
     return raw
 
 
-def _parse_provider(raw: object, index: int) -> Provider:
+def _parse_provider(raw: JsonValue, index: int) -> Provider:
     where = f"providers[{index}]"
     obj = _require_object(raw, where)
     source = _require_str(obj, "model_pattern", where)
@@ -127,61 +170,53 @@ def _parse_provider(raw: object, index: int) -> Provider:
         pattern = re.compile(source)
     except re.error as exc:
         msg = f"{where}.model_pattern does not compile: {exc}"
-        raise ConfigError(msg) from exc
+        raise WatchError(msg, EXIT_CONFIG) from exc
     return Provider(
         _require_str(obj, "name", where), _require_str(obj, "catalog_key", where), pattern
     )
 
 
-def _parse_metrics(raw: object, where: str) -> dict[str, str]:
+def _parse_metrics(raw: JsonValue, where: str) -> dict[str, str]:
     if not isinstance(raw, dict) or not raw:
         msg = f"{where}.metrics must be a non-empty object"
-        raise ConfigError(msg)
-    bad = [
-        name
-        for name, path in raw.items()
-        if not isinstance(path, str) or not METRIC_PATH_RE.match(path)
-    ]
+        raise WatchError(msg, EXIT_CONFIG)
+    paths = {name: path for name, path in raw.items() if isinstance(path, str)}
+    bad = [name for name in raw if name not in paths or not METRIC_PATH_RE.match(paths[name])]
     if bad:
         msg = f"{where}.metrics.{bad[0]} must be a dotted JSON path"
-        raise ConfigError(msg)
-    return dict(raw)
+        raise WatchError(msg, EXIT_CONFIG)
+    return paths
 
 
-def _check_corpus_fields(obj: dict[str, Any], where: str) -> None:
-    if not CORPUS_ID_RE.match(_require_str(obj, "id", where)):
-        msg = f"{where}.id {obj['id']!r} is not a lowercase slug"
-        raise ConfigError(msg)
-    if not RUNNER_RE.match(_require_str(obj, "runner", where)):
-        msg = f"{where}.runner must be a script directly under scripts/eval/"
-        raise ConfigError(msg)
-    if not isinstance(obj.get("auto_run"), bool):
-        msg = f"{where}.auto_run must be true or false"
-        raise ConfigError(msg)
-
-
-def _parse_corpus(raw: object, index: int) -> Corpus:
+def _parse_corpus(raw: JsonValue, index: int) -> Corpus:
     where = f"corpora[{index}]"
     obj = _require_object(raw, where)
-    _check_corpus_fields(obj, where)
+    corpus_id = _require_str(obj, "id", where)
+    if not CORPUS_ID_RE.match(corpus_id):
+        msg = f"{where}.id {corpus_id!r} is not a lowercase slug"
+        raise WatchError(msg, EXIT_CONFIG)
+    runner = _require_str(obj, "runner", where)
+    if not RUNNER_RE.match(runner):
+        msg = f"{where}.runner must be a script directly under scripts/eval/"
+        raise WatchError(msg, EXIT_CONFIG)
     return Corpus(
-        id=obj["id"],
-        auto_run=obj["auto_run"],
-        runner=obj["runner"],
-        args=_str_list(obj.get("args", []), f"{where}.args"),
-        prepare_fetch=_str_list(obj.get("prepare_fetch", []), f"{where}.prepare_fetch", REFSPEC_RE),
+        id=corpus_id,
+        auto_run=_require_bool(obj, "auto_run", where),
+        runner=runner,
+        args=_optional_str_list(obj, "args", where),
+        prepare_fetch=_optional_str_list(obj, "prepare_fetch", where, REFSPEC_RE),
         baseline=_require_str(obj, "baseline", where),
         metrics=_parse_metrics(obj.get("metrics"), where),
-        smoke_args=_str_list(obj.get("smoke_args", []), f"{where}.smoke_args"),
+        smoke_args=_optional_str_list(obj, "smoke_args", where),
     )
 
 
-def _read_json_object(path: Path) -> dict[str, Any]:
+def _read_json_object(path: Path) -> JsonObject:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         msg = f"cannot read registry {path}: {exc}"
-        raise ConfigError(msg) from exc
+        raise WatchError(msg, EXIT_CONFIG) from exc
     return _require_object(raw, "registry")
 
 
@@ -192,22 +227,22 @@ def load_registry(path: Path) -> Registry:
         The parsed registry, with the raw JSON kept for `auto-runs` writes.
 
     Raises:
-        ConfigError: The file is unreadable or any field is invalid.
+        WatchError: The file is unreadable or any field is invalid (exit code 2).
     """
     raw = _read_json_object(path)
     catalog_url = _require_str(raw, "catalog_url", "registry")
     if not catalog_url.startswith("https://"):
         msg = "registry.catalog_url must use https"
-        raise ConfigError(msg)
-    providers = [_parse_provider(p, i) for i, p in enumerate(raw.get("providers") or [])]
-    corpora = [_parse_corpus(c, i) for i, c in enumerate(raw.get("corpora") or [])]
+        raise WatchError(msg, EXIT_CONFIG)
+    providers = [_parse_provider(p, i) for i, p in enumerate(_object_list(raw, "providers"))]
+    corpora = [_parse_corpus(c, i) for i, c in enumerate(_object_list(raw, "corpora"))]
     if not providers or not corpora:
         msg = "registry needs at least one provider and one corpus"
-        raise ConfigError(msg)
+        raise WatchError(msg, EXIT_CONFIG)
     if len({c.id for c in corpora}) != len(corpora):
         msg = "registry has duplicate corpus ids"
-        raise ConfigError(msg)
-    known = _str_list(raw.get("known_models", []), "registry.known_models", MODEL_ID_RE)
+        raise WatchError(msg, EXIT_CONFIG)
+    known = _optional_str_list(raw, "known_models", "registry", MODEL_ID_RE)
     return Registry(path, catalog_url, providers, frozenset(known), corpora, raw)
 
 
@@ -218,12 +253,12 @@ def fetch_url(url: str) -> bytes:
         The response body, at most one byte past the cap so the caller can see it overflow.
 
     Raises:
-        ExternalError: The URL is not https, or the server answers other than 200.
+        WatchError: The URL is not https, or the server answers other than 200 (exit code 3).
     """
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
         msg = f"catalog URL must be https: {url}"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     target = parts.path or "/"
     if parts.query:
         target = f"{target}?{parts.query}"
@@ -238,7 +273,7 @@ def fetch_url(url: str) -> bytes:
         conn.close()
     if response.status != HTTP_OK:
         msg = f"catalog answered HTTP {response.status}"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     return body
 
 
@@ -247,48 +282,48 @@ def _read_source(source: str, fetch: Fetch) -> bytes:
         return fetch(source)
     if "://" in source:
         msg = f"catalog source must be https or a file path: {source}"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     return Path(source).read_bytes()
 
 
-def load_catalog(source: str, fetch: Fetch = fetch_url) -> dict[str, Any]:
+def load_catalog(source: str, fetch: Fetch = fetch_url) -> JsonObject:
     """Read the catalog from an https URL or a local file.
 
     Returns:
         The catalog as a JSON object.
 
     Raises:
-        ExternalError: The catalog is unavailable, too large, or not a JSON object.
+        WatchError: The catalog is unavailable, too large, or not a JSON object (exit code 3).
     """
     try:
         body = _read_source(source, fetch)
     except (OSError, http.client.HTTPException) as exc:
         msg = f"catalog UNAVAILABLE: {exc}"
-        raise ExternalError(msg) from exc
+        raise WatchError(msg, EXIT_EXTERNAL) from exc
     if len(body) > MAX_CATALOG_BYTES:
         msg = f"catalog is larger than {MAX_CATALOG_BYTES} bytes"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     try:
         data = json.loads(body)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         msg = f"catalog is not JSON: {exc}"
-        raise ExternalError(msg) from exc
+        raise WatchError(msg, EXIT_EXTERNAL) from exc
     if not isinstance(data, dict):
         msg = "catalog is not a JSON object"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     return data
 
 
-def _provider_models(catalog: dict[str, Any], provider: Provider) -> dict[str, Any]:
+def _provider_models(catalog: JsonObject, provider: Provider) -> JsonObject:
     entry = catalog.get(provider.catalog_key)
     models = entry.get("models") if isinstance(entry, dict) else None
     if not isinstance(models, dict) or not models:
         msg = f"catalog has no models for pinned provider {provider.catalog_key!r}"
-        raise ExternalError(msg)
+        raise WatchError(msg, EXIT_EXTERNAL)
     return models
 
 
-def detect(registry: Registry, catalog: dict[str, Any], handled: Iterable[str]) -> list[NewModel]:
+def detect(registry: Registry, catalog: JsonObject, handled: Iterable[str]) -> list[NewModel]:
     """Find the ids in each pinned family that no registry entry or watch issue covers.
 
     A pinned provider that is absent from the catalog fails closed: an empty
@@ -321,19 +356,19 @@ def forced_models(registry: Registry, ids: Sequence[str]) -> list[NewModel]:
         One target per id, with no catalog name or release date.
 
     Raises:
-        ConfigError: An id is not a plain id in a pinned family.
+        WatchError: An id is not a plain id in a pinned family (exit code 2).
     """
-    targets = []
+    targets: list[NewModel] = []
     for model_id in ids:
         provider = next((p for p in registry.providers if p.pattern.match(model_id)), None)
         if not MODEL_ID_RE.match(model_id) or provider is None:
             msg = f"--model {model_id!r} is not an id in a pinned family"
-            raise ConfigError(msg)
+            raise WatchError(msg, EXIT_CONFIG)
         targets.append(NewModel(provider.name, model_id, model_id, "unknown"))
     return targets
 
 
-def metric_at(data: object, path: str) -> float | None:
+def metric_at(data: JsonValue, path: str) -> float | None:
     """Read the number at a dotted JSON path.
 
     Returns:
@@ -344,13 +379,16 @@ def metric_at(data: object, path: str) -> float | None:
         if not isinstance(node, dict) or key not in node:
             return None
         node = node[key]
-    if isinstance(node, bool) or not isinstance(node, int | float):
-        return None
-    return float(node)
+    match node:
+        case bool():
+            return None
+        case int() | float():
+            return float(node)
+        case _:
+            return None
 
 
-@dataclass(frozen=True)
-class RunResult:
+class RunResult(NamedTuple):
     """Exit code and captured output of one command."""
 
     returncode: int
@@ -375,17 +413,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Check one registry file and print its corpus count.
 
     Returns:
-        0 when the registry is valid, 2 when it is not.
+        EXIT_OK when the registry is valid, EXIT_CONFIG when it is not.
     """
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = list(argv if argv is not None else sys.argv[1:])
     path = Path(args[0]) if args else DEFAULT_REGISTRY
     try:
         registry = load_registry(path)
-    except ConfigError as exc:
+    except WatchError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
-        return 2
+        return exc.exit_code
     print(f"{path}: {len(registry.corpora)} corpora, {len(registry.known_models)} known models")
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":

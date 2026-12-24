@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.eval.model_watch_helpers import (
+    Canned,
     StubRun,
     catalog,
     corpus_entry,
@@ -24,6 +26,11 @@ from tests.eval.model_watch_helpers import (
     write_registry,
 )
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from model_watch_registry import RunResult
 
 NEW = catalog(**{"claude-opus-5-5": "2026-09-22", "claude-opus-5-6": "2026-12-21"})
 NONE_NEW = catalog(**{"claude-opus-5-5": "2026-09-22"})
@@ -66,7 +73,7 @@ def test_opted_out_corpus_runs_nothing(tmp_path: Path) -> None:
 
 def test_failed_dry_run_is_failed_and_exits_one(tmp_path: Path) -> None:
     write_baseline(tmp_path)
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, run=StubRun(dry_rc=2)), 1)
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, run=StubRun(Canned(dry_rc=2))), 1)
     row = rows_of(tmp_path)[0]
     expect_equal(row["status"], "FAILED")
     expect("corpus ref missing" in row["reason"], "dry-run stderr reaches the report")
@@ -77,7 +84,7 @@ def test_failed_dry_run_is_failed_and_exits_one(tmp_path: Path) -> None:
 )
 def test_dry_run_without_planned_calls_is_failed(tmp_path: Path, out: str) -> None:
     write_baseline(tmp_path)
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, run=StubRun(dry_out=out)), 1)
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, run=StubRun(Canned(dry_out=out))), 1)
     expect("no planned_calls" in rows_of(tmp_path)[0]["reason"], "missing count is a failure")
 
 
@@ -98,7 +105,7 @@ def test_missing_baseline_is_failed(tmp_path: Path) -> None:
 
 def test_live_run_diffs_against_the_baseline(tmp_path: Path) -> None:
     write_baseline(tmp_path, rate=0.25)
-    run = StubRun(live_rate=0.5)
+    run = StubRun(Canned(live_rate=0.5))
     expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", run=run), 0)
     row = rows_of(tmp_path)[0]
     expect_equal(row["status"], "RAN")
@@ -128,7 +135,7 @@ def test_live_env_opt_in_runs_like_the_flag(tmp_path: Path) -> None:
     run = StubRun(environ={mw.LIVE_ENV: " True "})
     expect_equal(run_main(tmp_path, registry_dict(), NEW, run=run), 0)
     expect_equal(rows_of(tmp_path)[0]["status"], "RAN")
-    expect(read_report(tmp_path)["live"] is True, "report records live mode")
+    expect(read_report(tmp_path)["live"], "report records live mode")
 
 
 @pytest.mark.parametrize("value", ["", "false", "1", "yes"])
@@ -159,7 +166,7 @@ def test_live_failure_is_failed_and_exits_one(
     tmp_path: Path, live_rc: int, live_rate: float | None, reason: str
 ) -> None:
     write_baseline(tmp_path)
-    run = StubRun(live_rc=live_rc, live_rate=live_rate)
+    run = StubRun(Canned(live_rc=live_rc, live_rate=live_rate))
     expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", run=run), 1)
     expect(reason in rows_of(tmp_path)[0]["reason"], f"reason names {reason}")
 
@@ -167,7 +174,7 @@ def test_live_failure_is_failed_and_exits_one(
 class GarbageRun(StubRun):
     """A live run that exits 0 but writes a results file that is not JSON."""
 
-    def __call__(self, argv: list[str], timeout_s: int) -> object:
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
         """Answer like StubRun, then corrupt the live results file.
 
         Returns:
@@ -196,7 +203,7 @@ def test_prepare_fetch_runs_once_per_corpus_across_models(tmp_path: Path) -> Non
 
 def test_failed_prepare_fetch_is_failed_and_skips_the_dry_run(tmp_path: Path) -> None:
     write_baseline(tmp_path)
-    run = StubRun(fetch_rc=128)
+    run = StubRun(Canned(fetch_rc=128))
     registry = registry_dict([corpus_entry(prepare_fetch=["refs/pull/12/head"])])
     expect_equal(run_main(tmp_path, registry, NEW, run=run), 1)
     expect(
@@ -226,7 +233,7 @@ def test_default_catalog_comes_from_the_registry(tmp_path: Path) -> None:
 
 def test_existing_watch_issue_suppresses_the_model(tmp_path: Path) -> None:
     titles = [{"title": "Model release benchmarks: claude-opus-5-6"}, {"title": "unrelated"}]
-    run = StubRun(gh_list=json.dumps(titles))
+    run = StubRun(Canned(gh_list=json.dumps(titles)))
     expect_equal(
         run_main(tmp_path, registry_dict(), NEW, "--file-issues", "--repo", "o/r", run=run), 0
     )
@@ -248,14 +255,18 @@ def test_new_model_files_one_issue_with_the_report(tmp_path: Path) -> None:
     expect("| `alpha` | NOT RUN | 4 |" in body, "issue body holds the plan row")
 
 
-@pytest.mark.parametrize("gh", [{"gh_rc": 1}, {"gh_list": "nope"}, {"gh_list": '[{"x": 1}]'}])
-def test_gh_failure_or_malformed_list_exits_three(tmp_path: Path, gh: dict[str, object]) -> None:
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=StubRun(**gh)), 3)
+@pytest.mark.parametrize(
+    "gh", [Canned(gh_rc=1), Canned(gh_list="nope"), Canned(gh_list='[{"x": 1}]')]
+)
+def test_gh_failure_or_malformed_list_exits_three(tmp_path: Path, gh: Canned) -> None:
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=StubRun(gh)), 3)
 
 
 def test_forced_model_reruns_without_the_catalog_or_a_second_issue(tmp_path: Path) -> None:
     write_baseline(tmp_path)
-    run = StubRun(gh_list=json.dumps([{"title": "Model release benchmarks: claude-opus-5-6"}]))
+    run = StubRun(
+        Canned(gh_list=json.dumps([{"title": "Model release benchmarks: claude-opus-5-6"}]))
+    )
     reg = write_registry(tmp_path, registry_dict())
     argv = [
         "--registry",
@@ -299,9 +310,7 @@ def test_auto_runs_off_then_on_edits_only_that_corpus(tmp_path: Path) -> None:
     expect_equal([c["auto_run"] for c in data["corpora"]], [True, False])
     expect_equal(data["known_models"], ["claude-opus-5-5"])
     expect_equal(mw.main(["--registry", str(reg), "auto-runs", "on", "beta"]), 0)
-    expect(
-        json.loads(reg.read_text(encoding="utf-8"))["corpora"][1]["auto_run"] is True, "beta is on"
-    )
+    expect(json.loads(reg.read_text(encoding="utf-8"))["corpora"][1]["auto_run"], "beta is on")
 
 
 @pytest.mark.parametrize("argv", [["auto-runs", "off", "nope"], ["auto-runs", "off"]])

@@ -12,9 +12,9 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Required, TypedDict
 
-from model_watch_registry import ExternalError, tail_text
+from model_watch_registry import EXIT_EXTERNAL, WatchError, tail_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -27,11 +27,51 @@ GH_TIMEOUT_S = 120
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
 
 
+class MetricDiff(TypedDict):
+    """One headline metric: the saved value, the re-run value, and the change."""
+
+    metric: str
+    baseline: float | None
+    new: float | None
+    delta: float | None
+
+
+class CorpusRow(TypedDict, total=False):
+    """One corpus's outcome for one new model. Only the first three keys always exist."""
+
+    corpus: Required[str]
+    baseline: Required[str]
+    status: Required[str]
+    planned_calls: int
+    reason: str
+    diff: list[MetricDiff]
+
+
+class ModelEntry(TypedDict):
+    """One new model and the row for each enrolled corpus."""
+
+    provider: str
+    model: str
+    name: str
+    release_date: str
+    has_issue: bool
+    corpora: list[CorpusRow]
+
+
+class Report(TypedDict):
+    """The `report.json` shape."""
+
+    checked_at: str
+    catalog: str
+    live: bool
+    new_models: list[ModelEntry]
+
+
 def _fmt(value: float | None) -> str:
-    return "n/a" if value is None else f"{value:.4f}"
+    return f"{value:.4f}" if value is not None else "n/a"
 
 
-def _detail(row: dict[str, Any]) -> str:
+def _detail(row: CorpusRow) -> str:
     if "diff" not in row:
         return str(row.get("reason", ""))
     return "; ".join(
@@ -40,7 +80,7 @@ def _detail(row: dict[str, Any]) -> str:
     )
 
 
-def render_model(model: dict[str, Any]) -> str:
+def render_model(model: ModelEntry) -> str:
     """Render one new model as Markdown.
 
     Returns:
@@ -60,7 +100,7 @@ def render_model(model: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_report(report: dict[str, Any]) -> str:
+def render_report(report: Report) -> str:
     """Render the whole pass as Markdown.
 
     Returns:
@@ -91,7 +131,7 @@ class GitHubIssues:
         result = self._run(["gh", *args, *self._repo], GH_TIMEOUT_S)
         if result.returncode != 0:
             msg = f"gh {args[0]} {args[1]} exit {result.returncode}: {tail_text(result.stderr)}"
-            raise ExternalError(msg)
+            raise WatchError(msg, EXIT_EXTERNAL)
         return str(result.stdout)
 
     def handled_models(self) -> set[str]:
@@ -101,7 +141,7 @@ class GitHubIssues:
             The model ids named by watch-issue titles.
 
         Raises:
-            ExternalError: gh printed something other than a list of titled issues.
+            WatchError: gh printed something other than a list of titled issues (exit code 3).
         """
         out = self._gh(
             "issue",
@@ -119,14 +159,14 @@ class GitHubIssues:
             titles = [item["title"] for item in json.loads(out)]
         except (json.JSONDecodeError, TypeError, KeyError) as exc:
             msg = f"gh issue list returned malformed JSON: {exc}"
-            raise ExternalError(msg) from exc
+            raise WatchError(msg, EXIT_EXTERNAL) from exc
         return {
             t.removeprefix(ISSUE_TITLE_PREFIX).strip()
             for t in titles
             if t.startswith(ISSUE_TITLE_PREFIX)
         }
 
-    def file(self, model: dict[str, Any], body_path: Path) -> None:
+    def file(self, model: ModelEntry, body_path: Path) -> None:
         """Create the watch issue for one model, and the label on first use."""
         about = "A pinned provider shipped a model; pinned corpora re-run against it"
         self._gh(
@@ -145,7 +185,7 @@ class GitHubIssues:
         )
 
 
-def _issue_body(model: dict[str, Any], checked_at: str) -> str:
+def _issue_body(model: ModelEntry, checked_at: str) -> str:
     return (
         f"{render_model(model)}\n\n"
         f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n"
@@ -154,7 +194,7 @@ def _issue_body(model: dict[str, Any], checked_at: str) -> str:
 
 
 def write_outputs(
-    report: dict[str, Any], out_dir: Path, issues: GitHubIssues | None, environ: Mapping[str, str]
+    report: Report, out_dir: Path, issues: GitHubIssues | None, environ: Mapping[str, str]
 ) -> None:
     """Write report.json and report.md, append to the job summary, and file new issues."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -179,7 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     Returns:
         0 on success, 2 when the report cannot be read.
     """
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = list(argv if argv is not None else sys.argv[1:])
     if len(args) != 1:
         print("usage: model_watch_report.py <report.json>", file=sys.stderr)
         return 2
