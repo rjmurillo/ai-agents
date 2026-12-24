@@ -15,6 +15,10 @@ Load this reference in Phases 3 to 6.
 - [context-optimizer then skillopt](#context-optimizer-then-skillopt)
 - [Review](#review)
 - [Bootstrap report](#bootstrap-report)
+- [Skill limits](#skill-limits)
+- [Anti-patterns](#anti-patterns)
+- [Extension points](#extension-points)
+- [Verification checklist](#verification-checklist)
 
 ## Plan file
 
@@ -362,3 +366,40 @@ of a guess.
 | Boundary | Output root, authorized names, `bootstrap_boundary.py verify` exit code |
 | Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run |
 | Handoff | Uncommitted files and the commands the user runs next, such as the repository's build and validation gates |
+
+## Skill limits
+
+- The instrument-first rule has not yet shown a capability gain. Run `20261017T164000Z-2e1e279c` found no F1 gain on T1 to T4 (T1 0.867 to 0.872; T2 to T4 stayed at 1.000) at 1.4x to 2.5x cost per run (the report is at `evals/skill-bootstrap-capability/reports/20261017T164000Z-2e1e279c/REPORT.md` in the rjmurillo/ai-agents repository, not in this skill). Untested hypotheses: reproducibility across runs, and repositories where ad hoc scripts are hard to write.
+- `bootstrap_forms.py check --require-scripts` stays a blocking gate (owner decision D18, 2026-10-24). It loosens only when a named consumer needs it.
+- Per-case `gain` and `regression` have no noise floor. Run each case at least twice and treat a single-run flip with suspicion.
+
+## Anti-patterns
+
+| Avoid | Instead |
+|---|---|
+| One skill per lens to fill a quota | Author only where the mode's gate holds |
+| Prose that asks the model to compute an answer | Ship the script; keep prose for why and for where the script's answer stops |
+| Reporting capability `UNMEASURED` by default | Freeze cases and score with and without the skill |
+| A skill with no `reverify.json` | Machine-checkable provenance, so drift is detected, not discovered |
+| Copying a maintained procedure into a skill | Link to it; add only the hint that prevents a known wrong turn |
+| A friction ledger, registry, or per-fact database kept in the repository | Put the lesson in the skill with a source reference; sweep and audit run directories are temporary |
+| Writing generated skill copies when the repo renders from templates | Stop at Phase 1 step 3 and ask |
+| Reporting a stage that never ran | Report `UNAVAILABLE` or `NOT RUN` with the reason |
+
+## Extension points
+
+Add a discovery lens in `references/discovery.md`, the plan-file lens table in `references/authoring-and-gates.md`, and `bootstrap_forms.py`. Add a hosting provider section in `references/hosted-platforms.md`. Add a grader kind in `bootstrap_eval.py`. Add a check kind in `bootstrap_drift.py`. Change the report shape in `references/authoring-and-gates.md`.
+
+## Verification checklist
+
+- [ ] Every selected skill names its mode gate evidence and the observations that prove its outcome.
+- [ ] `bootstrap_mine.py candidates` ran before discovery, or the report says why not.
+- [ ] `bootstrap_sweep.py tally` exited 0 with a coverage row per source class, or the report says why not; the run directory was deleted.
+- [ ] `bootstrap_forms.py check` exited 0 on the final plan with `--require-scripts`: no computable item is scaffold-only.
+- [ ] `bootstrap_mine.py claims` reports no `current` finding in authored skills.
+- [ ] `bootstrap_eval.py score` ran on frozen cases; the report gives each skill's capability delta, and no case is `regression` or `incomplete`, and no skill has every case `flat`.
+- [ ] The report records each replay decision, train and held-out results or why replay did not run.
+- [ ] `context-optimizer` ran before `skillopt`, or the report names the skipped stage.
+- [ ] Independent factual, doctrine, and usability reviews ran on the final text.
+- [ ] `bootstrap_drift.py check --require` and `bootstrap_boundary.py verify` exited 0. The verify examined count is above zero unless the run wrote only proposals.
+- [ ] The report separates authored, evaluated, and installed states, and lists unmeasured results.

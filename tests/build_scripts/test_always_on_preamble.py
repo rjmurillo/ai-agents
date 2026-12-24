@@ -44,7 +44,6 @@ DEFERRED = frozenset(
     {
         "autoplan",
         "orphan-ref-validator",
-        "skill-bootstrap",
         "skill-doctor",
         "skillforge",
         "skillopt",
