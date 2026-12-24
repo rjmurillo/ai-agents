@@ -37,13 +37,15 @@ result changes no exit code and no gate, and a passing completion gate does not 
   `not-checked`, and `fix_detail` says why.
 - `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`. `Checked`
   is false when the threads were skipped or not all read.
-- `Unknown` and `fix_unknown_count` count commits that could not be compared.
-  `UnknownReasons` counts each reason: a merge commit, a commit that did not change the
-  thread's file, a file over 1 MiB, a fix that only reuses text already in the file, or
-  the 30-second budget. `test_pr_merge_ready.py` also counts a commit that is missing
-  from the clone or not an ancestor of the head. The checker gives those two the status
-  `invalid` or `unreachable`.
+- `Unknown` and `fix_unknown_count` count references that could not be compared, and
+  `UnknownReasons` counts them by reason. Reasons include a merge commit, a commit that
+  did not change the thread's file, a binary file or one over 1 MiB, a fix that only
+  moved, repeated, or indented text already in the file, a git error, and the 30-second
+  budget. `test_pr_merge_ready.py` also counts a commit that is missing from the clone
+  or not an ancestor of the head. The checker gives those two the status `invalid` or
+  `unreachable`.
 - Read the thread again before you act on `change-absent`. A fix that was reworded
   from the first word to the last looks the same as a revert.
 - An empty list does not prove that every fix stands. Other new text can match a
-  reverted fix by chance, so read `moved-to-another-file` as a lead.
+  reverted fix by chance. The checker's `fix_detail` shows `moved-to-another-file` for
+  such a match. `test_pr_merge_ready.py` counts it in `Present` only.

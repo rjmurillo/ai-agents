@@ -14,7 +14,9 @@ _GIT_TIMEOUT_SECONDS = 30
 _HEX_SHA = re.compile(r"[0-9a-fA-F]{4,40}")
 
 
-def run_git(repo_path: str, *args: str) -> tuple[int, str, str]:
+def run_git(
+    repo_path: str, *args: str, timeout: float = _GIT_TIMEOUT_SECONDS
+) -> tuple[int, str, str]:
     """Run git; a timeout or a git that cannot start returns rc -1 and the reason."""
     try:
         result = subprocess.run(
@@ -23,10 +25,10 @@ def run_git(repo_path: str, *args: str) -> tuple[int, str, str]:
             encoding="utf-8",
             errors="replace",
             check=False,
-            timeout=_GIT_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return -1, "", f"git {args[0]} timed out after {_GIT_TIMEOUT_SECONDS}s"
+        return -1, "", f"git {args[0]} timed out after {timeout:.0f}s"
     except OSError as exc:
         return -1, "", f"git could not run: {exc}"
     return result.returncode, result.stdout, result.stderr

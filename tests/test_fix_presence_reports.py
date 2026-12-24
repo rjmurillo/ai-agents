@@ -91,9 +91,9 @@ def test_unreachable_commit_is_not_compared(repo: Repo) -> None:
 
 def test_one_comparison_for_each_commit_and_path(repo: Repo) -> None:
     fix = repo.commit({_PATH: _FIXED})
-    with patch.object(fix_presence, "check_fix_present", return_value=("present", "")) as compare:
+    with patch.object(fix_presence, "_check", return_value=("present", "")) as compare:
         _report(repo, _thread(fix), _thread(fix, thread_id="T2"), _thread(fix, "README.md"))
-    expect_equal([call.args[2] for call in compare.call_args_list], [_PATH, "README.md"])
+    expect_equal([call.args[3] for call in compare.call_args_list], [_PATH, "README.md"])
 
 
 # Advisory: every count the shipped completion criterion reads stays zero.
@@ -246,6 +246,9 @@ def test_unresolved_threads_and_hidden_ids_are_not_read(repo: Repo) -> None:
         pytest.param("Strip `<!--` too. Fixed in {}.", 1, id="code-span"),
         pytest.param("Done.\n<!-- id\n{}", 0, id="line-start"),
         pytest.param("<!-- a --> Fixed in {}. <!-- b -->", 1, id="between"),
+        pytest.param(
+            "Strip `<!--` too. Fixed in {}.\n\n<!-- bot -->", 1, id="code-span-then-comment"
+        ),
     ],
 )
 def test_unclosed_html_comment(repo: Repo, body: str, present: int) -> None:
@@ -266,6 +269,23 @@ def test_commit_missing_from_the_clone_is_unknown_not_clean(repo: Repo) -> None:
     fixes = _readiness(repo, response)["ResolvedThreadFixes"]
     expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 1])
     expect_equal(fixes["UnknownReasons"], {"missing-object": 1})
+
+
+def test_commit_outside_the_head_is_unknown(repo: Repo) -> None:
+    repo.git("checkout", "-q", "-b", "other")
+    elsewhere = repo.commit({_PATH: _FIXED})
+    repo.git("checkout", "-q", "main")
+    fixes = _readiness(repo, _pull_request(repo.head, [_thread(elsewhere)]))["ResolvedThreadFixes"]
+    expect_equal(fixes["UnknownReasons"], {"unreachable": 1})
+
+
+def test_the_summary_stops_at_the_time_budget(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fix_presence, "_BUDGET_SECONDS", 0)
+    fix = _reverted(repo)
+    with patch.object(fix_presence, "check_ancestor") as check_ancestor:
+        fixes = fix_presence.summarize_thread_fixes([_thread(fix)], repo.head, str(repo.root))
+    expect_equal(fixes["UnknownReasons"], {"time-budget-spent": 1})
+    expect_equal(check_ancestor.call_count, 0)
 
 
 def test_skipped_threads_report_not_checked(repo: Repo) -> None:

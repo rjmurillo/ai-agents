@@ -1,10 +1,12 @@
-"""Tests for check_fix_present on real repositories (issue #7897).
+"""Tests for presence_checker on real repositories (issue #7897).
 
 The comments name the acceptance criteria of the issue as 7897-A1 to 7897-A4.
 The status that the two readers report is tested in test_fix_presence_reports.py.
 """
 
 from __future__ import annotations
+
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,9 +20,12 @@ from tests.lib.expectations import expect_equal
 repo = pytest.fixture(make_repo, name="repo")
 
 
+def _check(repo: Repo, sha: str, path: str | None = _PATH) -> tuple[str, str]:
+    return fix_presence.presence_checker(repo.head, str(repo.root))(sha, path)
+
+
 def _expect(repo: Repo, sha: str, verdict: tuple[str, str], path: str | None = _PATH) -> None:
-    found = fix_presence.check_fix_present(sha, repo.head, path, str(repo.root))
-    expect_equal(found, verdict)
+    expect_equal(_check(repo, sha, path), verdict)
 
 
 # 7897-A3.
@@ -122,6 +127,31 @@ def test_deleted_file_that_returns_is_absent(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "file-back-to-before-fix"))
 
 
+# The fix removed a block. Unrelated code that reuses its boilerplate lines came later.
+@pytest.mark.parametrize(
+    ("removed", "later"),
+    [
+        pytest.param(
+            "try:\n    legacy_cleanup()\nexcept Exception:\n    pass\n",
+            "def other():\n    try:\n        go()\n    except Exception:\n        pass\n",
+            id="try",
+        ),
+        pytest.param("pass\n", "class E(Exception):\n    pass\n", id="one-line"),
+        pytest.param(
+            "  skip:\n    - merge\n", "other:\n  skip:\n    - merge\n  run: x\n", id="yaml"
+        ),
+    ],
+)
+def test_boilerplate_elsewhere_in_the_file_is_not_a_return(
+    repo: Repo, removed: str, later: str
+) -> None:
+    start, end = "alpha = one(two)\n", "omega = three(four)\n"
+    repo.commit({"x.txt": start + removed + end})
+    fix = repo.commit({"x.txt": start + end})
+    repo.commit({"x.txt": start + end + later})
+    _expect(repo, fix, ("present", ""), "x.txt")
+
+
 def test_a_removed_repeat_that_returns_is_absent(repo: Repo) -> None:
     repo.commit({"x.py": "go()\ngo()\n"})
     fix = repo.commit({"x.py": "go()\n"})
@@ -134,6 +164,14 @@ def test_a_line_replaced_by_a_repeat_is_not_a_removal(repo: Repo) -> None:
     fixed = "def a():\n    x.close()\n\ndef b():\n    x.close()\n"
     fix = repo.commit({"x.py": fixed})
     repo.commit({"x.py": fixed + "\ndef c():\n    pass\n"})
+    _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
+
+
+def test_a_repeated_line_with_a_changed_neighbor_is_unknown(repo: Repo) -> None:
+    text = "def a():\n    guard()\n\ndef b():\n    {}pass\n"
+    repo.commit({"x.py": text.format("")})
+    fix = repo.commit({"x.py": text.format("guard()\n    ")})
+    repo.commit({"x.py": text.format("guard()\n    ").replace("pass", "run()")})
     _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
 
 
@@ -262,6 +300,13 @@ def test_change_with_no_new_token_runs(repo: Repo) -> None:
     _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "list.txt")
 
 
+def test_reorder_only_fix_in_a_file_that_changed_again(repo: Repo) -> None:
+    repo.commit({"x.py": "check(one)\nsave(two)\n"})
+    fix = repo.commit({"x.py": "save(two)\ncheck(one)\n"})
+    repo.commit({"x.py": "check(one)\nsave(two)\nlast()\n"})
+    _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
+
+
 def test_indentation_only_fix_in_a_file_that_changed_again(repo: Repo) -> None:
     repo.commit({"x.py": "if a:\n    go()\nrun()\n"})
     fix = repo.commit({"x.py": "if a:\n    go()\n    run()\n"})
@@ -292,22 +337,82 @@ def test_no_comparison_starts_after_the_time_budget(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fix = repo.commit({_PATH: _FIXED})
-    check = fix_presence.presence_checker(repo.head, str(repo.root))
-    expect_equal(check(fix, _PATH), ("present", ""))
+    _expect(repo, fix, ("present", ""))
     monkeypatch.setattr(fix_presence, "_BUDGET_SECONDS", 0)
-    late = fix_presence.presence_checker(repo.head, str(repo.root))
-    expect_equal(late(fix, _PATH), ("unknown", "time-budget-spent"))
+    _expect(repo, fix, ("unknown", "time-budget-spent"))
+
+
+# Ten slow seconds for each git call use up the budget inside one comparison.
+def test_the_time_budget_holds_inside_a_comparison(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    repo.commit({_PATH: _BUGGY})
+    now = [0.0]
+    limits: list[float] = []
+    run_git = fix_presence.run_git
+
+    def slow_git(path: str, *args: str, timeout: float) -> tuple[int, str, str]:
+        limits.append(timeout)
+        now[0] += 10
+        return run_git(path, *args, timeout=timeout)
+
+    monkeypatch.setattr(fix_presence, "run_git", slow_git)
+    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    _expect(repo, fix, ("unknown", "time-budget-spent"))
+    expect_equal(limits, [30, 20, 10])
+
+
+def test_a_git_timeout_reports_the_budget(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    now = [0.0]
+
+    def stuck_git(_path: str, *_args: str, timeout: float) -> tuple[int, str, str]:
+        now[0] += timeout
+        return -1, "", "git rev-list timed out"
+
+    monkeypatch.setattr(fix_presence, "run_git", stuck_git)
+    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    _expect(repo, fix, ("unknown", "time-budget-spent"))
+
+
+# A pull request can name one big blob many times, so one diff must not hold them all.
+def test_other_files_are_read_in_batches(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    text = "the signed reader checks every single field\n"
+    fix = repo.commit({"doc.md": text})
+    others: dict[str, str | bytes | None] = {f"n{number}.txt": "x\n" for number in range(4)}
+    repo.commit({"doc.md": None, **others, "z.md": text})
+    batches: list[int] = []
+    run_git = fix_presence.run_git
+
+    def counting_git(path: str, *args: str, timeout: float) -> tuple[int, str, str]:
+        if "-U0" in args:
+            batches.append(sum(arg.startswith(":(top,literal)") for arg in args))
+        return run_git(path, *args, timeout=timeout)
+
+    monkeypatch.setattr(fix_presence, "run_git", counting_git)
+    monkeypatch.setattr(fix_presence, "_FILES_PER_DIFF", 2)
+    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
+    expect_equal(batches, [2, 2, 1])
+
+
+def test_a_form_feed_does_not_end_an_added_line(repo: Repo) -> None:
+    text = "\x0cthe signed reader checks every single field\n"
+    fix = repo.commit({"a.txt": text})
+    repo.commit({"a.txt": None, "b.txt": text})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "a.txt")
 
 
 def test_git_failure_reports_the_reason(repo: Repo) -> None:
-    verdict, detail = fix_presence.check_fix_present("f" * 40, repo.head, _PATH, str(repo.root))
+    verdict, detail = _check(repo, "f" * 40)
     expect_equal((verdict, detail.partition(": ")[0]), ("unknown", "git-error"))
 
 
-def test_a_path_with_glob_characters_is_literal(repo: Repo) -> None:
-    fix = repo.commit({"src/[ab].py": _FIXED, "src/a.py": "x = 1\n"})
-    repo.commit({"src/[ab].py": None})
-    _expect(repo, fix, ("absent", "thread-path-deleted"), "src/[ab].py")
+@pytest.mark.parametrize("path", ["src/[ab].py", ":(top)a.py", ":!a.py"])
+def test_a_path_with_pathspec_characters_is_literal(repo: Repo, path: str) -> None:
+    fix = repo.commit({path: _FIXED, "src/a.py": "x = 1\n"})
+    repo.commit({path: None})
+    _expect(repo, fix, ("absent", "thread-path-deleted"), path)
 
 
 def test_an_added_line_that_looks_like_a_diff_header_still_counts(repo: Repo) -> None:

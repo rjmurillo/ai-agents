@@ -51,7 +51,12 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   indentation kept its tokens and read as `present`.
 - A move needs at least two matching triples. On this corpus, three or more lowered F1.
 - The thread's own file cannot count as the file a fix moved to.
-- Lines are counted, so one more or one fewer copy of a line is a change.
+- Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
+  repeats a line is `unknown` until the file is back to its text from before the fix.
+- A fix that only removed lines is `absent` when at least half of the four-token runs it
+  removed are back. Counting single lines called two standing removals `absent`. On 580
+  file changes that only removed lines, from the last 2,500 commits up to `6e3e03c845`
+  (2026-12-23), the rule flags none.
 
 ## Labels and limits
 
@@ -66,11 +71,12 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - Two tuning labels changed from `absent` to `present`, marked `relabeled`. Their text
   stands in another file at the head, and `why` names the line. With the first labels,
   F1 is 0.800 for all cases and 0.762 for tuning (2026-12-23).
-- No `absent` case is a fix that only removed lines. The share of removed lines that must
+- No `absent` case is a fix that only removed lines. The share of removed runs that must
   return (50%) is a judgment, not a measured threshold.
 - Both sets were sampled toward hard cases, such as fixes with no surviving line. The
-  precision here is not the rate in daily use. On all 1,696 comparable references from
-  the 312 pull requests, the rule flagged 20 (2026-12-23).
+  precision here is not the rate in daily use. The 312 pull requests hold 1,696 references
+  to a commit in the head (2026-12-23). The rule compared 1,208, flagged 20, and answered
+  `unknown` for 488.
 - The two false alarms in the validation set (RF220, RF233) are fixes reworded almost
   completely, one of them in another file. Token runs cannot tell that from a revert.
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares
