@@ -567,6 +567,24 @@ def _job_lines(log_lines: list[str], job_name: str) -> list[str]:
     return [line for line in log_lines if line.startswith(f"{job_name}\t")]
 
 
+def _attach_tail(check_result: _Json, log_lines: list[str], tail_lines: int) -> None:
+    """Record the last lines of the log on a check result.
+
+    A whole-run log is cut to the lines of the job first. A check without a job
+    ID may not be a job; when the log has no line of it, it keeps the run's tail.
+    """
+    if check_result["LogScope"] == "run":
+        job_lines = _job_lines(log_lines, str(check_result["Name"]))
+        if "JobId" in check_result and not job_lines:
+            check_result["LogScopeReason"] = (
+                f"{check_result['LogScopeReason']}; "
+                f"the {check_result['LogSource']} log has no line of this job"
+            )
+        if "JobId" in check_result or job_lines:
+            log_lines = job_lines
+    check_result["Tail"] = "\n".join(log_lines[-tail_lines:])
+
+
 class LogExcerpt(NamedTuple):
     """How much of each log to return. ``tail_lines`` of 0 returns no ``Tail``."""
 
@@ -639,16 +657,7 @@ def get_check_logs(
         check_result["Snippets"] = snippets
         check_result["TotalLogLines"] = len(log_lines)
         if excerpt.tail_lines:
-            if log_result["Scope"] == "run":
-                job_lines = _job_lines(log_lines, str(check_result["Name"]))
-                # A check without a job ID may not be a job; it keeps the run's tail.
-                if job_id or job_lines:
-                    log_lines = job_lines
-                if not log_lines:
-                    check_result["LogScopeReason"] = (
-                        f"{scope_reason}; the {log_result['Source']} log has no line of this job"
-                    )
-            check_result["Tail"] = "\n".join(log_lines[-excerpt.tail_lines :])
+            _attach_tail(check_result, log_lines, excerpt.tail_lines)
 
         results.append(check_result)
 
