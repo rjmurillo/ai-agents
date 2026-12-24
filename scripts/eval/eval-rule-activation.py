@@ -20,25 +20,25 @@ Compares mechanisms per scenario, aggregates to per-rule verdict.
 
 Usage:
     # Eval one rule
-    python3 scripts/eval/eval-rule-activation.py \
+    uv run python scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json
 
     # Dry run (skip API calls)
-    python3 scripts/eval/eval-rule-activation.py \
+    uv run python scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json --dry-run
 
     # Multiple rules at once
-    python3 scripts/eval/eval-rule-activation.py \
+    uv run python scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/*.json
 
     # Save results
-    python3 scripts/eval/eval-rule-activation.py \
+    uv run python scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json \
         --output rule-activation-results.json
 
     # One scenario, repeated, on chosen arms. skill-routed installs the skill
     # in a Claude Code workspace and invokes it as /<name> (#6737).
-    EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-rule-activation.py \
+    EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
         --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
         --repeats 10 --arms harness-baseline skill-routed --judge-repeats 1
 
@@ -67,7 +67,6 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import asdict
 from operator import itemgetter
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
@@ -106,16 +105,12 @@ MECHANISMS = ("baseline", "description", "full")
 # Opt-in contrast arm (#5405), excluded from gate decisions and rankings.
 CONTROL_MECHANISM = "control"
 # Opt-in harness arms (#6737), selectable only with --scenario-id. Both run the
-# Claude Code CLI itself through `_claude_skill_harness`: `skill-routed`
-# installs the target skill in the workspace and invokes it as /<name>, and
-# `harness-baseline` sends the bare request to the same argv with no skill.
-# `skill-read` (#7927) also grants the Read tool and records whether the model
-# opened the target's reference file, so it needs a reference_path.
+# Claude Code CLI itself through `_claude_skill_harness`: `skill-routed` installs
+# the skill and invokes it as /<name>, `skill-read` (#7927) also grants Read and
+# records if the reference opened, `harness-baseline` sends the bare request.
 # Not members of MECHANISMS, so no gate or ranking reads them.
 HARNESS_BASELINE = "harness-baseline"
-SKILL_ROUTED = "skill-routed"
-SKILL_READ = "skill-read"
-INSTALLED_SKILL_ARMS = (SKILL_ROUTED, SKILL_READ)
+SKILL_ROUTED, SKILL_READ = INSTALLED_SKILL_ARMS = ("skill-routed", "skill-read")
 HARNESS_ARMS = (HARNESS_BASELINE, *INSTALLED_SKILL_ARMS)
 SELECTABLE_ARMS = (*MECHANISMS, *HARNESS_ARMS)
 #: The only transport the harness arms can run on. The judge shares it, so a
@@ -1463,7 +1458,9 @@ def _call_harness_arm(
     }
     if mechanism == SKILL_READ:
         facts["reference_read"] = reply.reference_read
-        facts["file_reads"] = [asdict(read) for read in reply.file_reads]
+        facts["file_reads"] = [
+            {"path": read.path, "returned": read.returned} for read in reply.file_reads
+        ]
     return reply.text, facts
 
 
@@ -3532,6 +3529,8 @@ def _harness_target(
     match = re.search(r"^name:\s*(.+?)$", rule.get("frontmatter", ""), re.MULTILINE)
     name = match.group(1).strip().strip("\"'") if match else primary_path.parent.name
     error = _claude_skill_harness.skill_name_error(name)
+    if error is None and reads:
+        error = _claude_skill_harness.frontmatter_error(primary_path.parent)
     if error is not None:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2

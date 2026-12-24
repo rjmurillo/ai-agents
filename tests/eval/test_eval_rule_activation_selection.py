@@ -420,14 +420,23 @@ class TestReviewFixes:
 class TestSkillReadArm:
     """The arm that lets the model open the reference it is filed under (issue #7927)."""
 
-    SKILL = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
-    REFERENCE = SKILL.parent / "references" / "step-0-5-memory-gate.md"
+    SKILL = REPO_ROOT / ".claude" / "skills" / "autoplan" / "SKILL.md"
+    REFERENCE = SKILL.parent / "references" / "decision-procedure.md"
+
+    def test_a_skill_that_grants_tools_is_refused_before_any_call(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        skill = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
+        reference = skill.parent / "references" / "step-0-5-memory-gate.md"
+        rule = eval_mod.parse_rule(skill)
+        assert eval_mod._harness_target(skill, rule, reference, "skill-read") == 2
+        assert "does not allow" in capsys.readouterr().err
 
     def test_target_carries_the_reference_path_inside_the_skill(self) -> None:
         rule = eval_mod.parse_rule(self.SKILL)
         fields = eval_mod._harness_target(self.SKILL, rule, self.REFERENCE, "skill-read")
-        assert fields["harness_reference"] == "references/step-0-5-memory-gate.md"
-        assert fields["harness_skill_name"] == "spec"
+        assert fields["harness_reference"] == "references/decision-procedure.md"
+        assert fields["harness_skill_name"] == "autoplan"
 
     def test_a_target_with_no_reference_is_refused(
         self, capsys: pytest.CaptureFixture[str]
@@ -459,7 +468,7 @@ class TestSkillReadArm:
         )
         assert [c["reference"] for c in harness_calls] == [
             None,
-            "references/step-0-5-memory-gate.md",
+            "references/decision-procedure.md",
         ]
         cells = result["repeats"][0]["mechanisms"]
         assert cells["skill-read"]["harness"]["reference_read"] is True
