@@ -393,6 +393,12 @@ Add a discovery lens in `references/discovery.md`, the plan-file lens table in `
 
 ## Verification checklist
 
+Check each item against the run and the report draft. Route a failed item by its cause:
+
+1. The run meets the item but the draft omits or misstates it: fix the draft. Rerun nothing.
+2. The run does not meet the item and rework can fix it: return to the phase that produced the failed result, then rerun every later phase through Phase 6.
+3. Rework cannot fix the item (for example, no agent runner exists to score the frozen cases): deliver the run as not accepted. Name the item and the reason in the report's Limits row, and say there that the run is not accepted.
+
 - [ ] Every selected skill names its mode gate evidence and the observations that prove its outcome.
 - [ ] `bootstrap_mine.py candidates` ran before discovery, or the report says why not.
 - [ ] `bootstrap_sweep.py tally` exited 0 with a coverage row per source class, or the report says why not; the run directory was deleted.

@@ -140,11 +140,15 @@ def test_delivery_requires_the_verification_checklist(root: str) -> None:
     delivery = _section(_skill_md(root), "### Phase 6:")
     link = f"({GATES_REFERENCE}#verification-checklist)"
     assert delivery.index(link) < delivery.index("Deliver the report")
-    assert "rerun Phases 5 and 6" in delivery
+    assert "Route each failed item as that section says" in delivery
     assert "Never deliver a run with a failed item as accepted" in delivery
     assert "`NOT RUN`" in delivery
     reference = (_skill_dir(root) / GATES_REFERENCE).read_text(encoding="utf-8")
-    assert _section(reference, "## Verification checklist").count("- [ ]") >= 11
+    checklist = _section(reference, "## Verification checklist")
+    assert checklist.count("- [ ]") >= 11
+    assert "fix the draft" in checklist
+    assert "rerun every later phase through Phase 6" in checklist
+    assert "deliver the run as not accepted" in checklist
 
 
 def locator_calls(text: str) -> set[tuple[str, str]]:
