@@ -83,5 +83,14 @@ PROXY_GRAPHQL_403 = (
 )
 
 
+def timed_out() -> subprocess.TimeoutExpired:
+    """Build the error subprocess.run raises when gh never answers.
+
+    Returns:
+        A new error, for use in a mock's side_effect list.
+    """
+    return subprocess.TimeoutExpired(cmd="gh", timeout=10)
+
+
 def completed(stdout: str = "", stderr: str = "", rc: int = 0):
     return subprocess.CompletedProcess(args=["gh"], returncode=rc, stdout=stdout, stderr=stderr)

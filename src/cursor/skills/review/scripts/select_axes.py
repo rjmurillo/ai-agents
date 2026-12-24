@@ -20,7 +20,8 @@ exist.  ``spec-compliance`` is the Stage-1 gate: it always runs, is never
 reported here, and is excluded from the canonical candidate set.
 
 Selection is additive: one change can match several risk categories and
-every matched category contributes its axes.
+every matched category contributes its axes.  The one exception is a sol-loop
+run log, which matches its own category alone and adds no axis (issue #8125).
 
 Fail-closed rule: when a changed path matches no known risk category, when the
 path list is empty or holds nothing but blanks, when a declared diff effect is
@@ -50,6 +51,9 @@ from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
+
+    # (category, predicate, canonical axes, local axes)
+    _RiskRow = tuple[str, Callable[[str], bool], tuple[str, ...], tuple[str, ...]]
 
 # The Stage-1 gate. Runs unconditionally; never a Stage-2 candidate.
 STAGE1_AXIS = "spec-compliance"
@@ -210,10 +214,21 @@ _LEGAL_NOTICE_FILENAMES = frozenset(
     for stem in ("license", "notice", "copying", "third-party-notices")
     for suffix in ("", ".md", ".txt")
 )
+# One committed record per sol-loop round (issue #8125). Canonical source:
+# `write_run_log` in that skill's sol_ledger.py, which names the file
+# `{stamp}-{label}-r{round}-{status}[-{n}].json`; the tests build names with it.
+# No path here: another Hermes pack ships that skill. Anchored to the
+# default artifact root and matched whole against the lowercased path, so any
+# other file in that directory gets the other rows, or fails closed.
+_SOL_LOOP_RUN_LOG = re.compile(
+    r"\.project-toolkit/metrics/sol-loop/"
+    r"\d{8}t\d{6}z-[a-z0-9_.-]+-r\d+-[a-z]+(?:-\d+)?\.json"
+)
+_SOL_LOOP_CATEGORY = "sol-loop-run-logs"
 # Categories no axis claims on purpose. The always-on analyst and the Stage-1
 # spec-compliance gate still review them, so unreviewable_paths must not read
 # the empty axis lists as "reviewed by nobody".
-_AXIS_FREE_CATEGORIES = frozenset({"legal-notices"})
+_AXIS_FREE_CATEGORIES = frozenset({"legal-notices", _SOL_LOOP_CATEGORY})
 
 
 def _norm(path: str) -> str:
@@ -388,6 +403,10 @@ def _is_roadmap_doc_path(path: str) -> bool:
 def _is_legal_notice_path(path: str) -> bool:
     segments = _segments(path)
     return bool(segments) and segments[-1] in _LEGAL_NOTICE_FILENAMES
+
+
+def _is_sol_loop_run_path(path: str) -> bool:
+    return _SOL_LOOP_RUN_LOG.fullmatch(path) is not None
 
 
 def _is_docs_path(path: str) -> bool:
@@ -586,6 +605,19 @@ _LOCAL_SCANNER_READS: dict[str, Callable[[str], bool]] = {
 }
 
 
+def _without_run_logs(paths: Sequence[str]) -> list[str]:
+    """Drop sol-loop run logs from the paths that route a local axis.
+
+    A run log is JSON, so doc-accuracy can read it. Left in, it would route
+    that axis beside code, or keep it for an effect no other path supports.
+    Deep and fail-closed runs ignore the filtered list: they review every path.
+
+    Returns:
+        The remaining paths, in their original order and spelling.
+    """
+    return [raw for raw in paths if not _is_sol_loop_run_path(_norm(raw))]
+
+
 def routed_local_paths(paths: Sequence[str]) -> dict[str, list[str]]:
     """Map each local axis to the changed paths whose category routed it."""
     routed: dict[str, list[str]] = {}
@@ -593,10 +625,9 @@ def routed_local_paths(paths: Sequence[str]) -> dict[str, list[str]]:
         normalized = _norm(raw)
         if not normalized:
             continue
-        for _category, predicate, _canonical, local_axes in _RISK_TABLE:
-            if predicate(normalized):
-                for axis in local_axes:
-                    routed.setdefault(axis, []).append(raw)
+        for _category, _predicate, _canonical, local_axes in _matched_rows(normalized):
+            for axis in local_axes:
+                routed.setdefault(axis, []).append(raw)
     return routed
 
 
@@ -609,7 +640,8 @@ def scannable_local_axes(paths: Sequence[str]) -> set[str]:
     and it reports PASS over a file that never selected it while skipping the
     one that did. Only `_RISK_TABLE` paths are judged here. An axis routed by a
     diff effect or by the prose-and-code combination has no single routing path,
-    so `select_axes` asks `readable_local_axes` about the whole list for those.
+    so `select_axes` asks `readable_local_axes` about every path except sol-loop
+    run logs for those.
     """
     return {
         axis
@@ -636,8 +668,9 @@ def readable_local_axes(paths: Sequence[str]) -> set[str]:
 
 # Ordered risk table. Each row is (category, predicate, canonical axes, local
 # axes). Every row whose predicate matches contributes its axes, so a single
-# path can select several axes and several paths accumulate.
-_RISK_TABLE: tuple[tuple[str, Callable[[str], bool], tuple[str, ...], tuple[str, ...]], ...] = (
+# path can select several axes and several paths accumulate. A sol-loop run log
+# is the exception: `_matched_rows` gives it its own row alone.
+_RISK_TABLE: tuple[_RiskRow, ...] = (
     ("tests-or-fixtures", _is_test_path, ("qa",), ()),
     ("auth-secrets-execution", _is_security_path, ("security",), ()),
     ("dependencies", _is_dependency_path, ("security", "devops"), ()),
@@ -648,6 +681,7 @@ _RISK_TABLE: tuple[tuple[str, Callable[[str], bool], tuple[str, ...], tuple[str,
     ("roadmap-or-spec-docs", _is_roadmap_doc_path, ("roadmap",), ()),
     ("docs-and-instructions", _is_docs_path, (), ("doc-accuracy",)),
     ("legal-notices", _is_legal_notice_path, (), ()),
+    (_SOL_LOOP_CATEGORY, _is_sol_loop_run_path, (), ()),
     (
         "executable-code",
         _is_code_path,
@@ -656,6 +690,22 @@ _RISK_TABLE: tuple[tuple[str, Callable[[str], bool], tuple[str, ...], tuple[str,
     ),
     ("toolkit-governance", _is_toolkit_artifact_path, (), ("golden-principles",)),
 )
+
+
+def _matched_rows(normalized: str) -> list[_RiskRow]:
+    """Return the risk rows that claim one normalized path.
+
+    A sol-loop run log matches its own row alone. Its filename carries the
+    branch name, so `...-precommit-security-r1-ok.json` would otherwise match
+    `auth-secrets-execution` on a word that describes no change.
+
+    Returns:
+        The matching rows in table order, or an empty list.
+    """
+    rows = [row for row in _RISK_TABLE if row[1](normalized)]
+    return [row for row in rows if row[0] == _SOL_LOOP_CATEGORY] or rows
+
+
 # The 12 diff effects the caller verified in the diff body, which no path glob
 # can see. An effect outside this vocabulary fails closed. The execution,
 # untrusted-input, artifact, and rollback rows of issue #4981 live here rather
@@ -741,13 +791,10 @@ def unreviewable_paths(paths: Sequence[str]) -> list[str]:
         # behind a covered one in the same diff.
         posix = _posix(raw)
         covered = any(
-            predicate(normalized)
-            and (
-                category in _AXIS_FREE_CATEGORIES
-                or bool(canonical_axes)
-                or any(_LOCAL_SCANNER_READS[axis](posix) for axis in local_axes)
-            )
-            for category, predicate, canonical_axes, local_axes in _RISK_TABLE
+            category in _AXIS_FREE_CATEGORIES
+            or bool(canonical_axes)
+            or any(_LOCAL_SCANNER_READS[axis](posix) for axis in local_axes)
+            for category, _predicate, canonical_axes, local_axes in _matched_rows(normalized)
         )
         if not covered:
             stranded.append(raw)
@@ -762,14 +809,10 @@ def classify_paths(paths: Sequence[str]) -> tuple[list[str], list[str]]:
         normalized = _norm(raw)
         if not normalized:
             continue
-        matched = False
-        for category, predicate, _canonical, _local in _RISK_TABLE:
-            if predicate(normalized):
-                matched = True
-                if category not in categories:
-                    categories.append(category)
-        if not matched:
+        rows = _matched_rows(normalized)
+        if not rows:
             unclassified.append(raw)
+        categories += [row[0] for row in rows if row[0] not in categories]
     return categories, unclassified
 
 
@@ -928,7 +971,7 @@ def select_axes(
     # unclassified case wearing a category. Fold it in so the run fails closed.
     unclassified += [raw for raw in unreviewable_paths(usable_paths) if raw not in unclassified]
     canonical_sources, local_sources, unknown_effects = _contributions(categories, effects)
-    if _routes_doc_accuracy_by_combination(usable_paths):
+    if _routes_doc_accuracy_by_combination(_without_run_logs(usable_paths)):
         local_sources.setdefault("doc-accuracy", []).append(_COMBINATION_SOURCE)
 
     # A demanded canonical axis with no references/{stem}.md prompt cannot be
@@ -944,7 +987,7 @@ def select_axes(
         )
     else:
         canonical_selected, local_selected, reasons, unreadable_local = _risk_selection(
-            canonical_sources, local_sources, usable_paths
+            canonical_sources, local_sources, _without_run_logs(usable_paths)
         )
 
     for axis in pinned:

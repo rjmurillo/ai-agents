@@ -8,8 +8,8 @@ different tests, and xdist stopped with "Different tests were collected".
 
 Each lane now reads and writes ``<base>-lane<N>``. The partitions hold disjoint
 tests, so the lane databases never need merging. A lane database that is
-missing or unfinished starts as a copy of the base database, which is main's
-seed or the database a sequential run built. A finished lane database is kept,
+missing or unfinished starts as a copy of the base database, which a
+sequential run built. A finished lane database is kept,
 so later pushes select from what that lane recorded.
 
 The base database is not updated by overlapped runs. A later sequential run

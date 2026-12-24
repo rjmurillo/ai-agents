@@ -62,13 +62,6 @@ EXEMPT: dict[str, str] = {
         "posts a pull request comment about a result that verify_dispatch_closure.py "
         "already decided. It needs a pull request and a write token, and it judges no file."
     ),
-    "testmon_seed_build": (
-        "The testmon-seed job runs the on-demand git_hook_policy.py pytest "
-        "wrapper through this script on a push to main to build the testmon "
-        "database it uploads (issue #6239; retired from pre-push in ADR-104 "
-        "2026-11-26). It validates nothing for a pull request, and pre_pr "
-        "deliberately skips the suite: CI's pytest legs run it."
-    ),
     "assert_smoke_ran": (
         "Reads the JUnit report a CI smoke leg writes after running a real CLI "
         "with credentials. A local pre_pr run has no report to read. The "
