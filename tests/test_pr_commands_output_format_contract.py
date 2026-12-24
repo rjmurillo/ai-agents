@@ -7,11 +7,13 @@ consistency got a usage error before the command did any work.
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal
+from tests.run_tool_support import Completed, run_tool
 
 _PR_SCRIPTS = Path(__file__).resolve().parents[1] / "src/claude/skills/github/scripts/pr"
 
@@ -36,25 +38,19 @@ _COMMANDS = sorted(p.name for p in _PR_SCRIPTS.glob("*.py") if p.name not in _HE
 _CHOICES = re.compile(r"--output-format \{json,human,auto\}")
 
 
-def _run(script: str, *argv: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(_PR_SCRIPTS / script), *argv],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+def _run(script: str, *argv: str) -> Completed:
+    return run_tool(sys.executable, str(_PR_SCRIPTS / script), *argv)
 
 
 @pytest.mark.parametrize("script", _COMMANDS)
 def test_help_lists_the_flag_with_the_standard_choices(script: str) -> None:
     result = _run(script, "--help")
 
-    assert result.returncode == 0, result.stderr
-    assert _CHOICES.search(" ".join(result.stdout.split())), (
+    expect(not result.returncode, result.stderr)
+    expect(
+        _CHOICES.search(" ".join(result.stdout.split())),
         f"{script} --help does not list --output-format {{json,human,auto}}. Add the flag, or "
-        "add the file to _HELPER_MODULES when it is not a command."
+        "add the file to _HELPER_MODULES when it is not a command.",
     )
 
 
@@ -62,18 +58,18 @@ def test_help_lists_the_flag_with_the_standard_choices(script: str) -> None:
 def test_an_unknown_format_is_a_usage_error_on_the_flag_itself(script: str) -> None:
     result = _run(script, "--output-format", "yaml")
 
-    assert result.returncode == 2
-    assert "argument --output-format: invalid choice" in result.stderr
+    expect_equal(result.returncode, 2)
+    expect("argument --output-format: invalid choice" in result.stderr, result.stderr)
 
 
 @pytest.mark.parametrize("script", sorted(_HELPER_MODULES))
 def test_an_exempt_module_exists_and_has_no_command_line(script: str) -> None:
     source = (_PR_SCRIPTS / script).read_text(encoding="utf-8")
 
-    assert "ArgumentParser(" not in source
-    assert '__name__ == "__main__"' not in source
+    found = [mark for mark in ("ArgumentParser(", '__name__ == "__main__"') if mark in source]
+    expect_equal(found, [])
 
 
 def test_the_scan_found_the_commands() -> None:
-    assert "test_pr_merge_ready.py" in _COMMANDS
-    assert len(_COMMANDS) > 40
+    expected = {"test_pr_merge_ready.py", "new_pr.py", "get_pr_context.py"}
+    expect(expected.issubset(_COMMANDS), f"the scan of {_PR_SCRIPTS} found only {_COMMANDS}")

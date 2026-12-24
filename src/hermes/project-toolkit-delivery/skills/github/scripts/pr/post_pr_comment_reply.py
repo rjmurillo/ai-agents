@@ -250,21 +250,9 @@ def _skip_payload(
     return payload
 
 
-def _emit(output: dict[str, Any], output_format: str) -> None:
-    """Print the result object (json) or its one-line summary (human)."""
-    if get_output_format(output_format) == "json":
-        print(json.dumps(output, indent=2))
-        return
-    pr = output["pull_request"]
-    action = output.get("action")
-    if action == "would_post":
-        print(f"Dry run: would post {output['body_chars']} character(s) to PR #{pr}")
-    elif action == "would_skip":
-        print(f"Dry run: would skip a duplicate on PR #{pr}: {output['html_url']}")
-    elif action == "SKIP":
-        print(f"Skipped a duplicate on PR #{pr}: {output['html_url']}")
-    else:
-        print(f"Posted to PR #{pr}: {output['html_url']}")
+def _emit(payload: str, summary: str, output_format: str) -> None:
+    """Print the JSON object (json) or its one-line summary (human)."""
+    print(payload if get_output_format(output_format) == "json" else summary)
 
 
 def _resolve_body(args: argparse.Namespace) -> str:
@@ -303,25 +291,28 @@ def main(argv: list[str] | None = None) -> int:
         _check_target_exists(owner, repo, pr, args.comment_id)
         existing = _find_duplicate(owner, repo, pr, args.comment_id, body)
         if existing is not None:
-            _emit(_skip_payload(existing, pr, args.comment_id, True), args.output_format)
+            payload = _skip_payload(existing, pr, args.comment_id, True)
+            summary = f"Dry run: would skip a duplicate on PR #{pr}: {payload['html_url']}"
+            _emit(json.dumps(payload, indent=2), summary, args.output_format)
             return 0
-        _emit(
-            {
-                "success": True,
-                "action": "would_post",
-                "dryRun": True,
-                "pull_request": pr,
-                "in_reply_to": args.comment_id or None,
-                "endpoint": endpoint,
-                "body_chars": len(body),
-            },
-            args.output_format,
-        )
+        plan = {
+            "success": True,
+            "action": "would_post",
+            "dryRun": True,
+            "pull_request": pr,
+            "in_reply_to": args.comment_id or None,
+            "endpoint": endpoint,
+            "body_chars": len(body),
+        }
+        summary = f"Dry run: would post {len(body)} character(s) to PR #{pr}"
+        _emit(json.dumps(plan, indent=2), summary, args.output_format)
         return 0
 
     existing = _find_duplicate(owner, repo, pr, args.comment_id, body)
     if existing is not None:
-        _emit(_skip_payload(existing, pr, args.comment_id, False), args.output_format)
+        payload = _skip_payload(existing, pr, args.comment_id, False)
+        summary = f"Skipped a duplicate on PR #{pr}: {payload['html_url']}"
+        _emit(json.dumps(payload, indent=2), summary, args.output_format)
         return 0
 
     result = subprocess.run(
@@ -348,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
         "created_at": response.get("created_at"),
     }
 
-    _emit(output, args.output_format)
+    summary = f"Posted to PR #{pr}: {output['html_url']}"
+    _emit(json.dumps(output, indent=2), summary, args.output_format)
     return 0
 
 

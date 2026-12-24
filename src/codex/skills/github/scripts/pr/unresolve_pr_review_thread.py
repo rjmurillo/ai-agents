@@ -180,12 +180,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _emit(result: dict[str, object], summary: str, output_format: str) -> None:
-    """Print the result object (json) or the one-line summary (human)."""
-    if get_output_format(output_format) == "json":
-        print(json.dumps(result, indent=2))
-    else:
-        print(summary)
+def _emit(payload: str, summary: str, output_format: str) -> None:
+    """Print the JSON object (json) or its one-line summary (human)."""
+    print(payload if get_output_format(output_format) == "json" else summary)
 
 
 def _validate_scope_flags(args: argparse.Namespace) -> None:
@@ -240,7 +237,7 @@ def _preview_single(thread_id: str, output_format: str = "auto") -> int:
     else:
         print(f"WARNING: Thread {thread_id} not found or not readable.", file=sys.stderr)
     verdict = "would unresolve" if found else "cannot unresolve"
-    _emit(result, f"Dry run: {verdict} thread {thread_id}", output_format)
+    _emit(json.dumps(result, indent=2), f"Dry run: {verdict} thread {thread_id}", output_format)
     return 0 if found else 1
 
 
@@ -250,13 +247,14 @@ def _unresolve_single(args: argparse.Namespace) -> int:
     if args.dry_run:
         return _preview_single(args.thread_id, args.output_format)
     success = unresolve_review_thread(args.thread_id)
-    result: dict[str, object] = {
+    result = {
         "Success": success,
         "ThreadId": args.thread_id,
         "Action": "unresolve",
     }
     verdict = "is unresolved" if success else "was not unresolved"
-    _emit(result, f"Thread {args.thread_id} {verdict}", args.output_format)
+    summary = f"Thread {args.thread_id} {verdict}"
+    _emit(json.dumps(result, indent=2), summary, args.output_format)
     return 0 if success else 1
 
 
@@ -271,7 +269,8 @@ def _report_nothing_resolved(args: argparse.Namespace) -> int:
     }
     if args.dry_run:
         result["DryRun"] = True
-    _emit(result, f"PR #{args.pull_request}: no resolved threads", args.output_format)
+    summary = f"PR #{args.pull_request}: no resolved threads"
+    _emit(json.dumps(result, indent=2), summary, args.output_format)
     return 0
 
 
@@ -299,14 +298,15 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.dry_run:
+        plan = {
+            "Success": True,
+            "Action": "would_unresolve",
+            "DryRun": True,
+            "TotalResolved": len(resolved_threads),
+            "ThreadIds": [t["id"] for t in resolved_threads],
+        }
         _emit(
-            {
-                "Success": True,
-                "Action": "would_unresolve",
-                "DryRun": True,
-                "TotalResolved": len(resolved_threads),
-                "ThreadIds": [t["id"] for t in resolved_threads],
-            },
+            json.dumps(plan, indent=2),
             f"Dry run: would unresolve {len(resolved_threads)} thread(s) "
             f"on PR #{args.pull_request}",
             args.output_format,
@@ -339,14 +339,14 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Summary: {unresolved_count} unresolved, {failed_count} failed", file=sys.stderr)
 
-    result: dict[str, object] = {
+    result = {
         "TotalResolved": len(resolved_threads),
         "Unresolved": unresolved_count,
         "Failed": failed_count,
         "Success": failed_count == 0,
     }
     _emit(
-        result,
+        json.dumps(result, indent=2),
         f"PR #{args.pull_request}: {unresolved_count} unresolved, {failed_count} failed",
         args.output_format,
     )

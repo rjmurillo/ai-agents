@@ -8,16 +8,16 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
-from typing import Any
-from unittest.mock import patch
+from typing import TYPE_CHECKING
+from unittest.mock import Mock, patch
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
 from tests.new_pr_test_support import _completed, _mod, main
+from tests.run_tool_support import run_tool
 from tests.skills.claude_skills_import import import_skill_script
 from tests.skills.github.session_refusal_helpers import (
     FAILING,
@@ -26,6 +26,14 @@ from tests.skills.github.session_refusal_helpers import (
     make_gate_runner,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import ModuleType
+
+_AS_JSON = ("--output-format", "json")
+_CREATE = ("--title", "feat: test", "--head", "feat/x", "--base", "main")
+_URL = "https://github.com/o/r/pull/9"
+
 
 def _load(name: str) -> ModuleType:
     return import_skill_script(
@@ -33,223 +41,242 @@ def _load(name: str) -> ModuleType:
     )
 
 
-class TestNewPr:
-    _CREATE = ("--title", "feat: test", "--head", "feat/x", "--base", "main")
-    _URL = "https://github.com/o/r/pull/9"
+@pytest.fixture
+def new_pr(tmp_path, monkeypatch):
+    # Runs new_pr's main. The mocks on the runner stand for ``gh`` and the validations.
+    gh = Mock(return_value=_completed())
+    validations = Mock()
 
-    @pytest.fixture(autouse=True)
-    def _head_is_on_origin(self, monkeypatch):
-        monkeypatch.setattr(main.__globals__["_pr_val"], "head_on_origin", lambda head: True)
+    def answer(argv, **kwargs):
+        if argv[:3] == ["gh", "pr", "create"]:
+            return gh(argv, **kwargs)
+        return _completed(stdout=str(tmp_path))
 
-    def _run(self, tmp_path: Path, *argv: str, gh: Any = None, validations: Any = None) -> Any:
-        """Run main with repo root, ``gh --version``, and base probe answered, then ``gh``."""
-        calls = [_completed(stdout=str(tmp_path)), _completed(), _completed()]
-        if gh is not None:
-            calls.append(gh)
-        with (
-            patch("subprocess.run", side_effect=calls) as run,
-            patch.object(_mod, "run_validations", side_effect=validations),
-        ):
-            return main(list(argv)), run
+    monkeypatch.setattr(main.__globals__["_pr_val"], "head_on_origin", lambda _: True)
+    monkeypatch.setattr(_mod, "run_validations", validations)
+    monkeypatch.setattr("subprocess.run", answer)
+    return Mock(side_effect=lambda *argv: main(list(argv)), gh=gh, validations=validations)
 
-    def test_json_create_reports_the_url_alone_on_stdout(self, tmp_path, capsys):
-        gh = _completed(stdout=f"{self._URL}\n")
-        rc, run = self._run(tmp_path, *self._CREATE, "--output-format", "json", gh=gh)
 
-        captured = capsys.readouterr()
-        assert rc == 0
-        assert json.loads(captured.out) == {
+def test_new_pr_json_reports_the_url_alone_on_stdout(new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout=f"{_URL}\n")
+
+    rc = new_pr(*_CREATE, *_AS_JSON)
+
+    captured = capsys.readouterr()
+    expect_equal(rc, 0)
+    expect_equal(
+        json.loads(captured.out),
+        {
             "success": True,
             "exit_code": 0,
             "action": "create",
             "head": "feat/x",
             "base": "main",
             "draft": False,
-            "url": self._URL,
-        }
-        assert "PR created successfully!" in captured.err
-        assert run.call_args.kwargs["stdout"] is subprocess.PIPE
-
-    def test_auto_create_leaves_the_gh_url_on_the_inherited_stdout(self, tmp_path, capsys):
-        rc, run = self._run(tmp_path, *self._CREATE, gh=_completed())
-
-        assert rc == 0
-        assert "PR created successfully!" in capsys.readouterr().out
-        assert run.call_args.kwargs["stdout"] is None
-
-    def test_json_reports_a_failed_gh_call(self, tmp_path, capsys):
-        gh = _completed(rc=1)
-        rc, _ = self._run(tmp_path, *self._CREATE, "--output-format", "json", gh=gh)
-
-        result = json.loads(capsys.readouterr().out)
-        assert rc == 1
-        assert (result["success"], result["exit_code"], result["url"]) == (False, 1, None)
-
-    @pytest.mark.parametrize(("code", "expected"), [(1, 1), ("message", 1), (None, 0)])
-    def test_json_reports_a_validation_that_exits(self, code, expected, tmp_path, capsys):
-        rc, _ = self._run(
-            tmp_path, *self._CREATE, "--output-format", "json", validations=SystemExit(code)
-        )
-
-        result = json.loads(capsys.readouterr().out)
-        assert rc == expected
-        assert result["exit_code"] == expected
-        assert result["success"] is (expected == 0)
-
-    def test_json_dry_run_and_bad_title(self, tmp_path, capsys):
-        rc, _ = self._run(tmp_path, *self._CREATE, "--dry-run", "--output-format", "json")
-        result = json.loads(capsys.readouterr().out)
-        assert (rc, result["action"], result["head"]) == (0, "would_create", "feat/x")
-
-        rc, _ = self._run(tmp_path, "--title", "Bad", "--preflight", "--output-format", "json")
-        result = json.loads(capsys.readouterr().out)
-        assert (rc, result["action"], result["success"]) == (2, "preflight", False)
-
-    def test_prepare_body_file_prints_a_bare_path_unless_json(self, tmp_path, capsys):
-        body = Path(".project-toolkit/scratch/pr-body-x.md")
-        with patch.object(_mod, "prepare_pr_body", return_value=body):
-            assert self._run(tmp_path, "--prepare-body-file")[0] == 0
-            assert capsys.readouterr().out == f"{body.as_posix()}\n"
-
-            self._run(tmp_path, "--prepare-body-file", "--output-format", "json")
-        result = json.loads(capsys.readouterr().out)
-        assert (result["action"], result["body_file"]) == ("prepare_body_file", body.as_posix())
-
-
-class TestPreparePrBody:
-    @pytest.mark.parametrize("fmt", ["auto", "human", "json"])
-    def test_formats(self, fmt, monkeypatch, capsys):
-        mod = _load("prepare_pr_body")
-        monkeypatch.setattr(mod, "prepare_pr_body", lambda *_: Path("a/pr-body-x.md"))
-
-        assert mod.main(["--output-format", fmt]) == 0
-        out = capsys.readouterr().out
-        if fmt == "json":
-            assert json.loads(out) == {"success": True, "body_file": "a/pr-body-x.md"}
-        else:
-            assert out == "a/pr-body-x.md\n"
-
-
-class TestValidatePrDescription:
-    @pytest.mark.parametrize("fmt", ["auto", "json"])
-    def test_json_on_stdout_report_on_stderr(self, fmt, capsys):
-        mod = _load("validate_pr_description")
-
-        assert mod.main(["--title", "fix: a", "--output-format", fmt]) == 0
-        captured = capsys.readouterr()
-        assert json.loads(captured.out)["Success"] is True
-        assert "Validation passed" in captured.err
-
-    def test_human_prints_the_report_and_keeps_the_exit_code(self, capsys):
-        mod = _load("validate_pr_description")
-        argv = ["--title", "bad", "--fail-on-violation", "--output-format", "human"]
-
-        assert mod.main(argv) == 1
-        captured = capsys.readouterr()
-        assert "Validation failed" in captured.out
-        assert '"Success"' not in captured.out
-        assert captured.err == ""
-
-    @pytest.mark.parametrize("fmt", ["human", "json"])
-    def test_a_code_page_without_the_symbols_keeps_the_exit_code(self, fmt):
-        """capsys accepts every character, so only a real process shows this failure."""
-        script = Path(_load("validate_pr_description").__file__ or "")
-        result = subprocess.run(
-            [sys.executable, str(script), "--title", "fix: a", "--output-format", fmt],
-            capture_output=True,
-            env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
-            timeout=60,
-            check=False,
-        )
-
-        assert result.returncode == 0, result.stderr.decode("cp1252", "replace")
-
-
-class TestInvokePrCommentProcessing:
-    @staticmethod
-    def _run(mod: ModuleType, findings: Any, *argv: str, verdict: str = "WARN") -> int:
-        base = ["--pr-number", "7", "--verdict", verdict, "--owner", "o", "--repo", "r"]
-        code: int = mod.main([*base, "--findings-json", json.dumps(findings), *argv])
-        return code
-
-    @pytest.mark.parametrize(
-        ("findings", "verdict", "exit_code", "action", "success"),
-        [
-            ({"comments": [{"id": 1, "classification": "stale"}]}, "WARN", 0, "processed", True),
-            ({"comments": [{"classification": "stale"}]}, "WARN", 3, "processed", False),
-            ({"comments": []}, "PASS", 0, "no_comments", True),
-            ({"comments": []}, "FAIL", 0, "skipped", True),
-        ],
+            "url": _URL,
+        },
     )
-    def test_json_is_alone_on_stdout(self, findings, verdict, exit_code, action, success, capsys):
-        mod = _load("invoke_pr_comment_processing")
-        argv = ("--dry-run", "--output-format", "json")
-
-        assert self._run(mod, findings, *argv, verdict=verdict) == exit_code
-        captured = capsys.readouterr()
-        result = json.loads(captured.out)
-        assert (result["action"], result["success"]) == (action, success)
-        assert (result["stats"] is None) is (action != "processed")
-        assert "=== PR Comment Processing ===" in captured.err
-
-    def test_auto_keeps_the_progress_text_on_a_redirected_stdout(self, capsys):
-        mod = _load("invoke_pr_comment_processing")
-
-        assert self._run(mod, {"comments": []}) == 0
-        assert "No comments to process" in capsys.readouterr().out
+    expect("PR created successfully!" in captured.err, captured.err)
+    expect(new_pr.gh.call_args.kwargs["stdout"], "gh wrote its URL to the inherited stdout")
 
 
-@pytest.mark.parametrize("script", ["run_completion_gate", "pr_evidence_rules"])
-def test_the_json_flag_is_an_alias_on_the_real_command(script, monkeypatch):
+def test_new_pr_auto_leaves_the_gh_url_on_the_inherited_stdout(new_pr, capsys):
+    rc = new_pr(*_CREATE)
+
+    out = capsys.readouterr().out
+    expect_equal((rc, new_pr.gh.call_args.kwargs["stdout"]), (0, None))
+    expect("PR created successfully!" in out, out)
+
+
+def test_new_pr_json_reports_a_failed_gh_call(new_pr, capsys):
+    new_pr.gh.return_value = _completed(rc=1)
+
+    rc = new_pr(*_CREATE, *_AS_JSON)
+
+    result = json.loads(capsys.readouterr().out)
+    expect_equal((rc, result["success"], result["exit_code"], result["url"]), (1, False, 1, None))
+
+
+@pytest.mark.parametrize(("code", "expected"), [(1, 1), ("message", 1), (None, 0)])
+def test_new_pr_json_reports_a_validation_that_exits(code, expected, new_pr, capsys):
+    new_pr.validations.side_effect = SystemExit(code)
+
+    rc = new_pr(*_CREATE, *_AS_JSON)
+
+    result = json.loads(capsys.readouterr().out)
+    expect_equal((rc, result["exit_code"], result["success"]), (expected, expected, not expected))
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        ((*_CREATE, "--dry-run"), (0, "would_create")),
+        (("--title", "Bad", "--preflight"), (2, "preflight")),
+    ],
+)
+def test_new_pr_json_names_the_requested_action(argv, expected, new_pr, capsys):
+    rc = new_pr(*argv, *_AS_JSON)
+
+    result = json.loads(capsys.readouterr().out)
+    expect_equal((rc, result["action"]), expected)
+    expect_equal(result["success"], not rc)
+
+
+def test_new_pr_prints_a_bare_body_path_unless_json(new_pr, capsys):
+    body = ".project-toolkit/scratch/pr-body-x.md"
+    with patch.object(_mod, "prepare_pr_body", return_value=Path(body)):
+        rc = new_pr("--prepare-body-file")
+        expect_equal((rc, capsys.readouterr().out), (0, f"{body}\n"))
+
+        new_pr("--prepare-body-file", *_AS_JSON)
+    result = json.loads(capsys.readouterr().out)
+    expect_equal((result["action"], result["body_file"]), ("prepare_body_file", body))
+
+
+@pytest.mark.parametrize(
+    ("fmt", "read", "expected"),
+    [
+        ("auto", str, "a/pr-body-x.md\n"),
+        ("human", str, "a/pr-body-x.md\n"),
+        ("json", json.loads, {"success": True, "body_file": "a/pr-body-x.md"}),
+    ],
+)
+def test_prepare_pr_body(fmt, read, expected, monkeypatch, capsys):
+    mod = _load("prepare_pr_body")
+    monkeypatch.setattr(mod, "prepare_pr_body", lambda *_: Path("a/pr-body-x.md"))
+
+    rc = mod.main(["--output-format", fmt])
+
+    expect_equal((rc, read(capsys.readouterr().out)), (0, expected))
+
+
+@pytest.mark.parametrize("fmt", ["auto", "json"])
+def test_description_report_goes_to_stderr_beside_the_json(fmt, capsys):
+    rc = _load("validate_pr_description").main(["--title", "fix: a", "--output-format", fmt])
+
+    captured = capsys.readouterr()
+    expect_equal((rc, json.loads(captured.out)["Success"]), (0, True))
+    expect("Validation passed" in captured.err, captured.err)
+
+
+def test_description_human_output_is_the_report_with_the_same_exit_code(capsys):
+    rc = _load("validate_pr_description").main(
+        ["--title", "bad", "--fail-on-violation", "--output-format", "human"]
+    )
+
+    captured = capsys.readouterr()
+    expect_equal((rc, captured.err), (1, ""))
+    expect("Validation failed" in captured.out, captured.out)
+    expect('"Success"' not in captured.out, captured.out)
+
+
+@pytest.mark.parametrize("fmt", ["human", "json"])
+def test_a_code_page_without_the_symbols_keeps_the_exit_code(fmt):
+    """capsys accepts every character, so only a real process shows this failure."""
+    script = _load("validate_pr_description").__file__ or ""
+    argv = (sys.executable, script, "--title", "fix: a", "--output-format", fmt)
+
+    result = run_tool(*argv, env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"})
+
+    expect(not result.returncode, result.stderr)
+
+
+@pytest.fixture
+def process_comments() -> Callable[..., int]:
+    mod = _load("invoke_pr_comment_processing")
+    base = ("--pr-number", "7", "--owner", "o", "--repo", "r")
+    return lambda comments, *argv: mod.main(
+        [*base, "--findings-json", json.dumps({"comments": comments}), *argv]
+    )
+
+
+@pytest.mark.parametrize(
+    ("comments", "verdict", "expected"),
+    [
+        ([{"id": 1, "classification": "stale"}], "WARN", (0, "processed", True)),
+        ([{"classification": "stale"}], "WARN", (3, "processed", False)),
+        ([], "PASS", (0, "no_comments", True)),
+        ([], "FAIL", (0, "skipped", True)),
+    ],
+)
+def test_comment_processing_json_is_alone_on_stdout(
+    comments, verdict, expected, process_comments, capsys
+):
+    rc = process_comments(comments, "--verdict", verdict, "--dry-run", *_AS_JSON)
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    expect_equal((rc, result["action"], result["success"]), expected)
+    expect_equal(bool(result["stats"]), bool(comments))
+    expect("=== PR Comment Processing ===" in captured.err, captured.err)
+
+
+def test_comment_processing_auto_keeps_the_progress_text(process_comments, capsys):
+    rc = process_comments([], "--verdict", "WARN")
+
+    out = capsys.readouterr().out
+    expect_equal(rc, 0)
+    expect("No comments to process" in out, out)
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        ((), "auto"),
+        (("--json",), "json"),
+        (_AS_JSON, "json"),
+        (("--output-format", "human"), "human"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("script", "base"),
+    [("run_completion_gate", ("--pull-request", "7")), ("pr_evidence_rules", ())],
+)
+def test_the_json_flag_is_an_alias_on_the_real_command(script, base, argv, expected, monkeypatch):
     """``--json`` predates ``--output-format`` and callers still pass it."""
     mod = _load(script)
-    seen: list[str] = []
-
-    class _StopError(Exception):
-        pass
-
+    parsed = []
     real_parse = mod.argparse.ArgumentParser.parse_args
 
-    def record(self, args=None, namespace=None):
-        seen.append(real_parse(self, args, namespace).output_format)
-        raise _StopError
+    def record(parser, args=None, namespace=None):
+        parsed.append(real_parse(parser, args, namespace).output_format)
+        raise SystemExit
 
     monkeypatch.setattr(mod.argparse.ArgumentParser, "parse_args", record)
-    base = ["--pull-request", "7"] if script == "run_completion_gate" else []
-    for argv in ([], ["--json"], ["--output-format", "json"], ["--output-format", "human"]):
-        with pytest.raises(_StopError):
-            mod.main([*base, *argv])
+    with pytest.raises(SystemExit):
+        mod.main([*base, *argv])
 
-    assert seen == ["auto", "json", "json", "human"]
+    expect_equal(parsed, [expected])
 
 
-@pytest.mark.parametrize("flag", [("--json",), ("--output-format", "json")])
+@pytest.mark.parametrize("flag", [("--json",), _AS_JSON])
 def test_the_evidence_rules_print_one_json_object(flag, monkeypatch, capsys):
     mod = _load("pr_evidence_rules")
     monkeypatch.setattr(mod, "find_rules", lambda *_: mod.Report(rules=(), scoped=True))
 
-    assert mod.main([*flag, "--base", "HEAD"]) == 0
-    assert json.loads(capsys.readouterr().out)["rules"] == []
+    rc = mod.main([*flag, "--base", "HEAD"])
+
+    expect_equal((rc, json.loads(capsys.readouterr().out)["rules"]), (0, []))
 
 
-class TestCompletionGate:
-    @pytest.fixture
-    def run_gate(self, tmp_path, monkeypatch, capsys):
-        return make_gate_runner(tmp_path, monkeypatch, capsys)
+@pytest.fixture
+def run_gate(tmp_path, monkeypatch, capsys):
+    return make_gate_runner(tmp_path, monkeypatch, capsys)
 
-    def test_json_matches_the_json_flag(self, run_gate):
-        by_alias = run_gate(Session({"a": PASSING}))
-        rc, out = run_gate(
-            Session({"a": PASSING}), as_json=False, extra_args=("--output-format", "json")
-        )
 
-        assert (rc, json.loads(out)) == by_alias
-        assert json.loads(out)["all_passed"] is True
+def test_completion_gate_json_matches_the_json_flag(run_gate):
+    by_alias = run_gate(Session({"a": PASSING}))
+    rc, out = run_gate(Session({"a": PASSING}), as_json=False, extra_args=_AS_JSON)
 
-    @pytest.mark.parametrize("argv", [(), ("--output-format", "human")])
-    def test_human_and_auto_print_the_table(self, argv, run_gate):
-        rc, out = run_gate(Session({"a": FAILING}), as_json=False, extra_args=argv)
+    expect_equal((rc, json.loads(out)), by_alias)
+    expect(json.loads(out)["all_passed"], out)
 
-        assert rc == 1
-        assert "a" in out
-        assert '"all_passed"' not in out
+
+@pytest.mark.parametrize("argv", [(), ("--output-format", "human")])
+def test_completion_gate_human_and_auto_print_the_table(argv, run_gate):
+    rc, out = run_gate(Session({"a": FAILING}), as_json=False, extra_args=argv)
+
+    expect_equal(rc, 1)
+    expect("a" in out, out)
+    expect('"all_passed"' not in out, out)

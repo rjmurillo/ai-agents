@@ -366,13 +366,16 @@ def _failure(reason: str, pull_request: int, observations: list[dict]) -> dict:
     }
 
 
-def _emit(result: dict[str, object], output_format: str, indent: int | None = None) -> None:
-    """Print the result object, or one summary line for ``human``."""
+def _emit(payload: str, pull_request: int, reason: str, output_format: str) -> None:
+    """Print the JSON object, or one summary line for ``human``.
+
+    An empty ``reason`` means that the PR settled at zero.
+    """
     if output_format != "human":
-        print(json.dumps(result, indent=indent))
+        print(payload)
         return
-    verdict = "settled at zero" if result["settled"] else f"not settled: {result['reason']}"
-    print(f"PR #{result['pull_request']}: {verdict}")
+    verdict = f"not settled: {reason}" if reason else "settled at zero"
+    print(f"PR #{pull_request}: {verdict}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -418,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        _emit(failure, args.output_format)
+        _emit(json.dumps(failure), args.pull_request, str(failure["reason"]), args.output_format)
         print("error: pull_request must be positive", file=sys.stderr)
         return 2
     if args.interval_seconds <= 0 or args.max_wait_seconds <= 0:
@@ -427,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        _emit(failure, args.output_format)
+        _emit(json.dumps(failure), args.pull_request, str(failure["reason"]), args.output_format)
         print(
             "error: interval-seconds and max-wait-seconds must be positive",
             file=sys.stderr,
@@ -442,7 +445,8 @@ def main(argv: list[str] | None = None) -> int:
         repo=args.repo,
         strict_pagination=args.strict_pagination,
     )
-    _emit(result, args.output_format, indent=2)
+    reason = "" if result["settled"] else str(result["reason"])
+    _emit(json.dumps(result, indent=2), args.pull_request, reason, args.output_format)
     if result["settled"]:
         return 0
     # PR #1989 copilot/coderabbit: propagate underlying-script exit code so

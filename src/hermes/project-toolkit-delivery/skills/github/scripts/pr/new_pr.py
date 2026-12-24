@@ -23,7 +23,18 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+
+
+class _Outcome(TypedDict, total=False):
+    """The facts a run records for ``--output-format json``."""
+
+    action: str
+    body_file: str
+    head: str
+    base: str
+    draft: bool
+    url: str | None
 
 
 def _load_sibling(name: str):
@@ -330,7 +341,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _prepare_body_file(
-    repo_root: str, base_ref: str | None = None, outcome: dict[str, Any] | None = None
+    repo_root: str, base_ref: str | None = None, outcome: _Outcome | None = None
 ) -> int:
     """Create a secure prepared-body path, print it, and record it in ``outcome``."""
     try:
@@ -532,7 +543,7 @@ def _build_gh_args(
 
 
 def _create_pr(
-    args: argparse.Namespace, head: str, body: str, outcome: dict[str, Any] | None = None
+    args: argparse.Namespace, head: str, body: str, outcome: _Outcome | None = None
 ) -> int:
     """Create the pull request and report the result.
 
@@ -572,7 +583,11 @@ def _create_pr(
 
 
 def _requested_action(args: argparse.Namespace) -> str:
-    """Name the operation the flags ask for, in the order ``_run`` checks them."""
+    """Name the operation the flags ask for, in the order ``_run`` checks them.
+
+    Returns:
+        The ``action`` value of the JSON object.
+    """
     if args.prepare_body_file:
         return "prepare_body_file"
     if args.preflight:
@@ -585,8 +600,11 @@ def _run_json(args: argparse.Namespace) -> int:
 
     A validation stops the run with ``SystemExit``, so its code is read here and
     a failed run still prints an object with ``success`` false.
+
+    Returns:
+        The exit code of the run.
     """
-    outcome: dict[str, Any] = {"action": _requested_action(args)}
+    outcome: _Outcome = {"action": _requested_action(args)}
     with contextlib.redirect_stdout(sys.stderr):
         try:
             exit_code = _run(args, outcome)
@@ -606,8 +624,12 @@ def main(argv: list[str] | None = None) -> int:
     return _run(args, {})
 
 
-def _run(args: argparse.Namespace, outcome: dict[str, Any]) -> int:
-    """Run the requested operation and record its facts in ``outcome``."""
+def _run(args: argparse.Namespace, outcome: _Outcome) -> int:
+    """Run the requested operation and record its facts in ``outcome``.
+
+    Returns:
+        The exit code.
+    """
     repo_root = get_repo_root()
 
     if args.prepare_body_file and args.dry_run:
@@ -641,7 +663,9 @@ def _run(args: argparse.Namespace, outcome: dict[str, Any]) -> int:
     if head is None or not _pr_val.require_head_on_origin(head, preflight_warnings):
         return 2
 
-    outcome.update(head=head, base=args.base, draft=args.draft)
+    outcome["head"] = head
+    outcome["base"] = args.base
+    outcome["draft"] = args.draft
     validation_exit = _run_pre_creation_validations(args, repo_root, head, body, preflight_warnings)
     if validation_exit is not None:
         return validation_exit

@@ -89,12 +89,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _emit(result: dict[str, object], output_format: str) -> None:
-    """Print the result object (json) or its one-line summary (human)."""
-    if get_output_format(output_format) == "json":
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"PR #{result['number']}: {result['message']}")
+def _emit(payload: str, summary: str, output_format: str) -> None:
+    """Print the JSON object (json) or its one-line summary (human)."""
+    print(payload if get_output_format(output_format) == "json" else summary)
 
 
 def _report_noop_or_plan(
@@ -134,7 +131,7 @@ def _report_noop_or_plan(
                 result["existingCommentId"] = existing_comment.get("id")
     else:
         return None
-    _emit(result, args.output_format)
+    _emit(json.dumps(result, indent=2), f"PR #{pr}: {result['message']}", args.output_format)
     return 0
 
 
@@ -157,7 +154,7 @@ def _print_closed_envelope(
         result["commentSkipped"] = existing_comment is not None
         if existing_comment is not None:
             result["existingCommentId"] = existing_comment.get("id")
-    _emit(result, output_format)
+    _emit(json.dumps(result, indent=2), f"PR #{pr}: {result['message']}", output_format)
     return 0
 
 
