@@ -257,26 +257,20 @@ def _read(path: Path) -> str:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
 
 
-_RENDER_ERRORS = (
-    agent_templates.TemplateGrammarError,
-    agent_templates.MissingPartialError,
-    agent_templates.PartialNewlineError,
-    agent_templates.UnresolvedTagError,
-)
+_GRAMMAR = importlib.import_module("skill_template_grammar")
 
 
 def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) -> str:
     try:
         return str(agent_templates.render_claude(tmpl, partials, table or {}))
-    except (*_RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
+    except (*_GRAMMAR.RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
         raise ConfigError(f"cannot render {tmpl}: {exc}") from exc
 
 
 def _read_shared(shared: Path) -> str:
     try:
-        grammar = importlib.import_module("skill_template_grammar")
-        return str(grammar.read_shared_source(shared))
-    except (*_RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
+        return str(_GRAMMAR.read_shared_source(shared))
+    except (*_GRAMMAR.RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
         problem = f"cannot read {shared}: {exc}"
         raise ConfigError(problem) from exc
 
@@ -356,11 +350,10 @@ def collect_divergence(repo_root: Path) -> tuple[dict[Key, str], list[Finding]]:
             missing.append(Finding(KIND_MISSING, stem, "-", "-", f"no {absent}"))
             continue
         claude_tmpl, copilot_tmpl = pairs[stem]
-        shared_text = _read_shared(shared)
         found.update(
             _compare_stem(
                 stem,
-                shared_text,
+                _read_shared(shared),
                 claude_tmpl,
                 copilot_tmpl,
                 agents / "partials",
