@@ -1009,8 +1009,8 @@ print(reply.text, reply.tool_calls)
 
 `tool_calls` names each call, and `tool_errors` counts the calls that failed or
 that the CLI refused. The run fails when the CLI does not offer a requested tool,
-or when the fixture carries `.claude/settings.json` or
-`.claude/settings.local.json`. A run with tools needs Claude Code 2.1.257 or
+or when the fixture carries `.claude/settings.json`,
+`.claude/settings.local.json`, or a link that leaves the workspace. A run with tools needs Claude Code 2.1.257 or
 later, for the setting that blocks reads outside the workspace. A skill's own
 `allowed-tools` does not lift that block, and neither does a symlink: the copy
 keeps it a link, so the CLI refuses a target outside the workspace.

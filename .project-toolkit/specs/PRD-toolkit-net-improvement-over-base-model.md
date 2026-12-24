@@ -243,7 +243,7 @@ State at `26bcb3c068` (2026-11-29): the paired re-evaluation has not been run. B
 |---|---|---|
 | Catalog shrink and description diet land (spec above, issues #7779, #7801, epic #1944) | Catalog thread | Entry condition 1. It also changes the passive-cost baseline. |
 | Issue #7885: plugin rules never load for plugin installs, tracks agents too | Not assigned | Next: the preamble follow-up for the 19 skills that do not yet carry it (`26bcb3c068`, 2026-11-29) |
-| Issue #7877: let the skill harness run arms with tools and a fixture workspace | Not assigned | Now: activation case and paired harness |
+| Issue #7877: let the skill harness run arms with tools and a fixture workspace. It added `Read`, `Glob`, `Grep`, and the fixture. The `Skill`, edit, and shell tools that REQ-1 of the activation spec needs stay open | Not assigned | Now: activation case and paired harness |
 | Issue #7646: record the transport block in every claude-cli runner | Not assigned | Now: the served-model record |
 | Issue #7502: activation scenarios for uncovered rules and skills | Not assigned | Next: activation as a standing check |
 | Runner scripts for the benchmark are not in the repository | Owner | A contributor cannot rerun the arms until they move in |

@@ -217,31 +217,69 @@ def test_a_fixture_and_a_skill_share_the_workspace(
     )
 
 
-@pytest.mark.parametrize("source", ["fixture", "skill"])
-def test_a_link_stays_a_link_when_the_run_has_tools(
-    claude_env: pytest.MonkeyPatch, fixture_dir: Path, skill_dir: Path, tmp_path: Path, source: str
+def test_a_skill_link_stays_a_link_when_the_run_has_tools(
+    claude_env: pytest.MonkeyPatch, skill_dir: Path, tmp_path: Path
 ) -> None:
     """A followed link would put a file from outside inside the CLI's read block."""
-    planted, installed = {
-        "fixture": (fixture_dir, "notes.md"),
-        "skill": (skill_dir, ".claude/skills/demo/notes.md"),
-    }[source]
-    _plant_link(planted / "notes.md", tmp_path)
+    _plant_link(skill_dir / "notes.md", tmp_path)
     kept: list[bool] = []
-    stream = _stream(offered=("Read",))
+    installed = ".claude/skills/demo/notes.md"
     install_runner(
         claude_env,
         Recorder(
-            stdout=stream,
+            stdout=_stream(offered=("Read",)),
             on_call=lambda record: kept.append(Path(record["cwd"], installed).is_symlink()),
+        ),
+    )
+    harness.run_harness(
+        "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", tools="Read"
+    )
+    expect_equal(kept, [True])
+
+
+@pytest.mark.parametrize("tools", ["", "Read"])
+@pytest.mark.parametrize("name", ["notes.md", ".claude"])
+def test_refuses_a_fixture_link_that_leaves_the_workspace(
+    claude_env: pytest.MonkeyPatch,
+    fixture_dir: Path,
+    skill_dir: Path,
+    name: str,
+    tools: str,
+) -> None:
+    """A `.claude` link would send the skill copy to the link's target."""
+    outside = fixture_dir.parent / "outside"
+    outside.mkdir()
+    (fixture_dir / name).symlink_to(outside)
+    _install_never(claude_env)
+    with pytest.raises(RuntimeError, match=f"links outside the workspace: {name}"):
+        harness.run_harness(
+            "do X",
+            model=shared.MODEL,
+            skill_dir=skill_dir,
+            skill_name="demo",
+            tools=tools,
+            prepare=_harness_fixture.fixture_installer(fixture_dir),
+        )
+    expect_equal(list(outside.iterdir()), [])
+
+
+def test_keeps_a_fixture_link_that_stays_in_the_workspace(
+    claude_env: pytest.MonkeyPatch, fixture_dir: Path
+) -> None:
+    (fixture_dir / "inner.md").symlink_to("CLAUDE.md")
+    kept: list[bool] = []
+    install_runner(
+        claude_env,
+        Recorder(
+            stdout=_stream(),
+            on_call=lambda record: kept.append(Path(record["cwd"], "inner.md").is_symlink()),
         ),
     )
     harness.run_harness(
         "do X",
         model=shared.MODEL,
-        skill_dir=skill_dir,
-        skill_name="demo",
-        tools="Read",
+        skill_dir=None,
+        skill_name=None,
         prepare=_harness_fixture.fixture_installer(fixture_dir),
     )
     expect_equal(kept, [True])
