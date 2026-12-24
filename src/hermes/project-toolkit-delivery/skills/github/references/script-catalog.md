@@ -13,7 +13,7 @@ of the skill's script directory, the last four in `issue`. Run every script with
 | `check_pr_live_state.py` | Re-triage probe before acting on a queued PR. Exit 0 safe to act, exit 1 skip (merged, closed, or superseded by main), exit 3 not found (`Error.Type` `NotFound`) or API failure | `--pull-request`, `--skip-fetch`, `--expected-head-sha`, `--expected-base-ref`, `--expected-base-sha` |
 | `check_pr_round_cap.py` | Round and wall-clock circuit breaker for the pr-autofix thread loop. Exit 0 under both caps, exit 1 a cap is exceeded | `--pull-request`, `--max-rounds`, `--max-hours`, `--reset`, `--worktree`, `--dry-run` |
 | `run_completion_gate.py` | Run the `/pr-review` completion criteria from a config file and print one result per criterion. Exit 0 all pass, exit 1 any fails, exit 3 unverified | `--config`, `--pull-request`, `--json`, `--evidence-path`, `--trusted-ref`, `--verify-config-only` |
-| `check_review_thread_resolution_shas.py` | Verify that commits cited in resolved review threads are in the PR head | `--pull-request`, `--repo-path` |
+| `check_review_thread_resolution_shas.py` | Verify that commits cited in resolved review threads are in the PR head, and report `change-absent` when the cited fix no longer stands there (advisory) | `--pull-request`, `--repo-path` |
 | `check_suppressed_review_findings.py` | Report Copilot review findings that GitHub suppressed instead of threading; waive one with a tracked dispositions file | `--pull-request`, `--dispositions-file` |
 | `detect_stale_pr_comments.py` | Find review comments on files that no longer exist at the PR head | `--pull-request`, `--bot-only` |
 | `get_pr_comments_by_reviewer.py` | Group PR review and issue comments by reviewer login | `--pull-request`, `--include-reviewer`, `--exclude-reviewer`, `--since`, `--until`, `--comment-type` |
@@ -233,3 +233,40 @@ script's header docstring and its exit statements.
 | `pr/check_suppressed_review_findings.py` | `--pull-request 123`; `--pull-request 123 --dispositions-file dispositions.json` | 0 report printed; 2 pull request number not positive, bad owner or repo, or plugin lib missing; 3 review fetch failed; 4 auth |
 | `pr/check_review_thread_resolution_shas.py` | `--pull-request 123`; `--pull-request 123 --repo-path .` | 0 ok; 2 pull request number not positive, bad owner or repo, or plugin lib missing; 3 markdown parser missing or thread fetch failed; 4 auth |
 | `pr/run_completion_gate.py` | `--pull-request 123`; `--pull-request 123 --json`; `--pull-request 123 --verify-config-only` | 0 all criteria passed; 1 a criterion failed or errored; 2 config or usage error, including an untrusted config; 3 external error or `verdict: unknown` |
+
+### Resolved threads whose fix is gone
+
+A resolved thread can cite a commit whose change a later commit reverted. Both
+`check_review_thread_resolution_shas.py` and `test_pr_merge_ready.py` compare the
+cited commit's change to the thread's file with the head. They read SHAs only from the
+newest comment of a thread, so a commit cited before a later reply is not checked or
+counted. They are advisory: the result changes no exit code and no gate, and a passing
+completion gate does not show it.
+
+- The checker gives such a reference the status `change-absent` and counts it in
+  `change_absent_count`. `fix_evidence` is `present`, `absent`, `unknown`, or
+  `not-checked`. `fix_detail` says why, except for `not-checked`: read `status`
+  and `detail` there.
+- `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`. `Checked`
+  is false when the threads were skipped or not all read.
+- `Unknown` and `fix_unknown_count` count references that could not be compared.
+  `UnknownReasons` in `test_pr_merge_ready.py` counts them by reason, and the checker
+  gives the reason in `fix_detail`. Reasons include a merge commit, a commit that
+  did not change the thread's file, a binary file or one over 1 MiB, a fix that only
+  moved, repeated, or indented text already in the file (unless the file was deleted,
+  emptied, or is back to its text from before the fix), a file missing from a partial
+  clone (git 2.45 or later fetches nothing), a git error or more than 32 MiB of git
+  output, and the 30-second budget. `test_pr_merge_ready.py` also counts a commit that
+  is missing from the clone or not an ancestor of the head. The checker gives those two
+  the status `invalid` or `unreachable`.
+- Read the thread again before you act on `change-absent`. A fix that was reworded
+  from the first word to the last looks the same as a revert. So does a fix that moved
+  into a file over 1 MiB, and a fix of a few words that moved to another file while
+  its old file still has text. If the old file is gone or empty and the lines did not
+  change, the fix is found.
+- An empty list does not prove that every fix stands. Other new text can match a
+  reverted fix by chance. For a match in another file, the checker's `fix_detail` shows
+  `moved-to-another-file`. A match in the thread's own file shows nothing, and
+  `test_pr_merge_ready.py` counts both in `Present` only. If the fix commit also created
+  or renamed the file, all text in the file counts as the fix, so a revert of a small
+  part reads as present.

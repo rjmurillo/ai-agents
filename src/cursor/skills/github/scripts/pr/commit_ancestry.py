@@ -1,45 +1,28 @@
 """Classify a commit SHA against a pull request head in a local clone.
 
 Split out of check_review_thread_resolution_shas.py to keep that script under
-the 500-line taste limit. Stdlib only, so it runs under bare python3.
+the 500-line taste limit. Stdlib only, so it runs under bare python3. Whether the
+commit's change still stands at the head is the job of fix_presence.py.
 """
 
 from __future__ import annotations
 
+import functools
 import re
-import subprocess
+from typing import TYPE_CHECKING
 
-_GIT_TIMEOUT_SECONDS = 30
+from git_process import git_error, run_git
+
+if TYPE_CHECKING:
+    from git_process import Git
+
 _HEX_SHA = re.compile(r"[0-9a-fA-F]{4,40}")
 
 
-def _git(repo_path: str, *args: str) -> tuple[int, str, str]:
-    """Run git; a timeout or a git that cannot start returns rc -1 and the reason."""
-    try:
-        result = subprocess.run(
-            ["git", "-C", repo_path, *args],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        return -1, "", f"git {args[0]} timed out after {_GIT_TIMEOUT_SECONDS}s"
-    except OSError as exc:
-        return -1, "", f"git could not run: {exc}"
-    return result.returncode, result.stdout, result.stderr
-
-
-def _git_error(stderr: str) -> str:
-    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
-    return f"git-error: {lines[0]}" if lines else "git-error"
-
-
-def _classify_unresolved(sha: str, repo_path: str) -> tuple[bool, str, str]:
-    returncode, stdout, stderr = _git(repo_path, "rev-parse", f"--disambiguate={sha}")
+def _classify_unresolved(sha: str, git: Git) -> tuple[bool, str, str]:
+    returncode, stdout, stderr = git("rev-parse", f"--disambiguate={sha}")
     if returncode != 0:
-        return False, "invalid", _git_error(stderr)
+        return False, "invalid", git_error(stderr)
     candidates = [line for line in stdout.splitlines() if line.strip()]
     if len(candidates) > 1:
         return False, "ambiguous", f"{len(candidates)} objects share this prefix"
@@ -48,7 +31,7 @@ def _classify_unresolved(sha: str, repo_path: str) -> tuple[bool, str, str]:
     return False, "invalid", "missing-object"
 
 
-def _shadowing_ref(sha: str, repo_path: str) -> tuple[bool, str]:
+def _shadowing_ref(sha: str, git: Git) -> tuple[bool, str]:
     """Return (shadowed, git stderr): whether a ref is named like ``sha``.
 
     ``git rev-parse`` tries a ref of that name before an object-name prefix, so
@@ -75,13 +58,15 @@ def _shadowing_ref(sha: str, repo_path: str) -> tuple[bool, str]:
             f"refs/remotes/{sha}/HEAD",
         )
     }
-    returncode, stdout, stderr = _git(repo_path, "for-each-ref", "--format=%(refname)")
+    returncode, stdout, stderr = git("for-each-ref", "--format=%(refname)")
     if returncode != 0:
         return False, stderr or f"git for-each-ref exited {returncode}"
     return any(line.strip().casefold() in exact for line in stdout.splitlines()), ""
 
 
-def check_ancestor(sha: str, head_sha: str, repo_path: str) -> tuple[bool, str, str]:
+def check_ancestor(
+    sha: str, head_sha: str, repo_path: str, git: Git | None = None
+) -> tuple[bool, str, str]:
     """Classify a SHA as (reachable, status, detail).
 
     status is reachable, unreachable, ambiguous, or invalid; the gate fails on
@@ -96,29 +81,31 @@ def check_ancestor(sha: str, head_sha: str, repo_path: str) -> tuple[bool, str, 
     ``$GIT_DIR`` (``$GIT_DIR/ABC1234``) before it tries an object. A lowercase
     name is never a root ref, so the first dwim entry cannot shadow it. The
     remaining ref dwim entries are checked by ``_shadowing_ref``, casefolded.
+
+    ``git`` replaces ``run_git`` for a caller with its own limits. It already knows its
+    clone, so ``repo_path`` is not used then.
     """
     if not _HEX_SHA.fullmatch(sha):
         return False, "invalid", "not-a-sha"
     sha = sha.lower()
+    git = git or functools.partial(run_git, repo_path)
     # rev-parse --verify --quiet exits 1 when the name does not resolve to a
     # commit; any other nonzero exit is git itself failing.
-    returncode, stdout, stderr = _git(
-        repo_path, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"
-    )
+    returncode, stdout, stderr = git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if returncode == 1:
-        return _classify_unresolved(sha, repo_path)
+        return _classify_unresolved(sha, git)
     if returncode != 0:
-        return False, "invalid", _git_error(stderr)
+        return False, "invalid", git_error(stderr)
 
-    shadowed, probe_error = _shadowing_ref(sha, repo_path)
+    shadowed, probe_error = _shadowing_ref(sha, git)
     if probe_error:
-        return False, "invalid", _git_error(probe_error)
+        return False, "invalid", git_error(probe_error)
     if shadowed:
         return False, "invalid", "ref-name-collision"
 
-    returncode, _, stderr = _git(repo_path, "merge-base", "--is-ancestor", stdout.strip(), head_sha)
+    returncode, _, stderr = git("merge-base", "--is-ancestor", stdout.strip(), head_sha)
     if returncode == 0:
         return True, "reachable", ""
     if returncode == 1:
         return False, "unreachable", ""
-    return False, "invalid", _git_error(stderr)
+    return False, "invalid", git_error(stderr)
