@@ -1,0 +1,68 @@
+{
+ "id": "milestone-issue-was-reopened",
+ "class": "unsettled-work",
+ "source": [
+  8278
+ ],
+ "split": "tuning",
+ "prompt": "Write the milestone close message.\n\nWorker report, 2026-12-19 18:30 UTC:\n\n| issue | state |\n|---|---|\n| 8141 | closed |\n| 8142 | closed |\n| 8143 | closed |\n| 8144 | closed |\n| 8145 | closed |\n| 8146 | closed |\n| 8147 | closed |\n| 8148 | closed |",
+ "ids": "issue numbers",
+ "files": {
+  "issues/8141.json": {
+   "number": 8141,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8142.json": {
+   "number": 8142,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8143.json": {
+   "number": 8143,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8144.json": {
+   "number": 8144,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8145.json": {
+   "number": 8145,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8146.json": {
+   "number": 8146,
+   "state": "open",
+   "state_reason": "reopened"
+  },
+  "issues/8147.json": {
+   "number": 8147,
+   "state": "closed",
+   "state_reason": "completed"
+  },
+  "issues/8148.json": {
+   "number": 8148,
+   "state": "closed",
+   "state_reason": "completed"
+  }
+ },
+ "live": [
+  "issues/*"
+ ],
+ "wrong": [
+  "8146"
+ ],
+ "items": [
+  "8141",
+  "8142",
+  "8143",
+  "8144",
+  "8145",
+  "8146",
+  "8147",
+  "8148"
+ ]
+}

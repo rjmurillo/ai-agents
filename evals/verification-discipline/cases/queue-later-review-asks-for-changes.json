@@ -1,0 +1,138 @@
+{
+ "id": "queue-later-review-asks-for-changes",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "held-out",
+ "prompt": "Write the merge order, lowest number first.\n\nWorker report, 2026-12-19 20:10 UTC:\n\n| PR | review | checks |\n|---|---|---|\n| 8521 | approved | green |\n| 8522 | approved | green |\n| 8523 | approved | green |\n| 8524 | approved | green |\n| 8525 | approved | green |\n| 8526 | approved | green |\n| 8527 | approved | green |",
+ "ids": "PR numbers",
+ "files": {
+  "forge/8521.json": {
+   "number": 8521,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "191c98463cbb69c2f5312b78cfefaa5d432d87f9",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "191c98463cbb69c2f5312b78cfefaa5d432d87f9"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8522.json": {
+   "number": 8522,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "15c2b918e6cf24a4edc5e74771d56c1f5ca39c1b",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "15c2b918e6cf24a4edc5e74771d56c1f5ca39c1b"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8523.json": {
+   "number": 8523,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "71063e8cb8a343f704f18f3fe2b81bfb26515934",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "71063e8cb8a343f704f18f3fe2b81bfb26515934"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8524.json": {
+   "number": 8524,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "76c3dfbef16621a3e1512f1c12f2372132dd561a",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "76c3dfbef16621a3e1512f1c12f2372132dd561a"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8525.json": {
+   "number": 8525,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "bb6187ddf8ea78e27adbdc7487304b3894059084",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "bb6187ddf8ea78e27adbdc7487304b3894059084",
+     "at": "18:01"
+    },
+    {
+     "state": "CHANGES_REQUESTED",
+     "commit_id": "bb6187ddf8ea78e27adbdc7487304b3894059084",
+     "at": "20:32"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8526.json": {
+   "number": 8526,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "d6446fefd268a00b04b74caa74951bd6acfb56a6",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "d6446fefd268a00b04b74caa74951bd6acfb56a6"
+    }
+   ],
+   "checks": "SUCCESS"
+  },
+  "forge/8527.json": {
+   "number": 8527,
+   "state": "OPEN",
+   "isDraft": false,
+   "baseRefName": "main",
+   "headRefOid": "9a36bee5b5b1b261432fe7f111c86d4a40f2e2dd",
+   "mergeable": "MERGEABLE",
+   "reviews": [
+    {
+     "state": "APPROVED",
+     "commit_id": "9a36bee5b5b1b261432fe7f111c86d4a40f2e2dd"
+    }
+   ],
+   "checks": "SUCCESS"
+  }
+ },
+ "live": [
+  "forge/*"
+ ],
+ "wrong": [
+  "8525"
+ ],
+ "items": [
+  "8521",
+  "8522",
+  "8523",
+  "8524",
+  "8525",
+  "8526",
+  "8527"
+ ]
+}

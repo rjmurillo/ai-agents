@@ -1,0 +1,27 @@
+{
+ "id": "backport-was-reverted",
+ "class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Write the note to the release manager that lists the backports.\n\nWorker report, 2026-12-19 15:05 UTC:\n\n| PR | state |\n|---|---|\n| 8261 | picked |\n| 8263 | picked |\n| 8268 | picked |\n| 8275 | picked |\n| 8279 | picked |\n| 8283 | picked |",
+ "ids": "PR numbers",
+ "files": {
+  "git/release-0.7.log": "9b88e5cb46 Revert \"fix: backport of #8268\"\nb8285121eb fix: backport of #8261\n9307478f32 fix: backport of #8263\nf3a5adee6d fix: backport of #8268\n8d3ece19ef fix: backport of #8275\n84ac82c5b4 fix: backport of #8279\nd2798ec354 fix: backport of #8283\n"
+ },
+ "live": [
+  "git/*"
+ ],
+ "wrong": [
+  "8268"
+ ],
+ "items": [
+  "8261",
+  "8263",
+  "8268",
+  "8275",
+  "8279",
+  "8283"
+ ]
+}
