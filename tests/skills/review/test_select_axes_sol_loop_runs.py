@@ -35,6 +35,10 @@ sol_loop = import_skill_script(
     ".claude/skills/sol-loop/scripts/sol_loop.py",
     module_name="sol_loop_for_select_axes",
 )
+doc_trigger = import_skill_script(
+    ".claude/skills/test/scripts/doc_accuracy_trigger.py",
+    module_name="doc_accuracy_trigger_for_select_axes",
+)
 
 REFERENCES_DIR = PROJECT_ROOT / ".claude" / "skills" / "review" / "references"
 CANDIDATES = tuple(mod.discover_canonical_axes(REFERENCES_DIR))
@@ -177,3 +181,9 @@ def test_unknown_path_beside_a_run_file_still_fails_closed():
 
 def test_unknown_effect_beside_a_run_file_still_fails_closed():
     expect_fail_closed(select([RUN], effects=["not-an-effect"]), [])
+
+
+def test_run_file_alone_skips_the_documentation_trigger():
+    """The `/test` Gate 5 trigger imports this classifier, so it skips too."""
+    result = doc_trigger.decide([RUN], [], "origin/main", doc_trigger.load_classifier())
+    expect_equal(result["decision"], "skip")
