@@ -15,10 +15,12 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from _cli_credentials import step_label
+from _copilot_windows_files import retry_windows_sharing
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
 
@@ -26,7 +28,12 @@ if TYPE_CHECKING:
     from _plan_runner import SpendCeilingReport
 
 
-def _atomic_write(path: Path, content: str) -> None:
+def _replace_file(temporary: str, destination: Path) -> None:
+    # Windows readers can hold a file open without delete sharing.
+    retry_windows_sharing(partial(os.replace, temporary, destination))
+
+
+def write_atomic(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
@@ -34,7 +41,7 @@ def _atomic_write(path: Path, content: str) -> None:
             fh.write(content)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
+        _replace_file(tmp_path, path)
     except Exception:
         try:
             os.unlink(tmp_path)
@@ -482,6 +489,6 @@ class ReportWriter:
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"
-        _atomic_write(json_path, json.dumps(report_json, indent=2, sort_keys=True))
-        _atomic_write(md_path, report_md)
+        write_atomic(json_path, json.dumps(report_json, indent=2, sort_keys=True))
+        write_atomic(md_path, report_md)
         return json_path, md_path

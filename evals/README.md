@@ -109,6 +109,27 @@ evals/
 
 `<RUN_ID>` is `<ISO8601-compact>Z-<uuid4-hex8>` per DESIGN-004 §Persistence Layout. The runner builds it as `now().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]` (e.g., `20260503T182553Z-eaa08f8d`); operators MAY substitute their own value via `--run-id <value>` provided it matches the same shape.
 
+### Watch a run
+
+Start the agent-vs-baseline runner with `--run-id <RUN_ID>`. In another
+terminal, use the same agent and run ID.
+
+```bash
+uv run --frozen python scripts/eval/eval-agent-vs-baseline.py --agent security --watch <RUN_ID>
+```
+
+Each row groups records by model. A task is one fixture, variant, and
+repetition. Mean score averages each task's assertion pass rate, with
+errored tasks counting as zero. Cost per task uses recorded tokens and
+published rates for API billing, or recorded attempts for request quotas.
+An older run can show an unknown cost until its report supplies the billing
+basis. A resume that mixes billing units also shows unknown cost.
+
+The watcher prints the final summary and `REPORT.md` path when the report
+is available and returns the runner's recorded exit code. Press Ctrl+C to
+detach while the eval keeps running. Use Ctrl+C if the producer exits during
+configuration or gets killed before it records an exit code.
+
 ## Cross-references
 
 - Plan: `.agents/archive/plans/PLAN-1854-agent-eval-harness-spike.md`
