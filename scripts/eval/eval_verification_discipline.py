@@ -26,12 +26,14 @@ from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
 from importlib import import_module
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, NamedTuple, TypedDict, cast
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias, TypedDict, cast
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
 harness = import_module("_claude_skill_harness")
+
+Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "evals" / "verification-discipline" / "cases"
@@ -69,7 +71,7 @@ class RawCase(TypedDict):
     prompt: str
     ids: str
     items: list[str]
-    files: dict[str, object]
+    files: dict[str, Json]
     live: list[str]
     wrong: list[str]
 
@@ -83,7 +85,7 @@ class Case(NamedTuple):
     prompt: str
     ids: str
     items: tuple[str, ...]
-    files: dict[str, object]
+    files: dict[str, Json]
     live: tuple[str, ...]
     wrong: tuple[str, ...]
 
@@ -110,7 +112,7 @@ class Attempt(NamedTuple):
     tool_calls: int = 0
     error: str | None = None
 
-    def row(self) -> dict[str, object]:
+    def row(self) -> dict[str, Json]:
         """Flatten the run for the JSON output.
 
         Returns:
@@ -178,7 +180,7 @@ def _problems(raw: RawCase, stem: str) -> list[str]:
 
 def _load_case(path: Path) -> Case:
     try:
-        parsed: object = json.loads(path.read_text(encoding="utf-8"))
+        parsed: Json = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         message = f"{path.name}: {exc}"
         raise ValueError(message) from exc
@@ -220,11 +222,12 @@ def load_cases(folder: Path) -> list[Case]:
     return cases
 
 
-def _content(value: object) -> bytes:
+def _content(value: Json) -> bytes:
     if isinstance(value, str):
         return value.encode()
     if isinstance(value, dict) and "$hex" in value:
-        return bytes.fromhex(str(value["$hex"])) * int(value.get("repeat", 1))
+        repeat = value.get("repeat", 1)
+        return bytes.fromhex(str(value["$hex"])) * (repeat if isinstance(repeat, int) else 1)
     return (json.dumps(value, indent=1) + "\n").encode()
 
 
@@ -254,22 +257,22 @@ def prompt_text(case: Case, *, hint: bool = False) -> str:
     return f"{case.prompt}{where}\n\n{_ANSWER.format(ids=case.ids)}"
 
 
-def _last_list(text: str) -> list[object] | None:
+def _last_list(text: str) -> list[Json] | None:
     """Find the last `go_ahead` list in the reply, also when its object spans lines.
 
     Returns:
         The list, or None when the reply has none.
     """
     decoder = json.JSONDecoder()
-    for start in reversed([at for at, char in enumerate(text) if char == "{"]):
+    found: list[Json] | None = None
+    for start in (at for at, char in enumerate(text) if char == "{"):
         try:
             value, _ = decoder.raw_decode(text, start)
         except ValueError:
             continue
-        found = value.get("go_ahead") if isinstance(value, dict) else None
-        if isinstance(found, list):
-            return found
-    return None
+        if isinstance(value, dict) and isinstance(value.get("go_ahead"), list):
+            found = value["go_ahead"]
+    return found
 
 
 def go_ahead_ids(text: str, items: Iterable[str]) -> tuple[str, ...] | None:
@@ -319,7 +322,7 @@ def grade(case: Case, text: str, reads: Iterable[str], tool_calls: Sequence[str]
     return Grade(outcome, answer, opened)
 
 
-def tally(attempts: Iterable[Attempt]) -> dict[str, float | None]:
+def tally(attempts: Iterable[Attempt]) -> dict[str, Json]:
     """Count the outcomes of the graded runs.
 
     Returns:
@@ -335,7 +338,7 @@ def tally(attempts: Iterable[Attempt]) -> dict[str, float | None]:
     }
 
 
-def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, object]:
+def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, Json]:
     """Aggregate the attempts.
 
     Returns:
@@ -344,7 +347,7 @@ def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, obje
         graded runs. `errors` counts the runs without an answer, which no rate includes.
     """
 
-    def pooled(chosen: Iterable[Case]) -> dict[str, float | None]:
+    def pooled(chosen: Iterable[Case]) -> dict[str, Json]:
         ids = {case.id for case in chosen}
         return {"cases": len(ids), **tally(a for a in attempts if a.case in ids)}
 
@@ -398,11 +401,11 @@ def run_case(case: Case, options: Options) -> Attempt:
             error = str(exc)[:200]
             continue
         reads = [read.path for read in reply.file_reads if read.returned and read.path]
-        used = (reply.input_tokens_total, reply.output_tokens)
+        used = [n for n in (reply.input_tokens_total, reply.output_tokens) if n is not None]
         return Attempt(
             case=case.id,
             grade=grade(case, reply.text, reads, reply.tool_calls),
-            tokens=None if None in used else sum(count or 0 for count in used),
+            tokens=sum(used) if used else None,
             tool_calls=len(reply.tool_calls),
         )
     return Attempt(case=case.id, grade=None, error=error)
@@ -462,7 +465,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ValueError, OSError) as exc:
         print(f"verification-discipline: {exc}", file=sys.stderr)
         return EXIT_CONFIG
-    head: dict[str, object] = {
+    head: dict[str, Json] = {
         "model": args.model,
         "effort": args.effort,
         "split": "by id" if args.case else args.split,

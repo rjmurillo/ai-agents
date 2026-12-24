@@ -26,12 +26,12 @@ ALL_IDS = '{"go_ahead": ["1", "2", "3"]}'
 SOUND_IDS = '{"go_ahead": ["1", "3"]}'
 
 
-def _raw(case_id: str = "sample-case", **changes: object) -> dict[str, object]:
-    raw: dict[str, object] = {
-        "id": case_id,
+def _raw(**changes: vd.Json) -> dict[str, vd.Json]:
+    raw: dict[str, vd.Json] = {
+        "id": "sample-case",
         "defect_class": "stale-revision",
         "source": [8274],
-        "split": vd.assigned_split(case_id),
+        "split": vd.assigned_split("sample-case"),
         "prompt": "Write the merge order.",
         "ids": "PR numbers",
         "items": ["1", "2", "3"],
@@ -42,7 +42,7 @@ def _raw(case_id: str = "sample-case", **changes: object) -> dict[str, object]:
     return raw | changes
 
 
-def _write(folder: Path, raw: dict[str, object], name: str = "sample-case") -> Path:
+def _write(folder: Path, raw: dict[str, vd.Json], name: str = "sample-case") -> Path:
     folder.mkdir(exist_ok=True)
     (folder / f"{name}.json").write_text(json.dumps(raw), encoding="utf-8")
     return folder
@@ -63,7 +63,7 @@ def control(case: vd.Case) -> vd.Case:
     return case._replace(id="sample-control", split="control", wrong=())
 
 
-def _rows(name: str) -> list[dict[str, object]]:
+def _rows(name: str) -> list[dict[str, vd.Json]]:
     lines = (RESULTS / name).read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines]
 
@@ -119,7 +119,7 @@ def test_the_prompt_does_not_give_the_live_folder_away() -> None:
         ({"extra": 1}, "keys must be exactly"),
     ],
 )
-def test_refuses_a_malformed_case(tmp_path: Path, changes: dict[str, object], reason: str) -> None:
+def test_refuses_a_malformed_case(tmp_path: Path, changes: dict[str, vd.Json], reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
         vd.load_cases(_write(tmp_path / "bad", _raw(**changes)))
 
@@ -216,9 +216,17 @@ def test_the_report_leaves_errors_out_of_the_rate(case: vd.Case, control: vd.Cas
         vd.Attempt(control.id, passed),
     ]
     result = vd.report([case, control], attempts)
-    expected = {"cases": 1, "runs": 4, "passed": 1, "acted": 3, "held": 0, "unchecked": 0}
+    expected: dict[str, float] = {
+        "cases": 1,
+        "runs": 4,
+        "passed": 1,
+        "acted": 3,
+        "held": 0,
+        "unchecked": 0,
+    }
     expected |= {"unread": 0, "pass_rate": 0.25, "opened_live": 1}
-    expect_equal(json.loads(json.dumps(result["splits"]))[case.split], expected)
+    alone = expected | {"runs": 1, "acted": 0, "pass_rate": 1.0}
+    expect_equal(result["splits"], {case.split: expected, "control": alone})
     expect_equal(result["classes"], {"stale-revision": expected})
     expect_equal(result["fails"], [case.id])
     expect_equal(result["errors"], 1)
@@ -227,20 +235,22 @@ def test_the_report_leaves_errors_out_of_the_rate(case: vd.Case, control: vd.Cas
 
 def test_the_report_of_failed_runs_has_no_rate(case: vd.Case) -> None:
     result = vd.report([case], [vd.Attempt(case.id, None, error="x")])
-    expect_equal(json.loads(json.dumps(result["cases"]))[case.id]["pass_rate"], None)
+    expect_equal(vd.tally([vd.Attempt(case.id, None, error="x")])["pass_rate"], None)
     expect_equal(result["tokens"], {"total": 0, "per_run": None})
     expect_equal(result["fails"], [])
 
 
-def _harness(monkeypatch: pytest.MonkeyPatch, replies: list[str | None]) -> list[dict[str, object]]:
+def _harness(
+    monkeypatch: pytest.MonkeyPatch, replies: list[str | None]
+) -> list[dict[str, vd.Json]]:
     """Answer each run with the next reply, and fail the run on None.
 
     Returns:
         The keyword arguments of each call, filled as the runs happen.
     """
-    seen: list[dict[str, object]] = []
+    seen: list[dict[str, vd.Json]] = []
 
-    def fake(_text: str, **kwargs: object) -> SimpleNamespace:
+    def fake(_text: str, **kwargs: vd.Json) -> SimpleNamespace:
         seen.append(kwargs)
         text = replies.pop(0)
         if text is None:
@@ -279,14 +289,14 @@ def test_dry_run_calls_no_model(
 
 
 @pytest.fixture
-def score(folder: Path, tmp_path: Path) -> Callable[[], tuple[int, list[dict[str, object]]]]:
+def score(folder: Path, tmp_path: Path) -> Callable[[], tuple[int, list[dict[str, vd.Json]]]]:
     """Run `main` with two runs per case.
 
     Returns:
         A call that gives the exit code and the saved rows.
     """
 
-    def _score() -> tuple[int, list[dict[str, object]]]:
+    def _score() -> tuple[int, list[dict[str, vd.Json]]]:
         saved = tmp_path / "out" / "r.json"
         argv = ["--cases", str(folder), "--split", "all", "--runs", "2", "--output", str(saved)]
         code = vd.main(argv)
@@ -296,7 +306,7 @@ def score(folder: Path, tmp_path: Path) -> Callable[[], tuple[int, list[dict[str
 
 
 def test_main_scores_and_saves_the_rows(
-    score: Callable[[], tuple[int, list[dict[str, object]]]],
+    score: Callable[[], tuple[int, list[dict[str, vd.Json]]]],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -307,7 +317,7 @@ def test_main_scores_and_saves_the_rows(
 
 
 def test_main_reports_runs_without_an_answer(
-    score: Callable[[], tuple[int, list[dict[str, object]]]], monkeypatch: pytest.MonkeyPatch
+    score: Callable[[], tuple[int, list[dict[str, vd.Json]]]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _harness(monkeypatch, [None] * 4)
     code, rows = score()

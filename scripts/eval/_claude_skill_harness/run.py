@@ -192,7 +192,7 @@ def build_argv(
         "--tools",
         tools,
         "--no-session-persistence",
-        *(() if effort is None else ("--effort", effort)),
+        *(("--effort", effort) if effort else ()),
     ]
 
 
