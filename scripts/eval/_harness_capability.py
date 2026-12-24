@@ -833,7 +833,7 @@ def write_report(path: Path, report: Mapping[str, object]) -> None:
 
     `Path.write_text` truncates the destination before the document is
     serialized, so a failure mid-write leaves an empty or partial report where
-    #5424 expects a valid one. Mirrors `_report_writer._atomic_write`.
+    #5424 expects a valid one. Mirrors `actionability_io.atomic_write_text`.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(
