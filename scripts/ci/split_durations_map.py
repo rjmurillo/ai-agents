@@ -10,12 +10,15 @@ and the required check passed.
 
 `resolve` runs on each leg before the restore. It names the newest map saved on
 main before this workflow run was created, so legs and reruns agree without a
-job the matrix would have to wait for (ADR-101 requirement 1).
+job the matrix would have to wait for (ADR-101 requirement 1). A rerun of one leg
+after GitHub evicted that map can still get another one; `check` then fails, and
+a rerun of all jobs repairs it.
 
 `check` runs in the coverage job, which the required check needs. It fails when
 the legs report different maps, whatever the cause.
 
-Exit codes: 0 ok, 1 the legs disagree or a leg reported no map, 2 config.
+Exit codes: 0 ok, 1 the legs disagree or a leg reported no map, 2 config,
+3 GitHub did not answer the lookup.
 """
 
 from __future__ import annotations
@@ -33,10 +36,12 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 try:
     from scripts.ci import run_pytest_partition as runner
     from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
+    from scripts.testing.duration_render import escape_command_data
 except ModuleNotFoundError:  # pragma: no cover - exercised via direct file execution
     sys.path.insert(0, str(_PROJECT_ROOT))
     from scripts.ci import run_pytest_partition as runner
     from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
+    from scripts.testing.duration_render import escape_command_data
 
 KEY_PREFIX = "pytest-split-durations-"
 CACHES_PER_PAGE = 100
@@ -81,11 +86,11 @@ def _resolve(env: Mapping[str, str]) -> int:
     try:
         key = resolve_key(env["GITHUB_REPOSITORY"], env["GITHUB_RUN_ID"])
     except (PriorStateError, ValueError, KeyError, TypeError) as exc:
-        # An empty key places modules by path hash. If only some legs land here,
-        # `check` fails the run, so a lookup failure cannot drop a test unseen.
-        detail = str(exc).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(f"::warning title=pytest-split::could not resolve the durations map: {detail}")
-        key = ""
+        # Stop this leg now. With an empty key it would run by path hash, pass, and
+        # then fail `check`, which only a rerun of every job repairs.
+        detail = escape_command_data(str(exc))
+        print(f"::error title=pytest-split::could not resolve the durations map: {detail}")
+        return 3
     print(f"durations map: {key or 'none'}")
     with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         output.write(f"key={key}\n")

@@ -509,7 +509,7 @@ jobs:
       # to the restored file.
       - name: Resolve the durations map of this run
         id: durations-map
-        if: startsWith(matrix.partition, 'split-')
+        if: startsWith(matrix.partition, 'split-') && env.ACT != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run --frozen python scripts/ci/split_durations_map.py resolve

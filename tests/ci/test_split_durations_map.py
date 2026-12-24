@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -27,7 +28,15 @@ LATE = _cache("300", "2026-12-17T07:15:00.500000Z")
 
 def _fetch(caches: list[dict[str, str]]):
     def fetch(endpoint: str) -> bytes:
-        if "/actions/caches?" in endpoint:
+        path, _, query = endpoint.partition("?")
+        if path == "repos/o/r/actions/caches":
+            assert parse_qs(query) == {
+                "key": [mod.KEY_PREFIX],
+                "ref": ["refs/heads/main"],
+                "sort": ["created_at"],
+                "direction": ["desc"],
+                "per_page": ["100"],
+            }
             return json.dumps({"actions_caches": caches}).encode()
         assert endpoint == "repos/o/r/actions/runs/42"
         return json.dumps({"created_at": RUN_CREATED}).encode()
@@ -76,7 +85,7 @@ class TestResolve:
         assert actions_env.read_text(encoding="utf-8") == f"key={NEW['key']}\n"
 
     @pytest.mark.parametrize("error", [PriorStateError("HTTP 502\nx"), KeyError("created_at")])
-    def test_a_failed_lookup_warns_and_leaves_the_key_empty(
+    def test_a_failed_lookup_stops_the_leg_so_a_rerun_repairs_it(
         self,
         error: Exception,
         actions_env: Path,
@@ -87,11 +96,10 @@ class TestResolve:
             raise error
 
         monkeypatch.setattr(mod, "resolve_key", fail)
-        assert mod.main(["resolve"]) == 0
-        assert actions_env.read_text(encoding="utf-8") == "key=\n"
-        lines = capsys.readouterr().out.splitlines()
-        assert lines[0].startswith("::warning title=pytest-split::")
-        assert len(lines) == 2
+        assert mod.main(["resolve"]) == 3
+        assert not actions_env.exists()
+        (line,) = capsys.readouterr().out.splitlines()
+        assert line.startswith("::error title=pytest-split::")
 
     def test_missing_environment_is_a_config_error(
         self, actions_env: Path, monkeypatch: pytest.MonkeyPatch
@@ -157,7 +165,9 @@ class TestWiring:
         (restore,) = steps_using("test", "actions/cache/restore")
         (resolve,) = [s for s in steps if s.get("id") == "durations-map"]
         assert steps.index(resolve) < steps.index(restore)
-        assert resolve["if"] == "startsWith(matrix.partition, 'split-')"
+        assert resolve["if"] == "startsWith(matrix.partition, 'split-') && env.ACT != 'true'"
+        assert resolve["env"] == {"GH_TOKEN": "${{ github.token }}"}
+        assert "continue-on-error" not in resolve
         assert "split_durations_map.py resolve" in resolve["run"]
 
     def test_the_test_job_token_stays_read_only(self) -> None:
