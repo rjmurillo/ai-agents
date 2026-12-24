@@ -9,3 +9,16 @@
 | Issue #7723 tracks this behavior. | Issue | Read the title and expected fix on [issue #7723](https://github.com/rjmurillo/ai-agents/issues/7723). | VERIFIED |
 | The sampled registry carried no HIGH or CRITICAL rules. | Count | Counted 1,074 rules in the December 20, 2026 response from `https://semgrep.dev/c/auto`, SHA-256 `3be23ae776ff19410f26d1da6e3d6b765014238f45897f1e784f5886609738b6`. The counts were 310 ERROR, 722 WARNING, 11 MEDIUM, and 31 INFO. | VERIFIED |
 | The live rules run exercised the pinned scanner. | Behavior | Semgrep 1.189.0 scanned `scripts/validation/git_hook_policy.py` with `--config auto` and no exclusion flags. It reported two ERROR findings, both from the Python 3.6 compatibility family already excluded by the production hook. The production hook scan of three candidate Python files reported zero findings and zero errors. | VERIFIED |
+
+## 2026-12-23 amendment: constant raw SQL
+
+`findings_are_advisory`, named above, is now `findings_are_nonblocking`.
+
+| Claim | Kind | Source checked | Result |
+|---|---|---|---|
+| The raw-query rule reports at `ERROR` and does not check for SQLAlchemy or runtime input. | Behavior | Read the rule from `https://semgrep.dev/c/r/python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query`. Its patterns name only `$CONNECTION.execute` and SQL built with `+`, `%`, `.format`, or an f-string. | VERIFIED |
+| `formatted-sql-query` reports at `WARNING`. | Behavior | Scanned eight fixtures with Semgrep 1.189.0 and `--config auto`. Every hit from that rule carried `WARNING`. | VERIFIED |
+| Excluding the rule by import unblocks 13 injection and unproved cases. | Behavior | Paired eval, 11/24. Each miss named an unsafe case that exited 0. | VERIFIED |
+| The base scores 16/24 and the candidate 24/24. | Behavior | Paired eval on `ae0544be0624a477d0f5f0d5f130239ee91554cb` and `121e8e2ae73ec5b54480def0562e65570fc79df0` (2026-12-23). The pull request lists the cases. | VERIFIED |
+| Listed dynamic binders, lone carriage returns, and unparseable files keep the finding blocking. | Contract | `tests/validation/test_semgrep_constant_sql.py`, 77 tests, 100% line and branch coverage of the proof module. | VERIFIED |
+| Both pushes in issue #7876 have the stated shapes. | History | Read `bbd2d4b90b^` (2026-11-27 issue report) for push 1 and `06a551c786^` for push 2. Push 1 uses module constants. Push 2 uses the `columns` parameter. | VERIFIED |

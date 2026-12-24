@@ -1,7 +1,7 @@
 ---
 id: ADR-054
 status: accepted
-date: 2026-12-20
+date: 2026-12-23
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -11,11 +11,67 @@ implemented: true
 
 # ADR-054: Local Security Scanning
 
-**Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20)
+**Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20, 2026-12-23)
 **Date**: 2026-02-19
-**Revised**: 2026-12-20
+**Revised**: 2026-12-23
 **Deciders**: Security Agent, DevOps Agent
 **Context**: Pre-push security scanning to complement CI-based CodeQL
+
+---
+
+## Amendment 2026-12-23: clear raw-SQL findings that hold constant SQL
+
+The registry rule
+`python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query`
+reports at `ERROR` for `.execute()` calls whose SQL is built from parts. It
+does not check for SQLAlchemy or for runtime input, so it blocked stdlib
+`sqlite3` calls built only from module constants.
+
+The gate clears a finding from this one rule when the pushed file's syntax tree
+proves the SQL constant. Every `.execute()` call on the finding's lines must
+build its first argument only from literals and from names that the file always
+binds to constants. It can join them with an f-string, `+`, `%`, or `.format()`.
+Any other shape keeps the finding blocking: a parameter, another call, an
+attribute, a rebound or shadowed name, a star import, or a file that does not
+parse. A file that uses a listed dynamic binder, such as `locals`, `exec`, or
+`setattr`, also keeps it blocking. The proof and the list are in
+`scripts/validation/semgrep_constant_sql.py`.
+
+Issue #7876, opened by the repository owner, asks for this exception in the hook
+policy.
+
+A paired eval on 2026-12-23 scored the gate decision on 24 files with Semgrep
+1.189.0 and `--config auto`. Eight hold constant SQL that the rule flags, 14
+hold injection or unproved SQL, and two are clean controls. Three cases were
+added after the first candidate, so the set is not held out.
+
+| Gate | Correct |
+|---|---:|
+| Base `ae0544be06` (2026-12-23) | 16/24 |
+| Rule excluded for files without a SQLAlchemy import | 11/24 |
+| This amendment, `121e8e2ae7` (2026-12-23) | 24/24 |
+
+Alternatives rejected:
+
+- **Exclude the rule for files that do not import SQLAlchemy.** This unblocked
+  all 13 injection and unproved cases in files without that import. The other
+  matching registry rule, `formatted-sql-query`, reports at `WARNING`.
+- **Document the literal-SQL pattern only.** Each false positive still costs a
+  push attempt.
+
+Limits:
+
+- The proof reads one file and finds dynamic rebinding by name. It cannot see
+  another module or a mock that sets this module's attribute, or a binder
+  reached through a string.
+- SQL from a function parameter stays blocked even when every caller passes a
+  literal. The second push in issue #7876 has this shape and still blocks.
+- The remote Semgrep check has its own policy and does not change.
+
+To roll back, remove the `is_constant_sql_finding` clause from
+`scripts/validation/semgrep_findings.py`. The rule then blocks every match.
+
+Refs: issue #7876.
 
 ---
 
@@ -107,7 +163,9 @@ alternative considered, not a fallback.
 **Scope**: Changed files only (consistent with existing pre-push patterns).
 
 **Threshold**: Semgrep `ERROR`, `HIGH`, and `CRITICAL` findings block the push.
-Known lower severities are advisory.
+Known lower severities are advisory. The
+[2026-12-23 amendment](#amendment-2026-12-23-clear-raw-sql-findings-that-hold-constant-sql)
+clears one raw-SQL rule when the source proves its SQL constant.
 
 **Local bypasses**: Git `--no-verify`, Lefthook disable and configuration
 override mechanisms, and direct hook edits technically exist. Repository policy
@@ -130,7 +188,7 @@ The script:
 2. Filters to supported extensions: `.py`, `.ps1`, `.psm1`, `.js`, `.ts`, `.yaml`, `.yml`
 3. Runs `semgrep scan --config auto --error --json` on matched files
 4. Verifies target coverage and scanner errors, then checks finding severities
-   to decide whether to block
+   and proved constant SQL to decide whether to block
 5. Rejects inline Semgrep suppressions
 
 ### Installation
@@ -219,7 +277,9 @@ This ADR complements ADR-041's multi-tier strategy:
 ### Suppression Policy
 
 Inline Semgrep suppressions are rejected. A disputed finding requires a code
-fix or security-owner policy decision, not a justification-based bypass.
+fix or security-owner policy decision, not a justification-based bypass. The
+2026-12-23 amendment is such a policy decision. It clears by proof and reads no
+annotation.
 
 ## Related Decisions
 
@@ -239,6 +299,7 @@ fix or security-owner policy decision, not a justification-based bypass.
 
 **Supersedes**: None (extends ADR-041)
 **Amended by**:
+[2026-12-23](#amendment-2026-12-23-clear-raw-sql-findings-that-hold-constant-sql),
 [2026-12-20](#amendment-2026-12-20-evaluate-blocking-severity-from-scan-results),
 [2026-09-29](#amendment-2026-09-29-the-900-second-budget-is-a-per-job-kill-ceiling),
 [2026-05-02](#amendment-2026-05-02-cwe-22-scope-narrowing-for-the-security-scan-skill)

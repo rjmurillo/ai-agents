@@ -1293,6 +1293,14 @@ The gate scans without a severity filter and reads severities from the JSON
 findings. Scanner failures, missing target coverage, and unrecognized scan
 errors block the push.
 
+One rule has a narrower test. The gate clears a finding from
+`sqlalchemy-execute-raw-query` when the file itself proves that the SQL is
+constant: only literals, and names that the file always binds to constants. SQL
+that uses a function parameter, an attribute, or any call except `.format()`
+still blocks. Pass runtime values as bound parameters
+(`execute("... WHERE id = ?", (value,))`). Write table and column names as
+literals or module constants.
+
 ### Security Scan Findings
 
 Inline scanner suppressions are prohibited. Fix the finding or rewrite the code
