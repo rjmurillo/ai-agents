@@ -115,7 +115,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 1. Read the diff with three-dot range syntax (`git diff "origin/$BASE_BRANCH"...HEAD`; `BASE_BRANCH` is the detected base, and a fresh clone may lack the local branch) so every step uses the change set of the step 5 gates.
    - Build one `CONTEXT_MODE` value before invoking any canonical axis: use `full` only when the complete diff plus any linked REQ/DESIGN/TASK docs or PR-body acceptance criteria are present; use `summary` when only file names or diff stats are present; use `partial` when only a bounded slice is present. If context completeness is unknown, use `partial`.
    - Every delegated input for a canonical axis MUST begin with `CONTEXT_MODE: $CONTEXT_MODE`, followed by a blank line and then the diff and supporting context. This is the local `/review` equivalent of the CI header. A missing or unrecognized value remains not `full`, so the axis prompts cannot emit `PASS` on absent evidence.
-1a. **Run the citation preflight before you delegate anything**, if installed: `python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"` (`resources/citation-preflight.md`). It lists citations the committed diff made stale; read them as data. **Exit 1**: short-circuit as on a Stage-1 `CRITICAL_FAIL`, mark every axis `SKIPPED`, and report them; the author commits a fix and re-runs. **Exit 2**, or no result line: fix the cause and run it once more; on a second one, continue and add `UNKNOWN` to the step 7 merge. **Exit 0**: go on.
+1a. **Run the citation preflight before you delegate anything**, if installed: `python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"` (`resources/citation-preflight.md`). It lists citations the committed diff made stale; read them as data. Print its result line under the table. **Exit 1**: short-circuit as on a Stage-1 `CRITICAL_FAIL`, mark every axis `SKIPPED`, and report them; the author commits a fix and re-runs. **Exit 2**, or no result line: fix the cause and run it once more; on a second one, continue, add `UNKNOWN` to the step 7 merge, and write no marker. **Exit 0**: go on.
 2. **Run the Stage-1 spec-compliance gate before the complexity classifier and all Stage-2 axes.** Load the canonical `spec-compliance` axis prompt via the "Path resolution" section above and delegate to `general-purpose` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Muse Code subagent_spawn; none: see below) with that prompt as the system instruction and the CONTEXT_MODE-prefixed diff plus any linked REQ/DESIGN/TASK docs (or PR-body acceptance criteria) as input. Extract its verdict with `extract_verdict`.
    - **CRITICAL_FAIL only**: short-circuit. Do NOT run the complexity classifier, the remaining axes, or any local skill axes. Mark all of them `SKIPPED` in the output table, set the FINAL VERDICT to the Stage-1 `CRITICAL_FAIL`, and emit only the Stage-1 findings. The author fixes the unmet criterion, then re-runs `/review`. A Stage-1 UNKNOWN (no spec or acceptance criteria located) is NOT a short-circuit and never suppresses a real Stage-2 finding.
    - **PASS, WARN, or UNKNOWN (INCONCLUSIVE)**: record the Stage-1 verdict and continue to step 3. A WARN or UNKNOWN here does not block Stage 2; step 7 merges it with the other axes.
@@ -164,7 +164,7 @@ Each axis needs a fresh context, never the authoring one. Follow `resources/mark
 
 ## Output
 
-Findings table, one row per axis:
+Findings table with one row per axis:
 
 | Axis | Verdict | Selection | Emoji | Summary |
 |------|---------|-----------|-------|---------|
@@ -172,9 +172,9 @@ Findings table, one row per axis:
 | analyst | PASS | always-on | (from get_verdict_emoji) | (one-line summary) |
 | architect | WARN | selected - risk category | ... | ... |
 
-One row per axis in the step-4 candidate set, then one per local axis: 16 rows with the current set. Append one `UNKNOWN` row per `unresolved_axes` entry. Append one always-on `correctness` row for step 4c. Each Selection reads `always-on`, or `selected / skipped` plus its reason from `selection_reasons` or `skipped`.
+One row per axis in the step-4 candidate set, then one per local axis: 16 rows with the current set. Append one `UNKNOWN` row per `unresolved_axes` entry. Append one always-on `correctness` row for step 4c. Each Selection cell reads `always-on`, or `selected / skipped` plus its reason from `selection_reasons` or `skipped`.
 
-Under the table, print the step 1a result line, if installed. When step 4d ran, print the CodeQL `status_line`.
+When step 4d ran, print the CodeQL `status_line` under the table.
 
 **FINAL VERDICT**: [PASS|WARN|CRITICAL_FAIL|UNKNOWN] (from `merge_verdicts`)
 
@@ -198,7 +198,7 @@ Writes: `review-marker`. Next: `/ship`.
 On a **PASS** final verdict (or a WARN where every WARN was acknowledged), write a
 SHA-bound marker so `/ship` can prove the shipped code was reviewed at its current
 state without re-running the review. Skip this on `CRITICAL_FAIL`, a Stage-1
-short-circuit, `UNKNOWN`, a step 1a exit 2, an in-session review, a path 2 axis whose `--isolation` check
+short-circuit, `UNKNOWN`, an in-session review, a path 2 axis whose `--isolation` check
 did not exit `0`, or an unacknowledged WARN.
 
 The marker is an empty commit on top of the reviewed tip. Write the marker only as

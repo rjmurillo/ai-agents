@@ -265,8 +265,15 @@ def test_each_exit_code_has_its_effect(code, effect):
 
 
 def test_the_report_always_prints_the_result_line():
-    output = TEMPLATE.split("\n## Output\n", 1)[1]
-    expect("print the step 1a result line, if installed." in output, "the line is missing")
+    every_exit = STEP.split("**Exit 1**")[0]
+    expect("Print its result line under the table." in every_exit, every_exit)
+
+
+def test_hermes_drops_the_step_and_every_mention_of_it():
+    # The Hermes build drops a line that names an excluded file, so a mention of the
+    # step on any other line would name a step that copy does not define.
+    pack = ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills" / "review"
+    expect("1a" not in (pack / "SKILL.md").read_text(encoding="utf-8"), "step 1a is mentioned")
 
 
 def test_the_page_documents_every_state_and_exit_code():
@@ -277,9 +284,8 @@ def test_the_page_documents_every_state_and_exit_code():
 
 def test_a_check_that_did_not_run_leaves_no_marker():
     # An acknowledged WARN outranks UNKNOWN in the merge, so UNKNOWN alone is not enough.
-    section = TEMPLATE.split("\n## Write the SHA-bound PASS marker\n")[1].split("\n## ")[0]
-    skip_list = section.split("Skip this on")[1].split("\n\n")[0]
-    expect("a step 1a exit 2" in skip_list, skip_list)
+    clause = STEP.split("**Exit 2**")[1].split("**Exit")[0]
+    expect("write no marker" in clause, clause)
 
 
 def test_the_rendered_skill_and_the_marker_checklist_carry_it():

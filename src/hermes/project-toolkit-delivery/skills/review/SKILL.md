@@ -139,7 +139,7 @@ Each axis needs a fresh context, never the authoring one. Follow `resources/mark
 
 ## Output
 
-Findings table, one row per axis:
+Findings table with one row per axis:
 
 | Axis | Verdict | Selection | Emoji | Summary |
 |------|---------|-----------|-------|---------|
@@ -147,9 +147,9 @@ Findings table, one row per axis:
 | analyst | PASS | always-on | (from get_verdict_emoji) | (one-line summary) |
 | architect | WARN | selected - risk category | ... | ... |
 
-One row per axis in the step-4 candidate set, then one per local axis: 16 rows with the current set. Append one `UNKNOWN` row per `unresolved_axes` entry. Append one always-on `correctness` row for step 4c. Each Selection reads `always-on`, or `selected / skipped` plus its reason from `selection_reasons` or `skipped`.
+One row per axis in the step-4 candidate set, then one per local axis: 16 rows with the current set. Append one `UNKNOWN` row per `unresolved_axes` entry. Append one always-on `correctness` row for step 4c. Each Selection cell reads `always-on`, or `selected / skipped` plus its reason from `selection_reasons` or `skipped`.
 
-Under the table, print the step 1a result line, if installed. When step 4d ran, print the CodeQL `status_line`.
+When step 4d ran, print the CodeQL `status_line` under the table.
 
 **FINAL VERDICT**: [PASS|WARN|CRITICAL_FAIL|UNKNOWN] (from `merge_verdicts`)
 
@@ -173,7 +173,7 @@ Writes: `review-marker`. Next: `/ship`.
 On a **PASS** final verdict (or a WARN where every WARN was acknowledged), write a
 SHA-bound marker so `/ship` can prove the shipped code was reviewed at its current
 state without re-running the review. Skip this on `CRITICAL_FAIL`, a Stage-1
-short-circuit, `UNKNOWN`, a step 1a exit 2, an in-session review, a path 2 axis whose `--isolation` check
+short-circuit, `UNKNOWN`, an in-session review, a path 2 axis whose `--isolation` check
 did not exit `0`, or an unacknowledged WARN.
 
 The marker is an empty commit on top of the reviewed tip. Write the marker only as
