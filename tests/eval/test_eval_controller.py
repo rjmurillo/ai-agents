@@ -556,14 +556,34 @@ def test_missing_collected_output_is_external(tmp_path: Path) -> None:
     assert ec.main(["run", "--config", str(config)]) == ec.EXIT_EXTERNAL
 
 
-def test_proposer_timeout_is_external(tmp_path: Path) -> None:
+def _hold_limit_until_ready(monkeypatch: pytest.MonkeyPatch, ready: Path) -> None:
+    """Start each child's time limit once it exits or `ready` has content.
+
+    One limit covers the scorer and the proposer. On a loaded runner a 1 second
+    limit can expire before either one does its work (#7900).
+    """
+    real_popen = subprocess.Popen
+
+    def popen_then_settle(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
+        proc = real_popen(*args, **kwargs)
+        while proc.poll() is None and not (ready.exists() and ready.stat().st_size):
+            time.sleep(0.01)
+        return proc
+
+    monkeypatch.setattr(subprocess, "Popen", popen_then_settle)
+
+
+def test_proposer_timeout_is_external(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config, artifact = _setup(tmp_path, {}, steps=1)
     before = artifact.read_text(encoding="utf-8")
+    ready = tmp_path / "proposer-ready"
+    stall = "import sys, time; print('up', file=open(sys.argv[1], 'w'), flush=True); time.sleep(30)"
     _edit_config(
         config,
         timeout_seconds=1,
-        proposer=[sys.executable, "-c", "import time; time.sleep(30)"],
+        proposer=[sys.executable, "-c", stall, str(ready)],
     )
+    _hold_limit_until_ready(monkeypatch, ready)
     assert ec.main(["run", "--config", str(config)]) == ec.EXIT_EXTERNAL
     assert artifact.read_text(encoding="utf-8") == before
     assert "proposer step 1 timed out" in _events(tmp_path)[-1]["error"]
@@ -619,18 +639,7 @@ def test_escaped_grandchild_cannot_stretch_the_timeout(
         timeout_seconds=1,
         proposer=[sys.executable, "-c", escape, grandchild, str(outlived), str(escaped)],
     )
-    real_popen = subprocess.Popen
-
-    def popen_then_settle(*args: Any, **kwargs: Any) -> subprocess.Popen[bytes]:
-        # The 1 second limit applies to the scorer and the proposer alike. On a
-        # loaded runner it can expire before either one does its work, so hold
-        # it until the child has exited or the grandchild has escaped (#7900).
-        proc = real_popen(*args, **kwargs)
-        while proc.poll() is None and not (escaped.exists() and escaped.stat().st_size):
-            time.sleep(0.01)
-        return proc
-
-    monkeypatch.setattr(subprocess, "Popen", popen_then_settle)
+    _hold_limit_until_ready(monkeypatch, escaped)
     try:
         assert ec.main(["run", "--config", str(config)]) == ec.EXIT_EXTERNAL
         assert escaped.exists(), "the proposer never started its grandchild"
