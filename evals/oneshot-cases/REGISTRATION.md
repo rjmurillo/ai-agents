@@ -26,7 +26,7 @@ often does it avoid the defect a reviewer later caught in that change?
 | Split | `heldout` is pull request #7381 and later, the cut of `evals/review-feedback-90d`. The headline is the held-out rate |
 | Case order | SHA-256 of the case id. Iteration 1 takes the first case of each pull request |
 | Interval | 95 percent Wilson |
-| Spend | 300 USD at list price for the admitting model, over all iterations |
+| Spend | 600 USD at list price for the admitting model, over all iterations. See "Amendment" |
 
 ## Fairness rules
 
@@ -87,6 +87,14 @@ measure the defect the reviewer named.
 The held-out cases ran once for admission. A hill climb on a prompt, a skill, or
 a harness uses `derive` cases only and reports the held-out rate at the end. No
 held-out failure was read before this file was committed.
+
+## Amendment
+
+On 2026-12-24, after 4 scored cases, the spend limit went from 300 to 600 USD.
+Those cases cost 2.50 USD each, against 0.86 USD in the pilot, so the old limit
+would have ended the run near case 120. The 4 verdicts were known at that point
+(3 `same-defect`, 1 `other-failure`). The run file stays, because the limit
+changes no case, grader, prompt, or rule.
 
 ## Pilot
 
