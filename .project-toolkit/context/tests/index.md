@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [tests/]
 |Pytest suite: root guard, `tests/conftest.py`, flat `test_*.py`, topic subdir... (see: .project-toolkit/context/tests/details/tests.md)
 [Matters]
