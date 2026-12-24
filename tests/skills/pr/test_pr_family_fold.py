@@ -289,3 +289,46 @@ def test_eval_cases_moved_under_pr_with_prefixed_names() -> None:
     for case in cases:
         prompt = read_text(case / "prompt.md")
         _verify(f'name: "pr.{case.name}"' in prompt, f"{case.name} prompt name not repointed")
+
+
+# Hermes ships the merge-resolver skill and no agent. Copilot CLI ships the
+# agent and no skill. One shared line has to serve both (issue #7936).
+_PLUGIN_ROOTS = (
+    "src/claude",
+    "src/codex",
+    "src/copilot-cli",
+    "src/cursor",
+    "src/hermes/project-toolkit-delivery",
+    "src/muse",
+)
+
+
+def _names_agent_and_skill(text: str) -> bool:
+    return "Conflicts alone: the `merge-resolver` agent or skill." in " ".join(text.split())
+
+
+def _merge_resolver_targets(plugin: Path) -> set[str]:
+    targets = set()
+    if any((plugin / "agents").glob("merge-resolver.*")):
+        targets.add("agent")
+    if (plugin / "skills" / "merge-resolver" / "SKILL.md").is_file():
+        targets.add("skill")
+    return targets
+
+
+@pytest.mark.parametrize("plugin", _PLUGIN_ROOTS)
+def test_conflicts_alone_reaches_merge_resolver_on_every_host(plugin: str) -> None:
+    root = _ROOT / plugin
+    text = read_text(root / "skills" / "pr" / "SKILL.md")
+    _verify(_names_agent_and_skill(text), f"{plugin}: conflicts-alone line lost a target")
+    _verify(_merge_resolver_targets(root), f"{plugin} ships no merge-resolver target")
+
+
+def test_hermes_ships_merge_resolver_as_a_skill_only() -> None:
+    targets = _merge_resolver_targets(_ROOT / "src/hermes/project-toolkit-delivery")
+    _verify(targets == {"skill"}, f"Hermes ships {targets}")
+
+
+def test_conflicts_alone_matcher_rejects_the_agent_only_line() -> None:
+    line = "Conflicts alone: the `merge-resolver` agent. Your own branch history:"
+    _verify(not _names_agent_and_skill(line))
