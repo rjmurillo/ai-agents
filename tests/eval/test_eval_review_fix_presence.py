@@ -6,6 +6,7 @@ import json
 import shutil
 import sys
 import types
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -17,7 +18,6 @@ from tests.skills.review.codeql_repo_fixture import git as _git
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 _SHA = "a" * 40
 
@@ -180,6 +180,21 @@ def test_loading_a_checker_leaves_an_imported_one_in_place(
     runner.load_build_report(runner.ROOT / "src" / "claude")
     expect(sys.modules[runner.CHECKER] is mine, "the imported checker was replaced")
     expect("commit_ancestry" not in sys.modules, "the private copy stayed imported")
+
+
+# Python takes the checker from another folder on its path when the plugin has none.
+@pytest.mark.parametrize(
+    ("others", "message"),
+    [([], "no usable checker"), ([runner.ROOT / runner.PLUGIN / runner._SCRIPTS], "loaded ")],
+)
+def test_a_plugin_without_a_checker_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, others: list[Path], message: str
+) -> None:
+    kept = [entry for entry in sys.path if not (Path(entry) / f"{runner.CHECKER}.py").exists()]
+    monkeypatch.setattr(sys, "path", [*kept, *map(str, others)])
+    with pytest.raises(runner.EvalError, match=message) as raised:
+        runner.load_build_report(tmp_path)
+    expect_equal(raised.value.exit_code, 2)
 
 
 def test_only_missing_heads_are_fetched_in_batches(history: tuple[Path, str, str]) -> None:

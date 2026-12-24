@@ -242,18 +242,20 @@ def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iter
             yield text
 
 
-# One file gained enough of the fix's new text, also when it was reworded there.
-def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
-    triples = _runs(fixed, 3) - _runs(before, 3)
-    needed = max(_MOVED_ELSEWHERE * len(triples), _MOVED_AT_LEAST)
-    return any(_count_shared(text, triples, 3) >= needed for text in gained)
-
-
 # One file gained every line the fix added. After an exact revert only this shows
 # a move: a small fix shares short runs with unrelated code.
 def _holds_every_line(before: str, fixed: str, gained: Iterator[str]) -> bool:
     added = _lines(fixed) - _lines(before)
     return bool(added) and any(added <= _lines(text) for text in gained)
+
+
+# One file gained enough of the fix's new text, also when it was reworded there.
+def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
+    triples = _runs(fixed, 3) - _runs(before, 3)
+    if len(triples) < _MOVED_AT_LEAST:
+        return _holds_every_line(before, fixed, gained)
+    needed = max(_MOVED_ELSEWHERE * len(triples), _MOVED_AT_LEAST)
+    return any(_count_shared(text, triples, 3) >= needed for text in gained)
 
 
 def _compare_removal(before: str, fixed: str, head: str) -> Verdict:
@@ -272,7 +274,8 @@ def _compare_text(before: str, fixed: str, head: str) -> Verdict:
         return _compare_removal(before, fixed, head)
     introduced = _runs(fixed, 2) - _runs(before, 2)
     # A repeated line brings only the pairs at its ends, which its neighbors change.
-    if not introduced or added.keys() <= _lines(before).keys():
+    # A deleted or emptied file needs no pairs: none of the added lines is there.
+    if head and (not introduced or added.keys() <= _lines(before).keys()):
         return UNKNOWN, _NOTHING_DISTINCT
     if _count_shared(head, introduced, 2) > _KEPT_IN_FILE * len(introduced):
         return PRESENT, ""

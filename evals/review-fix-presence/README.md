@@ -16,6 +16,7 @@ uv run python scripts/eval/eval_review_fix_presence.py               # working t
 uv run python scripts/eval/eval_review_fix_presence.py --ref <commit> # checker at a commit
 ```
 
+`--ref` imports and runs the checker of that commit, so name only a commit you trust.
 The run on 2026-12-23 took about 15 seconds with every head in the clone.
 
 ## Score
@@ -52,9 +53,12 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - A move needs at least two matching triples. On this corpus, three or more lowered F1.
   With this rule, a share of 5% or 6% of the triples would give 0.865 instead of 0.842
   (2026-12-24). The gain is one validation case, so the share stays at 8%.
+- A fix with fewer than two new triples moved only if one other file gained every line it
+  added (2026-12-24). Before that, a rename of its file read as `absent`.
 - The thread's own file cannot count as the file a fix moved to.
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
-  repeats a line is `unknown` until the file is back to its text from before the fix.
+  repeats a line is `unknown` until the file is deleted or is back to its text from
+  before the fix.
 - A fix that only removed lines is `absent` when at least half of the four-token runs it
   removed are back. Counting single lines called two standing removals `absent`. The
   rule was also run on 915 edits that only removed lines, from the last 2,500 commits up
@@ -87,5 +91,6 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   completely, one of them in another file. Token runs cannot tell that from a revert.
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares
   enough of its text to look like a move.
-- A fix that only moved, repeated, or indented lines is `unknown` once its file gets any
-  other edit after the revert. The status stays `reachable`, and `fix_unknown_count` counts it.
+- A fix that only moved or indented lines is `unknown` once its file gets any other edit
+  after the revert, or is deleted. A fix that only repeats a line is `unknown` after such
+  an edit. The status stays `reachable`, and `fix_unknown_count` counts it.

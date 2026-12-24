@@ -60,6 +60,54 @@ def test_thread_path_deleted_at_the_head(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "thread-path-deleted"))
 
 
+# Neither fix has a pair of tokens that the file did not have before.
+_NO_NEW_PAIR = [
+    pytest.param(
+        "get(a, timeout=30)\nput(b, timeout=10)\n",
+        "get(a, timeout=30)\nput(b, timeout=30)\n",
+        id="reused-text",
+    ),
+    pytest.param(
+        "if a:\n    return\none()\ntwo()\n",
+        "if a:\n    return\none()\nif a:\n    return\ntwo()\n",
+        id="repeated-lines",
+    ),
+]
+
+
+@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_PAIR)
+def test_path_of_a_fix_without_new_text_deleted(repo: Repo, before: str, fixed: str) -> None:
+    repo.commit({"x.py": before})
+    fix = repo.commit({"x.py": fixed})
+    repo.commit({"x.py": None, "other.py": "unrelated = 1\n"})
+    _expect(repo, fix, ("absent", "thread-path-deleted"), "x.py")
+
+
+@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_PAIR)
+def test_path_of_a_fix_without_new_text_renamed(repo: Repo, before: str, fixed: str) -> None:
+    repo.commit({"x.py": before})
+    fix = repo.commit({"x.py": fixed})
+    repo.commit({"x.py": None, "y.py": fixed + "last()\n"})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "x.py")
+
+
+# "level = 2" at the end of a file brings one new triple, and a move needs two.
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("level = 2\n", ("present", "moved-to-another-file")),
+        ("level = 3\n", ("absent", "thread-path-deleted")),
+    ],
+)
+def test_a_fix_of_one_triple_in_a_renamed_file(
+    repo: Repo, line: str, expected: tuple[str, str]
+) -> None:
+    repo.commit({"x.ini": "level = 1\n"})
+    fix = repo.commit({"x.ini": "level = 2\n"})
+    repo.commit({"x.ini": None, "y.ini": "name = b\n" + line})
+    _expect(repo, fix, expected, "x.ini")
+
+
 def test_an_emptied_file_is_not_called_deleted(repo: Repo) -> None:
     fix = repo.commit({_PATH: _FIXED})
     repo.commit({_PATH: ""})
@@ -248,7 +296,7 @@ def test_text_that_returns_to_the_thread_file_is_not_a_move(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "change-not-at-head"), "x.txt")
 
 
-# The kept share is 15% of the new pairs: 5 of 24 stand, 3 of 24 do not.
+# The kept share is 15% of the new pairs: 5 of 25 stand, 3 of 25 do not.
 @pytest.mark.parametrize(("kept", "verdict"), [(6, "present"), (4, "absent")])
 def test_the_share_of_the_text_that_must_stand(repo: Repo, kept: int, verdict: str) -> None:
     words = [f"w{number}" for number in range(25)]
@@ -258,7 +306,7 @@ def test_the_share_of_the_text_that_must_stand(repo: Repo, kept: int, verdict: s
     expect_equal(_check(repo, fix, "x.txt")[0], verdict)
 
 
-# The share for a move is 8% of the new triples: 4 of 48 are enough, 3 are not.
+# The share for a move is 8% of the new triples: 4 of 49 are enough, 3 are not.
 @pytest.mark.parametrize(("moved", "verdict"), [(6, "present"), (5, "absent")])
 def test_the_share_of_the_text_that_must_move(repo: Repo, moved: int, verdict: str) -> None:
     words = [f"w{number}" for number in range(50)]
