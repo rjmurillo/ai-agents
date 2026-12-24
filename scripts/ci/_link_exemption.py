@@ -13,9 +13,10 @@ link is exempt only when every condition holds:
   * its parent is the install tree of a `link: true` row in the base checkout's
     `templates/platforms/binplace.yaml` (the workflow runs from the base, so the
     file on disk is the base ref's), and that row's class is in
-    `EXEMPT_ROW_CLASSES`: the skill rows shown by #7392 and #7396, plus the two
-    rule rows shown by #7730. Verifiers do live under the Claude Code
-    skill tree; the closure-path check below keeps a link off their paths;
+    `EXEMPT_ROW_CLASSES`: the skill rows shown by #7392 and #7396, the two rule
+    rows shown by #7730, and the two agent rows shown by #8129 and #8135.
+    Verifiers do live under the Claude Code skill tree; the closure-path check
+    below keeps a link off their paths;
   * its link text is exactly what binplace writes for that row
     (`relpath(<plugin_tree>/<name>, <install_tree>)`);
   * its target is a real entry inside the head tree, with no link component;
@@ -51,7 +52,9 @@ BINPLACE = "templates/platforms/binplace.yaml"
 # file names no install path; binplace.yaml owns those. Add a class only with a
 # failing pull request that shows the need, and with a test that its install
 # tree is not an import root.
-EXEMPT_ROW_CLASSES = frozenset({"skills", "skills-codex", "rules", "instructions-github"})
+EXEMPT_ROW_CLASSES = frozenset(
+    {"skills", "skills-codex", "rules", "instructions-github", "agents", "agents-github"}
+)
 
 
 def link_rows(tool_root: Path) -> dict[str, str]:

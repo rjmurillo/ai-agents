@@ -7,6 +7,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from scripts.ci import verify_dispatch_closure as vdc  # noqa: E402
@@ -17,6 +19,31 @@ VERIFIER = ".claude/skills/demo/scripts/verify.py"
 HELPER = ".claude/skills/demo/scripts/helper.py"
 DEMO_LINK = ".claude/skills/demo"
 DEMO_TARGET = "src/claude/skills/demo"
+BINPLACE = "templates/platforms/binplace.yaml"
+# `lib` and `hooks-github` are link rows whose class is not exempt.
+ROWS: list[dict[str, object]] = [
+    {"class": name, "plugin_tree": plugin, "install_tree": install, "link": True}
+    for name, plugin, install in (
+        ("skills", "src/claude/skills", ".claude/skills"),
+        ("skills-codex", "src/codex/skills", ".agents/skills"),
+        ("rules", "src/claude/rules", ".claude/rules"),
+        ("instructions-github", "src/copilot-cli/instructions", ".github/instructions"),
+        ("agents", "src/claude/agents", ".claude/agents"),
+        ("agents-github", "src/copilot-cli/agents", ".github/agents"),
+        ("lib", "src/claude/lib", ".claude/lib"),
+        ("hooks-github", "src/copilot-cli/hooks", ".github/hooks"),
+    )
+]
+RULE_LINKS = {
+    ".claude/rules/core.md": "src/claude/rules/core.md",
+    ".github/instructions/core.instructions.md": (
+        "src/copilot-cli/instructions/core.instructions.md"
+    ),
+}
+AGENT_LINKS = {
+    ".claude/agents/judge.md": "src/claude/agents/judge.md",
+    ".github/agents/judge.agent.md": "src/copilot-cli/agents/judge.agent.md",
+}
 
 
 def git(root: Path, *args: str) -> None:
@@ -44,6 +71,17 @@ def write(root: Path, relative: str, body: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(textwrap.dedent(body), encoding="utf-8")
     return path
+
+
+def new_file_links(head: Path, links: dict[str, str]) -> None:
+    for install, plugin in links.items():
+        write(head, plugin, "# New\n")
+        link = head / install
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            link.symlink_to(f"../../{plugin}")
+        except OSError as exc:
+            pytest.skip(f"symlink creation unsupported: {exc}")
 
 
 def run(trees: tuple[Path, Path]) -> vdc.Report:
