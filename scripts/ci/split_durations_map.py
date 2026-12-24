@@ -17,8 +17,6 @@ another one; `check` then fails, and a rerun of all jobs repairs it.
 `check` runs in the coverage job, which the required check needs. It fails when
 the legs report different maps, whatever the cause.
 
-Run it with `uv run`, which installs the `scripts` package it imports from.
-
 Exit codes: 0 ok, 1 the legs disagree or a leg wrote no report, 2 config,
 3 GitHub did not answer the lookup. Legs that all ran without a map agree.
 """
@@ -28,9 +26,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.ci import run_pytest_partition as runner
 from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
