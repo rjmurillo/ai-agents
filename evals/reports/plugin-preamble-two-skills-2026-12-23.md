@@ -26,7 +26,7 @@ uv run python scripts/eval/eval-prompt-change.py --prompt src/claude/skills/ches
 uv run python scripts/eval/eval-prompt-change.py --prompt src/claude/skills/security-review/SKILL.md --scenarios tests/evals/security-review-scenarios.json --base-ref ae0544be0624a477d0f5f0d5f130239ee91554cb --security-critical --provider claude-subscription
 ```
 
-Model: `claude-sonnet-5-5`. Both acceptance gates returned PASS, with no reason mismatch. Raw results: [chestertons-fence](plugin-preamble-two-skills-2026-12-23/chestertons-fence-eval.json) and [security-review](plugin-preamble-two-skills-2026-12-23/security-review-eval.json). The runs made 144 calls and used about 1.23 million tokens (the runner's estimate).
+Model: `claude-sonnet-5-5`. Both acceptance gates returned PASS, with no reason mismatch. Raw results: [chestertons-fence](plugin-preamble-two-skills-2026-12-23/chestertons-fence-eval.jsonl) and [security-review](plugin-preamble-two-skills-2026-12-23/security-review-eval.jsonl). The runs made 144 calls and used about 1.23 million tokens (the runner's estimate).
 
 ## Limits
 
