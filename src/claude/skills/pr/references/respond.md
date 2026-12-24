@@ -249,7 +249,7 @@ for the threads that remain.
 5. **Hunk round cap, before you plan an edit.** When a bot's `CHANGES_REQUESTED` review is on the current head, run `detect_stale_bot_review.py --pull-request [N]`. A finding in `Data.bots[].capped_findings` is on a hunk where that bot already requested changes in 3 or more rounds. Do not edit that hunk again:
    - Reply in-thread with `[WONTFIX]`. State the round number, whether your step 4 check found the finding valid, and that a human decides.
    - Resolve the bot thread. Fix the findings that are not capped as usual.
-   - On verdict `HUNK_ROUND_CAP`, every finding is capped. Give `Data.handoff` (review id and dismissal command) to the human verbatim, and end the run. Push nothing for that review and request no re-review.
+   - On verdict `HUNK_ROUND_CAP`, every finding is capped: push nothing for that review and request no re-review. Finish the threads of other reviewers and any red check. Then run the detector again, give its `Data.handoff` (review id and dismissal command) to the human verbatim, and end the run.
 
    Without the script, count the bot's `CHANGES_REQUESTED` reviews that have a finding on that hunk.
 

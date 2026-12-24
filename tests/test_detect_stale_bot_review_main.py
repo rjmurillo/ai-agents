@@ -65,8 +65,12 @@ def _fake_repo():
     return type("R", (), {"owner": "o", "repo": "r"})()
 
 
-def _run_main(fake, argv=None):
+def _run_main(fake, argv=None, comments=((), "")):
+    """Run main() with every GitHub read faked. *comments* is gh_api_get's (payload, error)."""
+    payload, error = comments
+    page = list(payload) if isinstance(payload, tuple) else payload
     with (
+        patch(f"{_MODULE}.gh_api_get", return_value=(page, error)),
         patch(f"{_MODULE}.assert_gh_authenticated"),
         patch(f"{_MODULE}.resolve_repo_params", return_value=_fake_repo()),
         patch(f"{_MODULE}._run_sibling", side_effect=fake),

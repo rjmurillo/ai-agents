@@ -23,14 +23,15 @@ Verdicts in ``Data.verdict``:
     HUNK_ROUND_CAP            A bot review on the current head, and each of its
                               inline findings is on a hunk where that bot has
                               requested changes MAX_HUNK_ROUNDS times or more.
-                              Terminal: reply without an edit, then hand
-                              ``Data.handoff`` to a human. Open threads and red
-                              checks do not hide it. ``Data.reasons`` lists them.
+                              Terminal for that review: reply without an edit.
+                              Finish the other open work in ``Data.reasons``,
+                              then hand ``Data.handoff`` to a human.
     REQUEST_REREVIEW          Stale review, PR ready, no re-review at head yet.
                               Request one fresh bot review, then run this again.
     DISMISSAL_HANDOFF         Stale review, PR ready, and the bot already
-                              re-reviewed head (or has no known trigger). Hand
-                              ``Data.handoff`` to a human to dismiss.
+                              re-reviewed head, has no known trigger, or left a
+                              capped finding (a re-review would start the loop
+                              again). Hand ``Data.handoff`` to a human.
 
 A bot re-review that posts ``COMMENTED`` at head leaves the old review active,
 so it moves the verdict to DISMISSAL_HANDOFF. An ``APPROVED`` review at head
@@ -254,13 +255,12 @@ def _bot_entry(
 ) -> dict[str, Any]:
     login = _author_login(review)
     trigger = _REREVIEW_TRIGGERS.get(_author_key(review))
-    capped: list[dict[str, Any]] = []
+    findings = finding_rounds(review.get("id"), _prior_round_ids(reviews, review), comments)
+    capped = [f for f in findings if f["rounds"] >= MAX_HUNK_ROUNDS]
     if review.get("commit_id") == head_sha:
-        findings = finding_rounds(review.get("id"), _prior_round_ids(reviews, review), comments)
-        capped = [f for f in findings if f["rounds"] >= MAX_HUNK_ROUNDS]
         all_capped = bool(findings) and len(capped) == len(findings)
         action = "HUNK_ROUND_CAP" if all_capped else "FRESH_CHANGES_REQUESTED"
-    elif trigger and not _reviewed_head_after(reviews, review, head_sha):
+    elif trigger and not capped and not _reviewed_head_after(reviews, review, head_sha):
         action = "REQUEST_REREVIEW"
     else:
         action = "DISMISSAL_HANDOFF"
@@ -283,6 +283,22 @@ def _aggregate(bots: list[dict[str, Any]]) -> str:
     return "DISMISSAL_HANDOFF"
 
 
+def _finding_lines(bots: list[dict[str, Any]]) -> list[str]:
+    """Return one line per capped finding.
+
+    A PR author picks the file name, and a human reads these lines next to a command
+    to run. json.dumps escapes newlines, ESC, and bidi characters, so a file name
+    cannot forge a line (CWE-150). It leaves DEL alone, so that one is escaped here.
+    """
+    return [
+        f"- {bot['login']} round {finding['rounds']} on "
+        f"{json.dumps(finding['path']).replace(chr(127), chr(92) + 'u007f')} "
+        f"line {finding['line']} {finding['url']}"
+        for bot in bots
+        for finding in bot["capped_findings"]
+    ]
+
+
 def build_handoff(
     pr: int,
     head_sha: str,
@@ -297,11 +313,20 @@ def build_handoff(
         "Every review thread is resolved and required CI checks pass, and the review is on an "
         "older commit than head. This script does not check that the later commits "
         "fixed each finding. Confirm that before dismissing.",
-        "The agent does not dismiss reviews. A human runs:",
     ]
+    unfixed = _finding_lines(bots)
+    if unfixed:
+        lines.append(
+            f"The agent left these findings unfixed: the bot was at round {MAX_HUNK_ROUNDS} "
+            "or later on the hunk. Read each one before dismissing:"
+        )
+        lines.extend(unfixed)
+    lines.append("The agent does not dismiss reviews. A human runs:")
     for bot in bots:
+        message = _CAP_DISMISS_MESSAGE if bot["capped_findings"] else _DISMISS_MESSAGE
+        command = build_dismissal_command(pr, bot["review_id"], owner, repo, message)
         lines.append(f"- {bot['login']} review {bot['review_id']} on commit {bot['commit_id']}:")
-        lines.append(f"  {build_dismissal_command(pr, bot['review_id'], owner, repo)}")
+        lines.append(f"  {command}")
     if human_blockers:
         lines.append(
             "A human CHANGES_REQUESTED review also stands ("
@@ -315,6 +340,7 @@ def build_cap_handoff(
     pr: int,
     head_sha: str,
     bots: list[dict[str, Any]],
+    other_bots: list[dict[str, Any]],
     reasons: list[str],
     human_blockers: list[str],
     owner: str = "",
@@ -327,12 +353,13 @@ def build_cap_handoff(
         "The agent stopped editing that hunk. It did not judge these findings wrong. "
         "Read each one, and the review body, before dismissing:",
     ]
-    for bot in bots:
-        for finding in bot["capped_findings"]:
-            lines.append(
-                f"- {bot['login']} round {finding['rounds']} on "
-                f"{finding['path']}:{finding['line']} {finding['url']}"
-            )
+    lines.extend(_finding_lines(bots))
+    if other_bots:
+        lines.append(
+            "An older bot review also blocks the merge: "
+            + ", ".join(f"{b['login']} review {b['review_id']}" for b in other_bots)
+            + "."
+        )
     if reasons:
         lines.append("Still open before a merge: " + "; ".join(reasons) + ".")
     lines.append(
@@ -364,7 +391,7 @@ def classify(
     """Classify the PR's bot CHANGES_REQUESTED state. Pure: no I/O.
 
     *comments* are the PR's REST review comments. Without them no hunk reaches
-    the cap, so a review at head stays FRESH_CHANGES_REQUESTED.
+    the cap.
     """
     head_sha = str(pr.get("head_sha") or "")
     blockers = _active_bot_blockers(reviews)
@@ -387,12 +414,14 @@ def classify(
         # Ahead of the readiness check: the capped finding is itself an open
         # thread, so NOT_READY would send the agent back to edit the hunk.
         capped = [b for b in data["bots"] if b["action"] == "HUNK_ROUND_CAP"]
+        others = [b for b in data["bots"] if b["action"] != "HUNK_ROUND_CAP"]
         data["verdict"] = "HUNK_ROUND_CAP"
         data["reasons"] = reasons
         data["handoff"] = build_cap_handoff(
             pr_number,
             head_sha,
             capped,
+            others,
             reasons,
             data["human_changes_requested"],
             owner,
@@ -561,9 +590,7 @@ def _fetch_inputs(
     reviews = review_data.get("reviews") if review_data else None
     if code != 0 or not isinstance(reviews, list):
         raise RuntimeError(f"get_pr_reviews.py failed for PR #{pr} (exit {code})")
-    head_sha = context.get("head_sha")
-    at_head = any(r.get("commit_id") == head_sha for r in _active_bot_blockers(reviews))
-    comments = _fetch_review_comments(owner, repo, pr) if at_head else []
+    comments = _fetch_review_comments(owner, repo, pr) if _active_bot_blockers(reviews) else []
     # The head SHA read above is the premise of every verdict. Read it again now
     # that the slower calls are done: a push in between makes the checks and
     # reviews describe a different head than the one classified.

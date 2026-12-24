@@ -130,7 +130,8 @@ pressure.
 - **Three bot rounds on one hunk end the edits.** A round is one
   `CHANGES_REQUESTED` review from the same bot with an inline finding on that
   hunk. From round 3, reply to the finding without an edit, even when it is
-  valid: each fix is what starts the next round. Then hand the review to a human
+  valid: each fix is what starts the next round. Request no
+  re-review. When the other work on the PR is done, hand the review to a human
   with its review id and a dismissal request. The
   `detect_stale_bot_review.py` script of the `github` skill counts the rounds
   and reports `HUNK_ROUND_CAP` with a ready handoff. Rounds 1 and 2 stay normal
