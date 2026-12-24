@@ -30,34 +30,53 @@ does not check for SQLAlchemy or for runtime input, so it blocked stdlib
 The gate clears a finding from this one rule when the pushed file's syntax tree
 proves the SQL constant. Every `.execute()` call on the finding's lines must
 build its first argument only from literals and from names that the file always
-binds to constants, by assignment or by a loop over a constant tuple. It can
+binds to constants, by assignment or by a loop over a constant. It can
 join them with an f-string, `+`, `%`, `*`, `.format()`, `.join()`, or a
 conditional expression. Any other shape keeps the finding blocking: a parameter,
-another call, an attribute, a list, a rebound or shadowed name, a star import,
-or a file that does not parse. A file that uses a listed dynamic binder, such as
-`locals`, `exec`, or `setattr`, clears literals only. The proof and the list are
-in `scripts/validation/semgrep_constant_sql.py`. When a scan report passes, the
-gate prints a `NOTE` with the reported path and line of each cleared finding.
+another call, an attribute, a list, a shadowed name, a name with any unproved
+binding, or an import of a function named `execute`. A later argument also
+blocks when it builds text from runtime values with an f-string, `+`, `%`,
+`.format()`, or `.join()`, unless the whole argument is a tuple, list, or dict
+display of bound parameters. A source that is not UTF-8, has a lone carriage return, or
+does not parse blocks too.
+
+A file that has a star import, or that uses a listed dynamic binder such as
+`locals`, `exec`, or `setattr`, clears literals only. The proof and the list are in
+`scripts/validation/semgrep_constant_sql.py`. When a scan report passes, the
+gate prints a `NOTE` with the reported path and line of each cleared finding. A
+proof that stops on an error keeps the finding blocking and prints the path and
+the error.
 
 Issue #7876, opened by the repository owner, asks for an exclusion in the hook
 policy. This proof replaces the exclusion it proposed.
 
-A paired eval on 2026-12-23 scored the gate decision on 30 files with Semgrep
-1.189.0 and `--config auto`. Eleven hold constant SQL that the rule flags, 17
-hold injection or unproved SQL, and two are clean controls. Nine cases were
-added after the first candidate, so the set is not held out.
+This narrows the Threshold, so ADR-053 applies. The rationale it narrows, quoted
+from this record: "security findings discovered in CI (CodeQL CWE-22 path
+traversal) create significant overhead". The proof keeps that early feedback for
+all SQL it cannot prove constant. The impact is under Limits, and the
+alternatives are below.
+
+A paired eval on 2026-12-23 scored the gate decision on 36 files with Semgrep
+1.189.0 and `--config auto`. Thirteen hold constant SQL that the rule flags, 21
+hold injection or unproved SQL, and two are clean controls. Fifteen cases were
+added after the first candidate, so the set is not held out. Six of them come
+from the second panel review.
 
 | Gate | Correct |
 |---|---:|
-| Base `ae0544be06` (2026-12-23) | 19/30 |
-| Rule excluded for files without a SQLAlchemy import | 14/30 |
-| This amendment, `29fa435741` (2026-12-23) | 30/30 |
+| Base `ae0544be06` (2026-12-23) | 23/36 |
+| Rule excluded for files without a SQLAlchemy import, `868d352097` (2026-12-23) | 16/36 |
+| Before the second panel review, `22f89010a8` (2026-12-23) | 32/36 |
+| This amendment, `868d352097` (2026-12-23) | 36/36 |
 
 Alternatives rejected:
 
 - **Exclude the rule for files that do not import SQLAlchemy.** This unblocked
-  all 16 injection and unproved cases in files without that import. The other
+  all 20 injection and unproved cases in files without that import. The other
   matching registry rule, `formatted-sql-query`, reports at `WARNING`.
+- **Apply the proof only to files that import `sqlite3`.** This also scored
+  36/36. The condition blocked no extra unsafe case, and it would keep the false
+  positive for a constant SQL call in a file that receives its connection.
 - **Allowlist an inline `nosemgrep` directive.** The scan disables native
   suppressions, and an annotation proves nothing about the SQL.
 - **Document the literal-SQL pattern only.** Each false positive still costs a
@@ -66,10 +85,22 @@ Alternatives rejected:
 Limits:
 
 - The proof reads one file and finds dynamic rebinding by name. It cannot see
-  another module or a mock that sets this module's attribute, a binder reached
-  through a string, or a write to a closure cell.
+  other code that sets this module's attribute, such as a mock or a library
+  given this module. It also cannot see reflection that avoids the listed names,
+  such as a binder reached through a string, a write to a closure cell, or a
+  function rebuilt with other globals.
+- The proof takes the first argument as the SQL. A wrapper that takes SQL as a
+  later argument can clear when that argument does not build the text inline,
+  such as a name, an attribute, an item, a call result, or a collection.
+- Bound parameters joined inline with `+` also block, and so does a conditional
+  or a comprehension that builds parameter text. Assign them to a name first.
 - SQL from a function parameter stays blocked even when every caller passes a
   literal. The second push in issue #7876 has this shape and still blocks.
+- Loops, unpacked names, `.join()`, `*`, and conditional expressions serve the
+  issue's constant-SQL criterion. They come from eval cases, not from a blocked
+  push. Clear another shape only after a push blocks on constant SQL and a
+  literal rewrite is not practical. That change amends this record and needs a
+  new `adr-review`.
 - The remote Semgrep check has its own policy and does not change.
 
 To roll back, replace the `constant_sql_location` call in
@@ -283,8 +314,9 @@ This ADR complements ADR-041's multi-tier strategy:
 
 Inline Semgrep suppressions are rejected. A disputed finding requires a code
 fix or security-owner policy decision, not a justification-based bypass. The
-2026-12-23 amendment is such a policy decision. It clears by proof and reads no
-annotation.
+2026-12-23 amendment is such a policy decision, reviewed in
+[debate log 3](../critique/ADR-054-debate-log-3.md). It clears by proof and reads
+no annotation.
 
 ## Related Decisions
 

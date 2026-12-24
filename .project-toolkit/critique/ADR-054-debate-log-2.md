@@ -45,10 +45,10 @@ encodings other than UTF-8, and tests every listed binder. Closure cells moved
 to Limits. That does not widen the exception. A second review led to
 `f03ef73de9` (2026-12-23), which prints notes only for a scan report that
 passes. A third led to `29fa435741` (2026-12-23), which also proves loops over a
-constant tuple, `.join()`, `*`, and conditional expressions. This widens the
-shapes the proof knows, not the rule: every value that reaches the SQL must
-still be a constant in the file. The panel did not vote again. The security and
-decision-rigor review axes read this text on the final branch.
+constant tuple, unpacked names, `.join()`, `*`, and conditional expressions.
+This widens the shapes the proof knows, not the rule. The six votes above do not
+cover those shapes. [Debate log 3](ADR-054-debate-log-3.md) records the vote on
+them.
 
 ### Deferred
 

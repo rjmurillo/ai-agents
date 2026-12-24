@@ -8,9 +8,9 @@ finding only when the source proves that no runtime value reaches the SQL.
 
 A shape the proof does not know keeps the finding blocking. The proof covers one
 file, takes the first argument as the SQL, and finds dynamic rebinding by name.
-It cannot see SQL that a wrapper takes from a later name, call result, or
-collection, other code that sets this module's attribute, or reflection that
-avoids the listed names.
+It cannot see SQL that a wrapper takes from a later argument that does not build
+the text inline, other code that sets this module's attribute, or reflection
+that avoids the listed names.
 """
 
 from __future__ import annotations

@@ -46,7 +46,7 @@ later reader does not have to reconstruct it from the implementation.
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     # encoding and errors are explicit to match the convention at
-    # tests/test_lefthook_integration.py:107 and
+    # tests/test_lefthook_integration.py:109 and
     # tests/validation/test_session_log_optional.py:142. Without them, text
     # mode decodes with the locale codec, which on Windows can fail on git's
     # UTF-8 output and leave stdout unset.
