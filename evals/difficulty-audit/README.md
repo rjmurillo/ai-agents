@@ -42,10 +42,11 @@ per agent whose expected verdict accepts, and every case that a test names.
 A harder variant counts only when it fails cold and passes with its skill
 loaded, over 3 runs each (2 of 3 decides, ADR-057). Check that with
 `evals/skills/run.py --only <skill>/<case> ... -- --ablation with-without --runs 3`.
-A variant that passes cold does not enter the corpus.
+A variant that passes cold does not enter the corpus. Record both numbers, and
+why each case retired, in `changes.md` beside the report.
 
 A retired agent case leaves `evals/agents/` through a row in
-`evals/_archive/retired-agent-cases.json`. Its source row stays, so to restore
+`evals/_archive/retired-agent-cases.json` and a `git rm` of its directory. Its source row stays, so to restore
 it, delete the row and run `scripts/eval/convert_agent_scenarios.py`.
 
 ## Run it
@@ -71,7 +72,8 @@ python3 scripts/eval/difficulty_audit.py report $A/first $A/confirm \
 
 `--file-issue` files one issue, labeled `eval-difficulty-audit`, that lists the
 corpora that crossed the line since `--previous`. Without `--previous`, every
-saturated corpus counts as crossed. A model gets one issue at most.
+saturated corpus counts as crossed. A model gets one issue at most. An
+incomplete audit files none.
 
 `ledger.jsonl` records the cost of each pass. It is separate from
 `evals/skills/ledger.jsonl`, so audit spend does not mix with skill evidence.

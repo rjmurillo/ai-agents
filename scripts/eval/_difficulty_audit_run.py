@@ -14,7 +14,7 @@ import json
 import shutil
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
-from _difficulty_audit_core import TREES, AuditError
+from _difficulty_audit_core import TREES, AuditError, read_runs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -104,7 +104,7 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     does not decide success. A usable, complete result file does.
 
     Returns:
-        "" when every case has a result, else the reason the pass is incomplete.
+        "" when every case has a scored run, else the reason the pass is incomplete.
     """
     argv = ["--out", str(plan.out), "--max-cost-usd", f"{plan.max_cost_usd:.2f}"]
     argv += ["--judge-model", plan.judge_model, "--stage", "0", "--kind", "baseline"]
@@ -119,7 +119,13 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     result = load_result(plan.out / "result.json")
     if result.get("partial"):
         return f"partial result: {result.get('partialReason')}"
-    return ""
+    runs = read_runs(result, plan.tree)
+    empty = [
+        f"{c.corpus}/{c.case}"
+        for c in cases
+        if all(r.passed is None for r in runs.get((c.corpus, c.case), []))
+    ]
+    return f"no score for {len(empty)} cases: {', '.join(empty[:5])}" if empty else ""
 
 
 def load_result(path: Path) -> Mapping[str, Any]:

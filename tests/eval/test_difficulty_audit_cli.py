@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -32,7 +32,7 @@ def run_argv(root: Path, out: Path, *extra: str) -> list[str]:
     return [*base, "--max-cost-usd", "10", *extra]
 
 
-def runner_for(repo: Path, **kwargs: object) -> FakeRunner:
+def runner_for(repo: Path, **kwargs: Any) -> FakeRunner:
     runner = FakeRunner(**kwargs)
     runner.repo = repo
     return runner
@@ -88,7 +88,10 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
     expect(all(c[c.index("--ablation") + 1] == "none" for c in runner.calls), "one arm only")
 
 
-@pytest.mark.parametrize("bad", [{"timed_out": "host timeout"}, {"partial": True}, {"code": 2}])
+@pytest.mark.parametrize(
+    "bad",
+    [{"timed_out": "host timeout"}, {"partial": True}, {"code": 2}, {"error": "no credit"}],
+)
 def test_an_incomplete_pass_exits_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], bad: dict
 ) -> None:
@@ -128,6 +131,14 @@ def test_confirm_runs_only_the_cases_that_need_more_cold_runs(tmp_path: Path) ->
         sorted(p.name for p in (runner.roots[0] / "evals/alpha").iterdir()),
         ["S1", "S2", "S3", "S4"],
     )
+
+
+def test_an_empty_selection_never_reaches_the_runner(tmp_path: Path) -> None:
+    repo, runs = saturated_run(tmp_path, repeats=3)
+    da.main(report_argv(repo, runs, tmp_path / "r"))
+    runner = runner_for(repo)
+    argv = run_argv(repo, tmp_path / "o", "--confirm", str(tmp_path / "r" / "report.json"))
+    expect_equal((da.main(argv, runner=runner), runner.calls), (2, []))
 
 
 def test_confirm_rejects_a_file_that_is_not_a_report(tmp_path: Path) -> None:
@@ -176,28 +187,68 @@ def test_a_case_without_a_score_exits_one_and_is_counted(tmp_path: Path) -> None
     expect_equal(read(tmp_path / "r")["incomplete"], expected)
 
 
-def test_report_without_a_result_is_a_config_error(tmp_path: Path) -> None:
-    repo = make_repo(tmp_path / "repo")
-    expect_equal(da.main(report_argv(repo, tmp_path / "none", tmp_path / "r")), 2)
+def test_one_run_directory_without_a_result_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, runs = saturated_run(tmp_path)
+    argv = report_argv(repo, runs, tmp_path / "r")
+    argv.insert(argv.index(str(runs)), str(tmp_path / "typo"))
+    expect_equal(da.main(argv), 2)
+    expect("typo" in capsys.readouterr().err, "the error names the directory")
+
+
+@pytest.mark.parametrize("body", ["{}", '{"corpora": {}}', '{"corpora": [{"corpus": "a"}]}'])
+def test_a_previous_file_that_is_not_a_report_is_a_config_error(tmp_path: Path, body: str) -> None:
+    repo, runs = saturated_run(tmp_path)
+    (tmp_path / "x.json").write_text(body, encoding="utf-8")
+    extra = ("--previous", str(tmp_path / "x.json"), "--file-issue")
+    gh = FakeGh()
+    expect_equal(da.main(report_argv(repo, runs, tmp_path / "r", *extra), gh=gh), 2)
+    expect_equal(gh.calls, [])
+
+
+@pytest.mark.parametrize("change", [("--retired", "alpha/S1"), ("--hardened", "alpha/S9")])
+def test_a_change_that_does_not_match_the_trees_is_a_config_error(
+    tmp_path: Path, change: tuple[str, str]
+) -> None:
+    repo, runs = saturated_run(tmp_path)
+    argv = report_argv(repo, runs, tmp_path / "r", change[0], f"skills/{change[1]}")
+    expect_equal(da.main(argv), 2)
+
+
+def test_an_incomplete_audit_files_no_issue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = make_repo(tmp_path / "repo", skills=2)
+    result = host_result({"alpha/S1": [host_run()]})
+    runs = write_result(tmp_path / "a1", "skills", result)
+    gh = FakeGh()
+    argv = report_argv(repo, runs, tmp_path / "r", "--file-issue")
+    expect_equal((da.main(argv, gh=gh), gh.calls), (1, []))
+    expect("the audit is incomplete" in capsys.readouterr().out, "the reason is printed")
 
 
 def test_file_issue_files_one_follow_up_with_the_plan(tmp_path: Path) -> None:
     repo, runs = saturated_run(tmp_path)
-    gh = FakeGh()
+    gh = FakeGh(milestones="v0.9.0\nv0.10.0\nBacklog\n")
     expect_equal(da.main(report_argv(repo, runs, tmp_path / "r", "--file-issue"), gh=gh), 0)
     created = gh.created()
     expect_equal(len(created), 1)
     expect(f"{rep.TITLE_PREFIX}{MODEL}" in created[0], "the title names the model")
+    expect_equal(created[0][-2:], ["--milestone", "v0.10.0"])
     body = (tmp_path / "r" / "issue.md").read_text(encoding="utf-8")
     expect("skills/alpha: 4 of 4 (100.0%)" in body, "the crossing corpus is in the body")
     expect("agents/beta" not in body, "a corpus under the line is not in the body")
 
 
-def test_no_second_issue_for_a_model_or_a_corpus_that_was_saturated_before(tmp_path: Path) -> None:
+def test_no_second_issue_for_a_model_or_a_corpus_that_was_saturated_before(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     repo, runs = saturated_run(tmp_path)
     seen = FakeGh(json.dumps([{"title": f"{rep.TITLE_PREFIX}{MODEL}"}]))
     da.main(report_argv(repo, runs, tmp_path / "r", "--file-issue"), gh=seen)
     expect_equal(seen.created(), [])
+    expect("add there: skills/alpha" in capsys.readouterr().out, "the unfiled corpus is named")
     again = FakeGh()
     previous = ("--previous", str(tmp_path / "r" / "report.json"), "--file-issue")
     da.main(report_argv(repo, runs, tmp_path / "r2", *previous), gh=again)

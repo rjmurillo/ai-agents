@@ -77,9 +77,15 @@ class FakeRunner:
     EXIT_CONFIG = 2
 
     def __init__(
-        self, code: int = 3, timed_out: str | None = None, *, partial: bool = False
+        self,
+        code: int = 3,
+        timed_out: str | None = None,
+        *,
+        partial: bool = False,
+        error: str | None = None,
     ) -> None:
         self.code, self.timed_out, self.partial = code, timed_out, partial
+        self.error = error
         self.calls: list[list[str]] = []
         self.roots: list[Path] = []
         self.ledgers: list[Path] = []
@@ -90,7 +96,9 @@ class FakeRunner:
         out = Path(argv[argv.index("--out") + 1])
         self.roots.append(build(self.repo, out))
         reason = "cost ceiling" if self.partial else None
-        result = host_result({}, partial=self.partial, partialReason=reason)
+        folders = [p.parent.relative_to(out / "root/evals") for p in out.rglob("prompt.md")]
+        cases = {str(folder): [host_run(error=self.error)] for folder in folders}
+        result = host_result(cases, partial=self.partial, partialReason=reason)
         (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
         return self.code, self.timed_out
 
@@ -100,14 +108,16 @@ class FakeRunner:
 class FakeGh:
     """Answers `gh issue list` with the given titles and records each call."""
 
-    def __init__(self, listing: str = "[]") -> None:
-        self.listing = listing
+    def __init__(self, listing: str = "[]", milestones: str = "") -> None:
+        self.listing, self.milestones = listing, milestones
         self.calls: list[list[str]] = []
 
     def __call__(self, argv) -> str:
         self.calls.append(list(argv))
         if list(argv)[:2] == ["issue", "list"]:
             return self.listing
+        if list(argv)[0] == "api":
+            return self.milestones
         return "https://github.com/o/r/issues/1\n" if list(argv)[:2] == ["issue", "create"] else ""
 
     def created(self) -> list[list[str]]:

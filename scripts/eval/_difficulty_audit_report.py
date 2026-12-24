@@ -11,6 +11,7 @@ import subprocess
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from _difficulty_audit_core import THRESHOLD
+from model_watch_issues import MILESTONE_LIMIT, SEMVER_RE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -102,8 +103,7 @@ def render(report: Report) -> str:
         f"Cost ${report['cost_usd']:.2f}. Cases read at {report['commit'][:12]} "
         f"({report['started_at'][:10]}).",
         "",
-        *(f"INCOMPLETE: {reason}" for reason in report.get("incomplete", [])),
-        "",
+        *(line for why in report.get("incomplete", []) for line in (f"INCOMPLETE: {why}", "")),
         "## Summary",
         "",
         *_summary(report),
@@ -178,17 +178,33 @@ def issue_body(report: Report) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _milestone(gh: GhRun) -> list[str]:
+    """Find the latest open semantic version milestone, as the model watch does.
+
+    Returns:
+        The `gh issue create` arguments, empty when no such milestone is open.
+    """
+    endpoint = f"repos/{{owner}}/{{repo}}/milestones?state=open&per_page={MILESTONE_LIMIT}"
+    titles = gh(["api", endpoint, "--paginate", "--jq", ".[].title"]).split("\n")
+    found = [t.strip() for t in titles if SEMVER_RE.match(t.strip())]
+    if not found:
+        return []
+    return ["--milestone", max(found, key=lambda t: [int(n) for n in t.lstrip("v").split(".")])]
+
+
 def file_follow_up(report: Report, body_path: Path, gh: GhRun = run_gh) -> str:
     """File one follow-up issue per audited model, unless that model already has one.
 
     Returns:
-        The new issue URL, or "" when nothing crossed the line or an issue exists.
+        The new issue URL, or the reason no issue was filed.
 
     Raises:
         IssueError: A gh call failed, or the issue list is unreadable or truncated.
     """
+    if report.get("incomplete"):
+        return "not filed: the audit is incomplete"
     if not report["crossed"]:
-        return ""
+        return "not filed: no corpus crossed the line"
     title = f"{TITLE_PREFIX}{report['model']}"
     listing = ["issue", "list", "--label", LABEL, "--state", "all"]
     out = gh([*listing, "--limit", str(ISSUE_LIMIT), "--json", "title"])
@@ -201,9 +217,9 @@ def file_follow_up(report: Report, body_path: Path, gh: GhRun = run_gh) -> str:
         msg = f"issue list hit the {ISSUE_LIMIT} limit; dedupe is unsafe"
         raise IssueError(msg)
     if title in titles:
-        return ""
+        return f"not filed: this model has an issue; add there: {', '.join(report['crossed'])}"
     about = "An eval corpus the best model passes cold on the first try"
     gh(["label", "create", LABEL, "--force", "--color", "5319e7", "--description", about])
     body_path.write_text(issue_body(report), encoding="utf-8")
     create = ["issue", "create", "--title", title, "--body-file", str(body_path)]
-    return gh([*create, "--label", LABEL]).strip()
+    return gh([*create, "--label", LABEL, *_milestone(gh)]).strip()

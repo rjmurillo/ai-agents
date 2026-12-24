@@ -149,13 +149,77 @@ def _one(results: Sequence[Mapping[str, Any]], key: str) -> str:
 
 def _head(root: Path) -> str:
     argv = ["git", "-C", str(root), "rev-parse", "HEAD"]
-    done = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
+    try:
+        done = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        msg = f"cannot read HEAD of {root}: {exc}; pass --commit"
+        raise AuditError(msg) from exc
     return done.stdout.strip() if done.returncode == 0 else "unknown"
 
 
 def _cost(results: Sequence[Mapping[str, Any]]) -> float:
     runs = [r for d in results for c in d["cases"] for arm in c["arms"].values() for r in arm]
     return sum(float(r.get("costUsd") or 0) + float(r.get("judgeCostUsd") or 0) for r in runs)
+
+
+def _load_runs(directories: Sequence[Path]) -> list[tuple[str, Mapping[str, Any]]]:
+    """Load the result of each tree under each run directory.
+
+    Returns:
+        (tree, result) pairs.
+
+    Raises:
+        AuditError: A directory holds no result, so its cases would silently go missing.
+    """
+    loaded = []
+    for directory in directories:
+        paths = [(tree, directory / tree / "result.json") for tree in TREES]
+        found = [(tree, load_result(path)) for tree, path in paths if path.is_file()]
+        if not found:
+            msg = f"no <tree>/result.json under {directory}"
+            raise AuditError(msg)
+        loaded += found
+    return loaded
+
+
+def _previous(path: Path | None) -> list[Any]:
+    """Read the corpus rows of the audit before this one.
+
+    Returns:
+        The rows, empty when no file is given.
+
+    Raises:
+        AuditError: The file is not an audit report.
+    """
+    if path is None:
+        return []
+    rows = load_result(path).get("corpora")
+    if not isinstance(rows, list) or not all(
+        isinstance(row, dict) and {"corpus", "saturated"} <= row.keys() for row in rows
+    ):
+        msg = f"{path} is not an audit report"
+        raise AuditError(msg)
+    return rows
+
+
+def _check_changes(args: argparse.Namespace, active: set[str]) -> None:
+    """Refuse a retired case that is still active, or a hardened case that is not.
+
+    Raises:
+        AuditError: A name does not match the case trees, so the counts would be wrong.
+    """
+    wrong = sorted({*args.retired} & active) + sorted({*args.hardened} - active)
+    if wrong:
+        msg = f"--retired or --hardened does not match the case trees: {', '.join(wrong)}"
+        raise AuditError(msg)
 
 
 def build_report(args: argparse.Namespace) -> Report:
@@ -167,18 +231,15 @@ def build_report(args: argparse.Namespace) -> Report:
     Raises:
         AuditError: No result was found, or the runs mix models or judges.
     """
-    found = [(t, d / t / "result.json") for d in args.runs_dir for t in TREES]
-    loaded = [(tree, load_result(path)) for tree, path in found if path.is_file()]
-    if not loaded:
-        msg = "no <run>/<tree>/result.json under the given directories"
-        raise AuditError(msg)
+    loaded = _load_runs(args.runs_dir)
     results = [result for _, result in loaded]
     runs: dict[Any, list[Any]] = {}
     for tree, result in loaded:
         for key, items in read_runs(result, tree).items():
             runs.setdefault(key, []).extend(items)
-    rows = audit(read_cases(args.root), runs)
-    previous = load_result(args.previous).get("corpora", []) if args.previous else []
+    corpora = read_cases(args.root)
+    _check_changes(args, {f"{c.corpus}/{c.case}" for cases in corpora.values() for c in cases})
+    rows = audit(corpora, runs)
     report = Report(
         schema=1,
         model=_one(results, "modelOverride"),
@@ -189,9 +250,9 @@ def build_report(args: argparse.Namespace) -> Report:
         threshold=THRESHOLD,
         cost_usd=round(_cost(results), 2),
         corpora=rows,
-        crossed=crossed(rows, previous),
-        retired=sorted(args.retired),
-        hardened=sorted(args.hardened),
+        crossed=crossed(rows, _previous(args.previous)),
+        retired=sorted(set(args.retired)),
+        hardened=sorted(set(args.hardened)),
     )
     gaps = [str(r.get("partialReason")) for r in results if r.get("partial")]
     if missing := sum(row["not_run"] + row["errored"] for row in rows):
@@ -208,12 +269,11 @@ def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
     report = build_report(args)
     args.out.mkdir(parents=True, exist_ok=True)
     text = render(report)
-    (args.out / "report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    (args.out / "report.json").write_text(json.dumps(report) + "\n", encoding="utf-8")
     (args.out / "report.md").write_text(text, encoding="utf-8")
     print(text.split("## Hardening plan", maxsplit=1)[0], end="")
     if args.file_issue:
-        url = file_follow_up(report, args.out / "issue.md", gh)
-        print(f"follow-up: {url or 'none filed (nothing crossed, or the issue exists)'}")
+        print(f"follow-up: {file_follow_up(report, args.out / 'issue.md', gh)}")
     return EXIT_INCOMPLETE if report.get("incomplete") else EXIT_OK
 
 
