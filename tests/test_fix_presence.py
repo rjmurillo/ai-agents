@@ -7,14 +7,14 @@ reachable, 7897-A3 the four named histories, 7897-A4 merge-readiness output.
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+
+from tests.fix_presence_support import Repo as GitRepo
 
 _SCRIPTS_DIR = (
     Path(__file__).resolve().parents[1] / ".claude" / "skills" / "github" / "scripts" / "pr"
@@ -27,14 +27,6 @@ try:
 finally:
     sys.path.remove(str(_SCRIPTS_DIR))
 
-_ENV = {
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_SYSTEM": os.devnull,
-}
 _PATH = "src/app.py"
 _FILLER = "".join(f"def helper_{n}(value):\n    return value + {n}\n\n" for n in range(8))
 _BUGGY = _FILLER + "def load(name):\n    return open(name).read()\n"
@@ -48,40 +40,7 @@ _FIXED = _FILLER + (
 )
 
 
-class Repo:
-    """A throwaway repository; ``commit`` writes files, with None to delete one."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        root.mkdir()
-        self.git("init", "-q", "-b", "main")
-
-    def git(self, *args: str) -> str:
-        result = subprocess.run(
-            ["git", "-C", str(self.root), *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=True,
-            env={**_ENV, "PATH": os.environ["PATH"], "HOME": str(self.root)},
-        )
-        return result.stdout.strip()
-
-    def commit(self, files: dict[str, str | bytes | None]) -> str:
-        for name, content in files.items():
-            target = self.root / name
-            if content is None:
-                target.unlink()
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(content, bytes):
-                target.write_bytes(content)
-            else:
-                target.write_text(content, encoding="utf-8")
-        self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", "c")
-        return self.git("rev-parse", "HEAD")
-
+class Repo(GitRepo):
     def check(self, sha: str, path: str | None = _PATH) -> tuple[str, str]:
         head = self.git("rev-parse", "HEAD")
         return commit_ancestry.check_fix_present(sha, head, path, str(self.root))
@@ -110,7 +69,7 @@ class TestNamedHistories:
     def test_fix_reverted_by_a_later_commit(self, repo: Repo) -> None:
         fix = repo.commit({_PATH: _FIXED})
         repo.git("revert", "--no-edit", fix)
-        assert repo.check(fix) == ("absent", "change-not-at-head")
+        assert repo.check(fix) == ("absent", "file-back-to-before-fix")
 
     def test_fix_reverted_through_a_merge(self, repo: Repo) -> None:
         repo.git("checkout", "-q", "-b", "topic")
@@ -123,7 +82,7 @@ class TestNamedHistories:
         repo.git("checkout", "main", "--", _PATH)
         repo.git("commit", "-q", "-m", "merge main")
         assert len(repo.git("rev-list", "--parents", "-n1", "HEAD").split()) == 3
-        assert repo.check(fix) == ("absent", "change-not-at-head")
+        assert repo.check(fix) == ("absent", "file-back-to-before-fix")
 
     def test_thread_path_deleted_at_the_head(self, repo: Repo) -> None:
         fix = repo.commit({_PATH: _FIXED})
@@ -171,7 +130,41 @@ def test_removed_lines_that_return_are_absent(repo: Repo) -> None:
 def test_deleted_file_that_returns_is_absent(repo: Repo) -> None:
     fix = repo.commit({_PATH: None})
     repo.commit({_PATH: _BUGGY})
-    assert repo.check(fix) == ("absent", "removed-lines-returned")
+    assert repo.check(fix) == ("absent", "file-back-to-before-fix")
+
+
+class TestExactRevert:
+    """A file back to its exact pre-fix content never counts as present."""
+
+    @pytest.mark.parametrize(
+        ("before", "fixed"),
+        [
+            pytest.param("if a:\n    go()\nrun()\n", "if a:\n    go()\n    run()\n", id="indent"),
+            pytest.param("check()\nsave()\n", "save()\ncheck()\n", id="reorder"),
+            pytest.param(
+                "def a():\n    guard()\n\ndef b():\n    pass\n",
+                "def a():\n    guard()\n\ndef b():\n    guard()\n    pass\n",
+                id="duplicate-line",
+            ),
+            pytest.param("a(t=30)\nb(t=10)\n", "a(t=30)\nb(t=30)\n", id="literal"),
+        ],
+    )
+    def test_fix_without_new_distinct_text(self, repo: Repo, before: str, fixed: str) -> None:
+        repo.commit({"x.py": before})
+        fix = repo.commit({"x.py": fixed})
+        assert repo.check(fix, "x.py") == ("present", "")
+        repo.commit({"x.py": before})
+        assert repo.check(fix, "x.py") == ("absent", "file-back-to-before-fix")
+
+    def test_fix_moved_out_with_the_file_restored(self, repo: Repo) -> None:
+        fix = repo.commit({_PATH: _FIXED})
+        repo.commit({_PATH: _BUGGY, "src/loader.py": _FIXED.removeprefix(_FILLER)})
+        assert repo.check(fix) == ("present", "moved-to-another-file")
+
+    def test_a_chance_match_elsewhere_is_not_a_move(self, repo: Repo) -> None:
+        fix = repo.commit({_PATH: _FIXED})
+        repo.commit({_PATH: _BUGGY, "src/other.py": "with open(name, mode) as handle:\n    pass\n"})
+        assert repo.check(fix) == ("absent", "file-back-to-before-fix")
 
 
 class TestUnknown:
@@ -211,6 +204,12 @@ class TestUnknown:
         fix = repo.commit({"list.txt": "a b\nb a\nb a b\n"})
         repo.commit({"list.txt": "a b\nb a\n"})
         assert repo.check(fix, "list.txt") == ("unknown", "no-new-text-to-compare")
+
+    def test_indentation_only_fix_in_a_file_that_changed_again(self, repo: Repo) -> None:
+        repo.commit({"x.py": "if a:\n    go()\nrun()\n"})
+        fix = repo.commit({"x.py": "if a:\n    go()\n    run()\n"})
+        repo.commit({"x.py": "if a:\n    go()\nrun()\nlast()\n"})
+        assert repo.check(fix, "x.py") == ("unknown", "no-new-text-to-compare")
 
     def test_git_failure_reports_the_reason(self, repo: Repo) -> None:
         verdict, detail = commit_ancestry.check_fix_present(
@@ -260,7 +259,7 @@ class TestCheckerReport:
         assert (reference["status"], reference["reachable"]) == ("change-absent", True)
         assert (reference["fix_evidence"], reference["fix_detail"]) == (
             "absent",
-            "change-not-at-head",
+            "file-back-to-before-fix",
         )
         assert (report["change_absent_count"], report["reachable_count"]) == (1, 0)
 
@@ -381,7 +380,7 @@ class TestMergeReadiness:
                     "Path": _PATH,
                     "Sha": fix,
                     "Status": "change-absent",
-                    "Detail": "change-not-at-head",
+                    "Detail": "file-back-to-before-fix",
                 }
             ],
         }

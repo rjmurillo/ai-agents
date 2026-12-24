@@ -44,6 +44,11 @@ All rows score the same 162 cases (2026-12-23). F1 is for all cases.
 
 Iterations 5 and 6 brought no gain, so the work stopped at rule 4.
 
+A review then found exact reverts that rule 4 missed: a fix that only moved, repeated, or
+indented lines leaves its tokens in the file. When the file is back to its text from
+before the fix, the checker now reports `absent`, unless another file gained half of the
+new triples. The score stayed at 0.842 (2026-12-23).
+
 ## Labels and limits
 
 - Model labelers read the diffs without the checker's verdicts. No person labeled a case.

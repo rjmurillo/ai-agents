@@ -189,6 +189,9 @@ STATUS_CHANGE_ABSENT = "change-absent"
 # another file does. Both were set on labeled review threads (issue #7897).
 _KEPT_IN_FILE = 0.15
 _MOVED_ELSEWHERE = 0.08
+# When the thread's file is back to its exact content from before the commit, only
+# another file with most of the change shows a move.
+_MOVED_AFTER_EXACT_REVERT = 0.5
 # A commit that only removed lines is undone when most of them are back.
 _REMOVED_LINES_BACK = 0.5
 
@@ -250,7 +253,9 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
     yield "\n".join(added)
 
 
-def _moved_to_another_file(repo_path: str, sha: str, head_sha: str, introduced: Runs) -> bool:
+def _moved_to_another_file(
+    repo_path: str, sha: str, head_sha: str, introduced: Runs, share: float
+) -> bool:
     if not introduced:
         return False
     diff = _run(
@@ -258,13 +263,13 @@ def _moved_to_another_file(repo_path: str, sha: str, head_sha: str, introduced: 
         *("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0"),
         *(sha, head_sha, "--"),
     )
-    needed = _MOVED_ELSEWHERE * len(introduced)
+    needed = share * len(introduced)
     return any(len(introduced & _runs(text, 3)) >= needed for text in _added_text_by_file(diff))
 
 
 def _removal_undone(before: str, fixed: str, head: str) -> bool:
     removed = _lines(before) - _lines(fixed)
-    return bool(removed) and len(removed & _lines(head)) >= _REMOVED_LINES_BACK * len(removed)
+    return len(removed & _lines(head)) >= _REMOVED_LINES_BACK * len(removed)
 
 
 def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, str]:
@@ -282,7 +287,14 @@ def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, s
     before, fixed, head = (_text(repo_path, blob) for blob in (before_blob, fixed_blob, head_blob))
     if "\0" in before + fixed + head:
         return UNKNOWN, "binary-file"
+    triples = _runs(fixed, 3) - _runs(before, 3)
+    if head_blob == before_blob:
+        if _moved_to_another_file(repo_path, sha, head_sha, triples, _MOVED_AFTER_EXACT_REVERT):
+            return PRESENT, "moved-to-another-file"
+        return ABSENT, "file-back-to-before-fix" if head_blob else "thread-path-deleted"
     if not _lines(fixed) - _lines(before):
+        if not _lines(before) - _lines(fixed):
+            return UNKNOWN, "no-new-text-to-compare"
         if _removal_undone(before, fixed, head):
             return ABSENT, "removed-lines-returned"
         return PRESENT, ""
@@ -291,7 +303,7 @@ def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, s
         return UNKNOWN, "no-new-text-to-compare"
     if len(introduced & _runs(head, 2)) > _KEPT_IN_FILE * len(introduced):
         return PRESENT, ""
-    if _moved_to_another_file(repo_path, sha, head_sha, _runs(fixed, 3) - _runs(before, 3)):
+    if _moved_to_another_file(repo_path, sha, head_sha, triples, _MOVED_ELSEWHERE):
         return PRESENT, "moved-to-another-file"
     return ABSENT, "change-not-at-head" if head_blob else "thread-path-deleted"
 
@@ -300,8 +312,8 @@ def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str)
     """Return (verdict, detail) for a commit that is already an ancestor of the head.
 
     verdict is present, absent, or unknown. detail for absent is one of
-    change-not-at-head, thread-path-deleted, or removed-lines-returned. detail
-    for unknown says why no comparison was made: no-thread-path, merge-commit,
+    file-back-to-before-fix, change-not-at-head, thread-path-deleted, or
+    removed-lines-returned. detail for unknown says why no comparison was made: no-thread-path, merge-commit,
     root-commit, path-not-changed-by-commit, binary-file, no-new-text-to-compare,
     or git-error: <git's first stderr line>. An unknown is never evidence that
     the fix is gone.
