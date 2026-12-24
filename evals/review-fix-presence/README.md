@@ -53,12 +53,13 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - A share of the triples counts as a move from two matching triples on. On this corpus, three or more lowered F1.
   With this rule, a share of 5% or 6% of the triples would give 0.865 instead of 0.842
   (2026-12-24). The gain is one validation case, so the share stays at 8%.
-- When the fix's own file is gone, one other file that gained every line it added also
-  counts as a move (2026-12-24). Before that, a fix of a few words read as `absent` after
-  a rename. While the file is there, this does not count: a common line such as
-  `return None` in another file would hide a revert.
-- If a fix only moved or indented lines and its file is gone, the text of the whole file is
-  compared instead.
+- When the fix's own file is gone or empty, one other file that gained every line it added
+  also counts as a move (2026-12-24). Before that, a fix of a few words read as `absent`
+  after a rename. While the file still has text, this counts only after an exact revert
+  (the first rule in this list). There, a common line such as `return None` that another
+  file gained can still hide the revert.
+- If a fix only moved or indented lines and its file is gone or empty, the text of the
+  whole file is compared instead.
 - The thread's own file cannot count as the file a fix moved to.
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
   repeats a line is `unknown` until the file is deleted, emptied, or back to its text from

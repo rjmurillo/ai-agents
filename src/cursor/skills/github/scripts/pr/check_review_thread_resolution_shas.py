@@ -387,11 +387,10 @@ def build_report(
     fetched_pages_complete = thread_pages_complete and all(
         _thread_comments_complete(t) for t in threads
     )
-    references: list[dict[str, Any]] = []
+    cited: list[tuple[dict[str, Any], dict[str, Any], str, str]] = []
     raw_scan_comments: list[dict[str, Any]] = []
     # One git lookup per SHA for the whole run, however many threads cite it.
     ancestry: dict[str, tuple[bool, str, str]] = {}
-    compare = presence_checker(head_sha, repo_path)
     resolved_threads = [t for t in threads if t.get("isResolved")]
     for thread in resolved_threads:
         comment = _latest_comment(thread)
@@ -409,11 +408,16 @@ def build_report(
         for sha in shas:
             if sha not in ancestry:
                 ancestry[sha] = check_ancestor(sha, head_sha, repo_path)
-            presence = (NOT_CHECKED, "")
-            if ancestry[sha][0]:
-                presence = compare(sha, thread.get("path"))
-            judged = (ancestry[sha], presence)
-            references.append(_reference(thread, comment, sha, text_mode, judged))
+            cited.append((thread, comment, sha, text_mode))
+
+    # The time budget of the comparisons starts here, after the last ancestor lookup.
+    compare = presence_checker(head_sha, repo_path)
+    references = []
+    for thread, comment, sha, text_mode in cited:
+        reachable = ancestry[sha][0]
+        presence = compare(sha, thread.get("path")) if reachable else (NOT_CHECKED, "")
+        judged = (ancestry[sha], presence)
+        references.append(_reference(thread, comment, sha, text_mode, judged))
 
     unreachable_count = sum(1 for r in references if r["status"] == "unreachable")
     invalid_count = sum(1 for r in references if r["status"] == "invalid")

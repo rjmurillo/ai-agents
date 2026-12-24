@@ -96,6 +96,23 @@ def test_one_comparison_for_each_commit_and_path(repo: Repo) -> None:
     expect_equal([call.args[3] for call in compare.call_args_list], [_PATH, "README.md"])
 
 
+def test_slow_ancestor_lookups_leave_the_time_budget_alone(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    threads = [_thread(_reverted(repo)), _thread(_reverted(repo), thread_id="T2")]
+    now = [0.0]
+    check_ancestor = checker.check_ancestor
+
+    def slow_lookup(*args: str) -> tuple[bool, str, str]:
+        now[0] += 40
+        return check_ancestor(*args)
+
+    monkeypatch.setattr(checker, "check_ancestor", slow_lookup)
+    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    report = _report(repo, *threads)
+    expect_equal(_pick(report, "change_absent_count", "fix_unknown_count"), [2, 0])
+
+
 # Advisory: every count the shipped completion criterion reads stays zero.
 def test_status_does_not_fail_the_completion_criterion(repo: Repo) -> None:
     report = _report(repo, _thread(_reverted(repo)))

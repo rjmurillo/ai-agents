@@ -251,8 +251,8 @@ def _holds_every_line(before: str, fixed: str, gained: Iterator[str]) -> bool:
 
 # One file gained enough of the fix's new text, also when it was reworded there. A small
 # fix has few triples, and an edit next to it breaks them. So when the thread's file is
-# gone, one file that gained every added line is enough. While the file is there, a common
-# line such as "return None" elsewhere must not hide a revert.
+# gone or empty, one file that gained every added line is enough. While the file still has
+# text, a common line such as "return None" elsewhere is no sign of a move.
 def _shares_text(before: str, fixed: str, gained: Iterator[str], *, file_gone: bool) -> bool:
     if _lines(fixed) <= _lines(before):
         before = ""  # The fix only moved or indented lines, so the whole file stands for it.
@@ -306,7 +306,7 @@ def _compare(clone: _Clone, sha: str, head_sha: str, path: str) -> Verdict:
         return UNKNOWN, "binary-file"
     verdict, detail = _compare_text(before, fixed, head)
     moved: Callable[[str, str, Iterator[str]], bool]
-    moved = functools.partial(_shares_text, file_gone=not head_blob[0])
+    moved = functools.partial(_shares_text, file_gone=not head.strip())
     if head_blob[0] and head_blob == before_blob:
         verdict, detail, moved = ABSENT, "file-back-to-before-fix", _holds_every_line
     elif verdict == ABSENT and not head_blob[0]:

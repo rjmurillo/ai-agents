@@ -143,6 +143,13 @@ def test_a_fix_of_one_triple_in_a_renamed_file(
     _expect(repo, fix, expected, "x.ini")
 
 
+def test_a_fix_of_one_triple_moved_out_of_an_emptied_file(repo: Repo) -> None:
+    repo.commit({"x.ini": "level = 1\n"})
+    fix = repo.commit({"x.ini": "level = 2\n"})
+    repo.commit({"x.ini": "", "y.ini": "level = 2\n"})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "x.ini")
+
+
 def test_an_emptied_file_is_not_called_deleted(repo: Repo) -> None:
     fix = repo.commit({_PATH: _FIXED})
     repo.commit({_PATH: ""})
