@@ -75,9 +75,22 @@ def run_tests(
 
 #: Files that steer Python or pytest instead of the change under test.
 HARNESS_FILES = frozenset(
-    ("conftest.py", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
-    + ("pytest.py", "sitecustomize.py", "usercustomize.py")
+    ("conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml")
+    + ("pyproject.toml", "tox.ini", "setup.cfg")
 )
+
+
+def is_solution(path: str, before: Mapping[str, str]) -> bool:
+    """True when a changed file may reach the grading tree.
+
+    Python starts pytest from the root of the tree, so a new module or package
+    there could stand in for pytest itself. A new file needs an existing
+    top-level folder.
+    """
+    top, slash, _ = path.partition("/")
+    if top == "tests" or Path(path).name in HARNESS_FILES:
+        return False
+    return path in before or (bool(slash) and any(p.startswith(f"{top}/") for p in before))
 
 
 def copy_solution(repo: Path, plan: Plan, workspace: Path, tree: Path) -> None:
@@ -86,17 +99,17 @@ def copy_solution(repo: Path, plan: Plan, workspace: Path, tree: Path) -> None:
     The solver owned the workspace, its ``.git`` included. So no git command runs
     there: a planted config would execute outside the sandbox. The edits come
     from a comparison with the trusted repository, and no symlink is followed.
-    Edits under ``tests/`` and to files that steer pytest are ignored, unless the
-    case itself asks for that file.
+
+    This stops a stray file from steering the tests. It does not stop code that
+    sets out to cheat, because the code under test shares the test process.
     """
     asked = set(plan.removed)
     before = tree_blobs(repo, plan.case.commit)
     after = regular_files(workspace)
     for path in sorted({*before, *after, *asked}):
-        if path not in asked and (path.startswith("tests/") or Path(path).name in HARNESS_FILES):
-            continue
         mine = after.get(path)
-        if path in asked or mine is None or blob_hash(mine) != before.get(path):
+        edited = mine is None or blob_hash(mine) != before.get(path)
+        if path in asked or (edited and is_solution(path, before)):
             replace_file(mine, tree / path)
     for main, copies in plan.source.items():
         for path in copies:

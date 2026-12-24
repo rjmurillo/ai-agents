@@ -297,6 +297,22 @@ class TestSolve:
         rows, _ = self.go(repo, case, tmp_path, [steer])
         assert (rows[0]["verdict"], rows[0]["hidden_pass"]) == ("same-defect", 0)
 
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("scripts/new/helper.py", True),
+            ("README.md", True),
+            ("pytest/__init__.py", False),
+            ("sitecustomize.py", False),
+            ("scripts/conftest.py", False),
+            ("pytest.toml", False),
+            ("tests/test_tool.py", False),
+        ],
+    )
+    def test_only_the_change_itself_reaches_the_grader(self, path: str, expected: bool) -> None:
+        before = {"README.md": "1", "scripts/tool.py": "2", "tests/test_tool.py": "3"}
+        assert grading.is_solution(path, before) is expected
+
     def test_a_new_module_and_a_deleted_file_reach_the_grader(
         self, repo: Path, case: planning.Candidate, tmp_path: Path
     ) -> None:
