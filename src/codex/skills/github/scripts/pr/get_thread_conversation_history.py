@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+from typing import TextIO
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -27,6 +28,7 @@ from github_core.api import (
     error_and_exit,
     resolve_repo_params,
 )
+from github_core.output import add_output_format_arg, get_output_format
 
 # ---------------------------------------------------------------------------
 # GraphQL query
@@ -184,7 +186,37 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include minimized (hidden) comments in output",
     )
+    add_output_format_arg(parser)
     return parser
+
+
+_Fields = dict[str, str | int | bool | None]
+
+
+def _print_summary(
+    thread_info: _Fields, comments: list[_Fields], *, hidden: int, stream: TextIO
+) -> None:
+    """Print the thread's state and its first five comments to ``stream``."""
+    status = "Resolved" if thread_info.get("IsResolved") else "Unresolved"
+    outdated = " (Outdated)" if thread_info.get("IsOutdated") else ""
+    lines = [
+        f"Thread Conversation: {thread_info.get('ThreadId')}",
+        f"  Status: {status}{outdated}",
+        f"  Path: {thread_info.get('Path')}",
+        f"  Line: {thread_info.get('Line')}",
+        f"  Total Comments: {thread_info.get('TotalComments')}",
+    ]
+    if hidden > 0:
+        lines.append(f"  Hidden (minimized): {hidden} (use --include-minimized to show)")
+    lines.extend(["", "Conversation:"])
+    for c in comments[:5]:
+        body = str(c["Body"] or "")
+        preview = body[:60] + "..." if len(body) > 60 else body
+        preview = preview.replace("\n", " ").replace("\r", "")
+        lines.append(f"  [{c['Sequence']}] @{c['Author']}: {preview}")
+    if len(comments) > 5:
+        lines.append(f"  ... and {len(comments) - 5} more comment(s)")
+    print("\n".join(lines), file=stream)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -229,36 +261,21 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
 
-    # Console summary
-    status = "Resolved" if thread_info.get("IsResolved") else "Unresolved"
-    outdated = " (Outdated)" if thread_info.get("IsOutdated") else ""
-    print(f"Thread Conversation: {args.thread_id}", file=sys.stderr)
-    print(f"  Status: {status}{outdated}", file=sys.stderr)
-    print(f"  Path: {thread_info.get('Path')}", file=sys.stderr)
-    print(f"  Line: {thread_info.get('Line')}", file=sys.stderr)
-    print(f"  Total Comments: {thread_info.get('TotalComments')}", file=sys.stderr)
-
-    if not args.include_minimized:
-        minimized_count = len(all_comments) - len(output_comments)
-        if minimized_count > 0:
-            print(
-                f"  Hidden (minimized): {minimized_count} (use --include-minimized to show)",
-                file=sys.stderr,
-            )
-
-    # Brief conversation preview
-    print("", file=sys.stderr)
-    print("Conversation:", file=sys.stderr)
-    for c in output_comments[:5]:
-        body = c["Body"] or ""
-        preview = body[:60] + "..." if len(body) > 60 else body
-        preview = preview.replace("\n", " ").replace("\r", "")
-        print(f"  [{c['Sequence']}] @{c['Author']}: {preview}", file=sys.stderr)
-    if len(output_comments) > 5:
-        print(
-            f"  ... and {len(output_comments) - 5} more comment(s)",
-            file=sys.stderr,
-        )
+    as_json = get_output_format(args.output_format) == "json"
+    if not as_json:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
+    # The summary is the whole answer in human output, and a side note to the JSON otherwise.
+    _print_summary(
+        thread_info,
+        output_comments,
+        hidden=len(all_comments) - len(output_comments),
+        stream=sys.stderr if as_json else sys.stdout,
+    )
+    if not as_json:
+        return 0
 
     # Structured output
     output = {

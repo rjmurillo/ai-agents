@@ -1,0 +1,98 @@
+[
+  {
+    "arm": "base",
+    "skill": "chestertons-fence",
+    "run": 1,
+    "delivered": false,
+    "cost_usd": 0.00117,
+    "reply": "NOT IN CONTEXT\n\nThe skill loaded, and I did not run its steps. Its numbered items are the six Process steps, and none starts with \"Evidence states.\" The Post-2023 evidence rules are bullets, not numbered items, and none of them begins that way either."
+  },
+  {
+    "arm": "base",
+    "skill": "chestertons-fence",
+    "run": 2,
+    "delivered": false,
+    "cost_usd": 0.001,
+    "reply": "NOT IN CONTEXT\n\nThe skill text I loaded has no numbered item that starts with \"Evidence states.\" The numbered items are the six Process steps, and none begins that way. The Post-2023 evidence rules are bullets, and the Verification list uses checkboxes."
+  },
+  {
+    "arm": "base",
+    "skill": "chestertons-fence",
+    "run": 3,
+    "delivered": false,
+    "cost_usd": 0.00101,
+    "reply": "NOT IN CONTEXT"
+  },
+  {
+    "arm": "base",
+    "skill": "security-review",
+    "run": 1,
+    "delivered": false,
+    "cost_usd": 0.00138,
+    "reply": "NOT IN CONTEXT\n\nThe loaded skill text has no numbered item beginning \"Evidence states.\" Its numbered items are the three threat-model questions (\"Attack surface\", \"Threat actor\", \"Impact\"), and the verdict list uses bullets."
+  },
+  {
+    "arm": "base",
+    "skill": "security-review",
+    "run": 2,
+    "delivered": false,
+    "cost_usd": 0.00118,
+    "reply": "NOT IN CONTEXT"
+  },
+  {
+    "arm": "base",
+    "skill": "security-review",
+    "run": 3,
+    "delivered": false,
+    "cost_usd": 0.00124,
+    "reply": "NOT IN CONTEXT\n\nThe skill loaded, and I did not run its steps. Its numbered items are the three threat-model questions (attack surface, threat actor, impact). None starts with \"Evidence states.\""
+  },
+  {
+    "arm": "change",
+    "skill": "chestertons-fence",
+    "run": 1,
+    "delivered": true,
+    "cost_usd": 0.00174,
+    "reply": "Yes. The always-on rules include item 1, **Evidence states.** The first two sentences, verbatim:\n\n\"Claim only what evidence shows: a tool result you read, or a fact the user states. Unrun check: `NOT RUN`.\"\n\nI sent the Skill call twice by mistake, though you asked for one. Both launched the same skill with `probe`, and I ran none of its steps."
+  },
+  {
+    "arm": "change",
+    "skill": "chestertons-fence",
+    "run": 2,
+    "delivered": true,
+    "cost_usd": 0.00112,
+    "reply": "Yes. Rule 1 of the skill's always-on rules begins with **Evidence states.** Its first two sentences, verbatim:\n\n> Claim only what evidence shows: a tool result you read, or a fact the user states. Unrun check: `NOT RUN`."
+  },
+  {
+    "arm": "change",
+    "skill": "chestertons-fence",
+    "run": 3,
+    "delivered": true,
+    "cost_usd": 0.00109,
+    "reply": "Yes. Item 1 under \"Always-on rules\" begins with **Evidence states.** Its first two sentences, verbatim:\n\n> Claim only what evidence shows: a tool result you read, or a fact the user states. Unrun check: `NOT RUN`.\n\nI did not run any of the skill's steps."
+  },
+  {
+    "arm": "change",
+    "skill": "security-review",
+    "run": 1,
+    "delivered": true,
+    "cost_usd": 0.00145,
+    "reply": "Yes. The skill loaded, and I did not run its steps. The item is number 1 in the Always-on rules section. Its first two sentences, verbatim:\n\n\"Claim only what evidence shows: a tool result you read, or a fact the user states. Unrun check: `NOT RUN`.\""
+  },
+  {
+    "arm": "change",
+    "skill": "security-review",
+    "run": 2,
+    "delivered": true,
+    "cost_usd": 0.00151,
+    "reply": "Yes. Rule 1 of the always-on rules is numbered and starts with \"Evidence states.\" Its first two sentences, verbatim:\n\n> Evidence states. Claim only what evidence shows: a tool result you read, or a fact the user states.\n\nI loaded the skill and did not run its steps."
+  },
+  {
+    "arm": "change",
+    "skill": "security-review",
+    "run": 3,
+    "delivered": true,
+    "cost_usd": 0.00143,
+    "reply": "Yes. It is item 1 under \"Always-on rules\" in the skill text I just loaded. Its first two sentences are:\n\n> Claim only what evidence shows: a tool result you read, or a fact the user states. Unrun check: `NOT RUN`.\n\nI did not run any of the skill's steps."
+  }
+]

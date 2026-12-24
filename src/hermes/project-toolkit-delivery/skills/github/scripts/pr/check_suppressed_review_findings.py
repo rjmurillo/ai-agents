@@ -32,6 +32,7 @@ from skill_bootstrap import ensure_plugin_paths
 ensure_plugin_paths(__file__, discovery="ancestors")
 
 from github_core.api import assert_gh_authenticated, resolve_repo_params
+from github_core.output import add_output_format_arg, get_output_format
 
 _SUPPRESSED_SUMMARY_RE = re.compile(
     r"(?:<summary>\s*)?Suppressed comments\s*(?:\((\d+)\)|:\s*(\d+))",
@@ -62,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Keys are '<review id>:<finding index>'."
         ),
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -421,19 +423,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Failed to fetch PR reviews: {exc}", file=sys.stderr)
         return 3
 
-    print(
-        json.dumps(
-            build_report(
-                owner,
-                repo,
-                args.pull_request,
-                reviews,
-                head_sha,
-                _load_finding_dispositions(args.dispositions_file),
-            ),
-            indent=2,
-        )
+    report = build_report(
+        owner,
+        repo,
+        args.pull_request,
+        reviews,
+        head_sha,
+        _load_finding_dispositions(args.dispositions_file),
     )
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"PR #{args.pull_request}: {report['suppressed_count']} suppressed finding(s): "
+            f"{report['active_suppressed_count']} active, {report['stale_suppressed_count']} stale, "
+            f"{report['unknown_suppressed_count']} unknown; "
+            f"{report['undispositioned_suppressed_count']} without a disposition"
+        )
     return 0
 
 

@@ -269,7 +269,7 @@ def _merge_base(repo_root: Path, base_ref: str) -> str:
     """Return the merge base of HEAD and ``base_ref``, or ``base_ref`` itself.
 
     Comparing against the merge base, not the ref tip, is what
-    ``scripts/validation/memory_index.py`` (:495-509) does for the same
+    ``scripts/validation/memory_index.py`` (:469-483) does for the same
     reason: once the base branch advances past the point this branch forked
     from, its tip carries entries this branch never saw, and every one of
     them would read as an entry this branch is missing rather than one it
