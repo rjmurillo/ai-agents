@@ -20,7 +20,8 @@ from unittest.mock import patch
 import pytest
 
 from tests.pwsh_launcher_probe import require_working_pwsh
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 # Ensure importability
 _project_root = Path(__file__).resolve().parents[3]
@@ -640,5 +641,5 @@ def test_a_local_credential_hang_is_not_routed_away():
     """Routing to MCP at exit 0 would hide a fault the operator can fix (#7886)."""
     with patch.object(mod, "check_gh_auth", return_value=_auth(GhAuthStatus.CREDENTIAL_HANG)):
         transport, code, status, detail = mod.resolve_transport()
-    require_equal((transport, code, status), ("", 4, "credential_hang"))
-    require("local gh credential lookup hung" in detail, detail)
+    verify_equal((transport, code, status), ("", 4, "credential_hang"))
+    verify("local gh credential lookup hung" in detail, detail)

@@ -709,12 +709,12 @@ def _is_session_wide_refusal(rest_text: str, graphql_text: str) -> bool:
 
 
 def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResult:
-    """Decide the verdict when GraphQL refused the query by policy.
+    """Decide the verdict when the probe timed out or was refused by policy.
 
     Extracted from :func:`check_gh_auth` so that function stays inside the
-    repository's complexity ceiling; the branches and their order are
-    unchanged, and the classification tests cover this path through the
-    caller exactly as before.
+    repository's complexity ceiling. The timeout rule comes first. Any other
+    probe that is not a policy refusal is returned as it is. The classification
+    tests cover this path through the caller.
 
     A policy refusal on GraphQL is evidence about the policy and none at all
     about the credential, so the confirmation ``check_gh_auth`` exists to make
@@ -722,8 +722,6 @@ def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuth
     :func:`classify_gh_failure_text`'s unrecognized-text fallback, and
     returning it reports REST's unconfirmed verdict as if it had been
     confirmed, which is the #3139 and #4344 shape.
-
-    A viewer probe that timed out has its own rule, so it is resolved first.
     """
     if probe.status in _TIMED_OUT_STATUSES:
         return _resolve_timed_out_probe(rest_text, probe)
