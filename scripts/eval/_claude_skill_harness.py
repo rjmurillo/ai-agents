@@ -40,9 +40,11 @@ works only when the model reads files, such as a docs index in CLAUDE.md, needs
 `tools` and `prepare` (issue #7877): `tools` names read-only tools, and `prepare`
 puts fixture files in the workspace. Measured 2026-12-24 on claude 2.1.357:
 - The CLI refused `Read`, `Glob`, and `Grep` on a path outside the workspace.
-- A skill that declares `allowed-tools: Read` lifted that refusal and read a file
-  outside it. So a run with `tools` fails here when a Markdown file under a
-  `.claude` directory grants tools, or when the workspace holds a symlink.
+- A skill lifted that refusal and read a file outside it in 6 of 8 probes: an
+  `allowed-tools` grant for each tool, a forked agent, an `@path` in the skill
+  body, and a symlink in the workspace. With
+  `permissions.blockReadsOutsideWorkingDirectories` none of the 8 did, so a run
+  with `tools` sets it.
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
 """
@@ -57,7 +59,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
@@ -82,8 +83,16 @@ _READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
+#: Settings for a run with tools. The read block beats a grant in a skill or agent.
+_CONFINED_SETTINGS = (
+    '{"disableAllHooks":true,"disableSkillShellExecution":true,'
+    '"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
+)
 # Claude Code 2.1.91 added disableSkillShellExecution.
 _MIN_SAFE_VERSION = (2, 1, 91)
+# Claude Code 2.1.257 added blockReadsOutsideWorkingDirectories. An older CLI
+# would ignore the key, so a run with tools refuses it.
+_MIN_CONFINED_VERSION = (2, 1, 257)
 _VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+) \(Claude Code\)$")
 
 
@@ -124,14 +133,22 @@ def harness_prompt(text: str, skill_name: str | None) -> str:
 
 
 def _requested_tools(tools: str) -> tuple[str, ...]:
-    """Split a comma-separated tool list, refusing any tool that is not read-only."""
+    """Split a comma-separated tool list.
+
+    Returns:
+        The tool names, empty for a tool-free run.
+
+    Raises:
+        ValueError: A name is not one of the read-only tools.
+    """
     names = tuple(tools.split(",")) if tools else ()
     refused = [name for name in names if name not in _READ_ONLY_TOOLS]
     if refused:
-        raise ValueError(
+        message = (
             f"harness tools must be a comma-separated subset of "
             f"{sorted(_READ_ONLY_TOOLS)} with no spaces; got {refused}"
         )
+        raise ValueError(message)
     return names
 
 
@@ -149,7 +166,7 @@ def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
         "--setting-sources",
         "project",
         "--settings",
-        _READ_ONLY_SETTINGS,
+        _CONFINED_SETTINGS if tools else _READ_ONLY_SETTINGS,
         "--strict-mcp-config",
         "--mcp-config",
         _EMPTY_MCP_CONFIG,
@@ -159,14 +176,17 @@ def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
     ]
 
 
-def _require_safe_skill_settings(executable: str, env: dict[str, str]) -> None:
+def _require_safe_skill_settings(
+    executable: str, env: dict[str, str], minimum: tuple[int, int, int]
+) -> None:
     output = run_cli(
         [executable, "--version"], None, provider_label=PROVIDER_LABEL, env=env, timeout=10
     )
     first_line, _, _ = output.stdout.strip().partition("\n")
     match = _VERSION_RE.fullmatch(first_line)
-    if match is None or tuple(map(int, match.groups())) < _MIN_SAFE_VERSION:
-        message = "The rule-activation harness requires Claude Code 2.1.91 or later."
+    if match is None or tuple(map(int, match.groups())) < minimum:
+        needed = ".".join(map(str, minimum))
+        message = f"The rule-activation harness requires Claude Code {needed} or later."
         raise RuntimeError(message)
 
 
@@ -191,25 +211,37 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
     return _install
 
 
-def _first_symlink(root: Path) -> Path | None:
-    """Return a symlink under `root`, or None. `rglob` does not follow the links it finds."""
-    return next((path for path in sorted(root.rglob("*")) if path.is_symlink()), None)
+def _refuse_symlinks(source: Path) -> None:
+    """Refuse a symlink under `source` before a run with tools copies it.
+
+    `copytree` turns a link's target into a workspace file, so a file from
+    outside the source would become readable and the CLI could not tell.
+
+    Raises:
+        RuntimeError: `source` holds a symlink.
+    """
+    link = next((path for path in sorted(source.rglob("*")) if path.is_symlink()), None)
+    if link is not None:
+        message = f"{PROVIDER_LABEL} harness will not copy a symlink: {link}"
+        raise RuntimeError(message)
 
 
 def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
-    """Return a `prepare` hook that copies a fixture directory's contents into the workspace.
+    """Build a `prepare` hook that copies a fixture directory into the workspace.
 
-    A symlink is refused: the copy would turn its target into a workspace file,
-    so a file from outside the fixture would become readable.
+    Returns:
+        The hook. It copies the directory's contents, not the directory itself.
+
+    Raises:
+        ValueError: `fixture_dir` is not a directory.
     """
     source = fixture_dir.resolve()
     if not source.is_dir():
-        raise ValueError(f"fixture directory does not exist: {fixture_dir}")
-    link = _first_symlink(source)
-    if link is not None:
-        raise ValueError(f"fixture directory holds a symlink: {link}")
+        message = f"fixture directory does not exist: {fixture_dir}"
+        raise ValueError(message)
 
     def _install(workspace: Path) -> None:
+        _refuse_symlinks(source)
         shutil.copytree(source, workspace, dirs_exist_ok=True)
 
     return _install
@@ -220,47 +252,15 @@ def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
 _PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
 
 
-def _grants_tools(markdown: Path) -> bool:
-    """Return whether the frontmatter declares `allowed-tools`. Invalid YAML counts as a grant."""
-    lines = markdown.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff").splitlines()
-    if not lines or lines[0].strip() != "---":
-        return False
-    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), len(lines))
-    try:
-        front = yaml.safe_load("\n".join(lines[1:end]))
-    except yaml.YAMLError:
-        return True
-    return isinstance(front, dict) and any(
-        str(key).lower().replace("_", "-") == "allowed-tools" for key in front
-    )
-
-
-def _require_confined_workspace(workspace: Path) -> None:
-    """Refuse a workspace that would let a read-only tool reach a file outside it."""
-    link = _first_symlink(workspace)
-    if link is not None:
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} harness workspace holds a symlink: {link.relative_to(workspace)}"
-        )
-    for path in sorted(workspace.rglob("*.md")):
-        relative = path.relative_to(workspace)
-        if ".claude" in relative.parts and _grants_tools(path):
-            raise RuntimeError(
-                f"{PROVIDER_LABEL} harness runs with tools, and {relative} declares "
-                "allowed-tools, which lets the child read outside the workspace"
-            )
-
-
 def _workspace_preparer(
     prepare: Callable[[Path], None] | None,
-    skill_dir: Path | None,
-    skill_name: str | None,
-    confine: bool,
+    install_skill: Callable[[Path], None] | None,
 ) -> Callable[[Path], None]:
-    """Return one `run_cli` prepare hook: fixture files first, then the skill.
+    """Build one `run_cli` prepare hook: fixture files first, then the skill.
 
-    A filesystem failure in `prepare` is raised as RuntimeError, like a skill
-    copy failure. `confine` adds the checks that a run with tools needs.
+    Returns:
+        The hook. It raises a filesystem failure in `prepare` as RuntimeError,
+        like a skill copy failure.
     """
 
     def _prepare(workspace: Path) -> None:
@@ -268,23 +268,20 @@ def _workspace_preparer(
             try:
                 prepare(workspace)
             except (OSError, shutil.Error) as exc:
-                raise RuntimeError(
+                message = (
                     f"{PROVIDER_LABEL} harness could not prepare the workspace: "
                     f"{type(exc).__name__}"
-                ) from None
+                )
+                raise RuntimeError(message) from None
         planted = [name for name in _PROJECT_SETTINGS if (workspace / name).exists()]
         if planted:
-            raise RuntimeError(
+            message = (
                 f"{PROVIDER_LABEL} harness fixture carries project settings "
                 f"({', '.join(planted)}), which the child would load"
             )
-        if skill_dir is not None and skill_name is not None:
-            link = _first_symlink(skill_dir.resolve()) if confine else None
-            if link is not None:
-                raise RuntimeError(f"{PROVIDER_LABEL} harness skill holds a symlink: {link}")
-            _installer(skill_dir, skill_name)(workspace)
-        if confine:
-            _require_confined_workspace(workspace)
+            raise RuntimeError(message)
+        if install_skill is not None:
+            install_skill(workspace)
 
     return _prepare
 
@@ -338,6 +335,18 @@ def _stream_extras(stdout: str) -> tuple[list[str] | None, list[str], bool]:
     return skills, tools, usage_present
 
 
+def _require_offered(requested: tuple[str, ...], offered: list[str]) -> None:
+    """Refuse a run in which the CLI dropped a requested tool.
+
+    Raises:
+        RuntimeError: `system/init` did not list a requested tool.
+    """
+    missing = [name for name in requested if name not in offered]
+    if missing:
+        message = f"{PROVIDER_LABEL} did not offer the requested tools {missing}"
+        raise RuntimeError(message)
+
+
 def run_harness(
     text: str,
     *,
@@ -359,15 +368,17 @@ def run_harness(
 
     Raises ValueError on a tool that is not read-only. Raises RuntimeError on
     instruction files above the sandbox, a failed install or process, a fixture
-    with project settings, a tool grant or symlink in a run with tools, an
-    incomplete or limit-cut stream, a skill or tool the CLI did not list, an
-    empty answer, or a served model outside the requested family.
+    with project settings, a symlink in a fixture or in a skill that runs with
+    tools, an incomplete or limit-cut stream, a skill or tool the CLI did not
+    list, an empty answer, or a served model outside the requested family.
     """
     requested = _requested_tools(tools)
     if (skill_dir is None) != (skill_name is None):
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
+    if skill_dir is not None and requested:
+        _refuse_symlinks(skill_dir.resolve())
     prompt = harness_prompt(text, skill_name)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
@@ -379,19 +390,22 @@ def run_harness(
         )
     seconds = validate_timeout(timeout)
     provider = _ClaudeCLIProvider(executable=executable, timeout=seconds)
+    install = None if skill_dir is None or skill_name is None else _installer(skill_dir, skill_name)
     with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
         env = provider._build_env(Path(profile), credential, inherit=False)
-        _require_safe_skill_settings(executable, env)
+        _require_safe_skill_settings(
+            executable, env, _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
+        )
         completed = run_cli(
             build_argv(executable, model, tools),
             prompt,
             provider_label=PROVIDER_LABEL,
             env=env,
             timeout=seconds,
-            prepare=_workspace_preparer(prepare, skill_dir, skill_name, bool(requested)),
+            prepare=_workspace_preparer(prepare, install),
         )
     facts = parse_stream(completed.stdout)
     if not facts.completed or facts.limit_hit:
@@ -405,9 +419,7 @@ def run_harness(
             f"{PROVIDER_LABEL} did not list the installed skill {skill_name!r}, "
             "so the turn did not load it"
         )
-    missing = [name for name in requested if name not in offered]
-    if missing:
-        raise RuntimeError(f"{PROVIDER_LABEL} did not offer the requested tools {missing}")
+    _require_offered(requested, offered)
     if not facts.final_text.strip():
         raise RuntimeError(f"{PROVIDER_LABEL} harness run returned no answer text")
     if not all(_ClaudeCLIProvider._model_matches(served, model) for served in facts.models):
