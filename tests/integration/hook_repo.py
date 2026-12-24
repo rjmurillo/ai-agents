@@ -100,15 +100,11 @@ SUPPORT_FILES = (
     "scripts/validation/pytest_deferral.py",
     "scripts/validation/pytest_lanes.py",
     "scripts/validation/run_workflow_local_test.py",
+    "scripts/validation/semgrep_constant_sql.py",
     "scripts/validation/semgrep_findings.py",
     "scripts/validation/session_scope.py",
     "scripts/validation/sha_pinning.py",
     "scripts/validation/testmon_lane_db.py",
-    "scripts/validation/testmon_seed.py",
-    "scripts/validation/testmon_seed_archive.py",
-    "scripts/validation/testmon_seed_gh.py",
-    "scripts/validation/testmon_seed_runs.py",
-    "scripts/validation/testmon_seed_trust.py",
     "scripts/validation/validate_review_marker.py",
 )
 

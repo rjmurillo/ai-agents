@@ -478,7 +478,7 @@ class TestPrOnly:
         assert data["EvidenceRunId"] is None
         assert data["EvidenceCommit"] is None
         assert data["MatchedRows"] == []
-        assert "gh run view <run-id> --log-failed" in data["Guidance"]
+        assert "get_pr_check_logs.py --pull-request <N>" in data["Guidance"]
         assert "--history-depth" in data["Guidance"]
 
     def test_incomplete_pagination_is_not_pr_only(self):
@@ -531,8 +531,9 @@ class TestCancelledOnMain:
         assert data["EvidenceRunId"] == 300
         assert data["EvidenceUrl"] == _RUN_URL.format(run_id=300, job_id=1)
         assert data["CommitsExamined"] == 2
-        assert "gh run rerun <run-id>" in data["Guidance"]
-        assert "--log-failed" in data["Guidance"]
+        assert "get_pr_check_logs.py --run-id <EvidenceRunId>" in data["Guidance"]
+        # Without --job-id, rerun_failed_jobs.py skips a cancelled run and exits 0.
+        assert "rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>" in data["Guidance"]
 
     def test_stale_only_rows_are_cancelled_on_main(self):
         response = history_response([commit_node("aaa", [check_run("Run Python Tests", "STALE")])])

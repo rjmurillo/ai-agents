@@ -1293,6 +1293,21 @@ The gate scans without a severity filter and reads severities from the JSON
 findings. Scanner failures, missing target coverage, and unrecognized scan
 errors block the push.
 
+One rule has a narrower test. The gate clears a finding from
+`sqlalchemy-execute-raw-query` when the file itself proves that the SQL is
+constant: only literals, and names that the file always binds to constants. SQL
+that uses a function parameter, an attribute, or any call except `.format()` and
+`.join()` still blocks. So does a file that imports a function named `execute`,
+and a later argument that builds text from runtime values with an f-string, `+`,
+`%`, `.format()`, or `.join()`, unless the argument is a tuple, list, or dict.
+Pass runtime values as bound parameters (`execute("... WHERE id = ?", (value,))`).
+Write table and column names as literals or module constants. A file that uses
+`vars`, `setattr`, `eval`, or another binder listed in `scripts/validation/semgrep_constant_sql.py` clears
+literals only. When the scan passes, the gate prints a `NOTE` for each finding it
+cleared. Lefthook hides output from a passing push. Set
+`LEFTHOOK_OUTPUT=execution_out,failure` to see the notes. The gate also prints a
+`NOTE` for each proof that stops on an error.
+
 ### Security Scan Findings
 
 Inline scanner suppressions are prohibited. Fix the finding or rewrite the code

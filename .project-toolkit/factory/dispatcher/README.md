@@ -32,10 +32,10 @@ The state record holds five things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
-   the reservation only after verifying its checkout. A worker entry keeps the last stall-nudge request and its T3 run ID
-   in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's
-   allowance and requires the matching `stall_nudge.run_id`. A send
-   acknowledgement alone does not spend it.
+   the reservation only after verifying its checkout. A worker launched on a quota policy route records that
+   provider instance, model and effort in `quota_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
+   in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
+   requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -149,7 +149,7 @@ How the ledger meets the contract:
   Persist `pending_launch` with the issue number, reservation time and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
-  with the returned thread ID in one state write, even if the thread's run
+  with the returned thread ID and any `quota_route` in one state write, even if the thread's run
   failed. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
@@ -173,6 +173,7 @@ How the ledger meets the contract:
   unconfirmed result keeps the reservation for recovery with the same ID.
 - **Track stall nudges by run outcome.** Persist `stall_nudge` with the exact
   send arguments, including `clientRequestId`, before a normal step 2 nudge.
+  [Configure the thread](dispatcher.md#worker-model-routing), then send.
   Add the returned run ID after T3 acknowledges the send. Reuse the saved
   request ID if the reply was lost and the quota gate permits ordinary sends.
   If T3 explicitly confirms it rejected the request before starting or
@@ -336,12 +337,12 @@ whole README from `origin/main` at the start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter
-controls which writes and worker actions each mode permits and how to select
-a worker model for live dispatch.
+controls which writes and worker actions each mode permits. See the dispatcher's
+[worker model routing](dispatcher.md#worker-model-routing) for live dispatch.
 
 | Body names | T3 task uses |
 |---|---|
-| T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list` |
+| T3 relay client `client.py call-tool --name <tool>` | The native T3 tools in the run's session: `t3_thread_read`, `t3_thread_send`, `t3_thread_launch`, `t3_thread_list`, `t3_thread_configure` |
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
 | Queue skips (body step 3) | Read current and archived finished entries for the merge and abandon skips. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
@@ -401,7 +402,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha` when recorded. Import the
+     PR number if known, and `launch_base_sha` and `quota_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
@@ -467,7 +468,7 @@ canaries.
 
 While `quota_outage` is set, keep any `pending_launch` untouched. It still
 uses a worker slot and its issue is ineligible for new picks. The canary and
-recovery nudges are the only T3 worker mutations in this mode. Replay the
+recovery nudges, with their configure calls, are the only T3 worker mutations in this mode. Replay the
 pending launch only after the outage has cleared and worker recovery has
 finished.
 

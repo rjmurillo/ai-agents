@@ -117,6 +117,16 @@ def _build_parser() -> argparse.ArgumentParser:
             "observation (default: True; disable with --no-strict-pagination)."
         ),
     )
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' and 'auto' print one JSON object on stdout. "
+            "'human' prints one summary line. Unparseable arguments always "
+            "produce JSON (default: auto)."
+        ),
+    )
     return parser
 
 
@@ -356,6 +366,18 @@ def _failure(reason: str, pull_request: int, observations: list[dict]) -> dict:
     }
 
 
+def _emit(payload: str, pull_request: int, reason: str, output_format: str) -> None:
+    """Print the JSON object, or one summary line for ``human``.
+
+    An empty ``reason`` means that the PR settled at zero.
+    """
+    if output_format != "human":
+        print(payload)
+        return
+    verdict = f"not settled: {reason}" if reason else "settled at zero"
+    print(f"PR #{pull_request}: {verdict}")
+
+
 def main(argv: list[str] | None = None) -> int:
     # Issue #2069 Finding A: the CLI contract is single-channel JSON on
     # stdout for every RUN outcome (success or failure). Earlier code
@@ -399,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        print(json.dumps(failure))
+        _emit(json.dumps(failure), args.pull_request, str(failure["reason"]), args.output_format)
         print("error: pull_request must be positive", file=sys.stderr)
         return 2
     if args.interval_seconds <= 0 or args.max_wait_seconds <= 0:
@@ -408,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             args.pull_request,
             [],
         )
-        print(json.dumps(failure))
+        _emit(json.dumps(failure), args.pull_request, str(failure["reason"]), args.output_format)
         print(
             "error: interval-seconds and max-wait-seconds must be positive",
             file=sys.stderr,
@@ -423,7 +445,8 @@ def main(argv: list[str] | None = None) -> int:
         repo=args.repo,
         strict_pagination=args.strict_pagination,
     )
-    print(json.dumps(result, indent=2))
+    reason = "" if result["settled"] else str(result["reason"])
+    _emit(json.dumps(result, indent=2), args.pull_request, reason, args.output_format)
     if result["settled"]:
         return 0
     # PR #1989 copilot/coderabbit: propagate underlying-script exit code so

@@ -229,6 +229,17 @@ def test_one_job_of_a_run_can_be_selected(capsys, flags: list[str], names: list[
     expect_equal((rc, _names(out)), (0, names))
 
 
+def test_cancelled_job_with_no_log_exits_3_and_keeps_its_job_id(capsys) -> None:
+    """The triage_red_check.py guidance reads JobId from this output (issue #7851)."""
+    rc, out = _main(
+        capsys,
+        ["--run-id", "111", "--check-name", "x"],
+        _FakeActions([_job(4, "x", "cancelled")]),
+        _FakeGh(),
+    )
+    expect_equal((rc, [log["JobId"] for log in out["Data"]["CheckLogs"]]), (3, ["4"]))
+
+
 def test_failed_job_on_the_second_page_is_found(capsys) -> None:
     jobs = [_job(n, f"j{n}", "success") for n in range(1, 101)] + [_job(500, "late", "failure")]
     rc, out = _main(capsys, ["--run-id", "111"], _FakeActions(jobs))
@@ -358,7 +369,7 @@ def test_human_summary_counts_run_scope_results(capsys) -> None:
     expect("=== j (run log) ===\nboom failure" in out, out)
 
 
-def _human_output(capsys, name: str, gh: _FakeGh) -> str:
+def _human_output(capsys, name: str, gh: _FakeGh, flags=()) -> str:
     actions = _FakeActions([{**_JOBS[1], "name": name}])
     with (
         patch("get_pr_check_logs_run_mode_copy.assert_gh_authenticated"),
@@ -370,7 +381,7 @@ def _human_output(capsys, name: str, gh: _FakeGh) -> str:
         patch("get_pr_check_logs_run_mode_copy.get_failed_steps", return_value={"Steps": []}),
         patch("get_pr_check_logs_run_mode_copy.subprocess.run", side_effect=gh),
     ):
-        _mod.main(["--run-id", "111", "--output-format", "human"])
+        _mod.main(["--run-id", "111", *flags, "--output-format", "human"])
     return capsys.readouterr().out
 
 

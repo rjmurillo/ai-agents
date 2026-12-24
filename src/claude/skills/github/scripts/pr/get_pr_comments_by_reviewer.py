@@ -37,6 +37,7 @@ from github_core.api import (
     resolve_repo_params,
 )
 from github_core.bot_config import canonicalize_login
+from github_core.output import add_output_format_arg, get_output_format
 
 # ---------------------------------------------------------------------------
 # Core logic
@@ -401,6 +402,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include comments by the PR author on their own PR",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -428,7 +430,15 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         error_and_exit(f"Failed to get PR comments: {exc}", 3)
 
-    print(json.dumps(result, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(result, indent=2))
+        return 0
+    print(
+        f"{result['total_comments']} comment(s) from {result['total_reviewers']} "
+        f"reviewer(s) on {result['prs_processed']} PR(s)"
+    )
+    for reviewer in result["reviewers"]:
+        print(f"  {reviewer['login']}: {reviewer['total_comments']}")
     return 0
 
 

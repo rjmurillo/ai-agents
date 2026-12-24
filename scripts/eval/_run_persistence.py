@@ -39,13 +39,13 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
-import os
-import tempfile
 from collections.abc import Iterable
 from dataclasses import asdict
+from io import BytesIO
 from pathlib import Path
 from typing import Any, cast
 
+import actionability_io
 from _eval_agent_types import (
     RUN_RECORD_SCHEMA_VERSION,
     AssertionKind,
@@ -258,6 +258,15 @@ def _validate_payload(payload: dict[str, Any], line_context: str) -> None:
         )
 
 
+def _is_supported_schema(version: float | str | list[str] | None) -> bool:
+    # The type checks come first: a list is unhashable, and True equals 1.
+    return (
+        isinstance(version, int)
+        and not isinstance(version, bool)
+        and version in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS
+    )
+
+
 def _parse_record(line: str) -> RunRecord | None:
     """Parse one JSONL line back to a RunRecord. Returns None on blank lines.
 
@@ -283,12 +292,7 @@ def _parse_record(line: str) -> RunRecord | None:
             f"{type(payload).__name__}, expected object"
         )
     schema_version = payload.pop("schemaVersion", None)
-    if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS:
-        raise SchemaVersionError(
-            f"unsupported schemaVersion={schema_version!r} on record "
-            f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
-        )
-    if isinstance(schema_version, bool):
+    if not _is_supported_schema(schema_version):
         raise SchemaVersionError(
             f"unsupported schemaVersion={schema_version!r} on record "
             f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
@@ -307,6 +311,36 @@ def _parse_record(line: str) -> RunRecord | None:
         raise MalformedRunRecordError(
             f"record does not describe a run: {type(exc).__name__}: {str(exc)!r:.160}"
         ) from exc
+
+
+def read_records(path: Path) -> Iterable[RunRecord]:
+    """Read a journal without claiming its run directory.
+
+    A record with an unknown schemaVersion raises SchemaVersionError.
+
+    Yields:
+        Each record in file order, or nothing when the file does not exist.
+
+    Raises:
+        MalformedRunRecordError: A line does not describe a record.
+    """
+    if not path.exists():
+        return
+    # Close the file before parsing: on Windows an open reader blocks the runner's next write.
+    for line_no, line in enumerate(BytesIO(path.read_bytes()), 1):
+        # Surface a decode or parse failure as `MalformedRunRecordError`
+        # (with the line number) so the CLI maps it to EXIT_CONFIG.
+        # Without this guard, the bare `ValueError` would escape
+        # `read_records` and bypass the documented config-class error
+        # contract.
+        try:
+            record = _parse_record(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MalformedRunRecordError(
+                f"{path}: line {line_no} is not valid JSON ({exc})"
+            ) from exc
+        if record is not None:
+            yield record
 
 
 @dataclasses.dataclass
@@ -376,9 +410,7 @@ class RunPersistence:
                 # `_seen`/`_completed` get seeded with rows whose shape
                 # the writer would otherwise accept.
                 schema_version = payload.get("schemaVersion")
-                if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS or isinstance(
-                    schema_version, bool
-                ):
+                if not _is_supported_schema(schema_version):
                     raise SchemaVersionError(
                         f"{self._jsonl_path}: line {line_no} has "
                         f"schemaVersion={schema_version!r} (supported: "
@@ -495,24 +527,7 @@ class RunPersistence:
         return self._counters.skipped_resume
 
     def iter_records(self) -> Iterable[RunRecord]:
-        if not self._jsonl_path.exists():
-            return
-        with self._jsonl_path.open("r", encoding="utf-8") as fh:
-            for line_no, line in enumerate(fh, 1):
-                # `_parse_record` calls `json.loads` directly; surface a
-                # parse failure as `MalformedRunRecordError` (with the
-                # line number) so the CLI's startup catch maps it to
-                # EXIT_CONFIG. Without this guard, `JSONDecodeError`
-                # would escape `iter_records` and bypass the documented
-                # config-class error contract.
-                try:
-                    record = _parse_record(line)
-                except json.JSONDecodeError as exc:
-                    raise MalformedRunRecordError(
-                        f"{self._jsonl_path}: line {line_no} is not valid JSON ({exc})"
-                    ) from exc
-                if record is not None:
-                    yield record
+        return read_records(self._jsonl_path)
 
     def _atomic_append(self, payload: str) -> None:
         """Append with write-temp-then-rename.
@@ -522,25 +537,7 @@ class RunPersistence:
         the process is killed between syscalls.
         """
         existing = self._jsonl_path.read_text(encoding="utf-8") if self._jsonl_path.exists() else ""
-        # NamedTemporaryFile in the same directory ensures rename is atomic
-        # (same filesystem). delete=False because we rename it ourselves.
-        fd, tmp_path = tempfile.mkstemp(
-            prefix=".runs.", suffix=".jsonl.tmp", dir=str(self._run_dir)
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-                tmp.write(existing)
-                tmp.write(payload)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, self._jsonl_path)
-        except Exception:
-            # Best-effort cleanup; do not mask the original error.
-            try:
-                os.unlink(tmp_path)
-            except FileNotFoundError:
-                pass
-            raise
+        actionability_io.atomic_write_text(self._jsonl_path, existing + payload)
 
     def _atomic_replace(self, key: tuple[str, str, int], record: RunRecord) -> None:
         """Replace any record matching `key` with `record`, atomically.
@@ -588,19 +585,4 @@ class RunPersistence:
                         raw_line += "\n"
                     kept.append(raw_line)
 
-        fd, tmp_path = tempfile.mkstemp(
-            prefix=".runs.", suffix=".jsonl.tmp", dir=str(self._run_dir)
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
-                tmp.writelines(kept)
-                tmp.write(new_line)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-            os.replace(tmp_path, self._jsonl_path)
-        except Exception:
-            try:
-                os.unlink(tmp_path)
-            except FileNotFoundError:
-                pass
-            raise
+        actionability_io.atomic_write_text(self._jsonl_path, "".join(kept) + new_line)

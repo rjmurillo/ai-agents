@@ -15,6 +15,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 
 ## When to use it
 
+- A PR you own or watch has failed checks, or a watcher tells you about new comments on it.
 - A PR has unanswered review comments from people or bots such as CodeRabbit, Copilot, or cursor.
 - You want each comment triaged by domain and reviewer, not answered ad hoc, and each finding checked before you change code.
 - You have comments on several PRs, or you want a merge verdict at the end.
@@ -29,7 +30,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 - You have one known reply to post: run `post_pr_comment_reply.py` directly.
 - You want a full pre-merge review of the diff: use [`review`](review.md).
 - You want to run the local quality gates before you push: use [`review`](review.md#pre-push-quality-gate).
-- You only have merge conflicts: use the [`merge-resolver`](../agents/merge-resolver.md) agent.
+- You only have merge conflicts: use the [`merge-resolver`](../agents/merge-resolver.md) agent, or the [`merge-resolver`](merge-resolver.md) skill on a host that ships no agent, such as Hermes.
 
 ## Quick start
 
