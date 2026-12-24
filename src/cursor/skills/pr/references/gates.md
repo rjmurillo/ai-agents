@@ -736,10 +736,13 @@ attribution costs a full investigation.
 # Exit 3 = cannot determine; read Data.Verdict (never treat as green):
 #          PR_ONLY: the check never reports on main (pull_request-only), so
 #          it cannot be inherited; read the PR run with
-#          `gh run view <run-id> --log-failed`. Widen --history-depth only
-#          for path-filtered or scheduled workflows.
-#          CANCELLED_ON_MAIN: main has only cancelled or stale runs; rerun
-#          Data.EvidenceRunId with `gh run rerun <run-id>`.
+#          `get_pr_check_logs.py --pull-request [number] --check-name "[name]"`.
+#          Widen --history-depth only for path-filtered or scheduled workflows.
+#          CANCELLED_ON_MAIN: main has only cancelled or stale runs; rerun with
+#          `rerun_failed_jobs.py --run-id [EvidenceRunId] --job-id [JobId]`.
+#          JobId is the number after /job/ in Data.EvidenceUrl; if the URL has
+#          none, follow Data.Guidance to look it up.
+#          Without --job-id the rerun script skips a cancelled run.
 #          UNKNOWN: probe failure is not absence.
 ```
 
