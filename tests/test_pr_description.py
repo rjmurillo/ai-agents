@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from scripts.validation.pr_description import extract_mentioned_files, validate_pr_description
+from tests.lib.expectations import expect, expect_equal
+from tests.skills.claude_skills_import import import_skill_script
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = str(
@@ -901,20 +903,16 @@ class TestWarningSuppressionFromReferenceSection:
         assert len(warnings) == 1
 
 
-class TestSkillScriptMain:
+def test_main_prints_one_json_object(capsys):
     """`main` prints one flat JSON object on stdout; the summary goes to stderr."""
+    script = import_skill_script(
+        ".claude/skills/github/scripts/pr/validate_pr_description.py",
+        module_name="_main_validate_pr_description",
+    )
 
-    def test_main_prints_one_json_object(self, capsys):
-        from tests.skills.claude_skills_import import import_skill_script
+    code = script.main(["--title", "feat: X", "--body", "Closes #123"])
 
-        script = import_skill_script(
-            ".claude/skills/github/scripts/pr/validate_pr_description.py",
-            module_name="_main_validate_pr_description",
-        )
-
-        code = script.main(["--title", "feat: X", "--body", "Closes #123"])
-
-        captured = capsys.readouterr()
-        assert code == 0
-        assert json.loads(captured.out)["Success"] is True
-        assert "PR Description Validation Results" in captured.err
+    captured = capsys.readouterr()
+    expect_equal(code, 0)
+    expect(json.loads(captured.out)["Success"], captured.out)
+    expect("PR Description Validation Results" in captured.err, captured.err)

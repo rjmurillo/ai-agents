@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.lib.expectations import expect, expect_equal
 
 # ---------------------------------------------------------------------------
 # Import the script via importlib (not a package)
@@ -225,16 +226,6 @@ class TestMain:
         output = json.loads(capsys.readouterr().out)
         assert output["Comments"][0]["Author"] == ""
         assert output["Comments"][0]["AuthorType"] == ""
-
-    def test_human_comment_is_listed_and_counted(self, capsys):
-        review = _review_comment(100, "human", "Please fix this")
-
-        rc = _run_main(["--pull-request", "42"], review=[review])
-
-        assert rc == 0
-        output = json.loads(capsys.readouterr().out)
-        assert output["AuthorSummary"] == [{"Author": "human", "Count": 1}]
-        assert "LifecycleState" not in output["Comments"][0]
 
     def test_issue_comment_with_null_user_uses_empty_author(self, capsys):
         issue = _issue_comment(200, "unused", "Deleted account comment")
@@ -512,3 +503,14 @@ class TestGroupByDomainRegression:
         assert "P0" not in out
         assert out["Security"][0]["Author"] == "cursor[bot]"
         assert list(out.keys())[:5] == ["Security", "Bug", "Style", "Summary", "General"]
+
+
+def test_human_comment_is_listed_and_counted(capsys):
+    review = _review_comment(100, "human", "Please fix this")
+
+    rc = _run_main(["--pull-request", "42"], review=[review])
+
+    expect_equal(rc, 0)
+    output = json.loads(capsys.readouterr().out)
+    expect_equal(output["AuthorSummary"], [{"Author": "human", "Count": 1}])
+    expect("LifecycleState" not in output["Comments"][0], "unexpected LifecycleState")

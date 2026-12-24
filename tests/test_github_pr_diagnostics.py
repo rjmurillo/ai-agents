@@ -17,6 +17,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.lib.expectations import expect_equal
 from tests.require_support import require, require_equal
 from tests.skills.claude_skills_import import import_skill_script
 
@@ -1573,10 +1574,10 @@ class TestAuditClosingClaimsExitCodes:
         p = self._patches([{"number": 1, "body": "Closes #2", "baseRefName": "main"}])
         with p[0], p[1], p[2], p[3]:
             rc = _audit_mod.main(["--output-format", "json"])
-        assert rc == 0
+        expect_equal(rc, 0)
         data = json.loads(capsys.readouterr().out)["Data"]
-        assert data["AuditedPRs"] == 1
-        assert data["TotalClaims"] == len(data["Claims"]) == 1
+        expect_equal(data["AuditedPRs"], 1)
+        expect_equal((data["TotalClaims"], len(data["Claims"])), (1, 1))
 
     def test_artifact_write_failure_stays_exit_2(self, capsys, tmp_path):
         p = self._patches([{"number": 1}])

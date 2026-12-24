@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
 
 _mod = import_skill_script(".claude/skills/github/scripts/pr/detect_copilot_followup_pr.py")
@@ -131,31 +132,32 @@ class TestMain:
         output = json.loads(capsys.readouterr().out)
         assert output["found"] is False
 
-    def test_followup_found_reports_one_analysis_per_pr(self, capsys):
-        followup = {
-            "number": 43,
-            "title": "Follow up",
-            "headRefName": "copilot/sub-pr-42",
-            "baseRefName": "main",
-            "author": {"login": "copilot"},
-            "createdAt": "2026-01-01T00:00:00Z",
-        }
-        module = "detect_copilot_followup_pr"
 
-        def _gh(cmd, **_kwargs):
-            answer = [followup] if cmd[1:3] == ["pr", "list"] else {}
-            return _completed(stdout=json.dumps(answer), rc=0)
+def test_followup_found_reports_one_analysis_per_pr(capsys):
+    followup = {
+        "number": 43,
+        "title": "Follow up",
+        "headRefName": "copilot/sub-pr-42",
+        "baseRefName": "main",
+        "author": {"login": "copilot"},
+        "createdAt": "2026-01-01T00:00:00Z",
+    }
+    module = "detect_copilot_followup_pr"
 
-        with (
-            patch(f"{module}.assert_gh_authenticated"),
-            patch(f"{module}.resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
-            patch(f"{module}.get_copilot_announcement", return_value=None),
-            patch(f"{module}.get_followup_pr_diff", return_value=""),
-            patch(f"{module}.get_original_pr_commits", return_value=[]),
-            patch("subprocess.run", side_effect=_gh),
-        ):
-            rc = main(["--pr-number", "42"])
-        assert rc == 0
-        output = json.loads(capsys.readouterr().out)
-        assert output["found"] is True
-        assert [item["followUpPRNumber"] for item in output["analysis"]] == [43]
+    def _gh(cmd, **_kwargs):
+        answer = [followup] if cmd[1:3] == ["pr", "list"] else {}
+        return _completed(stdout=json.dumps(answer), rc=0)
+
+    with (
+        patch(f"{module}.assert_gh_authenticated"),
+        patch(f"{module}.resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
+        patch(f"{module}.get_copilot_announcement", return_value=None),
+        patch(f"{module}.get_followup_pr_diff", return_value=""),
+        patch(f"{module}.get_original_pr_commits", return_value=[]),
+        patch("subprocess.run", side_effect=_gh),
+    ):
+        rc = main(["--pr-number", "42"])
+    expect_equal(rc, 0)
+    output = json.loads(capsys.readouterr().out)
+    expect(output["found"], "the follow-up PR was not found")
+    expect_equal([item["followUpPRNumber"] for item in output["analysis"]], [43])

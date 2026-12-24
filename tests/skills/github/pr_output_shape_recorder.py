@@ -10,54 +10,52 @@ document. The caller names the output directory in `PR_OUTPUT_SHAPE_DIR`.
 from __future__ import annotations
 
 import builtins
+import inspect
 import json
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TypeAlias
 
-if TYPE_CHECKING:
-    from types import FrameType
+JsonValue: TypeAlias = "dict[str, JsonValue] | list[JsonValue] | str | float | bool | None"
+JsonObject: TypeAlias = dict[str, JsonValue]
 
 OUTPUT_DIR_VARIABLE = "PR_OUTPUT_SHAPE_DIR"
 _SCRIPT_DIRECTORY = "skills/github/scripts/pr"
 _real_print = builtins.print
 
 
-def _calling_pr_script() -> str | None:
-    """Return the nearest `pr/` script on the call stack, or None."""
-    frame: FrameType | None = sys._getframe(1)
+# The nearest `pr/` script on the call stack, or an empty name.
+def _calling_pr_script() -> str:
+    frame = inspect.currentframe()
     while frame is not None:
         path = Path(frame.f_code.co_filename)
         if path.parent.as_posix().endswith(_SCRIPT_DIRECTORY):
             return path.name
         frame = frame.f_back
-    return None
+    return ""
 
 
-def _parse_object(args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any] | None:
-    """Return the JSON object this print call sends to stdout, or None."""
-    if len(args) != 1 or not isinstance(args[0], str):
-        return None
-    if kwargs.get("file") not in (None, sys.stdout):
-        return None
+# The JSON object in a printed value, or an empty object for any other value.
+def _json_object(value) -> JsonObject:
     try:
-        document = json.loads(args[0])
-    except ValueError:
-        return None
-    return document if isinstance(document, dict) else None
+        document = json.loads(value)
+    except (TypeError, ValueError):
+        return {}
+    return document if isinstance(document, dict) else {}
 
 
-def _recording_print(*args: Any, **kwargs: Any) -> None:
-    document = _parse_object(args, kwargs)
-    script = _calling_pr_script() if document is not None else None
-    if script is not None:
+def _recording_print(*values, **options) -> None:
+    on_stdout = (options.get("file") or sys.stdout) is sys.stdout
+    document = _json_object(values[0]) if on_stdout and len(values) == 1 else {}
+    script = _calling_pr_script() if document else ""
+    if script:
         node = os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
         record = {"script": script, "node": node, "document": document}
         target = Path(os.environ[OUTPUT_DIR_VARIABLE]) / f"{os.getpid()}.jsonl"
         with target.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
-    _real_print(*args, **kwargs)
+    _real_print(*values, **options)
 
 
 def pytest_configure() -> None:

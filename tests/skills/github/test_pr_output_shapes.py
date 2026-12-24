@@ -16,25 +16,30 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+from tests.run_tool_support import run_tool
 from tests.skills.github.pr_output_shape_recorder import OUTPUT_DIR_VARIABLE
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+
+    from tests.skills.github.pr_output_shape_recorder import JsonObject
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL = REPO_ROOT / "src" / "claude" / "skills" / "github"
 SCRIPTS = SKILL / "scripts" / "pr"
 REFERENCE = SKILL / "references" / "output-shapes.md"
 ENVELOPE_KEYS = ["Success", "Data", "Error", "Metadata"]
-CHILD_TIMEOUT_SECONDS = 100
+TABLE_ROW = re.compile(
+    r"\| (?P<label>`\w+\.py`[^|]*) \| (?P<payload>[^|]*) \| (?P<case>[^|]*)"
+    r" \| (?P<keys>[^|]*) \| (?P<items>[^|]*) \|"
+)
 
 SHAPE_NODES = {
     "add_pr_review_thread_reply.py": (
@@ -66,8 +71,7 @@ SHAPE_NODES = {
         "tests/test_detect_copilot_followup_pr.py::TestMain::test_no_followups_found"
     ),
     "detect_copilot_followup_pr.py with a follow-up found": (
-        "tests/test_detect_copilot_followup_pr.py"
-        "::TestMain::test_followup_found_reports_one_analysis_per_pr"
+        "tests/test_detect_copilot_followup_pr.py::test_followup_found_reports_one_analysis_per_pr"
     ),
     "detect_stale_bot_review.py": (
         "tests/test_detect_stale_bot_review_ci_state.py"
@@ -119,7 +123,7 @@ SHAPE_NODES = {
     ),
     "get_pr_context.py": ("tests/test_get_pr_context.py::TestMainSuccess::test_basic_output"),
     "get_pr_review_comments.py": (
-        "tests/test_get_pr_review_comments.py::TestMain::test_human_comment_is_listed_and_counted"
+        "tests/test_get_pr_review_comments.py::test_human_comment_is_listed_and_counted"
     ),
     "get_pr_review_comments.py with --group-by-domain": (
         "tests/test_get_pr_review_comments.py"
@@ -211,7 +215,7 @@ SHAPE_NODES = {
         "::TestUpdateRequested::test_update_without_wait_returns_old_head_and_message"
     ),
     "validate_pr_description.py": (
-        "tests/test_pr_description.py::TestSkillScriptMain::test_main_prints_one_json_object"
+        "tests/test_pr_description.py::test_main_prints_one_json_object"
     ),
     "wait_for_unresolved_zero.py": (
         "tests/skills/github/test_wait_for_unresolved_zero.py"
@@ -267,8 +271,7 @@ LEGACY_SHAPES = {
 }
 
 
-@dataclass(frozen=True)
-class Shape:
+class Shape(NamedTuple):
     """Where the payload sits, its keys, and the keys of each list entry."""
 
     payload: str
@@ -280,35 +283,41 @@ def _code_spans(cell: str) -> list[str]:
     return re.findall(r"`([^`]+)`", cell)
 
 
+# Reads each "`list[]`: `key`, ..." part. Other parts are notes for people.
 def _parse_items(cell: str) -> dict[str, list[str]]:
-    """Read each "`list[]`: `key`, ..." part; other parts are notes for people."""
     parts = (re.match(r"\s*`(\w+)\[\]`:(.*)", part) for part in cell.split(";"))
     return {part[1]: _code_spans(part[2]) for part in parts if part}
 
 
+# Maps the first cell of each row to its shape and its key-case label.
 def _table_rows(text: str) -> dict[str, tuple[Shape, str]]:
-    """Return each row, by its first cell, with its shape and its key-case label."""
-    rows = {}
-    for line in text.splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) != 5 or not re.match(r"`\w+\.py`", cells[0]):
-            continue
-        label, payload, case, keys, items = cells
-        name = label.replace("`", "")
-        assert name not in rows, f"{name} has two rows"
-        rows[name] = (Shape(_code_spans(payload)[0], _code_spans(keys), _parse_items(items)), case)
+    matches = [row for line in text.splitlines() if (row := TABLE_ROW.fullmatch(line.strip()))]
+    rows = {
+        row["label"].replace("`", ""): (
+            Shape(
+                _code_spans(row["payload"])[0], _code_spans(row["keys"]), _parse_items(row["items"])
+            ),
+            row["case"],
+        )
+        for row in matches
+    }
+    expect(len(rows) == len(matches), "a script or run mode has two rows")
     return rows
 
 
-def _shape_of(document: dict[str, Any], raw_lists: Collection[str] = ()) -> Shape:
-    is_envelope = list(document) == ENVELOPE_KEYS
-    body = document["Data"] if is_envelope else document
+def _shape_of(document: JsonObject, raw_lists: Collection[str] = ()) -> Shape:
+    payload, body = ".", document
+    data = document.get("Data")
+    if list(document) == ENVELOPE_KEYS and isinstance(data, dict):
+        payload, body = ".Data", data
     items = {
-        key: list(value[0])
+        key: list(entry)
         for key, value in body.items()
-        if key not in raw_lists and isinstance(value, list) and value and isinstance(value[0], dict)
+        if key not in raw_lists and isinstance(value, list)
+        for entry in value[:1]
+        if isinstance(entry, dict)
     }
-    return Shape(".Data" if is_envelope else ".", list(body), items)
+    return Shape(payload, list(body), items)
 
 
 def _key_case(key: str) -> str:
@@ -324,34 +333,26 @@ def documented() -> dict[str, tuple[Shape, str]]:
     return _table_rows(REFERENCE.read_text(encoding="utf-8"))
 
 
+# Replays the listed tests once and gives the shape each script printed.
 @pytest.fixture(scope="module")
 def printed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Shape]:
-    """Replay the listed tests once and return the shape each script printed."""
     output = tmp_path_factory.mktemp("pr-output-shapes")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "COV_"))}
     env[OUTPUT_DIR_VARIABLE] = str(output)
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist"]
     command += ["-p", "tests.skills.github.pr_output_shape_recorder"]
-    result = subprocess.run(
-        [*command, *sorted(set(SHAPE_NODES.values()))],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=CHILD_TIMEOUT_SECONDS,
-        check=False,
-    )
-    assert result.returncode == 0, f"{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
+    result = run_tool(*command, *sorted(set(SHAPE_NODES.values())), cwd=REPO_ROOT, env=env)
+    expect(result.returncode == 0, f"{result.stdout[-3000:]}\n{result.stderr[-3000:]}")
 
-    shapes = {}
-    for path in output.glob("*.jsonl"):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            record = json.loads(line)
-            for row, node in SHAPE_NODES.items():
-                if node == record["node"] and row.split()[0] == record["script"]:
-                    shapes[row] = _shape_of(record["document"], RAW_LISTS.get(row, ()))
-    return shapes
+    rows = {(node, row.split()[0]): row for row, node in SHAPE_NODES.items()}
+    lines = [
+        line for path in output.glob("*.jsonl") for line in path.read_text("utf-8").splitlines()
+    ]
+    return {
+        row: _shape_of(record["document"], RAW_LISTS.get(row, ()))
+        for record in map(json.loads, lines)
+        if (row := rows.get((record["node"], record["script"])))
+    }
 
 
 def test_every_cli_script_is_classified(documented: dict[str, tuple[Shape, str]]) -> None:
@@ -361,18 +362,18 @@ def test_every_cli_script_is_classified(documented: dict[str, tuple[Shape, str]]
         for path in SCRIPTS.glob("*.py")
         if 'if __name__ == "__main__":' in path.read_text(encoding="utf-8")
     }
-    assert {row.split()[0] for row in documented} == scripts - TEXT_ONLY
-    assert set(SHAPE_NODES) == set(documented)
+    expect_equal({row.split()[0] for row in documented}, scripts - TEXT_ONLY)
+    expect_equal(set(SHAPE_NODES), set(documented))
     text = REFERENCE.read_text(encoding="utf-8")
-    assert all(f"`{name}`" in text for name in TEXT_ONLY)
+    expect_equal({name for name in TEXT_ONLY if f"`{name}`" not in text}, set())
 
 
 @pytest.mark.parametrize("row", sorted(SHAPE_NODES))
 def test_printed_shape_matches_the_documented_row(
     row: str, documented: dict[str, tuple[Shape, str]], printed: dict[str, Shape]
 ) -> None:
-    assert row in printed, f"{SHAPE_NODES[row]} printed no JSON for {row}"
-    assert printed[row] == documented[row][0]
+    expect(row in printed, f"{SHAPE_NODES[row]} printed no JSON for {row}")
+    expect_equal(printed[row], documented[row][0])
 
 
 @pytest.mark.parametrize("row", sorted(SHAPE_NODES))
@@ -381,7 +382,7 @@ def test_documented_key_case_is_the_most_common_one(
 ) -> None:
     shape, label = documented[row]
     cases = [_key_case(key) for key in shape.keys]
-    assert label == max(sorted(set(cases)), key=cases.count)
+    expect_equal(label, max(sorted(set(cases)), key=cases.count))
 
 
 def test_only_legacy_scripts_leave_the_envelope_or_snake_case(
@@ -392,29 +393,29 @@ def test_only_legacy_scripts_leave_the_envelope_or_snake_case(
         keys = [*shape.keys, *(key for entry in shape.items.values() for key in entry)]
         if shape.payload != ".Data" or any(_key_case(key) != "snake_case" for key in keys):
             nonstandard.add(row.split()[0])
-    assert nonstandard <= LEGACY_SHAPES
+    expect_equal(nonstandard - LEGACY_SHAPES, set())
 
 
 def test_shape_comparison_sees_a_renamed_key_and_a_dropped_envelope() -> None:
     """Negative control: the comparison must notice the two drifts callers hit."""
-    data = {"count": 1, "threads": [{"thread_id": "T1"}]}
-    envelope = {"Success": True, "Data": data, "Error": None, "Metadata": {}}
+    data: JsonObject = {"count": 1, "threads": [{"thread_id": "T1"}]}
+    envelope: JsonObject = {"Success": True, "Data": data, "Error": None, "Metadata": {}}
     expected = Shape(".Data", ["count", "threads"], {"threads": ["thread_id"]})
 
-    assert _shape_of(envelope) == expected
-    assert _shape_of(data) != expected
-    renamed = {**envelope, "Data": {"count": 1, "threads": [{"id": "T1"}]}}
-    assert _shape_of(renamed) != expected
+    expect_equal(_shape_of(envelope), expected)
+    expect(_shape_of(data) != expected, "a dropped envelope went unseen")
+    renamed: JsonObject = {**envelope, "Data": {"count": 1, "threads": [{"id": "T1"}]}}
+    expect(_shape_of(renamed) != expected, "a renamed key went unseen")
 
 
 def test_table_parser_reads_a_mode_row_without_list_items() -> None:
     row = "| `a.py` with `--x` | `.` | snake_case | `success`, `number` | none |"
     shape = Shape(".", ["success", "number"], {})
 
-    assert _table_rows(row) == {"a.py with --x": (shape, "snake_case")}
+    expect_equal(_table_rows(row), {"a.py with --x": (shape, "snake_case")})
 
 
 def test_item_parser_skips_notes_for_people() -> None:
     cell = "`rows[]`: `id`, `path`; `--all` adds `state`; raw records in `logs[]`"
 
-    assert _parse_items(cell) == {"rows": ["id", "path"]}
+    expect_equal(_parse_items(cell), {"rows": ["id", "path"]})
