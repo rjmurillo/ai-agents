@@ -160,9 +160,11 @@ def test_a_new_agent_that_copies_its_body_still_fails_the_debt_ceiling(
     [
         (FRONT + TAG, parity.EXIT_OK),
         (FRONT + "{{> other}}\n", parity.EXIT_DIVERGED),
+        (FRONT + "{{ > widget-body}}\n", CONFIG_ERROR),
+        ("---\n" + TAG + FRONT[4:] + BODY, CONFIG_ERROR),
         (FRONT + "{{> absent}}\n", CONFIG_ERROR),
     ],
-    ids=["same", "diverged", "missing"],
+    ids=["same", "diverged", "spaced", "in-frontmatter", "missing"],
 )
 def test_source_parity_compares_the_expanded_body(tmp_path: Path, shared: str, code: int) -> None:
     write(tmp_path, "pyproject.toml", "[project]\nname='x'\n")

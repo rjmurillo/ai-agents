@@ -120,6 +120,7 @@ from detect_agent_drift import (  # noqa: E402
     normalize_content,
     remove_yaml_frontmatter,
 )
+from skill_template_grammar import read_shared_source  # noqa: E402
 
 from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
     FrontmatterStatus,
@@ -271,6 +272,13 @@ def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) 
         raise ConfigError(f"cannot render {tmpl}: {exc}") from exc
 
 
+def _read_shared(shared: Path) -> str:
+    try:
+        return str(read_shared_source(shared))
+    except (*_RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"cannot read {shared}: {exc}") from exc
+
+
 _MEMBER_SUFFIXES = (".shared.md", ".claude.md.tmpl", ".copilot.md.tmpl")
 
 
@@ -346,9 +354,7 @@ def collect_divergence(repo_root: Path) -> tuple[dict[Key, str], list[Finding]]:
             missing.append(Finding(KIND_MISSING, stem, "-", "-", f"no {absent}"))
             continue
         claude_tmpl, copilot_tmpl = pairs[stem]
-        shared_text = _read(shared)
-        if "{{>" in shared_text:
-            shared_text = _render(shared, agents / "partials")
+        shared_text = _read_shared(shared)
         found.update(
             _compare_stem(
                 stem,
