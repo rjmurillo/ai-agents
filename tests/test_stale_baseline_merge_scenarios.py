@@ -2,8 +2,9 @@
 
 Each scenario drives a real entry point (``merge_pr.py``,
 ``set_pr_auto_merge.py``, ``test_pr_merge_ready.py``) with GitHub replaced at
-the ``subprocess.run`` boundary, and at ``gh_graphql`` for the last two. The fake answers ``compare`` from a real git
-repository, so "behind" is what git says and not a number the test chose.
+the ``subprocess.run`` boundary, and at ``gh_graphql`` for the last two. The
+fake answers ``compare`` from a real git repository, so "behind" is what git
+says and not a number the test chose.
 
 The file imports only the entry points, so it also runs on a commit that
 predates the gate. That is how the before number in the PR was measured.

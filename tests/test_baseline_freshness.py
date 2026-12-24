@@ -275,6 +275,18 @@ def test_a_file_name_cannot_forge_a_line_of_output(control: str) -> None:
     expect(reason.isprintable(), repr(reason))
 
 
+def test_a_base_branch_name_cannot_reorder_the_output() -> None:
+    api = _Api(
+        pull={"changed_files": 1, "base": {"ref": "rel\u202eease"}},
+        pages=[[{"filename": "x_baseline.txt"}]],
+    )
+    with patch.object(_mod, "gh_api_get", side_effect=api):
+        reasons = [_ask(api), _mod.auto_merge_baseline_reason("o/r", 7)]
+    for reason in reasons:
+        expect("rel ease" in reason, repr(reason))
+        expect(reason.isprintable(), repr(reason))
+
+
 _FAILED = {"FailedRequiredChecks": ["test"]}
 _THREAD = {"UnresolvedThreads": 1}
 

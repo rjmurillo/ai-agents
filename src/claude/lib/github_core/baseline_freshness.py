@@ -74,10 +74,10 @@ def _pull(repo_flag: str, pr: int) -> tuple[str, int]:
     return ref, int(changed)
 
 
-# The PR author picks this name, so it could forge a line of output or carry a
-# terminal escape code.
-def _shown(path: str) -> str:
-    return sanitize_failure_detail("".join(c if c.isprintable() else " " for c in path))
+# A PR author can pick this file or branch name, so it could forge a line of
+# output or carry a terminal escape code.
+def _shown(name: str) -> str:
+    return sanitize_failure_detail("".join(c if c.isprintable() else " " for c in name))
 
 
 # Describe the baseline files the PR edits; empty when it edits none. A rename
@@ -144,7 +144,7 @@ def stale_baseline_reason(
     downstack = downstack or {}
     pulls = {number: _pull(repo_flag, number) for number in [*downstack, pr]}
     trunk = next(iter(pulls.values()))[0]
-    bases = {trunk: trunk, **{sha: f"PR #{number}" for number, sha in downstack.items()}}
+    bases = {trunk: _shown(trunk), **{sha: f"PR #{number}" for number, sha in downstack.items()}}
     missing = _missing_from_head(repo_flag, head_sha, bases)
     if not missing:
         return ""
@@ -172,6 +172,6 @@ def auto_merge_baseline_reason(repo_flag: str, pr: int) -> str:
     base, changed_files = _pull(repo_flag, pr)
     edit = _baseline_edit(repo_flag, pr, changed_files)
     return edit and (
-        f"PR #{pr} {edit}. Auto-merge would land it even if {base} moves first. "
+        f"PR #{pr} {edit}. Auto-merge would land it even if {_shown(base)} moves first. "
         "Wait for checks, then merge directly"
     )
