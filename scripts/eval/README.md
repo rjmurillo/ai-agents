@@ -1004,9 +1004,12 @@ reply = run_harness(
 print(reply.text, reply.tool_calls)
 ```
 
-`tool_calls` names each call, and it includes calls the CLI refused. The run
-fails when the CLI does not offer a requested tool, or when the fixture carries
-`.claude/settings.json` or `.claude/settings.local.json`.
+`tool_calls` names each call, and `tool_errors` counts the calls that failed or
+that the CLI refused. The run fails when the CLI does not offer a requested tool,
+or when the fixture carries `.claude/settings.json` or
+`.claude/settings.local.json`. A run with tools also fails when a skill or other
+Markdown file under `.claude` declares `allowed-tools`, or when the workspace
+holds a symlink. Either one lets the child read files outside the workspace.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not

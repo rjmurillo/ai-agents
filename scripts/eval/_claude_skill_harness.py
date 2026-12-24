@@ -40,6 +40,9 @@ works only when the model reads files, such as a docs index in CLAUDE.md, needs
 `tools` and `prepare` (issue #7877): `tools` names read-only tools, and `prepare`
 puts fixture files in the workspace. Measured 2026-12-24 on claude 2.1.357:
 - The CLI refused `Read`, `Glob`, and `Grep` on a path outside the workspace.
+- A skill that declares `allowed-tools: Read` lifted that refusal and read a file
+  outside it. So a run with `tools` fails here when a Markdown file under a
+  `.claude` directory grants tools, or when the workspace holds a symlink.
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
 """
@@ -54,6 +57,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
@@ -96,6 +100,9 @@ class HarnessReply:
     tool_calls: tuple[str, ...]
     invocation: str | None
     credential_step: str | None = None
+    #: Calls that returned an error, a refused call included. `tool_calls` names
+    #: those calls too, so a lookup count needs both.
+    tool_errors: int = 0
 
 
 def skill_name_error(name: str) -> str | None:
@@ -184,11 +191,23 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
     return _install
 
 
+def _first_symlink(root: Path) -> Path | None:
+    """Return a symlink under `root`, or None. `rglob` does not follow the links it finds."""
+    return next((path for path in sorted(root.rglob("*")) if path.is_symlink()), None)
+
+
 def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
-    """Return a `prepare` hook that copies a fixture directory's contents into the workspace."""
+    """Return a `prepare` hook that copies a fixture directory's contents into the workspace.
+
+    A symlink is refused: the copy would turn its target into a workspace file,
+    so a file from outside the fixture would become readable.
+    """
     source = fixture_dir.resolve()
     if not source.is_dir():
         raise ValueError(f"fixture directory does not exist: {fixture_dir}")
+    link = _first_symlink(source)
+    if link is not None:
+        raise ValueError(f"fixture directory holds a symlink: {link}")
 
     def _install(workspace: Path) -> None:
         shutil.copytree(source, workspace, dirs_exist_ok=True)
@@ -201,14 +220,47 @@ def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
 _PROJECT_SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
 
 
+def _grants_tools(markdown: Path) -> bool:
+    """Return whether the frontmatter declares `allowed-tools`. Invalid YAML counts as a grant."""
+    lines = markdown.read_text(encoding="utf-8", errors="replace").lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return False
+    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), len(lines))
+    try:
+        front = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError:
+        return True
+    return isinstance(front, dict) and any(
+        str(key).lower().replace("_", "-") == "allowed-tools" for key in front
+    )
+
+
+def _require_confined_workspace(workspace: Path) -> None:
+    """Refuse a workspace that would let a read-only tool reach a file outside it."""
+    link = _first_symlink(workspace)
+    if link is not None:
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} harness workspace holds a symlink: {link.relative_to(workspace)}"
+        )
+    for path in sorted(workspace.rglob("*.md")):
+        relative = path.relative_to(workspace)
+        if ".claude" in relative.parts and _grants_tools(path):
+            raise RuntimeError(
+                f"{PROVIDER_LABEL} harness runs with tools, and {relative} declares "
+                "allowed-tools, which lets the child read outside the workspace"
+            )
+
+
 def _workspace_preparer(
     prepare: Callable[[Path], None] | None,
     skill_dir: Path | None,
     skill_name: str | None,
+    confine: bool,
 ) -> Callable[[Path], None]:
     """Return one `run_cli` prepare hook: fixture files first, then the skill.
 
-    A fixture failure is raised as RuntimeError, like a skill copy failure.
+    A filesystem failure in `prepare` is raised as RuntimeError, like a skill
+    copy failure. `confine` adds the checks that a run with tools needs.
     """
 
     def _prepare(workspace: Path) -> None:
@@ -227,7 +279,12 @@ def _workspace_preparer(
                 f"({', '.join(planted)}), which the child would load"
             )
         if skill_dir is not None and skill_name is not None:
+            link = _first_symlink(skill_dir.resolve()) if confine else None
+            if link is not None:
+                raise RuntimeError(f"{PROVIDER_LABEL} harness skill holds a symlink: {link}")
             _installer(skill_dir, skill_name)(workspace)
+        if confine:
+            _require_confined_workspace(workspace)
 
     return _prepare
 
@@ -297,13 +354,14 @@ def run_harness(
     `tools` is a comma-separated subset of the read-only tools; the default
     offers none. `prepare` is handed the workspace before the CLI starts, to put
     fixture files there; `fixture_installer` builds one from a directory. The
-    reply's `tool_calls` names each call the model made, refused calls included.
+    reply's `tool_calls` names each call the model made, and `tool_errors` counts
+    the calls that failed or were refused.
 
     Raises ValueError on a tool that is not read-only. Raises RuntimeError on
     instruction files above the sandbox, a failed install or process, a fixture
-    with project settings, an incomplete or limit-cut stream, a skill or tool
-    the CLI did not list, an empty answer, or a served model outside the
-    requested family.
+    with project settings, a tool grant or symlink in a run with tools, an
+    incomplete or limit-cut stream, a skill or tool the CLI did not list, an
+    empty answer, or a served model outside the requested family.
     """
     requested = _requested_tools(tools)
     if (skill_dir is None) != (skill_name is None):
@@ -333,7 +391,7 @@ def run_harness(
             provider_label=PROVIDER_LABEL,
             env=env,
             timeout=seconds,
-            prepare=_workspace_preparer(prepare, skill_dir, skill_name),
+            prepare=_workspace_preparer(prepare, skill_dir, skill_name, bool(requested)),
         )
     facts = parse_stream(completed.stdout)
     if not facts.completed or facts.limit_hit:
@@ -367,4 +425,5 @@ def run_harness(
         tool_calls=facts.tool_calls,
         invocation=None if skill_name is None else f"/{skill_name}",
         credential_step=credential.step,
+        tool_errors=facts.tool_errors,
     )
