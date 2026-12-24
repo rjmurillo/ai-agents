@@ -86,7 +86,7 @@ Read only the named reference.
 
 ## Step 0: Classify PR Type
 
-Detect the base branch: `base` of the only `PullRequests` entry, or `main` when the list holds none or several (a fork can reuse the branch name) or the read fails.
+Detect the base branch: `base` of the only `PullRequests` entry with `is_fork: false` (a fork can reuse the branch name), or `main` when there is none, there are several, or the read fails. Report the base and, for `main` by fallback, the reason.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pull_requests.py --head "$(git rev-parse --abbrev-ref HEAD)" --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )

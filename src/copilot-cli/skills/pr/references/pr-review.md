@@ -173,8 +173,8 @@ lands, so a temp-filesystem reclaim or a full temp filesystem destroys them.
 
 ```bash
 branch=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_context.py --pull-request {number} --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])')
-git worktree add "../wt-pr-{number}" "$branch"
+  | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])') \
+  && git worktree add "../wt-pr-{number}" "$branch"
 ```
 
 ### Step 4: Launch Agents
