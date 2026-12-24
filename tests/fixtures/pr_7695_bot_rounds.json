@@ -1,0 +1,313 @@
+{
+ "pull_request": 7695,
+ "fetched": "2026-12-24",
+ "reviews": [
+  {
+   "id": 6069169031,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "bbed88a322725a94fcc9e8765d06d91da0a8e673",
+   "submitted_at": "2026-11-26T05:51:23Z"
+  },
+  {
+   "id": 6092229573,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "b41153c1153542df3b5ba02a7e5322df8cf4d591",
+   "submitted_at": "2026-11-27T18:45:49Z"
+  },
+  {
+   "id": 6092481490,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "694ae1ad439498df0cbca827ec7b41912d94a3be",
+   "submitted_at": "2026-11-27T19:17:29Z"
+  },
+  {
+   "id": 6094178010,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "a968a05ffb89d1e67ab039bc604d84d588409607",
+   "submitted_at": "2026-11-27T23:11:09Z"
+  },
+  {
+   "id": 6094621176,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "9def445636909b2dfb5745f6c7bfca525853c1e1",
+   "submitted_at": "2026-11-28T00:30:22Z"
+  },
+  {
+   "id": 6094983802,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "1e47821de4565a9ff6a9d4e334689447bb9d5e5c",
+   "submitted_at": "2026-11-28T01:46:27Z"
+  },
+  {
+   "id": 6095162119,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "c3c879b0a10bc21d46746c33842aa52fc3bc61ea",
+   "submitted_at": "2026-11-28T02:18:50Z"
+  },
+  {
+   "id": 6095858279,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "4a961eea9deb875393b211b67691b7bcd2934eba",
+   "submitted_at": "2026-11-28T04:43:45Z"
+  },
+  {
+   "id": 6096260160,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "66397e946edf164a2bd2479967eb6802d1a1f2e3",
+   "submitted_at": "2026-11-28T06:24:16Z"
+  },
+  {
+   "id": 6097230665,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "14ff83f50e9592147ff83f38aabe29c053b7b103",
+   "submitted_at": "2026-11-28T10:24:08Z"
+  },
+  {
+   "id": 6097439802,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "b5b07ad8a395d132e512aab3a43c66fe1d5c1d4c",
+   "submitted_at": "2026-11-28T11:18:59Z"
+  },
+  {
+   "id": 6097587722,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "f530cf97857a04f874351b87d3c4b0e8e57230d4",
+   "submitted_at": "2026-11-28T11:44:31Z"
+  },
+  {
+   "id": 6100025115,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "9d8b4cdfd37bd730833571dbe171f0a45dc1c9ad",
+   "submitted_at": "2026-11-28T20:48:52Z"
+  },
+  {
+   "id": 6101498425,
+   "login": "coderabbitai[bot]",
+   "state": "CHANGES_REQUESTED",
+   "commit_id": "5ae0bc5038f152a02268e527fd7c4352357c4ebc",
+   "submitted_at": "2026-11-29T04:57:51Z"
+  },
+  {
+   "id": 6101584879,
+   "login": "coderabbitai[bot]",
+   "state": "APPROVED",
+   "commit_id": "ff02a584bd61b4efa1bb82c84e55982d3a121b3f",
+   "submitted_at": "2026-11-29T05:32:40Z"
+  }
+ ],
+ "comments": [
+  {
+   "id": 4704390110,
+   "pull_request_review_id": 6069169031,
+   "path": "templates/rules/builder-ethos.md",
+   "diff_hunk": "@@ -68,6 +68,13 @@",
+   "original_line": 74,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4704390110"
+  },
+  {
+   "id": 4722754688,
+   "pull_request_review_id": 6092229573,
+   "path": "src/copilot-cli/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,7 +20,7 @@",
+   "original_line": 23,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4722754688"
+  },
+  {
+   "id": 4722754706,
+   "pull_request_review_id": 6092229573,
+   "path": "src/copilot-cli/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -30,4 +30,11 @@",
+   "original_line": 37,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4722754706"
+  },
+  {
+   "id": 4722968951,
+   "pull_request_review_id": 6092481490,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 31,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4722968951"
+  },
+  {
+   "id": 4724307667,
+   "pull_request_review_id": 6094178010,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 37,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4724307667"
+  },
+  {
+   "id": 4724307671,
+   "pull_request_review_id": 6094178010,
+   "path": "src/muse/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 39,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4724307671"
+  },
+  {
+   "id": 4724638550,
+   "pull_request_review_id": 6094621176,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 39,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4724638550"
+  },
+  {
+   "id": 4724923306,
+   "pull_request_review_id": 6094983802,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 40,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4724923306"
+  },
+  {
+   "id": 4724923309,
+   "pull_request_review_id": 6094983802,
+   "path": "templates/rules/builder-ethos.md",
+   "diff_hunk": "@@ -60,21 +58,22 @@",
+   "original_line": 63,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4724923309"
+  },
+  {
+   "id": 4725035558,
+   "pull_request_review_id": 6095162119,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -20,14 +20,23 @@",
+   "original_line": 40,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725035558"
+  },
+  {
+   "id": 4725035563,
+   "pull_request_review_id": 6095162119,
+   "path": "templates/rules/builder-ethos.md",
+   "diff_hunk": "@@ -60,21 +58,22 @@",
+   "original_line": 68,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725035563"
+  },
+  {
+   "id": 4725542358,
+   "pull_request_review_id": 6095858279,
+   "path": "src/cursor/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -59,8 +62,12 @@",
+   "original_line": 71,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725542358"
+  },
+  {
+   "id": 4725542364,
+   "pull_request_review_id": 6095858279,
+   "path": "templates/rules/builder-ethos.md",
+   "diff_hunk": "@@ -60,21 +58,22 @@",
+   "original_line": 66,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725542364"
+  },
+  {
+   "id": 4725828491,
+   "pull_request_review_id": 6096260160,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -40,10 +41,14 @@",
+   "original_line": 46,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725828491"
+  },
+  {
+   "id": 4725828493,
+   "pull_request_review_id": 6096260160,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -59,8 +64,12 @@",
+   "original_line": 73,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4725828493"
+  },
+  {
+   "id": 4726566117,
+   "pull_request_review_id": 6097230665,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -59,8 +67,12 @@",
+   "original_line": 71,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726566117"
+  },
+  {
+   "id": 4726566120,
+   "pull_request_review_id": 6097230665,
+   "path": "tests/evals/rule-scenarios/builder-ethos.json",
+   "diff_hunk": "@@ -100,13 +100,35 @@",
+   "original_line": 115,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726566120"
+  },
+  {
+   "id": 4726751500,
+   "pull_request_review_id": 6097439802,
+   "path": "tests/evals/rule-scenarios/builder-ethos.json",
+   "diff_hunk": "@@ -100,13 +100,35 @@",
+   "original_line": 111,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726751500"
+  },
+  {
+   "id": 4726751503,
+   "pull_request_review_id": 6097439802,
+   "path": "tests/evals/rule-scenarios/builder-ethos.json",
+   "diff_hunk": "@@ -100,13 +100,35 @@",
+   "original_line": 115,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726751503"
+  },
+  {
+   "id": 4726829246,
+   "pull_request_review_id": 6097587722,
+   "path": "tests/evals/rule-scenarios/builder-ethos.json",
+   "diff_hunk": "@@ -100,13 +100,53 @@",
+   "original_line": 116,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726829246"
+  },
+  {
+   "id": 4726829250,
+   "pull_request_review_id": 6097587722,
+   "path": "tests/evals/rule-scenarios/builder-ethos.json",
+   "diff_hunk": "@@ -100,13 +100,53 @@",
+   "original_line": 129,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4726829250"
+  },
+  {
+   "id": 4728748232,
+   "pull_request_review_id": 6100025115,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -40,10 +41,17 @@",
+   "original_line": 52,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4728748232"
+  },
+  {
+   "id": 4728748235,
+   "pull_request_review_id": 6100025115,
+   "path": "tests/evals/rule-scenarios/core.json",
+   "diff_hunk": "@@ -234,6 +234,46 @@",
+   "original_line": 268,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4728748235"
+  },
+  {
+   "id": 4730104985,
+   "pull_request_review_id": 6101498425,
+   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "diff_hunk": "@@ -40,10 +41,19 @@",
+   "original_line": 54,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4730104985"
+  },
+  {
+   "id": 4730104987,
+   "pull_request_review_id": 6101498425,
+   "path": "tests/evals/rule-scenarios/core.json",
+   "diff_hunk": "@@ -234,6 +234,46 @@",
+   "original_line": 250,
+   "html_url": "https://github.com/rjmurillo/ai-agents/pull/7695#discussion_r4730104987"
+  }
+ ]
+}
