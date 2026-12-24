@@ -1002,10 +1002,8 @@ python3 "$SCRIPTS_DIR/check_pr_round_cap.py" --pull-request {pr} --output-format
 # out main instead of debugging the PR). Exit 3 = cannot determine; read
 # Data.Verdict. PR_ONLY: the check never reports on main, so read the PR run
 # with `get_pr_check_logs.py --pull-request {pr} --check-name "<name>"`.
-# CANCELLED_ON_MAIN: main has only cancelled or stale runs, so run
-# `rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>`. JobId is the
-# number after /job/ in Data.EvidenceUrl; if the URL has none, follow
-# Data.Guidance to look it up.
+# CANCELLED_ON_MAIN: main has only cancelled or stale runs, so run the rerun
+# command that Data.Guidance gives.
 # UNKNOWN: probe failure is not absence; never treat it as green.
 python3 "$SCRIPTS_DIR/triage_red_check.py" --check-name "<failing check name>" --pull-request {pr}
 

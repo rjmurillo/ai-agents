@@ -19,6 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.skills.claude_skills_import import import_skill_script
 
 # ---------------------------------------------------------------------------
 # Import the script via importlib (not a package)
@@ -541,7 +542,11 @@ class TestGuidanceCommands:
         commands = _GUIDED_COMMAND.findall(_mod._GUIDANCE[verdict])
         assert commands
         for script, arguments in commands:
-            known = _import_script(script).build_parser()._option_string_actions
+            # A private module name: other suites patch these scripts by name.
+            module = import_skill_script(
+                f".claude/skills/github/scripts/pr/{script}.py", f"{script}_guidance_copy"
+            )
+            known = re.findall(r"--[a-z-]+", module.build_parser().format_help())
             flags = re.findall(r"--[a-z-]+", arguments)
             assert flags
             assert [f for f in flags if f not in known] == []
