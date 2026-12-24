@@ -4,8 +4,8 @@ Importable: ``validate(body) -> Result``. CLI: ``--body-file PATH`` (``-`` reads
 stdin), prints one JSON object, exits 0 when valid, 1 when invalid, 2 on usage
 errors (ADR-035).
 
-The line shapes here are the contract that the friction judge and the factory
-improvement loop parse. Change them only together with those parsers.
+``friction_schema.py`` parses the body. The factory improvement loop reads issues through
+the same module, so this gate refuses a body that the loop cannot read.
 """
 
 from __future__ import annotations
@@ -18,6 +18,16 @@ from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
+
+# The installed skill is flat, so the sibling imports by bare name from this directory.
+# ``runpy.run_path`` and a module import do not put it on sys.path, so add it for the
+# import only: loading this file must leave sys.path as it found it.
+_HERE = str(Path(__file__).resolve().parent)
+sys.path.insert(0, _HERE)
+try:
+    import friction_schema as schema
+finally:
+    sys.path.remove(_HERE)
 
 EXIT_OK = 0
 EXIT_INVALID = 1
@@ -39,32 +49,16 @@ NATIVE_STATE_ERROR = "use the native relationship (--blocked-by) or a label"
 
 _HEADER_CLASS = re.compile(r"^Friction class: `[^`\n]+`\. Source: `[^`\n]+`\.$", re.MULTILINE)
 _HEADER_WINDOW = re.compile(r"^Scan window: (\S+) to (\S+)\.$", re.MULTILINE)
-_SECTION_HEADING = re.compile(r"^## (.+?)\s*$")
-_NUMBER = r"\d[\d,]*(?:\.\d+)?"
-_COST_LINE = re.compile(rf"^- {_NUMBER} \w+ \((measured|estimated), \S.*\)$")
-_COST_PREFIX = re.compile(rf"^- {_NUMBER} \w+ \(")
-_COST_UNMEASURED = re.compile(r"^- cost: unmeasured$")
-_COST_REASON = re.compile(r"^- Reason: \S.*$")
-_COST_CLOSING = re.compile(r"^- Closing measurement: \S.*$")
-_COUNT_LINE = re.compile(r"^- (failed_runs|total_runs|completed_runs|failure_rate): (.*?)\s*$")
-_RATE = re.compile(r"^(\d+)/(\d+) \((\d+(?:\.\d)?)%\)$")
+_COST_BASIS = re.compile(r" \((measured|estimated), \S.*\)")
+_COST_REASON = re.compile(r"- Reason: \S.*")
+_COST_CLOSING = re.compile(r"- Closing measurement: \S.*")
+_COUNT_KEYS = frozenset({"failed_runs", "total_runs", "completed_runs", "failure_rate"})
 _UNMEASURED = "unmeasured"
 BULLET_ERROR = "use '- ' bullets, not '* '"
-_REQUIRED_LINES = (
-    _COST_LINE,
-    _COST_PREFIX,
-    _COST_UNMEASURED,
-    _COST_REASON,
-    _COST_CLOSING,
-    _COUNT_LINE,
-)
 _ISSUE_REF = r"(?:#\d+|https?://\S+/(?:issues|pull)/\d+)"
 _BLOCKER_PROSE = re.compile(
     rf"^\s*[-*]?\s*(blocked by|depends on|blocking|blocks)\b[^\n]*{_ISSUE_REF}", re.IGNORECASE
 )
-# The count syntax both this gate and the factory parser read: plain digits, at most 25,
-# the longest count the factory's whole-number pattern reads.
-_DIGITS = re.compile(r"\d{1,25}")
 _HTML_STATE = re.compile(r"blocked|attempt|state", re.IGNORECASE)
 # One comment span, across lines. An unterminated opener runs to the end of the body, as a renderer reads it.
 _HTML_COMMENT = re.compile(r"<!--(.*?)(-->|\Z)", re.DOTALL)
@@ -86,23 +80,6 @@ class Result(NamedTuple):
     errors: list[str]
     unmeasured: bool
     labels: list[str]
-
-
-def _split_sections(body: str) -> dict[str, list[str]]:
-    """Map each ``## `` heading to its lines, up to the next ``## `` heading.
-
-    Returns:
-        Section title to the raw lines under it.
-    """
-    sections: dict[str, list[str]] = {}
-    current: list[str] | None = None
-    for line in body.splitlines():
-        heading = _SECTION_HEADING.match(line)
-        if heading:
-            current = sections.setdefault(heading.group(1), [])
-        elif current is not None:
-            current.append(line)
-    return sections
 
 
 def _nonblank(lines: list[str]) -> list[str]:
@@ -149,38 +126,41 @@ def _check_header(body: str) -> list[str]:
     return [*errors, *_check_window(body)]
 
 
-def _asterisk_errors(lines: list[str]) -> list[str]:
+def _is_cost(line: str) -> bool:
+    row = schema.cost_row(line)
+    return bool(row and schema.cost_number(row.value) is not None and row.rest.startswith(" ("))
+
+
+def _is_count(line: str) -> bool:
+    row = schema.count_row(line)
+    return bool(row and row.key in _COUNT_KEYS)
+
+
+def _is_required(line: str) -> bool:
+    fixed = line == schema.UNMEASURED_COST
+    text = _COST_REASON.fullmatch(line) or _COST_CLOSING.fullmatch(line)
+    return fixed or bool(text) or _is_cost(line) or _is_count(line)
+
+
+def _asterisk_errors(bullets: list[str]) -> list[str]:
     """Name each required line written with a ``* `` bullet.
 
-    The loop's parser reads only ``- `` bullets, so a ``* `` line of a required
-    shape would be skipped there. It fails here instead of passing silently.
+    The schema reads only ``- `` bullets, so a ``* `` line of a required shape would be
+    skipped. It fails here instead of passing silently.
 
     Returns:
         One error per such line.
     """
-    errors = []
-    for line in lines:
-        dashed = "- " + line[2:]
-        if line.startswith("* ") and any(shape.match(dashed) for shape in _REQUIRED_LINES):
-            errors.append(f"{BULLET_ERROR}: {line}")
-    return errors
+    return [
+        f"{BULLET_ERROR}: {line}"
+        for line in bullets
+        if line.startswith("* ") and _is_required("- " + line[2:])
+    ]
 
 
-def _repeated(lines: list[str], shapes: tuple[re.Pattern[str], ...]) -> list[str]:
-    # The first line of each shape that appears more than once. The loop's parser
-    # keeps one of them, so a repeat could carry a value the gate never checked.
-    errors = []
-    for shape in shapes:
-        matches = [line for line in lines if shape.match(line)]
-        if len(matches) > 1:
-            errors.append(f"line repeated {len(matches)} times: {matches[0]}")
-    return errors
-
-
-def _repeated_counts(lines: list[str]) -> list[str]:
-    # A count key that appears twice. The first one wins in ``_parse_counts``, so a
-    # second value would pass the gate unread.
-    names = [m.group(1) for m in map(_COUNT_LINE.match, lines) if m]
+def _repeated_counts(bullets: list[str]) -> list[str]:
+    # A count key that appears twice leaves two values, and the loop reads neither.
+    names = [row.key for row in map(schema.count_row, bullets) if row and row.key in _COUNT_KEYS]
     return [
         f"Evidence repeats {name} ({names.count(name)} lines), keep one"
         for name in dict.fromkeys(names)
@@ -188,14 +168,22 @@ def _repeated_counts(lines: list[str]) -> list[str]:
     ]
 
 
-def _check_unmeasured_cost(lines: list[str]) -> list[str]:
-    shapes = (_COST_UNMEASURED, _COST_REASON, _COST_CLOSING)
-    repeats = _repeated(lines, shapes)
+def _check_unmeasured_cost(section: schema.Section) -> list[str]:
+    lines = _nonblank(section.lines)
+    shapes = (re.compile(re.escape(schema.UNMEASURED_COST)), _COST_REASON, _COST_CLOSING)
+    repeats = [
+        found for shape in shapes if len(found := [x for x in lines if shape.fullmatch(x)]) > 1
+    ]
     if repeats:
-        return [f"Measured cost repeats a line, {message}" for message in repeats]
-    if any(_COST_LINE.match(line) for line in lines):
+        return [
+            f"Measured cost repeats a line, line repeated {len(found)} times: {found[0]}"
+            for found in repeats
+        ]
+    if any(map(_is_cost, lines)):
         return ["Measured cost mixes number lines with 'cost: unmeasured'"]
-    if len(lines) != len(shapes) or not all(s.match(x) for s, x in zip(shapes, lines, strict=True)):
+    # Every line has to be a bullet the schema reads: not fenced, not indented as code.
+    exact = lines == section.bullets and len(lines) == len(shapes)
+    if not exact or not all(s.fullmatch(x) for s, x in zip(shapes, lines, strict=True)):
         return [
             (
                 "unmeasured cost must be exactly three lines: "
@@ -205,88 +193,94 @@ def _check_unmeasured_cost(lines: list[str]) -> list[str]:
     return []
 
 
-def _check_measured_cost(lines: list[str]) -> list[str]:
-    errors = []
-    found = 0
-    for line in lines:
-        if _COST_LINE.match(line):
-            found += 1
-        elif _COST_PREFIX.match(line):
-            errors.append(f"cost line must say measured or estimated first in parentheses: {line}")
-        elif line.startswith("- "):
-            errors.append(f"unrecognized cost line: {line}")
-    if not found and not errors:
-        errors.append("Measured cost has no '- <number> <unit> (measured|estimated, <basis>)' line")
+def _cost_line_error(line: str) -> str:
+    row = schema.cost_row(line)
+    if not row or not _is_cost(line):
+        return f"unrecognized cost line: {line}"
+    if not _COST_BASIS.fullmatch(row.rest):
+        return f"cost line must say measured or estimated first in parentheses: {line}"
+    return ""
+
+
+def _cost_total(lines: list[str]) -> float:
+    # The loop adds up the lines of one cost part, so the limit holds for the sum.
+    rows = [row for row in map(schema.cost_row, lines) if row]
+    return sum(schema.cost_number(row.value) or 0.0 for row in rows)
+
+
+def _check_measured_cost(bullets: list[str]) -> list[str]:
+    lines = [line for line in bullets if line.startswith("- ")]
+    if not lines:
+        return ["Measured cost has no '- <number> <unit> (measured|estimated, <basis>)' line"]
+    errors = [error for line in lines if (error := _cost_line_error(line))]
+    if _cost_total(lines) > schema.MAX_COST_VALUE:
+        errors.append(
+            f"Measured cost adds up to more than {schema.MAX_COST_VALUE}, "
+            "the most the factory loop reads"
+        )
     return errors
 
 
-def _check_cost(sections: dict[str, list[str]]) -> tuple[list[str], bool]:
-    if "Measured cost" not in sections:
+def _check_cost(section: schema.Section | None) -> tuple[list[str], bool]:
+    if section is None:
         return ["missing section: ## Measured cost"], False
-    lines = _nonblank(sections["Measured cost"])
-    bullets = _asterisk_errors(lines)
-    unmeasured = any(_COST_UNMEASURED.match(line) for line in lines)
-    if unmeasured:
-        return [*bullets, *_check_unmeasured_cost(lines)], True
-    return [*bullets, *_check_measured_cost(lines)], False
+    bullets = section.bullets
+    errors = _asterisk_errors(bullets)
+    if schema.is_unmeasured(section):
+        return [*errors, *_check_unmeasured_cost(section)], True
+    return [*errors, *_check_measured_cost(bullets)], False
 
 
-def _parse_counts(lines: list[str]) -> tuple[dict[str, str], list[str]]:
-    """Split evidence lines into the count keys and the rest.
+def _parse_counts(bullets: list[str]) -> dict[str, str]:
+    """Read the count keys.
 
     ``total_runs`` is the canonical key that new filings write. A
     ``completed_runs`` line is a read alias for it, used only when the body has
     no ``total_runs`` line.
 
     Returns:
-        The count keys with their raw values, and the other evidence lines.
+        The count keys with their raw values.
     """
     counts: dict[str, str] = {}
-    others: list[str] = []
-    for line in lines:
-        match = _COUNT_LINE.match(line)
-        if match:
-            counts.setdefault(match.group(1), match.group(2))
-        else:
-            others.append(line)
+    for row in map(schema.count_row, bullets):
+        if row and row.key in _COUNT_KEYS:
+            counts.setdefault(row.key, row.value)
     if "total_runs" not in counts and "completed_runs" in counts:
         counts["total_runs"] = counts["completed_runs"]
     counts.pop("completed_runs", None)
-    return counts, others
+    return counts
 
 
 def _rate_errors(failed: int, total: int, rate: str) -> list[str]:
-    match = _RATE.match(rate)
-    if not match:
+    parts = schema.rate_parts(rate)
+    if parts is None:
         return ["failure_rate must look like '<failed>/<total> (<pct>%)'"]
-    pct_text = match.group(3)
     try:
-        # CPython raises ValueError for a number past its digit limit, even after _RATE matched.
-        rate_failed, rate_total, pct = int(match.group(1)), int(match.group(2)), Fraction(pct_text)
+        # CPython raises ValueError for a number past its digit limit.
+        rate_failed, rate_total = int(parts.failed), int(parts.total)
+        pct = Fraction(parts.percent)
     except ValueError:
         return ["failure_rate holds a number too large to read"]
     if (rate_failed, rate_total) != (failed, total):
         mismatch = f"failure_rate {rate_failed}/{rate_total} does not match "
         return [mismatch + f"failed_runs {failed} and total_runs {total}"]
     exact = Fraction(100 * failed, total)
-    limit = _ROUND_TENTH if "." in pct_text else _ROUND_HALF
+    limit = _ROUND_TENTH if "." in parts.percent else _ROUND_HALF
     if abs(pct - exact) > limit:
-        return [f"failure_rate pct {pct_text} is not round(100*{failed}/{total})"]
+        return [f"failure_rate pct {parts.percent} is not round(100*{failed}/{total})"]
     return []
 
 
 def _check_numeric_counts(counts: dict[str, str]) -> list[str]:
-    if not all(_DIGITS.fullmatch(counts[name]) for name in ("failed_runs", "total_runs")):
+    texts = (counts["failed_runs"], counts["total_runs"])
+    numbers = [n for text in texts if (n := schema.plain_count(text)) is not None]
+    if len(numbers) != len(texts):
         return [
             "failed_runs and total_runs must be integers in plain digits, or all three unmeasured"
         ]
-    try:
-        failed, total = int(counts["failed_runs"]), int(counts["total_runs"])
-    except ValueError:
-        # CPython raises ValueError for a number past its digit limit.
-        return ["failed_runs and total_runs must be integers small enough to read"]
-    if total <= 0:
-        return ["total_runs must be greater than 0"]
+    failed, total = numbers
+    if not 0 < total <= schema.MAX_COUNT:
+        return [f"total_runs must be greater than 0 and at most {schema.MAX_COUNT}"]
     if failed > total:
         return [f"failed_runs {failed} is greater than total_runs {total}"]
     return _rate_errors(failed, total, counts["failure_rate"])
@@ -305,16 +299,16 @@ def _check_counts(counts: dict[str, str], *, cost_unmeasured: bool) -> list[str]
     return [] if cost_unmeasured else [needs]
 
 
-def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) -> list[str]:
-    if "Evidence" not in sections:
+def _check_evidence(section: schema.Section | None, *, cost_unmeasured: bool) -> list[str]:
+    if section is None:
         return ["missing section: ## Evidence"]
-    lines = _nonblank(sections["Evidence"])
-    counts, others = _parse_counts(lines)
+    bullets = section.bullets
     errors = [
-        *_asterisk_errors(lines),
-        *_repeated_counts(lines),
-        *_check_counts(counts, cost_unmeasured=cost_unmeasured),
+        *_asterisk_errors(bullets),
+        *_repeated_counts(bullets),
+        *_check_counts(_parse_counts(bullets), cost_unmeasured=cost_unmeasured),
     ]
+    others = [line for line in _nonblank(section.lines) if not _is_count(line)]
     if not any(_REFERENCE.search(line) for line in others):
         errors.append(
             "Evidence needs at least one more line with a trace id, run URL, issue number, or link"
@@ -322,10 +316,10 @@ def _check_evidence(sections: dict[str, list[str]], *, cost_unmeasured: bool) ->
     return errors
 
 
-def _check_root_cause(sections: dict[str, list[str]]) -> list[str]:
-    if "Suspected root cause" not in sections:
+def _check_root_cause(section: schema.Section | None) -> list[str]:
+    if section is None:
         return ["missing section: ## Suspected root cause"]
-    if not _nonblank(sections["Suspected root cause"]):
+    if not _nonblank(section.lines):
         return ["## Suspected root cause is empty"]
     return []
 
@@ -336,10 +330,10 @@ def _target_of(line: str) -> str | None:
     return next((t for t in FIX_TARGETS if text.startswith(f"{t}: ")), None)
 
 
-def _check_fix_target(sections: dict[str, list[str]]) -> list[str]:
-    if "Fix target" not in sections:
+def _check_fix_target(section: schema.Section | None) -> list[str]:
+    if section is None:
         return ["missing section: ## Fix target"]
-    lines = _nonblank(sections["Fix target"])
+    lines = _nonblank(section.lines)
     first = lines[0] if lines else ""
     shape = f"Fix target must be '<target>: <detail>' with target one of: {', '.join(FIX_TARGETS)}"
     if not any(first.startswith(f"{t}: ") and first[len(t) + 2 :].strip() for t in FIX_TARGETS):
@@ -372,22 +366,30 @@ def _check_native_state(body: str) -> list[str]:
     return errors
 
 
+def _check_override(body: str) -> list[str]:
+    # The loop reads a friction-finding block instead of the sections this gate checked.
+    if not schema.FINDING_FENCE.search(body):
+        return []
+    return ["remove the friction-finding block: the factory loop reads it instead of schema v1"]
+
+
 def validate(body: str) -> Result:
     """Check ``body`` against schema v1 and the native-state rule.
 
     Returns:
         The verdict, every error found, the unmeasured flag, and the required labels.
     """
-    body = body.replace("\r\n", "\n").replace("\r", "\n")
-    sections = _split_sections(body)
-    cost_errors, unmeasured = _check_cost(sections)
+    body = schema.normalize(body)
+    sections = schema.sections(body)
+    cost_errors, unmeasured = _check_cost(sections.get(schema.COST_SECTION))
     errors = [
-        *_check_header(body),
+        *_check_header(schema.unfenced(body)),
         *cost_errors,
-        *_check_evidence(sections, cost_unmeasured=unmeasured),
-        *_check_root_cause(sections),
-        *_check_fix_target(sections),
+        *_check_evidence(sections.get(schema.EVIDENCE_SECTION), cost_unmeasured=unmeasured),
+        *_check_root_cause(sections.get(schema.ROOT_CAUSE_SECTION)),
+        *_check_fix_target(sections.get("Fix target")),
         *_check_native_state(body),
+        *_check_override(body),
     ]
     labels = [LABEL_FRICTION, *([LABEL_UNMEASURED] if unmeasured else [])]
     return Result(not errors, errors, unmeasured, labels)
