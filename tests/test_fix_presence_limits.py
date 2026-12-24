@@ -19,6 +19,7 @@ from tests.fix_presence_support import expect_fix as _expect
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections import Counter
     from collections.abc import Iterator
 
 Env = dict[str, str]
@@ -230,12 +231,16 @@ def test_other_files_do_not_repeat_the_work_on_the_fix(
     fix = repo.commit({_PATH: _FIXED})
     repo.commit({_PATH: None})
     seen: list[str] = []
-    lines = fix_presence._lines
-    monkeypatch.setattr(fix_presence, "_lines", lambda text: [seen.append(text), lines(text)][1])
+    count_lines = fix_presence._lines
+
+    def recording_lines(text: str) -> Counter[str]:
+        seen.append(text)
+        return count_lines(text)
+
+    monkeypatch.setattr(fix_presence, "_lines", recording_lines)
     counts = []
     for number in (1, 9):
-        others = {f"n{number}-{index}.txt": f"note {index}\n" for index in range(number)}
-        repo.commit(others)
+        repo.commit({f"n{number}-{index}.txt": f"note {index}\n" for index in range(number)})
         seen.clear()
         _expect(repo, fix, ("absent", "thread-path-deleted"))
         counts.append(seen.count(_FIXED))
