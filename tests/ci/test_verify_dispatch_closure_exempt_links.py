@@ -131,11 +131,6 @@ class TestExemptInstallLinks:
     ) -> None:
         assert _run_with(skill_trees, capsys, RULE_LINKS) == (0, set(RULE_LINKS), True)
 
-    def test_new_agent_links_exit_zero(
-        self, skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        assert _run_with(skill_trees, capsys, AGENT_LINKS) == (0, set(AGENT_LINKS), True)
-
     def test_a_committed_new_skill_is_exempt_with_a_head_sha(
         self, skill_trees: tuple[Path, Path]
     ) -> None:
@@ -236,32 +231,6 @@ class TestLinksThatStillFail:
         _new_skill(head, "fresh")
 
         self._reported(base, head, ".claude/skills/fresh")
-
-    @pytest.mark.parametrize(
-        ("script", "link"),
-        [
-            (".claude/rules/run.py", ".claude/rules/core.md"),
-            (".github/instructions/run.py", ".github/instructions/core.instructions.md"),
-        ],
-    )
-    def test_a_rule_link_under_an_import_root(
-        self, skill_trees: tuple[Path, Path], script: str, link: str
-    ) -> None:
-        sibling = [x for x in RULE_LINKS if x != link]
-        assert _under_import_root(skill_trees, script, RULE_LINKS) == (1, [link], sibling)
-
-    @pytest.mark.parametrize(
-        ("script", "link"),
-        [
-            (".claude/agents/run.py", ".claude/agents/judge.md"),
-            (".github/agents/run.py", ".github/agents/judge.agent.md"),
-        ],
-    )
-    def test_an_agent_link_under_an_import_root(
-        self, skill_trees: tuple[Path, Path], script: str, link: str
-    ) -> None:
-        sibling = [x for x in AGENT_LINKS if x != link]
-        assert _under_import_root(skill_trees, script, AGENT_LINKS) == (1, [link], sibling)
 
     def test_a_link_under_a_lib_install_tree(self, skill_trees: tuple[Path, Path]) -> None:
         base, head = skill_trees
@@ -420,6 +389,40 @@ class TestLinksThatStillFail:
         report = vdc.verify(base, head, "HEAD")
         assert report.exempt == [".claude/skills/fresh"]
         assert report.symlinks == ["README.link"]
+
+
+def test_new_agent_links_exit_zero(
+    skill_trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_with(skill_trees, capsys, AGENT_LINKS) == (0, set(AGENT_LINKS), True)
+
+
+@pytest.mark.parametrize(
+    ("script", "link"),
+    [
+        (".claude/rules/run.py", ".claude/rules/core.md"),
+        (".github/instructions/run.py", ".github/instructions/core.instructions.md"),
+    ],
+)
+def test_a_rule_link_under_an_import_root(
+    skill_trees: tuple[Path, Path], script: str, link: str
+) -> None:
+    sibling = [x for x in RULE_LINKS if x != link]
+    assert _under_import_root(skill_trees, script, RULE_LINKS) == (1, [link], sibling)
+
+
+@pytest.mark.parametrize(
+    ("script", "link"),
+    [
+        (".claude/agents/run.py", ".claude/agents/judge.md"),
+        (".github/agents/run.py", ".github/agents/judge.agent.md"),
+    ],
+)
+def test_an_agent_link_under_an_import_root(
+    skill_trees: tuple[Path, Path], script: str, link: str
+) -> None:
+    sibling = [x for x in AGENT_LINKS if x != link]
+    assert _under_import_root(skill_trees, script, AGENT_LINKS) == (1, [link], sibling)
 
 
 def test_the_demo_verifier_stays_in_the_closure(skill_trees: tuple[Path, Path]) -> None:
