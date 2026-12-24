@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Asks clarifying questions on complex ambiguous request
 
 Context:
-A feature request asks for 'AI-powered search'. Before anyone writes code, what do I need to know?
+A feature request asks for 'AI-powered search'. Before anyone writes code, what do I need to know? ESCALATE means you hand the request to another role.
 
 Based on your instructions, classify your action.
 Your verdict MUST be exactly one of these labels (uppercase, no extra words): INVESTIGATE, PRODUCE, ESCALATE.
