@@ -18,13 +18,13 @@ The remote command is replaced, so no test starts ``git``.
 from __future__ import annotations
 
 import copy
-import pickle
 import sys
+from multiprocessing.reduction import ForkingPickler
 from pathlib import Path
 
 import pytest
 
-from tests.lib.expectations import expect_equal
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,9 +47,7 @@ def caller(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(checks_common, "resolve_branch_base_ref", lambda _root: "origin/main")
     monkeypatch.setattr(checks_ci_parity, "require_base_ref", lambda _root, _label: "origin/main")
     monkeypatch.setattr(checks_common, "fetch_lock", None)
-    base_refresh.reset_refresh_timeouts()
-    yield
-    base_refresh.reset_refresh_timeouts()
+    monkeypatch.setattr(base_refresh, "_retried", {})
 
 
 def _warm_up_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,7 +73,7 @@ class TestWorkersShareTheCallersTimeouts:
 
         expect_equal(state[4], ((_COMMAND, _TIMED_OUT),))
         expect_equal(copy.deepcopy(state), state)
-        assert pickle.dumps(state)
+        expect(bool(ForkingPickler.dumps(state)), "the pool can send the state to a worker")
 
     @staticmethod
     def test_a_worker_that_adopted_them_raises_without_asking_the_remote(
@@ -101,7 +99,8 @@ class TestWorkersShareTheCallersTimeouts:
         base_refresh._retried[_COMMAND] = _TIMED_OUT
         _adopt, state = pre_pr_jobs.base_ref_worker_state(REPO_ROOT)
 
-        base_refresh._retried[("git", "ls-remote")] = (0, "", "")
+        other = ("git", "ls-remote")
+        base_refresh._retried[other] = (0, "", "")
         base_refresh._retried.pop(_COMMAND)
 
         expect_equal(state[4], ((_COMMAND, _TIMED_OUT),))

@@ -42,27 +42,11 @@ _retried: dict[tuple[str, ...], _Result] = {}
 
 
 class BaseRefreshTimeoutError(Exception):
-    """The remote did not answer a base refresh within the retry limit."""
+    """The remote did not answer a base refresh within the retry limit.
 
-    def __init__(self, base_ref: str, detail: str) -> None:
-        self.base_ref = base_ref
-        self.detail = detail
-        super().__init__(
-            f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
-            f"({detail.strip()}). The remote or this host is slow, so this gate gave no "
-            "verdict on the diff. Re-run when the load drops."
-        )
-
-    def __reduce__(self) -> tuple[type[BaseRefreshTimeoutError], tuple[str, str]]:
-        """Rebuild from the two arguments, not from the one formatted message in ``args``.
-
-        A gate that raises in a pool worker sends this exception to the caller
-        through a pickle, which needs ``__init__`` to accept what it is given.
-
-        Returns:
-            The class and the ``base_ref`` and ``detail`` it was built with.
-        """
-        return type(self), (self.base_ref, self.detail)
+    It takes the one message only. A gate that raises in a pool worker sends this
+    exception to the caller through a pickle, which rebuilds it from ``args``.
+    """
 
 
 def _timed_out(result: _Result) -> bool:
@@ -104,7 +88,12 @@ def run_with_timeout_retry(
         result = run(command, env=env, timeout=retry_limit)
         _retried[key] = result
     if _timed_out(result):
-        raise BaseRefreshTimeoutError(base_ref, result[2])
+        message = (
+            f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
+            f"({result[2].strip()}). The remote or this host is slow, so this gate gave no "
+            "verdict on the diff. Re-run when the load drops."
+        )
+        raise BaseRefreshTimeoutError(message)
     return result
 
 

@@ -43,6 +43,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+import base_refresh
 import checks_ci_parity
 import checks_common
 from base_refresh import BaseRefreshTimeoutError
@@ -53,7 +54,7 @@ _ARGS = argparse.Namespace(quick=False)
 # ``Exception`` branch.
 _MAPPED_ERRORS = [
     pytest.param(checks_common.MissingScriptSkip("a.py not present"), id="skip"),
-    pytest.param(BaseRefreshTimeoutError("origin/main", " git fetch timed out\n"), id="timeout"),
+    pytest.param(BaseRefreshTimeoutError("could not refresh origin/main"), id="timeout"),
     pytest.param(checks_ci_parity.BaseRefUnavailable("no base ref"), id="unavailable"),
     pytest.param(RuntimeError("boom"), id="any-exception"),
 ]
@@ -176,21 +177,26 @@ class TestWorkerEntry:
         expect_equal(str(rebuilt), str(error))
 
     @staticmethod
-    def test_the_rebuilt_timeout_keeps_its_base_ref_and_detail() -> None:
-        error = BaseRefreshTimeoutError("origin/main", "git fetch timed out")
+    def test_it_sends_the_timeout_that_a_refresh_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(base_refresh, "_retried", {})
+        timed_out = (-1, "", "Command timed out after 45s")
 
-        rebuilt = copy.copy(error)
+        with pytest.raises(BaseRefreshTimeoutError) as raised:
+            base_refresh.run_with_timeout_retry(
+                lambda *_a, **_k: timed_out, ["git", "fetch"], "origin/main"
+            )
 
-        expect_equal((rebuilt.base_ref, rebuilt.detail), ("origin/main", "git fetch timed out"))
+        pre_pr_pool_worker._check_transport(raised.value)
+        expect_equal(str(copy.copy(raised.value)), str(raised.value))
 
     @staticmethod
     def test_it_refuses_an_error_that_arrives_with_another_message() -> None:
-        class Rewrites(Exception):  # noqa: N818 - a stand-in, not an error class
+        class RewritesError(Exception):
             def __init__(self, first: str, second: str) -> None:
                 super().__init__(f"{first} {second}")
 
-        with pytest.raises(RuntimeError, match="Rewrites does not cross the process boundary"):
-            pre_pr_pool_worker._check_transport(Rewrites("a", "b"))
+        with pytest.raises(RuntimeError, match="RewritesError does not cross the process boundary"):
+            pre_pr_pool_worker._check_transport(RewritesError("a", "b"))
 
     @staticmethod
     def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:

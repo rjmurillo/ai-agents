@@ -257,8 +257,10 @@ class TestTheCallerFetchesBeforeTheWorkers:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
+        timeout = base_refresh.BaseRefreshTimeoutError("could not refresh origin/main")
+
         def slow(_root: Path, _label: str) -> str:
-            raise base_refresh.BaseRefreshTimeoutError("origin/main", "git fetch timed out")
+            raise timeout
 
         monkeypatch.setattr(checks_ci_parity, "require_base_ref", slow)
 
