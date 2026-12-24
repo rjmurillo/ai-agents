@@ -157,6 +157,8 @@ def test_an_undecodable_partial_is_a_config_error(
 def test_an_undecodable_partial_is_a_capability_finding(repo: Path) -> None:
     add_agent(repo, FRONT + TAG)
     (repo / PARTIAL).write_bytes(b"\xff\n")
+    write(repo, "templates/rules/owner.md", "---\nname: owner\n---\nBody.\n")
+    write(repo, "templates/skills/other.SKILL.md.tmpl", "---\nname: other\n---\nBody.\n")
     _nodes, defects = graph.collect_nodes(repo)
     expect_in(f"{SHARED}: partials cannot be expanded", "\n".join(defects))
 
