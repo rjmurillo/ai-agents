@@ -29,10 +29,10 @@ No blocker. The reviewer confirmed these points:
 | ID | Severity | Claim | Outcome |
 |---|---|---|---|
 | F1 | should | After the split, Phase 5 reached the "context-optimizer then skillopt" section only through the load cues. | Fixed: the capability eval section ends with a link to it. |
-| F2 | should | The gate scores deterministic graders only. The judged headline fell between the baseline and the first candidate pass, and the gate cannot see that. | Stated in the PR body, with the figures of the pass that decides. |
-| F3 | should, pre-existing | ADR-057 says the receipt names and hashes every stored aggregate, including the floor rerun and the probe run. Only one baseline and the candidate are committed. | Stated in the PR body: the second baseline and the probe are author output, not committed evidence. |
+| F2 | should | The gate scores deterministic graders only. The judged headline fell between the baseline and the first candidate pass, and the gate cannot see that. | Owed in the PR body, with the figures of the pass that decides. No PR existed when this record was written. |
+| F3 | should, pre-existing | ADR-057 says the receipt names and hashes every stored aggregate, including the floor rerun and the probe run. Only one baseline and the candidate are committed. | Owed in the PR body: the second baseline and the probe are author output, not committed evidence. |
 | F4 | nit | The anchor test said "every root" and read 4 of 7. | Fixed: it reads 7. |
-| F5 | nit | The candidate receipt's `trust.headline.recomputed_overall` is the baseline's figure by design. | The PR body takes the candidate headline from the aggregate. |
+| F5 | nit | The candidate receipt's `trust.headline.recomputed_overall` is the baseline's figure by design. | Owed in the PR body: it takes the candidate headline from the aggregate. |
 
 ## Delta Checks
 
@@ -52,12 +52,14 @@ The fixes after `f52bbac950` changed skill text, so the first candidate pass wen
 
 | ID | Severity | Claim | Outcome |
 |---|---|---|---|
-| E1 | should | The gate scores deterministic graders only. The PR body must quote the judged figures of the second candidate pass and say the gate cannot see them. | Stated in the PR body. |
-| E2 | should | The baseline ran at `1ccf63a751` (2026-12-24). Both candidate passes ran on trees merged with `06d26c174a` (2026-12-24). Other files under `src/claude` and `scripts/eval` differ between the two, so the evidence does not separate the skill's effect from that base drift. | Stated in the PR body. |
-| E3 | nit | The second baseline is author output, not committed evidence. | Stated in the PR body (see F3). |
+| E1 | should | The gate scores deterministic graders only. The PR body must quote the judged figures of the second candidate pass and say the gate cannot see them. | Owed in the PR body. |
+| E2 | should | The baseline ran at `1ccf63a751` (2026-12-24). Both candidate passes ran on trees merged with `06d26c174a` (2026-12-24). Other files under `src/claude` and `scripts/eval` differ between the two, so the evidence does not separate the skill's effect from that base drift. | Owed in the PR body. |
+| E3 | nit | The second baseline is author output, not committed evidence. | Owed in the PR body (see F3). |
 | E4 | nit | Cite this check in the PR body or in this record. | This section. |
 
 The reviewer recomputed these rule facts from the committed aggregates: a case passes at 2 of 3 runs; the mean gated pass rate moved from 0.9444 to 0.9259, a drop of 0.0185 under the floor of 0.0714; two first runs sit inside the limit of three, and both outputs stay committed.
+
+"Owed in the PR body" marks a statement the author must put in the PR body. The reviewer did not read a PR body, and this record does not show that the statement is there.
 
 ## Not Checked by the Reviewer
 
