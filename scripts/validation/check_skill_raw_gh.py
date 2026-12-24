@@ -12,8 +12,9 @@ code block of ``src/claude/skills/<name>/SKILL.md``. Plain prose that names a
 command is not an instruction. The other vendor trees are generated from this
 one, and ``build_all.py --check`` holds them equal, so they are not scanned.
 
-Not covered: ``references/*.md`` files, a code span that wraps over a line
-break, and other ``gh`` subcommands. A reviewer still owns those.
+Not covered: ``references/*.md`` files, other ``gh`` subcommands, a four-space
+indented code block, and a command split over a line break (a wrapped code span,
+or a trailing backslash in a fence). A reviewer still owns those.
 
 Allowlist
 ---------
@@ -24,7 +25,7 @@ second command on the same line still fails. An entry that matches nothing
 fails the gate, so the list cannot outlive the text it excuses.
 
 EXIT CODES (ADR-035):
-  0 - no finding, OR the shipped skills tree is absent (a vendored install)
+  0 - no finding, OR no shipped SKILL.md is present (a vendored install)
   1 - at least one raw gh instruction, or a stale allowlist entry
   2 - configuration error (bad repo root, or an unreadable SKILL.md)
 """
@@ -166,7 +167,7 @@ def format_report(count: int, findings: list[Finding], stale: list[Allowed]) -> 
             "returns the data, add the line to ALLOWED with that reason."
         )
     lines.extend(
-        f"  stale ALLOWED entry for {entry.skill}: no line contains {entry.text!r}; remove it."
+        f"  stale ALLOWED entry for {entry.skill}: {entry.text!r} excused no command; remove it."
         for entry in stale
     )
     return "\n".join(lines)
@@ -196,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeDecodeError) as exc:
         print(f"[FAIL] cannot read a SKILL.md: {exc}", file=sys.stderr)
         return EXIT_CONFIG
+    if not count:
+        print(f"[SKIP] {SKILLS_ROOT.as_posix()} holds no SKILL.md; 0 files examined.")
+        return EXIT_OK
     print(format_report(count, findings, stale))
     return EXIT_FINDING if findings or stale else EXIT_OK
 

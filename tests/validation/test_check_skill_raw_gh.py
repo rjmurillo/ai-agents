@@ -137,6 +137,12 @@ def test_absent_skills_tree_skips(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "[SKIP]" in capsys.readouterr().out
 
 
+def test_empty_skills_tree_skips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "src" / "claude" / "skills").mkdir(parents=True)
+    assert gate.main(["--repo-root", str(tmp_path)]) == 0
+    assert "[SKIP]" in capsys.readouterr().out
+
+
 def test_missing_repo_root_is_a_config_error(tmp_path: Path) -> None:
     assert gate.main(["--repo-root", str(tmp_path / "absent")]) == gate.EXIT_CONFIG
 
