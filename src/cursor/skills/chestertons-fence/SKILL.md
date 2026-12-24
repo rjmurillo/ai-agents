@@ -76,7 +76,7 @@ Enforce epistemic humility before changing existing systems. Understand original
 
 **Checker.** Confirm the origin with a second probe that lacks the first one's blind spot, then run `git show <sha>` on the candidate. It passes when both probes name the same commit and its diff adds the target as new text, not as a rename, mirror copy, or template move. When they disagree, probe the older candidate. Stop after three rounds and report every candidate with its evidence.
 
-**Step 3: PR/ADR Search.** Search for the originating PR using `gh pr list --search`. Check `${AWESOME_AI_ARCHITECTURE_DIR:-.project-toolkit/architecture}` for related ADRs (default `.project-toolkit/architecture`). Look for comments explaining intent.
+**Step 3: PR/ADR Search.** Search for the originating PR with the `github` skill's `get_pull_requests.py --state all --search '<commit sha or literal>'`. Its default state is open, which hides merged PRs. Check `${AWESOME_AI_ARCHITECTURE_DIR:-.project-toolkit/architecture}` for related ADRs (default `.project-toolkit/architecture`). Look for comments explaining intent.
 
 **Step 4: Dependency Analysis.** Use `grep` or `Grep` tool to find all references. Map upstream and downstream dependencies. Identify what breaks if the structure is removed.
 
