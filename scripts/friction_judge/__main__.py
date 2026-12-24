@@ -9,8 +9,9 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge queue
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
-queue health line, the drift findings, the unmilestoned issues, and the orphan candidates.
-Drift is a finding in the JSON, not an exit code.
+queue health line, the drift findings, the unmilestoned issues, the orphan candidates, and
+the monthly changes-requested rate of merged pull requests. Drift is a finding in the JSON,
+not an exit code. So is a failed rate read, unless GitHub rejected the credentials.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.

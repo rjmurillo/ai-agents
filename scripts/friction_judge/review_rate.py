@@ -8,27 +8,33 @@ earlier state, and this module reads both. Of the 94 pull requests merged before
 2026-12-24).
 
 The search API returns at most 1000 rows for one query. Each month is read in weekly
-windows. A window that still holds more rows than the API returned marks the month
-``truncated``, and its counts are lower bounds.
+windows. A month is ``truncated``, and its counts are lower bounds, when a window holds
+more rows than the API returned or a pull request has more dismissals than one page.
 """
 
 from __future__ import annotations
 
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.github_io import GitHubError
-from scripts.github_core.api import gh_graphql, is_auth_failure_text
+from scripts.github_core import api
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 MONTHS = 2
 SLICE_DAYS = 7
-# Reads that run at once. Kept low, because GitHub throttles bursts of search calls.
+# The search API stops at 1000 rows, and one page holds 100.
+MAX_PAGES = 10
+# Reads that run at once. Kept low, because GitHub throttles bursts of search calls. Two
+# months took 16.5 s at 4 (2026-12-24), and the whole queue command took 50 s at 1.
 WORKERS = 4
 AUTH_EXIT = 4
 EXTERNAL_EXIT = 3
 CHANGES_REQUESTED = "CHANGES_REQUESTED"
+UNAVAILABLE = "changes_requested=unavailable"
 
 _QUERY = """\
 query($search: String!, $cursor: String) {
@@ -39,12 +45,37 @@ query($search: String!, $cursor: String) {
       ... on PullRequest {
         reviews(first: 1, states: [CHANGES_REQUESTED]) { totalCount }
         timelineItems(first: 100, itemTypes: [REVIEW_DISMISSED_EVENT]) {
+          pageInfo { hasNextPage }
           nodes { ... on ReviewDismissedEvent { previousReviewState } }
         }
       }
     }
   }
 }"""
+
+
+class ReviewCount(TypedDict):
+    totalCount: int
+
+
+class Dismissal(TypedDict):
+    previousReviewState: str
+
+
+class MorePages(TypedDict):
+    hasNextPage: bool
+
+
+class Dismissals(TypedDict):
+    pageInfo: MorePages
+    nodes: list[Dismissal]
+
+
+class PullRow(TypedDict):
+    """One merged pull request, as the query returns it."""
+
+    reviews: ReviewCount
+    timelineItems: Dismissals
 
 
 class MonthRate(TypedDict):
@@ -55,16 +86,36 @@ class MonthRate(TypedDict):
     truncated: bool
 
 
-def drew_changes_requested(pull: dict[str, Any]) -> bool:
-    """True when a review asked for changes, dismissed since then or not."""
-    if pull["reviews"]["totalCount"] > 0:
-        return True
+class _Tally(NamedTuple):
+    merged: int
+    hits: int
+    truncated: bool
+
+
+class _Page(NamedTuple):
+    tally: _Tally
+    matches: int
+    has_next: bool
+    cursor: str | None
+
+
+def drew_changes_requested(pull: PullRow) -> bool:
+    """Tell whether a review asked for changes, dismissed since then or not.
+
+    Returns:
+        True when a current or a dismissed review asked for changes.
+    """
     dismissals = pull["timelineItems"]["nodes"]
-    return any(event["previousReviewState"] == CHANGES_REQUESTED for event in dismissals)
+    states = {event["previousReviewState"] for event in dismissals}
+    return pull["reviews"]["totalCount"] > 0 or CHANGES_REQUESTED in states
 
 
 def complete_months(now: datetime, count: int = MONTHS) -> list[tuple[date, date]]:
-    """The first and last day of the last ``count`` finished UTC months, oldest first."""
+    """Find the last ``count`` finished UTC months.
+
+    Returns:
+        The first and the last day of each month, oldest first.
+    """
     months: list[tuple[date, date]] = []
     first = now.astimezone(UTC).date().replace(day=1)
     for _ in range(count):
@@ -80,29 +131,48 @@ def _slices(first: date, last: date) -> list[tuple[date, date]]:
     return [(day, min(day + timedelta(days=SLICE_DAYS - 1), last)) for day in days]
 
 
-def _page(search: str, cursor: str | None) -> dict[str, Any]:
+def _tally(pulls: list[PullRow]) -> _Tally:
+    drew = [drew_changes_requested(pull) for pull in pulls]
+    more = [pull["timelineItems"]["pageInfo"]["hasNextPage"] for pull in pulls]
+    unread = any(cut and not hit for hit, cut in zip(drew, more, strict=True))
+    return _Tally(len(pulls), sum(drew), unread)
+
+
+def _failure(search: str, exc: Exception) -> GitHubError:
+    code = AUTH_EXIT if api.is_auth_failure_text(str(exc)) else EXTERNAL_EXIT
+    detail = api.sanitize_failure_detail(f"{type(exc).__name__}: {exc}")
+    return GitHubError(f"merged pull request search '{search}' failed: {detail}", exit_code=code)
+
+
+def _page(search: str, cursor: str | None) -> _Page:
+    # A response with a missing or null part raises KeyError or TypeError here.
     variables = {"search": search} | ({"cursor": cursor} if cursor else {})
     try:
-        page: dict[str, Any] = gh_graphql(_QUERY, variables)["search"]
-    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
-        code = AUTH_EXIT if is_auth_failure_text(str(exc)) else EXTERNAL_EXIT
-        message = f"merged pull request search failed: {exc}"
-        raise GitHubError(message, exit_code=code) from exc
-    return page
+        found = api.gh_graphql(_QUERY, variables)["search"]
+        info = found["pageInfo"]
+        return _Page(
+            _tally(found["nodes"]), found["issueCount"], info["hasNextPage"], info["endCursor"]
+        )
+    except (RuntimeError, OSError, KeyError, TypeError, api.subprocess.SubprocessError) as exc:
+        raise _failure(search, exc) from exc
 
 
-def _merged_pulls(repo: str, first: date, last: date) -> tuple[list[dict[str, Any]], bool]:
-    # The rows of one window, and whether GitHub counted more rows than it returned.
-    window = f"{first}T00:00:00Z..{last}T23:59:59Z"
-    search = f"repo:{repo} is:pr is:merged merged:{window}"
-    pulls: list[dict[str, Any]] = []
+def _window(repo: str, first: date, last: date) -> _Tally:
+    span = f"{first}T00:00:00Z..{last}T23:59:59Z"
+    search = f"repo:{repo} is:pr is:merged merged:{span}"
+    pages: list[_Page] = []
     cursor: str | None = None
-    while True:
+    while len(pages) < MAX_PAGES:
         page = _page(search, cursor)
-        pulls += page["nodes"]
-        if not page["pageInfo"]["hasNextPage"]:
-            return pulls, len(pulls) < page["issueCount"]
-        cursor = page["pageInfo"]["endCursor"]
+        pages.append(page)
+        if not page.has_next:
+            break
+        if page.cursor in {None, "", cursor}:
+            raise _failure(search, RuntimeError("the next page has no new cursor"))
+        cursor = page.cursor
+    merged = sum(page.tally.merged for page in pages)
+    short = merged < pages[-1].matches or any(page.tally.truncated for page in pages)
+    return _Tally(merged, sum(page.tally.hits for page in pages), short)
 
 
 def month_rate(repo: str, first: date, last: date) -> MonthRate:
@@ -112,31 +182,46 @@ def month_rate(repo: str, first: date, last: date) -> MonthRate:
         The counts and the rate. The rate is None when nothing merged.
     """
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        reads = list(pool.map(lambda window: _merged_pulls(repo, *window), _slices(first, last)))
-    pulls = [pull for rows, _ in reads for pull in rows]
-    hits = sum(drew_changes_requested(pull) for pull in pulls)
+        reads = list(pool.map(lambda window: _window(repo, *window), _slices(first, last)))
+    merged = sum(read.merged for read in reads)
+    hits = sum(read.hits for read in reads)
     return {
         "month": f"{first:%Y-%m}",
-        "merged": len(pulls),
+        "merged": merged,
         "changes_requested": hits,
-        "rate": hits / len(pulls) if pulls else None,
-        "truncated": any(cut for _, cut in reads),
+        "rate": hits / merged if merged else None,
+        "truncated": any(read.truncated for read in reads),
     }
 
 
 def monthly_rates(owner: str, repo: str, now: datetime) -> list[MonthRate]:
-    """The rate for each of the last two finished months, oldest first.
+    """Read the rate for each of the last two finished months.
 
-    Raises:
-        GitHubError: A search failed. ``exit_code`` is 4 for an authentication
-            failure, else 3 (ADR-035).
+    A failed search raises ``GitHubError``. Its ``exit_code`` is 4 for an
+    authentication failure, else 3 (ADR-035).
+
+    Returns:
+        One record per month, oldest first.
     """
     return [month_rate(f"{owner}/{repo}", *month) for month in complete_months(now)]
 
 
 def rate_field(rate: MonthRate) -> str:
-    """One health line field: ``changes_requested_2026-10=45/752(6.0%)``."""
+    """Print one month as ``changes_requested_2026-10=45/752(6.0%)``.
+
+    Returns:
+        The health line field. A truncated month prints ``>=`` and ``~``.
+    """
     bound, about = (">=", "~") if rate["truncated"] else ("", "")
-    share = "n/a" if rate["rate"] is None else f"{about}{rate['rate']:.1%}"
+    share = f"{about}{rate['rate']:.1%}" if rate["merged"] else "n/a"
     counts = f"{bound}{rate['changes_requested']}/{bound}{rate['merged']}"
     return f"changes_requested_{rate['month']}={counts}({share})"
+
+
+def rate_text(rates: Sequence[MonthRate]) -> str:
+    """Print every month, or say that the read failed.
+
+    Returns:
+        The fields, or ``changes_requested=unavailable`` when ``rates`` is empty.
+    """
+    return " ".join(map(rate_field, rates)) or UNAVAILABLE

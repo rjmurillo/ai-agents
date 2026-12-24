@@ -20,10 +20,12 @@ CORPUS_LINK = re.compile(
     r"\]\((?P<path>[^)#]*evals/review-feedback-90d/README\.md)#(?P<slug>[^)]+)\)"
 )
 NOT_A_CLASS = {"Theme", "Other categories", "Total"}
+CORPUS_COLUMNS = 4
+CHECK_COLUMNS = 2
 
 
 def _between(path: Path, heading: str) -> str:
-    """The raw text under ``heading``, up to the next heading of any level."""
+    # The raw text under ``heading``, up to the next heading of any level.
     text = path.read_text(encoding="utf-8")
     expect_equal(text.count(f"\n{heading}\n"), 1)
     return re.split(r"\n#{2,} ", text.split(f"\n{heading}\n")[1])[0]
@@ -37,7 +39,11 @@ def _rows(section: str) -> list[list[str]]:
 
 def _corpus_classes() -> list[str]:
     rows = _rows(_between(CORPUS, "### Opportunities by theme"))
-    totals = {row[0]: int(row[3]) for row in rows if len(row) == 4 and row[0] not in NOT_A_CLASS}
+    totals = {
+        row[0]: int(row[3])
+        for row in rows
+        if len(row) == CORPUS_COLUMNS and row[0] not in NOT_A_CLASS
+    }
     return sorted(totals, key=lambda name: -totals[name])
 
 
@@ -52,7 +58,7 @@ def test_the_step_names_every_corpus_class_largest_first() -> None:
 
 
 def test_every_class_states_a_check() -> None:
-    empty = [row[0] for row in _rows(_step()) if len(row) != 2 or not row[1]]
+    empty = [row[0] for row in _rows(_step()) if len(row) != CHECK_COLUMNS or not row[1]]
     expect_equal(empty, [])
 
 
@@ -75,6 +81,8 @@ def test_the_worker_brief_puts_the_step_between_the_eval_and_the_pr() -> None:
         "in the same run",
         "run the relevant tests and the covering eval again",
         "outside the diff",
+        "sends the work back to the iteration loop, not to a PR",
+        "Report a suspected vulnerability privately, as `SECURITY.md` says",
     ],
 )
 def test_the_step_keeps_its_rules(phrase: str) -> None:

@@ -26,12 +26,6 @@ LIST = "list_issues.py"
 PR_CHECK = "check_existing_pr_for_issue.py"
 
 
-@pytest.fixture(autouse=True)
-def _no_merged_pull_reads(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the pull request search off the network. ``test_review_rate.py`` covers it."""
-    monkeypatch.setattr(queue_health, "monthly_rates", lambda _owner, _repo, _now: [])
-
-
 class Completed(NamedTuple):
     returncode: int
     stdout: str
@@ -185,7 +179,7 @@ def test_report_builds_the_health_line_and_counts() -> None:
     expect_equal(
         result["health_line"],
         "queue 2026-12-18T16:30Z: open=3 unmilestoned=0 opened_7d=5 closed_7d=2 "
-        "median_age_days=4.0 v0.7.0=2 DRIFT=growing_queue",
+        "median_age_days=4.0 v0.7.0=2 DRIFT=growing_queue changes_requested_2026-11=1/10(10.0%)",
     )
     expect_equal(result["drift"], ["growing_queue"])
     expect_equal(result["counts"]["release"], 2)
@@ -201,7 +195,7 @@ def test_a_clean_queue_has_no_drift_suffix_and_no_unmilestoned_list() -> None:
     expect_equal(
         result["health_line"],
         "queue 2026-12-18T16:30Z: open=1 unmilestoned=0 opened_7d=1 closed_7d=2 "
-        "median_age_days=3.0 v0.7.0=0",
+        "median_age_days=3.0 v0.7.0=0 changes_requested_2026-11=1/10(10.0%)",
     )
     expect_equal(result["drift"], [])
     expect_equal(result["unmilestoned"], [])

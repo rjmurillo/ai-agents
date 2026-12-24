@@ -7,7 +7,8 @@ issues only through ``GitHub.call`` (the github skill scripts), never raw ``gh``
 
 The line also carries the factory quality number: the share of merged pull requests
 that drew a changes-requested review, for the last two finished months
-(``review_rate.py``).
+(``review_rate.py``). When only that read fails, the line says
+``changes_requested=unavailable`` and ``changes_requested_error`` holds the cause.
 
 Every list the module reads carries a ``truncated`` flag from ``list_issues.py``.
 A truncated list holds a lower bound, never an exact count. The health line marks
@@ -28,12 +29,10 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.cycle import CycleError
 from scripts.friction_judge.github_io import GitHubError
-from scripts.friction_judge.review_rate import monthly_rates, rate_field
+from scripts.friction_judge.review_rate import monthly_rates, rate_text
 from scripts.github_core.api import is_rate_limit_refusal
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from scripts.friction_judge.github_io import GitHub
     from scripts.friction_judge.review_rate import MonthRate
     from scripts.friction_judge.schema import IssueRow
@@ -73,6 +72,7 @@ class QueueReport(TypedDict):
     unmilestoned: list[IssueRef]
     orphan_candidates: list[IssueRef]
     changes_requested: list[MonthRate]
+    changes_requested_error: str | None
 
 
 class Listing(NamedTuple):
@@ -170,7 +170,6 @@ def health_line(
     truncated: dict[str, bool],
     findings: list[str],
     release_milestone: str = DEFAULT_RELEASE_MILESTONE,
-    rates: Sequence[MonthRate] = (),
 ) -> str:
     """One line: ``queue 2026-12-18T16:30Z: open=209 unmilestoned=0 ...``.
 
@@ -188,7 +187,6 @@ def health_line(
         f"closed_7d={_bound(counts['closed_7d'], truncated=truncated['closed_7d'])}",
         f"median_age_days={age_text}",
         f"{release_milestone}={_bound(counts['release'], truncated=truncated['release'])}",
-        *(rate_field(rate) for rate in rates),
     ]
     line = f"queue {now.astimezone(UTC).strftime('%Y-%m-%dT%H:%MZ')}: {' '.join(fields)}"
     if findings:
@@ -207,6 +205,22 @@ def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listi
         "closed": ("--state", "all", "--search", f"is:issue closed:>={since}"),
     }
     return {name: _read(gh, *args) for name, args in queries.items()}
+
+
+class Rates(NamedTuple):
+    months: list[MonthRate]
+    error: str | None = None
+
+
+def _rates(gh: GitHub, now: datetime) -> Rates:
+    # The issue counts are still true when this read fails, so an outage here becomes a named
+    # field, never an empty one. Rejected credentials stop the command, as for the issue reads.
+    try:
+        return Rates(monthly_rates(gh.owner, gh.repo, now))
+    except GitHubError as exc:
+        if exc.exit_code == AUTH_EXIT:
+            raise
+        return Rates([], str(exc))
 
 
 def report(
@@ -231,7 +245,7 @@ def report(
     try:
         lists = _reads(gh, now, release_milestone)
         orphans = orphan_candidates(gh, lists["release"].issues)
-        rates = monthly_rates(gh.owner, gh.repo, now)
+        rates = _rates(gh, now)
     except GitHubError as exc:
         detail = str(exc)
         token_denied = "resource not accessible by personal access token" in detail.lower()
@@ -256,13 +270,15 @@ def report(
         "closed_7d": lists["closed"].truncated,
     }
     findings = drift(counts, closed_truncated=truncated["closed_7d"])
+    line = health_line(now, counts, truncated, findings, release_milestone)
     return {
         "generated_at": _stamp(now),
-        "health_line": health_line(now, counts, truncated, findings, release_milestone, rates),
+        "health_line": f"{line} {rate_text(rates.months)}",
         "counts": counts,
         "truncated": truncated,
         "drift": findings,
         "unmilestoned": [_ref(i) for i in lists["unmilestoned"].issues],
         "orphan_candidates": orphans,
-        "changes_requested": rates,
+        "changes_requested": rates.months,
+        "changes_requested_error": rates.error,
     }

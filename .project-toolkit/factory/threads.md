@@ -42,8 +42,7 @@ hard-block proof, and quota outage handling.
   eval, packaging or publish gate for the release, or a release plan or ADR.
   Otherwise it goes to Future.
 - The friction judge owns the queue at zero unmilestoned issues.
-- The judge posts a weekly queue-health line. It reports the monthly share of
-  merged pull requests that drew a changes-requested review.
+- The judge posts a weekly queue-health line.
 
 ### Queue burn order (Richard, 2026-12-18)
 
