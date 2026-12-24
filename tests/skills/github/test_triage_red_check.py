@@ -9,10 +9,8 @@ The GitHub API boundary (gh_graphql, auth, repo resolution) is mocked.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,25 +19,10 @@ import pytest
 from scripts.github_core.api import RepoInfo
 from tests.skills.claude_skills_import import import_skill_script
 
-# ---------------------------------------------------------------------------
-# Import the script via importlib (not a package)
-# ---------------------------------------------------------------------------
-_SCRIPTS_DIR = (
-    Path(__file__).resolve().parents[3] / ".claude" / "skills" / "github" / "scripts" / "pr"
-)
+_SCRIPT_DIR = ".claude/skills/github/scripts/pr"
+_SKILLS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills"
 
-
-def _import_script(name: str):
-    spec = importlib.util.spec_from_file_location(name, _SCRIPTS_DIR / f"{name}.py")
-    assert spec is not None
-    assert spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-_mod = _import_script("triage_red_check")
+_mod = import_skill_script(f"{_SCRIPT_DIR}/triage_red_check.py")
 main = _mod.main
 build_parser = _mod.build_parser
 triage = _mod.triage
@@ -543,9 +526,7 @@ class TestGuidanceCommands:
         assert commands
         for script, arguments in commands:
             # A private module name: other suites patch these scripts by name.
-            module = import_skill_script(
-                f".claude/skills/github/scripts/pr/{script}.py", f"{script}_guidance_copy"
-            )
+            module = import_skill_script(f"{_SCRIPT_DIR}/{script}.py", f"{script}_guidance_copy")
             known = re.findall(r"--[a-z-]+", module.build_parser().format_help())
             flags = re.findall(r"--[a-z-]+", arguments)
             assert flags
@@ -553,7 +534,7 @@ class TestGuidanceCommands:
 
     @pytest.mark.parametrize("doc", _REFERENCE_DOCS)
     def test_reference_docs_give_no_raw_gh_run_command(self, doc):
-        text = (_SCRIPTS_DIR.parents[2] / doc).read_text(encoding="utf-8")
+        text = (_SKILLS_DIR / doc).read_text(encoding="utf-8")
         assert re.findall(r"(?<![\w-])gh run (?:view|rerun)[^\n]*", text) == []
         reruns = re.findall(r"rerun_failed_jobs\.py --run-id[^`\n]*", text)
         assert [command for command in reruns if "--job-id" not in command] == []
