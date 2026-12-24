@@ -18,6 +18,9 @@ here leaves a noisy lead in the report; a wrong match drops a real one. The
 labels behind the 2026-12-23 patterns are in
 ``.project-toolkit/analysis/issue-7950-keep-rate-report.md``.
 
+``names_a_blocker`` answers the opposite question: which failures say outright
+that the environment stood in the way. The Stop hook counts only those.
+
 Stdlib only, plus ``command_shape``.
 """
 
@@ -81,4 +84,34 @@ def is_self_inflicted(command: str, error: str) -> bool:
     ) or any(
         len(name) >= _PROBE_NAME_MIN and name.endswith(_PROBE_SUFFIXES) and name in text
         for name in {posixpath.basename(target) for target in shell_write_targets(command)}
+    )
+
+
+# The failure names something outside the call that stood in the way. A wrong
+# flag or a refused value is left out: the same text covers the agent's own slip.
+_BLOCKER = re.compile(
+    r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
+    r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b|^env: '"
+    r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
+    r"|\bdatabase is locked\b|\bexecutables? already exist"
+    r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"
+    r"|\b(?:group|world)-(?:writable|readable)\b|\bno space left\b"
+    r"|\bno solution found when resolving\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def names_a_blocker(error: str) -> bool:
+    """True when ``error`` names a missing program, a held lock, or a denied write.
+
+    A verdict or a safety denial that also holds such words is not a blocker.
+
+    Returns:
+        True when ``error`` names a missing program, a held lock, or a denied write.
+    """
+    text = _ANSI.sub("", error[:SCAN_MAX_CHARS])
+    return (
+        _BLOCKER.search(text) is not None
+        and _VERDICT.search(text) is None
+        and not any(marker in text for marker in _SAFETY_MARKERS)
     )

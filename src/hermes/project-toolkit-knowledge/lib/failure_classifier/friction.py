@@ -182,6 +182,8 @@ def build_friction_message(friction: Friction, prefix: str) -> str:
 def candidate_note(records: Iterable[ConversationRecord]) -> str:
     """One sentence with the workaround candidate count, or empty when it is 0.
 
+    Only a candidate whose error names an outside blocker counts. The rest are
+    wrong too often for a message (issue #7950); ``friction_report.py`` lists them.
     The count rides on a friction message that already fires. It is not part of
     the score, the tier, or the marker. A finder error drops the count and
     keeps the message. Integers only (AC-07).
@@ -190,7 +192,7 @@ def candidate_note(records: Iterable[ConversationRecord]) -> str:
         The sentence with a leading space, or an empty string.
     """
     try:
-        found = len(workaround_candidates(events_from_records(records)))
+        found = sum(c.blocked for c in workaround_candidates(events_from_records(records)))
     except Exception:  # fail-open: a broken finder must not cost the nudge
         return ""
     return f" Workaround candidates, not confirmed: {found}." if found else ""

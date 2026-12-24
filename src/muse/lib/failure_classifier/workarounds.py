@@ -43,7 +43,7 @@ from .classifier import (
     is_denial,
 )
 from .command_shape import action_heads, strip_cd_prefix
-from .failure_noise import is_self_inflicted
+from .failure_noise import is_self_inflicted, names_a_blocker
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -203,6 +203,8 @@ class WorkaroundCandidate(NamedTuple):
     ``succeeded`` holds those intervening calls, not the retry.
     ``seen`` is how many failures with the same error collapsed into this one.
     ``first_index`` is the transcript position of the first failure.
+    ``blocked`` is true when the error names an outside blocker, such as a
+    missing module or a held lock. Those are the candidates the Stop hook counts.
     """
 
     tool: str
@@ -212,6 +214,7 @@ class WorkaroundCandidate(NamedTuple):
     kind: str
     seen: int = 1
     first_index: int = 0
+    blocked: bool = False
 
 
 def _tokens(text: str) -> frozenset[str]:
@@ -309,18 +312,21 @@ def _is_candidate_failure(event: FailureEvent) -> bool:
 
     Shell only: scripts, hooks, and CLIs run there. A failed Edit, Read, Agent,
     or MCP call is mostly a slip or an outage, and a later success of the same
-    tool is rarely a workaround. Not a denial or user rejection, not a check
-    command, not a run of the agent's own scratch script, and not one of the
+    tool is rarely a workaround. Not a denial or user rejection, and not a run of
+    the agent's own scratch script. An error that names an outside blocker then
+    counts, even from a check command: ``No module named pytest`` is not a
+    verdict. Any other failure must not be a check command or one of the
     self-inflicted kinds in ``failure_noise``.
     """
-    return (
-        not event.ok
-        and event.tool in SHELL_TOOLS
-        and not _is_rejection(event.error)
-        and not _is_check(event)
+    if event.ok or event.tool not in SHELL_TOOLS or _is_rejection(event.error):
+        return False
+    text = _call_text(event)
+    if _SCRATCH_SCRIPT_RUN.search(text) is not None:
+        return False
+    return names_a_blocker(event.error) or (
+        not _is_check(event)
         and _has_failure_message(event.error)
-        and _SCRATCH_SCRIPT_RUN.search(_call_text(event)) is None
-        and not is_self_inflicted(_call_text(event), event.error)
+        and not is_self_inflicted(text, event.error)
     )
 
 
@@ -390,8 +396,8 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
 def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCandidate]:
     """Failed calls that were later worked around, in transcript order.
 
-    A candidate is a failed call that is not a permission denial, not a check
-    command, and carries an error line beyond ``Exit code N``, followed by a
+    A candidate is a failed call that is not a permission denial, not the verdict
+    of a check, and carries an error line beyond ``Exit code N``, followed by a
     successful call of the same tool family that is either a related call with
     different input or an identical retry that follows other successful calls.
     Failures that share an error collapse into one candidate with a count.
@@ -416,7 +422,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = _with_count(existing, existing.seen + 1)
+            grouped[key] = existing._replace(seen=existing.seen + 1)
             continue
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
@@ -426,20 +432,9 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             kind=kind,
             seen=1,
             first_index=index,
+            blocked=names_a_blocker(event.error),
         )
     return list(grouped.values())
-
-
-def _with_count(candidate: WorkaroundCandidate, count: int) -> WorkaroundCandidate:
-    return WorkaroundCandidate(
-        tool=candidate.tool,
-        failed=candidate.failed,
-        error=candidate.error,
-        succeeded=candidate.succeeded,
-        kind=candidate.kind,
-        seen=count,
-        first_index=candidate.first_index,
-    )
 
 
 UNMARKED_MAX = 20

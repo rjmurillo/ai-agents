@@ -49,7 +49,11 @@ def _bash(call_id: str, command: str, output: str, failed: bool) -> list[dict[st
 def _workaround(index: int = 0) -> list[dict[str, Any]]:
     """One failed call and the changed call that got past it."""
     tool = f"tools/{TOOLS[index]}.py"
-    error = f"Exit code 2\nerror: {TOOLS[index]} rejected the body file {SENTINEL}"
+    error = f"Exit code 2\nerror: {TOOLS[index]} cannot open {SENTINEL}: Permission denied"
+    return _pair(tool, index, error)
+
+
+def _pair(tool: str, index: int, error: str) -> list[dict[str, Any]]:
     return [
         *_bash(f"w{index}a", f"{tool} --body-file {SENTINEL}-x.md", error, True),
         *_bash(f"w{index}b", f"{tool} --body-file {SENTINEL}-y.md", "posted", False),
@@ -93,6 +97,14 @@ def test_the_message_ends_with_the_count_labeled_as_not_confirmed(
 def test_no_candidates_keeps_the_message_byte_for_byte(tmp_path: Path) -> None:
     _, out, _ = _run(_session(0), tmp_path)
     require_equal(out, json.dumps({"systemMessage": BASE_11}) + "\n")
+
+
+def test_a_candidate_that_names_no_outside_blocker_is_not_counted(tmp_path: Path) -> None:
+    records = [*_session(0), *_pair("tools/x.py", 0, "Exit code 2\nerror: unknown flag --body")]
+    events = nudge.failure_classifier.events_from_records(records)
+    require_equal(len(nudge.failure_classifier.workaround_candidates(events)), 1)
+    _, out, _ = _run(records, tmp_path)
+    require_equal(_message(out), BASE_11)
 
 
 def test_candidates_below_the_threshold_fire_no_nudge(tmp_path: Path) -> None:
