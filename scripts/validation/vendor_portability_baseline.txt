@@ -86,3 +86,10 @@ src/claude/skills/ship/scripts/_ship_paths.py
 # security finding 1 (it rejected running the checkout copy through uv).
 # Added for issue #7585 on 2026-11-25.
 src/claude/skills/ship/scripts/ship_pr_checks.py
+
+# citation_preflight.py names the reviewed repository's own
+# scripts/validation/citation_reverse_pass.py on its base branch. It reads the
+# tree with git archive <base> and runs a private copy; it never opens the path
+# on disk. A base without the file is NOT APPLICABLE, not a failure.
+# Added for issue #7880 on 2026-12-23.
+src/claude/skills/review/scripts/citation_preflight.py
