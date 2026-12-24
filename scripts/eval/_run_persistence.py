@@ -44,7 +44,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, cast
 
-import _eval_common
+import actionability_io
 from _eval_agent_types import (
     RUN_RECORD_SCHEMA_VERSION,
     AssertionKind,
@@ -282,12 +282,12 @@ def _parse_record(line: str) -> RunRecord | None:
             f"{type(payload).__name__}, expected object"
         )
     schema_version = payload.pop("schemaVersion", None)
-    if schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS:
-        raise SchemaVersionError(
-            f"unsupported schemaVersion={schema_version!r} on record "
-            f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
-        )
-    if isinstance(schema_version, bool):
+    # The type checks come first: a list is unhashable, and True equals 1.
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version not in SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS
+    ):
         raise SchemaVersionError(
             f"unsupported schemaVersion={schema_version!r} on record "
             f"(supported: {sorted(SUPPORTED_RUN_RECORD_SCHEMA_VERSIONS)})"
@@ -319,17 +319,16 @@ def read_records(path: Path) -> Iterable[RunRecord]:
     """
     if not path.exists():
         return
-    with path.open("r", encoding="utf-8") as fh:
+    with path.open("rb") as fh:
         for line_no, line in enumerate(fh, 1):
-            # `_parse_record` calls `json.loads` directly; surface a
-            # parse failure as `MalformedRunRecordError` (with the
-            # line number) so the CLI's startup catch maps it to
-            # EXIT_CONFIG. Without this guard, `JSONDecodeError`
-            # would escape `iter_records` and bypass the documented
-            # config-class error contract.
+            # Surface a decode or parse failure as `MalformedRunRecordError`
+            # (with the line number) so the CLI maps it to EXIT_CONFIG.
+            # Without this guard, the bare `ValueError` would escape
+            # `read_records` and bypass the documented config-class error
+            # contract.
             try:
-                record = _parse_record(line)
-            except json.JSONDecodeError as exc:
+                record = _parse_record(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise MalformedRunRecordError(
                     f"{path}: line {line_no} is not valid JSON ({exc})"
                 ) from exc
@@ -533,7 +532,7 @@ class RunPersistence:
         the process is killed between syscalls.
         """
         existing = self._jsonl_path.read_text(encoding="utf-8") if self._jsonl_path.exists() else ""
-        _eval_common.write_atomic(self._jsonl_path, existing + payload)
+        actionability_io.atomic_write_text(self._jsonl_path, existing + payload)
 
     def _atomic_replace(self, key: tuple[str, str, int], record: RunRecord) -> None:
         """Replace any record matching `key` with `record`, atomically.
@@ -581,4 +580,4 @@ class RunPersistence:
                         raw_line += "\n"
                     kept.append(raw_line)
 
-        _eval_common.write_atomic(self._jsonl_path, "".join(kept) + new_line)
+        actionability_io.atomic_write_text(self._jsonl_path, "".join(kept) + new_line)

@@ -128,7 +128,8 @@ prints one row per model:
 When the run ends, the watcher prints the `REPORT.md` path if this run wrote
 one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
 does not stop the run. A runner that is killed outright records no end, so
-detach by hand.
+detach by hand. To follow a `--resume`, start the watcher after the resumed run
+makes its first call: until then it shows how the earlier attempt ended.
 
 The runner publishes the billing unit and the end of the run in
 `runs/<RUN_ID>/watch.json`.

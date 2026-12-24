@@ -10,7 +10,7 @@ DESIGN-004 §5. Pipeline:
     or
         (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
     or
-        (watch path: _run_watch reads a live run's records and status, no model call)
+        (watch path: eval_run_watch reads a live run's records and status, no model call)
 
 T4-1 shipped scaffolding (validator, plan runner, scoring engine).
 T4-2 wires the live run loop with retry, idempotency, and `--resume`.
@@ -66,7 +66,12 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
-from _run_watch import watch as run_watch
+
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from scripts import eval_run_watch as run_watch
+from scripts.hook_utilities.frontmatter_block import split_frontmatter
 
 # Entry-point tests read these names from this module, so they stay module
 # attributes while the calls go through the imported modules.
@@ -88,10 +93,6 @@ ALLOWED_PROVENANCE = frozenset({"synthetic", "public-cve", "paraphrased-from-pub
 TAG_RE = re.compile(r"^[a-z0-9][a-z0-9_:-]{0,63}$")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
 # DESIGN-004 §Technology Decisions: deliberately naive baseline. Role-
 # neutralization only. The output-shape contract (verdict vocabulary and
@@ -1436,12 +1437,19 @@ def _watch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     run_dir = REPO_ROOT / RUNS_DIR_TEMPLATE.format(agent=args.agent, run_id=args.watch)
     try:
         run_dir = _assert_under_repo_root(run_dir)
-        return run_watch.watch_run(run_dir, _report_path(args.agent, args.watch), _emit_line)
+        report_path = _report_path(args.agent, args.watch)
+        exit_code: int = run_watch.watch_run(run_dir, report_path, _emit_line)
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
-    except (OSError, SchemaVersionError, MalformedRunRecordError) as exc:
+    except (
+        OSError,
+        SchemaVersionError,
+        MalformedRunRecordError,
+        run_watch.UnreadableStatusError,
+    ) as exc:
         print(f"error: cannot watch {run_dir}: {exc}", file=sys.stderr)
         return EXIT_CONFIG
+    return exit_code
 
 
 def _spend_ceiling_for(args: argparse.Namespace, model_id: str) -> plan_runner.SpendCeiling | None:

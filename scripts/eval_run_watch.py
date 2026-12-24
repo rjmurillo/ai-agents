@@ -3,6 +3,9 @@
 `runs.jsonl` holds one record per finished task, but it cannot say which unit
 the transport bills in or whether the run is over. The runner publishes both in
 `watch.json` beside it (`RunStatus`). The watcher only reads (`watch_run`).
+
+The sibling imports need `scripts/eval` on `sys.path`, which
+`scripts/eval/eval-agent-vs-baseline.py` provides.
 """
 
 from __future__ import annotations
@@ -15,10 +18,10 @@ from itertools import groupby
 from operator import attrgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-import _eval_common
 import _plan_runner
 import _report_aggregator
 import _run_persistence
+import actionability_io
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -29,10 +32,9 @@ POLL_SECONDS = 1.0
 MAX_EXIT_CODE = 255
 # A resume can change transport, so one run can mix billing units.
 UNKNOWN_BASIS = "unknown"
-HALT_RECOMMENDATIONS = frozenset({"halt-due-to-flakiness", "form-factor-invalid"})
 _ROW = "{:<32} {:>5} {:>10}  {}"
 
-JsonObject = dict[str, str | int | bool | None]
+JsonObject = dict[str, object]
 
 
 class Status(NamedTuple):
@@ -43,7 +45,7 @@ class Status(NamedTuple):
     report_written: bool = False
 
 
-class UnreadableStatusError(_run_persistence.MalformedRunRecordError):
+class UnreadableStatusError(Exception):
     """A status or report file does not hold what the runner writes."""
 
     def __init__(self, path: Path, detail: str) -> None:
@@ -53,7 +55,7 @@ class UnreadableStatusError(_run_persistence.MalformedRunRecordError):
 def _read_object(path: Path) -> JsonObject | None:
     read_text = partial(path.read_text, encoding="utf-8")
     try:
-        value = json.loads(_eval_common.retry_windows_sharing(read_text))
+        value = json.loads(actionability_io.retry_windows_sharing(read_text))
     except FileNotFoundError:
         return None
     except ValueError as exc:
@@ -70,17 +72,24 @@ def _status_from_report(report_path: Path) -> Status:
 
     Returns:
         An active status when no report exists, else a finished one.
+
+    Raises:
+        UnreadableStatusError: The report does not say how the run ended.
     """
     if not report_path.exists():
         return Status()
-    try:
-        report = _read_object(report_path.with_name("report.json")) or {}
-    except UnreadableStatusError as exc:
-        print(f"warning: {exc}", file=sys.stderr)
-        report = {}
-    halted = report.get("recommendation") in HALT_RECOMMENDATIONS
-    basis = str(report.get("cost_basis", UNKNOWN_BASIS))
-    return Status(basis, int(halted), report_written=True)
+    path = report_path.with_name("report.json")
+    report = _read_object(path)
+    match report:
+        case None:
+            raise UnreadableStatusError(path, "missing")
+        case {"recommendation": "halt-due-to-flakiness" | "form-factor-invalid"}:
+            exit_code = 1
+        case {"spend_ceiling": {"incomplete": True}, "error_count": int(errors)} if errors:
+            exit_code = 1
+        case _:
+            exit_code = 0
+    return Status(str(report.get("cost_basis", UNKNOWN_BASIS)), exit_code, report_written=True)
 
 
 def read_status(run_dir: Path, report_path: Path) -> Status:
@@ -90,7 +99,8 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
         The status of the run.
 
     Raises:
-        UnreadableStatusError: `watch.json` is not a status the runner writes.
+        UnreadableStatusError: `watch.json`, or the report of an older run,
+            does not hold what the runner writes.
     """
     path = run_dir / STATUS_FILENAME
     published = _read_object(path)
@@ -112,14 +122,14 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
 def _modified_ns(path: Path) -> int | None:
     try:
         return path.stat().st_mtime_ns
-    except FileNotFoundError:
+    except OSError:
         return None
 
 
 class RunStatus:
     """Publish a run's billing unit and completion for a watcher.
 
-    Publishing never stops a paid run: a failed write is a warning.
+    Publishing never stops a paid run: a failed read or write is a warning.
     """
 
     def __init__(self) -> None:
@@ -134,7 +144,8 @@ class RunStatus:
         if has_records:
             try:
                 self._basis = read_status(run_dir, report_path).basis or UNKNOWN_BASIS
-            except UnreadableStatusError:
+            except (OSError, UnreadableStatusError) as exc:
+                print(f"warning: the billing unit is unknown: {exc}", file=sys.stderr)
                 self._basis = UNKNOWN_BASIS
         self._publish()
 
@@ -160,7 +171,7 @@ class RunStatus:
             "report_written": _modified_ns(report_path) != self._earlier_report,
         }
         try:
-            _eval_common.write_atomic(run_dir / STATUS_FILENAME, json.dumps(status) + "\n")
+            actionability_io.atomic_write_text(run_dir / STATUS_FILENAME, json.dumps(status) + "\n")
         except OSError as exc:
             print(f"warning: --watch cannot follow this run: {exc}", file=sys.stderr)
 
@@ -213,7 +224,7 @@ def watch_run(run_dir: Path, report_path: Path, emit: Callable[[str], None]) -> 
         # Status first: the runner publishes the end after its last record, so
         # the records read next are complete when the status says finished.
         status = read_status(run_dir, report_path)
-        records = _eval_common.retry_windows_sharing(
+        records = actionability_io.retry_windows_sharing(
             lambda: list(_run_persistence.read_records(records_path))
         )
         view = render_models(records, status.basis) or [f"Waiting for a task in {run_dir}"]

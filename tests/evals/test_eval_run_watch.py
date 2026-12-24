@@ -1,9 +1,6 @@
 """Live watch view for scripts/eval/eval-agent-vs-baseline.py (issue #8322).
 
-`--watch RUN_ID` reads the records of a run that another process executes. It
-prints each model's mean score and cost per task as they change, then the
-report path. The tests drive the runner between two polls of the watcher, by
-replacing the watcher's sleep.
+The tests drive the runner between two polls, by replacing the watcher's sleep.
 """
 
 from __future__ import annotations
@@ -218,6 +215,27 @@ def test_view_refreshes_until_the_report_path(run):
     expect_equal(lines[-1], f"Report: {run.report}")
 
 
+def test_last_task_shows_when_the_run_ends_during_a_poll(run):
+    persistence = cli_mod.RunPersistence(run.run_dir)
+    status = watch_mod.RunStatus()
+    status.start(run.run_dir, run.report, has_records=False)
+    status.bill("usd")
+    persistence.write_record(_record())
+    real_read_status = watch_mod.read_status
+
+    def end_run_then_read(*paths):
+        # A watcher that read the records first would now miss this one.
+        persistence.write_record(_record(variant="baseline"))
+        status.finish(cli_mod.EXIT_OK)
+        return real_read_status(*paths)
+
+    run.monkeypatch.setattr(watch_mod, "read_status", end_run_then_read)
+
+    expect_equal(run.watch(), cli_mod.EXIT_OK)
+
+    expect_equal([row[1] for row in run.rows()], ["2"])
+
+
 def test_each_model_gets_its_own_row(run):
     persistence = cli_mod.RunPersistence(run.run_dir)
     status = watch_mod.RunStatus()
@@ -273,6 +291,8 @@ def test_crash_and_interrupt_also_end_the_watch(run):
 
         with pytest.raises(error):
             run.produce(fail)
+        # A watcher that detaches also returns 130, so check what was published.
+        expect_equal(run.status()["exit_code"], expected)
         expect_equal(run.watch(), expected)
 
 
@@ -323,8 +343,9 @@ def test_failed_resume_does_not_offer_the_earlier_report(run):
         ('{"cost_basis": "usd"}', 0, "$0.004500"),
         ('{"cost_basis": "usd", "recommendation": "halt-due-to-flakiness"}', 1, "$0.004500"),
         ('{"cost_basis": "usd", "recommendation": "form-factor-invalid"}', 1, "$0.004500"),
-        ("{", 0, "unknown"),
-        ("[]", 0, "unknown"),
+        ('{"spend_ceiling": {"incomplete": true}, "error_count": 1}', 1, "unknown"),
+        ('{"spend_ceiling": {"incomplete": true}, "error_count": 0}', 0, "unknown"),
+        ('{"spend_ceiling": {"incomplete": false}, "error_count": 1}', 0, "unknown"),
     ],
 )
 def test_run_without_a_status_file_is_read_from_its_report(run, report_json, expected, cost):
@@ -340,21 +361,45 @@ def test_run_without_a_status_file_is_read_from_its_report(run, report_json, exp
     expect(f"Report: {run.report}" in out, out)
 
 
+@pytest.mark.parametrize("report_json", [None, "{", "[]"])
+def test_unreadable_report_of_an_older_run_is_a_config_error(run, report_json):
+    run.report.parent.mkdir(parents=True)
+    run.report.write_text("# Report\n", encoding="utf-8")
+    if report_json is not None:
+        run.report.with_name("report.json").write_text(report_json, encoding="utf-8")
+
+    expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
+
+    expect("report.json" in run.capsys.readouterr().err, "the error does not name the report")
+
+
+@pytest.mark.parametrize("name", ["runs.jsonl", "watch.json"])
+def test_run_file_that_cannot_open_is_a_config_error(run, name):
+    (run.run_dir / name).mkdir(parents=True)
+
+    expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
+
+
 @pytest.mark.parametrize(
     ("name", "content"),
     [
-        ("runs.jsonl", "{\n"),
-        ("runs.jsonl", '{"schemaVersion": 99}\n'),
-        ("watch.json", "{"),
-        ("watch.json", "[]"),
-        ("watch.json", "{}"),
-        ("watch.json", '{"cost_basis": "usd", "report_written": false, "exit_code": true}'),
-        ("watch.json", '{"cost_basis": "usd", "report_written": false, "exit_code": 900}'),
+        ("runs.jsonl", b"{\n"),
+        ("runs.jsonl", b"\xff\n"),
+        ("runs.jsonl", b'{"schemaVersion": 99}\n'),
+        ("runs.jsonl", b'{"schemaVersion": []}\n'),
+        ("runs.jsonl", b'{"schemaVersion": true}\n'),
+        ("watch.json", b"\xff"),
+        ("watch.json", b"{"),
+        ("watch.json", b"[]"),
+        ("watch.json", b"{}"),
+        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": true}'),
+        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": -1}'),
+        ("watch.json", b'{"cost_basis": "usd", "report_written": false, "exit_code": 900}'),
     ],
 )
 def test_unreadable_run_is_a_config_error(run, name, content):
     run.run_dir.mkdir(parents=True)
-    (run.run_dir / name).write_text(content, encoding="utf-8")
+    (run.run_dir / name).write_bytes(content)
 
     expect_equal(run.watch(), cli_mod.EXIT_CONFIG)
 
@@ -362,12 +407,16 @@ def test_unreadable_run_is_a_config_error(run, name, content):
 
 
 def test_unreadable_status_does_not_stop_a_resume(run):
-    run.produce(lambda _: _result())
-    (run.run_dir / "watch.json").write_text("{", encoding="utf-8")
-
+    status_path = run.run_dir / "watch.json"
+    run.produce(lambda _: _result("error", category="server"))
+    status_path.write_text("{", encoding="utf-8")
     expect_equal(run.produce(lambda _: _result(), run_flag="--resume"), cli_mod.EXIT_OK)
-
     expect_equal(run.status()["cost_basis"], "unknown")
+
+    status_path.unlink()
+    status_path.mkdir()
+    expect_equal(run.produce(lambda _: _result(), run_flag="--resume"), cli_mod.EXIT_OK)
+    expect_equal(run.capsys.readouterr().err.count("billing unit is unknown"), 2)
 
 
 def test_failed_status_write_does_not_stop_a_paid_run(run):
@@ -431,55 +480,21 @@ def test_control_characters_do_not_reach_the_terminal(run):
     expect("\x1b" not in run.output(), "an escape sequence reached the terminal")
 
 
-def _sharing_error(code: int) -> PermissionError:
-    error = PermissionError(13, "in use")
-    error.winerror = code
-    return error
+@pytest.mark.parametrize(("method", "name"), [("read_text", "watch.json"), ("open", "runs.jsonl")])
+def test_watcher_waits_for_a_file_the_runner_replaces(run, method, name):
+    run.produce(lambda _: _result())
+    # Windows `open` reports a busy file with no `winerror` code.
+    busy = PermissionError(13, "in use")
+    vars(busy).update(winerror=None)
+    failures = [busy]
+    real_method = getattr(Path, method)
 
-
-def test_record_write_waits_for_a_windows_reader(run):
-    persistence = cli_mod.RunPersistence(run.run_dir)
-    failures = [_sharing_error(5), _sharing_error(32)]
-    real_replace = os.replace
-
-    def busy_then_free(source, target):
-        if failures:
+    def busy_then_free(path, *args, **kwargs):
+        if failures and path.name == name:
             raise failures.pop()
-        real_replace(source, target)
+        return real_method(path, *args, **kwargs)
 
-    run.monkeypatch.setattr("os.replace", busy_then_free)
-    run.monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    run.monkeypatch.setattr(Path, method, busy_then_free)
 
-    persistence.write_record(_record())
-
-    expect_equal(len(list(persistence.iter_records())), 1)
-
-
-@pytest.mark.parametrize(("code", "attempts"), [(32, 20), (None, 1)])
-def test_sharing_retry_is_bounded_and_specific(run, code, attempts):
-    calls: list[int] = []
-    run.monkeypatch.setattr("time.sleep", lambda _seconds: None)
-
-    def always_fails(_source, _target):
-        calls.append(1)
-        raise _sharing_error(code)
-
-    run.monkeypatch.setattr("os.replace", always_fails)
-
-    with pytest.raises(PermissionError):
-        cli_mod.RunPersistence(run.run_dir).write_record(_record())
-
-    expect_equal(len(calls), attempts)
-
-
-@pytest.mark.windows_path
-def test_record_write_survives_a_reader_that_holds_the_file(run):
-    persistence = cli_mod.RunPersistence(run.run_dir)
-    persistence.write_record(_record())
-
-    with persistence.jsonl_path.open(encoding="utf-8") as reader:
-        # On Windows the open reader blocks the replace until this closes it.
-        run.monkeypatch.setattr("time.sleep", lambda _seconds: reader.close())
-        persistence.write_record(_record(fixture_id="F002"))
-
-    expect_equal(len(list(persistence.iter_records())), 2)
+    expect_equal(run.watch(lambda: None), cli_mod.EXIT_OK)
+    expect_equal(failures, [])

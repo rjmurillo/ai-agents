@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import _eval_common
+import actionability_io
 from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
@@ -464,6 +464,8 @@ class ReportWriter:
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"
-        _eval_common.write_atomic(json_path, json.dumps(report_json, indent=2, sort_keys=True))
-        _eval_common.write_atomic(md_path, report_md)
+        actionability_io.atomic_write_text(
+            json_path, json.dumps(report_json, indent=2, sort_keys=True)
+        )
+        actionability_io.atomic_write_text(md_path, report_md)
         return json_path, md_path
