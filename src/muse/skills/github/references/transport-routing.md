@@ -20,7 +20,9 @@ you are on rather than transcribing a second copy here, which would drift.
 | `Transport: gh` | `gh` holds a working credential | Use the scripts in this skill. Nothing changes. |
 | `Transport: gh_unusable` | `gh` cannot reach GitHub for this whole session | Use the GitHub MCP operations below, after checking they are exposed. This is a supported mode, not a fault to escalate. |
 | exit 3 (this preflight) | Quota refusal or transport wobble | Not a transport problem. Wait and retry on `gh`. |
+| exit 3, `probe_timeout` | The probe timed out and the cause is unknown | Retry once. Then check `gh auth status` and GitHub status. |
 | exit 4 | Credential fault the operator can fix | Not a transport problem. Fix the token. |
+| exit 4, `credential_hang` | The local `gh auth token` lookup hung, with no network call | A retry will probably hang too. Clear a stuck `gh auth login` or credential store first. |
 
 The verdict is named `gh_unusable`, not `mcp`, on purpose: the preflight can
 only observe `gh`. It cannot see whether a GitHub MCP server is configured, nor
