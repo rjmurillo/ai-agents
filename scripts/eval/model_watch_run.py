@@ -13,6 +13,7 @@ Stdlib only: this runs under a bare `python3` in CI.
 
 from __future__ import annotations
 
+import importlib
 import re
 import sys
 from pathlib import Path
@@ -31,8 +32,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts import run_with_receipt_child  # noqa: E402
-from scripts.redact_secrets import redact_ci_sink  # noqa: E402
+# The shared runner and redactor live under the repository's `scripts`
+# package, which a bare `python3 scripts/eval/model_watch.py` cannot reach until
+# the repository root is on sys.path. The names are literals.
+run_with_receipt_child = importlib.import_module("scripts.run_with_receipt_child")
+redact_ci_sink = importlib.import_module("scripts.redact_secrets").redact_ci_sink
 
 
 def run_command(argv: Sequence[str], timeout_s: int) -> RunResult:
