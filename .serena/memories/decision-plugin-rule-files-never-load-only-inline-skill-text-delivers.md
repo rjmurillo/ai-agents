@@ -35,6 +35,21 @@ A paraphrased 2,131 B preamble lost most of the full text's lift: Sonnet +0.31
 two clauses gave +0.71 (Sonnet) and +0.62 (Opus), p<0.001, on 33 positive
 scenarios (`evals/reports/plugin-skill-preamble-2026-11-28.md`).
 
+## Update 2026-12-24: most deferred skills fit by trimming
+
+ADR-130 says fitting the 19 deferred skills "needs sections moved into
+`references/`", which ADR-127 decision 7 gates. Measured on `9ab622853b`
+(2026-12-24): `autoplan`, `orphan-ref-validator`, `skill-doctor`, and
+`skillforge` fit with the include after shorter wording alone. No text moved,
+and none is a driver, so decision 7 did not gate them. Delivery went from 0 of
+12 to 12 of 12 plugin calls (Claude Code 2.1.358, haiku 5.5). Label evals gave
+37 of 37 before and after (sonnet 5.5): no regression seen, no gain shown.
+Report: `evals/reports/plugin-preamble-four-skills-2026-12-24.md`.
+
+Still deferred: `skill-bootstrap` (its tests pin one full command per
+subcommand; the best trim tried was 558 B over the limit) and `skillopt` (a
+driver, gap audit G-101). Try a trim before you plan a gated move.
+
 ## Limits
 
 - Single-turn text answers only. Carry-over after the skill ends is not
