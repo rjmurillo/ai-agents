@@ -1,7 +1,7 @@
 ---
 id: ADR-054
 status: accepted
-date: 2026-12-23
+date: 2026-12-24
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -13,7 +13,7 @@ implemented: true
 
 **Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20, 2026-12-23)
 **Date**: 2026-02-19
-**Revised**: 2026-12-23
+**Revised**: 2026-12-24
 **Deciders**: Security Agent, DevOps Agent
 **Context**: Pre-push security scanning to complement CI-based CodeQL
 
@@ -76,8 +76,8 @@ Alternatives rejected:
   all 20 injection and unproved cases in files without that import. The other
   matching registry rule, `formatted-sql-query`, reports at `WARNING`.
 - **Apply the proof only to files that import `sqlite3`.** This also scored
-  36/36. The condition blocked no extra unsafe case, and it would keep the false
-  positive for a constant SQL call in a file that receives its connection.
+  36/36. It would keep the false positive for constant SQL in a file without that
+  import. In such files it would also block the later-argument clears below.
 - **Allowlist an inline `nosemgrep` directive.** The scan disables native
   suppressions, and an annotation proves nothing about the SQL.
 - **Document the literal-SQL pattern only.** Each false positive still costs a
@@ -107,8 +107,8 @@ Limits:
 - The remote Semgrep check has its own policy and does not change.
 
 To roll back, pass `lambda _finding: None` to `findings_are_nonblocking` in
-`scripts/validation/semgrep_constant_sql.py`, and remove the unused `partial`
-import. The rule then blocks every match.
+`scripts/validation/semgrep_constant_sql.py`. Remove the unused `partial` import, and
+`base_dir` from `report_is_nonblocking` and its callers. Every match then blocks.
 
 Refs: issue #7876.
 
