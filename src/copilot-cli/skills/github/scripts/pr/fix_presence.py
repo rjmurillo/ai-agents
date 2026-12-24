@@ -349,7 +349,7 @@ def presence_checker(head_sha: str, repo_path: str) -> Callable[..., Verdict]:
 
 
 def advisory(thread_id: str, path: str | None, sha: str, detail: str) -> str:
-    """Word the stderr line for one absent change.
+    """Word the advisory line for one absent change.
 
     Returns:
         One line. The author names the file, so !r keeps control characters out.

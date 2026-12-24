@@ -120,7 +120,7 @@ def test_status_does_not_fail_the_completion_criterion(repo: Repo) -> None:
     expect_equal(report["fetched_pages_complete"], expected=True)
 
 
-def _run_checker(repo: Repo, thread: Record) -> int:
+def _run_checker(repo: Repo, thread: Record, *options: str) -> int:
     fetched = (repo.head, [thread], True)
     with (
         patch.object(checker, "assert_gh_authenticated"),
@@ -129,7 +129,7 @@ def _run_checker(repo: Repo, thread: Record) -> int:
         ),
         patch.object(checker, "fetch_review_threads", return_value=fetched),
     ):
-        return checker.main(["--pull-request", "1", "--repo-path", str(repo.root)])
+        return checker.main(["--pull-request", "1", "--repo-path", str(repo.root), *options])
 
 
 def _pull_request(head: str, threads: list[Record], total: int = 0) -> Record:
@@ -153,7 +153,7 @@ def _pull_request(head: str, threads: list[Record], total: int = 0) -> Record:
     return {"repository": {"pullRequest": pull_request}}
 
 
-def _run_merge_ready(repo: Repo, thread: Record, **changes: str) -> int:
+def _run_merge_ready(repo: Repo, thread: Record, *options: str, **changes: str) -> int:
     response = _pull_request(repo.head, [thread])
     response["repository"]["pullRequest"].update(changes)
     with (
@@ -165,7 +165,7 @@ def _run_merge_ready(repo: Repo, thread: Record, **changes: str) -> int:
         pytest.MonkeyPatch.context() as patcher,
     ):
         patcher.chdir(repo.root)
-        return merge_ready.main(["--pull-request", "1", "--ignore-ci"])
+        return merge_ready.main(["--pull-request", "1", "--ignore-ci", *options])
 
 
 _READERS = pytest.mark.parametrize(
@@ -206,6 +206,25 @@ def test_advisory_follows_the_reasons(repo: Repo, capsys: pytest.CaptureFixture[
     lines = capsys.readouterr().err.splitlines()
     starts = [line.split()[0] for line in lines]
     expect_equal((code, starts), (1, ["PR", "-", "Advisory:"]))
+
+
+def test_human_output_of_the_checker_counts_the_absent_change(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(_run_checker(repo, _thread(_reverted(repo)), "--output-format", "human"), 0)
+    captured = capsys.readouterr()
+    expect("0 reachable, 1 change-absent, 0 unreachable" in captured.out, captured.out)
+    expect("Advisory: thread T1" in captured.err, captured.err)
+
+
+# The human answer is on stdout alone, so the advisory goes there with it.
+def test_human_output_of_merge_ready_names_the_absent_change(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(_run_merge_ready(repo, _thread(_reverted(repo)), "--output-format", "human"), 0)
+    captured = capsys.readouterr()
+    starts = [line.split()[0] for line in captured.out.splitlines()]
+    expect_equal((starts, captured.err), (["PR", "Advisory:"], ""))
 
 
 def _readiness(repo: Repo, response: Record, *, ignore_threads: bool = False) -> Record:
