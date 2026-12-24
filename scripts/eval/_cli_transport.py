@@ -41,7 +41,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from _cli_child_env import inherited_process_env, minimal_process_env, workspace_filler
+from _cli_child_env import inherited_process_env, minimal_process_env
 
 #: A `subprocess.run` work-alike. Named so the fake a test installs and the
 #: real thing are one type, which is what lets `run_cli` call either without a
@@ -59,7 +59,6 @@ __all__ = [
     "run_cli",
     "safe_process_error",
     "validate_timeout",
-    "workspace_filler",
 ]
 
 #: Same envelope text the Copilot transport sends. Keeping one wording means a

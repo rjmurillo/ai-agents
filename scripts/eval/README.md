@@ -175,7 +175,7 @@ cloud switches), `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL`,
 `gateway`. Isolation does not
 come from the environment: the config directory is relocated, and settings,
 MCP, tools (`--tools ""`), and slash commands are off. The skill harness
-(`_claude_skill_harness.py`) is the exception: its child loads the skill under
+(`_claude_skill_harness/`) is the exception: its child loads the skill under
 test with slash commands on, so it gets the allowlist, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step, and never inherits other
 parent secrets. Proxy variables such as `HTTPS_PROXY` do not reach it.
@@ -974,7 +974,7 @@ judge failed. Each repeat keeps the whole response text in `response`. The
 file must still hold both pools, because that check costs no call: an
 unselected scenario is never sent.
 
-Two harness arms run Claude Code itself, through `_claude_skill_harness.py`
+Two harness arms run Claude Code itself, through `_claude_skill_harness/`
 (issue #6737). `skill-routed` copies the target skill under
 `.claude/skills/<name>/` in a fresh workspace and sends `/<name> <input>`. The
 CLI discovers the skill and expands it, as it does for a user. `harness-baseline`
@@ -995,8 +995,7 @@ tool-free.
 ```python
 from pathlib import Path
 
-from _claude_skill_harness import run_harness
-from _cli_child_env import fixture_installer
+from _claude_skill_harness import fixture_installer, run_harness
 
 reply = run_harness(
     "What is the Zorble client retry limit?",

@@ -75,7 +75,7 @@ points, so a new eval extends one of them instead of adding a format.
 | Guide step | Where it lives here |
 |---|---|
 | Test cases (prompt, expected output) | `bootstrap_eval.py` cases file: `prompt`, `expected_output`, `grader`. A case without a `grader` is a draft; `bootstrap_eval.py check` validates it |
-| With and without the skill | `bootstrap_eval.py` conditions `baseline` and `with_skill`; `scripts/eval/_claude_skill_harness.py` runs the CLI arm |
+| With and without the skill | `bootstrap_eval.py` conditions `baseline` and `with_skill`; `scripts/eval/_claude_skill_harness/run.py` runs the CLI arm |
 | Skill optimization loop (incumbent vs candidate, held-out split) | `skillopt.py`. `skillopt.py report` supplies evidence, benchmark spread, and signals for a result pair; `bootstrap_eval.py score` supplies the same for with-skill vs baseline. Incumbent maps to baseline, candidate to with-skill |
 | Previous version as the baseline | `skillopt.py pair-gate` compares the incumbent's results with the candidate's on the `sel` split, and `skillopt.py hash` pins the incumbent bundle so a null rerun provably used the same bytes; `eval_skill_bootstrap_capability.py` compares `before` and `after` checkouts |
 | Timing and tokens per run | Optional `duration_ms` and `total_tokens` on each `bootstrap_eval.py` results row |
@@ -121,7 +121,7 @@ evals/
 
 `evals/skill-cases/` holds 9 draft cases, 3 each for `skillopt`, `skillify`, and `skillforge` (counted at commit time of this change). Each `source` is `outcome:<ref>` for a defect the repo already fixed, or `lens:<name>` for a documented rule. The `outcome` prompts come from the quoted repro in the fixing PR or its test. No case has a `grader`: no model run has produced an output to read yet, so none is written. After a run, read the outputs, add a grader for each case from what the repository says is true, then `bootstrap_eval.py freeze`.
 
-Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
+Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness/run.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
 
 ## Plugin eval cases (`evals/skills/`)
 

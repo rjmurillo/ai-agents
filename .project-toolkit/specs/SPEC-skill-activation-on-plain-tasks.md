@@ -156,7 +156,7 @@ REQ-10. Report. Each run set SHALL publish thresholds before scores, a method bl
 ## Integrations
 
 - Claude Code CLI (headless, `claude -p`), hub or gateway: a 429 for the pinned model is a stop condition, not a retry-with-another-model. Failure mode: silent serving by another model reads as activation.
-- Skill harness `scripts/eval/_claude_skill_harness.py` offers no tool by default. Issue #7877 added `Read`, `Glob`, and `Grep` as options. It offers none of `Skill`, `Edit`, `Write`, or `Bash`, so it cannot serve REQ-1 yet (issue #8416).
+- Skill harness `scripts/eval/_claude_skill_harness/run.py` offers no tool by default. Issue #7877 added `Read`, `Glob`, and `Grep` as options. It offers none of `Skill`, `Edit`, `Write`, or `Bash`, so it cannot serve REQ-1 yet (issue #8416).
 - SWE-bench Verified grader (swebench 5.0.2) for the forced-fire probe resolved count. The runner scripts are not in the repository (Limits of the evidence of record).
 
 ## Failure modes

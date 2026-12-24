@@ -68,7 +68,7 @@ PYTEST_NON_TMP_ROOT=/tmp/harness-check \
 - `scripts/ci/run_pytest_non_tmp.py` points pytest's temp roots and `TMPDIR` at
   `PYTEST_NON_TMP_ROOT`. CI uses `${{ runner.temp }}/ai-agents-pytest`
   (`.github/workflows/pytest.yml`), and its runner has no `~/.claude/CLAUDE.md`.
-- `ambient_instruction_paths` in `scripts/eval/_claude_skill_harness.py` walks
+- `ambient_instruction_paths` in `scripts/eval/_claude_skill_harness/run.py` walks
   from `tempfile.gettempdir()` up through every ancestor. It looks for
   `CLAUDE.md`, `CLAUDE.local.md`, and a `.claude` entry. It skips `~/.claude`
   itself and still finds `~/.claude/CLAUDE.md`, because an ancestor's
