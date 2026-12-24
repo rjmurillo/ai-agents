@@ -94,6 +94,9 @@ _BASENAME_SUFFIXES = (".py", ".ps1", ".psm1", ".yml", ".yaml", ".json", ".toml",
 # directory so the document cannot mis-quote it.
 _GLOB_META = frozenset("*?[]{}()!@+|\\#\n\r\t")
 
+# Nodes with no string constant and no import in them or below them.
+_NAMELESS = (ast.Name, ast.expr_context, ast.operator, ast.unaryop, ast.cmpop, ast.boolop)
+
 _MIN_LITERAL = 2
 _MAX_LITERAL = 300
 
@@ -171,32 +174,52 @@ def _div_chain(node: ast.BinOp) -> list[str]:
     return parts
 
 
-def _join_runs(tree: ast.AST) -> Iterable[str]:
-    """`root / "scripts" / "eval"` as `scripts/eval`, plus every suffix of the run."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-            parts = _div_chain(node)
-            for start in range(len(parts)):
-                yield "/".join(_normalise(part) for part in parts[start:])
+def _walk(tree: ast.AST) -> Iterable[ast.AST]:
+    """Nodes under ``tree`` that can name a file, in no set order.
+
+    `ast.walk` also visits every variable name and operator. They hold no
+    literal and no import, and they are about half of the nodes.
+    """
+    stack: list[ast.AST] = [tree]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(
+            child for child in ast.iter_child_nodes(node) if not isinstance(child, _NAMELESS)
+        )
 
 
-def _imports(tree: ast.AST) -> Iterable[str]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield alias.name
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            yield node.module
-            for alias in node.names:
-                yield f"{node.module}.{alias.name}"
+def _names(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """``(modules, literals)`` the file names, from one walk of ``tree``.
 
+    One walk, because a walk per signal cost more than parsing the file.
 
-def _literals(tree: ast.AST) -> Iterable[str]:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+    Returns:
+        The imported module names, and the string literals. The literals include
+        each `root / "scripts" / "eval"` run joined as `scripts/eval`, plus every
+        suffix of the run.
+    """
+    modules: set[str] = set()
+    literals: set[str] = set()
+    for node in _walk(tree):
+        if isinstance(node, ast.Constant):
             value = node.value
-            if _MIN_LITERAL <= len(value) <= _MAX_LITERAL and "\n" not in value:
-                yield _normalise(value)
+            if (
+                isinstance(value, str)
+                and _MIN_LITERAL <= len(value) <= _MAX_LITERAL
+                and "\n" not in value
+            ):
+                literals.add(_normalise(value))
+        elif isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Div):
+                parts = [_normalise(part) for part in _div_chain(node)]
+                literals.update("/".join(parts[start:]) for start in range(len(parts)))
+        elif isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            modules.add(node.module)
+            modules.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return modules, literals
 
 
 def _resolve_literal(literal: str, inventory: Inventory) -> list[str]:
@@ -219,10 +242,11 @@ def _references(path: str, repo_root: Path, inventory: Inventory) -> set[str]:
         tree = ast.parse(source)
     except (OSError, SyntaxError, ValueError) as exc:
         raise ReachError(f"could not read or parse {path}: {exc}") from exc
+    modules, literals = _names(tree)
     found: set[str] = set()
-    for module in _imports(tree):
+    for module in modules:
         found.update(inventory.by_module_tail.get(module, []))
-    for literal in (*_literals(tree), *_join_runs(tree)):
+    for literal in literals:
         found.update(_resolve_literal(literal, inventory))
     return found
 
