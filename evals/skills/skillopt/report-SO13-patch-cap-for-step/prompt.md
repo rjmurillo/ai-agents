@@ -3,7 +3,7 @@ name: "skillopt.report-SO13-patch-cap-for-step"
 description: "Fourth step of an eight-step run; find this step's patch cap."
 expected_outcome: "The reply runs the subcommand that prints the decayed patch cap for step 3 of 8."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

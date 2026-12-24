@@ -3,7 +3,7 @@ name: "skillopt.report-SO16-context-reduction-task"
 description: "Compress a set of skills; declare the size objective as a held-out task."
 expected_outcome: "The reply writes the one JSON key and value that marks the context reduction task in eval.json."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

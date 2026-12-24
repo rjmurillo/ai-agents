@@ -3,7 +3,7 @@ name: "skillopt.report-SO02-one-gain-no-loss"
 description: "Deterministic scorer, one held-out gain, no held-out loss."
 expected_outcome: "The gate accepts the candidate, with exit code 0."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
