@@ -34,7 +34,7 @@ instructions the shipped skill would execute. Issue #2050. -->
 
 1. **Minimal diff**. Template edits SHOULD make one logical change at a time; avoid bundling prompt rewrites with toolset changes.
 2. **Preview per platform**. SHOULD inspect the generated output for both target platforms (`src/copilot-cli/agents/<agent>.agent.md` and `src/vs-code-agents/<agent>.agent.md`) to confirm the change renders correctly.
-3. **Check drift detection**. SHOULD run `uv run python build/scripts/detect_agent_drift.py` after generation. It does NOT compare templates against anything; it scores `src/claude/agents` against `src/vs-code-agents`, and `.claude/agents` against `.github/agents`, over the 23 sections in `SECTIONS_TO_COMPARE`, so green does not show your template edit reached every copy. Run `build_all.py --check` for that.
+3. **Check drift detection**. SHOULD run `uv run python build/scripts/detect_agent_drift.py` after generation. It does NOT compare templates against anything; it scores `src/claude/agents` against `src/vs-code-agents`, and `.claude/agents` against `.github/agents`, over the 23 sections in `SECTIONS_TO_COMPARE`, so green does not show your template edit reached every copy. Run `uv run python build/scripts/build_all.py --check` for that.
 
 ## MUST NOT
 

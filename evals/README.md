@@ -12,6 +12,30 @@ This directory holds **production-runnable** eval material:
 
 `evals/` is the **system of record** for the committed spike-eval inputs and outputs. The runner accepts any directory via `--fixtures <path>`; the convention is to point it at `evals/<agent>-spike/fixtures/` so committed fixtures, runs, and reports stay co-located. Pointing the runner elsewhere is operator-supported (for example, when iterating on a draft corpus before commit) but the resulting artifacts are not part of the system of record until they land under `evals/`.
 
+### Capping API spend
+
+Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
+first-party Anthropic transport and model. Add `--dry-run` to see the ceiling
+and the maximum reservation for one request without calling the API. The
+reservation covers the model's full input context, the response token
+limit, and any US-only inference surcharge. The runner releases unused funds when the API returns valid usage
+and keeps the reservation after a timeout, an HTTP error, or missing usage.
+Retries need their own reservation. Because one reservation prices the full
+context window ($3.367584 for `claude-sonnet-4-6`), a ceiling below that
+figure starts no call. Size the ceiling as the spend you expect plus one
+reservation, or two on a model that rejects `temperature`: the rejected first
+request keeps its reservation, and later requests omit the field.
+
+When the next request cannot fit, the runner writes both reports with the
+completed grades. It exits 0, or 1 when a recorded call errored, as the
+longitudinal pilot does. The JSON `spend_ceiling` object records the
+amount accounted for, the planned calls, the recorded calls including errors, and the
+incomplete status. Partial reports suppress the overall comparison.
+Each invocation gets its own ceiling. Pass `--ceiling-usd` with
+`--resume` to cap new calls while keeping the previously recorded grades.
+The runner rejects capped requests on transports or models without a
+verified USD bound.
+
 ## Relationship to `tests/evals/`
 
 `tests/evals/` holds **scenario JSON for prompt-behavioral evaluation per ADR-057** (before/after prompt-change). Those scenarios drive `scripts/eval/eval-prompt-change.py` and are not held-out for the agent-vs-baseline spike.

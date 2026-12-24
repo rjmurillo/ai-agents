@@ -346,3 +346,20 @@ def test_pilot_survives_a_stdout_encoding_without_the_reply_characters(repo, mon
     expect_equal(rc, cli_mod.EXIT_OK)
     expect_equal(len(adapter.calls), 4)
     _expect_lines(out, "\\U0001f512", "pilot_summary calls=4 errors=0")
+
+
+def test_pilot_stops_before_a_call_the_ceiling_cannot_cover(repo, monkeypatch, capsys):
+    _, fixtures_dir = repo
+    monkeypatch.delenv("EVAL_PROVIDER", raising=False)
+    adapter = _RecordingAdapter(lambda _: _success("IDENTIFY. traversal"))
+    _install(monkeypatch, adapter)
+
+    # One claude-sonnet-5-5 reservation is $2.245056, so a $1 ceiling admits no call.
+    rc = cli_mod.main(_argv(fixtures_dir, "--pilot", "1", "--ceiling-usd", "1"))
+
+    expect_equal((rc, adapter.calls), (cli_mod.EXIT_OK, []))
+    _expect_lines(
+        capsys.readouterr().out,
+        "pilot: stopped before a call that could exceed --ceiling-usd",
+        "pilot_summary calls=0 errors=0 assertions_passed=0/0",
+    )

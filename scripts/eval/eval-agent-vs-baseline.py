@@ -5,7 +5,7 @@
 
 DESIGN-004 §5. Pipeline:
 
-    CLI -> FixtureValidator -> PlanRunner ->
+    CLI -> FixtureValidator -> plan_runner.PlanRunner ->
         (dry-run path: print plan, exit)
     or
         (live path: AnthropicAPIAdapter + _scoring_engine.ScoringEngine + RunPersistence)
@@ -32,9 +32,12 @@ import os
 import re
 import sys
 import uuid
+from itertools import product
 from pathlib import Path
 from typing import Any, cast
 
+import _eval_api_adapter as api_adapter
+import _plan_runner as plan_runner
 import _scoring_engine
 from _billing_matrix import (
     BILLING_MODES,
@@ -56,15 +59,6 @@ from _eval_agent_types import (
     SchemaVersionError,
     VariantLiteral,
 )
-from _eval_api_adapter import AnthropicAPIAdapter, APICallResult
-from _eval_common import MalformedProviderMetadataError
-from _plan_runner import (
-    FORM_FACTOR_VARIANTS,
-    VARIANTS,
-    ExecutionPlan,
-    PlanRunner,
-    UnsupportedModelError,
-)
 from _report_aggregator import EmptyRunError, ReportAggregator, compute_form_factor
 from _report_writer import ReportWriter
 from _run_persistence import (
@@ -74,6 +68,12 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
+
+# Entry-point tests read these names from this module, so they stay module
+# attributes while the calls go through the imported modules.
+AnthropicAPIAdapter = api_adapter.AnthropicAPIAdapter
+APICallResult = api_adapter.APICallResult
+MalformedProviderMetadataError = api_adapter.MalformedProviderMetadataError
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -555,6 +555,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="validate fixtures and print plan; no API calls",
     )
     parser.add_argument(
+        "--ceiling-usd",
+        type=plan_runner.parse_ceiling,
+        help=(
+            "maximum spend for this invocation on supported first-party Anthropic models; "
+            "stop before a request that could exceed it, report completed grades, and exit "
+            "0 (1 when a recorded call errored)"
+        ),
+    )
+    parser.add_argument(
         "--include-skill",
         action="store_true",
         help=(
@@ -686,7 +695,7 @@ def _execute_one(
     model_id: str,
     agent_prompt: str,
     agent_prompt_ref: str,
-    adapter: AnthropicAPIAdapter,
+    adapter: api_adapter.AnthropicAPIAdapter,
     scoring_engine: _scoring_engine.ScoringEngine,
     seed: int | None,
     skill_prompt: str | None = None,
@@ -703,7 +712,7 @@ def _execute_one(
     )
     fixture_sha = _fixture_sha(fixture_path)
 
-    api_result: APICallResult = adapter.call_model(
+    api_result: api_adapter.APICallResult = adapter.call_model(
         prompt=user,
         model_id=model_id,
         fixture_id=fixture.id,
@@ -778,7 +787,7 @@ def _run_live(
     args: argparse.Namespace,
     fixtures: list[Fixture],
     fixture_paths: list[Path],
-    plan: ExecutionPlan,
+    plan: plan_runner.ExecutionPlan,
 ) -> int:
     """Execute the live run loop. Returns exit code."""
     try:
@@ -841,6 +850,7 @@ def _run_live(
                 )
                 return EXIT_CONFIG
     adapter = AnthropicAPIAdapter(seed=args.seed)
+    spend_ceiling = api_adapter.ACTIVE_SPEND_CEILING.get()
 
     import time as _time
 
@@ -858,99 +868,101 @@ def _run_live(
     executed_fixtures: set[str] = set()
     fixtures_with_errors: set[str] = set()
 
-    for fixture in plan.fixtures:
+    for fixture, variant, run_index in product(plan.fixtures, plan.variants, range(plan.n_runs)):
         fixture_path = fixture_path_by_id[fixture.id]
-        for variant in plan.variants:
-            for run_index in range(plan.n_runs):
-                # Pre-call skip is only valid under --resume. In fresh-run
-                # mode, RunDirectoryNotFreshError already prevented us from
-                # opening a populated dir, so `is_completed` cannot be True.
-                # Guarding here keeps the contract explicit.
-                if args.resume and persistence.is_completed(fixture.id, variant, run_index):
-                    print(
-                        json.dumps(
-                            {
-                                "level": "info",
-                                "event": "resume_skip",
-                                "fixture_id": fixture.id,
-                                "variant": variant,
-                                "run_index": run_index,
-                            }
-                        ),
-                        file=sys.stderr,
-                    )
-                    resume_skips_count += 1
-                    total_records += 1
-                    continue
-                try:
-                    record = _execute_one(
-                        fixture=fixture,
-                        fixture_path=fixture_path,
-                        variant=variant,
-                        run_index=run_index,
-                        model_id=plan.model_id,
-                        agent_prompt=agent_prompt,
-                        agent_prompt_ref=agent_prompt_ref,
-                        adapter=adapter,
-                        scoring_engine=engine,
-                        seed=args.seed,
-                        skill_prompt=skill_prompt,
-                        skill_prompt_ref=skill_prompt_ref,
-                    )
-                except RuntimeError as exc:
-                    # Defense in depth: prior to commit 0df0f324 the
-                    # adapter propagated `RuntimeError` from
-                    # `load_api_key()`; that was caught here and mapped
-                    # to `EXIT_AUTH`. The adapter now returns
-                    # `APICallResult(error_category="auth")` instead, so
-                    # this branch is reached only by genuinely
-                    # unexpected propagation. Keep the substring match
-                    # as a safety net for any future construction-time
-                    # raise the adapter does not categorize.
-                    if "ANTHROPIC_API_KEY" in str(exc):
-                        print(
-                            json.dumps(
-                                {
-                                    "level": "error",
-                                    "event": "auth_failure",
-                                    "message": str(exc),
-                                }
-                            ),
-                            file=sys.stderr,
-                        )
-                        return EXIT_AUTH
-                    raise
-                # Adapter-categorized auth failure (transport
-                # construction failed; today: missing
-                # `ANTHROPIC_API_KEY`). Honor the AGENTS.md exit-code
-                # contract: auth-class errors exit with `EXIT_AUTH`.
-                if record.error_category == "auth":
-                    print(
-                        json.dumps(
-                            {
-                                "level": "error",
-                                "event": "auth_failure",
-                                "fixture_id": record.fixture_id,
-                                "variant": record.variant,
-                                "run_index": record.run_index,
-                            }
-                        ),
-                        file=sys.stderr,
-                    )
-                    return EXIT_AUTH
-                try:
-                    persistence.write_record(record)
-                except DuplicateRunError as exc:
-                    print(f"error: {exc}", file=sys.stderr)
-                    return EXIT_LOGIC
-                except SchemaVersionError as exc:
-                    print(f"error: {exc}", file=sys.stderr)
-                    return EXIT_CONFIG
-                executed_fixtures.add(fixture.id)
-                if record.outcome == "error":
-                    error_count += 1
-                    fixtures_with_errors.add(fixture.id)
-                total_records += 1
+        # Pre-call skip is only valid under --resume. In fresh-run
+        # mode, RunDirectoryNotFreshError already prevented us from
+        # opening a populated dir, so `is_completed` cannot be True.
+        # Guarding here keeps the contract explicit.
+        if args.resume and persistence.is_completed(fixture.id, variant, run_index):
+            print(
+                json.dumps(
+                    {
+                        "level": "info",
+                        "event": "resume_skip",
+                        "fixture_id": fixture.id,
+                        "variant": variant,
+                        "run_index": run_index,
+                    }
+                ),
+                file=sys.stderr,
+            )
+            resume_skips_count += 1
+            total_records += 1
+            continue
+        try:
+            if spend_ceiling is not None:
+                spend_ceiling.require_capacity()
+            record = _execute_one(
+                fixture=fixture,
+                fixture_path=fixture_path,
+                variant=variant,
+                run_index=run_index,
+                model_id=plan.model_id,
+                agent_prompt=agent_prompt,
+                agent_prompt_ref=agent_prompt_ref,
+                adapter=adapter,
+                scoring_engine=engine,
+                seed=args.seed,
+                skill_prompt=skill_prompt,
+                skill_prompt_ref=skill_prompt_ref,
+            )
+        except api_adapter.SpendCeilingReachedError:
+            break
+        except RuntimeError as exc:
+            # Defense in depth: prior to commit 0df0f324 the
+            # adapter propagated `RuntimeError` from
+            # `load_api_key()`; that was caught here and mapped
+            # to `EXIT_AUTH`. The adapter now returns
+            # `APICallResult(error_category="auth")` instead, so
+            # this branch is reached only by genuinely
+            # unexpected propagation. Keep the substring match
+            # as a safety net for any future construction-time
+            # raise the adapter does not categorize.
+            if "ANTHROPIC_API_KEY" in str(exc):
+                print(
+                    json.dumps(
+                        {
+                            "level": "error",
+                            "event": "auth_failure",
+                            "message": str(exc),
+                        }
+                    ),
+                    file=sys.stderr,
+                )
+                return EXIT_AUTH
+            raise
+        # Adapter-categorized auth failure (transport
+        # construction failed; today: missing
+        # `ANTHROPIC_API_KEY`). Honor the AGENTS.md exit-code
+        # contract: auth-class errors exit with `EXIT_AUTH`.
+        if record.error_category == "auth":
+            print(
+                json.dumps(
+                    {
+                        "level": "error",
+                        "event": "auth_failure",
+                        "fixture_id": record.fixture_id,
+                        "variant": record.variant,
+                        "run_index": record.run_index,
+                    }
+                ),
+                file=sys.stderr,
+            )
+            return EXIT_AUTH
+        try:
+            persistence.write_record(record)
+        except DuplicateRunError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_LOGIC
+        except SchemaVersionError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_CONFIG
+        executed_fixtures.add(fixture.id)
+        if record.outcome == "error":
+            error_count += 1
+            fixtures_with_errors.add(fixture.id)
+        total_records += 1
 
     if resume_skips_count > 0:
         print(
@@ -967,7 +979,7 @@ def _run_live(
     wall_clock_seconds = _time.monotonic() - wall_start
 
     executed_records = total_records - resume_skips_count
-    if executed_fixtures:
+    if executed_fixtures and not (spend_ceiling and spend_ceiling.incomplete):
         # Per-fixture error rate: REQ-004 AC-3. Keep `error_count` and
         # `executed_records` in the structured log so operators can
         # correlate with the per-record counts in the report.
@@ -991,8 +1003,18 @@ def _run_live(
             )
             return EXIT_LOGIC
 
+    records = list(persistence.iter_records())
+    budget_report = None
+    if spend_ceiling is not None:
+        completed = sum(
+            record.fixture_id in fixture_path_by_id
+            and record.variant in plan.variants
+            and 0 <= record.run_index < plan.n_runs
+            for record in records
+        )
+        budget_report = spend_ceiling.report(completed, plan.planned_calls)
     return _generate_report(
-        records=list(persistence.iter_records()),
+        records=records,
         run_id=run_id,
         model_id=plan.model_id,
         agent=args.agent,
@@ -1003,6 +1025,7 @@ def _run_live(
         run_dir=run_dir,
         persistence=persistence,
         error_count=error_count,
+        spend_ceiling=budget_report,
     )
 
 
@@ -1019,6 +1042,7 @@ def _generate_report(
     run_dir: Path,
     persistence: RunPersistence,
     error_count: int,
+    spend_ceiling: plan_runner.SpendCeilingReport | None = None,
 ) -> int:
     """Aggregate records and write report. Halts on >30% flakiness."""
     # Same resolution order the transport uses (`_eval_api_adapter`): the
@@ -1040,7 +1064,8 @@ def _generate_report(
     seeds = {record.seed for record in records}
     seed = seeds.pop() if len(seeds) == 1 else None
     try:
-        aggregate = aggregator.aggregate()
+        incomplete = spend_ceiling is not None and spend_ceiling["incomplete"]
+        aggregate = aggregator.aggregate(incomplete=incomplete)
     except EmptyRunError as exc:
         print(
             json.dumps(
@@ -1054,7 +1079,7 @@ def _generate_report(
             file=sys.stderr,
         )
         return EXIT_LOGIC
-    except UnsupportedModelError as exc:
+    except plan_runner.UnsupportedModelError as exc:
         print(
             json.dumps(
                 {
@@ -1073,7 +1098,7 @@ def _generate_report(
     )
     form_factor = None
     has_skill_records = any(record.variant == "skill" for record in records)
-    if has_skill_records:
+    if has_skill_records and not incomplete:
         try:
             form_factor = compute_form_factor(
                 records,
@@ -1093,6 +1118,7 @@ def _generate_report(
                 system_fingerprints=system_fingerprints,
                 credential_steps=recorded_steps(),
                 seed=seed,
+                spend_ceiling=spend_ceiling,
             )
             print(
                 json.dumps(
@@ -1123,12 +1149,29 @@ def _generate_report(
         fixture_set_sha=_fixture_set_sha(fixture_paths),
         fixture_ids=fixture_ids,
         wall_clock_seconds=wall_clock_seconds,
-        recommendation="halt-due-to-flakiness" if halt else None,
+        recommendation="halt-due-to-flakiness" if halt and not incomplete else None,
         system_fingerprints=system_fingerprints,
         credential_steps=recorded_steps(),
         seed=seed,
         form_factor=form_factor,
+        spend_ceiling=spend_ceiling,
     )
+    if spend_ceiling is not None and incomplete:
+        print(
+            json.dumps(
+                {
+                    "level": "warning",
+                    "event": "spend_ceiling_reached",
+                    **spend_ceiling,
+                    "report_json": str(json_path),
+                    "report_md": str(md_path),
+                }
+            ),
+            file=sys.stderr,
+        )
+        # Match eval_longitudinal_pilot.py: the report's incomplete flag marks
+        # the stop, and exit 3 stays reserved for transport failures.
+        return EXIT_LOGIC if any(record.outcome == "error" for record in records) else EXIT_OK
     if halt:
         print(
             json.dumps(
@@ -1250,7 +1293,7 @@ def _run_pilot(
     args: argparse.Namespace,
     fixtures: list[Fixture],
     fixture_paths: list[Path],
-    plan: ExecutionPlan,
+    plan: plan_runner.ExecutionPlan,
 ) -> int:
     """Issue #8324: run the plan live, print each graded response, write nothing.
 
@@ -1279,36 +1322,41 @@ def _run_pilot(
         "not recorded under runs/ or reports/"
     )
     calls = errors = passed = graded = 0
-    for fixture in plan.fixtures:
-        for variant in plan.variants:
-            for run_index in range(plan.n_runs):
-                record = _execute_one(
-                    fixture=fixture,
-                    fixture_path=fixture_path_by_id[fixture.id],
-                    variant=variant,
-                    run_index=run_index,
-                    model_id=plan.model_id,
-                    agent_prompt=agent_prompt,
-                    agent_prompt_ref=agent_prompt_ref,
-                    adapter=adapter,
-                    scoring_engine=engine,
-                    seed=args.seed,
-                    skill_prompt=skill_prompt,
-                    skill_prompt_ref=skill_prompt_ref,
-                )
-                if record.error_category == "auth":
-                    print(
-                        json.dumps({"level": "error", "event": "auth_failure", "pilot": True}),
-                        file=sys.stderr,
-                    )
-                    return EXIT_AUTH
-                calls += 1
-                _print_pilot_record(record)
-                if record.outcome != "success":
-                    errors += 1
-                    continue
-                graded += len(record.assertions)
-                passed += sum(1 for result in record.assertions if result.passed)
+    spend_ceiling = api_adapter.ACTIVE_SPEND_CEILING.get()
+    for fixture, variant, run_index in product(plan.fixtures, plan.variants, range(plan.n_runs)):
+        try:
+            if spend_ceiling is not None:
+                spend_ceiling.require_capacity()
+            record = _execute_one(
+                fixture=fixture,
+                fixture_path=fixture_path_by_id[fixture.id],
+                variant=variant,
+                run_index=run_index,
+                model_id=plan.model_id,
+                agent_prompt=agent_prompt,
+                agent_prompt_ref=agent_prompt_ref,
+                adapter=adapter,
+                scoring_engine=engine,
+                seed=args.seed,
+                skill_prompt=skill_prompt,
+                skill_prompt_ref=skill_prompt_ref,
+            )
+        except api_adapter.SpendCeilingReachedError:
+            print("pilot: stopped before a call that could exceed --ceiling-usd")
+            break
+        if record.error_category == "auth":
+            print(
+                json.dumps({"level": "error", "event": "auth_failure", "pilot": True}),
+                file=sys.stderr,
+            )
+            return EXIT_AUTH
+        calls += 1
+        _print_pilot_record(record)
+        if record.outcome != "success":
+            errors += 1
+            continue
+        graded += len(record.assertions)
+        passed += sum(1 for result in record.assertions if result.passed)
     print(f"pilot_summary calls={calls} errors={errors} assertions_passed={passed}/{graded}")
     return EXIT_EXTERNAL if errors else EXIT_OK
 
@@ -1318,7 +1366,7 @@ def _run_live_with_metadata_exit(
     args: argparse.Namespace,
     fixtures: list[Fixture],
     fixture_paths: list[Path],
-    plan: ExecutionPlan,
+    plan: plan_runner.ExecutionPlan,
 ) -> int:
     """Map typed provenance refusal to a child-visible external failure."""
     runner = _run_pilot if getattr(args, "pilot", None) else _run_live
@@ -1340,6 +1388,35 @@ def _run_live_with_metadata_exit(
             file=sys.stderr,
         )
         return EXIT_EXTERNAL
+
+
+def _spend_ceiling_for(args: argparse.Namespace, model_id: str) -> plan_runner.SpendCeiling | None:
+    """Build the invocation's ceiling for the transport `EVAL_PROVIDER` names.
+
+    Returns:
+        None when `--ceiling-usd` is absent, else the ceiling.
+    """
+    provider = os.environ.get("EVAL_PROVIDER")
+    max_tokens = api_adapter.DEFAULT_MAX_TOKENS
+    return (
+        plan_runner.SpendCeiling(args.ceiling_usd, model_id, provider, max_tokens)
+        if args.ceiling_usd is not None
+        else None
+    )
+
+
+def _ceiling_plan_lines(spend_ceiling: plan_runner.SpendCeiling | None) -> list[str]:
+    """Describe the ceiling for `--dry-run`.
+
+    Returns:
+        The ceiling and one request's reservation, or no lines without a ceiling.
+    """
+    if spend_ceiling is None:
+        return []
+    return [
+        f"ceiling_usd={spend_ceiling.ceiling_usd}",
+        f"request_reserve_usd={spend_ceiling.reserve_usd}",
+    ]
 
 
 def _resolve_pilot_args(args: argparse.Namespace) -> bool:
@@ -1395,16 +1472,17 @@ def main(argv: list[str] | None = None) -> int:
     # --skill-path implies --include-skill: supplying a path is an explicit
     # opt-in to the third variant.
     include_skill = args.include_skill or args.skill_path is not None
-    variants = FORM_FACTOR_VARIANTS if include_skill else VARIANTS
+    variants = plan_runner.FORM_FACTOR_VARIANTS if include_skill else plan_runner.VARIANTS
     try:
-        plan = PlanRunner.build_plan(
+        plan = plan_runner.PlanRunner.build_plan(
             fixtures=fixtures,
             model_id=args.model,
             n_runs=args.n_runs,
             variants=variants,
             provider=getattr(args, "provider", None),
         )
-    except (ValueError, UnsupportedModelError) as exc:
+        spend_ceiling = _spend_ceiling_for(args, plan.model_id)
+    except (ValueError, plan_runner.UnsupportedModelError) as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
@@ -1416,15 +1494,17 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_CONFIG
 
     if args.dry_run:
-        _print_plan(PlanRunner.format_plan_lines(plan))
+        _print_plan(plan_runner.PlanRunner.format_plan_lines(plan))
+        _print_plan(_ceiling_plan_lines(spend_ceiling))
         return EXIT_OK
 
-    return _run_live_with_metadata_exit(
-        args=args,
-        fixtures=fixtures,
-        fixture_paths=paths,
-        plan=plan,
-    )
+    token = api_adapter.ACTIVE_SPEND_CEILING.set(spend_ceiling)
+    try:
+        return _run_live_with_metadata_exit(
+            args=args, fixtures=fixtures, fixture_paths=paths, plan=plan
+        )
+    finally:
+        api_adapter.ACTIVE_SPEND_CEILING.reset(token)
 
 
 if __name__ == "__main__":

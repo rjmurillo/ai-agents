@@ -142,18 +142,27 @@ def _is_candidate(path: Path, subject: Subject) -> bool:
 def find_report(reports_dir: Path, subject: Subject, model_id: str, sha: str) -> dict[str, Any]:
     """Return the single child report for ``model_id`` on fixture set ``sha``."""
     matches = []
+    stopped = []
     for path in sorted(reports_dir.glob("sweep-*/report.json")):
         if not _is_candidate(path, subject):
             continue
         report = json.loads(path.read_text(encoding="utf-8"))
-        if report.get("model_id") == model_id and report.get("fixture_set_sha") == sha:
-            matches.append((path, report))
+        if report.get("model_id") != model_id or report.get("fixture_set_sha") != sha:
+            continue
+        # A --ceiling-usd stop grades only part of the plan, so it is never a
+        # candidate and cannot make a completed report ambiguous.
+        ceiling = report.get("spend_ceiling")
+        if isinstance(ceiling, dict) and ceiling.get("incomplete"):
+            stopped.append(str(path.relative_to(REPO_ROOT)))
+            continue
+        matches.append((path, report))
     if len(matches) != 1:
         found = [str(p.relative_to(REPO_ROOT)) for p, _ in matches]
         where = reports_dir.relative_to(REPO_ROOT)
+        skipped = f"; skipped ceiling-stopped: {stopped}" if stopped else ""
         raise RollupError(
             f"expected one {subject.variant} report for {subject.name} on {model_id} "
-            f"under {where} on the current fixtures, found {len(matches)}: {found}"
+            f"under {where} on the current fixtures, found {len(matches)}: {found}{skipped}"
         )
     path, report = matches[0]
     report["_path"] = path.parent.relative_to(REPO_ROOT).as_posix()

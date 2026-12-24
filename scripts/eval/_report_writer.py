@@ -16,10 +16,14 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
+
+if TYPE_CHECKING:
+    from _plan_runner import SpendCeilingReport
 
 
 def _atomic_write(path: Path, content: str) -> None:
@@ -71,6 +75,7 @@ def _build_report_json(
     seed: int | None = None,
     form_factor: FormFactorComparison | None = None,
     credential_steps: list[str] | None = None,
+    spend_ceiling: SpendCeilingReport | None = None,
 ) -> dict[str, object]:
     """Serialize the AggregateResult into the report.json shape.
 
@@ -120,6 +125,18 @@ def _build_report_json(
     }
     if form_factor is not None:
         payload["form_factor"] = _form_factor_payload(form_factor)
+    if spend_ceiling is not None:
+        payload["spend_ceiling"] = spend_ceiling
+        if spend_ceiling["incomplete"]:
+            comparisons = (
+                "agent_recall",
+                "baseline_recall",
+                "recall_delta",
+                "bootstrap_ci_95",
+                "recall_with_errors",
+                "recall_excluding_errors",
+            )
+            payload.update(dict.fromkeys(comparisons))
     return payload
 
 
@@ -204,19 +221,26 @@ def _render_form_factor_section(form_factor: FormFactorComparison | None) -> str
 def _render_per_fixture_section(aggregate: AggregateResult) -> str:
     if not aggregate.per_fixture_pass_rates:
         return "## Per-Fixture Pass Rates\n\n_No fixtures recorded._\n"
+    variant_names = ["agent", "baseline"]
+    if any("skill" in variants for variants in aggregate.per_fixture_pass_rates.values()):
+        variant_names.append("skill")
+    labels = " | ".join(name.title() for name in variant_names)
+    dividers = "|".join("---" for _ in variant_names)
     lines = [
         "## Per-Fixture Pass Rates",
         "",
-        "Pass rate per run (variant: agent | baseline).",
+        "Pass rate per run.",
         "",
-        "| Fixture | Agent | Baseline |",
-        "|---|---|---|",
+        f"| Fixture | {labels} |",
+        f"|---|{dividers}|",
     ]
     for fixture_id in sorted(aggregate.per_fixture_pass_rates):
         variants = aggregate.per_fixture_pass_rates[fixture_id]
-        agent = ",".join(f"{r:.2f}" for r in variants.get("agent", []))
-        baseline = ",".join(f"{r:.2f}" for r in variants.get("baseline", []))
-        lines.append(f"| {fixture_id} | {agent or '-'} | {baseline or '-'} |")
+        rates = [
+            ",".join(f"{rate:.2f}" for rate in variants.get(name, [])) or "-"
+            for name in variant_names
+        ]
+        lines.append(f"| {fixture_id} | " + " | ".join(rates) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -348,6 +372,7 @@ def _render_markdown(
     seed: int | None = None,
     form_factor: FormFactorComparison | None = None,
     credential_steps: list[str] | None = None,
+    spend_ceiling: SpendCeilingReport | None = None,
 ) -> str:
     """Compose REPORT.md in stepdown order: header → summary → details."""
     header = (
@@ -366,6 +391,23 @@ def _render_markdown(
         header += f"- Credential step: {rendered}\n"
     if seed is not None:
         header += f"- Seed: `{seed}`\n"
+    if spend_ceiling is not None:
+        complete = not spend_ceiling["incomplete"]
+        status = "Complete" if complete else "Incomplete: next request could exceed ceiling"
+        header += (
+            f"- Spend ceiling: ${spend_ceiling['ceiling_usd']:.6f}\n"
+            f"- Spend accounted: ${spend_ceiling['accounted_usd']:.6f}\n"
+            f"- Run status: {status} "
+            f"({spend_ceiling['completed_calls']}/{spend_ceiling['planned_calls']} calls)\n"
+        )
+        if not complete:
+            return "\n".join(
+                (
+                    header,
+                    _render_per_fixture_section(aggregate),
+                    _render_cost_section(aggregate, wall_clock_seconds),
+                )
+            )
     sections = [
         header,
         _render_summary_table(aggregate),
@@ -401,6 +443,7 @@ class ReportWriter:
         seed: int | None = None,
         form_factor: FormFactorComparison | None = None,
         credential_steps: list[str] | None = None,
+        spend_ceiling: SpendCeilingReport | None = None,
     ) -> tuple[Path, Path]:
         """Render both files. Returns (json_path, markdown_path)."""
         run_reports_dir = self._reports_dir / run_id
@@ -419,6 +462,7 @@ class ReportWriter:
             seed=seed,
             form_factor=form_factor,
             credential_steps=credential_steps,
+            spend_ceiling=spend_ceiling,
         )
         report_md = _render_markdown(
             aggregate=aggregate,
@@ -434,6 +478,7 @@ class ReportWriter:
             seed=seed,
             form_factor=form_factor,
             credential_steps=credential_steps,
+            spend_ceiling=spend_ceiling,
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"

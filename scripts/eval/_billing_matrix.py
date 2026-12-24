@@ -59,6 +59,15 @@ COST_BASIS_REQUESTS = "requests"
 STATUS_VERIFIED = "VERIFIED"
 STATUS_UNVERIFIED = "UNVERIFIED"
 
+# The SDK shares the first-party billing cell but uses a separate transport.
+_DIRECT_ANTHROPIC_ALIASES = ("anthropic", "claude-api", "anthropic-http", "anthropic-urllib")
+DEFAULT_ANTHROPIC_NAMES = frozenset(("", *_DIRECT_ANTHROPIC_ALIASES))
+
+
+def is_default_anthropic(name: str | None) -> bool:
+    """True when the name selects the built-in urllib Anthropic transport."""
+    return (name or "").strip().lower() in DEFAULT_ANTHROPIC_NAMES
+
 
 class BillingMatrixError(RuntimeError):
     """An unusable harness, billing mode, or combination of the two."""
@@ -123,13 +132,7 @@ _CELLS: tuple[MatrixCell, ...] = (
         harness="claude",
         payer="api",
         provider="anthropic",
-        aliases=(
-            "anthropic",
-            "claude-api",
-            "anthropic-http",
-            "anthropic-urllib",
-            "anthropic-sdk",
-        ),
+        aliases=(*_DIRECT_ANTHROPIC_ALIASES, "anthropic-sdk"),
         transport="Anthropic Messages API over urllib (dependency-free default)",
         env_vars_read=("ANTHROPIC_API_KEY",),
         env_var_required=True,
