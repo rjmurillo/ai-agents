@@ -169,6 +169,22 @@ def published_text(args: argparse.Namespace, body: str) -> str:
     return str(provenance.with_human_marker(args.source, text))
 
 
+def _wanted_labels(given: list[str], required: list[str]) -> list[str]:
+    """Merge the given labels with the validator's, each once.
+
+    ``set_labels`` splits on commas and GitHub ignores case, so each value is split and
+    compared the same way. ``friction`` in any spelling is the validator's ``friction``.
+
+    Returns:
+        The label names, without surrounding whitespace.
+    """
+    names = [part.strip() for value in [*required, *given] for part in value.split(",")]
+    merged: dict[str, str] = {}
+    for name in filter(None, names):
+        merged.setdefault(name.lower(), name)
+    return list(merged.values())
+
+
 def _set_labels(runner: Runner, number: int, labels: list[str], scope: list[str]) -> None:
     """Apply every other label, then ``friction`` alone, which puts the issue in the queue.
 
@@ -393,7 +409,7 @@ def main(argv: list[str] | None = None, runner: Runner = default_runner) -> int:
     if not result.valid:
         print(json.dumps({"created": None, "valid": False, "errors": result.errors}))
         return EXIT_INVALID
-    labels = list(dict.fromkeys(label for label in [*args.label, *result.labels] if label))
+    labels = _wanted_labels(args.label, result.labels)
     if args.dry_run:
         print(json.dumps({"created": None, "valid": True, "dry_run": True, "labels": labels}))
         return EXIT_OK

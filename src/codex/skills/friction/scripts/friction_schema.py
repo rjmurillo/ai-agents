@@ -25,10 +25,12 @@ MAX_COST_VALUE = 10**12
 FINDING_FENCE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 
 _HEADING = re.compile(r"## (.+?)\s*")
-_FENCE_OPEN = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+# The prefix holds the list markers of a fence that opens inside a list item.
+_FENCE_OPEN = re.compile(r"( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) {1,4})*)(`{3,}(?=[^`]*$)|~{3,})")
 _FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
-# Four spaces or a tab make code or a nested item, so neither is a bullet of the section.
-_BULLET = re.compile(r" {0,3}([-*] .*)")
+# Four spaces or a tab before the marker make code, so that line is no bullet.
+_BULLET = re.compile(r"( {0,3})([-*] .*)")
+_MARKER_WIDTH = 2
 _COST_ROW = re.compile(r"- (\S+) (\w+)(.*)")
 _COUNT_ROW = re.compile(r"- (\w+): (.*)")
 _DECIMAL = re.compile(r"\d[\d,]{0,40}(?:\.\d{1,40})?")
@@ -86,27 +88,42 @@ def _closes(line: str, opener: str) -> bool:
     return match[1][0] == opener[0] and len(match[1]) >= len(opener)
 
 
+def _leaves_item(line: str, content: int) -> bool:
+    return bool(line.strip()) and len(line) - len(line.lstrip(" ")) < content
+
+
 def _mark_fences(lines: list[str]) -> list[tuple[str, bool]]:
     """Pair each line with whether it belongs to a fenced code block.
 
     A fence opens with three or more backticks or tildes and closes with a line of the
     same character, at least as long, and nothing else. An unclosed fence runs to the end
-    of the body, as CommonMark reads it.
+    of the list item that holds it, or of the body, as CommonMark reads it.
 
     Returns:
         The lines in order, each with its flag. A fence line itself counts as fenced.
     """
     marked = []
-    opener = ""
+    opener, content = "", 0
     for line in lines:
-        if opener:
+        if opener and not _leaves_item(line, content):
             marked.append((line, True))
-            opener = "" if _closes(line, opener) else opener
+            opener = "" if _closes(line[content:], opener) else opener
             continue
         match = _FENCE_OPEN.match(line)
-        opener = match[1] if match else ""
+        opener = match[2] if match else ""
+        content = len(match[1]) if match and match[1].strip() else 0
         marked.append((line, bool(match)))
     return marked
+
+
+def unfenced(body: str) -> str:
+    """Drop the fenced code blocks, fence lines included.
+
+    Returns:
+        The other lines, with LF endings.
+    """
+    lines = _mark_fences(normalize(body).split("\n"))
+    return "\n".join(line for line, fenced in lines if not fenced)
 
 
 def sections(body: str) -> dict[str, Section]:
@@ -132,12 +149,23 @@ def sections(body: str) -> dict[str, Section]:
 
 
 def bullets(section: Section) -> list[str]:
-    """Read the section's list items outside code fences.
+    """Read the section's top-level list items outside code fences.
+
+    An item indented to the text of the item before it is nested, so it is not read: its
+    value details the parent and must not count twice.
 
     Returns:
         Each ``- `` or ``* `` line, without its indent of at most three spaces.
     """
-    return [match[1].rstrip() for line in section.visible if (match := _BULLET.fullmatch(line))]
+    found: list[str] = []
+    content: int | None = None
+    for match in filter(None, map(_BULLET.fullmatch, section.visible)):
+        indent = len(match[1])
+        if content is not None and indent >= content:
+            continue
+        content = indent + _MARKER_WIDTH
+        found.append(match[2].rstrip())
+    return found
 
 
 def is_unmeasured(section: Section) -> bool:

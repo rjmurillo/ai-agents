@@ -117,7 +117,7 @@ Scan window: <ISO-8601> to <ISO-8601>.
 - `total_runs` is the canonical key that new filings write. The validator also reads `completed_runs` as an alias for it, only when the body has no `total_runs` line.
 - Evidence needs at least one more line beyond those three.
 - Other sections and lines are allowed (`## Scorer verdict`, a footer, `<!-- friction-key: ... -->`). A section runs to the next level-2 heading. A repeated heading adds its lines to the first section.
-- A required line is a `-` bullet with at most three spaces before it, outside code fences. The gate refuses a `friction-finding` code block, because the factory loop reads it instead of the sections.
+- A required line is a top-level `-` bullet with at most three spaces before it, outside code fences. A nested bullet is not read. The gate refuses a `friction-finding` code block, because the factory loop reads it instead of the sections.
 
 Fix targets, one per issue:
 

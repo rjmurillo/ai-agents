@@ -49,6 +49,34 @@ def test_a_deeper_indent_is_code_or_a_nested_item(indent: str) -> None:
     expect_equal(friction_schema.bullets(_section(f"{indent}- x: 1")), [])
 
 
+def test_a_nested_item_is_not_read() -> None:
+    text = "- 100 tokens\n  - 60 tokens\n   - 40 tokens\n- 5 retries\n"
+    expect_equal(friction_schema.bullets(_section(text)), ["- 100 tokens", "- 5 retries"])
+
+
+def test_items_one_space_apart_are_siblings() -> None:
+    expect_equal(friction_schema.bullets(_section("- x: 1\n - y: 2")), ["- x: 1", "- y: 2"])
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "- ```\n  ## log\n  ```",
+        "  - ~~~\n    ## log\n    ~~~",
+        "1. ```\n   ## log\n   ```",
+        "- ```\n  ## never closed",
+    ],
+)
+def test_a_fence_inside_a_list_item_ends_with_the_item(fence: str) -> None:
+    found = friction_schema.sections(f"## A\n{fence}\n## B\n- y: 2\n")
+    expect_equal(list(found), ["A", "B"])
+    expect_equal(friction_schema.bullets(found["B"]), ["- y: 2"])
+
+
+def test_unfenced_drops_only_the_fenced_lines() -> None:
+    expect_equal(friction_schema.unfenced("a\r\n```\nb\n```\nc"), "a\nc")
+
+
 def test_an_unclosed_fence_hides_the_rest_of_the_body() -> None:
     found = friction_schema.sections("## A\n```\n- x: 1\n## B\n- y: 2\n")
     expect_equal(list(found), ["A"])

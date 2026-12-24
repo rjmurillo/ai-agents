@@ -118,8 +118,19 @@ config:
     - scripts/factory/**
     - tests/factory/**
     - scripts/ci/**
+    - scripts/ci.py
     - .agents/governance/**
     - src/claude/skills/skillopt/scripts/_skillopt_trust.py
+    # The loop imports friction_schema through src, which has no __init__.py files. A new
+    # initializer or a module of the same name would run in its place.
+    - src.py
+    - src/__init__.py
+    - src/claude.py
+    - src/claude/__init__.py
+    - src/claude/skills.py
+    - src/claude/skills/__init__.py
+    - src/claude/skills/friction.py
+    - src/claude/skills/friction/__init__.py
     - src/claude/skills/friction/scripts/__init__.py
     - src/claude/skills/friction/scripts/friction_schema.py
     - scripts/github_core/**

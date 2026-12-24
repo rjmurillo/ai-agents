@@ -1,8 +1,8 @@
 # friction-parity
 
 Measures whether the friction filing gate and the factory loop read one issue body the
-same way. The gate is `src/claude/skills/friction/scripts/file_issue.py` with its
-validator. The factory side is `build_queue` in `scripts/factory/loop_queue.py`. Issue
+same way. The gate is the friction skill: body cases call its validator through
+`filing_gate.check_body`, and the filing cases run its `file_issue.py`. The factory side is `build_queue` in `scripts/factory/loop_queue.py`. Issue
 8231 names the five cases that split them.
 
 ## What it counts
@@ -18,6 +18,9 @@ The score is the number of mismatches. Lower is better, 0 is the goal.
 
 `known_open` cases run and print, and never count.
 
+The score measures agreement, so a parser that reads nothing would also score 0.
+`tests/factory/test_friction_parity.py` pins which bodies the gate passes.
+
 ## Cases
 
 `cases.json` was frozen on 2026-12-24, before the fix, and measured on commit 408fc3c7ef.
@@ -28,9 +31,6 @@ Groups: `control`, `fixed-8211` (the two cases PR 8211 fixed), `issue-case-1` to
 
 Known open: the gate accepts any unit word, such as `dollars`. The factory maps only the
 units in `judge_format.cost_units` of the blueprint, which does not ship with the skill.
-
-`live-2026-12-24.json` holds the bodies of issues 8200 to 8207 and 8209, read on 2026-12-24.
-`tests/factory/test_friction_parity.py` checks that each still passes the gate.
 
 ## Results
 

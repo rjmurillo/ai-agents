@@ -112,7 +112,7 @@ def test_the_queue_label_goes_last_in_its_own_call(body: Path) -> None:
 
 
 def test_a_failed_state_label_keeps_the_issue_out_of_the_queue(body: Path) -> None:
-    failed = (3, {"Success": False, "Error": "api down"})
+    failed: tuple[int, Envelope] = (3, {"Success": False, "Error": "api down"})
     run = RecordingRunner({"new_issue.py": _ok({"number": 42}), "set_issue_labels.py": failed})
     with pytest.raises(LabelError):
         _new_issue(_github(run), body, ["friction", "friction:unmeasured"])

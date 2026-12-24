@@ -84,16 +84,29 @@ def _cost(
     return dict(totals), notes, problems, metric
 
 
+def _count_values(section: schema.Section) -> dict[str, list[str]]:
+    """Read the distinct value texts of each Evidence key, without a window in parentheses.
+
+    Returns:
+        The values by key. A line with no text before its parentheses is left out.
+    """
+    found: dict[str, list[str]] = {}
+    for row in filter(None, map(schema.count_row, schema.bullets(section))):
+        words = row.value.partition("(")[0].split()
+        values = found.setdefault(row.key, []) if words else []
+        if words and words[0] not in values:
+            values.append(words[0])
+    return found
+
+
 def _run_count(section: schema.Section, keys: Sequence[str]) -> RunCount:
-    rows = [row for line in schema.bullets(section) if (row := schema.count_row(line))]
-    key = next((name for name in keys if any(row.key == name for row in rows)), None)
+    found = _count_values(section)
+    key = next((name for name in keys if name in found), None)
     if key is None:
         return RunCount(None, [])
-    values = [row.value for row in rows if row.key == key]
-    if len(values) > 1:
-        return RunCount(None, [f"{key}: {len(values)} lines, keep one"])
-    # Bodies older than schema v1 put the time window in parentheses after the count.
-    text = (values[0].partition("(")[0].split() or [""])[0]
+    if len(found[key]) > 1:
+        return RunCount(None, [f"{key}: {len(found[key])} different values, keep one"])
+    text = found[key][0]
     count = schema.whole_number(text)
     if count is None:
         return RunCount(None, [f"{key}: {text[:MAX_PROBLEM_TEXT]!r} is not a whole number"])
@@ -131,7 +144,7 @@ def parse_judge_body(body: str, judge: JudgeFormat) -> JudgeParse:
     evidence = sections.get(schema.EVIDENCE_SECTION, schema.NO_SECTION)
     runs = _run_count(evidence, judge["failed_runs_keys"])
     total = _run_count(evidence, judge["total_runs_keys"])
-    class_match = _CLASS_RE.search(body)
+    class_match = _CLASS_RE.search(schema.unfenced(body))
     data: JsonObject = {
         "friction_class": class_match[1] if class_match else "",
         "metric": metric,

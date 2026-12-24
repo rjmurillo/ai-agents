@@ -387,7 +387,7 @@ def validate(body: str) -> Result:
     sections = schema.sections(body)
     cost_errors, unmeasured = _check_cost(sections.get(schema.COST_SECTION))
     errors = [
-        *_check_header(body),
+        *_check_header(schema.unfenced(body)),
         *cost_errors,
         *_check_evidence(sections.get(schema.EVIDENCE_SECTION), cost_unmeasured=unmeasured),
         *_check_root_cause(sections.get(schema.ROOT_CAUSE_SECTION)),

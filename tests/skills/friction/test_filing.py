@@ -134,6 +134,15 @@ def test_a_given_friction_label_is_applied_once_and_last(tmp_path: Path) -> None
     expect_equal(_label_batches(runner), ["extra", "friction"])
 
 
+@pytest.mark.parametrize("given", ["Friction", "friction,extra", " friction ", "extra, FRICTION"])
+def test_no_spelling_of_the_queue_label_goes_early(tmp_path: Path, given: str) -> None:
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner, "--label", given, body=VALID_UNMEASURED), 0)
+    first, last = _label_batches(runner)
+    expect("friction" not in first.lower().split(","), f"queued early: {first}")
+    expect_equal(last, "friction")
+
+
 def test_an_unloadable_provenance_module_is_a_config_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

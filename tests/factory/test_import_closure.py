@@ -95,6 +95,35 @@ def test_every_repo_module_the_loop_imports_is_protected() -> None:
     check_equal(unprotected, [], "imported files outside protected_paths")
 
 
+def _shadowing_files(dotted: str) -> list[str]:
+    """Name the absent files that would run if a branch added them.
+
+    A directory without ``__init__.py`` is a namespace package. Python prefers an
+    initializer in it, or a module of the same name beside it.
+
+    Returns:
+        The repo-relative paths, for each namespace package on the dotted path.
+    """
+    parts = dotted.split(".")
+    bases = [REPO.joinpath(*parts[:depth]) for depth in range(1, len(parts) + 1)]
+    open_bases = [b for b in bases if b.is_dir() and not (b / "__init__.py").exists()]
+    files = [path for b in open_bases for path in (b / "__init__.py", b.with_suffix(".py"))]
+    return [path.relative_to(REPO).as_posix() for path in files]
+
+
+def test_every_file_that_could_shadow_a_loop_import_is_protected() -> None:
+    names = {
+        name
+        for path in import_closure(ENTRY_FILES)
+        for name in _imported_names(REPO / path)
+        if name.split(".")[0] in LOCAL_ROOTS
+    }
+    shadows = sorted({path for name in names for path in _shadowing_files(name)})
+    check_in("src/__init__.py", shadows, "shadowing files")
+    unprotected = [path for path in shadows if match_protected(path, PATTERNS) is None]
+    check_equal(unprotected, [], "shadowing files outside protected_paths")
+
+
 def test_the_closure_reaches_helpers_outside_the_factory_directory() -> None:
     closure = import_closure(ENTRY_FILES)
     check_in("scripts/ci/merge_tree_materialization.py", closure, "closure")
