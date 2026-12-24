@@ -33,15 +33,15 @@ def test_guidance_names_no_raw_gh_command(verdict: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "is_command"),
+    ("text", "found"),
     [
-        ("read it with `gh run view <run-id>`", True),
-        ("gh api repos/o/r", True),
-        ("walk through the log, then a high run count", False),
+        ("read it with `gh run view <run-id>`", ["gh r"]),
+        ("gh api repos/o/r", ["gh a"]),
+        ("walk through the log, then a high run count", []),
     ],
 )
-def test_raw_gh_pattern_separates_commands_from_prose(text: str, is_command: bool) -> None:
-    expect_equal(bool(_RAW_GH.search(text)), is_command)
+def test_raw_gh_pattern_separates_commands_from_prose(text: str, found: list[str]) -> None:
+    expect_equal(_RAW_GH.findall(text), found)
 
 
 @pytest.mark.parametrize("verdict", ["PR_ONLY", "CANCELLED_ON_MAIN"])
