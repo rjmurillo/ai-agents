@@ -94,7 +94,7 @@ _BASENAME_SUFFIXES = (".py", ".ps1", ".psm1", ".yml", ".yaml", ".json", ".toml",
 # directory so the document cannot mis-quote it.
 _GLOB_META = frozenset("*?[]{}()!@+|\\#\n\r\t")
 
-# Leaf nodes that carry neither a string constant nor an import.
+# Nodes with no string constant and no import in them or below them.
 _NAMELESS = (ast.Name, ast.expr_context, ast.operator, ast.unaryop, ast.cmpop, ast.boolop)
 
 _MIN_LITERAL = 2

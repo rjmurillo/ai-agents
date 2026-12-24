@@ -45,7 +45,8 @@ def test_a_file_shared_by_two_modules_is_parsed_once(
     assert sorted(parsed) == sorted(files)
 
 
-# Each `.py` name sits in a different kind of syntax node.
+# Each `.py` name sits in a different kind of syntax node. Only the join signal can
+# reach `joined.txt`: the basename rule skips that suffix.
 _EVERY_NESTING = """
 import top.level as alias
 from pkg import one
@@ -53,7 +54,7 @@ from pkg import one
 def f(a="default.py", *, b=-len("unary.py")) -> "returns.py":
     from inner import two
     x = [n for n in ("comp.py",) if n != "compare.py" and not "bool.py"]
-    x[ROOT / "sub" / "joined.json"] = {**{"key.py": lambda: "lambda.py"}}
+    x[ROOT / "sub" / "joined.txt"] = {**{"key.py": lambda: "lambda.py"}}
     match x:
         case "case.py" | {"mapping.py": _}:
             return f"{x!r:>{'spec.py'}}text.py"
@@ -65,7 +66,7 @@ def f(a="default.py", *, b=-len("unary.py")) -> "returns.py":
 _NAMED = (
     *("deco.py", "default.py", "unary.py", "returns.py", "comp.py", "compare.py", "bool.py"),
     *("key.py", "lambda.py", "case.py", "mapping.py", "spec.py", "text.py", "walrus.py"),
-    *("raise.py", "sub/joined.json", "top/level.py", "pkg/one.py", "inner/two.py"),
+    *("raise.py", "sub/joined.txt", "top/level.py", "pkg/one.py", "inner/two.py"),
 )
 
 
@@ -97,7 +98,7 @@ def test_an_empty_module_reaches_nothing(tmp_path: Path) -> None:
 
 
 def test_one_walk_feeds_every_signal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`ast.walk` calls `iter_child_nodes` too, so a second pass of any kind counts."""
+    """`ast.walk` calls `iter_child_nodes` too, so a second pass with either one counts."""
     root_visits: list[ast.AST] = []
     original = ast.iter_child_nodes
 
