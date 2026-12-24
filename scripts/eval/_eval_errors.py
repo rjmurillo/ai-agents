@@ -19,3 +19,10 @@ class TemperatureDeprecatedError(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("temperature is deprecated for this model")
+
+
+class SpendCeilingReachedError(Exception):
+    """The next request could exceed the invocation's spend ceiling."""
+
+    def __init__(self) -> None:
+        super().__init__("remaining funds cannot cover the next request")

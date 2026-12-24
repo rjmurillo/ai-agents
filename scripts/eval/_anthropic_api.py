@@ -12,26 +12,26 @@ import socket
 import sys
 import urllib.error
 import urllib.request
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+import _eval_common as eval_common
 
 # Sibling imports; loaded under the same EVAL_DIR sys.path entry every
 # caller of this module already uses to reach them by bare name.
 from _anthropic_response import MessageResponse, parse_message_response, record_provider_metadata
+from _billing_matrix import is_default_anthropic
 from _cli_credentials import parse_dotenv
-from _eval_common import (
-    call_with_temperature_fallback,
-    is_temperature_deprecated_message,
-    require_str_or_none,
-    safe_http_error_message,
-)
 from _eval_errors import TemperatureDeprecatedError
 
-# Single source of truth for the default eval model (issue #2858): a model
-# bump is a one-line change here. `claude-sonnet-5-5` is priced in
-# `_eval_common.py`. It replaced `claude-sonnet-5`, which the local CLIProxy
-# hub rejects with HTTP 400 "unknown provider for model" (2026-11-25).
-# `call_api` retries once without `temperature` when the API rejects it.
+if TYPE_CHECKING:
+    from _plan_runner import SpendCeiling
+
+ACTIVE_SPEND_CEILING: ContextVar[SpendCeiling | None] = ContextVar("spend_ceiling", default=None)
+
+# Default eval model, one source of truth (issue #2858). It replaced
+# `claude-sonnet-5`, which the CLIProxy hub rejects with HTTP 400 (2026-11-25).
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 _MODELS_ENDPOINT = "https://api.anthropic.com/v1/models"
@@ -105,8 +105,6 @@ def load_api_key_for_selected_provider(provider: str | None = None) -> str:
     Mirrors the no-op condition `verify_model_available` already applies, so
     the preflight pair agrees on which transport is in play.
     """
-    from _providers import is_default_anthropic
-
     selected = provider if provider is not None else os.environ.get("EVAL_PROVIDER")
     if not is_default_anthropic(selected):
         return ""
@@ -125,7 +123,7 @@ def _call_selected_provider(
 ) -> str | None:
     if selected is None:
         return None
-    from _providers import is_default_anthropic, resolve_provider
+    from _providers import resolve_provider
 
     if is_default_anthropic(selected):
         return None
@@ -141,7 +139,7 @@ def _call_selected_provider(
     if seed is not None:
         kwargs["seed"] = seed
     text = cast(str, selected_provider.complete(**kwargs))
-    fingerprint = require_str_or_none(
+    fingerprint = eval_common.require_str_or_none(
         getattr(selected_provider, "system_fingerprint", None),
         "system_fingerprint",
     )
@@ -215,9 +213,9 @@ def _read_messages_response(
         # type and the billing verdict survive into the message; the text is
         # discarded immediately and never logged or re-raised.
         detail = _read_error_body(error)
-        if error.code == 400 and is_temperature_deprecated_message(detail):
+        if error.code == 400 and eval_common.is_temperature_deprecated_message(detail):
             raise TemperatureDeprecatedError from None
-        message = safe_http_error_message("Anthropic API", error.code, detail)
+        message = eval_common.safe_http_error_message("Anthropic API", error.code, detail)
         if error.code == 404:
             message += _reachable_model_hint(api_key)
         raise RuntimeError(message) from None
@@ -253,11 +251,8 @@ def call_api_response(
 ) -> MessageResponse:
     """Call the selected provider and return the structured response.
 
-    ``provider`` overrides ``EVAL_PROVIDER``. The default uses Anthropic
-    urllib; other values route through ``_providers``. Provider-controlled
-    failure details and exception causes are not serialized.
-
-    A non-default provider carries no stop metadata: termination ``"unknown"``.
+    ``provider`` overrides ``EVAL_PROVIDER``; non-default values route through
+    ``_providers``, carry termination ``"unknown"``, and serialize no failure detail.
     """
     selected = provider if provider is not None else os.environ.get("EVAL_PROVIDER")
     record_provider_metadata(None, metadata)  # a reused dict keeps no stale provider keys
@@ -275,6 +270,9 @@ def call_api_response(
         return MessageResponse(alternate, None, "unknown", ())
 
     def _send(include_temperature: bool) -> object:
+        spend_ceiling = ACTIVE_SPEND_CEILING.get()
+        if spend_ceiling is not None and spend_ceiling.temperature_rejected:
+            include_temperature = False
         request = _build_messages_request(
             api_key,
             messages,
@@ -283,9 +281,11 @@ def call_api_response(
             max_tokens,
             temperature if include_temperature else None,
         )
-        return _read_messages_response(request, api_key)
+        if spend_ceiling is None:
+            return _read_messages_response(request, api_key)
+        return spend_ceiling.charge(lambda: _read_messages_response(request, api_key))
 
-    result = call_with_temperature_fallback(
+    result = eval_common.call_with_temperature_fallback(
         _send, lambda exc: isinstance(exc, TemperatureDeprecatedError)
     )
     if not isinstance(result, dict):
@@ -382,7 +382,9 @@ def list_available_models(api_key: str, *, timeout: int = 30) -> list[str]:
             result = json.loads(resp.read().decode(errors="replace"))
     except urllib.error.HTTPError as e:
         raise RuntimeError(
-            safe_http_error_message("Anthropic models endpoint", e.code, _read_error_body(e))
+            eval_common.safe_http_error_message(
+                "Anthropic models endpoint", e.code, _read_error_body(e)
+            )
         ) from None
     except urllib.error.URLError as e:
         if isinstance(e.reason, (TimeoutError, socket.timeout)):
@@ -441,11 +443,8 @@ def verify_model_available(
         return
 
     selected = provider if provider is not None else os.environ.get("EVAL_PROVIDER")
-    if selected:
-        from _providers import is_default_anthropic
-
-        if not is_default_anthropic(selected):
-            return
+    if selected and not is_default_anthropic(selected):
+        return
 
     try:
         reachable = list_available_models(api_key, timeout=timeout)
