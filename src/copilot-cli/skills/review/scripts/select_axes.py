@@ -219,7 +219,7 @@ _LEGAL_NOTICE_FILENAMES = frozenset(
 # `{stamp}-{label}-r{round}-{status}[-{n}].json`; the tests build names with it.
 # No path here: another Hermes pack ships that skill. Anchored to the
 # default artifact root and matched whole against the lowercased path, so any
-# other file in that directory stays unclassified and fails closed.
+# other file in that directory gets the other rows, or fails closed.
 _SOL_LOOP_RUN_LOG = re.compile(
     r"\.project-toolkit/metrics/sol-loop/"
     r"\d{8}t\d{6}z-[a-z0-9_.-]+-r\d+-[a-z]+(?:-\d+)?\.json"
@@ -605,6 +605,19 @@ _LOCAL_SCANNER_READS: dict[str, Callable[[str], bool]] = {
 }
 
 
+def _without_run_logs(paths: Sequence[str]) -> list[str]:
+    """Drop sol-loop run logs from the paths that route a local axis.
+
+    A run log is JSON, so doc-accuracy can read it. Left in, it would route
+    that axis beside code, or keep it for an effect no other path supports.
+    Deep and fail-closed runs do not call this: they review every path.
+
+    Returns:
+        The remaining paths, in their original order and spelling.
+    """
+    return [raw for raw in paths if not _is_sol_loop_run_path(_norm(raw))]
+
+
 def routed_local_paths(paths: Sequence[str]) -> dict[str, list[str]]:
     """Map each local axis to the changed paths whose category routed it."""
     routed: dict[str, list[str]] = {}
@@ -683,6 +696,9 @@ def _matched_rows(normalized: str) -> list[_RiskRow]:
     A sol-loop run log matches its own row alone. Its filename carries the
     branch name, so `...-precommit-security-r1-ok.json` would otherwise match
     `auth-secrets-execution` on a word that describes no change.
+
+    Returns:
+        The matching rows in table order, or an empty list.
     """
     rows = [row for row in _RISK_TABLE if row[1](normalized)]
     return [row for row in rows if row[0] == _SOL_LOOP_CATEGORY] or rows
@@ -794,9 +810,7 @@ def classify_paths(paths: Sequence[str]) -> tuple[list[str], list[str]]:
         rows = _matched_rows(normalized)
         if not rows:
             unclassified.append(raw)
-        for category, *_ in rows:
-            if category not in categories:
-                categories.append(category)
+        categories += [row[0] for row in rows if row[0] not in categories]
     return categories, unclassified
 
 
@@ -955,11 +969,7 @@ def select_axes(
     # unclassified case wearing a category. Fold it in so the run fails closed.
     unclassified += [raw for raw in unreviewable_paths(usable_paths) if raw not in unclassified]
     canonical_sources, local_sources, unknown_effects = _contributions(categories, effects)
-    # A run log is JSON, so doc-accuracy can read it. Left in, it would route
-    # that axis beside code, or keep it for an effect no other path supports.
-    # Deep and fail-closed runs still count it: they review every path.
-    routable_paths = [raw for raw in usable_paths if not _is_sol_loop_run_path(_norm(raw))]
-    if _routes_doc_accuracy_by_combination(routable_paths):
+    if _routes_doc_accuracy_by_combination(_without_run_logs(usable_paths)):
         local_sources.setdefault("doc-accuracy", []).append(_COMBINATION_SOURCE)
 
     # A demanded canonical axis with no references/{stem}.md prompt cannot be
@@ -975,7 +985,7 @@ def select_axes(
         )
     else:
         canonical_selected, local_selected, reasons, unreadable_local = _risk_selection(
-            canonical_sources, local_sources, routable_paths
+            canonical_sources, local_sources, _without_run_logs(usable_paths)
         )
 
     for axis in pinned:

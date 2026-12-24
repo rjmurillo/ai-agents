@@ -118,7 +118,8 @@ A run file adds nothing to a risk-mode selection. Its filename carries the
 branch name, so a word such as `security` there routes no axis, and it does not
 count as prose beside code. `--deep` and fail-closed runs still count it. Any
 other file in that directory, and a run file under a custom
-`AI_AGENTS_ARTIFACT_ROOT`, still fails closed.
+`AI_AGENTS_ARTIFACT_ROOT`, is judged by the other rows and fails closed when
+none matches.
 
 ## Doc-accuracy for prose beside code
 
