@@ -91,7 +91,7 @@ def _running_in_ci() -> bool:
     ``def is_ci``, ``def _is_ci``, ``def in_ci``, ``def running_in_ci``,
     ``def is_github_actions``). This mirrors the inline test that
     ``checks_common._refresh_remote_base`` applies at
-    ``checks_common.py:410-412``: ``os.environ.get("CI", "").lower() in
+    ``checks_common.py:422-424``: ``os.environ.get("CI", "").lower() in
     ("true", "1")`` or the same test on ``GITHUB_ACTIONS``.
     """
     return any(
