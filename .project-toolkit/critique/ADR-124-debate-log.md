@@ -118,6 +118,7 @@ Round 3 ran on 2026-12-24. It reviewed the rejection and the trial in `evals/adr
 | High-level advisor | Disagree-and-Commit | 0 | 7 |
 
 Consensus: all six seats agreed to reject. Each asked for its P1 fixes first.
+The P1 column counts per seat. Seats raised the same points, so the table below lists each point once.
 
 | P1 finding | Resolution |
 | --- | --- |
@@ -149,7 +150,7 @@ No seat voted again on these additions:
 - Occurrence counts now sit beside finding counts, because the issue asked for occurrences.
 - The kept markers are split by cause, and the four marked documents without C# are named.
 - The harness now measures the scanner's cost: 3.03 s and 303,688 KiB. The reviewed text quoted a one-off
-  run on a busy host at 9.3 s and 297,488 KiB. The proof now shows 0.76 s and 118,968 KiB.
+  run on a busy host at 9.3 s and 297,488 KiB. That run showed 0.76 s and 118,968 KiB for the proof.
 - The Hosts row says that no host is supported today.
 
 A code review the same day led to a second set of changes. Again no score, finding, or target result moved,
@@ -162,3 +163,15 @@ and no seat voted on them:
 - Status says the owner has not ratified the rejection and that #7501 stays open.
 - The table adds a narrower marker as an alternative, and the rollout row says what ends the report stage.
 - The rerun measured 3.36 s and 303,832 KiB for the scanner, and 0.97 s and 118,408 KiB for the proof.
+
+A second code review round the same day changed wording and harness details. No score, finding, or target result
+moved, and no seat voted on it:
+
+- The Context lines on D26 now separate what the owner decided from what `/review` does today.
+- "The only two real inventions" became "known", because some names stay unjudged.
+- The record now names the one indented Aspire example outside the corpus, says that every document comes from
+  this repository, and leaves the new exit for the markers to #7501.
+- The adapter no longer reports a real method inside `nameof` as missing. The harness refuses to score a scanner
+  that did not run, and it lists every unlabeled name in one run.
+- The committed report comes from a rerun: 5.46 s and 298,956 KiB for the scanner, 0.88 s and 118,160 KiB for
+  the proof. Five runs on this busy host took 3.0 to 7.1 s and 0.8 to 1.4 s.

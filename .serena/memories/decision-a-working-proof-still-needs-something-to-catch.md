@@ -22,7 +22,7 @@ Seeded cases measure whether a detector can see an error. They say nothing about
 
 ## Decision
 
-Reject ADR-124. Keep the scanner and its `external-sdk` markers. Keep the trial as a rerunnable check.
+An agent recorded ADR-124 as rejected. The owner has not ratified it and can reopen it. Keep the scanner and its `external-sdk` markers. Keep the trial as a rerunnable check.
 
 ## Consequence
 
