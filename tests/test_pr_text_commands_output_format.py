@@ -7,7 +7,9 @@ so ``auto`` must not switch to JSON when stdout is redirected.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -148,34 +150,19 @@ class TestValidatePrDescription:
         assert '"Success"' not in captured.out
         assert captured.err == ""
 
+    @pytest.mark.parametrize("fmt", ["human", "json"])
+    def test_a_code_page_without_the_symbols_keeps_the_exit_code(self, fmt):
+        """capsys accepts every character, so only a real process shows this failure."""
+        script = Path(_load("validate_pr_description").__file__ or "")
+        result = subprocess.run(
+            [sys.executable, str(script), "--title", "fix: a", "--output-format", fmt],
+            capture_output=True,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+            timeout=60,
+            check=False,
+        )
 
-class TestWaitForUnresolvedZero:
-    @pytest.mark.parametrize(
-        ("result", "exit_code", "text"),
-        [
-            ({"settled": True, "reason": None}, 0, "PR #7: settled at zero"),
-            ({"settled": False, "reason": "timed out"}, 1, "PR #7: not settled: timed out"),
-        ],
-    )
-    def test_formats(self, result, exit_code, text, monkeypatch, capsys):
-        mod = _load("wait_for_unresolved_zero")
-        payload = {"pull_request": 7, "observations": [], **result}
-        monkeypatch.setattr(mod, "wait_for_settled_zero", lambda **_: payload)
-
-        assert mod.main(["--pull-request", "7", "--output-format", "human"]) == exit_code
-        assert capsys.readouterr().out == f"{text}\n"
-        for argv in ([], ["--output-format", "json"]):
-            assert mod.main(["--pull-request", "7", *argv]) == exit_code
-            assert json.loads(capsys.readouterr().out) == payload
-
-    @pytest.mark.parametrize("bad", [["--pull-request", "0"], ["--interval-seconds", "0"]])
-    def test_a_refused_argument_follows_the_format(self, bad, capsys):
-        mod = _load("wait_for_unresolved_zero")
-
-        assert mod.main(["--pull-request", "7", *bad, "--output-format", "human"]) == 2
-        assert "must be positive" in capsys.readouterr().out
-        assert mod.main(["--pull-request", "7", *bad]) == 2
-        assert json.loads(capsys.readouterr().out)["success"] is False
+        assert result.returncode == 0, result.stderr.decode("cp1252", "replace")
 
 
 class TestInvokePrCommentProcessing:

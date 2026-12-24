@@ -99,7 +99,7 @@ A read-only example, from a checkout:
 uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 123 --include-changed-files
 ```
 
-**Output format.** Every command under `scripts/pr/` accepts `--output-format {json,human,auto}`. `json` prints only JSON on stdout. `human` prints a short text summary. `auto`, the default, prints JSON when stdout is redirected, except in the commands whose `--help` says it keeps text, such as `new_pr.py` and `run_completion_gate.py`.
+**Output format.** Every command under `scripts/pr/` accepts `--output-format {json,human,auto}`. `json` prints only JSON on stdout. `human` prints readable text; `wait_for_unresolved_zero.py` still prints JSON when it cannot parse its arguments. `auto`, the default, prints JSON when stdout is redirected, except in the commands whose `--help` says it keeps text, such as `new_pr.py` and `run_completion_gate.py`.
 
 `get_pr_checks.py` takes `--wait`, `--timeout-seconds`, `--required-only`, and `--output-format {json,human,auto}`. Keep `--wait` at or below 570 seconds, because the agent tool call is killed at 600 seconds. Under `--wait` it wakes early on a finished check suite or a push when `gh event listen` works (gh 2.105.0 or later, GitHub Event Streams access), and otherwise re-reads every 10 seconds; exit codes are the same either way.
 

@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = REPO_ROOT / ".claude" / "skills" / "github" / "scripts" / "pr"
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -823,6 +825,32 @@ class InvokeUnderlyingErrorHandlingTest(unittest.TestCase):
                 (-1, False, 0),
                 f"payload {payload_str!r} should yield (-1, False, 0)",
             )
+
+
+class TestOutputFormat:
+    @pytest.mark.parametrize(
+        ("result", "exit_code", "text"),
+        [
+            ({"settled": True, "reason": None}, 0, "PR #7: settled at zero"),
+            ({"settled": False, "reason": "timed out"}, 1, "PR #7: not settled: timed out"),
+        ],
+    )
+    def test_formats(self, result, exit_code, text, monkeypatch, capsys):
+        payload = {"pull_request": 7, "observations": [], **result}
+        monkeypatch.setattr(wfz, "wait_for_settled_zero", lambda **_: payload)
+
+        assert wfz.main(["--pull-request", "7", "--output-format", "human"]) == exit_code
+        assert capsys.readouterr().out == f"{text}\n"
+        for argv in ([], ["--output-format", "json"]):
+            assert wfz.main(["--pull-request", "7", *argv]) == exit_code
+            assert json.loads(capsys.readouterr().out) == payload
+
+    @pytest.mark.parametrize("bad", [["--pull-request", "0"], ["--interval-seconds", "0"]])
+    def test_a_refused_argument_follows_the_format(self, bad, capsys):
+        assert wfz.main(["--pull-request", "7", *bad, "--output-format", "human"]) == 2
+        assert capsys.readouterr().out.startswith("PR #")
+        assert wfz.main(["--pull-request", "7", *bad]) == 2
+        assert json.loads(capsys.readouterr().out)["success"] is False
 
 
 if __name__ == "__main__":

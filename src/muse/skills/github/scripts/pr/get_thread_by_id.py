@@ -149,6 +149,10 @@ def main(argv: list[str] | None = None) -> int:
     if get_output_format(args.output_format) == "json":
         print(json.dumps(output, indent=2))
     else:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
         state = "resolved" if output["is_resolved"] else "unresolved"
         print(
             f"Thread {output['thread_id']} on {output['path']}:{output['line']}: "

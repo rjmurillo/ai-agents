@@ -234,6 +234,11 @@ def main(argv: list[str] | None = None) -> int:
     # Console summary: the whole answer in human output, a side note to the JSON otherwise.
     as_json = get_output_format(args.output_format) == "json"
     summary_stream = sys.stderr if as_json else sys.stdout
+    if not as_json:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
     status = "Resolved" if thread_info.get("IsResolved") else "Unresolved"
     outdated = " (Outdated)" if thread_info.get("IsOutdated") else ""
     print(f"Thread Conversation: {args.thread_id}", file=summary_stream)

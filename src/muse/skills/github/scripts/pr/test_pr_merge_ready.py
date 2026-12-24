@@ -2239,6 +2239,11 @@ def main(argv: list[str] | None = None) -> int:
     if output_format == "json":
         print(json.dumps(result, indent=2))
         verdict_stream = sys.stderr
+    else:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
 
     if result["CanMerge"]:
         print(f"PR #{args.pull_request} is READY to merge", file=verdict_stream)

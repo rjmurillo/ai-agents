@@ -275,7 +275,8 @@ class TestMergeReadyMissingPullRequest:
         monkeypatch.setattr(mod, "gh_graphql", graphql)
         with pytest.raises(SystemExit) as exc:
             mod.main(["--pull-request", "7", "--output-format", fmt])
-        return int(exc.value.code)
+        assert isinstance(exc.value.code, int)
+        return exc.value.code
 
     @pytest.mark.parametrize(
         "response",

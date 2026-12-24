@@ -387,6 +387,10 @@ def main(argv: list[str] | None = None) -> int:
         fail_on_violation=args.fail_on_violation,
     )
     if args.output_format == "human":
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
         with contextlib.redirect_stderr(sys.stdout):
             _print_human_summary(result)
     else:
