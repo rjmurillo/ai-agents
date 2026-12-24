@@ -37,6 +37,9 @@ DRY_RUN_TIMEOUT_S = 600
 FETCH_TIMEOUT_S = 900
 LIVE_TIMEOUT_S = 90 * 60
 RACED_REASON = "another run filed this model"
+TIME_REASON = "not enough job time left for a live run"
+#: The workflow's `timeout-minutes` in seconds. A test keeps it equal to the workflow.
+JOB_BUDGET_S = 360 * 60
 DEFAULT_TRANSPORT = "anthropic"
 #: The names that select the built-in urllib Anthropic transport. A test keeps this equal to
 #: DEFAULT_ANTHROPIC_NAMES in scripts/eval/_providers.py.
@@ -66,6 +69,17 @@ class CheckOptions(NamedTuple):
     live: bool = False
     smoke: bool = False
     forced: tuple[str, ...] = ()
+
+
+def live_budget_s(corpora: Sequence[Corpus]) -> int:
+    """Bound the seconds one live model can take: every auto-run corpus, plus each fetch.
+
+    Returns:
+        The live and dry-run limits per corpus, plus one fetch limit per corpus that fetches.
+    """
+    enrolled = [corpus for corpus in corpora if corpus.auto_run]
+    fetches = sum(1 for corpus in enrolled if corpus.prepare_fetch)
+    return len(enrolled) * (LIVE_TIMEOUT_S + DRY_RUN_TIMEOUT_S) + fetches * FETCH_TIMEOUT_S
 
 
 def canonical_transport(name: str) -> str:

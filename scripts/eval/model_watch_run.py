@@ -71,6 +71,16 @@ def secret_values(environ: Mapping[str, str]) -> tuple[str, ...]:
     )
 
 
+def redact_text(text: str, environ: Mapping[str, str]) -> str:
+    """Redact credential values and token shapes from one string.
+
+    Returns:
+        The text with secrets replaced.
+    """
+    redact = _repo_module("scripts.redact_secrets").redact_ci_sink
+    return str(redact(text, secret_values=secret_values(environ)).text)
+
+
 def redacting(run_cmd: RunCmd, environ: Mapping[str, str]) -> RunCmd:
     """Wrap `run_cmd` so both output streams pass through `redact_ci_sink`.
 

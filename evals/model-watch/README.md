@@ -40,12 +40,19 @@ file a second issue.
 A live run files its watch issue as a claim before it spends. Right before a
 model's first live corpus run, the issue list is read again. If a watch issue
 appeared, the row is DEFERRED with the reason "another run filed this model"
-and no live call is made, so overlapping runs never both spend. Otherwise the
+and no live call is made. GitHub has no create-if-absent call, so the claim
+narrows the overlap window to about one `gh` round trip. It does not close it:
+two runs that list within the same round trip can both claim. Otherwise the
 run files the issue (same title and label, so every run sees it as handled)
 with a body that says the live re-run started at a UTC time and is in progress,
-keeps the URL `gh issue create` prints, and runs. When the model's corpora
+keeps the URL `gh issue create` prints, and runs. The claim body already names
+the `check --model <id> --live` re-run command, so a killed job leaves an
+actionable issue. When the model's corpora
 finish, `gh issue edit <url> --body-file` replaces the body with the final
-report. If the claim cannot be created, the run raises and nothing was spent.
+report. If the claim cannot be created, the run raises and nothing was spent. If an
+exception stops the run after a claim, the run edits each open claim to a stop
+notice (the redacted error and the re-run command) before it re-raises; a
+failed notice edit is added to the report error and never replaces it.
 If the final edit fails after paid work, the run does not stop: the model stays
 handled because the claim exists, its entry gets `issue: "claimed"` and an
 `issue_error` (shown in report.md), and the job exits 3 at the end. A claim
@@ -79,11 +86,22 @@ picks it up". Five models that keep failing their free steps would hold the
 whole plan cap on every run, and the job is red while they do. `check --model`
 ids are not capped.
 
-Time budget: one live model costs at most 330 min: 3 x (90 + 10) min of live
-and dry runs (`LIVE_TIMEOUT_S`, `DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch
-(`FETCH_TIMEOUT_S`, two corpora have `prepare_fetch`). The job timeout is 360 min. A planning run of 5 models costs at most 5 x 3 x 10 min plus 2 x 15 min.
+Time budget, two phases. Planning: the run evaluates at most 5 models, each
+planned with a dry run per corpus, so it costs at most 5 x 3 x 10 min plus
+2 x 15 min of fetch (fetches run once per corpus). Live: one live model
+costs at most 330 min: 3 x (90 + 10) min of live and dry runs (`LIVE_TIMEOUT_S`,
+`DRY_RUN_TIMEOUT_S`) plus 2 x 15 min of fetch (`FETCH_TIMEOUT_S`, two corpora
+have `prepare_fetch`). The job timeout is 360 min (`JOB_BUDGET_S`).
+
+The two phases share the job, because the live slot goes to the first model
+that reaches a live run, after earlier models have spent their dry runs. So the
+run keeps a monotonic clock from the start of `check`. Before a non-forced,
+non-smoke model takes the slot and claims, the gate defers it (DEFERRED, "not
+enough job time left for a live run") when the elapsed time plus the live
+budget exceeds the job budget. A deferred model is not filed and retries on the
+next run, so the job is never killed after a claim.
 `tests/eval/test_model_watch_live.py` fails if the workflow timeout stops
-covering either sum.
+covering either sum or `JOB_BUDGET_S` drifts from the timeout.
 
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,

@@ -246,7 +246,7 @@ class GitHubIssues:
         """File the watch issue as a claim before the model's paid run starts.
 
         The claim has the final issue's title and label, so `handled_models`
-        sees it and an overlapping run defers the model.
+        sees it and an overlapping run usually defers the model.
 
         Returns:
             The issue URL that `gh issue create` printed.
@@ -257,14 +257,29 @@ class GitHubIssues:
         body = out_dir / f"issue-{model_id}.md"
         body.write_text(
             f"The live re-run started at {started_at} and is in progress.\n"
-            "This issue becomes the report when the run ends.\n",
+            "This issue becomes the report when the run ends. If the job was killed,\n"
+            f"fix the cause and re-run with `{rerun_command(model_id)}`.\n",
             encoding="utf-8",
         )
         url = self._create(model_id, body)
         if not url.startswith("https://"):
-            msg = f"gh issue create printed no issue URL for {model_id}"
+            msg = (
+                f"gh issue create printed no issue URL for {model_id}; an issue may exist. "
+                f"Check it, then re-run with `{rerun_command(model_id)}`"
+            )
             raise WatchError(msg, EXIT_EXTERNAL)
         return url
+
+    def stop_claim(self, model_id: str, url: str, out_dir: Path, error: str) -> None:
+        """Replace a claim's body with the stop notice, the error, and the re-run command."""
+        body = out_dir / f"issue-{model_id}.md"
+        body.write_text(
+            "The live re-run stopped before it finished.\n"
+            f"Error: {md_code(error)}\n"
+            f"Fix the cause, then re-run with `{rerun_command(model_id)}`.\n",
+            encoding="utf-8",
+        )
+        self._gh("issue", "edit", url, "--body-file", str(body))
 
     def finalize(self, model: ModelEntry, url: str, out_dir: Path, checked_at: str) -> None:
         """Replace a claim issue's body with the final report."""
@@ -289,10 +304,19 @@ class GitHubIssues:
         return True
 
 
+def rerun_command(model_id: str) -> str:
+    """Name the hand re-run for one model.
+
+    Returns:
+        The command line.
+    """
+    return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
+
+
 def _issue_body(model: ModelEntry, checked_at: str) -> str:
     banner = ""
     if any(row["status"] == "FAILED" for row in model["corpora"]):
-        command = f"python3 scripts/eval/model_watch.py check --model {model['model']} --live"
+        command = rerun_command(model["model"])
         banner = f"One or more corpora FAILED. Fix the cause, then re-run with `{command}`.\n\n"
     return (
         f"{banner}{render_model(model)}\n\n"

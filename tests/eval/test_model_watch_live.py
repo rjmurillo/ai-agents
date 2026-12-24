@@ -110,6 +110,18 @@ def test_plan_budget_fits_the_job_timeout() -> None:
     expect(need < int(found.group(1)) * 60, f"a capped planning run needs {need}s")
 
 
+def test_job_budget_constant_matches_the_workflow_timeout() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    found = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", text, re.MULTILINE)
+    if found is None:
+        pytest.fail("no timeout-minutes in the workflow")
+    expect_equal(mwc.JOB_BUDGET_S, int(found.group(1)) * 60)
+
+
+def test_runtime_live_budget_matches_the_prose_budget() -> None:
+    expect_equal(mwc.live_budget_s(SHIPPED), budget_s())
+
+
 @pytest.mark.parametrize("path", [README, WORKFLOW], ids=["readme", "workflow"])
 def test_budget_prose_states_the_computed_minutes(path: Path) -> None:
     found = re.search(r"costs at most (\d+) min", path.read_text(encoding="utf-8"))

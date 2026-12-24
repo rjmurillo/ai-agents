@@ -10,11 +10,12 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from model_watch_registry import JsonObject, JsonValue, RunResult
     from model_watch_report import CorpusRow, Report
@@ -194,6 +195,7 @@ def run_main(
     catalog_data: JsonObject,
     *extra: str,
     run: StubRun,
+    clock: Callable[[], float] = time.monotonic,
 ) -> int:
     """Run `model_watch check` against a temp registry, catalog file, and baseline root.
 
@@ -215,7 +217,7 @@ def run_main(
         str(tmp_path / "out"),
     ]
     argv += ["--root", str(tmp_path), *extra]
-    return mw.main(argv, run_cmd=run, fetch=no_fetch, environ=run.environ)
+    return mw.main(argv, run_cmd=run, fetch=no_fetch, environ=run.environ, clock=clock)
 
 
 def read_report(tmp_path: Path) -> Report:

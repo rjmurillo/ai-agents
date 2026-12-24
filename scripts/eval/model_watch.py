@@ -23,7 +23,10 @@ and escaped before it reaches a report.
 
 With `--file-issues`, a live run files each model's issue as a claim right
 before the model's first live corpus run, after the issue list is read again
-(a model another run filed is DEFERRED), and replaces the body with the final
+(a model another run filed is DEFERRED; GitHub has no create-if-absent call, so
+the claim narrows the race to about one `gh` round trip) and after a run clock
+check (a model is DEFERRED when the elapsed time plus one live budget exceeds
+the job budget), and replaces the body with the final
 report when the model's corpora finish. A failed claim raises before any spend.
 A failed final edit marks the model `claimed`, records `issue_error`, keeps
 going, and makes the run exit 3. A non-live run files after the rows. A
@@ -33,7 +36,7 @@ retries it; it also leaves the live slot to the next target. A model with a
 claim keeps its issue even when a row FAILED, so a model gets at most one
 automatic paid attempt; its issue says how to re-run it by hand, and the job
 exits 1. Any error, in or before the model loop, still writes the report files
-with an `error` field.
+with an `error` field, and edits each unfinished claim to a stop notice.
 
 Subcommands:
     check      detect new models, then plan or run each enrolled corpus
@@ -54,6 +57,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -62,9 +66,11 @@ from model_watch_corpus import (
     RACED_REASON,
     CheckOptions,
     evaluate_corpus,
+    live_budget_s,
     row_head,
     run_transport,
 )
+from model_watch_gate import GateConfig, LiveGate
 from model_watch_registry import (
     DEFAULT_REGISTRY,
     EXIT_CONFIG,
@@ -85,10 +91,10 @@ from model_watch_report import (
     render_report,
     write_outputs,
 )
-from model_watch_run import redacting, run_command
+from model_watch_run import redact_text, redacting, run_command
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -97,60 +103,6 @@ LIVE_ENV = "MODEL_WATCH_LIVE"
 MAX_LIVE_MODELS_PER_RUN = 1
 MAX_PLANNED_MODELS_PER_RUN = 5
 UNFILED_STATUSES = frozenset({"DEFERRED", "SMOKE"})
-
-
-class LiveGate:
-    """Before a model's first live run: read the issue list again, claim the model, take the slot.
-
-    A forced re-run does not read again: it trusts `known`, the list `check` read first.
-
-    The gate is asked only after a corpus passed its free steps, so a model
-    that fails them spends nothing and does not take the live slot. A
-    forced re-run never defers and never takes the slot.
-    """
-
-    def __init__(
-        self, issues: GitHubIssues | None, out_dir: Path, *, forced: bool, claim: bool
-    ) -> None:
-        """Bind the issue source; `claim` is False for a `--smoke` run, which files nothing."""
-        self.issues = issues
-        self.out_dir = out_dir
-        self.forced = forced
-        self.claim = claim
-        self.cleared: set[str] = set()
-        self.claims: dict[str, str] = {}
-        self.slot_used = False
-        self.known: set[str] = set()
-
-    def _exists(self, model: str) -> bool:
-        if self.issues is None:
-            return False
-        if self.forced:
-            return model in self.known
-        return model in self.issues.handled_models()
-
-    def _admit(self, model: str, *, exists: bool) -> None:
-        if self.issues is not None and not exists and self.claim:
-            started = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-            self.claims[model] = self.issues.claim(model, self.out_dir, started)
-        self.cleared.add(model)
-        self.slot_used = self.slot_used or not self.forced
-
-    def __call__(self, model: str) -> str | None:
-        """Say whether `model` may run live now, and claim it when it may.
-
-        Returns:
-            None to go ahead, or the reason to defer when another run has
-            filed a watch issue for the model.
-        """
-        deferral: str | None = None
-        if model not in self.cleared:
-            exists = self._exists(model)
-            if exists and not self.forced:
-                deferral = str(RACED_REASON)
-            else:
-                self._admit(model, exists=exists)
-        return deferral
 
 
 class Tools(NamedTuple):
@@ -196,11 +148,33 @@ def _finalize(
         return
     try:
         tools.issues.finalize(entry, url, opts.out_dir, checked_at)
-    except WatchError as exc:
+    except (WatchError, OSError) as exc:
         entry["issue"] = "claimed"
         entry["issue_error"] = str(exc)
     else:
         entry["issue"] = "filed"
+    tools.gate.claims.pop(entry["model"], None)
+
+
+def _close_claims(
+    report: Report, opts: CheckOptions, tools: Tools, environ: Mapping[str, str]
+) -> None:
+    """Best effort: give each claim that has no final edit a stop notice.
+
+    A failed edit is recorded in the report error and never masks the original.
+    """
+    issues = tools.issues
+    if issues is None:
+        return
+    error = redact_text(report["error"], environ)
+    failures = []
+    for model, url in tools.gate.claims.items():
+        try:
+            issues.stop_claim(model, url, opts.out_dir, error)
+        except (WatchError, OSError) as exc:
+            failures.append(f"claim edit for {model} failed: {exc}")
+    tools.gate.claims.clear()
+    report["error"] = "; ".join([report["error"], *failures])
 
 
 def _file_issue(entry: ModelEntry, opts: CheckOptions, tools: Tools, checked_at: str) -> None:
@@ -274,10 +248,12 @@ def check(
         providers=[],
         new_models=[],
     )
+    tools.gate.start()
     try:
         _run_models(registry, opts, tools, report)
     except Exception as exc:
         report["error"] = str(exc) or type(exc).__name__
+        _close_claims(report, opts, tools, environ)
         raise
     finally:
         write_outputs(report, opts.out_dir, environ)
@@ -286,7 +262,11 @@ def check(
 
 
 def cmd_check(
-    args: argparse.Namespace, run_cmd: RunCmd, fetch: Fetch, environ: Mapping[str, str]
+    args: argparse.Namespace,
+    run_cmd: RunCmd,
+    fetch: Fetch,
+    environ: Mapping[str, str],
+    clock: Callable[[], float],
 ) -> int:
     """Run `check`.
 
@@ -305,7 +285,10 @@ def cmd_check(
     issues = GitHubIssues(safe_run, args.repo) if args.file_issues else None
     forced = tuple(dict.fromkeys(args.model))
     out_dir = Path(args.out_dir)
-    gate = LiveGate(issues, out_dir, forced=bool(forced), claim=not args.smoke)
+    config = GateConfig(
+        out_dir, bool(forced), not args.smoke, live_budget_s(registry.corpora), clock
+    )
+    gate = LiveGate(issues, config)
     opts = CheckOptions(
         catalog=args.catalog or registry.catalog_url,
         out_dir=out_dir,
@@ -418,8 +401,9 @@ def main(
     run_cmd: RunCmd = run_command,
     fetch: Fetch = fetch_url,
     environ: Mapping[str, str] | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> int:
-    """Parse arguments and run one subcommand.
+    """Parse arguments and run one subcommand; `clock` times the run for the job budget.
 
     Returns:
         The exit code from the module docstring.
@@ -427,7 +411,8 @@ def main(
     args = build_parser().parse_args(argv)
     try:
         if args.command == "check":
-            return cmd_check(args, run_cmd, fetch, environ if environ is not None else os.environ)
+            env = environ if environ is not None else os.environ
+            return cmd_check(args, run_cmd, fetch, env, clock)
         return cmd_auto_runs(args)
     except WatchError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
