@@ -307,8 +307,9 @@ class ProofArm:
         adapter = [self._dotnet, "exec", str(self._adapter), str(self._references), str(source)]
         started = time.monotonic()
         limit = ["timeout", "--signal=KILL", str(ADAPTER_SECONDS)]
+        label = f"BindFences (limit {ADAPTER_SECONDS} s)"
         measure = ["/usr/bin/time", "-f", "%M", "-o", str(peak)]
-        output = run_tool([*limit, *measure, *adapter, *imports], "BindFences")
+        output = run_tool([*limit, *measure, *adapter, *imports], label)
         self._wall_seconds = time.monotonic() - started
         try:
             self._peak_rss_kib = int(peak.read_text(encoding="utf-8").split()[-1])

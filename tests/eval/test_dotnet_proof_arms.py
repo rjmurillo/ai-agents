@@ -164,6 +164,16 @@ def test_csharp_fences_match_the_fences_the_scanner_reads() -> None:
     expect_equal(len(found), 5)
 
 
+def test_proof_arm_names_the_time_limit_when_the_adapter_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_run(monkeypatch, lambda _: "{}")
+    arm = ProofArm(fake_sdk(tmp_path), tmp_path)
+    monkeypatch.setattr(arms, "run_process", lambda *_, **__: (124, "", "", "exit code 124"))
+    with pytest.raises(ToolError, match=r"limit 100 s\): exit code 124"):
+        arm({"d.md": DOC})
+
+
 def test_scanner_arm_refuses_a_scan_that_did_not_run() -> None:
     with pytest.raises(CorpusError, match=r"did not run.*: .*symbol"):
         arms.ScannerArm([], honor_markers=False)({"d.md": DOC})

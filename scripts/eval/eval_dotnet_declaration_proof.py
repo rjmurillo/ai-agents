@@ -228,6 +228,8 @@ def require_causes(found: dict[str, Findings], labels: dict[str, Labels]) -> Non
 def count_causes(found: Findings, labels: Labels) -> Counter[str]:
     """Group leftover names by the cause recorded for that name in that fence.
 
+    Run ``require_causes`` first. A name without a cause counts under an empty one here.
+
     Returns:
         The number of names with each cause.
     """
