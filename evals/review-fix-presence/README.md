@@ -44,10 +44,12 @@ All rows score the same 162 cases (2026-12-23). F1 is for all cases.
 
 Iterations 5 and 6 brought no gain, so the work stopped at rule 4.
 
-A review then found exact reverts that rule 4 missed: a fix that only moved, repeated, or
-indented lines leaves its tokens in the file. When the file is back to its text from
-before the fix, the checker now reports `absent`, unless another file gained half of the
-new triples. The score stayed at 0.842 (2026-12-23).
+Two later changes came from review, not from the score, and left it at 0.842 (2026-12-23):
+
+- A file that is back to its exact text from before the fix is `absent`, unless one other
+  file gained every line the fix added. Before that, a reverted reorder, repeat, or
+  indentation kept its tokens and read as `present`.
+- A move needs at least two matching triples. On this corpus, three or more lowered F1.
 
 ## Labels and limits
 
@@ -63,3 +65,5 @@ new triples. The score stayed at 0.842 (2026-12-23).
   completely, one of them in another file. Token runs cannot tell that from a revert.
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares
   enough of its text to look like a move.
+- A fix that only moved, repeated, or indented lines is `unknown` once its file gets any
+  other edit after the revert. The status stays `reachable`, and `fix_unknown_count` counts it.

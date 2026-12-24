@@ -54,6 +54,7 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, NoReturn
 
 logger = logging.getLogger(__name__)
@@ -74,12 +75,11 @@ from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-_script_dir = os.path.dirname(os.path.abspath(__file__))
+_script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-
-from commit_ancestry import summarize_thread_fixes
+from commit_ancestry import Record, summarize_thread_fixes
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -960,7 +960,7 @@ def _evaluate_review_threads(
     owner: str,
     repo: str,
     pr_number: int,
-) -> tuple[int, int, bool, list[dict] | None]:
+) -> tuple[int, int, bool, list[Record] | None]:
     """Verify the whole connection and retain known blockers even on page failure.
 
     Returns:

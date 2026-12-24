@@ -10,6 +10,7 @@ status is advisory: it does not change the exit code (issue #7897).
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -30,6 +31,7 @@ from commit_ancestry import (
     ABSENT,
     STATUS_CHANGE_ABSENT,
     UNKNOWN,
+    Record,
     check_ancestor,
     check_fix_present,
     find_shas,
@@ -348,12 +350,10 @@ def _reference(
     comment: dict[str, Any],
     sha: str,
     text_mode: str,
-    ancestry: tuple[bool, str, str],
-    presence: tuple[str, str],
+    judged: tuple[tuple[bool, str, str], tuple[str, str]],
 ) -> dict[str, Any]:
     # "reachable" stays the ancestry fact. "status" is the evidence verdict.
-    reachable, status, detail = ancestry
-    fix_evidence, fix_detail = presence
+    (reachable, status, detail), (fix_evidence, fix_detail) = judged
     if fix_evidence == ABSENT:
         status = STATUS_CHANGE_ABSENT
     author = comment.get("author")
@@ -391,7 +391,8 @@ def build_report(
     raw_scan_comments: list[dict[str, Any]] = []
     # One git lookup per SHA for the whole run, however many threads cite it.
     ancestry: dict[str, tuple[bool, str, str]] = {}
-    presence: dict[tuple[str, Any], tuple[str, str]] = {}
+    # And one comparison per SHA and path.
+    compare = functools.cache(check_fix_present)
     resolved_threads = [t for t in threads if t.get("isResolved")]
     for thread in resolved_threads:
         comment = _latest_comment(thread)
@@ -409,16 +410,11 @@ def build_report(
         for sha in shas:
             if sha not in ancestry:
                 ancestry[sha] = check_ancestor(sha, head_sha, repo_path)
-            key = (sha, thread.get("path"))
-            if key not in presence:
-                presence[key] = (
-                    check_fix_present(sha, head_sha, key[1], repo_path)
-                    if ancestry[sha][0]
-                    else (NOT_CHECKED, "")
-                )
-            references.append(
-                _reference(thread, comment, sha, text_mode, ancestry[sha], presence[key])
-            )
+            presence = (NOT_CHECKED, "")
+            if ancestry[sha][0]:
+                presence = compare(sha, head_sha, thread.get("path"), repo_path)
+            judged = (ancestry[sha], presence)
+            references.append(_reference(thread, comment, sha, text_mode, judged))
 
     unreachable_count = sum(1 for r in references if r["status"] == "unreachable")
     invalid_count = sum(1 for r in references if r["status"] == "invalid")
@@ -459,7 +455,7 @@ def _warn_raw_scans(raw_scan_comments: list[dict[str, Any]]) -> None:
             )
 
 
-def _warn_absent_changes(references: list[dict[str, Any]]) -> None:
+def _warn_absent_changes(references: list[Record]) -> None:
     for reference in references:
         if reference["status"] == STATUS_CHANGE_ABSENT:
             # The author names the file, so !r keeps control characters out of the log.

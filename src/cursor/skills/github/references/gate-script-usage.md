@@ -37,7 +37,8 @@ result changes no exit code and no gate.
   `not-checked`, and `fix_detail` says why.
 - `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`.
 - `Unknown` and `fix_unknown_count` count commits that could not be compared: a
-  merge commit, a commit that did not change the thread's file, or a commit the
-  local clone lacks. Zero absent with some unknown is not a clean result.
+  merge commit, a commit that did not change the thread's file, a commit the local
+  clone lacks, or a fix that only moved, repeated, or indented lines in a file that
+  changed again later. Zero absent with some unknown is not a clean result.
 - Read the thread again before you act on `change-absent`. A fix that was reworded
   from the first word to the last looks the same as a revert.
