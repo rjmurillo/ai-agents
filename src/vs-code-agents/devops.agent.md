@@ -7,12 +7,9 @@ tools:
   - read
   - edit
   - search
-  - github/list_workflows
-  - github/list_workflow_runs
-  - github/get_workflow_run
+  - github/actions_list
+  - github/actions_get
   - github/get_job_logs
-  - github/run_workflow
-  - github/rerun_failed_jobs
   - github/list_releases
   - github/get_file_contents
   - cloudmcp-manager/*

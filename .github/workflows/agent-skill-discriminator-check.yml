@@ -96,9 +96,9 @@ jobs:
           echo "files<<${DELIMITER}" >> "${GITHUB_OUTPUT}"
           if [ -n "${BASE_SHA}" ] && [ -n "${HEAD_SHA}" ]; then
             git diff --name-only --diff-filter=ACMR "${BASE_SHA}" "${HEAD_SHA}" \
-              -- .claude/agents templates/agents >> "${GITHUB_OUTPUT}"
+              -- .claude/agents src/claude/agents templates/agents >> "${GITHUB_OUTPUT}"
           else
-            git ls-files .claude/agents templates/agents >> "${GITHUB_OUTPUT}"
+            git ls-files .claude/agents src/claude/agents templates/agents >> "${GITHUB_OUTPUT}"
           fi
           echo "${DELIMITER}" >> "${GITHUB_OUTPUT}"
 
