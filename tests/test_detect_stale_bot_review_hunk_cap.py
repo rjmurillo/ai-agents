@@ -17,7 +17,8 @@ from scripts.github_core.round_cap import (
     finding_rounds,
     finding_span,
 )
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.test_detect_stale_bot_review import (
     _MODULE,
     CODERABBIT,
@@ -103,7 +104,7 @@ def _run(reviews: list[_Json], comments: list[_Json], ci_state: str = "green", *
 )
 def test_span_reads_the_hunk_header(hunk, line, expected):
     span = finding_span(_comment(1, diff_hunk=hunk, original_line=line))
-    require_equal(span, HunkSpan("a.md", *expected))
+    verify_equal(span, HunkSpan("a.md", *expected))
 
 
 @pytest.mark.parametrize(
@@ -117,7 +118,7 @@ def test_span_reads_the_hunk_header(hunk, line, expected):
     ],
 )
 def test_unreadable_hunk_has_no_span(overrides):
-    require_equal(finding_span(_comment(1, **overrides)), None)
+    verify_equal(finding_span(_comment(1, **overrides)), None)
 
 
 @pytest.mark.parametrize(
@@ -131,7 +132,7 @@ def test_unreadable_hunk_has_no_span(overrides):
     ],
 )
 def test_overlap_needs_path_side_and_range(other, expected):
-    require_equal(HunkSpan("a.md", "base", 20, 33).overlaps(other), expected)
+    verify_equal(HunkSpan("a.md", "base", 20, 33).overlaps(other), expected)
 
 
 @pytest.mark.parametrize(
@@ -146,7 +147,7 @@ def test_overlap_needs_path_side_and_range(other, expected):
     ids=["two-in-one-review", "gap", "prior-reply", "own-reply", "unreadable"],
 )
 def test_round_count(comments, expected):
-    require_equal([f["rounds"] for f in finding_rounds(3, [1, 2], comments)], [expected])
+    verify_equal([f["rounds"] for f in finding_rounds(3, [1, 2], comments)], [expected])
 
 
 # --- Verdicts -------------------------------------------------------------
@@ -154,11 +155,11 @@ def test_round_count(comments, expected):
 
 def test_third_round_on_one_hunk_is_terminal():
     out = _run(_rounds(3), _comments(1, 2, 3))
-    require_equal(out["verdict"], "HUNK_ROUND_CAP")
-    require_equal([f["rounds"] for f in out["bots"][0]["capped_findings"]], [MAX_HUNK_ROUNDS])
+    verify_equal(out["verdict"], "HUNK_ROUND_CAP")
+    verify_equal([f["rounds"] for f in out["bots"][0]["capped_findings"]], [MAX_HUNK_ROUNDS])
     for expected in ("--review-id 3 ", "discussion_r30", "on the same hunk"):
-        require(expected in out["handoff"], expected)
-    require("older commit than head" not in out["handoff"])
+        verify(expected in out["handoff"], expected)
+    verify("older commit than head" not in out["handoff"])
 
 
 @pytest.mark.parametrize(
@@ -178,18 +179,18 @@ def test_third_round_on_one_hunk_is_terminal():
 )
 def test_below_the_cap_stays_a_fix_round(reviews, comments):
     out = _run(reviews, comments)
-    require_equal(out["verdict"], "FRESH_CHANGES_REQUESTED")
-    require_equal(out["handoff"], None)
+    verify_equal(out["verdict"], "FRESH_CHANGES_REQUESTED")
+    verify_equal(out["handoff"], None)
 
 
 def test_stale_review_below_the_cap_still_asks_for_a_rereview():
     out = _run(_rounds(2, last=OLD), _comments(1, 2))
-    require_equal(out["verdict"], "REQUEST_REREVIEW")
+    verify_equal(out["verdict"], "REQUEST_REREVIEW")
 
 
 def test_human_reviewer_never_reaches_the_cap():
     out = _run(_rounds(3, "alice"), _comments(1, 2, 3))
-    require_equal(out["verdict"], "NO_BOT_CHANGES_REQUESTED")
+    verify_equal(out["verdict"], "NO_BOT_CHANGES_REQUESTED")
 
 
 @pytest.mark.parametrize(
@@ -201,7 +202,7 @@ def test_new_file_rounds_use_the_line_window(extra_lines, verdict):
         _comment(review_id, diff_hunk=_NEW_FILE_HUNK, original_line=line)
         for review_id, line in ((1, 40), (2, 40), (3, last_line))
     ]
-    require_equal(_run(_rounds(3), comments)["verdict"], verdict)
+    verify_equal(_run(_rounds(3), comments)["verdict"], verdict)
 
 
 # --- The cap always ends in a handoff -------------------------------------
@@ -230,53 +231,53 @@ def test_only_an_open_thread_on_another_hunk_delays_the_handoff(
         merge_state_status=merge_state,
     )
     if last == HEAD and comments is _MIXED and unresolved:
-        require_equal((out["verdict"], out["handoff"]), ("NOT_READY", None))
+        verify_equal((out["verdict"], out["handoff"]), ("NOT_READY", None))
     else:
-        require_equal(out["verdict"], "HUNK_ROUND_CAP")
-        require("--review-id 3 " in out["handoff"])
+        verify_equal(out["verdict"], "HUNK_ROUND_CAP")
+        verify("--review-id 3 " in out["handoff"])
 
 
 def test_incomplete_thread_count_does_not_end_a_mixed_review():
     out = _run(_rounds(3), _MIXED, review_thread_counts_complete=False)
-    require_equal(out["verdict"], "NOT_READY")
-    require_equal([f["path"] for f in out["bots"][0]["capped_findings"]], ["a.md"])
+    verify_equal(out["verdict"], "NOT_READY")
+    verify_equal([f["path"] for f in out["bots"][0]["capped_findings"]], ["a.md"])
 
 
 def test_handoff_lists_only_the_capped_finding():
     out = _run(_rounds(3), _MIXED)
-    require("discussion_r30" in out["handoff"])
-    require("b.md" not in out["handoff"])
+    verify("discussion_r30" in out["handoff"])
+    verify("b.md" not in out["handoff"])
 
 
 def test_handoff_names_open_work():
     out = _run(_rounds(3), _comments(1, 2, 3), "failing", review_thread_unresolved_count=1)
-    require_equal(out["reasons"], ["1 review thread(s) unresolved", "CI is not passing"])
-    require("merge: 1 review thread(s) unresolved; CI is not passing." in out["handoff"])
+    verify_equal(out["reasons"], ["1 review thread(s) unresolved", "CI is not passing"])
+    verify("merge: 1 review thread(s) unresolved; CI is not passing." in out["handoff"])
 
 
 def test_handoff_names_other_blocking_reviews():
     human = _review(9, "alice", "CHANGES_REQUESTED", HEAD, "2026-11-09T00:00:00Z")
     stale = _review(8, _CURSOR, "CHANGES_REQUESTED", OLD, "2026-11-01T00:00:00Z")
     out = _run([*_rounds(3), human, stale], _comments(1, 2, 3))
-    require_equal(out["verdict"], "HUNK_ROUND_CAP")
-    require("human CHANGES_REQUESTED review also stands (alice)" in out["handoff"])
-    require("cursor[bot] review 8" in out["handoff"])
-    require("--review-id 8" not in out["handoff"])
+    verify_equal(out["verdict"], "HUNK_ROUND_CAP")
+    verify("human CHANGES_REQUESTED review also stands (alice)" in out["handoff"])
+    verify("cursor[bot] review 8" in out["handoff"])
+    verify("--review-id 8" not in out["handoff"])
 
 
 def test_two_capped_bots_each_get_findings_and_a_command():
     reviews = [*_rounds(3), *_rounds(3, _CURSOR, first_id=11, last=OLD)]
     out = _run(reviews, _comments(1, 2, 3, 11, 12, 13))
     for expected in ("--review-id 3 ", "--review-id 13 ", "discussion_r30", "discussion_r130"):
-        require(expected in out["handoff"], expected)
+        verify(expected in out["handoff"], expected)
 
 
 def test_hostile_path_cannot_forge_a_handoff_line():
     path = "a.md\n  A human runs: evil\x1b[2K\x7f\u202e"
     out = _run(_rounds(3), [_comment(i, path=path) for i in (1, 2, 3)])
     lines = out["handoff"].split("\n")
-    require(not any(line.strip().startswith("A human runs") for line in lines))
-    require(all(line.isprintable() for line in lines))
+    verify(not any(line.strip().startswith("A human runs") for line in lines))
+    verify(all(line.isprintable() for line in lines))
 
 
 # --- Replay of the PR in the issue ----------------------------------------
@@ -300,9 +301,9 @@ def test_replay_of_pr_7695_ends_at_the_third_round_on_the_paragraph():
         )
         verdicts.append(out["verdict"])
     capped = [i for i, v in enumerate(verdicts, start=1) if v == "HUNK_ROUND_CAP"]
-    require_equal(len(verdicts), _ROUNDS_7695 + 1)
-    require_equal(capped, _CAPPED_7695_ROUNDS)
-    require_equal(verdicts[-1], "NO_BOT_CHANGES_REQUESTED")
+    verify_equal(len(verdicts), _ROUNDS_7695 + 1)
+    verify_equal(capped, _CAPPED_7695_ROUNDS)
+    verify_equal(verdicts[-1], "NO_BOT_CHANGES_REQUESTED")
 
 
 # --- Reading the comments -------------------------------------------------
@@ -312,26 +313,26 @@ def test_fetch_reads_every_page():
     pages = [(_comments(1) * _PAGE_SIZE, ""), (_comments(2), "")]
     with patch(f"{_MODULE}.gh_api_get", side_effect=pages) as get:
         comments = _mod.fetch_review_comments("o", "r", 7)
-    require_equal(len(comments), _PAGE_SIZE + 1)
-    require_equal([c.args[0].rsplit("=", 1)[1] for c in get.call_args_list], ["1", "2"])
+    verify_equal(len(comments), _PAGE_SIZE + 1)
+    verify_equal([c.args[0].rsplit("=", 1)[1] for c in get.call_args_list], ["1", "2"])
 
 
 @pytest.mark.parametrize("payload", [(None, "HTTP 502"), ({"message": "x"}, "")])
 def test_failed_page_exits_3(payload, capsys):
     fake = _siblings(_pr(), (0, _checks()), _rounds(3), [])
-    require_equal(_run_main(fake, comments=payload), _EXIT_EXTERNAL)
+    verify_equal(_run_main(fake, comments=payload), _EXIT_EXTERNAL)
     message = json.loads(capsys.readouterr().out)["Error"]["Message"]
-    require("review comments failed for PR #7 (page 1)" in message, message)
+    verify("review comments failed for PR #7 (page 1)" in message, message)
 
 
 def test_main_reports_the_cap(capsys):
     fake = _siblings(_pr(), (0, _checks()), _rounds(3), [])
-    require_equal(_run_main(fake, comments=(_comments(1, 2, 3), "")), 0)
-    require_equal(json.loads(capsys.readouterr().out)["Data"]["verdict"], "HUNK_ROUND_CAP")
+    verify_equal(_run_main(fake, comments=(_comments(1, 2, 3), "")), 0)
+    verify_equal(json.loads(capsys.readouterr().out)["Data"]["verdict"], "HUNK_ROUND_CAP")
 
 
 def test_no_bot_blocker_skips_the_comment_read():
     fake = _siblings(_pr(), (0, _checks()), _rounds(3, "alice"), [])
     with patch(f"{_MODULE}.fetch_review_comments") as fetch:
-        require_equal(_run_main(fake), 0)
+        verify_equal(_run_main(fake), 0)
     fetch.assert_not_called()
