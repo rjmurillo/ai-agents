@@ -283,11 +283,16 @@ def _missing_roots(
 def _changed_checker_files(
     tool_root: Path, base_ref: str, head_root: Path, head_sha: str | None, forks: list[str]
 ) -> list[str]:
-    """Files of this checker that the head changes. Context for a reader, never a finding."""
+    """Files of this checker that the head changes. Context for a reader, never a finding.
+
+    `_missing_roots` tells a file the head deleted from one the base added later.
+    """
+    known = [path for path in _OUTPUT.CHECKER_FILES if _in_ref(tool_root, base_ref, path)]
+    _, base_added = _missing_roots(tool_root, head_root, base_ref, known, forks)
     return [
         path
-        for path in _OUTPUT.CHECKER_FILES
-        if _in_ref(tool_root, base_ref, path)
+        for path in known
+        if path not in base_added
         and _classify(tool_root, base_ref, head_root, head_sha, path, forks) == CHANGED
     ]
 

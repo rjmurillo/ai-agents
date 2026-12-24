@@ -175,6 +175,7 @@ jobs:
           --validator dispatch-closure-comment
           --scope "dispatch closure explanation comment"
           --failure-state BLOCKED
+          --findings-exit
           --timeout 180
           -- python3 scripts/ci/explain_dispatch_closure.py
           --pull-number "$PR_NUMBER" --head-sha "$HEAD_SHA"

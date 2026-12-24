@@ -11,14 +11,16 @@ This script never reads the pull request head. File names in the report come fro
 the head, so each one is escaped again before it enters Markdown.
 
   * findings: post the comment, or update the earlier one;
-  * no findings, or no report: update an earlier comment, and never post a new one.
+  * no findings: update an earlier comment, and never post a new one;
+  * no report: change no comment and exit 2, so the wrapper raises a warning. A re-run
+    of an old commit writes no report, and it must not replace a current comment.
 
 Only a comment that the workflow's own account wrote is updated. Anyone can paste
 the marker into a comment, and its author could edit the text later.
 
 EXIT CODES (ADR-035):
   0 - the comment is current, or none is needed
-  2 - configuration: a bad argument, environment value or report
+  2 - configuration: a bad argument or environment value, or a bad or missing report
   3 - external: the GitHub API failed
   4 - auth: the token cannot update the comment (a refused first post exits 3)
 """
@@ -39,7 +41,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from scripts.ci._closure_report import MAX_ITEM_CHARS, POLICY, plain  # noqa: E402
+from scripts.ci._closure_report import MAX_ITEM_CHARS, POLICY, REGISTRY, plain  # noqa: E402
 from scripts.github_core.api import (  # noqa: E402
     create_issue_comment,
     get_issue_comments,
@@ -52,7 +54,6 @@ EXIT_EXTERNAL = 3
 CHECK_NAME = "Verify dispatch closure against base"
 MARKER = "<!-- DISPATCH-CLOSURE-EXPLANATION -->"
 BOT_LOGIN = "github-actions[bot]"
-REGISTRY = ".project-toolkit/pr-checks/dispositions.json"
 
 # Report key, then what the finding means to a reader. Order is print order.
 _FINDINGS = (
@@ -68,17 +69,19 @@ class ReportError(Exception):
     """The report, an argument or the environment cannot be used."""
 
 
-def parse_report(text: str) -> dict[str, Any] | None:
-    """The report, or None when the closure job wrote none."""
+def parse_report(text: str) -> dict[str, Any]:
+    """The report the closure job wrote."""
     if not text.strip():
-        return None
+        raise ReportError("the closure job wrote no report, so no comment was changed")
     try:
         report = json.loads(text)
         found, totals = report["found"], report["totals"]
         lists = [found[key] for key in (*dict(_FINDINGS), "stale", "checker_changed")]
-        shaped = all(isinstance(item, str) for items in lists for item in items)
+        shaped = all(isinstance(items, list) for items in lists)
+        shaped = shaped and all(isinstance(item, str) for items in lists for item in items)
         shaped = shaped and all(isinstance(totals[key], int) for key, _ in _FINDINGS)
-        shaped = shaped and isinstance(report["clean"], bool)
+        flags = (report["clean"], report["registry_changed"])
+        shaped = shaped and all(isinstance(flag, bool) for flag in flags)
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         raise ReportError(f"CLOSURE_REPORT is not a closure report: {exc!r}") from exc
     if not shaped:
@@ -113,45 +116,42 @@ def _finding_lines(report: dict[str, Any]) -> list[str]:
 def _next_steps(report: dict[str, Any], policy_url: str) -> list[str]:
     found = report["found"]
     blocking = [item for key, _ in _FINDINGS for item in found[key]]
+    policy = (
+        "The agent that works on this pull request decides the disposition. "
+        f"It needs no owner approval ([policy]({policy_url}))."
+    )
     if blocking == found["changed"] == [REGISTRY]:
         return [
             f"The only finding is the disposition registry, {_code(REGISTRY)}. "
             "The gate reads that file, so every change to it turns this check red. "
-            "A registry change cannot waive itself, so the readiness gate still lists this check "
-            "as a failure without a disposition. "
+            "A registry change cannot waive itself, so the completion gate still reports this "
+            "pull request. "
             "Do not open another registry pull request for it, because that one is red too. "
-            "Review the entry, and decide on the merge from the required checks.",
+            "Review the entry, write the reason in the pull request body, and decide on the "
+            "merge from the required checks.",
+            "",
+            policy,
         ]
     steps = [
         "1. Read each file above. If this pull request did not mean to change it, revert it.",
         "2. If the change is deliberate, keep it. "
         "Do not edit the file only to turn this check green.",
-        f"3. Record a disposition in the `{CHECK_NAME}` entry of {_code(REGISTRY)}. "
-        "Add this pull request's number to `pull_requests`. Add the files above and why they "
-        "change to `reason`. Make sure that `expires` is a future date. The readiness gate reads "
-        "the registry from the base branch, so that edit merges first, in its own pull request.",
+        f"3. Record a disposition in the `{CHECK_NAME}` entry of {_code(REGISTRY)}, in its own "
+        "pull request. Add this pull request's number to `pull_requests`. Add the files above "
+        "and why they change to `reason`. Make sure that `expires` is a future date.",
+        "4. Merge that pull request first. Then merge the base branch into this one. "
+        "The completion gate accepts only a registry that matches the base branch.",
         "",
-        "The agent that works on this pull request decides the disposition. "
-        f"It needs no owner approval ([policy]({policy_url})).",
+        policy,
     ]
-    if REGISTRY in found["changed"]:
+    if report["registry_changed"]:
         steps += ["", "The registry change in this pull request cannot waive this pull request."]
     return steps
 
 
-def render(report: dict[str, Any] | None, head_sha: str, run_url: str, repo_url: str) -> str:
+def render(report: dict[str, Any], head_sha: str, run_url: str, repo_url: str) -> str:
     """The comment body for this report."""
     where = f"commit `{head_sha[:12]}` ([job log]({run_url}))"
-    if report is None:
-        return "\n".join(
-            [
-                MARKER,
-                f"## `{CHECK_NAME}` did not finish",
-                "",
-                f"The check wrote no report at {where}. Read the log. "
-                "This is not the expected result of a deliberate change.",
-            ]
-        )
     if report["clean"]:
         return "\n".join(
             [
@@ -183,9 +183,9 @@ def render(report: dict[str, Any] | None, head_sha: str, run_url: str, repo_url:
             "",
             "### This pull request also changes the checker",
             "",
-            f"It changes {names}. The job runs the base branch's copy, so the new version "
+            f"It changes {names}. The job uses the base branch's copy, so the new version "
             "cannot clear its own result. The new version takes effect after the merge. "
-            "Until then, use its tests in `tests/ci/` as the evidence.",
+            "Until then, use its own tests as the evidence.",
         ]
     if report["found"]["stale"]:
         lines += [
@@ -205,11 +205,11 @@ def find_comment(comments: list[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
-def sync(owner: str, repo: str, number: int, report: dict[str, Any] | None, body: str) -> str:
+def sync(owner: str, repo: str, number: int, clean: bool, body: str) -> str:
     """Bring the comment in line with ``body`` and say what was done."""
     existing = find_comment(get_issue_comments(owner, repo, number))
     if existing is None:
-        if report is None or report["clean"]:
+        if clean:
             return "no comment needed"
         create_issue_comment(owner, repo, number, body)
         return "comment posted"
@@ -249,7 +249,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(body)
         return EXIT_OK
     try:
-        done = sync(owner, repo, args.pull_number, report, body)
+        done = sync(owner, repo, args.pull_number, report["clean"], body)
     except (subprocess.TimeoutExpired, RuntimeError) as exc:
         print(plain(f"ERROR: the GitHub API call failed: {exc}"), file=sys.stderr)
         return EXIT_EXTERNAL

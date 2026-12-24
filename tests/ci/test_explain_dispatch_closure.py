@@ -1,11 +1,13 @@
 """Tests for the pull request comment on a red dispatch closure (issue #7852).
 
-``fixtures/dispatch_closure_red_runs.jsonl`` holds the findings of the newest red run of
-each of 73 pull requests, 2026-10-24 to 2026-12-23, read from the job logs.
+``fixtures/dispatch_closure_red_runs.jsonl`` holds the findings of the newest failed run of
+each of 73 pull requests, 2026-10-24 to 2026-12-23, read from the job logs. Two of them
+have only STALE files, which failed then and pass today. The other 71 are red today.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 import sys
@@ -18,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from scripts.ci import _closure_report as closure_report  # noqa: E402
 from scripts.ci import explain_dispatch_closure as explain  # noqa: E402
+from scripts.ci import verify_dispatch_closure as vdc  # noqa: E402
 
 SHA = "a" * 40
 REPO_URL = "https://github.com/o/r"
@@ -44,9 +47,7 @@ def _data(**found: list[str]) -> dict[str, Any]:
 def _report(**found: list[str]) -> dict[str, Any]:
     clean = not any(found.get(key) for key in BLOCKING)
     crossed = json.dumps(closure_report.payload(_data(**found), clean))
-    report = explain.parse_report(crossed)
-    assert report is not None
-    return report
+    return explain.parse_report(crossed)
 
 
 def _body(**found: list[str]) -> str:
@@ -116,11 +117,20 @@ class TestRender:
         assert "STALE" in _body(changed=["a.py"], stale=["b.py"])
         assert "STALE" not in _body(changed=["a.py"])
 
-    def test_a_missing_report_is_not_called_expected(self) -> None:
-        body = explain.render(None, SHA, RUN_URL, REPO_URL)
+    def test_a_registry_change_past_the_display_cap_is_still_named(self) -> None:
+        many = [f".claude/lib/f{i:02}.py" for i in range(closure_report.MAX_ITEMS)]
 
-        assert "did not finish" in body
-        assert "not the expected result" in body
+        assert "cannot waive this pull request" in _body(changed=[*many, explain.REGISTRY])
+
+    @pytest.mark.parametrize("changed", [["a.py"], [explain.REGISTRY]])
+    def test_every_red_comment_says_who_decides(self, changed: list[str]) -> None:
+        assert "It needs no owner approval" in _body(changed=changed)
+
+    def test_every_field_that_fails_the_check_has_a_heading(self) -> None:
+        fields = [f.name for f in dataclasses.fields(vdc.Report) if f.name != "examined"]
+        failing = {name for name in fields if not vdc.Report(**{name: ["x"]}).clean}
+
+        assert failing == {key for key, _ in explain._FINDINGS}
 
     def test_the_policy_link_names_a_file_in_this_repository(self) -> None:
         assert (REPO_ROOT / closure_report.POLICY).is_file()
@@ -145,7 +155,7 @@ class TestPayload:
 
         lines = target.read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
-        assert explain.parse_report(lines[0].removeprefix("report=")) is not None
+        assert explain.parse_report(lines[0].removeprefix("report="))["clean"] is False
 
     @pytest.mark.parametrize("name", ["##[add-mask]clean", "###[error]x"])
     def test_a_file_name_cannot_run_an_older_form_workflow_command(
@@ -232,25 +242,29 @@ class TestMain:
         assert _main(monkeypatch, RED) == explain.EXIT_OK
         assert (again.created, again.updated) == ([], [])
 
-    @pytest.mark.parametrize("report", [GREEN, "", "  "])
-    def test_no_findings_never_posts_a_new_comment(
-        self, report: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_no_findings_never_posts_a_new_comment(self, monkeypatch: pytest.MonkeyPatch) -> None:
         api = FakeComments(monkeypatch, _comment("unrelated"))
 
-        assert _main(monkeypatch, report) == explain.EXIT_OK
+        assert _main(monkeypatch, GREEN) == explain.EXIT_OK
         assert (api.created, api.updated) == ([], [])
 
-    @pytest.mark.parametrize(
-        ("report", "text"), [(GREEN, "has no findings"), ("", "did not finish")]
-    )
-    def test_an_earlier_explanation_does_not_go_stale(
-        self, report: str, text: str, monkeypatch: pytest.MonkeyPatch
+    def test_a_green_result_updates_an_earlier_explanation(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         api = FakeComments(monkeypatch, _comment(f"{explain.MARKER}\nold"))
 
-        assert _main(monkeypatch, report) == explain.EXIT_OK
-        assert text in api.updated[0][1]
+        assert _main(monkeypatch, GREEN) == explain.EXIT_OK
+        assert "has no findings" in api.updated[0][1]
+
+    @pytest.mark.parametrize("report", ["", "  "])
+    def test_a_missing_report_changes_no_comment_and_is_an_error(
+        self, report: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        api = FakeComments(monkeypatch, _comment(f"{explain.MARKER}\ncurrent"))
+
+        assert _main(monkeypatch, report) == explain.EXIT_CONFIG
+        assert "wrote no report" in capsys.readouterr().err
+        assert (api.created, api.updated) == ([], [])
 
     def test_a_marker_that_another_account_pasted_is_not_adopted(
         self, monkeypatch: pytest.MonkeyPatch
@@ -284,6 +298,8 @@ class TestMain:
             "{}",
             RED.replace('"clean": false', '"clean": "no"'),
             RED.replace('"gate.py"', "3"),
+            RED.replace('["gate.py"]', '"gate.py"'),
+            RED.replace('"registry_changed": false', '"registry_changed": null'),
         ],
     )
     def test_a_malformed_report_is_a_config_error(
@@ -312,6 +328,20 @@ class TestMain:
 
         assert _main(monkeypatch, RED) == explain.EXIT_EXTERNAL
         assert "ERROR:" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("code", [3, 4])
+    def test_the_exit_code_of_a_github_helper_reaches_the_caller(
+        self, code: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuse(*_: object) -> None:
+            raise SystemExit(code)
+
+        FakeComments(monkeypatch, _comment(f"{explain.MARKER}\nold"))
+        monkeypatch.setattr(explain, "update_issue_comment", refuse)
+
+        with pytest.raises(SystemExit) as stopped:
+            _main(monkeypatch, RED)
+        assert stopped.value.code == code
 
     def test_a_bad_repository_or_sha_is_a_config_error(
         self, monkeypatch: pytest.MonkeyPatch

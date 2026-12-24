@@ -14,14 +14,17 @@ import re
 import sys
 from typing import Any
 
-# The code that decides the verdict. The job runs the base branch's copy, so a pull
-# request that changes one of these cannot change its own result.
+# The code and rules that decide the findings. The job uses the base branch's copy of
+# each, so a pull request that changes one of these cannot change its own result.
 CHECKER_FILES = (
     "scripts/ci/verify_dispatch_closure.py",
     "scripts/ci/_closure_report.py",
     "scripts/ci/_link_exemption.py",
     "scripts/ci/_ref_links.py",
+    "src/claude/skills/github/scripts/pr/run_completion_gate.py",
+    "templates/platforms/binplace.yaml",
 )
+REGISTRY = ".project-toolkit/pr-checks/dispositions.json"
 POLICY = "src/claude/skills/github/references/required-vs-optional-checks.md"
 STALE_REMEDY = (
     "dispatch-closure: STALE files match every merge base but not the base ref. "
@@ -37,7 +40,7 @@ CHECKER_REMEDY = (
     "This run used the base branch's copy, so the change does not affect this result"
 )
 OUTPUT_KEY = "report"
-# The largest of 73 red pull requests had 22 findings (2026-12-23). The caps keep a
+# The largest of 71 red pull requests had 22 findings (2026-12-23). The caps keep a
 # hostile head from growing the output past the size limit of one environment variable.
 MAX_ITEMS = 30
 MAX_ITEM_CHARS = 200
@@ -93,7 +96,13 @@ def payload(data: dict[str, Any], clean: bool) -> dict[str, Any]:
         key: [plain(item)[:MAX_ITEM_CHARS] for item in data[key][:MAX_ITEMS]] for _, key in _LABELS
     }
     totals = {key: len(data[key]) for _, key in _LABELS}
-    return {"clean": clean, "examined": data["examined"], "found": found, "totals": totals}
+    return {
+        "clean": clean,
+        "examined": data["examined"],
+        "found": found,
+        "totals": totals,
+        "registry_changed": REGISTRY in data["changed"],
+    }
 
 
 def write_step_output(data: dict[str, Any], clean: bool) -> None:

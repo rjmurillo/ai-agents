@@ -10,7 +10,14 @@ import pytest
 
 from scripts.ci import _closure_report as closure_report
 from scripts.ci import verify_dispatch_closure as vdc
-from tests.ci.dispatch_closure_helpers import REPO_ROOT, VERIFIER, upstream_with_pr, write
+from tests.ci.dispatch_closure_helpers import (
+    REPO_ROOT,
+    VERIFIER,
+    git,
+    rev,
+    upstream_with_pr,
+    write,
+)
 from tests.ci.dispatch_closure_runner import check, commit_on_base
 
 CHECKER = "scripts/ci/_link_exemption.py"
@@ -99,10 +106,39 @@ def test_a_checker_file_that_only_the_base_moved_is_not_named(
     assert check(base, upstream, sha, capsys)["checker_changed"] == []
 
 
+def test_a_checker_file_that_the_base_added_later_is_not_named(
+    trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    base, _ = trees
+    upstream, sha = upstream_with_pr(base, {VERIFIER: "X = 2\n"})
+    write(base, CHECKER, "NEW = 1\n")
+    commit_on_base(base, "add the checker after the branch point")
+
+    report = check(base, upstream, sha, capsys)
+
+    assert report["changed"] == [VERIFIER]
+    assert report["checker_changed"] == []
+
+
+def test_a_checker_file_that_the_head_deletes_is_named(
+    trees: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    base, _ = trees
+    write(base, CHECKER, "OLD = 1\n")
+    commit_on_base(base, "add the checker")
+    upstream, _ = upstream_with_pr(base, {"README.md": "edited\n"})
+    git(upstream, "rm", "-q", CHECKER)
+    git(upstream, "commit", "-q", "-m", "delete the checker")
+    git(upstream, "update-ref", "refs/pull/1/head", rev(upstream))
+
+    assert check(base, upstream, rev(upstream), capsys)["checker_changed"] == [CHECKER]
+
+
 def test_every_module_the_verifier_loads_is_listed_as_checker_code() -> None:
     source = (REPO_ROOT / "scripts/ci/verify_dispatch_closure.py").read_text(encoding="utf-8")
     names = re.findall(r'= _load_sibling\("(\w+)"\)', source)
     loaded = {f"scripts/ci/{name}.py" for name in names}
 
-    assert loaded | {"scripts/ci/verify_dispatch_closure.py"} == set(closure_report.CHECKER_FILES)
+    own = {"scripts/ci/verify_dispatch_closure.py", vdc.GATE, vdc._EXEMPTION.BINPLACE}
+    assert loaded | own == set(closure_report.CHECKER_FILES)
     assert all((REPO_ROOT / path).is_file() for path in closure_report.CHECKER_FILES)
