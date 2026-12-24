@@ -90,7 +90,10 @@ def _resolve(env: Mapping[str, str]) -> int:
         # Stop this leg now. With an empty key it would run by path hash, pass, and
         # then fail `check`, which only a rerun of every job repairs.
         detail = escape_command_data(str(exc))
-        print(f"::error title=pytest-split::could not resolve the durations map: {detail}")
+        print(
+            "::error title=pytest-split::could not resolve the durations map "
+            f"({type(exc).__name__}): {detail}. Rerun the failed jobs."
+        )
         return 3
     print(f"durations map: {key or 'none'}")
     with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
@@ -122,9 +125,11 @@ def _check(artifacts: Path) -> int:
             f"::error title=pytest-split::{problem}. Some test modules may have run on no "
             "leg. Rerun all jobs of this run, not only the failed ones."
         )
-    if not problems:
-        print("every split leg used the same durations map")
-    return 1 if problems else 0
+    if problems:
+        return 1
+    shared = (artifacts / runner.leg_digest_name(runner.split_names()[0])).read_text("utf-8")
+    print(f"every split leg used the same durations map: {shared.strip()}")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

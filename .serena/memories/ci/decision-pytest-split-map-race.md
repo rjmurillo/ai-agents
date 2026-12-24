@@ -27,8 +27,11 @@ to main that saved a new map in between split the legs over two maps.
   on no leg, the pin test among them. With one map the count is 0.
 - PR #7734 (lock only, merged 2026-11-27) also ran on two maps, and no leg log
   names the pin test.
-- 9 of 47 successful pull request runs from 2026-12-23 to 2026-12-24 had legs
-  restore on both sides of a new save.
+- 9 of 47 successful pull request runs from 2026-12-23 to 2026-12-24 (UTC) had
+  legs restore on both sides of a new save. Method: each leg's restore step
+  start time against the cache list's creation times. Replayed with the new
+  lookup, 0 of the same 47 differ.
+- Not checked: whether the 2026-11-12 red main (#7331) had the same cause.
 
 ## Outcome
 
@@ -38,6 +41,15 @@ run was created, so legs and reruns agree without a `needs:` on the matrix
 the legs' digests differ. A rerun of one leg after GitHub evicted the map, or
 after 100 newer maps, also fails `check`; rerun all jobs then. The Renovate group ships too, because the lock and the
 action still have to move together.
+
+Rejected: a job that picks one map for the matrix (needs `needs:` on `test`), and
+the check alone (it would have failed those 9 of 47 runs). Equal digests are
+enough, because the split is a pure function of the map and the file path.
+
+Cost: the `test` job token gains `actions: read`, and a GitHub API failure now
+fails a leg. A map still uploading when the run is created can differ between
+legs; `check` catches it. To undo, revert the resolve step, the permission, and
+the check together.
 
 Before you trust a green split run from before this change, compare the
 `durations_sha256` values in its leg logs.

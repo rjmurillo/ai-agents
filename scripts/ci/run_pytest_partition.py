@@ -42,7 +42,8 @@ _PARALLEL = ["-n", "auto", "--dist", PYTEST_DIST_MODE]
 # (scripts/ci/pytest_module_split.py, loaded with `-p`).
 #
 # Nobody maintains a durations file. Timings ride in the Actions cache:
-# pytest.yml restores the newest map to DURATIONS_RESTORE_PATH on every split
+# pytest.yml restores the newest map saved before the run was created
+# (scripts/ci/split_durations_map.py) to DURATIONS_RESTORE_PATH on every split
 # leg, and the test-durations job saves a fresh one only on a push to main.
 # pytest-split records the timings, and its single `--durations-path` is both
 # what the split reads and what `--store-durations` writes, so this runner

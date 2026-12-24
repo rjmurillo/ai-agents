@@ -84,7 +84,15 @@ class TestResolve:
         assert mod.main(["resolve"]) == 0
         assert actions_env.read_text(encoding="utf-8") == f"key={NEW['key']}\n"
 
-    @pytest.mark.parametrize("error", [PriorStateError("HTTP 502\nx"), KeyError("created_at")])
+    @pytest.mark.parametrize(
+        "error",
+        [
+            PriorStateError("HTTP 502\nx"),
+            KeyError("created_at"),
+            ValueError("not JSON"),
+            TypeError("not a map"),
+        ],
+    )
     def test_a_failed_lookup_stops_the_leg_so_a_rerun_repairs_it(
         self,
         error: Exception,
@@ -100,6 +108,8 @@ class TestResolve:
         assert not actions_env.exists()
         (line,) = capsys.readouterr().out.splitlines()
         assert line.startswith("::error title=pytest-split::")
+        assert type(error).__name__ in line
+        assert "Rerun the failed jobs" in line
 
     def test_missing_environment_is_a_config_error(
         self, actions_env: Path, monkeypatch: pytest.MonkeyPatch
@@ -119,9 +129,12 @@ class TestCheck:
         return mod.main(["check", "--artifacts", str(root)])
 
     @pytest.mark.parametrize("digest", ["dbeaa6dce872\n", "missing\n"])
-    def test_one_map_passes(self, tmp_path: Path, digest: str) -> None:
+    def test_one_map_passes_and_is_named(
+        self, tmp_path: Path, digest: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         self._write(tmp_path, [digest] * 6)
         assert self._run(tmp_path) == 0
+        assert capsys.readouterr().out.endswith(f"the same durations map: {digest}")
 
     @pytest.mark.parametrize("other", ["6b2f0f9898d4\n", "missing\n"])
     def test_two_maps_fail_and_name_the_legs(
@@ -168,6 +181,7 @@ class TestWiring:
         assert resolve["if"] == "startsWith(matrix.partition, 'split-') && env.ACT != 'true'"
         assert resolve["env"] == {"GH_TOKEN": "${{ github.token }}"}
         assert "continue-on-error" not in resolve
+        assert restore["with"]["fail-on-cache-miss"] is True
         assert "split_durations_map.py resolve" in resolve["run"]
 
     def test_the_test_job_token_stays_read_only(self) -> None:

@@ -503,13 +503,15 @@ jobs:
       # every split leg restores the same one here: the newest map saved before
       # this run was created. A restore-keys prefix would give a late leg a newer
       # map than an early one, and modules would then run on no leg (issue #7835).
-      # When nothing restores, modules go to the leg their path hash picks, every
+      # When no map is old enough, modules go to the leg their path hash picks, every
       # test still runs, and run_pytest_partition.py emits a ::warning. The runner
       # copies this file to a per-leg path before pytest starts, so nothing writes
       # to the restored file.
       - name: Resolve the durations map of this run
         id: durations-map
         if: startsWith(matrix.partition, 'split-') && env.ACT != 'true'
+        # Below the slowest leg's spare time under the 10 minute job cap.
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run --frozen python scripts/ci/split_durations_map.py resolve
@@ -520,6 +522,9 @@ jobs:
         with:
           path: .pytest-split/durations.json
           key: ${{ steps.durations-map.outputs.key }}
+          # Fail this leg, so a rerun of the failed jobs repairs it. A leg that ran
+          # without the map would pass and then fail the check in the coverage job.
+          fail-on-cache-miss: true
 
       - name: Run pytest
         id: run-pytest
@@ -678,13 +683,13 @@ jobs:
           merge-multiple: true
           path: artifacts
 
-      # Coverage.py cannot directly combine line rows with branch arc rows.
-      # The helper projects branch inputs to executed lines before union.
       # Legs that partition from different maps leave some modules on no leg while
       # every leg passes, so this fails the required check (issue #7835).
       - name: Require one durations map across the split legs
         run: uv run --frozen python scripts/ci/split_durations_map.py check --artifacts artifacts
 
+      # Coverage.py cannot directly combine line rows with branch arc rows.
+      # The helper projects branch inputs to executed lines before union.
       - name: Combine coverage data
         run: |
           uv run --frozen python scripts/ci/combine_pin_coverage.py \
