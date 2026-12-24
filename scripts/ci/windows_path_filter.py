@@ -184,19 +184,20 @@ def _walk(tree: ast.AST) -> Iterable[ast.AST]:
     while stack:
         node = stack.pop()
         yield node
-        for name in node._fields:
-            value = getattr(node, name, None)
-            for child in value if isinstance(value, list) else (value,):
-                if isinstance(child, ast.AST) and not isinstance(child, _NAMELESS):
-                    stack.append(child)
+        stack.extend(
+            child for child in ast.iter_child_nodes(node) if not isinstance(child, _NAMELESS)
+        )
 
 
 def _names(tree: ast.AST) -> tuple[set[str], set[str]]:
     """``(modules, literals)`` the file names, from one walk of ``tree``.
 
-    One walk, because walking is most of the cost of a reach: a walk per signal
-    tripled it. Literals include each `root / "scripts" / "eval"` run joined as
-    `scripts/eval`, plus every suffix of the run.
+    One walk, because a walk per signal cost more than parsing the file.
+
+    Returns:
+        The imported module names, and the string literals. The literals include
+        each `root / "scripts" / "eval"` run joined as `scripts/eval`, plus every
+        suffix of the run.
     """
     modules: set[str] = set()
     literals: set[str] = set()
