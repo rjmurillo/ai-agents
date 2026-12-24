@@ -36,9 +36,9 @@ Most scripts print one JSON envelope (ADR-103):
 }
 ```
 
-On failure, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
+When the envelope reports an error, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
 
-Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/output-shapes.md` lists where the payload sits and which keys it has for each `pr/` script.
+Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/api-reference.md` lists where the payload sits and which keys it has for each `pr/` script. An authentication failure prints a message on stderr and no JSON.
 
 Exit codes follow ADR-035:
 

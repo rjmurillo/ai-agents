@@ -1,12 +1,14 @@
 """Pin the JSON shape of each github `pr/` script to its documented row (issue #7860).
 
-The scripts print different shapes, so callers read `references/output-shapes.md`
-before they parse. These tests fail when a script and its row disagree.
+The scripts print different shapes, so callers read the "JSON Output Shapes"
+table in `references/api-reference.md` before they parse. These tests fail when
+a script and its row disagree.
 
-Each entry in `SHAPE_NODES` names one existing test that drives the script to a
-successful result with `gh` mocked and the payload builder real. One child pytest
-run replays those tests with `pr_output_shape_recorder` loaded, which records the
-JSON each script prints. If you rename a test listed here, change its entry.
+Each entry in `SHAPE_NODES` maps the first cell of a row, a script and an optional
+run mode, to one existing test. That test drives the script to a successful result
+with `gh` mocked and the payload builder real. One child pytest run replays those
+tests with `pr_output_shape_recorder` loaded, which records the JSON each script
+prints. If you rename a test listed here, change its entry.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL = REPO_ROOT / "src" / "claude" / "skills" / "github"
 SCRIPTS = SKILL / "scripts" / "pr"
-REFERENCE = SKILL / "references" / "output-shapes.md"
+REFERENCE = SKILL / "references" / "api-reference.md"
 ENVELOPE_KEYS = ["Success", "Data", "Error", "Metadata"]
 CHILD_TIMEOUT_SECONDS = 100
 
@@ -63,6 +65,10 @@ SHAPE_NODES = {
     "detect_copilot_followup_pr.py": (
         "tests/test_detect_copilot_followup_pr.py::TestMain::test_no_followups_found"
     ),
+    "detect_copilot_followup_pr.py with a follow-up found": (
+        "tests/test_detect_copilot_followup_pr.py"
+        "::TestMain::test_followup_found_reports_one_analysis_per_pr"
+    ),
     "detect_stale_bot_review.py": (
         "tests/test_detect_stale_bot_review_ci_state.py"
         "::TestCiVerdictThroughMain::test_stranded_required_check_reports_not_passing"
@@ -88,6 +94,10 @@ SHAPE_NODES = {
         "tests/test_get_pr_check_logs_run_mode.py"
         "::test_every_gh_view_reads_the_attempt_the_job_belongs_to[checks]"
     ),
+    "get_pr_check_logs.py with --run-id": (
+        "tests/test_get_pr_check_logs_run_mode.py"
+        "::test_every_gh_view_reads_the_attempt_the_job_belongs_to[run]"
+    ),
     "get_pr_checks.py": (
         "tests/test_get_pr_checks.py"
         "::TestSupersededCheckRuns::test_failed_required_check_required_only_includes_failed_list"
@@ -96,12 +106,28 @@ SHAPE_NODES = {
         "tests/skills/github/test_get_pr_code_scanning_alerts_cli.py"
         "::TestCli::test_current_outcome_is_json_on_stdout_with_exit_zero"
     ),
+    "get_pr_code_scanning_alerts.py with a stale analysis": (
+        "tests/skills/github/test_get_pr_code_scanning_alerts_cli.py"
+        "::TestCli::test_tree_state_defaults_to_dirty_so_the_default_is_never_current"
+    ),
+    "get_pr_code_scanning_alerts.py with no analysis": (
+        "tests/skills/github/test_get_pr_code_scanning_alerts_cli.py"
+        "::TestCli::test_not_analyzed_exits_zero"
+    ),
     "get_pr_comments_by_reviewer.py": (
         "tests/test_get_pr_comments_by_reviewer.py::TestMain::test_groups_by_reviewer"
     ),
-    "get_pr_context.py": "tests/test_get_pr_context.py::TestMainSuccess::test_basic_output",
+    "get_pr_context.py": ("tests/test_get_pr_context.py::TestMainSuccess::test_basic_output"),
     "get_pr_review_comments.py": (
         "tests/test_get_pr_review_comments.py::TestMain::test_human_comment_is_listed_and_counted"
+    ),
+    "get_pr_review_comments.py with --group-by-domain": (
+        "tests/test_get_pr_review_comments.py"
+        "::TestGroupByDomainRegression::test_domain_alone_keeps_flat_domain_structure"
+    ),
+    "get_pr_review_comments.py with --group-by-reviewer-priority": (
+        "tests/test_get_pr_review_comments.py"
+        "::TestGroupByReviewerPriority::test_flat_lists_without_domain"
     ),
     "get_pr_review_threads.py": (
         "tests/test_get_pr_review_threads.py"
@@ -110,9 +136,9 @@ SHAPE_NODES = {
     "get_pr_reviewers.py": (
         "tests/test_get_pr_reviewers.py::TestMain::test_live_cli_shaped_actors_keep_database_ids"
     ),
-    "get_pr_reviews.py": "tests/test_get_pr_reviews.py::TestMain::test_returns_reviews_envelope",
-    "get_pull_requests.py": "tests/test_get_pull_requests.py::TestMain::test_success_open_prs",
-    "get_thread_by_id.py": "tests/test_get_thread_by_id.py::TestMain::test_success",
+    "get_pr_reviews.py": ("tests/test_get_pr_reviews.py::TestMain::test_returns_reviews_envelope"),
+    "get_pull_requests.py": ("tests/test_get_pull_requests.py::TestMain::test_success_open_prs"),
+    "get_thread_by_id.py": ("tests/test_get_thread_by_id.py::TestMain::test_success"),
     "get_thread_conversation_history.py": (
         "tests/test_get_thread_conversation_history.py::TestMain::test_successful_thread_fetch"
     ),
@@ -127,6 +153,9 @@ SHAPE_NODES = {
         "tests/test_merge_pr.py"
         "::TestExpectedHeadSha::test_match_is_case_insensitive_and_pins_expected_sha"
     ),
+    "merge_pr.py on a merged PR": (
+        "tests/test_merge_pr.py::TestRetryDuplication::test_already_merged_makes_no_merge_call"
+    ),
     "new_pr_review_comment.py": (
         "tests/test_new_pr_review_comment_idempotency.py"
         "::TestIdempotentPost::test_non_duplicate_is_posted"
@@ -137,28 +166,44 @@ SHAPE_NODES = {
     "pr_evidence_rules.py": (
         "tests/test_pr_evidence_rules.py::test_cli_prints_json_and_defaults_to_origin"
     ),
-    "reopen_pr.py": "tests/test_reopen_pr.py::TestReopen::test_closed_pr_is_reopened",
+    "reopen_pr.py": ("tests/test_reopen_pr.py::TestReopen::test_closed_pr_is_reopened"),
     "rerun_failed_jobs.py": (
         "tests/test_rerun_failed_jobs.py"
         "::TestPullRequestRerun::test_mixed_failed_and_in_progress_reports_skipped"
     ),
+    "rerun_failed_jobs.py with --run-id": (
+        "tests/test_rerun_failed_jobs.py::TestRunId::test_reruns_completed_failed_run"
+    ),
     "resolve_pr_review_thread.py": (
         "tests/test_resolve_pr_review_thread.py::TestMain::test_all_threads_resolved_successfully"
+    ),
+    "resolve_pr_review_thread.py with --thread-id": (
+        "tests/test_resolve_pr_review_thread.py::TestMain::test_single_thread_success"
     ),
     "run_completion_gate.py": (
         "tests/skills/github/test_run_completion_gate.py"
         "::TestImportResolutionOrderAndShadows::test_verified_shadow_appears_in_the_trust_report"
     ),
-    "set_pr_auto_merge.py": "tests/test_set_pr_auto_merge.py::TestMain::test_enable_success",
-    "set_pr_ready.py": "tests/test_set_pr_ready.py::TestExitCodeContract::test_exit_0_on_success",
-    "test_pr_merge_ready.py": "tests/test_test_pr_merge_ready.py::TestMain::test_ready_returns_0",
-    "test_pr_merged.py": "tests/test_test_pr_merged.py::TestMain::test_pr_not_merged_returns_0",
+    "run_completion_gate.py with --verify-config-only": (
+        "tests/skills/github/test_run_completion_gate.py"
+        "::TestVerifyConfigOnly::test_a_trusted_config_verifies_and_runs_nothing"
+    ),
+    "set_pr_auto_merge.py": ("tests/test_set_pr_auto_merge.py::TestMain::test_enable_success"),
+    "set_pr_auto_merge.py with --disable": (
+        "tests/test_set_pr_auto_merge.py::TestDisableAutoMerge::test_disable_success"
+    ),
+    "set_pr_ready.py": ("tests/test_set_pr_ready.py::TestExitCodeContract::test_exit_0_on_success"),
+    "test_pr_merge_ready.py": ("tests/test_test_pr_merge_ready.py::TestMain::test_ready_returns_0"),
+    "test_pr_merged.py": ("tests/test_test_pr_merged.py::TestMain::test_pr_not_merged_returns_0"),
     "triage_red_check.py": (
         "tests/skills/github/test_triage_red_check.py"
         "::TestUnknown::test_incomplete_pagination_is_unknown_even_with_green_row_visible"
     ),
     "unresolve_pr_review_thread.py": (
         "tests/test_unresolve_pr_review_thread.py::TestMain::test_all_threads_none_resolved"
+    ),
+    "unresolve_pr_review_thread.py with --thread-id": (
+        "tests/test_unresolve_pr_review_thread.py::TestMain::test_single_thread_success"
     ),
     "update_pr_branch.py": (
         "tests/test_update_pr_branch.py"
@@ -177,7 +222,10 @@ SHAPE_NODES = {
 }
 
 # Lists that hold GitHub's own records. The script does not choose their keys.
-RAW_LISTS = {"get_pr_context.py": {"status_checks", "reviews"}}
+RAW_LISTS = {
+    "detect_copilot_followup_pr.py with a follow-up found": {"followUpPRs"},
+    "get_pr_context.py": {"status_checks", "reviews"},
+}
 
 TEXT_ONLY = {"invoke_pr_comment_processing.py", "new_pr.py", "prepare_pr_body.py"}
 
@@ -198,6 +246,7 @@ LEGACY_SHAPES = {
     "get_pr_review_comments.py",
     "get_pr_review_threads.py",
     "get_pr_reviewers.py",
+    "get_pr_reviews.py",
     "get_pull_requests.py",
     "get_thread_by_id.py",
     "get_thread_conversation_history.py",
@@ -237,14 +286,14 @@ def _parse_items(cell: str) -> dict[str, list[str]]:
 
 
 def _table_rows(text: str) -> dict[str, tuple[Shape, str]]:
-    """Return each documented script with its shape and its key-case label."""
+    """Return each row, by its first cell, with its shape and its key-case label."""
     rows = {}
     for line in text.splitlines():
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) != 5 or not cells[0].endswith(".py`"):
+        if len(cells) != 5 or not re.match(r"`\w+\.py`", cells[0]):
             continue
-        script, payload, case, keys, items = cells
-        name = _code_spans(script)[0]
+        label, payload, case, keys, items = cells
+        name = label.replace("`", "")
         assert name not in rows, f"{name} has two rows"
         rows[name] = (Shape(_code_spans(payload)[0], _code_spans(keys), _parse_items(items)), case)
     return rows
@@ -298,9 +347,9 @@ def printed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Shape]:
     for path in output.glob("*.jsonl"):
         for line in path.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
-            script = record["script"]
-            if SHAPE_NODES.get(script) == record["node"]:
-                shapes[script] = _shape_of(record["document"], RAW_LISTS.get(script, ()))
+            for row, node in SHAPE_NODES.items():
+                if node == record["node"] and row.split()[0] == record["script"]:
+                    shapes[row] = _shape_of(record["document"], RAW_LISTS.get(row, ()))
     return shapes
 
 
@@ -311,25 +360,25 @@ def test_every_cli_script_is_classified(documented: dict[str, tuple[Shape, str]]
         for path in SCRIPTS.glob("*.py")
         if 'if __name__ == "__main__":' in path.read_text(encoding="utf-8")
     }
-    assert set(documented) == scripts - TEXT_ONLY
-    assert set(SHAPE_NODES) == scripts - TEXT_ONLY
+    assert {row.split()[0] for row in documented} == scripts - TEXT_ONLY
+    assert set(SHAPE_NODES) == set(documented)
     text = REFERENCE.read_text(encoding="utf-8")
     assert all(f"`{name}`" in text for name in TEXT_ONLY)
 
 
-@pytest.mark.parametrize("script", sorted(SHAPE_NODES))
+@pytest.mark.parametrize("row", sorted(SHAPE_NODES))
 def test_printed_shape_matches_the_documented_row(
-    script: str, documented: dict[str, tuple[Shape, str]], printed: dict[str, Shape]
+    row: str, documented: dict[str, tuple[Shape, str]], printed: dict[str, Shape]
 ) -> None:
-    assert script in printed, f"{SHAPE_NODES[script]} printed no JSON from {script}"
-    assert printed[script] == documented[script][0]
+    assert row in printed, f"{SHAPE_NODES[row]} printed no JSON for {row}"
+    assert printed[row] == documented[row][0]
 
 
-@pytest.mark.parametrize("script", sorted(SHAPE_NODES))
+@pytest.mark.parametrize("row", sorted(SHAPE_NODES))
 def test_documented_key_case_is_the_most_common_one(
-    script: str, documented: dict[str, tuple[Shape, str]]
+    row: str, documented: dict[str, tuple[Shape, str]]
 ) -> None:
-    shape, label = documented[script]
+    shape, label = documented[row]
     cases = [_key_case(key) for key in shape.keys]
     assert label == max(sorted(set(cases)), key=cases.count)
 
@@ -337,11 +386,11 @@ def test_documented_key_case_is_the_most_common_one(
 def test_only_legacy_scripts_leave_the_envelope_or_snake_case(
     documented: dict[str, tuple[Shape, str]],
 ) -> None:
-    nonstandard = {
-        name
-        for name, (shape, _) in documented.items()
-        if shape.payload != ".Data" or any(_key_case(key) != "snake_case" for key in shape.keys)
-    }
+    nonstandard = set()
+    for row, (shape, _) in documented.items():
+        keys = [*shape.keys, *(key for entry in shape.items.values() for key in entry)]
+        if shape.payload != ".Data" or any(_key_case(key) != "snake_case" for key in keys):
+            nonstandard.add(row.split()[0])
     assert nonstandard <= LEGACY_SHAPES
 
 
@@ -357,10 +406,11 @@ def test_shape_comparison_sees_a_renamed_key_and_a_dropped_envelope() -> None:
     assert _shape_of(renamed) != expected
 
 
-def test_table_parser_reads_a_row_without_list_items() -> None:
-    row = "| `a.py` | `.` | snake_case | `success`, `number` | none |"
+def test_table_parser_reads_a_mode_row_without_list_items() -> None:
+    row = "| `a.py` with `--x` | `.` | snake_case | `success`, `number` | none |"
+    shape = Shape(".", ["success", "number"], {})
 
-    assert _table_rows(row) == {"a.py": (Shape(".", ["success", "number"], {}), "snake_case")}
+    assert _table_rows(row) == {"a.py with --x": (shape, "snake_case")}
 
 
 def test_item_parser_skips_notes_for_people() -> None:

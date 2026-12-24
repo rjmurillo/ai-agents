@@ -296,7 +296,8 @@ Parameters: `references/script-catalog.md`. Gate-script usage and exit codes: `r
 
 ## Output Format
 
-All scripts output structured JSON wrapped in a standard envelope per ADR-051.
+Most scripts print the ADR-103 envelope below; many `pr/` scripts print a flat object. Key case differs too.
+Before you parse `pr/` output, read the script's row under "JSON Output Shapes" in `references/api-reference.md`. Never copy a path from a sibling script: a wrong path prints `null`, not an error.
 
 **Success envelope:**
 
@@ -337,7 +338,7 @@ Exit codes follow ADR-035: 0=success, 1=logic error, 2=config error, 3=external 
 1. Identify the operation needed using the Decision Tree
 2. Find the corresponding script in the Script Reference
 3. Call the script with required parameters
-4. Parse the JSON output
+4. Parse the JSON output; for a `pr/` script, take the path from its row in `references/api-reference.md`
 5. Reading an issue or PR: read the full discussion, open every linked item, recurse until no new links
 
 ---
@@ -466,7 +467,7 @@ author gets `source:human`. It only labels.
 | [patterns.md](references/patterns.md) | Reusable workflow patterns |
 | [copilot-prompts.md](references/copilot-prompts.md) | Creating @copilot directives |
 | [copilot-synthesis-guide.md](references/copilot-synthesis-guide.md) | Copilot context synthesis |
-| [api-reference.md](references/api-reference.md) | Exit codes, endpoints, body-file rule, troubleshooting |
+| [api-reference.md](references/api-reference.md) | `pr/` JSON output shapes, exit codes, endpoints, body-file rule, troubleshooting |
 | [transport-routing.md](references/transport-routing.md) | Picking gh or the MCP tools, and the script-to-tool map |
 | [issue-relationships.md](references/issue-relationships.md) | Choosing parent, sub-issue, blocked-by, blocking, or relates-to |
 | [url-intercept.md](references/url-intercept.md) | Reading a github.com or gist URL through the API, never as HTML |

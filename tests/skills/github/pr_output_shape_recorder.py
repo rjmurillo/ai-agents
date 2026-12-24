@@ -14,7 +14,10 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from types import FrameType
 
 OUTPUT_DIR_VARIABLE = "PR_OUTPUT_SHAPE_DIR"
 _SCRIPT_DIRECTORY = "skills/github/scripts/pr"
@@ -23,7 +26,7 @@ _real_print = builtins.print
 
 def _calling_pr_script() -> str | None:
     """Return the nearest `pr/` script on the call stack, or None."""
-    frame = sys._getframe(1)
+    frame: FrameType | None = sys._getframe(1)
     while frame is not None:
         path = Path(frame.f_code.co_filename)
         if path.parent.as_posix().endswith(_SCRIPT_DIRECTORY):
