@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from _claude_cli import PROVIDER_LABEL
 from _cli_transport import run_cli
 
+from .confinement import refuse_unsafe_files
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -63,7 +65,7 @@ def _refuse_outside_links(workspace: Path) -> None:
 
     A `.claude` link would send the skill copy outside. A file link would let an
     `@path` in a skill body read its target in a run without the read block. A
-    broken link would score a skill or fixture that lacks one of its files.
+    broken link would score a fixture that lacks one of its files.
 
     Raises:
         RuntimeError: a link leaves the workspace or has no target.
@@ -81,17 +83,11 @@ def workspace_filler(
     prepare: Callable[[Path], None] | None,
     skill_dir: Path | None,
     skill_name: str | None,
-    *,
-    keep_links: bool,
 ) -> Callable[[Path], None]:
     """Build the hook that puts the fixture files, then a copy of the skill, in a workspace.
 
-    `keep_links` copies a link in the skill as a link, so one that leaves the
-    workspace stops the run. A run with tools needs it: a followed link would become
-    a workspace file, which the read block allows.
-
     Returns:
-        The hook. It raises RuntimeError on an unsafe fixture and on a filesystem
+        The hook. It raises RuntimeError on an unsafe fixture or skill and on a filesystem
         failure (a dangling link, an unreadable file), so the runner records an
         errored cell.
     """
@@ -103,16 +99,16 @@ def workspace_filler(
                 _install_fixture(prepare, workspace)
             if skill_dir is not None:
                 step = f"install skill {skill_name!r}"
+                source = skill_dir.resolve()
+                refuse_unsafe_files(source, str(skill_name))
                 shutil.copytree(
-                    skill_dir.resolve(),
+                    source,
                     workspace / ".claude" / "skills" / str(skill_name),
-                    symlinks=keep_links,
                     ignore=shutil.ignore_patterns("__pycache__"),
                 )
         except (OSError, shutil.Error) as exc:
             message = f"{PROVIDER_LABEL} harness could not {step}: {type(exc).__name__}"
             raise RuntimeError(message) from None
-        _refuse_outside_links(workspace)
 
     return _fill
 

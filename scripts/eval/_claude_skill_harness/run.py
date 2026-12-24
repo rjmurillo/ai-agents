@@ -33,7 +33,9 @@ parent environment: it gets `BASE_ENV_ALLOWLIST` only, plus the gateway pair and
 with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
 not reach it. Only project settings load, and by default the workspace holds
 nothing but the copied skill. The CLI also disables native hooks and skill shell
-expansion before loading the project skill.
+expansion before loading the project skill. Every arm refuses a prompt or skill
+whose `@` mention names a file outside the workspace, because the CLI expands one
+without a tool call.
 
 By default `--tools ""` leaves the model no tool to call. An instruction that
 works only when the model reads files, such as a docs index in CLAUDE.md, needs
@@ -46,6 +48,11 @@ works only when the model reads files, such as a docs index in CLAUDE.md, needs
   with `tools` sets it.
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
+
+With `reference`, for the skill-read arm (issue #7927), the run offers `Read`, and
+the reply records whether it returned that file of the skill. A run that never
+opens it is a result, not an error. A skill with other than inert frontmatter is
+refused. A run that got text from outside the workspace raises, so nobody judges it.
 """
 
 from __future__ import annotations
@@ -57,9 +64,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
-from _claude_stream import parse_stream
+from _claude_stream import READ_TOOL, FileRead, parse_stream
 
-from . import workspace
+from . import confinement, workspace
 
 __all__ = [
     "HarnessReply",
@@ -108,6 +115,9 @@ class HarnessReply:
     #: Calls that returned an error, a refused call included. `tool_calls` names
     #: those calls too, so a lookup count needs both.
     tool_errors: int = 0
+    #: None when the run named no reference to look for.
+    reference_read: bool | None = None
+    file_reads: tuple[FileRead, ...] = ()
 
 
 def skill_name_error(name: str) -> str | None:
@@ -128,8 +138,8 @@ def harness_prompt(text: str, skill_name: str | None) -> str:
     return f"/{skill_name} {request}"
 
 
-def _requested_tools(tools: str) -> tuple[str, ...]:
-    """Split a comma-separated tool list.
+def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...]:
+    """Split a comma-separated tool list, and add `Read` for a run with a `reference`.
 
     Returns:
         The tool names, empty for a tool-free run.
@@ -145,7 +155,7 @@ def _requested_tools(tools: str) -> tuple[str, ...]:
             f"{sorted(_READ_ONLY_TOOLS)} with no spaces; got {refused}"
         )
         raise ValueError(message)
-    return names
+    return names if reference is None or READ_TOOL in names else (*names, READ_TOOL)
 
 
 def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
@@ -206,24 +216,28 @@ def run_harness(
     timeout: float = 900.0,
     tools: str = "",
     prepare: Callable[[Path], None] | None = None,
+    reference: str | None = None,
 ) -> HarnessReply:
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
 
     `tools` is a comma-separated subset of the read-only tools. `prepare` puts
     fixture files in the workspace; `fixture_installer` builds one from a directory.
+    `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
 
-    Raises ValueError on a tool that is not read-only. Raises RuntimeError on
-    instruction files above the sandbox, a failed install or process, an unsafe
-    fixture (project settings, a link out of it), an incomplete or limit-cut stream, a skill or tool
+    Raises ValueError on a tool that is not read-only or a reference the skill
+    lacks. Raises RuntimeError on instruction files above the sandbox, a failed
+    install or process, an unsafe prompt, skill, or fixture, a read outside the
+    workspace, an incomplete or limit-cut stream, a skill or tool
     the CLI did not list, an empty answer, or a served model outside the
     requested family.
     """
-    requested = _requested_tools(tools)
+    requested = _requested_tools(tools, reference)
     if (skill_dir is None) != (skill_name is None):
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
     prompt = harness_prompt(text, skill_name)
+    confinement.refuse_unsafe_inputs(prompt, skill_dir, reference)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
         raise RuntimeError(
@@ -233,7 +247,7 @@ def run_harness(
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
     provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
-    fill = workspace.workspace_filler(prepare, skill_dir, skill_name, keep_links=bool(requested))
+    fill = workspace.workspace_filler(prepare, skill_dir, skill_name)
     with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
@@ -242,7 +256,11 @@ def run_harness(
         minimum = _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
         workspace.require_version(executable, env, minimum)
         stdout = workspace.run_claude(
-            build_argv(executable, model, tools), prompt, env=env, timeout=timeout, fill=fill
+            build_argv(executable, model, ",".join(requested)),
+            prompt,
+            env=env,
+            timeout=timeout,
+            fill=fill,
         )
     facts = parse_stream(stdout)
     if not facts.completed or facts.limit_hit:
@@ -264,6 +282,7 @@ def run_harness(
         raise RuntimeError(
             f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
         )
+    reads = confinement.child_reads(stdout, can_read=READ_TOOL in requested)
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(
@@ -276,4 +295,6 @@ def run_harness(
         invocation=None if skill_name is None else f"/{skill_name}",
         credential_step=credential.step,
         tool_errors=facts.tool_errors,
+        reference_read=confinement.opened_reference(reads, skill_name, reference),
+        file_reads=reads,
     )

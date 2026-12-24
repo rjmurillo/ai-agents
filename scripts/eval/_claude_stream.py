@@ -15,12 +15,15 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
 #: Result subtypes where the agent ran out of turns or budget. The working tree
 #: holds whatever it finished, so this is a task outcome to grade, not a harness
 #: failure. Observed on claude 2.1.285: `error_max_turns` at `--max-turns 12`.
 TASK_LIMIT_SUBTYPES = frozenset({"error_max_turns", "error_max_budget_usd"})
+#: The tool that opens a file.
+READ_TOOL = "Read"
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,3 +197,81 @@ def _facts(collector: _Collector) -> StreamFacts:
         failure=subtype if failed else "",
         limit_hit=limit,
     )
+
+
+class FileRead(NamedTuple):
+    """One `Read` call: its workspace-relative path, and whether the text came back."""
+
+    #: None when the path is outside the workspace.
+    path: str | None
+    returned: bool
+
+
+def _events(stdout: str) -> list[Mapping[str, Any]]:
+    """Parse the stream, without the lines that are not JSON objects.
+
+    Returns:
+        The events in order.
+    """
+    events: list[Mapping[str, Any]] = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def _workspace(events: list[Mapping[str, Any]]) -> Path | None:
+    """Find the working directory `system/init` reported.
+
+    Returns:
+        The resolved directory, or None when no init event names one.
+    """
+    folders = [event.get("cwd") for event in events if event.get("subtype") == "init"]
+    return next((Path(folder).resolve() for folder in folders if isinstance(folder, str)), None)
+
+
+def _inside(workspace: Path | None, path: str | None) -> str | None:
+    """Place a path the model named.
+
+    Returns:
+        The path relative to the workspace, or None when it is outside.
+    """
+    if workspace is None or not isinstance(path, str) or path.startswith("~"):
+        return None
+    try:
+        target = (workspace / path).resolve()
+    except ValueError:  # a null byte or a lone surrogate names no file
+        return None
+    return target.relative_to(workspace).as_posix() if target.is_relative_to(workspace) else None
+
+
+def file_reads(stdout: str) -> tuple[FileRead, ...]:
+    """List every `Read` call in the stream, with whether its text came back.
+
+    The call alone is not proof: a denied or missing read also leaves a
+    `tool_use` block. Only a matching `tool_result` with no error shows the text
+    arrived. A path outside the workspace is recorded as None, so this record
+    names no host path. The response text is not filtered.
+
+    Returns:
+        The reads in stream order.
+    """
+    events = _events(stdout)
+    workspace = _workspace(events)
+    blocks = [block for event in events for block in _blocks(event)]
+    returned = {
+        block.get("tool_use_id")
+        for block in blocks
+        if block.get("type") == "tool_result" and not block.get("is_error")
+    }
+    reads: list[FileRead] = []
+    for block in blocks:
+        if block.get("type") == "tool_use" and block.get("name") == READ_TOOL:
+            call = block.get("input")
+            path = call.get("file_path") if isinstance(call, dict) else None
+            reads.append(FileRead(_inside(workspace, path), returned=block.get("id") in returned))
+    return tuple(reads)

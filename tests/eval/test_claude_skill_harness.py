@@ -47,14 +47,11 @@ def _stream(
             "type": "system",
             "subtype": "init",
             "claude_code_version": "2.1.307",
+            "cwd": "/sandbox/ws",
             "skills": list(skills),
             "tools": list(offered),
         },
         {"type": "assistant", "message": {"model": model, "content": content}},
-        {
-            "type": "user",
-            "message": {"content": [{"type": "tool_result", "is_error": True}] * refused},
-        },
         {
             "type": "result",
             "subtype": subtype,
@@ -62,6 +59,9 @@ def _stream(
             "result": text,
         },
     ]
+    if refused:
+        denied = {"type": "tool_result", "is_error": True}
+        events.insert(2, {"type": "user", "message": {"content": [denied] * refused}})
     if usage:
         events[-1]["usage"] = {
             "input_tokens": 2,

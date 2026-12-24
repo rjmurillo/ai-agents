@@ -984,13 +984,32 @@ Both arms need `EVAL_PROVIDER=claude-cli`, so the judge runs on the same
 transport. `skill-routed` needs a `skill_path` target. Each harness cell
 records `input_tokens_total`, which shows whether the skill body was loaded.
 Both arms require Claude Code 2.1.91 or later to disable project hooks and
-skill shell expansion.
+skill shell expansion. Every harness arm refuses a prompt or skill whose `@`
+mention names a file outside the workspace. The CLI expands such a mention
+without a tool call, even with `--tools ""`. They also refuse a skill that
+holds a link out of its directory or its own `CLAUDE.md` or `AGENTS.md`, and any
+prompt with an `@` when the skill body holds a placeholder such as `$1` or
+`${NAME}`, because the CLI could fill the mention in.
+
+A third harness arm, `skill-read` (issue #7927), measures text that lives in a
+skill's reference file. `skill-routed` cannot, because `--tools ""` leaves the
+model no way to open one. `skill-read` installs and invokes the skill the same
+way, grants the `Read` tool and nothing else, and needs a target with both
+`skill_path` and `reference_path`. Each cell records `harness.reference_read`:
+true only when the stream holds a `Read` of that file and its result came back
+without an error. A read of a line range counts too. `harness.file_reads` lists every `Read` with its
+workspace-relative path. The arm exits 2 for a skill whose frontmatter holds anything
+but inert keys, and a run that got text from outside the workspace errors instead of
+being judged or saved. A run that never opens the reference is scored and reads
+false, since a skill that fails to send the model there is a finding. Compare
+`skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
+tool, so that pair differs by more than the skill.
 
 An instruction that works only when the model reads files, such as a docs index
 in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner with
 `tools` (a comma-separated subset of `Read`, `Glob`, and `Grep`) and `prepare`
-(issue #7877). `eval-rule-activation.py` passes neither, so its arms stay
-tool-free.
+(issue #7877). `eval-rule-activation.py` passes neither: its `skill-read` arm gets
+`Read` through `reference`, and its other arms stay tool-free.
 
 ```python
 from pathlib import Path
@@ -1009,15 +1028,14 @@ print(reply.text, reply.tool_calls)
 ```
 
 `tool_calls` names each call, and `tool_errors` counts the calls that failed or
-that the CLI refused. The run fails when the CLI does not offer a requested tool,
+that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The run fails when the CLI does not offer a requested tool,
 or when the fixture carries `.claude/settings.json` or
-`.claude/settings.local.json`. A run with tools needs Claude Code 2.1.257 or
-later, for the setting that blocks reads outside the workspace. A skill's own
-`allowed-tools` does not lift that block.
+`.claude/settings.local.json`. A run with tools, `skill-read` included, needs
+Claude Code 2.1.257 or later, for the setting that blocks reads outside the
+workspace. A skill's own `allowed-tools` does not lift that block.
 
 A symlink in the fixture must have its target in the workspace, or the run stops
-before the CLI starts. In a run with tools the same holds for a symlink in the
-skill. A run without tools copies the target of a skill symlink instead.
+before the model starts.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
@@ -1045,7 +1063,7 @@ unused arm. A failed arm reports `null` when there is no evidence that the
 harness loaded the skill or that a skill-bearing text prompt got a response.
 `run.skill_ref` records the requested commit even if a run fails, while
 `run.git_commit` names the runner's checkout. With a `reference_path`, use
-the text arms so the eval can verify reference selection.
+the text arms or `skill-read` so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 

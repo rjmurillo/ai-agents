@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import sys
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -216,34 +215,16 @@ def test_a_fixture_and_a_skill_share_the_workspace(
     )
 
 
-def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path, *, links: bool) -> Path:
+def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path) -> Path:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    MODULE.workspace_filler(prepare, skill, "demo", keep_links=links)(workspace)
+    MODULE.workspace_filler(prepare, skill, "demo")(workspace)
     return workspace
 
 
-def test_only_a_run_without_tools_follows_an_outside_skill_link(
-    claude_env: pytest.MonkeyPatch, skill_dir: Path
-) -> None:
-    """A followed link would put a file from outside inside the CLI's read block."""
-    (skill_dir.parent / "shared.md").write_text("shared", encoding="utf-8")
-    _plant_link(skill_dir / "notes.md", Path("../shared.md"))
-    seen: dict[str, list[str]] = {}
-    recorder = Recorder(stdout=_stream(), on_call=lambda record: _workspace_snapshot(record, seen))
-    install_runner(claude_env, recorder)
-    run = partial(harness.run_harness, "do X", model=shared.MODEL, skill_dir=skill_dir)
-    run(skill_name="demo")
-    expect_equal([name for name in seen["files"] if "notes" in name], [f"{INSTALLED}/notes.md"])
-    _install_never(claude_env)
-    with pytest.raises(RuntimeError, match=f"no target in the workspace: {INSTALLED}/notes.md"):
-        run(skill_name="demo", tools="Read")
-
-
-@pytest.mark.parametrize("links", [True, False])
 @pytest.mark.parametrize("name", ["notes.md", ".claude"])
 def test_refuses_a_fixture_link_that_leaves_the_workspace(
-    fixture_dir: Path, skill_dir: Path, name: str, *, links: bool
+    fixture_dir: Path, skill_dir: Path, name: str
 ) -> None:
     """A `.claude` link would send the skill copy to the link's target."""
     outside = fixture_dir.parent / "outside"
@@ -251,19 +232,19 @@ def test_refuses_a_fixture_link_that_leaves_the_workspace(
     _plant_link(fixture_dir / name, outside)
     install = MODULE.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match=f"no target in the workspace: {name}"):
-        _fill(fixture_dir.parent, install, skill_dir, links=links)
+        _fill(fixture_dir.parent, install, skill_dir)
     expect_equal(list(outside.iterdir()), [])
 
 
-def test_keeps_links_that_stay_in_the_workspace(
+def test_a_link_that_stays_inside_is_usable(
     fixture_dir: Path, skill_dir: Path, tmp_path: Path
 ) -> None:
     _plant_link(fixture_dir / "inner.md", Path("CLAUDE.md"))
     _plant_link(skill_dir / "inner.md", Path("SKILL.md"))
-    prepare = MODULE.fixture_installer(fixture_dir)
-    workspace = _fill(tmp_path, prepare, skill_dir, links=True)
-    kept = [(workspace / folder / "inner.md").readlink() for folder in ("", INSTALLED)]
-    expect_equal(kept, [Path("CLAUDE.md"), Path("SKILL.md")])
+    workspace = _fill(tmp_path, MODULE.fixture_installer(fixture_dir), skill_dir)
+    for folder, name in (("", "CLAUDE.md"), (INSTALLED, "SKILL.md")):
+        copied = (workspace / folder / "inner.md").read_text(encoding="utf-8")
+        expect_equal(copied, (workspace / folder / name).read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
@@ -274,7 +255,7 @@ def test_refuses_a_fixture_that_carries_project_settings(
     (fixture_dir / ".claude" / name).write_text("{}", encoding="utf-8")
     prepare = MODULE.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match="carries project settings"):
-        _fill(tmp_path, prepare, skill_dir, links=False)
+        _fill(tmp_path, prepare, skill_dir)
 
 
 def test_a_prepare_failure_is_a_runtime_error(skill_dir: Path, tmp_path: Path) -> None:
@@ -282,7 +263,7 @@ def test_a_prepare_failure_is_a_runtime_error(skill_dir: Path, tmp_path: Path) -
         raise PermissionError
 
     with pytest.raises(RuntimeError, match="could not prepare the workspace: PermissionError"):
-        _fill(tmp_path, broken, skill_dir, links=False)
+        _fill(tmp_path, broken, skill_dir)
 
 
 def test_refuses_a_missing_fixture_directory(tmp_path: Path) -> None:

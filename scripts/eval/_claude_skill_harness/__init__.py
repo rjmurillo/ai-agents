@@ -1,5 +1,6 @@
 """Claude Code CLI run with one project skill installed. `run.py` holds the harness."""
 
+from .confinement import frontmatter_error
 from .run import (
     HarnessReply,
     ambient_instruction_paths,
@@ -15,6 +16,7 @@ __all__ = [
     "ambient_instruction_paths",
     "build_argv",
     "fixture_installer",
+    "frontmatter_error",
     "harness_prompt",
     "run_harness",
     "skill_name_error",
