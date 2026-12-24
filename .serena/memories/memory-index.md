@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2017)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2113)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2361)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -357,6 +357,7 @@
 |hermes pack packMaxFiles budget 400 file cap knowledge delivery hermes_pack_checks new skill file: [ci/ci-hermes-pack-max-files-budget](ci/ci-hermes-pack-max-files-budget.md) (537)
 |ADR debate log number collision add/add conflict critique rename next free number: [adr/adr-debate-log-number-collides-with-main](adr/adr-debate-log-number-collides-with-main.md) (301)
 |policy prohibits the merge dry-run passed T3 All 8 required checks passed missing required context not reported Run Python Tests late needs auto-merge ruleset set difference: [github/github-t3-required-check-count-can-omit-a-late-context](github/github-t3-required-check-count-can-omit-a-late-context.md) (670)
-|eureka SWE-bench skill-only routing accuracy activation plain task Sonnet edit tools cost paired eval 7914: [decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task](decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task.md) (816)
+|eureka SWE-bench skill-only routing accuracy activation plain task Sonnet edit tools cost paired eval 7914: [decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task](decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task.md) (861)
+|eureka skill activation plain prompt PR prompts start finish-the-draft wording suppresses Sonnet 7914: [decision-skills-start-on-short-pr-prompts-and-eval-wording-suppresses-them](decision-skills-start-on-short-pr-prompts-and-eval-wording-suppresses-them.md) (397)
 |eureka ADR-127 ship driver verdict corpus mechanism probe no-skill drop trust floor skillopt plugin eval 7586: [decision-ship-verdict-corpus-does-not-need-the-skill](decision-ship-verdict-corpus-does-not-need-the-skill.md) (1753)
 |eureka ADR-130 preamble deferred autoplan build verdict corpus mechanism probe failed cost $50 line ADR-057 gated move 7885: [decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build](decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md) (1981)

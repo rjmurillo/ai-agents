@@ -26,6 +26,8 @@ Open for the owner: acceptance criterion 7 already has a reading. In the 2026-12
 
 Measurement fault found on 2026-12-23: `_project_self_hosts_plugin` in `src/claude/hooks/invoke_dispatch_claude.py` returns true in any clone of this repository, so every plugin hook exits at once in finish-the-draft. A hook-carried lever cannot show in that eval until the workspace or the guard changes. L1 and L2 do not depend on hooks.
 
+Measured on 2026-12-24, after these decisions: activation is not zero on every plain prompt. On typed PR prompts, 28 of 35 started an acceptable skill with the current descriptions. The finish-the-draft prompt started 0 of 6, and its core sentence alone started 6 of 6. Non-PR skills have no fair result yet. See `evals/reports/skill-activation-baseline-2026-12-24/report.md`. The owner has not yet said whether this changes the L1 and L2 plan.
+
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
