@@ -134,6 +134,20 @@ class GitHubIssues:
         )
         self._gh("issue", "edit", url, "--body-file", str(body))
 
+    def note_edit_failed(self, model_id: str, url: str, out_dir: Path, error: str) -> None:
+        """Replace a claim's body after the run finished but the report edit failed.
+
+        The notice gives no re-run advice: the paid run is done.
+        """
+        body = out_dir / f"issue-{model_id}.md"
+        body.write_text(
+            "The live re-run finished, but replacing this issue's body with the report failed.\n"
+            "The result is in the job summary and in the model-watch artifact of the run.\n"
+            f"Do not re-run: the paid run is done. Error: {md_code(error)}\n",
+            encoding="utf-8",
+        )
+        self._gh("issue", "edit", url, "--body-file", str(body))
+
     def finalize(self, model: ModelEntry, url: str, out_dir: Path, checked_at: str) -> None:
         """Replace a claim issue's body with the final report."""
         body = out_dir / f"issue-{model['model']}.md"

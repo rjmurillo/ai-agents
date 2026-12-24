@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from model_watch_report import NOT_RECORDED
+from model_watch_values import NOT_RECORDED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

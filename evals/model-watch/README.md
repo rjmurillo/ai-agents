@@ -55,7 +55,9 @@ notice (the redacted error and the re-run command) before it re-raises; a
 failed notice edit is added to the report error and never replaces it.
 If the final edit fails after paid work, the run does not stop: the model stays
 handled because the claim exists, its entry gets `issue: "claimed"` and an
-`issue_error` (shown in report.md), and the job exits 3 at the end. A claim
+`issue_error` (shown in report.md), and the claim gets a notice that the run
+finished and must not be re-run (the result is in the job summary and the
+artifact), and the job exits 3 at the end. A claim
 whose run died stays "in progress" and blocks a retry until someone edits or
 closes it.
 
@@ -97,18 +99,19 @@ costs at most 330 min: 3 x (90 + 10) min of live and dry runs
 The two phases share the job, because the live slot goes to the first model
 that reaches a live run, after earlier models have spent their dry runs. So
 the run keeps a monotonic clock that starts when `model_watch.py check`
-starts. Runner start, checkout, setup-python, the final `gh issue edit`, and
-the artifact upload sit outside that clock, so the gate keeps a reserve of
-15 min (`JOB_RESERVE_S`). Before a non-forced, non-smoke model takes the slot
+starts. The live budget does not count runner start, checkout, setup-python,
+the claim create, the final or stop-notice `gh issue edit`, and the artifact
+upload, so the gate keeps a reserve of 15 min (`JOB_RESERVE_S`). Before a non-forced, non-smoke model takes the slot
 and claims, the gate defers it (DEFERRED, "not enough job time left for a
 live run") when the elapsed time plus the live budget exceeds the job budget
 minus the reserve. A deferred model is not filed and retries on the next run.
 The gate keeps the worst-case sum of timeouts plus the reserve under the job
 timeout. The live budget counts the first corpus's fetch and dry run again
 although they are already on the clock; that is deliberate extra slack.
-`tests/eval/test_model_watch_live.py` fails if the workflow timeout stops
+`tests/eval/test_model_watch_budget.py` fails if the workflow timeout stops
 covering either sum, or `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
-prose.
+prose. `tests/eval/test_model_watch_clock.py` pins the threshold, and the
+deferral reasons quoted above must match the code.
 
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,

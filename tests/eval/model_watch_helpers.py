@@ -160,7 +160,7 @@ class StubRun:
         """Answer one command.
 
         Returns:
-            A `model_watch.RunResult` for the command kind.
+            A `model_watch_values.RunResult` for the command kind.
         """
         command = list(argv)
         self._log.append((command, timeout_s))

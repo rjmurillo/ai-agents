@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report rendering and watch-issue filing for `model_watch.py` (issue #8325).
+"""Report rendering for `model_watch.py` (issue #8325).
 
 Run directly to re-render a saved report as Markdown:
     python3 scripts/eval/model_watch_report.py <out-dir>/report.json
@@ -15,14 +15,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, Required, TypedDict
 
 from model_watch_registry import parse_json
-from model_watch_values import tail_text
+from model_watch_values import NOT_RECORDED, tail_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
-NOT_RECORDED = "not recorded"
 NOISE_LINE = "Each live row is one run with no noise floor."
 
 

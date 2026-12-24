@@ -24,9 +24,9 @@ from model_watch_registry import (
     WatchError,
     parse_json,
 )
-from model_watch_report import NOT_RECORDED, CorpusRow, MetricDiff
+from model_watch_report import CorpusRow, MetricDiff
 from model_watch_transport import baseline_transport
-from model_watch_values import RunCmd, metric_at, tail_text
+from model_watch_values import NOT_RECORDED, RunCmd, metric_at, tail_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -39,8 +39,8 @@ RACED_REASON = "another run filed this model"
 TIME_REASON = "not enough job time left for a live run"
 #: The workflow's `timeout-minutes` in seconds. A test keeps it equal to the workflow.
 JOB_BUDGET_S = 360 * 60
-#: Job time kept free of live work: runner start, checkout, setup-python, the final
-#: `gh issue edit`, and the artifact upload all sit outside the run clock.
+#: Job time the live budget does not count: runner start, checkout, setup-python, the
+#: claim create, the final or stop-notice edit, and the artifact upload.
 JOB_RESERVE_S = 15 * 60
 
 

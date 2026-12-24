@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from model_watch_registry import JsonValue
 
 TAIL_CHARS = 400
+NOT_RECORDED = "not recorded"
 
 
 def metric_at(data: JsonValue, path: str) -> float | None:

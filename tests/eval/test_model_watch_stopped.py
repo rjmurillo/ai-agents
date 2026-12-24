@@ -111,10 +111,12 @@ def test_a_failed_final_edit_still_leaves_a_stop_notice(tmp_path: Path) -> None:
     expect_equal(run_main(tmp_path, registry_dict(), ONE, *LIVE, run=run), 3)
     kinds = [verb for verb, _ in run.bodies]
     expect_equal(kinds, ["create", "edit", "edit"])
-    expect("stopped" in run.bodies[-1][1], "the second edit is the stop notice")
+    notice = run.bodies[-1][1]
+    expect("finished" in notice and "Do not re-run" in notice, f"finished notice: {notice!r}")
+    expect("stopped" not in notice and "check --model" not in notice, "no re-run advice")
     model = read_report(tmp_path)["new_models"][0]
     expect_equal(model["issue"], "claimed")
-    expect("stop notice failed" not in model["issue_error"], "the notice went through")
+    expect("notice failed" not in model["issue_error"], "the notice went through")
 
 
 def test_both_edits_failing_keeps_both_messages(tmp_path: Path) -> None:
@@ -123,7 +125,7 @@ def test_both_edits_failing_keeps_both_messages(tmp_path: Path) -> None:
     expect_equal(run_main(tmp_path, registry_dict(), ONE, *LIVE, run=run), 3)
     error = read_report(tmp_path)["new_models"][0]["issue_error"]
     expect_equal(error.count("HTTP 500"), 2)
-    expect("stop notice failed" in error, f"both kept: {error}")
+    expect("notice failed" in error, f"both kept: {error}")
 
 
 def test_a_stopped_run_keeps_the_finished_rows_and_the_claim_url(tmp_path: Path) -> None:

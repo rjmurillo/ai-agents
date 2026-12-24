@@ -92,3 +92,10 @@ def test_budget_prose_states_the_computed_minutes(path: Path) -> None:
     if found is None:
         pytest.fail(f"{path.name} does not state the budget")
     expect_equal(int(found.group(1)), budget_s() // 60)
+
+
+def test_readme_quotes_each_deferral_reason_as_the_code_says_it() -> None:
+    readme = " ".join(README.read_text(encoding="utf-8").split())
+    reasons = [mwck.LIVE_CAP_REASON, mwck.PLAN_CAP_REASON, mwc.TIME_REASON, mwc.RACED_REASON]
+    for reason in reasons:
+        expect(reason in readme, f"the README does not quote {reason!r}")

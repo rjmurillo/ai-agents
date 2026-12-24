@@ -39,13 +39,13 @@
 # costs at most 330 min: 3 x (90 + 10) min of live and dry runs plus 2 x 15
 # min of fetch. The job timeout below is 360 min.
 #
-# The run clock starts when `model_watch.py check` starts, so runner start,
-# checkout, setup-python, the final gh edit and the artifact upload sit
-# outside it. Before a model takes the live slot and claims, it is DEFERRED
+# The run clock starts when `model_watch.py check` starts. The live budget does
+# not count runner start, checkout, setup-python, the claim create, the final
+# or stop-notice gh edit, and the artifact upload. Before a model takes the live slot and claims, it is DEFERRED
 # (and not filed) when the elapsed time plus the live budget exceeds the job
 # timeout minus a reserve of 15 min. The gate therefore keeps the worst-case
 # sum of timeouts plus that reserve under the job timeout. A test keeps the
-# prose and the timeout in step (tests/eval/test_model_watch_live.py).
+# prose and the timeout in step (tests/eval/test_model_watch_budget.py).
 #
 # Live only on the default branch: MODEL_WATCH_LIVE and ANTHROPIC_API_KEY are
 # both empty on any other ref, so a dispatch from a feature branch cannot spend

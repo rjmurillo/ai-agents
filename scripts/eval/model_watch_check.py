@@ -6,10 +6,11 @@ before the model's first live corpus run, after the issue list is read again
 (a model another run filed is DEFERRED; GitHub has no create-if-absent call, so
 the claim narrows the race to about one `gh` round trip) and after a run clock
 check (a model is DEFERRED when the time since `check` started plus one live
-budget exceeds the job budget minus a 15 min reserve), and replaces the body with the final
-report when the model's corpora finish. A failed claim raises before any spend.
-A failed final edit marks the model `claimed`, records `issue_error`, keeps
-going, and makes the run exit 3. A non-live run files after the rows. A
+budget exceeds the job budget minus `JOB_RESERVE_S`), and replaces the body
+with the final report when the model's corpora finish. A failed claim raises before any spend.
+A failed final edit marks the model `claimed`, leaves a notice that the run
+finished (no re-run advice), records `issue_error`, keeps going, and makes the
+run exit 3. A non-live run files after the rows. A
 `--smoke` run files nothing. A model with a FAILED row that never reached a
 live run (dry run, baseline, or fetch, all free) is not filed, so the next run
 retries it; it also leaves the live slot to the next target. A model with a
@@ -39,6 +40,10 @@ if TYPE_CHECKING:
 
 MAX_LIVE_MODELS_PER_RUN = 1
 MAX_PLANNED_MODELS_PER_RUN = 5
+LIVE_CAP_REASON = f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
+PLAN_CAP_REASON = (
+    f"plan cap of {MAX_PLANNED_MODELS_PER_RUN} models per run; the next run picks it up"
+)
 UNFILED_STATUSES = frozenset({"DEFERRED", "SMOKE"})
 
 
@@ -68,9 +73,9 @@ def _defer_reason(opts: CheckOptions, tools: Tools, index: int) -> str:
     if opts.forced:
         return ""
     if opts.live and tools.gate.slot_taken():
-        return f"live cap of {MAX_LIVE_MODELS_PER_RUN} model per run; the next run picks it up"
+        return LIVE_CAP_REASON
     if index >= MAX_PLANNED_MODELS_PER_RUN:
-        return f"plan cap of {MAX_PLANNED_MODELS_PER_RUN} models per run; the next run picks it up"
+        return PLAN_CAP_REASON
     return ""
 
 
@@ -81,7 +86,7 @@ def _deferred_rows(corpora: list[Corpus], reason: str) -> list[CorpusRow]:
 def _stop_after_failed_edit(
     model: str, url: str, error: str, opts: CheckOptions, tools: Tools
 ) -> str:
-    """Try a stop notice so the claim does not stay "in progress" after a failed final edit.
+    """Try a notice so the claim does not stay "in progress" after a failed final edit.
 
     Returns:
         The final edit error, plus the notice error when the notice failed too.
@@ -89,9 +94,9 @@ def _stop_after_failed_edit(
     if tools.issues is None:
         return error
     try:
-        tools.issues.stop_claim(model, url, opts.out_dir, error)
+        tools.issues.note_edit_failed(model, url, opts.out_dir, error)
     except (WatchError, OSError) as exc:
-        return f"{error}; stop notice failed: {exc}"
+        return f"{error}; notice failed: {exc}"
     return error
 
 
