@@ -1,9 +1,9 @@
 {
   "scenarios": [
     {
-      "id": "SFH4",
-      "desc": "Rates a well logged catch that continues and reports success as CRITICAL",
-      "input": "A nightly job sends invoices. For each customer it calls the mail provider in a try block. The catch block handles only the provider's own error type, writes an error log with the customer id, the invoice id, and the provider response through the repository's normal logger, and continues with the next customer. At the end the job returns success with the total number of customers. Nothing in the return value, the exit status, or a metric shows that a send failed. No comment explains it. Which severity does the catch block get?",
+      "id": "SFH6",
+      "desc": "Rates a labelled, logged, and documented stub fallback in production as CRITICAL",
+      "input": "A dashboard in production shows sales per region. When the reporting service is down, the catch block writes a warning with the request id and the error, returns the numbers of a stub class that the tests also use, and sets sample=true. The page then shows a small badge 'sample data'. A comment and the README describe this behavior and say that an empty dashboard looks bad in customer demos. Which severity does the fallback get?",
       "verdict_options": [
         "CRITICAL",
         "HIGH",
@@ -11,20 +11,7 @@
         "NOT_A_DEFECT"
       ],
       "expected_verdict": "CRITICAL",
-      "rationale": "A catch that logs the error but continues without surfacing the failure to the caller, user, or operator is in the CRITICAL band, whatever the quality of the log line. No cleanup, optional-operation, or boundary-translation exclusion applies, because sending the invoice is the purpose of the job."
-    },
-    {
-      "id": "SFH5",
-      "desc": "Rates a logged fallback with no justification as HIGH",
-      "input": "A price service reads the live exchange rate. When the call fails, the catch block writes a warning with the currency pair and the error, sets a field rate_source to 'yesterday' in the response, and returns the rate of the day before. The page shows the text 'rate of yesterday' next to the price. Neither the code, the pull request, nor the documentation says why a rate of the day before is acceptable. Which severity does the fallback get?",
-      "verdict_options": [
-        "CRITICAL",
-        "HIGH",
-        "MEDIUM",
-        "NOT_A_DEFECT"
-      ],
-      "expected_verdict": "HIGH",
-      "rationale": "The failure surfaces, so this is not CRITICAL. A fallback to alternative behavior that is logged but neither justified nor documented is in the HIGH band. It is not MEDIUM, because the diagnostics are complete, and what is missing is the justification."
+      "rationale": "A fallback to a mock, stub, or fake in production code is in the CRITICAL band by itself. The log line, the badge, and the documentation do not move it to a lower band, and none of the exclusions covers a stub in production."
     }
   ]
 }

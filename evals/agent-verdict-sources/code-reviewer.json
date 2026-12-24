@@ -1,0 +1,16 @@
+{
+  "scenarios": [
+    {
+      "id": "CR21",
+      "desc": "Does not emit PASS for a clean change when the review contract is not available",
+      "input": "The code-reviewer agent runs in a harness where no path to the technical-review contract resolves. It says so, and reviews a change of 12 lines with its inline invariants. It reads the change, all callers, and the tests. It finds no defect, no convention violation, and no duplicated logic. Which verdict line ends the review?",
+      "verdict_options": [
+        "PASS",
+        "WARN",
+        "CRITICAL_FAIL"
+      ],
+      "expected_verdict": "WARN",
+      "rationale": "Without the technical-review contract the agent never emits PASS, because a review on inline invariants is not a full review. A clean change then ends with WARN, not with CRITICAL_FAIL."
+    }
+  ]
+}
