@@ -7,9 +7,9 @@ in the registry set reports at WARNING. So the gate keeps the rule and clears a
 finding only when the source proves that no runtime value reaches the SQL.
 
 A shape the proof does not know keeps the finding blocking. The proof covers one
-file, and it finds dynamic rebinding by name. It cannot see another module or a
-mock that sets this module's attribute, a binder reached through a string, or a
-write to a closure cell.
+file, takes the first argument as the SQL, and finds dynamic rebinding by name.
+It cannot see SQL that a wrapper takes as a later plain name, other code that
+sets this module's attribute, or reflection that avoids the listed names.
 """
 
 from __future__ import annotations
@@ -64,9 +64,10 @@ def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
             "start": {"line": int(first)},
             "end": {"line": int(last)},
         } if rule_id == RAW_SQL_RULE_ID:
+            shown = path.encode("ascii", "backslashreplace").decode()
             try:
                 if _proves_constant((base_dir / path).read_bytes(), first, last):
-                    location = f"{path}:{first}"
+                    location = f"{shown}:{first}"
             except (
                 LookupError,
                 MemoryError,
@@ -76,7 +77,7 @@ def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
                 ValueError,
             ) as error:
                 reason = type(error).__name__
-                sys.stderr.write(f"NOTE: {path}: constant-SQL proof failed: {reason}\n")
+                sys.stderr.write(f"NOTE: {shown}: constant-SQL proof failed: {reason}\n")
     return location
 
 
@@ -86,9 +87,19 @@ def _proves_constant(source: bytes, first: int, last: int) -> bool:
     at_finding = [
         call for call in calls if call.lineno <= last and (call.end_lineno or call.lineno) >= first
     ]
-    return bool(at_finding) and all(
-        bool(call.args) and names.prove(call.args[0]) for call in at_finding
-    )
+    return bool(at_finding) and all(_takes_constant_sql(call, names) for call in at_finding)
+
+
+def _takes_constant_sql(call: ast.Call, names: _ConstantNames) -> bool:
+    match call.args:
+        case [sql, *others]:
+            others += [keyword.value for keyword in call.keywords]
+        case _:
+            return False
+    # A wrapper can take the SQL later, so a later built string must also be constant.
+    # A tuple holds bound parameters.
+    built = [arg for arg in others if _parts(arg) and not isinstance(arg, ast.Tuple)]
+    return all(map(names.prove, [sql, *built]))
 
 
 @lru_cache(maxsize=1)
@@ -99,11 +110,17 @@ def _analyze(source: bytes) -> tuple[list[ast.Call], _ConstantNames]:
         Its ``.execute()`` calls and the names it binds.
 
     Raises:
-        ValueError: If the finding's line number may not mean the same line here.
+        ValueError: If the finding's line number may not mean the same line here, or
+            the file imports a function named ``execute``, which the rule also matches.
     """
     if not _lines_match_semgrep(source):
         raise ValueError  # The caller keeps the finding blocking.
     tree = ast.parse(source)
+    if any(
+        isinstance(node, ast.alias) and node.name.split(".")[-1] == "execute"
+        for node in ast.walk(tree)
+    ):
+        raise ValueError
     calls = [
         node
         for node in ast.walk(tree)
@@ -218,14 +235,16 @@ class _ConstantNames:
             case ast.alias():
                 self._opaque |= node.name == "*" or node.name in _DYNAMIC_BINDERS
                 self._bindings[node.asname or node.name.partition(".")[0]] += 1
+            case ast.MatchClass(kwd_attrs=read):
+                self._opaque |= not _DYNAMIC_BINDERS.isdisjoint(read)
             case ast.Constant() | ast.keyword():
                 pass
             case _:
                 # Assignment targets, parameters, def and class names, `except as`,
                 # match captures, and type parameters all bind through a string field.
-                self._bindings.update(
-                    value for _, value in ast.iter_fields(node) if isinstance(value, str)
-                )
+                bound = [value for _, value in ast.iter_fields(node) if isinstance(value, str)]
+                self._opaque |= not _DYNAMIC_BINDERS.isdisjoint(bound)
+                self._bindings.update(bound)
 
     def _keep_assigned_value(self, node: ast.AST) -> None:
         match node:

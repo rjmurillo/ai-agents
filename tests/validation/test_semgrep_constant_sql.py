@@ -54,6 +54,8 @@ def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
         'c.execute("SELECT %s FROM %s" % (COLUMNS, TABLE))',
         'c.execute("SELECT {} FROM {t}".format(COLUMNS, t=TABLE))',
         'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", (value,))',
+        'c.execute(f"SELECT a FROM {TABLE} WHERE a LIKE ?", (f"%{value}%",))',
+        'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", values)',
         'dict(\n    c.execute(\n        f"SELECT a FROM {TABLE}"\n    )\n)',
         'QUERY: str = f"SELECT a FROM {TABLE}"\nc.execute(QUERY)',
         'for name in ("a", TABLE):\n    c.execute(f"DELETE FROM {name}")',
@@ -97,6 +99,12 @@ def test_constant_sql_clears(tmp_path: Path, body: str) -> None:
         'c.execute("SELECT 1" - TABLE)',
         "c.execute(*names)",
         "c.execute()",
+        'c.execute(f"shard-{TABLE}", f"DELETE FROM {name}")',
+        'c.execute("shard-" + TABLE, "DELETE FROM " + name)',
+        'c.execute(f"shard-{TABLE}", sql="DELETE FROM {}".format(name))',
+        'from db import execute\nexecute(f"DELETE FROM {name}"); c.execute("SELECT 1")',
+        'from db import execute as run\nrun(f"DELETE FROM {name}"); c.execute("SELECT 1")',
+        'import db.execute as run\nrun(f"DELETE FROM {name}"); c.execute("SELECT 1")',
         "print(TABLE)",
     ],
 )
@@ -145,6 +153,8 @@ def test_runtime_sql_keeps_blocking(tmp_path: Path, body: str) -> None:
         "__builtins__['TABLE'] = name",
         "setattr(module, 'TABLE', name)",
         "module.__dict__['TABLE'] = name",
+        "try: f.__globals__ |= {'TABLE': name}\nexcept AttributeError: pass",
+        "match module:\n    case object(__dict__=space): space['TABLE'] = name",
     ],
 )
 def test_any_other_binding_of_the_name_keeps_blocking(tmp_path: Path, binding: str) -> None:
@@ -210,6 +220,13 @@ def test_only_utf8_source_clears(tmp_path: Path, encoding: str, *, cleared: bool
     target = tmp_path / "source.py"
     target.write_bytes(f"# coding: {encoding}\nT = 'a'\nc.execute(f'{{T}}')\n".encode())
     _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=cleared)
+
+
+def test_printed_path_escapes_control_characters(tmp_path: Path) -> None:
+    target = tmp_path / "a\u202e\x9b.py"
+    target.write_text('c.execute("a" + "b")\n', encoding="utf-8")
+    location = constant_sql_location(_finding(target, 1, 1), tmp_path)
+    _expect(actual=str(location).endswith("a\\u202e\\x9b.py:1"), cleared=True)
 
 
 def test_encoded_newline_cannot_hide_a_runtime_call(tmp_path: Path) -> None:
