@@ -14,9 +14,8 @@ Coverage:
 - negative: a gate scans an input above the byte threshold on a machine that
   reports 4 CPUs; the worker count is 1, the scan returns the serial result,
   and the worker has no child process after it.
-
-``test_check_agents_write_targets_scan.py`` holds the worker count with no
-worker: 4 in a process with no parent, 1 in a process that a pool started.
+- positive and negative: the worker count with no worker is 4 in a process
+  with no parent and 1 in a process that a pool started.
 """
 
 from __future__ import annotations
@@ -30,7 +29,7 @@ from unittest import mock
 import pytest
 
 from scripts.validation import ordered_process_pool, pre_pr_pool, pre_pr_pool_stop
-from tests.lib.expectations import expect
+from tests.lib.expectations import expect, expect_equal
 from tests.validation.pre_pr_pool_helpers import POOL_STARTS
 from tests.validation.pre_pr_pool_helpers import inline as _inline
 
@@ -71,3 +70,15 @@ def test_a_gate_worker_scans_a_large_input_in_its_own_process(
         scanned = pool.submit(0, _inline, "scan")()
 
     expect(is_(scanned, True), f"The worker reported {capfd.readouterr().out.strip()!r}")
+
+
+def test_worker_count_is_one_inside_a_pool_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = [("a.py", "x")]
+    monkeypatch.setattr(ordered_process_pool, "MIN_BYTES", 0)
+    monkeypatch.setattr("os.process_cpu_count", lambda: 4)
+    expect_equal(ordered_process_pool.worker_count(items), 4)
+
+    # What a process that a pool started sees: it has a parent process.
+    monkeypatch.setattr("multiprocessing.parent_process", object)
+
+    expect_equal(ordered_process_pool.worker_count(items), 1)
