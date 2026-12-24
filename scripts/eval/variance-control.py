@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# taste-lint: ignore naming -- a skill, a design spec, and committed eval reports name this
+# script by its hyphenated path, like its siblings in this directory.
 """Variance-control harness for the security-spike eval (issue #1877).
 
 Runs the SAME ``(fixture, agent)`` pair N times at ``temperature=0`` and reports
