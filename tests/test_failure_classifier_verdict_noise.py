@@ -50,6 +50,8 @@ KEPT = {
     "push refused by the server": "error: failed to push some refs to 'https://example.com/r.git'",
     "stale lock": "fatal: Unable to create '/r/.git/index.lock': File exists.",
     "missing program": "error: cannot start\nenv: 'node': No such file or directory",
+    "bare name in Python": "FileNotFoundError: [Errno 2] No such file or directory: 'gh'",
+    "broken Node install": "Error: Cannot find module '/r/node_modules/a/index.js'",
     "usage after a bad call": "usage: publish.py [--title T]\npublish.py: error: bad value",
 }
 
@@ -79,6 +81,10 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
         "ls: cannot access 'tests/test_x.py'",
         "FileNotFoundError: [Errno 2] No such file or directory: 'out/r2.diff'",
         "FileNotFoundError: [Errno 2] No such file or directory: 'r2.diff'",
+        "Error: Cannot find module '/work/scripts/build.js'",
+        "sh: 1: ./gone.sh: not found",
+        "sh: 4: declare: not found",
+        "File \"<string>\", line 1\n[Errno 2] No such file or directory: 'data'",
     ],
 )
 def test_a_wrong_path_is_not_a_candidate(output: str) -> None:
@@ -117,7 +123,7 @@ BLOCKERS = {
     "missing interpreter, other env path": "/bin/env: 'node': No such file or directory",
     "missing module, Node": "Error: Cannot find module 'vitest'",
     "missing program, uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file",
-    "missing program, Python": "FileNotFoundError: [Errno 2] No such file or directory: 'gh'",
+    "missing program, Python": "in _execute_child\n[Errno 2] No such file or directory: 'gh'",
     "missing program, Go": 'exec: "node": executable file not found in $PATH',
     "missing program, Node": "Error: spawn node ENOENT",
     "missing program, BusyBox sh": "sh: pytest: not found",

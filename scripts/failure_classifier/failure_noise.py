@@ -96,8 +96,13 @@ _VERDICT = re.compile(
 _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
+# A bare name in Python can be either one, so it is not dropped here.
 _MISSING_PATH = re.compile(
-    r"(?mi)^(?!(?:/\S*/)?env: ).*(?:No such file or directory|cannot access)"
+    r"(?mi)^(?!(?:/\S*/)?env: |.*No such file or directory: '[\w-]+')"
+    r".*(?:No such file or directory|cannot access)"
+    r"|\bcannot find (?:module|package) '(?![^'\n]*node_modules)[./]"
+    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
+    r"(?:\S*/\S*|declare|local|shopt|source|typeset|\[\[): not found$"
 )
 _CUT_INLINE_TRACEBACK = re.compile(r'File "<(?:string|stdin)>"')
 _SAFETY_MARKERS: tuple[str, ...] = (
@@ -137,8 +142,8 @@ _BLOCKER = re.compile(
     r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
     # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
     r"|\bcannot find (?:module|package) '[^'./\n][^'\n]*'|\bfailed to spawn: `[^`/\n]+`"
-    r"|\bNo such file or directory: '[\w-]+'|\bexecutable file not found in\b"
-    r"|\bspawn [\w-]+ ENOENT\b"
+    r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '[\w-]+'"
+    r"|\bexecutable file not found in\b|\bspawn [\w-]+ ENOENT\b"
     r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
     r"(?!(?:declare|local|shopt|source|typeset|\[\[):)[^\s:/]+: not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
