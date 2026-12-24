@@ -12,7 +12,7 @@ script's header docstring and its exit statements.
 
 | Script | Examples (arguments) | Exit codes |
 |---|---|---|
-| `utils/check_github_transport.py` | `--output-format json` | 0 check completed, read `transport` for the verdict; 2 plugin lib missing; 3 quota refusal or transport wobble; 4 credential fault |
+| `utils/check_github_transport.py` | `--output-format json` | 0 check completed, read `transport` for the verdict; 2 plugin lib missing; 3 quota refusal, transport wobble, or unexplained probe timeout; 4 credential fault or local credential hang |
 | `pr/get_pr_context.py` | `--pull-request 123`; `--pull-request 123 --include-diff --include-changed-files`; `--pull-request 123 --field author_is_bot` | 0 ok; 1 invalid parameters; 2 usage or config error; 3 PR not found (`Error.Type` `NotFound`) or API failure; 4 auth |
 | `pr/get_pr_checks.py` | `--pull-request 123`; `--pull-request 123 --wait --required-only --timeout-seconds 540`; `--pull-request 123 --required-only` | 0 all passing, skipped, or pending (read `RequiredState`, not the code alone); 1 a check failed; 2 usage or config error; 3 PR not found (`Error.Type` `NotFound`) or API error; 4 auth; 7 timeout with `--wait` |
 | `pr/get_pr_review_threads.py` | `--pull-request 123`; `--pull-request 123 --unresolved-only --include-comments` | 0 ok; 1 invalid parameters; 2 usage or config error; 3 PR not found (`Error.Type` `NotFound`) or API failure; 4 auth |

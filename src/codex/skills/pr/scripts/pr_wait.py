@@ -424,7 +424,7 @@ def watch(state: State, state_path: Path, target: tuple[str, str, int], args: An
             log(str(exc))
             return 2
         except AuthError as exc:
-            log(f"gh is not authenticated: {str(exc)[:200]}")
+            log(f"gh auth check failed: {str(exc)[:200]}")
             return 4
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
             # A failed poll must not consume what it already diffed.

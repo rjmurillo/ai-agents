@@ -14,7 +14,13 @@ from scripts.github_core.api import (
     check_gh_auth,
     describe_gh_auth_failure,
 )
-from tests.gh_auth_refusal_fixtures import BAD_CREDENTIALS, PROXY_REST_403, REST_503, completed
+from tests.gh_auth_refusal_fixtures import (
+    BAD_CREDENTIALS,
+    PROXY_REST_403,
+    REST_403_QUOTA,
+    REST_503,
+    completed,
+)
 
 _FALSE_CLAIM = "not an authentication failure"
 _TOKEN = "ghp_" + "A" * 36
@@ -46,7 +52,7 @@ class TestLocalCredentialHang:
 
     def test_the_token_lookup_is_bounded(self):
         _, calls = _check(_timeout(), _timeout(), _timeout())
-        assert 0 < calls[-1].kwargs["timeout"] <= 5
+        assert 0 < calls[-1].kwargs["timeout"] <= 10
 
     def test_assert_exits_4(self, capsys):
         with patch("subprocess.run", side_effect=[_timeout(), _timeout(), _timeout()]):
@@ -91,10 +97,27 @@ class TestOtherVerdictsAreUnchanged:
         assert len(calls) == 2
         assert _FALSE_CLAIM in describe_gh_auth_failure(result)[0]
 
-    def test_a_session_denial_outranks_the_timeout(self):
-        result, _ = _check(
-            completed(stderr=PROXY_REST_403, rc=1), _timeout(), completed(stdout=_TOKEN)
-        )
+    @pytest.mark.parametrize("token_lookup", [completed(stdout=_TOKEN), _timeout()])
+    @pytest.mark.parametrize(
+        ("rest_body", "status"),
+        [
+            (REST_503, GhAuthStatus.TRANSIENT_ERROR),
+            ("HTTP 504: Gateway Timeout", GhAuthStatus.TRANSIENT_ERROR),
+            (REST_403_QUOTA, GhAuthStatus.RATE_LIMITED),
+        ],
+    )
+    def test_a_cause_rest_already_named_outranks_the_timeout(self, rest_body, status, token_lookup):
+        result, _ = _check(completed(stderr=rest_body, rc=1), _timeout(), token_lookup)
+        assert result.status is status
+
+    def test_a_rest_timeout_message_is_not_a_known_cause(self):
+        body = "X Timeout trying to log in to github.com account octocat (keyring)"
+        result, _ = _check(completed(stderr=body, rc=1), _timeout(), completed(stdout=_TOKEN))
+        assert result.status is GhAuthStatus.PROBE_TIMEOUT
+
+    @pytest.mark.parametrize("token_lookup", [completed(stdout=_TOKEN), _timeout()])
+    def test_a_session_denial_outranks_the_timeout(self, token_lookup):
+        result, _ = _check(completed(stderr=PROXY_REST_403, rc=1), _timeout(), token_lookup)
         assert result.status is GhAuthStatus.TRANSPORT_BLOCKED
 
     def test_a_rest_timeout_with_working_graphql_needs_no_token_lookup(self):

@@ -257,8 +257,8 @@ class GhAuthStatus(Enum):
 
 
 # Statuses that share the "install or log in" remedy (exit 4). Everything else
-# that is not AUTHENTICATED is an upstream condition (exit 3), except where
-# exit 3, the retry signal, would mislead: TRANSPORT_BLOCKED and
+# that is not AUTHENTICATED is an upstream or unknown condition (exit 3), except
+# where exit 3, the retry signal, would mislead: TRANSPORT_BLOCKED and
 # GRAPHQL_BLOCKED are environment faults (exit 2), and CREDENTIAL_HANG is a
 # local credential fault (exit 4) with its own remedy. See
 # describe_gh_auth_failure.
@@ -458,6 +458,10 @@ _SESSION_POLICY_REFUSAL = re.compile(
 )
 
 
+# "504 Gateway Timeout" is an answer from GitHub, not a call that got none.
+_TIMEOUT_WORDING = re.compile(r"timed out|(?<!gateway )timeout", re.IGNORECASE)
+
+
 def sanitize_failure_detail(text: object, limit: int = 200) -> str:
     """Redact tokens and collapse whitespace so detail is envelope/log safe.
 
@@ -563,7 +567,7 @@ def _classify_viewer_probe_timeout() -> GhAuthResult:
     """
     detail = "GraphQL viewer probe timed out"
     try:
-        result = _run_gh(["auth", "token"], timeout=5)
+        result = _run_gh(["auth", "token"])
     except FileNotFoundError:
         return GhAuthResult(GhAuthStatus.MISSING_GH)
     except subprocess.TimeoutExpired:
@@ -574,6 +578,19 @@ def _classify_viewer_probe_timeout() -> GhAuthResult:
     if result.returncode != 0:
         detail = f"{detail}; local gh auth token returned no token"
     return GhAuthResult(GhAuthStatus.PROBE_TIMEOUT, detail)
+
+
+def _resolve_timed_out_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResult:
+    """Keep a cause REST already named when the viewer probe then timed out.
+
+    A 5xx or a quota refusal is an observed answer from GitHub, so it outranks
+    a timeout. A REST failure that is itself a timeout is no more evidence than
+    the probe's, so the probe's verdict stands.
+    """
+    rest_status = classify_gh_failure_text(rest_text)
+    if rest_status is GhAuthStatus.INVALID_CREDENTIALS or _TIMEOUT_WORDING.search(rest_text):
+        return probe
+    return GhAuthResult(rest_status, sanitize_failure_detail(rest_text))
 
 
 def _graphql_viewer_probe() -> GhAuthResult:
@@ -806,6 +823,9 @@ def check_gh_auth() -> GhAuthResult:
     if probe.is_authenticated:
         return probe
 
+    if probe.status in (GhAuthStatus.CREDENTIAL_HANG, GhAuthStatus.PROBE_TIMEOUT):
+        return _resolve_timed_out_probe(rest_text, probe)
+
     # Both transports failed. That is the only evidence that proves a refusal
     # is session-wide rather than scoped to one query shape, so a policy
     # refusal seen on either transport is promoted to TRANSPORT_BLOCKED only
@@ -943,8 +963,8 @@ _GRAPHQL_BLOCKED_MESSAGE = (
 
 _CREDENTIAL_HANG_MESSAGE = (
     "The local gh credential lookup hung. `gh auth token` makes no network call "
-    "and still timed out, so this is a local credential fault, not a GitHub "
-    "outage, and a retry will hang the same way. Look for a stuck `gh auth "
+    "and still timed out, so this points to a local credential fault, not a "
+    "GitHub outage, and a retry will probably hang too. Look for a stuck `gh auth "
     "login` or `gh auth git-credential` process, check that the OS credential "
     "store is unlocked and responding, then confirm with `gh auth status`."
 )

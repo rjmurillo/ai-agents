@@ -222,6 +222,7 @@ class TestTransportRouting:
             GhAuthStatus.RATE_LIMITED,
             GhAuthStatus.SECONDARY_RATE_LIMITED,
             GhAuthStatus.TRANSIENT_ERROR,
+            GhAuthStatus.PROBE_TIMEOUT,
         ],
     )
     def test_retryable_conditions_are_not_routed_away(self, status):
@@ -234,6 +235,13 @@ class TestTransportRouting:
             transport, code, _, _ = mod.resolve_transport()
         assert transport == ""
         assert code == 3
+
+    def test_a_local_credential_hang_is_not_routed_away(self):
+        """Routing to MCP at exit 0 would hide a fault the operator can fix (#7886)."""
+        with patch.object(mod, "check_gh_auth", return_value=_auth(GhAuthStatus.CREDENTIAL_HANG)):
+            transport, code, status, detail = mod.resolve_transport()
+        assert (transport, code, status) == ("", 4, "credential_hang")
+        assert "local gh credential lookup hung" in detail
 
     def test_bad_credential_is_still_an_auth_failure(self):
         """Negative control: a fixable token fault must not be routed around."""
