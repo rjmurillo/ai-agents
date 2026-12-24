@@ -47,14 +47,14 @@ when the run attempt is unknown, because the text is then from the latest attemp
 Exit 3 means that no log of the run could be read.
 
 A rerun replaces the visible result. To read the job that failed before it, name
-the attempt:
+the attempt. Attempt 1 is the original run:
 
 ```bash
 uv run --frozen python .claude/skills/github/scripts/pr/get_pr_check_logs.py --run-id <run id> --attempt 1 --check-name "<job name>" --tail-lines 500
 ```
 
-`--tail-lines` returns the end of the log in `Tail`, where pytest lists every
-failed test.
+`--tail-lines` returns the end of the job's log in `Tail`. Pytest lists the failed
+tests there; raise the number when the list is cut.
 
 ## Recover
 

@@ -127,7 +127,7 @@ Need GitHub data?
 ├─ PR info/diff → get_pr_context.py
 ├─ CI check status → get_pr_checks.py
 ├─ Failing check also red on main? → triage_red_check.py
-├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>; before a rerun → add --attempt 1
+├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>; a run attempt before the latest → add --attempt <n>
 ├─ Review comments → get_pr_review_comments.py
 ├─ Review threads → get_pr_review_threads.py
 ├─ Review verdicts (approved / changes requested) → get_pr_reviews.py

@@ -6,6 +6,8 @@ below serves a run whose attempt 1 failed and whose rerun passed.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tests.lib.expectations import expect, expect_equal
@@ -71,6 +73,12 @@ def test_message_names_the_attempt_that_has_no_failed_job(capsys) -> None:
     expect_equal(out["Data"]["Message"], message)
 
 
+def test_named_job_that_passed_says_which_attempt_was_read(capsys) -> None:
+    _, out = _main(capsys, [*_RUN, "--check-name", "pytest"], _rerun_actions)
+    message = "No failing checks among the named checks: pytest (attempt 2 of run 111)"
+    expect_equal(out["Data"]["Message"], message)
+
+
 def test_unknown_attempt_exits_3(capsys) -> None:
     rc, out = _main(capsys, [*_RUN, "--attempt", "9"], _rerun_actions)
     expect_equal((rc, out["Error"]["Type"]), (3, "NotFound"))
@@ -80,7 +88,9 @@ def test_unknown_attempt_exits_3(capsys) -> None:
 @pytest.mark.parametrize("attempt", [[], ["--attempt", "1"]])
 def test_job_id_reports_the_attempt_it_belongs_to(capsys, attempt: list[str]) -> None:
     rc, out = _main(capsys, [*_RUN, "--job-id", "2", *attempt], _rerun_actions)
-    expect_equal((rc, _names(out), out["Data"]["RunAttempt"]), (0, ["pytest"], 1))
+    data = out["Data"]
+    expect_equal((rc, _names(out)), (0, ["pytest"]))
+    expect_equal((data["RunAttempt"], data["RunConclusion"]), (1, "failure"))
 
 
 def test_job_id_of_another_attempt_exits_1(capsys) -> None:
@@ -131,6 +141,23 @@ def test_unreadable_log_has_no_tail(capsys) -> None:
     expect(all("Tail" not in log for log in out["Data"]["CheckLogs"]), out)
 
 
-def test_human_output_prints_the_tail_in_place_of_the_snippets() -> None:
-    log = {"Name": "lint", "LogScope": "job", "Tail": "last\x1b[2J", "Snippets": [{"Context": "x"}]}
-    expect_equal(_mod._log_text([log]), "\n=== lint (job log) ===\nlast\\u001b[2J")
+def test_run_scope_tail_holds_only_the_named_job(capsys) -> None:
+    flags = [*_RUN, "--attempt", "1", "--check-name", "lint", "--tail-lines", "5"]
+    whole_run = "lint\ts\t##[error]a\nlint-extra\ts\tb\npytest\ts\tc\n"
+    _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh(whole_run)))
+    log = out["Data"]["CheckLogs"][0]
+    expect_equal((log["LogScope"], log["Tail"]), ("run", "lint\ts\t##[error]a"))
+
+
+def test_tail_works_without_a_run_id(capsys) -> None:
+    check = {"Name": "lint", "IsFailing": True, "DetailsUrl": _ATTEMPTS[1][0]["html_url"]}
+    checks = json.dumps({"Success": True, "Data": {"Number": 7, "Checks": [check]}})
+    flags = ["--checks-input", checks, "--tail-lines", "1"]
+    _, out = _main(capsys, flags, gh=_FakeGh(job=_gh("a\nb\n")))
+    expect_equal(out["Data"]["CheckLogs"][0]["Tail"], "b")
+
+
+def test_human_output_prints_the_snippets_then_the_tail() -> None:
+    log = {"Name": "lint", "LogScope": "job", "Tail": "z\x1b[2J", "Snippets": [{"Context": "x"}]}
+    text = "\n=== lint (job log) ===\nx\n--- tail ---\nz\\u001b[2J"
+    expect_equal(_mod._log_text([log]), text)

@@ -51,7 +51,7 @@ Parameters: `--pull-request`, `--wait`, `--timeout-seconds` (keep at or below 57
 ### `get_pr_check_logs.py`
 
 `--run-id` reads the failed jobs of the latest attempt. A rerun hides an earlier
-failure, so name the attempt to read its log:
+failure, so name the attempt to read its log. Attempt 1 is the original run:
 
 ```text
 get_pr_check_logs.py --run-id <id> --attempt 1 --check-name "<job name>" --tail-lines 500
@@ -61,7 +61,9 @@ A rerun gives every job a new ID, so a job ID belongs to one attempt. `--job-id`
 needs no `--attempt`; a pair that disagrees exits 1. An unknown attempt exits 3
 (`Error.Type` `NotFound`). `RunAttempt` in the output names the attempt read.
 `--tail-lines` adds `Tail`, the last lines of each log, beside `Snippets`. Use it
-when a long test summary does not fit the snippets. It works in every mode.
+when a long test summary does not fit the snippets. It works in every mode. When
+only the whole-run log was readable, `Tail` still holds that job's lines only.
+The script reads failed jobs only: a named job that passed has no log here.
 
 ### `manage_squash_merge_message.py`
 

@@ -8,8 +8,8 @@ failing PR checks. Extracts relevant failure snippets with configurable context.
 Supports standalone mode (provide --pull-request), pipeline mode (provide
 --checks-input with JSON from get_pr_checks.py), and run mode (provide --run-id,
 optionally --job-id) for a run with no pull request, such as a red push on main.
-Run mode reads the latest attempt; --attempt names an earlier one, whose failed
-jobs a rerun hides.
+Run mode reads the latest attempt unless --attempt or --job-id names an earlier
+one. A rerun hides the failed jobs of the attempts before it.
 
 Each result carries ``LogScope``: ``job`` when the text belongs to that job only,
 ``run`` when only the log of the whole run was readable. A run-scope result for a
@@ -555,6 +555,18 @@ def _attach_failed_steps(
     return steps.get("RunAttempt")
 
 
+def _job_lines(log_lines: list[str], job_name: str) -> list[str]:
+    """Keep one job's lines of a whole-run log.
+
+    ``gh run view`` starts each line with the job name and a tab. The end of a
+    whole-run log is the end of its last job, which need not be the one asked for.
+
+    Returns:
+        The lines of ``job_name``; empty when the log has none.
+    """
+    return [line for line in log_lines if line.startswith(f"{job_name}\t")]
+
+
 def get_check_logs(
     owner: str,
     repo: str,
@@ -566,7 +578,6 @@ def get_check_logs(
     """Fetch logs for all failing checks.
 
     ``tail_lines`` adds ``Tail``, the last lines of each log, beside the snippets.
-    A test summary that exceeds the snippet budget is whole there.
     """
     results: list[dict[str, object]] = []
 
@@ -625,6 +636,8 @@ def get_check_logs(
         check_result["Snippets"] = snippets
         check_result["TotalLogLines"] = len(log_lines)
         if tail_lines:
+            if job_id and log_result["Scope"] == "run":
+                log_lines = _job_lines(log_lines, str(check_result["Name"]))
             check_result["Tail"] = "\n".join(log_lines[-tail_lines:])
 
         results.append(check_result)
@@ -830,7 +843,8 @@ def _payload_from_run(
 ) -> _Json:
     """Read a run's jobs, or one job of it, as a normalized checks payload.
 
-    Without ``attempt`` the run and its jobs are those of the latest attempt.
+    Without ``attempt`` the run is read at the attempt of the job, or else at its
+    latest attempt.
 
     Returns:
         The payload, plus the attempt, status, and conclusion of the run.
@@ -839,28 +853,26 @@ def _payload_from_run(
         _SourceError: A read failed, or the job belongs to another run or attempt.
     """
     base = f"repos/{owner}/{repo}/actions"
-    run_endpoint = f"{base}/runs/{run_id}"
-    if attempt:
-        run_endpoint += f"/attempts/{attempt}"
-    run_name = _run_name(run_id, attempt)
-    run = _get_object(run_endpoint, run_name[0].upper() + run_name[1:])
-    run_attempt = run.get("run_attempt")
+    jobs: list[_Json] = []
     if job_id:
         job = _get_object(f"{base}/jobs/{job_id}", f"Job {job_id}")
-        job_run = job.get("run_id")
+        job_run, job_attempt = job.get("run_id"), job.get("run_attempt")
         if job_run != run_id:
             message = f"Job {job_id} belongs to run {job_run}, not run {run_id}"
             raise _SourceError(message, 1, "InvalidParams")
-        run_attempt = job.get("run_attempt")
-        if attempt and run_attempt != attempt:
-            message = f"Job {job_id} belongs to attempt {run_attempt}, not attempt {attempt}"
+        if attempt and job_attempt != attempt:
+            message = f"Job {job_id} belongs to attempt {job_attempt}, not attempt {attempt}"
             raise _SourceError(message, 1, "InvalidParams")
+        attempt = job_attempt
         jobs = [job]
-    else:
-        jobs = _read_run_jobs(run_endpoint, run_name)
+    run_name = _run_name(run_id, attempt)
+    run_endpoint = f"{base}/runs/{run_id}"
+    if attempt:
+        run_endpoint += f"/attempts/{attempt}"
+    run = _get_object(run_endpoint, run_name[0].upper() + run_name[1:])
     return {
-        "Checks": [_job_to_check(job) for job in jobs],
-        "RunAttempt": run_attempt,
+        "Checks": [_job_to_check(job) for job in jobs or _read_run_jobs(run_endpoint, run_name)],
+        "RunAttempt": run.get("run_attempt"),
         "RunStatus": run.get("status"),
         "RunConclusion": run.get("conclusion"),
     }
@@ -919,8 +931,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--attempt",
         type=int,
         help=(
-            "Read this attempt of --run-id (default: the latest). After a rerun, "
-            "the first failure is in --attempt 1."
+            "Read this attempt of --run-id; 1 is the original run (default: the "
+            "attempt of --job-id, or else the latest)."
         ),
     )
     parser.add_argument(
@@ -1008,7 +1020,10 @@ def _no_failing_summary(source: _Json, args: argparse.Namespace) -> str:
         One sentence.
     """
     if args.check_name:
-        return f"No failing checks among the named checks: {', '.join(args.check_name)}"
+        named = f"No failing checks among the named checks: {', '.join(args.check_name)}"
+        if not source.get("RunId"):
+            return named
+        return f"{named} ({_run_name(source['RunId'], source['RunAttempt'])})"
     if not source.get("RunId"):
         return "No failing checks to analyze"
     run = _run_name(source["RunId"], args.attempt)
@@ -1085,7 +1100,7 @@ def _visible_controls(text: str) -> str:
 
 
 def _log_text(check_logs: list[_Json]) -> str:
-    """Lay out the tail, or else the failure snippets, for a terminal, one block per check.
+    """Lay out the failure snippets and the tail for a terminal, one block per check.
 
     Returns:
         The text, with the reason in place of a log that could not be read.
@@ -1094,12 +1109,11 @@ def _log_text(check_logs: list[_Json]) -> str:
     for log in check_logs:
         scope = log.get("LogScope")
         lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
-        if log.get("Tail"):
-            lines.append(log["Tail"])
-            continue
         lines.extend(snippet["Context"] for snippet in log["Snippets"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
+        if "Tail" in log:
+            lines.append(f"--- tail ---\n{log['Tail']}")
     return _visible_controls("\n".join(lines))
 
 
