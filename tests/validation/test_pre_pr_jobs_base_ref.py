@@ -10,19 +10,16 @@ Coverage:
 - positive: the caller's cache, its logged failures, and its printed notes are
   adopted by a worker that started empty; the resolver runs once and its note
   prints once.
-- negative: a failed query that the caller logged is not logged again by a
-  worker.
-- edge: the state is a copy, and so is what ``checks_common.base_ref_state``
-  and ``pre_pr_console.noted`` hand out; a worker can import the adopting
-  function by name.
+- negative: a failed query that the caller logged is not logged again by a worker.
+- edge: the state is a copy, and so is what ``checks_common.base_ref_state`` and
+  ``pre_pr_console.noted`` hand out; a worker can import the adopting function by name.
 
 The caller also fetches the base ref once before the pool opens:
 
 - positive: one call of the function the first fetching gate calls, for this
   checkout, after the resolver and before the state is returned.
-- negative: a failed fetch prints a retry note without remote details and lets gates retry.
-- edge: an error that is not a base-ref failure is noted, and the workers still get
-  the state.
+- negative: a failed or timed-out fetch prints a note without remote details; the gates still run.
+- edge: an error that is not a base-ref failure is noted, and the workers still get the state.
 
 The resolver and the fetch are replaced, so no test starts ``gh`` or ``git``.
 """
@@ -69,6 +66,7 @@ def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
     monkeypatch.setattr(checks_ci_parity, "require_base_ref", require)
     # A worker sets the fetch lock when it adopts; put it back after the test.
     monkeypatch.setattr(checks_common, "fetch_lock", None)
+    monkeypatch.setattr(base_refresh, "_retried", {})  # the state holds a copy of it
     return calls
 
 
@@ -274,6 +272,8 @@ class TestTheCallerFetchesBeforeTheWorkers:
             "initial base refresh failed" in capsys.readouterr().err,
             '"initial base refresh failed" in capsys.readouterr().err',
         )
+        adopt(*state)
+        expect(checks_common.fetch_lock is not None, "a worker with this state sets the fetch lock")
 
     @staticmethod
     def test_an_error_that_is_not_a_base_ref_failure_is_noted_and_the_state_is_returned(

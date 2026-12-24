@@ -26,6 +26,7 @@ import signal
 import sys
 import threading
 from concurrent.futures import Future
+from multiprocessing.reduction import ForkingPickler
 from operator import is_
 from pathlib import Path
 
@@ -50,8 +51,16 @@ from base_refresh import BaseRefreshTimeoutError
 
 _ARGS = argparse.Namespace(quick=False)
 
-# Each class ``pre_pr.run_validation`` maps to a gate state, plus its plain
-# ``Exception`` branch.
+
+class _RewritesError(Exception):
+    """An error whose rebuilt copy has another text: each ``__init__`` adds a mark."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"{message}!")
+
+
+# The two classes ``pre_pr.run_validation`` catches by name, and two that reach its
+# plain ``Exception`` branch: one the gates raise for a missing base ref, one plain.
 _MAPPED_ERRORS = [
     pytest.param(checks_common.MissingScriptSkip("a.py not present"), id="skip"),
     pytest.param(BaseRefreshTimeoutError("origin/main", " git fetch timed out\n"), id="timeout"),
@@ -191,12 +200,29 @@ class TestWorkerEntry:
 
     @staticmethod
     def test_it_refuses_an_error_that_arrives_with_another_message() -> None:
-        class RewritesError(Exception):
-            def __init__(self, first: str, second: str) -> None:
-                super().__init__(f"{first} {second}")
+        error = _RewritesError("a")
 
-        with pytest.raises(RuntimeError, match="RewritesError does not cross the process boundary"):
-            pre_pr_pool_worker._check_transport(RewritesError("a", "b"))
+        # The pickle and the rebuild both work; only the text of the rebuilt error differs.
+        expect(bool(ForkingPickler.dumps(error)), "the error pickles")
+        expect_equal(str(copy.copy(error)), "a!!")
+        with pytest.raises(
+            RuntimeError, match="_RewritesError does not cross the process"
+        ) as raised:
+            pre_pr_pool_worker._check_transport(error)
+        expect(
+            raised.value.__cause__ is None, "the refusal comes from the comparison, with no cause"
+        )
+
+    @staticmethod
+    def test_it_refuses_an_error_that_does_not_pickle() -> None:
+        class LocalError(Exception):
+            """A class defined in a function has no importable name."""
+
+        with pytest.raises(RuntimeError, match="LocalError does not cross the process") as raised:
+            pre_pr_pool_worker._check_transport(LocalError("a"))
+        expect(
+            raised.value.__cause__ is not None, "the refusal carries the pickle error as its cause"
+        )
 
     @staticmethod
     def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
