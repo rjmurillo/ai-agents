@@ -237,6 +237,10 @@ def check(
 
     Returns:
         The report, and whether any corpus FAILED.
+
+    Raises:
+        WatchError: The output directory or the report cannot be written, and no
+            earlier error is propagating (exit code 2).
     """
     report = Report(
         checked_at=dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ"),
