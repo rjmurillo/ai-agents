@@ -15,22 +15,37 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
+# This file's own plugin lib wins when it holds the path helper, so a foreign or
+# older plugin root in the environment cannot shadow it. The environment root is
+# the fallback for a script copied outside its plugin.
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT:
+# Chained .parent stops at the filesystem root, where parents[3] raises IndexError.
+_LIB_DIR = Path(__file__).resolve().parent.parent.parent.parent / "lib"
+_PATH_HELPER = Path("hook_utilities", "path_safety.py")
+if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / _PATH_HELPER):
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
+
+if os.path.isdir(_LIB_DIR) and os.path.isfile(_LIB_DIR / _PATH_HELPER):
+    if str(_LIB_DIR) not in sys.path:
+        sys.path.insert(0, str(_LIB_DIR))
+    from hook_utilities.path_safety import validate_path_no_traversal
 else:
-    _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-
-if not os.path.isdir(_LIB_DIR):
-    raise RuntimeError(
-        "Expected portability helper lib directory not found: "
-        f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
-        "plugin root, or run from an ai-agents checkout."
-    )
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
-
-from hook_utilities.path_safety import validate_path_no_traversal  # noqa: E402
+    # A standalone copy has no plugin lib. Keep the CWE-22 guard on with the same
+    # rules and messages as hook_utilities.path_safety; a parity test compares them.
+    def validate_path_no_traversal(path: Path, context: str = "path") -> Path:
+        """Reject '..' and any relative path that resolves outside the cwd."""
+        if ".." in str(path):
+            raise PermissionError(
+                f"Path traversal attempt detected in {context}: "
+                f"'{path}' contains prohibited '..' sequence."
+            )
+        resolved = path.resolve()
+        if not path.is_absolute() and not resolved.is_relative_to(Path.cwd().resolve()):
+            raise PermissionError(
+                f"Path traversal attempt detected in {context}: "
+                f"'{path}' resolves outside the working directory."
+            )
+        return resolved
 
 
 @dataclass
@@ -159,6 +174,46 @@ def find_related_adrs(target: str) -> list[str]:
     return related
 
 
+_DEPENDENT_PATHSPECS = (
+    # Docs and configuration
+    "*.md",
+    "*.yaml",
+    "*.yml",
+    # Scripts
+    "*.bash",
+    "*.ps1",
+    "*.psm1",
+    "*.py",
+    "*.rb",
+    "*.sh",
+    # JavaScript and TypeScript
+    "*.cjs",
+    "*.js",
+    "*.jsx",
+    "*.mjs",
+    "*.ts",
+    "*.tsx",
+    # Other source languages
+    "*.c",
+    "*.cc",
+    "*.cpp",
+    "*.cs",
+    "*.go",
+    "*.h",
+    "*.hpp",
+    "*.java",
+    "*.kt",
+    "*.php",
+    "*.rs",
+    "*.swift",
+)
+"""Tracked files that `find_dependents` searches.
+
+JSON and JSONL stay out: they are mostly data and logs, and their hits bury the
+source files that break when the target changes.
+"""
+
+
 def find_dependents(target: str) -> list[str]:
     """Find files that reference the target."""
     target_path = Path(target)
@@ -169,7 +224,7 @@ def find_dependents(target: str) -> list[str]:
     # interpretation). List form blocks shell injection. 30s timeout
     # bounds blocking. search_term is used as a needle, not as a path.
     result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-tainted-env-args
-        ["git", "grep", "-l", "-e", search_term, "--", "*.md", "*.py", "*.ps1", "*.yml", "*.yaml"],
+        ["git", "grep", "-l", "-e", search_term, "--", *_DEPENDENT_PATHSPECS],
         capture_output=True,
         text=True,
         timeout=30,
@@ -214,7 +269,7 @@ def generate_report(result: InvestigationResult) -> str:
     # source repo and a vendored plugin install (issue #2050). The template
     # ships inside the skill at ``chestertons-fence/templates/``.
     template_path = (
-        Path(__file__).resolve().parents[1] / "templates" / "chestertons-fence-investigation.md"
+        Path(__file__).resolve().parent.parent / "templates" / "chestertons-fence-investigation.md"
     )
     if not template_path.exists():
         return _generate_inline_report(result)
