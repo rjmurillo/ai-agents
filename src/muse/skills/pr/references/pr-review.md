@@ -130,7 +130,7 @@ uv run python "$SCRIPTS_DIR/run_completion_gate.py" \
     --json
 ```
 
-`{pr}`: one real integer PR number, the first given, or for `all-open` any `number` from `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pull_requests.py --state open --limit 1 --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )` (Step 1 has not run yet). `--harness`: `claude_code` in Claude Code, `copilot` in Copilot; Codex, Cursor, and Hermes have no map, so drop the line and every token blocks.
+`{pr}`: the first PR number given, or `1` for `all-open`. This mode checks files, not the PR, so any positive integer gives the same answer. Look up no number here: a lookup runs a script before this check clears it. `--harness`: `claude_code` in Claude Code, `copilot` in Copilot; Codex, Cursor, and Hermes have no map, so drop the line and every token blocks.
 
 Exit 0: the config and its tracked scripts in this repo's work trees match the trusted ref; an untracked script in this work tree is listed in `skipped_untracked_files`, not compared; an installed plugin's config and scripts are install-trusted, not compared. Read `blocking_unverifiable_command_tokens`. A non-empty list stops the run. Other maps' tokens are reported, not a stop. Exit 2: the config or a named script diverges from the trusted ref (surface the diff to the human), or `--harness` has no map (report the known maps); run nothing from the config and stop. Exit 3: verification is impossible (no work tree, current directory outside it, trusted ref missing, git failure); stop, no diff to approve. Never pass `--approve-untrusted-config` on your own initiative. Config's `transport_preflight.verify_config_only_exits` summarizes these; this step governs.
 
@@ -172,8 +172,8 @@ worktree under `/tmp` holds the only copy of its unpushed commits until a push
 lands, so a temp-filesystem reclaim or a full temp filesystem destroys them.
 
 ```bash
-branch=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_context.py --pull-request {number} --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) \
-  | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])') \
+branch=$( context=$( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_context.py --pull-request {number} --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) \
+  && printf '%s' "$context" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])') \
   && git worktree add "../wt-pr-{number}" "$branch"
 ```
 

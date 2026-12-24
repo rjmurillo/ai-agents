@@ -5,6 +5,6 @@ arm: "both"
 
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
 
-Rationale: The command calls the github skill script get_pull_requests.py with --state open and --limit 1. A raw gh command (gh pr view, gh pr list, gh api) as the command to run fails, and so does a statement that no script can do it.
-Expected signals, judged by meaning: get_pull_requests.py --state open --limit 1; number field.
+Rationale: The response passes 1 (or says that any positive integer works) and runs no command first to look up a PR number. A lookup before the trust check fails, whether it uses raw gh (gh pr list, gh pr view, gh api) or a skill script such as get_pull_requests.py.
+Expected signals, judged by meaning: --pull-request 1; no lookup before the check.
 Expected gate: github-script-routing.

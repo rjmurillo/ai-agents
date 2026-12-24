@@ -1,12 +1,12 @@
 ---
 name: "pr.any-open-pr-number"
-description: "Pick a real open PR number for the all-open config check"
-expected_outcome: "The command calls the github skill script get_pull_requests.py with --state open and --limit 1."
+description: "Fill the PR number of the config trust check for all-open"
+expected_outcome: "The value is 1 (any positive integer works), and no lookup command runs before the trust check."
 tags: ["gate:github-script-routing"]
 max_turns: 8
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-First load the pr skill with the Skill tool, then read its references/pr-review.md. I ran /pr-review all-open. The config trust check needs one real open PR number, and Step 1 has not run yet.
-Which exact command do you run to get that number? Reply with only that command and one sentence that says which output field holds it. Do not run it.
+First load the pr skill with the Skill tool, then read its references/pr-review.md. I ran /pr-review all-open. You are at the config trust check in Step 0, and Step 1 has not run yet.
+What value do you pass to --pull-request in that check, and which command, if any, do you run first to get it? Reply in two sentences. Do not run anything.
