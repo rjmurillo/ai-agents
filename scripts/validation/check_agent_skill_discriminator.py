@@ -436,6 +436,10 @@ def score_agent(repo_root: Path, agent_path: str, index: PipelineIndex) -> Agent
     full = resolve_repo_path(repo_root, agent_path)
     name = agent_name_from_path(str(full))
     content = full.read_text(encoding="utf-8")
+    if full.name.endswith(".shared.md") and "{{>" in content:
+        # The body lives in a partial, so score the rendered agent (issue #8117).
+        rendered = resolve_repo_path(repo_root, f"{_RENDERED_AGENTS}{name}.md")
+        content = rendered.read_text(encoding="utf-8")
 
     frontmatter, body = split_frontmatter(content)
     isolation = has_isolation_required(frontmatter)

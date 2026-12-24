@@ -1,7 +1,9 @@
 """An eval prompt holds the agent body, never a partial tag (issue #8117)."""
 
+import argparse
 import importlib
 import importlib.util
+import inspect
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -79,6 +81,24 @@ def test_each_runner_sends_the_expanded_body(
     prompt = str(vars(runner)["_read_agent_prompt"]("widget"))
     if "Compare each row." not in prompt or "{{" in prompt:
         pytest.fail(f"the runner sends an unexpanded prompt: {prompt!r}")
+
+
+@pytest.mark.parametrize("entry", ["_run_live", "_run_pilot"])
+def test_a_bad_include_is_a_config_exit(
+    entry: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = RUNNERS[1]
+    agents = tmp_path / "templates" / "agents"
+    agents.mkdir(parents=True)
+    add_agent(agents, "{{> absent}}\n")
+    monkeypatch.setattr(runner, "REPO_ROOT", tmp_path)
+    run = vars(runner)[entry]
+    unused = dict.fromkeys(inspect.signature(run).parameters)
+    code = run(**{**unused, "args": argparse.Namespace(agent="widget")})
+    if code != vars(runner)["EXIT_CONFIG"]:
+        pytest.fail(f"{entry} returned {code}")
+    if "cannot expand agent source" not in capsys.readouterr().err:
+        pytest.fail("the error does not name the cause")
 
 
 def test_a_missing_renderer_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

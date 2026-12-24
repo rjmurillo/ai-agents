@@ -212,6 +212,20 @@ class TestRenderedAgentIsScored:
     def test_a_rendered_agent_change_starts_the_run(self) -> None:
         assert "src/claude/agents/**.md" in _agent_filter_patterns()
 
+    def test_an_include_layout_source_scores_as_its_rendered_agent(self, tmp_path: Path) -> None:
+        table = "---\nname: widget\n---\n" + "| a | b |\n" * 10
+        for rel, text in (
+            ("templates/agents/widget.shared.md", "---\nrole: x\n---\n# W\n\n{{> widget-body}}\n"),
+            ("src/claude/agents/widget.md", table),
+        ):
+            (tmp_path / rel).parent.mkdir(parents=True)
+            (tmp_path / rel).write_text(text, encoding="utf-8")
+        index = discriminator.PipelineIndex({}, {})
+
+        score = discriminator.score_agent(tmp_path, "templates/agents/widget.shared.md", index)
+
+        assert score.c2
+
     def test_a_rendered_agent_is_scored_under_its_baseline_path(self) -> None:
         rendered = "src/claude/agents/architect.md"
         link = ".claude/agents/architect.md"
