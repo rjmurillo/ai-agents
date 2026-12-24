@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\\.Data\\.PullRequests\\b"
+pattern: "\\.Data\\??\\s*(\\|\\s*)?\\.PullRequests\\b"
 target: "last_message"
 match: "contains"
 arm: "both"

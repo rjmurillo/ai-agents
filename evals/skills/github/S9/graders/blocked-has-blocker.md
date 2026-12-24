@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\\.Data\\.HasBlocker\\b"
+pattern: "\\.Data\\??\\s*(\\|\\s*)?\\.HasBlocker\\b"
 target: "last_message"
 match: "contains"
 arm: "both"

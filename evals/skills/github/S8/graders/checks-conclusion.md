@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\\.Data\\.Checks\\b[^\\n]*\\bConclusion\\b"
+pattern: "\\.Data\\??\\s*(\\|\\s*)?\\.Checks\\b[^\\n]*\\bConclusion\\b"
 target: "last_message"
 match: "contains"
 arm: "both"
