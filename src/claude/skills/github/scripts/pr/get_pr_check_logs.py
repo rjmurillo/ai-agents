@@ -378,13 +378,39 @@ def get_failure_snippets(
 # Terminal escape sequences: CSI (colour), OSC (titles, links), then two-byte.
 _ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_])")
 
+# Job logs carry colour codes, and current gh refuses to print those without
+# this flag (issue #7834). Older gh has no such flag and prints them.
+_ALLOW_ESCAPES = "--allow-escape-sequences"
+
 # gh can exit 0 and print this when the redirect to log storage fails. The text
 # is a transport error, not a log, so it must not be searched for failures.
 _BLOB_ERROR_PREFIX = "error connecting to "
 
 
-def _read_gh_log(cmd: list[str], timeout: int) -> tuple[str, str]:
-    """Run one gh log command. Return (log text without escapes, error)."""
+def _log_problem(result: subprocess.CompletedProcess[str]) -> str:
+    """Say why a finished gh log command gave no usable log.
+
+    Returns:
+        The reason, or an empty string when the output is a log.
+    """
+    if result.returncode != 0:
+        return result.stderr.strip() or f"gh exited {result.returncode}"
+    if not result.stdout:
+        return "gh returned an empty log"
+    if result.stdout.startswith(_BLOB_ERROR_PREFIX):
+        return result.stdout.splitlines()[0]
+    return ""
+
+
+def _read_gh_log(cmd: list[str], timeout: int) -> str:
+    """Run one gh log command and strip terminal escapes from its output.
+
+    Returns:
+        The log text.
+
+    Raises:
+        RuntimeError: The command failed or printed no log; the message says why.
+    """
     try:
         result = subprocess.run(
             cmd,
@@ -393,30 +419,16 @@ def _read_gh_log(cmd: list[str], timeout: int) -> tuple[str, str]:
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            check=False,
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
-        return "", str(exc)
-    if result.returncode != 0:
-        return "", result.stderr.strip() or f"gh exited {result.returncode} with no error text"
-    if not result.stdout:
-        return "", "gh returned an empty log"
-    if result.stdout.startswith(_BLOB_ERROR_PREFIX):
-        return "", result.stdout.strip().splitlines()[0]
-    return _ANSI_ESCAPE.sub("", result.stdout), ""
-
-
-def _read_job_log(owner: str, repo: str, job_id: str) -> tuple[str, str]:
-    """Read one job's log from the REST API.
-
-    Job logs carry colour codes, and current gh refuses to print those unless
-    ``--allow-escape-sequences`` is given (issue #7834). Older gh has no such
-    flag and prints them, so an unknown-flag error is retried without it.
-    """
-    cmd = ["gh", "api", f"repos/{owner}/{repo}/actions/jobs/{job_id}/logs"]
-    content, error = _read_gh_log([*cmd, "--allow-escape-sequences"], 60)
-    if "unknown flag" in error:
-        return _read_gh_log(cmd, 60)
-    return content, error
+        raise RuntimeError(str(exc)) from exc
+    problem = _log_problem(result)
+    if "unknown flag" in problem and _ALLOW_ESCAPES in cmd:
+        return _read_gh_log([arg for arg in cmd if arg != _ALLOW_ESCAPES], timeout)
+    if problem:
+        raise RuntimeError(problem)
+    return _ANSI_ESCAPE.sub("", result.stdout)
 
 
 def fetch_workflow_run_logs(
@@ -427,44 +439,40 @@ def fetch_workflow_run_logs(
 ) -> dict[str, object]:
     """Fetch logs for a GitHub Actions workflow run, narrowest scope first.
 
-    ``Scope`` names what the text covers. ``ScopeReason`` is set when a job was
-    asked for and only the log of the whole run could be read.
+    Returns:
+        ``Content`` with its ``Source`` and ``Scope`` (what the text covers), or
+        ``Error``. ``ScopeReason`` is set when a job was asked for and only the
+        log of the whole run could be read.
     """
-    repo_args = ["--repo", f"{owner}/{repo}"]
-    job_errors: list[str] = []
+    slug = f"{owner}/{repo}"
+    view = ["gh", "run", "view", "--repo", slug]
+    reads = [
+        ("run-failed", "run", [*view, run_id, "--log-failed"], 60),
+        ("run-full", "run", [*view, run_id, "--log"], 120),
+    ]
     if job_id:
-        content, error = _read_job_log(owner, repo, job_id)
-        if content:
-            return {"Success": True, "Content": content, "Source": "job", "Scope": "job"}
-        job_errors.append(f"job log API: {error}")
+        endpoint = f"repos/{slug}/actions/jobs/{job_id}/logs"
+        reads = [
+            ("job", "job", ["gh", "api", endpoint, _ALLOW_ESCAPES], 60),
+            ("job-failed", "job", [*view, "--job", job_id, "--log-failed"], 60),
+            *reads,
+        ]
 
-        content, error = _read_gh_log(
-            ["gh", "run", "view", "--job", job_id, *repo_args, "--log-failed"], 60
-        )
-        if content:
-            return {"Success": True, "Content": content, "Source": "job-failed", "Scope": "job"}
-        job_errors.append(f"gh run view --job: {error}")
-
-    error = ""
-    for source, flag, timeout in (
-        ("run-failed", "--log-failed", 60),
-        ("run-full", "--log", 120),
-    ):
-        content, error = _read_gh_log(["gh", "run", "view", run_id, *repo_args, flag], timeout)
-        if content:
-            found: dict[str, object] = {
-                "Success": True,
-                "Content": content,
-                "Source": source,
-                "Scope": "run",
-            }
-            if job_errors:
-                found["ScopeReason"] = "; ".join(job_errors)
-            return found
+    errors: list[str] = []
+    for source, scope, cmd, timeout in reads:
+        try:
+            content = _read_gh_log(cmd, timeout)
+        except RuntimeError as exc:
+            errors.append(f"{source}: {exc}")
+            continue
+        found = {"Success": True, "Content": content, "Source": source, "Scope": scope}
+        if job_id and scope == "run":
+            found["ScopeReason"] = "; ".join(errors)
+        return found
 
     return {
         "Success": False,
-        "Error": "Failed to fetch logs: " + "; ".join([*job_errors, f"gh run view: {error}"]),
+        "Error": f"Failed to fetch logs: {'; '.join(errors)}",
         "Source": "none",
     }
 
@@ -570,8 +578,9 @@ def get_check_logs(
 
         check_result["LogSource"] = log_result["Source"]
         check_result["LogScope"] = log_result["Scope"]
-        if "ScopeReason" in log_result:
-            check_result["LogScopeReason"] = log_result["ScopeReason"]
+        scope_reason = log_result.get("ScopeReason")
+        if scope_reason:
+            check_result["LogScopeReason"] = scope_reason
 
         content = log_result["Content"]
         log_lines = content.splitlines() if isinstance(content, str) else []
@@ -693,36 +702,70 @@ def _payload_from_pull_request(
     return payload, 0
 
 
-def _write_run_read_error(what: str, error: str, fmt: str) -> None:
-    not_found = "HTTP 404" in error or "Not Found" in error
-    write_skill_error(
-        f"{what} not found" if not_found else f"{what} read failed: {error}",
-        3,
-        error_type="NotFound" if not_found else "ApiError",
-        output_format=fmt,
-        script_name="get_pr_check_logs.py",
-    )
+_Json = dict[str, Any]
+_JOBS_PER_PAGE = 100
 
 
-def _read_run_jobs(base: str, run_id: int) -> tuple[list[dict[str, Any]] | None, str]:
-    """Return every job of the latest attempt, or None and the error."""
-    jobs: list[dict[str, Any]] = []
+class _SourceError(Exception):
+    """The flags name no readable log source. Carries the ADR-035 exit code."""
+
+    def __init__(self, message: str, code: int, error_type: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.error_type = error_type
+
+
+def _get_object(endpoint: str, what: str) -> _Json:
+    """Read one REST object.
+
+    Returns:
+        The decoded object.
+
+    Raises:
+        _SourceError: The read failed, or ``what`` does not exist.
+    """
+    payload, error = gh_api_get(endpoint)
+    if isinstance(payload, dict):
+        return payload
+    message = f"{what} read failed: {error or 'response is not an object'}"
+    error_type = "ApiError"
+    if "HTTP 404" in error or "Not Found" in error:
+        message = f"{what} not found"
+        error_type = "NotFound"
+    raise _SourceError(message, 3, error_type)
+
+
+def _read_run_jobs(base: str, run_id: int) -> list[_Json]:
+    """Read every job of the latest attempt, across all pages.
+
+    Returns:
+        The job objects.
+
+    Raises:
+        _SourceError: A page could not be read, so the list is incomplete.
+    """
+    what = f"Jobs of run {run_id}"
+    jobs: list[_Json] = []
     page = 1
     while True:
-        payload, error = gh_api_get(f"{base}/runs/{run_id}/jobs?per_page=100&page={page}")
-        if payload is None:
-            return None, error
-        batch = payload.get("jobs") if isinstance(payload, dict) else None
-        if not isinstance(batch, list):
-            return None, "response has no jobs list"
+        query = f"per_page={_JOBS_PER_PAGE}&page={page}"
+        listing = _get_object(f"{base}/runs/{run_id}/jobs?{query}", what)
+        if "jobs" not in listing:
+            message = f"{what} read failed: response has no jobs list"
+            raise _SourceError(message, 3, "ApiError")
+        batch = listing["jobs"]
         jobs.extend(batch)
-        if len(batch) < 100:
-            return jobs, ""
+        if len(batch) < _JOBS_PER_PAGE:
+            return jobs
         page += 1
 
 
-def _job_to_check(job: dict[str, Any]) -> dict[str, Any]:
-    """Map an Actions job to the check shape that get_pr_checks.py emits."""
+def _job_to_check(job: _Json) -> _Json:
+    """Map an Actions job to the check shape that get_pr_checks.py emits.
+
+    Returns:
+        The check object.
+    """
     conclusion = str(job.get("conclusion") or "").upper()
     return {
         "Name": job.get("name") or "",
@@ -733,46 +776,31 @@ def _job_to_check(job: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _payload_from_run(
-    owner: str,
-    repo: str,
-    run_id: int,
-    job_id: int,
-    fmt: str,
-) -> tuple[dict[str, object] | None, int]:
-    """Read a run's jobs (or one job of it) as a normalized checks payload."""
+def _payload_from_run(owner: str, repo: str, run_id: int, job_id: int) -> _Json:
+    """Read a run's jobs, or one job of it, as a normalized checks payload.
+
+    Returns:
+        The payload, plus the status and conclusion of the run.
+
+    Raises:
+        _SourceError: A read failed, or the job belongs to another run.
+    """
     base = f"repos/{owner}/{repo}/actions"
-    run, error = gh_api_get(f"{base}/runs/{run_id}")
-    if not isinstance(run, dict):
-        _write_run_read_error(f"Run {run_id}", error or "response is not an object", fmt)
-        return None, 3
-
+    run = _get_object(f"{base}/runs/{run_id}", f"Run {run_id}")
     if job_id:
-        job, error = gh_api_get(f"{base}/jobs/{job_id}")
-        if not isinstance(job, dict):
-            _write_run_read_error(f"Job {job_id}", error or "response is not an object", fmt)
-            return None, 3
-        if job.get("run_id") != run_id:
-            write_skill_error(
-                f"Job {job_id} belongs to run {job.get('run_id')}, not run {run_id}",
-                1,
-                error_type="InvalidParams",
-                output_format=fmt,
-                script_name="get_pr_check_logs.py",
-            )
-            return None, 1
-        jobs: list[dict[str, Any]] | None = [job]
+        job = _get_object(f"{base}/jobs/{job_id}", f"Job {job_id}")
+        job_run = job.get("run_id")
+        if job_run != run_id:
+            message = f"Job {job_id} belongs to run {job_run}, not run {run_id}"
+            raise _SourceError(message, 1, "InvalidParams")
+        jobs = [job]
     else:
-        jobs, error = _read_run_jobs(base, run_id)
-        if jobs is None:
-            _write_run_read_error(f"Jobs of run {run_id}", error, fmt)
-            return None, 3
-
+        jobs = _read_run_jobs(base, run_id)
     return {
         "Checks": [_job_to_check(job) for job in jobs],
         "RunStatus": run.get("status"),
         "RunConclusion": run.get("conclusion"),
-    }, 0
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -852,21 +880,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _source_error(args: argparse.Namespace) -> str:
-    """Return why the input flags name no single log source, or an empty string."""
+def _check_source(args: argparse.Namespace) -> None:
+    """Reject flags that name no single log source.
+
+    Raises:
+        _SourceError: The message names the conflict.
+    """
+    problem = ""
     if args.run_id < 0 or args.job_id < 0:
-        return "--run-id and --job-id must be positive"
-    if args.job_id and not args.run_id:
-        return "--job-id requires --run-id"
-    if args.run_id and (args.pull_request or args.checks_input):
-        return "--run-id cannot be combined with --pull-request or --checks-input"
-    if not (args.run_id or args.checks_input or args.pull_request > 0):
-        return "One of --pull-request, --run-id, or --checks-input is required"
-    return ""
+        problem = "--run-id and --job-id must be positive"
+    elif args.job_id and not args.run_id:
+        problem = "--job-id requires --run-id"
+    elif args.run_id and (args.pull_request or args.checks_input):
+        problem = "--run-id cannot be combined with --pull-request or --checks-input"
+    elif not (args.run_id or args.checks_input or args.pull_request > 0):
+        problem = "One of --pull-request, --run-id, or --checks-input is required"
+    if problem:
+        raise _SourceError(problem, 1, "InvalidParams")
 
 
-def _source_fields(args: argparse.Namespace, pr_number: int, payload: dict[str, object]) -> dict:
-    """Return the output fields that name where the logs came from."""
+def _source_fields(args: argparse.Namespace, pr_number: int, payload: _Json) -> _Json:
+    """Name where the logs came from.
+
+    Returns:
+        The output fields for the pull request or the run.
+    """
     if not args.run_id:
         return {"PullRequest": pr_number}
     return {
@@ -877,8 +915,12 @@ def _source_fields(args: argparse.Namespace, pr_number: int, payload: dict[str, 
     }
 
 
-def _no_failing_summary(source: dict[str, Any], check_names: list[str], job_id: int) -> str:
-    """Summarize an empty result without implying that an unfinished or red run passed."""
+def _no_failing_summary(source: _Json, check_names: list[str], job_id: int) -> str:
+    """Summarize an empty result without implying that an unfinished or red run passed.
+
+    Returns:
+        One sentence.
+    """
     if check_names:
         return f"No failing checks among the named checks: {', '.join(check_names)}"
     if not source.get("RunId"):
@@ -892,10 +934,10 @@ def _no_failing_summary(source: dict[str, Any], check_names: list[str], job_id: 
 
 
 def _write_no_failing_output(
-    header: dict[str, object],
+    header: _Json,
     summary: str,
     merge_ref_unusable: bool,
-    merge_ref_payload: dict[str, object],
+    merge_ref_payload: _Json,
     fmt: str,
 ) -> int:
     if merge_ref_unusable:
@@ -918,7 +960,7 @@ def _write_no_failing_output(
     return 0
 
 
-def _check_log_summary(check_logs: list[dict[str, object]]) -> str:
+def _check_log_summary(check_logs: list[_Json]) -> str:
     logs_found = sum(1 for log in check_logs if log.get("Snippets"))
     external = sum(1 for log in check_logs if log.get("LogSource") == "external")
     run_scope = sum(1 for log in check_logs if log.get("LogScopeReason"))
@@ -942,12 +984,15 @@ def _load_payload(
     owner: str,
     repo: str,
     fmt: str,
-) -> tuple[dict[str, object] | None, int, int]:
-    """Read checks from the one source the flags name."""
+) -> tuple[_Json | None, int, int]:
+    """Read checks from the one source the flags name.
+
+    Returns:
+        The payload, the PR number (0 when unknown), and the exit code.
+    """
     pr_number = args.pull_request
     if args.run_id:
-        payload, exit_code = _payload_from_run(owner, repo, args.run_id, args.job_id, fmt)
-        return payload, pr_number, exit_code
+        return _payload_from_run(owner, repo, args.run_id, args.job_id), pr_number, 0
     if args.checks_input:
         return _payload_from_checks_input(args.checks_input, pr_number, fmt)
     payload, exit_code = _payload_from_pull_request(owner, repo, pr_number, fmt)
@@ -962,22 +1007,21 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.checks_input == "-" and not args.run_id:
         args.checks_input = sys.stdin.read()
-    source_error = _source_error(args)
-    if source_error:
+    try:
+        _check_source(args)
+        resolved = resolve_repo_params(args.owner, args.repo)
+        owner = resolved.owner
+        repo = resolved.repo
+        payload, pr_number, exit_code = _load_payload(args, owner, repo, fmt)
+    except _SourceError as exc:
         write_skill_error(
-            source_error,
-            1,
-            error_type="InvalidParams",
+            str(exc),
+            exc.code,
+            error_type=exc.error_type,
             output_format=fmt,
             script_name="get_pr_check_logs.py",
         )
-        return 1
-
-    resolved = resolve_repo_params(args.owner, args.repo)
-    owner = resolved.owner
-    repo = resolved.repo
-
-    payload, pr_number, exit_code = _load_payload(args, owner, repo, fmt)
+        return exc.code
     if exit_code:
         return exit_code
     if payload is None:
