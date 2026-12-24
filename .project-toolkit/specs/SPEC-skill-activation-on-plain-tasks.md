@@ -12,6 +12,20 @@ The owner wrote on 2026-11-29, in the direction that sets the repository goal:
 
 Reading, not an owner decision: the drafting thread reads "skills firing in runs" as model-started activation on a plain task prompt, the same prompt in both arms. The owner can correct this reading. See Open question 1.
 
+### Owner decisions, 2026-12-23
+
+The owner read the finish-the-draft full run of 2026-12-23 (39 cases, 2 arms, `claude-sonnet-5-5` at effort high, Claude Code 2.1.353, toolkit from each case's base commit). Both arms made 0 `Skill` calls in 39 runs each. The toolkit arm used Bash for 777 of its 781 tool calls (2026-12-23). The owner wrote: "if this is the default, it's unsatisfactory. we need to improve loading and routing. the descriptions need to improve based on the corpora".
+
+Answers recorded from the owner's choices on 2026-12-23:
+
+- Open question 1: zero model-started skill starts by default does not meet the goal. The drafting reading (model-started activation on a plain prompt) stands.
+- Open question 3: the channel is L2 (agent `description:` lines) together with L1 (skill `description:` lines). L3 (a hook hint) was offered and not chosen.
+- Corpus for L1 and L2 text: both corpora. Real prompts from the hub log, split into development and held-out sets, measure model-started starts. The existing routing corpus (`evals/reports/description-trim-routing-round2-2026-12-10/`) measures skill choice. The finish-the-draft and SWE-bench tasks stay untouched held-out tests (REQ-9). No description is tuned on the finish-the-draft prompt.
+
+Open for the owner: acceptance criterion 7 already has a reading. In the 2026-12-07 probe, a forced `build` used 245,696 median tokens per task against 55,158 to 73,880 for the base arm, with the same resolved count on 5 tasks (`evals/reports/skill-activation-diagnosis-h1-2026-12-07/report.md`). That ratio is above the provisional 1.25 bound. The probe had a harness fault: no agent could reach the test container. The owner decides whether that probe binds criterion 7 or a clean probe reruns first.
+
+Measurement fault found on 2026-12-23: `_project_self_hosts_plugin` in `src/claude/hooks/invoke_dispatch_claude.py` returns true in any clone of this repository, so every plugin hook exits at once in finish-the-draft. A hook-carried lever cannot show in that eval until the workspace or the guard changes. L1 and L2 do not depend on hooks.
+
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
@@ -194,9 +208,9 @@ Later stage, after REQ-1 and REQ-4 return:
 ## Open questions
 
 Only the owner can answer these. Topic names refer to "Owner inputs" in `.project-toolkit/specs/PRD-toolkit-net-improvement-over-base-model.md`.
-1. Is "skills firing in runs" model-started activation on a plain task prompt? Owner: Richard. Topic: the owner input on the activation entry condition.
+1. Is "skills firing in runs" model-started activation on a plain task prompt? Owner: Richard. Topic: the owner input on the activation entry condition. Answered 2026-12-23: yes (see Owner decisions).
 2. Must the coding skills (`build`, `test`, `analyze`) start on the model's own initiative, or are they user-started or workflow-started? Owner: Richard. Topic: the owner input on the model-started or user-started decision. L5 and the narrowed claim follow from it.
-3. May a one-line hook hint (L3) or an agent description signal (L2) carry the activation signal under ADR-130? Owner: Richard. Topic: the owner input on allowed channels.
+3. May a one-line hook hint (L3) or an agent description signal (L2) carry the activation signal under ADR-130? Owner: Richard. Topic: the owner input on allowed channels. Answered 2026-12-23: L2 with L1, not L3. The L2 change still needs the ADR amendment named in Complexity classification.
 4. What guardrail covers review and PR work, or is the statement "none exists" accepted? Owner: Richard. Topic: the owner input on the outcome to measure.
 5. Which models and modes count (interactive or headless)? Owner: Richard. Topic: the owner input on target user, models, and mode.
 6. What values replace the provisional defaults: activation entry condition, runs per arm, comparable cost? Owner: Richard. Topic: the owner input on thresholds.
