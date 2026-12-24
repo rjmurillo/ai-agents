@@ -2,10 +2,8 @@
 """Shared infrastructure for the pre-PR validation check modules.
 
 Gate modules share the SKIP signal and Git base resolution here (#2223).
-The subprocess runner retains partial output on timeout (#4955). Its
-legacy name remains available here for existing checks. ``pre_pr`` re-exports
-these names, so ``from scripts.validation.pre_pr import MissingScriptSkip`` and
-the rest keep working for existing callers and tests.
+The subprocess runner retains partial output on timeout (#4955), and its legacy
+name stays here. ``pre_pr`` re-exports these names for existing callers and tests.
 """
 
 from __future__ import annotations
@@ -431,11 +429,7 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
 
 
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """Copies of this run's base-ref answers and logged failures, for the gate workers.
-
-    Returns:
-        Independent copies of the ref cache and the failures already reported.
-    """
+    """Return copies of this run's base-ref answers and logged failures, for the gate workers."""
     return dict(_gh_pr_base_cache), set(_gh_pr_base_logged_failures)
 
 
