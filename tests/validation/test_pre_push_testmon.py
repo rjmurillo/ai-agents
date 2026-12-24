@@ -3,7 +3,7 @@
 Issue #6239, owner decision of 2026-10-09: the default pre-push pytest step runs
 ``pytest --testmon`` over ``tests/``. Nothing in the hook module imports the
 repository's own import-graph selector. Sibling modules cover the run, the
-partition exit codes, the seed fetch, and the dependency setup.
+partition exit codes, the cold deferral, and the dependency setup.
 """
 
 from __future__ import annotations

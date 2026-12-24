@@ -13,34 +13,16 @@ the value; it persists what the caller passes.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import actionability_io
 from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
 
 if TYPE_CHECKING:
     from _plan_runner import SpendCeilingReport
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except FileNotFoundError:
-            pass
-        raise
 
 
 def _format_pct(value: float) -> str:
@@ -482,6 +464,8 @@ class ReportWriter:
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"
-        _atomic_write(json_path, json.dumps(report_json, indent=2, sort_keys=True))
-        _atomic_write(md_path, report_md)
+        actionability_io.atomic_write_text(
+            json_path, json.dumps(report_json, indent=2, sort_keys=True)
+        )
+        actionability_io.atomic_write_text(md_path, report_md)
         return json_path, md_path

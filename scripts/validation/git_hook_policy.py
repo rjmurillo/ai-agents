@@ -54,7 +54,6 @@ from scripts.validation import (
     pytest_deferral,
     pytest_lanes,
     testmon_lane_db,
-    testmon_seed,
 )
 from scripts.validation.adr_debate_evidence import (
     DEBATE_LOG_DECISION_RE as DEBATE_LOG_DECISION_RE,
@@ -649,12 +648,11 @@ _TESTMON_FLAGS = (
     "--testmon-forceselect",
     "-pscripts.validation.testmon_scoped_sync",
 )
-# Set by the CI seed job so its build starts from an empty database.
-TESTMON_NO_SEED_ENV = "AI_AGENTS_TESTMON_NO_SEED"
-# Whole-run budget for the CI seed job, read only when TESTMON_NO_SEED_ENV is
-# set. The seed run takes about 30 minutes, far past TEST_SUITE_TIMEOUT_SECONDS,
-# and a run killed at that budget must never upload a partial database.
-TESTMON_SEED_BUDGET_ENV = "AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS"
+# Opt into building `.testmondata` here, with this many seconds for the whole run.
+# No hosted database exists (ADR-104, issue #7833), and a cold build runs every
+# test, far past PRE_PUSH_SELECTION_TIMEOUT_SECONDS. Unset, a run with no database
+# collects instead.
+TESTMON_BUILD_BUDGET_ENV = "AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS"
 TESTMON_COVERAGE_CORE_ENV = "COVERAGE_CORE"
 TESTMON_COVERAGE_CORE = "ctrace"
 CLI_E2E_TIMEOUT_SECONDS = 1_140
@@ -8050,11 +8048,10 @@ def _testmon_stand_in(repo_root: Path) -> list[list[str]]:
         "in-process,\n"
         "  so a test that reaches code only through a subprocess is not "
         "re-selected when\n"
-        "  that code changes. With no .testmondata this run first tries main's "
-        "CI seed\n"
-        "  (push runs on main only); if that fails it collects the suite, "
+        "  that code changes. With no .testmondata this run collects the suite, "
         "which checks\n"
-        "  imports, and leaves execution to CI.\n"
+        "  imports, and leaves execution to CI. With "
+        f"{TESTMON_BUILD_BUDGET_ENV}=<seconds> it runs the suite and builds the database.\n"
         "  The pytest header and summary below show what testmon selected and ran.\n"
         "  Pre-push runs only a few targeted pytest checks. CI runs every test: "
         ".github/workflows/pytest.yml\n"
@@ -8094,35 +8091,44 @@ def _resolve_pytest_commands(repo_root: Path) -> list[list[str]]:
     return _testmon_stand_in(repo_root)
 
 
-def _seed_budget_seconds(raw: str) -> int:
-    """Parse the seed job's own whole-run budget.
+def _testmon_build_budget() -> int | None:
+    """Return the local database build's whole-run budget, or None when not requested.
+
+    Blank counts as unset, like the sibling pytest variables.
 
     Raises:
-        ValueError: the budget is not a positive integer.
+        ValueError: the budget is not an integer from 1 to 86400 (one day).
     """
+    raw = os.environ.get(TESTMON_BUILD_BUDGET_ENV, "")
     text = raw.strip()
-    if not text.isdecimal() or int(text) < 1:
-        raise ValueError(f"{TESTMON_SEED_BUDGET_ENV} must be a positive integer, got {raw!r}")
+    if not text:
+        return None
+    if not text.isdecimal() or not 1 <= int(text) <= 86400:
+        raise ValueError(f"{TESTMON_BUILD_BUDGET_ENV} must be from 1 to 86400 seconds, got {raw!r}")
     return int(text)
 
 
 def _suite_budget_seconds() -> float:
-    """Return the whole-step budget: the seed job's own, the full suite's, or the selection's.
+    """Return the whole-step budget: the build's own, the full suite's, or the selection's.
 
-    The seed override is read only when the seed job's marker is set. The
-    full-suite opt-in keeps the larger suite budget (issue #6200); the default
+    The full-suite opt-in keeps the larger suite budget (issue #6200); the default
     path gets `PRE_PUSH_SELECTION_TIMEOUT_SECONDS`.
 
     Raises:
-        ValueError: the seed job's budget is not a positive integer, or the
-            full-suite opt-in is set to something other than blank or `1`.
+        ValueError: the build budget is not from 1 to 86400, the full-suite
+            opt-in is set to something other than blank or `1`, or both are set.
+            The full-suite run has no testmon, so it would build nothing.
     """
-    raw = os.environ.get(TESTMON_SEED_BUDGET_ENV)
-    if os.environ.get(TESTMON_NO_SEED_ENV) and raw is not None:
-        return _seed_budget_seconds(raw)
-    if _validated_full_suite_opt_in() == "1":
-        return TEST_SUITE_TIMEOUT_SECONDS
-    return PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    build_budget = _testmon_build_budget()
+    full_suite = _validated_full_suite_opt_in() == "1"
+    if build_budget is not None and full_suite:
+        raise ValueError(
+            f"{TESTMON_BUILD_BUDGET_ENV} and {PYTEST_FULL_SUITE_LOCALLY_ENV} are both set. "
+            "The full-suite run does not use testmon, so it builds no database. Set one."
+        )
+    if build_budget is not None:
+        return build_budget
+    return TEST_SUITE_TIMEOUT_SECONDS if full_suite else PRE_PUSH_SELECTION_TIMEOUT_SECONDS
 
 
 def _failure_code(returncode: int) -> int:
@@ -8136,28 +8142,6 @@ def _failure_code(returncode: int) -> int:
 
 def _uses_testmon(commands: Sequence[Sequence[str]]) -> bool:
     return any("--testmon" in command for command in commands)
-
-
-def _seed_testmon_database(repo_root: Path) -> None:
-    """Fetch main's testmon database when none exists locally; never fail the push.
-
-    Trust: `scripts/validation/testmon_seed.py` accepts only an artifact built by
-    a `push` run on `main` of the canonical repository, never a pull request run.
-    The database is an SQLite file testmon trusts, so that source restriction is
-    the security boundary. Any failure leaves the full run to build the database.
-    """
-    if os.environ.get(TESTMON_NO_SEED_ENV):
-        return
-    result = testmon_seed.fetch_seed(repo_root)
-    if result.seeded:
-        print(f"pytest: {result.detail}.", file=sys.stderr)
-        return
-    if "already exists" not in result.detail:
-        print(
-            f"pytest: no testmon seed ({result.detail}); this push collects the suite "
-            "instead of running it.",
-            file=sys.stderr,
-        )
 
 
 def _testmon_base_name(env: Mapping[str, str]) -> str:
@@ -8398,10 +8382,13 @@ def _load_note(stage: str) -> str:
 def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
     """How long pytest may wait for host headroom before its budget starts (issue #6609).
 
-    Zero in a managed container, where the process ceiling leaves no room, and
-    in CI, where one runner runs one job. Otherwise the part of the lefthook
-    cap that the budget and the margin do not use.
+    Zero in a managed container (the process ceiling leaves no room) and in CI (one
+    runner runs one job). Otherwise the part of the lefthook cap that the budget and the
+    margin do not use. A build waits as a selection does: no hook, so no cap, bounds it.
     """
+    if _testmon_build_budget() is not None:
+        suite_budget = PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+        budget = _container_clamped(suite_budget)  # its own budget can be under the clamp
     if budget < suite_budget or _in_ci():
         return 0.0
     return max(0.0, PYTHON_TESTS_JOB_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
@@ -8434,7 +8421,7 @@ def run_pytest(repo_root: Path) -> int:
         # was added later and did not get the same treatment. Raised in review
         # on PR #5319.
         PYTEST_FULL_SUITE_LOCALLY_ENV,
-        TESTMON_SEED_BUDGET_ENV,
+        TESTMON_BUILD_BUDGET_ENV,
     ):
         env.pop(key, None)
     env["CLAUDE_PLUGIN_ROOT"] = str(repo_root / "src/copilot-cli")
@@ -8475,10 +8462,6 @@ def run_pytest(repo_root: Path) -> int:
     wait = _pytest_headroom_wait_seconds(suite_budget, budget)
     with _heavy_stage_slot("pytest", wait, settings=headroom):
         deadline = _start_deadline(budget)
-        if _uses_testmon(commands):
-            # Inside the same budget: the fetch spends at most its own short
-            # deadline, then the partitions run on whatever is left.
-            _seed_testmon_database(repo_root)
         if _should_defer_cold_selection(commands, repo_root, env):
             return _collect_instead(commands, repo_root, env, deadline, budget)
         outcome = _run_selected_partitions(commands, repo_root, env, deadline, budget)
@@ -8494,12 +8477,12 @@ def _should_defer_cold_selection(
     """Whether testmon has no database to select from, so the selection is the whole suite.
 
     Issue #6200. A whole-suite run measured 462s, past the selection budget, so
-    it is not started. The seed job sets `TESTMON_NO_SEED_ENV` and exists to
-    build the database, so it is never deferred.
+    it is not started. `TESTMON_BUILD_BUDGET_ENV` asks for that run, with its own
+    budget, to build the database.
     """
     return (
         _uses_testmon(commands)
-        and not os.environ.get(TESTMON_NO_SEED_ENV)
+        and _testmon_build_budget() is None
         and _testmon_database_missing(repo_root, env)
     )
 
@@ -8545,7 +8528,9 @@ def _collect_instead(
         print("ERROR: pytest collected no tests in any partition", file=sys.stderr)
         return 1
     if worst == 0:
-        notice = pytest_deferral.deferral_notice(total, budget, PYTEST_FULL_SUITE_LOCALLY_ENV)
+        notice = pytest_deferral.deferral_notice(
+            total, budget, PYTEST_FULL_SUITE_LOCALLY_ENV, TESTMON_BUILD_BUDGET_ENV
+        )
         print(notice, file=sys.stderr)
     return worst
 
@@ -8571,8 +8556,19 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
     is never blamed on the budget. The bare timeout lines name the partition
     but not the way through. A dependency-file change makes testmon select
     every test, and the opt-in does not refresh the database, so the message
-    says the opt-in is needed on each push until main's seed catches up.
+    names the variable that rebuilds it.
+
+    A killed build leaves a database that testmon reads as finished, so later runs
+    select every test it did not record. Nothing is skipped, but they overrun too.
     """
+    if outcome.timed_out and _testmon_build_budget() is not None:
+        print(
+            f"ERROR: the testmon database build did not finish in {budget:g}s, so its records are "
+            f"partial. Set a larger {TESTMON_BUILD_BUDGET_ENV}, or delete .testmondata* to only "
+            "collect again. A managed container clamps it to 150s, too short for a cold build.",
+            file=sys.stderr,
+        )
+        return
     if not outcome.timed_out or suite_budget != PRE_PUSH_SELECTION_TIMEOUT_SECONDS:
         return
     print(
@@ -8581,8 +8577,8 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
         f"  Set {PYTEST_FULL_SUITE_LOCALLY_ENV}=1 to run the whole suite here under the "
         f"{TEST_SUITE_TIMEOUT_SECONDS}s budget (ADR-104).\n"
         "  A change to uv.lock or pyproject.toml makes testmon select every test. The opt-in "
-        "does not refresh .testmondata, so a push that changes them needs it until main's "
-        "seed catches up. In a managed container the 150s clamp applies to the opt-in too.",
+        f"does not refresh the testmon databases; {TESTMON_BUILD_BUDGET_ENV}=<seconds> does. "
+        "In a managed container the 150s clamp applies to both.",
         file=sys.stderr,
     )
 
