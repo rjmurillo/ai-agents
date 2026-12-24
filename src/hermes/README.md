@@ -113,6 +113,7 @@ These files of a shipped skill ship in no pack.
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
+- `review/resources/citation-preflight.md`: The page for citation_preflight.py, which Hermes leaves out (#7880).
 - `review/resources/review-reference-notes.md`: Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591).
 - `review/scripts/citation_preflight.py`: Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the 399-file delivery budget (ADR-115 Decision 6, #7880).
 - `test/references/rationale-and-maintenance.md`: Low-traffic test reference kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).

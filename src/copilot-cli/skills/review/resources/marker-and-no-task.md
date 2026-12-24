@@ -22,7 +22,7 @@ The report has one `<axis>: <VERDICT>` row per axis in the axis list. The verdic
 
 ## Verification before the marker
 
-- [ ] `citation_preflight.py` exited `0` on the reviewed tip, before any axis ran, or this install ships no such script (Process step 1a)
+- [ ] `citation_preflight.py` exited `0` on the reviewed tip, before any axis ran, or this install ships no such script (`resources/citation-preflight.md`)
 - [ ] The `spec-compliance` Stage-1 axis file exists under `references/spec-compliance.md` and runs before Stage 2 (Process step 2)
 - [ ] Every non-spec `references/*.md` file is either selected by change risk or reported as SKIPPED with a reason, and deep review still runs the full set (11 with the current set: analyst, architect, qa, security, devops, roadmap, reliability, observability, agent-safety, decision-rigor, code-quality)
 - [ ] Stage-2 selection came from `select_axes.py` over the verified three-dot diff; local axes stayed out of `canonical_selected`; an unclassifiable path, a blank-only path list, or an unknown `--effect` gave `fail_closed: true`

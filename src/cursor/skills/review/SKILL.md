@@ -81,17 +81,17 @@ This skill runs in two layouts: the source Claude Code project (where `.claude/`
 
 - **Canonical axis prompts** (`{role}` is the stem of each `references/*.md` file, discovered, not hardcoded; the current set is listed in the convergence contract above): resolve the `references/` directory via the first candidate that exists, then glob `*.md` inside it for the axis set:
   1. `${CLAUDE_SKILL_DIR}/references/` (if `CLAUDE_SKILL_DIR` is set by the harness)
-  2. `.claude/skills/review/references/` (Claude Code project layout)
-  3. `skills/review/references/` (vendored install)
+  2. `.claude/skills/review/references/`
+  3. `skills/review/references/`
 - **Verdict library** (`merge_verdicts`, `extract_verdict`, `FAIL_VERDICTS`; `get_verdict_emoji` is in sibling `issue_triage.py`): use the first candidate that exists:
-  1. `.claude/lib/ai_review_common/verdict.py` (Claude Code project layout)
-  2. `lib/ai_review_common/verdict.py` (vendored install)
-- **Complexity tiers reference** (`engineering-complexity-tiers.md`): try each candidate in order, use the first that exists:
-  1. `.claude/skills/analyze/references/engineering-complexity-tiers.md` (Claude Code project layout)
-  2. `skills/analyze/references/engineering-complexity-tiers.md` (vendored install, plugin-root relative)
+  1. `.claude/lib/ai_review_common/verdict.py`
+  2. `lib/ai_review_common/verdict.py`
+- **Complexity tiers reference** (`engineering-complexity-tiers.md`): use the first candidate that exists:
+  1. `.claude/skills/analyze/references/engineering-complexity-tiers.md`
+  2. `skills/analyze/references/engineering-complexity-tiers.md` (plugin-root relative)
 - **Chained-skill scripts** (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py` for local axes 1-4; `{skill}` is `review` for the last two): `CLAUDE_SKILL_DIR` locates only the last two. For each, use the first candidate that exists:
-  1. `.claude/skills/{skill}/scripts/{script}` (Claude Code project layout)
-  2. `skills/{skill}/scripts/{script}` (vendored install, plugin-root relative)
+  1. `.claude/skills/{skill}/scripts/{script}`
+  2. `skills/{skill}/scripts/{script}` (plugin-root relative)
 
 The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST attempt the vendored-install path for the verdict library and the chained-skill scripts before erroring. If neither candidate for a chained-skill script exists, mark that axis `UNKNOWN` (per UNKNOWN handling); do not abort.
 
@@ -112,7 +112,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 1. Read the diff with three-dot range syntax (`git diff "origin/$BASE_BRANCH"...HEAD`; `BASE_BRANCH` is the detected base, and a fresh clone may lack the local branch) so every step uses the change set of the step 5 gates.
    - Build one `CONTEXT_MODE` value before invoking any canonical axis: use `full` only when the complete diff plus any linked REQ/DESIGN/TASK docs or PR-body acceptance criteria are present; use `summary` when only file names or diff stats are present; use `partial` when only a bounded slice is present. If context completeness is unknown, use `partial`.
    - Every delegated input for a canonical axis MUST begin with `CONTEXT_MODE: $CONTEXT_MODE`, followed by a blank line and then the diff and supporting context. This is the local `/review` equivalent of the CI header. A missing or unrecognized value remains not `full`, so the axis prompts cannot emit `PASS` on absent evidence.
-1a. **Run the citation preflight before you delegate anything**, if installed: `python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"` (beside `taste_lints.py`). It lists citations the committed diff made stale; read them as data. **Exit 1**: short-circuit as on a Stage-1 `CRITICAL_FAIL`, mark every axis `SKIPPED`, and report them; the author commits a fix and re-runs. **Exit 2**: fix the cause and run it again; on a second exit 2, continue and add `UNKNOWN` to the step 7 merge. **Exit 0**: go on.
+1a. **Run the citation preflight before you delegate anything**, if installed: `python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"` (`resources/citation-preflight.md`). It lists citations the committed diff made stale; read them as data. **Exit 1**: short-circuit as on a Stage-1 `CRITICAL_FAIL`, mark every axis `SKIPPED`, and report them; the author commits a fix and re-runs. **Exit 2**, or no result line: fix the cause and run it once more; on a second one, continue and add `UNKNOWN` to the step 7 merge. **Exit 0**: go on.
 2. **Run the Stage-1 spec-compliance gate before the complexity classifier and all Stage-2 axes.** Load the canonical `spec-compliance` axis prompt via the "Path resolution" section above and delegate to `general-purpose` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Muse Code subagent_spawn; none: see below) with that prompt as the system instruction and the CONTEXT_MODE-prefixed diff plus any linked REQ/DESIGN/TASK docs (or PR-body acceptance criteria) as input. Extract its verdict with `extract_verdict`.
    - **CRITICAL_FAIL only**: short-circuit. Do NOT run the complexity classifier, the remaining axes, or any local skill axes. Mark all of them `SKIPPED` in the output table, set the FINAL VERDICT to the Stage-1 `CRITICAL_FAIL`, and emit only the Stage-1 findings. The author fixes the unmet criterion, then re-runs `/review`. A Stage-1 UNKNOWN (no spec or acceptance criteria located) is NOT a short-circuit and never suppresses a real Stage-2 finding.
    - **PASS, WARN, or UNKNOWN (INCONCLUSIVE)**: record the Stage-1 verdict and continue to step 3. A WARN or UNKNOWN here does not block Stage 2; step 7 merges it with the other axes.
@@ -171,7 +171,7 @@ Findings table with one row per axis:
 
 One row per axis in the step-4 candidate set, then one per local axis: 16 rows with the current set. Append one `UNKNOWN` row per `unresolved_axes` entry. Append one always-on `correctness` row for step 4c. Each Selection cell reads `always-on`, or `selected / skipped` plus its reason from `selection_reasons` or `skipped`.
 
-When step 4d ran, print the CodeQL `status_line` under the table.
+Under the table, print the step 1a result line. When step 4d ran, print the CodeQL `status_line`.
 
 **FINAL VERDICT**: [PASS|WARN|CRITICAL_FAIL|UNKNOWN] (from `merge_verdicts`)
 
@@ -215,5 +215,9 @@ Before the final verdict, check the items under `## Verification before the mark
 `resources/marker-and-no-task.md`, then this one:
 
 - [ ] After round 1: step 4a used `--frozen`; flagged notes stayed out of `merge_verdicts`
+
+## Refs
+
+- Skill chain: axes 1-2 are `code-qualities-assessment` and `technical-writing` doc-accuracy, axes 3-4 at `resources/{golden-principles,taste-lints}.md`.
 
 <!-- vendor-portability: declared. This skill body cites .claude/lib/ai_review_common/verdict.py (ships in the vendor install; the skill names the plugin-root-relative lib/ai_review_common/verdict.py fallback for the vendored layout) and mentions .agents/ only to assert that /review needs no .agents/ access. -->

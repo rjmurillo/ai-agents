@@ -11,8 +11,9 @@ checker first.
 The checker comes from the base branch, never from the branch under review. The
 step reads ``scripts/`` at the base commit with ``git archive``, writes its Python
 files to a private temporary tree, and runs that copy with ``-I``. A branch that
-changes the checker is judged by the base version until it merges. The checker
-reads commits, so commit first: an uncommitted edit is not checked.
+changes the checker is judged by the base version until it merges, so its own
+version can still fail at push. The base branch must be one you trust to run.
+The checker reads commits, so commit first: an uncommitted edit is not checked.
 
 The last line of stdout is the result, ``Citation preflight: <STATE>``:
 
@@ -74,6 +75,24 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         raise NotRunError(f"git {args[0]} did not run: {exc}") from exc
 
 
+def _tail(text: str) -> str:
+    """Join the last lines of an error stream, where tools put the cause.
+
+    Returns:
+        Up to three lines, or ``no output``.
+    """
+    return "; ".join(text.strip().splitlines()[-3:]) or "no output"
+
+
+def _git_error(done: subprocess.CompletedProcess[bytes]) -> str:
+    """Describe a failed git call.
+
+    Returns:
+        The end of its stderr.
+    """
+    return _tail(done.stderr.decode("utf-8", errors="replace"))
+
+
 def resolve_base(root: Path, base_branch: str) -> str:
     """Resolve the remote-tracking branch by its full name.
 
@@ -104,7 +123,7 @@ def base_has_checker(root: Path, base_sha: str) -> bool:
     """
     listing = _git(root, "ls-tree", "--name-only", base_sha, "--", CHECKER)
     if listing.returncode != 0:
-        raise NotRunError("git could not list the base commit")
+        raise NotRunError(f"git could not list the base commit: {_git_error(listing)}")
     return bool(listing.stdout.strip())
 
 
@@ -118,7 +137,7 @@ def copy_base_scripts(root: Path, base_sha: str, target: Path) -> None:
     """
     archive = _git(root, "archive", "--format=tar", base_sha, "--", CHECKER_TREE)
     if archive.returncode != 0:
-        raise NotRunError("git could not archive the base scripts")
+        raise NotRunError(f"git could not archive the base scripts: {_git_error(archive)}")
     try:
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
             for member in tar:
@@ -161,8 +180,7 @@ def run_checker(root: Path, base_sha: str, tree: Path) -> tuple[int, str]:
         raise NotRunError(f"the checker did not finish: {exc}") from exc
     if done.returncode == 0 or (done.returncode == 1 and FINDINGS_TEXT in done.stdout):
         return done.returncode, done.stdout
-    detail = (done.stderr.strip() or done.stdout.strip() or "no output").splitlines()[-1]
-    raise NotRunError(f"the checker exited {done.returncode}: {detail}")
+    raise NotRunError(f"the checker exited {done.returncode}: {_tail(done.stderr or done.stdout)}")
 
 
 def preflight(start: Path, base_branch: str) -> int:
@@ -183,10 +201,13 @@ def preflight(start: Path, base_branch: str) -> int:
         with tempfile.TemporaryDirectory(prefix="citation-preflight-") as scratch:
             copy_base_scripts(root, base_sha, Path(scratch))
             code, output = run_checker(root, base_sha, Path(scratch))
+        print(output, end="" if output.endswith("\n") else "\n")
     except NotRunError as exc:
         print(f"Citation preflight: NOT RUN ({exc})")
         return 2
-    print(output, end="" if output.endswith("\n") else "\n")
+    except Exception as exc:  # An uncaught fault exits 1, which reads as STALE.
+        print(f"Citation preflight: NOT RUN ({type(exc).__name__}: {ascii(str(exc))})")
+        return 2
     print("Citation preflight: STALE" if code else "Citation preflight: CLEAN")
     return code
 

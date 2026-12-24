@@ -21,7 +21,7 @@ sys.path.insert(0, str(REVIEW / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import citation_preflight as preflight
-from codeql_repo_fixture import git, write
+from codeql_repo_fixture import GIT_ENV, git, write
 
 TEMPLATE = (ROOT / "templates" / "skills" / "review.SKILL.md.tmpl").read_text(encoding="utf-8")
 CITED = "".join(f"setting_number_{n} = {n}\n" for n in range(1, 21))
@@ -167,14 +167,39 @@ class TestNoResult:
     def test_a_crash_is_not_a_finding(self, tmp_path, capsys):
         repo = make_repo(tmp_path, "raise ValueError('boom')\n")
         assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 2
-        assert last_line(capsys) == (
-            "Citation preflight: NOT RUN (the checker exited 1: ValueError: boom)"
-        )
+        result = last_line(capsys)
+        assert result.startswith("Citation preflight: NOT RUN (the checker exited 1: ")
+        assert result.endswith("ValueError: boom)")
 
     def test_the_checkers_own_failure_exits_2(self, tmp_path, capsys):
         repo = make_repo(tmp_path, "raise SystemExit(2)\n")
         assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 2
         assert "the checker exited 2: no output" in last_line(capsys)
+
+    def test_the_reason_keeps_the_cause_above_the_last_line(self, tmp_path, capsys):
+        body = "import sys\nprint('root cause', file=sys.stderr)\nsys.exit('git failed')\n"
+        repo = make_repo(tmp_path, body)
+        assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 2
+        assert "root cause; git failed" in last_line(capsys)
+
+    def test_an_unusable_temp_directory_is_not_stale(self, tmp_path, capsys, monkeypatch):
+        repo = make_repo(tmp_path, "raise SystemExit(0)\n")
+        monkeypatch.setattr(preflight.tempfile, "tempdir", str(tmp_path / "missing"))
+        assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 2
+        assert last_line(capsys).startswith("Citation preflight: NOT RUN (FileNotFoundError")
+
+    def test_output_the_console_cannot_encode_is_not_stale(self, tmp_path):
+        repo = make_repo(tmp_path, "print('caf\\u00e9')\n")
+        done = subprocess.run(
+            [sys.executable, preflight.__file__, "--base-branch", "main"],
+            cwd=repo,
+            env={**GIT_ENV, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 2
+        assert "Citation preflight: NOT RUN (UnicodeEncodeError" in done.stdout
 
     def test_a_checker_that_hangs_exits_2(self, tmp_path, capsys, monkeypatch):
         repo = make_repo(tmp_path, "import time\ntime.sleep(60)\n")
@@ -215,11 +240,26 @@ class TestSkillWiring:
 
     @pytest.mark.parametrize(
         ("code", "effect"),
-        [("1", "`SKIPPED`"), ("1", "`CRITICAL_FAIL`"), ("2", "`UNKNOWN`"), ("0", "go on")],
+        [
+            ("1", "`SKIPPED`"),
+            ("1", "`CRITICAL_FAIL`"),
+            ("2", "`UNKNOWN`"),
+            ("2", "once more"),
+            ("0", "go on"),
+        ],
     )
     def test_each_exit_code_has_its_effect(self, code, effect):
         clause = self.STEP.split(f"**Exit {code}**")[1].split("**Exit")[0]
         assert effect in clause
+
+    def test_the_report_always_prints_the_result_line(self):
+        output = TEMPLATE.split("\n## Output\n", 1)[1]
+        assert "Under the table, print the step 1a result line." in output
+
+    def test_the_page_documents_every_state_and_exit_code(self):
+        page = (REVIEW / "resources" / "citation-preflight.md").read_text(encoding="utf-8")
+        for row in ("| 0 | `CLEAN`, `NOT APPLICABLE` |", "| 1 | `STALE` |", "| 2 | `NOT RUN ("):
+            assert row in page
 
     def test_a_check_that_did_not_run_leaves_no_marker(self):
         # An acknowledged WARN outranks UNKNOWN in the merge, so UNKNOWN alone is not enough.
