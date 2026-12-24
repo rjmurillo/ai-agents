@@ -5,14 +5,17 @@
 Closes the issue via ``gh issue close --reason`` and posts an optional comment
 from ``--comment`` or ``--comment-file``. On retry, an already-closed issue can
 still receive a missing closing comment without duplicating an existing one.
+``--duplicate-of`` closes the issue as a duplicate and records the canonical
+issue on GitHub. It also marks an issue that is already closed.
 Emits the standard ADR-056 skill output envelope ({Success, Data, Error,
 Metadata}).
 
 Exit codes follow ADR-035:
     0 - Success (issue closed, or already closed)
-    1 - Invalid parameters / logic error
+    1 - Invalid parameters / logic error (for example, --duplicate-of names
+        the issue itself, or either number is a pull request)
     2 - Config or usage error (for example, the comment file is missing)
-    3 - External error (API failure, or the issue was not found;
+    3 - External error (API failure, or an issue was not found;
         Error.Type is NotFound for a missing issue, ApiError otherwise)
     4 - Auth error (not authenticated)
 
@@ -35,6 +38,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -42,9 +46,17 @@ from skill_bootstrap import ensure_plugin_paths
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
 from github_core.api import (
+    IssueNotFoundError,
+    Target,
+    UsageError,
     assert_gh_authenticated,
+    comment_bodies,
+    gh_graphql,
     is_auth_failure_text,
+    parse_target,
+    query_or_not_found,
     resolve_repo_params,
+    resolve_target,
     sanitize_failure_detail,
 )
 from github_core.output import (
@@ -69,12 +81,13 @@ _HELP_EPILOG = """\
 examples:
   %(prog)s --issue 123
   %(prog)s --issue 123 --reason "not planned" --comment "Superseded by #130"
+  %(prog)s --issue 123 --duplicate-of 100 --dry-run
 
 exit codes:
   0  success (issue closed, or already closed)
-  1  invalid parameters / logic error
+  1  invalid parameters / logic error (for example, --duplicate-of with a pull request)
   2  config or usage error (for example, the comment file is missing)
-  3  external error (API failure, or the issue was not found; see Error.Type)
+  3  external error (API failure, or an issue was not found; see Error.Type)
   4  auth error (not authenticated)
 """
 
@@ -88,11 +101,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
     parser.add_argument("--issue", type=int, required=True, help="Issue number")
-    parser.add_argument(
+    reason_group = parser.add_mutually_exclusive_group()
+    reason_group.add_argument(
         "--reason",
         choices=list(_VALID_REASONS),
         default="completed",
         help="Close reason: 'completed' (default) or 'not planned'.",
+    )
+    reason_group.add_argument(
+        "--duplicate-of",
+        default=None,
+        metavar="ISSUE",
+        help=(
+            "Close as a duplicate of this issue: 123, #123, or owner/repo#123. "
+            "GitHub records the link. Also marks an issue that is already closed."
+        ),
     )
 
     comment_group = parser.add_mutually_exclusive_group()
@@ -446,18 +469,33 @@ def _resolve_comment(comment: str, comment_file: str, fmt: str) -> str:
     return comment
 
 
-def _write_subprocess_error(message: str, issue: int, fmt: str, *, not_found: bool = False) -> int:
+_NO_REPOSITORY = "Could not resolve to a Repository"
+
+
+def _write_subprocess_error(
+    message: str, issue: int, fmt: str, *, not_found: bool = False, context: str = ""
+) -> int:
+    """Write the error envelope and pick the exit code from ``message``.
+
+    ``context`` goes before the message and does not affect the code. Put
+    repository names there: ``o/authentication-service`` reads like an auth
+    failure. GitHub quotes the name itself when the repository is missing, so
+    that text is never an auth failure.
+
+    Returns:
+        3 for a missing issue or an API failure, 4 for an auth failure.
+    """
     if not_found:
         code = 3
         error_type = "NotFound"
-    elif is_auth_failure_text(message):
+    elif is_auth_failure_text(message) and _NO_REPOSITORY not in message:
         code = 4
         error_type = "AuthError"
     else:
         code = 3
         error_type = "ApiError"
     write_skill_error(
-        message,
+        context + message,
         code,
         error_type=error_type,
         output_format=fmt,
@@ -513,65 +551,57 @@ def _get_issue_state(owner: str, repo: str, issue: int, fmt: str) -> str:
     return "" if state is None else str(state).lower()
 
 
-def _post_comment(owner: str, repo: str, issue: int, body: str, fmt: str) -> None:
-    """Post a closing comment via gh api. Exits with code 3 on failure."""
+def _post_comment(owner: str, repo: str, issue: int, body: str) -> str:
+    """Post a closing comment via gh api.
+
+    Returns:
+        The error text, or "" on success.
+    """
     payload = json.dumps({"body": body})
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{owner}/{repo}/issues/{issue}/comments",
-            "-X",
-            "POST",
-            "--input",
-            "-",
-        ],
-        input=payload,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        check=False,
-    )
-    if result.returncode != 0:
-        error_str = result.stderr.strip() or result.stdout.strip()
-        code = _write_subprocess_error(
-            f"Failed to post closing comment: {error_str}",
-            issue,
-            fmt,
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "api",
+                f"repos/{owner}/{repo}/issues/{issue}/comments",
+                "-X",
+                "POST",
+                "--input",
+                "-",
+            ],
+            input=payload,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
         )
-        raise SystemExit(code)
-
-
-def _comment_bodies(payload: object) -> list[str]:
-    if isinstance(payload, dict):
-        return _comment_bodies(payload.get("comments"))
-    if not isinstance(payload, list):
-        return []
-    bodies: list[str] = []
-    for item in payload:
-        if isinstance(item, list):
-            bodies.extend(_comment_bodies(item))
-        elif isinstance(item, dict) and isinstance(item.get("body"), str):
-            bodies.append(item["body"])
-    return bodies
+    except subprocess.TimeoutExpired as exc:
+        return f"Failed to post closing comment: {_failure_text(exc)}"
+    if result.returncode == 0:
+        return ""
+    return f"Failed to post closing comment: {result.stderr.strip() or result.stdout.strip()}"
 
 
 def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> bool:
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{owner}/{repo}/issues/{issue}/comments?per_page=100",
-            "--paginate",
-            "--slurp",
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "api",
+                f"repos/{owner}/{repo}/issues/{issue}/comments?per_page=100",
+                "--paginate",
+                "--slurp",
+            ],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        message = f"Failed to inspect issue #{issue} comments: {_failure_text(exc)}"
+        raise SystemExit(_write_subprocess_error(message, issue, fmt)) from exc
     if result.returncode != 0:
         error_str = result.stderr.strip() or result.stdout.strip()
         code = _write_subprocess_error(
@@ -592,14 +622,16 @@ def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> b
             extra={"issue": issue},
         )
         raise SystemExit(3) from exc
-    return body in _comment_bodies(payload)
+    return body in comment_bodies(payload)
 
 
-def _close_issue(
-    owner: str, repo: str, issue: int, reason: str
-) -> subprocess.CompletedProcess[str]:
-    """Run gh issue close with the given reason. Returns the completed process."""
-    return subprocess.run(
+def _close_issue(owner: str, repo: str, issue: int, reason: str) -> str:
+    """Run gh issue close with the given reason.
+
+    Returns:
+        The error text, or "" on success.
+    """
+    result = subprocess.run(
         [
             "gh",
             "issue",
@@ -616,6 +648,9 @@ def _close_issue(
         timeout=30,
         check=False,
     )
+    if result.returncode == 0:
+        return ""
+    return result.stderr.strip() or result.stdout.strip() or f"gh exited {result.returncode}"
 
 
 def _write_verification_error(
@@ -661,10 +696,233 @@ def _write_verification_error(
     return code
 
 
+# Native "duplicate of" link (issue #8277). It needs the GraphQL closeIssue
+# mutation: gh 2.80.0 rejects "gh issue close --duplicate-of", and gh 2.108.0
+# skips a closed issue.
+_DUPLICATE_OF = "stateReason duplicateOf { id number repository { nameWithOwner } }"
+
+_SOURCE_QUERY = f"""
+query($owner: String!, $repo: String!, $number: Int!) {{
+  repository(owner: $owner, name: $repo) {{
+    issueOrPullRequest(number: $number) {{
+      __typename
+      ... on Issue {{ id {_DUPLICATE_OF} }}
+    }}
+  }}
+}}
+"""
+
+_CLOSE_AS_DUPLICATE = f"""
+mutation($issue: ID!, $duplicateOf: ID!) {{
+  closeIssue(input: {{issueId: $issue, stateReason: DUPLICATE, duplicateIssueId: $duplicateOf}}) {{
+    issue {{ state {_DUPLICATE_OF} }}
+  }}
+}}
+"""
+
+
+class Failure(NamedTuple):
+    """A failed write: our own words, then the text that decides the exit code."""
+
+    context: str
+    message: str
+
+
+class DuplicatePlan(NamedTuple):
+    """The issue to mark, the canonical issue, and what GitHub holds now."""
+
+    source_id: str
+    target: Target
+    current: str
+    current_reason: str
+    already_marked: bool
+
+
+def _recorded_link(issue: dict) -> str:
+    """Name the canonical issue GitHub recorded.
+
+    Returns:
+        ``owner/repo#N``, or "" when the issue has no duplicate link.
+    """
+    canonical = issue.get("duplicateOf")
+    if not canonical:
+        return ""
+    return f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
+
+
+def _is_duplicate_of(issue: dict, node_id: str) -> bool:
+    """Check the close reason and the link that GitHub recorded.
+
+    It compares node ids and not names, because the old name of a renamed
+    repository still resolves to the same issue.
+
+    Returns:
+        True when both say the issue duplicates ``node_id``.
+    """
+    canonical = issue.get("duplicateOf") or {}
+    return issue.get("stateReason") == "DUPLICATE" and canonical.get("id") == node_id
+
+
+def _failure_text(exc: Exception) -> str:
+    """Describe a failed ``gh`` call without the command text a timeout carries.
+
+    Returns:
+        One line for the error envelope.
+    """
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"gh timed out after {exc.timeout}s, so the result is unknown; it is safe to rerun"
+    return str(exc)
+
+
+def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> DuplicatePlan:
+    """Resolve both issues without changing either.
+
+    Returns:
+        The plan for this close.
+
+    Raises:
+        UsageError: The target is malformed or the issue itself, or either
+                number is a pull request.
+        RuntimeError: GitHub did not answer, or an issue does not exist.
+    """
+    target = parse_target(duplicate_of, owner, repo)
+    source_label = f"{owner}/{repo}#{issue}"
+    data = query_or_not_found(
+        _SOURCE_QUERY, {"owner": owner, "repo": repo, "number": issue}, source_label
+    )
+    source = (data.get("repository") or {}).get("issueOrPullRequest")
+    if not source:
+        message = f"GitHub returned no data for issue #{issue}"
+        raise RuntimeError(message)
+    if source["__typename"] != "Issue":
+        message = f"{source_label} is a pull request, and only an issue can be a duplicate"
+        raise UsageError(message)
+    target = resolve_target(target)
+    if target.node_id == source["id"]:
+        message = "An issue cannot be a duplicate of itself"
+        raise UsageError(message)
+    return DuplicatePlan(
+        source_id=source["id"],
+        target=target,
+        current=_recorded_link(source),
+        current_reason=(source.get("stateReason") or "").replace("_", " ").lower(),
+        already_marked=_is_duplicate_of(source, target.node_id),
+    )
+
+
+def _plan_duplicate(args: argparse.Namespace, owner: str, repo: str, fmt: str) -> DuplicatePlan:
+    """Resolve ``--duplicate-of``, or write the error envelope and exit.
+
+    Returns:
+        The plan for this close.
+
+    Raises:
+        SystemExit: Code 1 for a bad target, 3 for a missing issue or an API
+            failure, 4 for an auth failure.
+    """
+    issue: int = args.issue
+    try:
+        return _resolve_duplicate(owner, repo, issue, args.duplicate_of)
+    except UsageError as exc:
+        write_skill_error(
+            str(exc),
+            1,
+            error_type="InvalidParams",
+            output_format=fmt,
+            script_name="close_issue.py",
+            extra={"issue": issue},
+        )
+        raise SystemExit(1) from exc
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        not_found = isinstance(exc, IssueNotFoundError)
+        message = str(exc) if not_found else f"Failed to read the issues: {_failure_text(exc)}"
+        code = _write_subprocess_error(message, issue, fmt, not_found=not_found)
+        raise SystemExit(code) from exc
+
+
+def _close_as_duplicate(plan: DuplicatePlan) -> Failure | None:
+    """Close the issue as a duplicate and check that GitHub recorded the link.
+
+    Returns:
+        The failure, or None on success.
+    """
+    variables = {"issue": plan.source_id, "duplicateOf": plan.target.node_id}
+    try:
+        data = gh_graphql(_CLOSE_AS_DUPLICATE, variables)
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        return Failure("", _failure_text(exc))
+    issue = (data.get("closeIssue") or {}).get("issue") or {}
+    if issue.get("state") == "CLOSED" and _is_duplicate_of(issue, plan.target.node_id):
+        return None
+    context = (
+        f"GitHub did not record it (state {issue.get('state')}, "
+        f"reason {issue.get('stateReason')}, duplicateOf {_recorded_link(issue) or 'none'})"
+    )
+    return Failure(context, "")
+
+
+def _reason_data(
+    args: argparse.Namespace, duplicate: DuplicatePlan | None
+) -> dict[str, str | None]:
+    """Build the close-reason fields of a success envelope.
+
+    Returns:
+        ``reason``, plus the duplicate link fields when there is a plan.
+    """
+    if duplicate is None:
+        return {"reason": args.reason}
+    return {
+        "reason": "duplicate",
+        "duplicateOf": duplicate.target.label,
+        "previousDuplicateOf": duplicate.current or None,
+        "previousReason": duplicate.current_reason or None,
+    }
+
+
+def _close_and_comment(
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    comment: str,
+    duplicate: DuplicatePlan | None,
+) -> Failure | None:
+    """Close or mark the issue, then post ``comment`` unless it is empty.
+
+    A failure names the reason and link that the mark replaces, because a
+    rerun reads only the new ones.
+
+    Returns:
+        The failure, or None on success.
+    """
+    landed = ""
+    if duplicate:
+        link = (
+            f"as a duplicate of {duplicate.target.label} "
+            f"(previousReason {duplicate.current_reason or 'none'}, "
+            f"previousDuplicateOf {duplicate.current or 'none'})"
+        )
+        failure = _close_as_duplicate(duplicate)
+        if failure:
+            attempt = f"Failed to mark {owner}/{repo}#{args.issue} {link}: "
+            return failure._replace(context=attempt + failure.context)
+        landed = f"Marked {link}. "
+    else:
+        error_str = _close_issue(owner, repo, args.issue, args.reason)
+        if error_str:
+            return Failure(f"Failed to close issue #{args.issue}: ", error_str)
+    error_str = _post_comment(owner, repo, args.issue, comment) if comment else ""
+    return Failure(landed, error_str) if error_str else None
+
+
 def _report_already_closed(
-    args: argparse.Namespace, owner: str, repo: str, body: str, fmt: str
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    body: str,
+    duplicate: DuplicatePlan | None,
 ) -> int:
     """Handle an already closed issue: post a missing comment, or plan it under --dry-run."""
+    fmt = get_output_format(args.output_format)
     issue: int = args.issue
     commented = False
     comment_already_present = False
@@ -674,14 +932,16 @@ def _report_already_closed(
         if not comment_already_present and args.dry_run:
             would_comment = True
         elif not comment_already_present:
-            _post_comment(owner, repo, issue, body, fmt)
+            error_str = _post_comment(owner, repo, issue, body)
+            if error_str:
+                return _write_subprocess_error(error_str, issue, fmt)
             commented = True
     data = {
         "issue": issue,
         "owner": owner,
         "repo": repo,
         "state": "closed",
-        "reason": args.reason,
+        **_reason_data(args, duplicate),
         "commented": commented,
         "commentAlreadyPresent": comment_already_present,
         "action": "already_closed",
@@ -700,23 +960,31 @@ def _report_already_closed(
 
 
 def _report_dry_run_close(
-    args: argparse.Namespace, owner: str, repo: str, state: str, body: str, fmt: str
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    state: str,
+    *,
+    would_comment: bool,
+    duplicate: DuplicatePlan | None,
 ) -> int:
     """Report the close that would happen; nothing is closed or commented."""
+    already_closed = state == "closed"
+    verb = "mark" if already_closed else "close"
     write_skill_output(
         {
             "issue": args.issue,
             "owner": owner,
             "repo": repo,
             "state": state,
-            "reason": args.reason,
+            **_reason_data(args, duplicate),
             "commented": False,
-            "wouldComment": bool(body and body.strip()),
+            "wouldComment": would_comment,
             "dryRun": True,
-            "action": "would_close",
+            "action": "would_mark_duplicate" if already_closed else "would_close",
         },
-        output_format=fmt,
-        human_summary=f"Dry run: would close issue #{args.issue}; nothing changed",
+        output_format=get_output_format(args.output_format),
+        human_summary=f"Dry run: would {verb} issue #{args.issue}; nothing changed",
         status="PASS",
         script_name="close_issue.py",
     )
@@ -734,8 +1002,15 @@ def main(argv: list[str] | None = None) -> int:
     issue: int = args.issue
 
     state = _get_issue_state(owner, repo, issue, fmt)
-    if state == "closed":
-        return _report_already_closed(args, owner, repo, body, fmt)
+    duplicate = _plan_duplicate(args, owner, repo, fmt) if args.duplicate_of is not None else None
+    if state == "closed" and (duplicate is None or duplicate.already_marked):
+        return _report_already_closed(args, owner, repo, body, duplicate)
+
+    # A closed issue that gets a new duplicate link often has the closing
+    # comment already, so look before posting it again.
+    needs_comment = bool(body and body.strip()) and not (
+        state == "closed" and _comment_exists(owner, repo, issue, body, fmt)
+    )
 
     # Verify any cited commit / PR claims BEFORE we run the close; a bad
     # claim aborts the entire operation so the bot cannot post "resolved by
@@ -749,35 +1024,31 @@ def main(argv: list[str] | None = None) -> int:
             return _write_verification_error(claims, verification, issue, fmt)
 
     if args.dry_run:
-        return _report_dry_run_close(args, owner, repo, state, body, fmt)
-
-    result = _close_issue(owner, repo, issue, args.reason)
-    if result.returncode != 0:
-        error_str = result.stderr.strip() or result.stdout.strip()
-        code = _write_subprocess_error(
-            f"Failed to close issue #{issue}: {error_str}",
-            issue,
-            fmt,
+        return _report_dry_run_close(
+            args, owner, repo, state, would_comment=needs_comment, duplicate=duplicate
         )
-        return code
 
-    commented = bool(body and body.strip())
-    if commented:
-        _post_comment(owner, repo, issue, body, fmt)
+    failure = _close_and_comment(args, owner, repo, body if needs_comment else "", duplicate)
+    if failure:
+        return _write_subprocess_error(failure.message, issue, fmt, context=failure.context)
 
     data = {
         "issue": issue,
         "owner": owner,
         "repo": repo,
         "state": "closed",
-        "reason": args.reason,
-        "commented": commented,
-        "action": "closed",
+        **_reason_data(args, duplicate),
+        "commented": needs_comment,
+        "action": "marked_duplicate" if state == "closed" else "closed",
     }
     write_skill_output(
         data,
         output_format=fmt,
-        human_summary=f"Closed issue #{issue} as '{args.reason}'",
+        human_summary=(
+            f"Marked closed issue #{issue} as '{data['reason']}'"
+            if state == "closed"
+            else f"Closed issue #{issue} as '{data['reason']}'"
+        ),
         status="PASS",
         script_name="close_issue.py",
     )

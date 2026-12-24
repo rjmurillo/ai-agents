@@ -1032,7 +1032,8 @@ print(reply.text, reply.tool_calls)
 `tool_calls` names each call, and `tool_errors` counts the calls that failed or
 that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The
 run fails when the CLI does not offer a requested tool, or when the fixture
-carries `.claude/settings.json` or `.claude/settings.local.json`.
+carries `.claude/settings.json` or `.claude/settings.local.json`. `effort` sets the
+CLI effort level; without it the CLI picks its default.
 
 A run with tools or a fixture, `skill-read` included, needs Claude Code 2.1.257
 or later, for the setting that blocks reads outside the workspace. A skill's own

@@ -30,9 +30,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import sys
-from dataclasses import dataclass
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -43,15 +41,16 @@ _script_dir = os.path.dirname(os.path.abspath(__file__))
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-from get_issue_relationships import (
-    IssueNotFoundError,
-    fetch_relationships,
-    query_or_not_found,
-)
+from get_issue_relationships import fetch_relationships
 from github_core.api import (
+    IssueNotFoundError,
+    Target,
+    UsageError,
     assert_gh_authenticated,
     gh_graphql,
+    parse_target,
     resolve_repo_params,
+    resolve_target,
 )
 from github_core.output import (
     add_output_format_arg,
@@ -62,20 +61,6 @@ from github_core.output import (
 
 SCRIPT_NAME = "set_issue_relationship.py"
 RELATIONS = ("parent", "sub-issue", "blocked-by", "blocking", "relates-to")
-# "#" is required after owner/repo; without it "o/repo12" splits as repo1#2.
-_TARGET_RE = re.compile(r"^(?:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)#|#)?(?P<number>\d+)$")
-
-TARGET_QUERY = """
-query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) {
-    issueOrPullRequest(number: $number) {
-      __typename
-      ... on Issue { id number parent { number repository { nameWithOwner } } }
-    }
-  }
-}
-"""
-
 # relation -> (add mutation, remove mutation, first input field, second input
 # field, source_is_first). source_is_first says whether --issue fills the
 # first field; "parent" and "blocking" invert the pair.
@@ -94,55 +79,6 @@ _CURRENT_KEY = {
     "blocking": "blocking",
     "relates-to": "relates_to",
 }
-
-
-class UsageError(ValueError):
-    """The request is malformed or conflicts with current state (exit 1)."""
-
-
-@dataclass(frozen=True)
-class Target:
-    owner: str
-    repo: str
-    number: int
-    node_id: str = ""
-    parent: str = ""
-
-    @property
-    def key(self) -> str:
-        return f"{self.owner}/{self.repo}#{self.number}".lower()
-
-    @property
-    def label(self) -> str:
-        return f"{self.owner}/{self.repo}#{self.number}"
-
-
-def parse_target(text: str, owner: str, repo: str) -> Target:
-    """Parse "123", "#123", or "owner/repo#123" into a Target."""
-    match = _TARGET_RE.match(text.strip())
-    if not match or int(match["number"]) <= 0:
-        raise UsageError(f"Invalid target '{text}'. Use 123, #123, or owner/repo#123")
-    return Target(match["owner"] or owner, match["repo"] or repo, int(match["number"]))
-
-
-def resolve_target(target: Target) -> Target:
-    """Look up the target's node id and parent; reject pull requests."""
-    data = query_or_not_found(
-        TARGET_QUERY,
-        {"owner": target.owner, "repo": target.repo, "number": target.number},
-        target.label,
-    )
-    node = (data.get("repository") or {}).get("issueOrPullRequest")
-    if not node:
-        raise IssueNotFoundError(f"{target.label} not found")
-    if node["__typename"] != "Issue":
-        raise UsageError(
-            f"{target.label} is a pull request. Issue relationships link issues only; "
-            "link a PR with a closing keyword in its body instead."
-        )
-    parent = node.get("parent")
-    parent_label = f"{parent['repository']['nameWithOwner']}#{parent['number']}" if parent else ""
-    return Target(target.owner, target.repo, target.number, node["id"], parent_label)
 
 
 def validate_request(args: argparse.Namespace) -> None:
@@ -249,7 +185,8 @@ def run(args: argparse.Namespace, owner: str, repo: str) -> dict[str, Any]:
     if any(t.key == source_label.lower() for t in targets):
         raise UsageError("An issue cannot be linked to itself")
     current = fetch_relationships(owner, repo, args.issue)
-    resolved = [resolve_target(t) for t in targets]
+    hint = "To link a PR to an issue, put a closing keyword in the PR body."
+    resolved = [resolve_target(t, pull_request_hint=hint) for t in targets]
     # Plan every target before the first mutation, so a conflict on a later
     # target stops the run with nothing changed.
     plans = [(t, plan_action(args, t, current, source_label)) for t in resolved]
