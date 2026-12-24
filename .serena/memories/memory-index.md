@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2017)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2089)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2361)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -361,3 +361,4 @@
 |eureka ADR-127 ship driver verdict corpus mechanism probe no-skill drop trust floor skillopt plugin eval 7586: [decision-ship-verdict-corpus-does-not-need-the-skill](decision-ship-verdict-corpus-does-not-need-the-skill.md) (1753)
 |eureka ADR-130 preamble deferred autoplan build verdict corpus mechanism probe failed cost $50 line ADR-057 gated move 7885: [decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build](decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md) (1981)
 |eureka skill reference read rate reply template multiple choice skill-read arm autoplan Continuous Evolution Claude paired eval 7927: [decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference](decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference.md) (404)
+|eureka ADR-124 .NET declaration bundle Roslyn reference assembly proof invented names payoff zero rejected external-sdk markers 8244: [decision-a-working-proof-still-needs-something-to-catch](decision-a-working-proof-still-needs-something-to-catch.md) (440)
