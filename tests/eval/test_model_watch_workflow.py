@@ -71,7 +71,11 @@ def test_no_run_script_interpolates_an_expression() -> None:
 
 def test_the_run_step_argv_parses_with_the_real_parser() -> None:
     template = string.Template(str(step("Detect")["run"]))
-    command = template.safe_substitute(GITHUB_REPOSITORY="o/r", RUNNER_TEMP="runner-temp")
+    command = template.safe_substitute(
+        GITHUB_REPOSITORY="o/r",
+        RUNNER_TEMP="runner-temp",
+        MODEL_WATCH_ISSUES_REF="refs/heads/main",
+    )
     argv = shlex.split(command)
     expect_equal(argv[:2], ["python3", "scripts/eval/model_watch.py"])
     expect((REPO / argv[1]).is_file(), f"the script exists: {argv[1]}")
@@ -79,6 +83,15 @@ def test_the_run_step_argv_parses_with_the_real_parser() -> None:
     expect_equal(args.command, "check")
     expect_equal((args.file_issues, args.repo), (True, "o/r"))
     expect_equal(args.out_dir, "runner-temp/model-watch")
+    expect_equal(args.file_issues_ref, "refs/heads/main")
+
+
+def test_the_issues_ref_is_the_default_branch_and_comes_from_env() -> None:
+    env = step("Detect")["env"]
+    expect_equal(
+        env["MODEL_WATCH_ISSUES_REF"],
+        "refs/heads/${{ github.event.repository.default_branch }}",
+    )
 
 
 def test_the_artifact_paths_cover_what_a_run_writes_and_not_the_corpus_results(

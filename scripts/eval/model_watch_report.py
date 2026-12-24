@@ -79,6 +79,7 @@ class Report(TypedDict):
     new_models: list[ModelEntry]
     error: NotRequired[str]
     run_url: NotRequired[str]
+    notes: NotRequired[list[str]]
 
 
 def _fmt(value: float | None) -> str:
@@ -184,6 +185,8 @@ def render_report(report: Report) -> str:
         The report text, ending in a newline.
     """
     head = [f"# Model release benchmarks, {report['checked_at']}", "", _catalog_line(report), ""]
+    for note in report.get("notes", []):
+        head += [f"Note: {note}", ""]
     if report.get("run_url"):
         head += [f"Run: {report['run_url']}", ""]
     if "error" in report:

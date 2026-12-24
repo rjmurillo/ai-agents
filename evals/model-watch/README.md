@@ -202,6 +202,11 @@ a failed write leaves the registry as it was.
   runs claiming the same model within one `gh` round trip.
 - **Live only on the default branch.** A dispatch from another ref cannot spend
   money or read the key.
+- **Issues only on the default branch.** The workflow passes `--file-issues-ref`
+  with `refs/heads/<default branch>`. A run on any other ref is report only: it
+  files nothing and its report says that issues were not filed and names both
+  refs. A plan-only issue from a feature branch would otherwise mark the
+  model handled, and the default branch would never run it live.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
 - **Models seen while live was off** already have an issue, so the daily pass
   skips them. After live is turned on, run `check --model <id> --live` for each.

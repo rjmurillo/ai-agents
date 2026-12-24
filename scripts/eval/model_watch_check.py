@@ -244,6 +244,8 @@ def check(
     )
     if link := run_url(environ):
         report["run_url"] = link
+    if opts.notes:
+        report["notes"] = list(opts.notes)
     tools.gate.start()
     try:
         _run_models(registry, opts, tools, report)

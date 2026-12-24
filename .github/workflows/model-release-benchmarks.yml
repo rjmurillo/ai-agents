@@ -56,6 +56,12 @@
 # A live model with no ANTHROPIC_API_KEY on the default transport is DEFERRED
 # before its claim, so a missing secret files no issue and spends nothing.
 #
+# Issues are filed only on the default branch: the run passes
+# --file-issues-ref with refs/heads/<default branch>, and model_watch.py files
+# issues only when GITHUB_REF equals it. A dispatch from a feature branch is
+# report-only and its report says so, so a plan-only issue there cannot make
+# the default branch skip the model.
+#
 # The job has no concurrency group on purpose: .github/AGENTS.md says "A workflow
 # adding a concurrency group ... sets cancel-in-progress: true unless an ADR
 # says otherwise", which would cancel a paid run mid-way.
@@ -110,9 +116,11 @@ jobs:
           MODEL_WATCH_LIVE: ${{ vars.MODEL_WATCH_LIVE == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'true' || '' }}
           EVAL_PROVIDER: ${{ vars.MODEL_WATCH_EVAL_PROVIDER }}
           ANTHROPIC_API_KEY: ${{ vars.MODEL_WATCH_LIVE == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ANTHROPIC_API_KEY || '' }}
+          MODEL_WATCH_ISSUES_REF: refs/heads/${{ github.event.repository.default_branch }}
         run: >-
           python3 scripts/eval/model_watch.py check
           --file-issues
+          --file-issues-ref "$MODEL_WATCH_ISSUES_REF"
           --repo "$GITHUB_REPOSITORY"
           --out-dir "$RUNNER_TEMP/model-watch"
 

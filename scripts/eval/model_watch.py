@@ -21,7 +21,8 @@ it reaches an argv, and nothing runs through a shell. A catalog that cannot be
 read is UNAVAILABLE (exit 3), never "no new model". Child output is redacted
 and escaped before it reaches a report.
 
-With `--file-issues` each model gets a watch issue; `model_watch_check.py` owns
+With `--file-issues` each model gets a watch issue (only on the ref that
+`--file-issues-ref` names, when given); `model_watch_check.py` owns
 the claim, cap, and stop rules and its docstring states them.
 
 Subcommands:
@@ -58,7 +59,7 @@ from model_watch_registry import (
     WatchError,
     load_registry,
 )
-from model_watch_report import render_report, run_url
+from model_watch_report import md_code, render_report, run_url
 from model_watch_run import redacting, run_command
 from model_watch_transport import DEFAULT_TRANSPORT, has_api_key, run_transport
 
@@ -72,6 +73,7 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 
 LIVE_ENV = "MODEL_WATCH_LIVE"
+REF_ENV = "GITHUB_REF"
 CREDENTIAL_WARNING = (
     "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
     "new models were deferred"
@@ -85,6 +87,27 @@ def _keyless(environ: Mapping[str, str]) -> bool:
         True when the transport is the default one and no API key is found.
     """
     return run_transport(environ) == DEFAULT_TRANSPORT and not has_api_key(environ)
+
+
+def _issue_source(
+    args: argparse.Namespace, run_cmd: RunCmd, environ: Mapping[str, str]
+) -> tuple[GitHubIssues | None, tuple[str, ...]]:
+    """Choose whether this run files watch issues.
+
+    `--file-issues-ref REF` files only when `GITHUB_REF` equals REF, so a run
+    from another branch is report-only and says why.
+
+    Returns:
+        The issue source (None when nothing is filed) and the notes for the report.
+    """
+    if not args.file_issues:
+        return None, ()
+    target, ref = args.file_issues_ref, environ.get(REF_ENV, "")
+    if target is not None and ref != target:
+        where = md_code(ref) or "an unknown ref"
+        note = f"issues not filed: this run is on {where}, not {md_code(target)}"
+        return None, (note,)
+    return GitHubIssues(run_cmd, args.repo, run_url(environ)), ()
 
 
 def _credential_deferred(report: Report) -> bool:
@@ -116,7 +139,7 @@ def cmd_check(
         msg = "--smoke needs --live"
         raise WatchError(msg, EXIT_CONFIG)
     safe_run = redacting(run_cmd, environ)
-    issues = GitHubIssues(safe_run, args.repo, run_url(environ)) if args.file_issues else None
+    issues, notes = _issue_source(args, safe_run, environ)
     forced = tuple(dict.fromkeys(args.model))
     out_dir = Path(args.out_dir)
     config = GateConfig(
@@ -139,6 +162,7 @@ def cmd_check(
         smoke=args.smoke,
         forced=forced,
         clock=clock,
+        notes=notes,
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
     report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
@@ -222,6 +246,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--file-issues",
         action="store_true",
         help="skip models with a watch issue; file one per new model",
+    )
+    chk.add_argument(
+        "--file-issues-ref",
+        metavar="REF",
+        help="with --file-issues, file only when GITHUB_REF equals REF; otherwise report only",
     )
     chk.add_argument(
         "--model",

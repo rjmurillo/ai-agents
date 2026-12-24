@@ -57,7 +57,7 @@ class CheckOptions(NamedTuple):
     clock leaves too little time for a live run, `CREDENTIAL_REASON` when the
     live run has no API key in the environment.
     `transport` is the run's canonical transport name. `clock` times each live
-    row for `elapsed_s`.
+    row for `elapsed_s`. `notes` are report lines that explain the run's setup.
     """
 
     catalog: str
@@ -70,6 +70,7 @@ class CheckOptions(NamedTuple):
     smoke: bool = False
     forced: tuple[str, ...] = ()
     clock: Callable[[], float] = time.monotonic
+    notes: tuple[str, ...] = ()
 
 
 def live_budget_s(corpora: Sequence[Corpus]) -> int:
