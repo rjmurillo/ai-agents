@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -19,8 +19,12 @@ from tests.eval._cli_transport_test_support import Recorder, install_runner
 from tests.eval.test_claude_skill_harness import _stream, _workspace_snapshot
 from tests.lib.expectations import expect_equal
 
-if TYPE_CHECKING:
-    from pathlib import Path
+_EVAL_DIR = str(Path(__file__).resolve().parents[2] / "scripts" / "eval")
+sys.path.insert(0, _EVAL_DIR)
+try:
+    import _harness_fixture
+finally:
+    sys.path.remove(_EVAL_DIR)
 
 harness = sys.modules["_claude_skill_harness"]
 claude_env = shared.claude_env
@@ -155,7 +159,7 @@ def test_runs_with_tools_and_a_fixture_and_records_the_calls(
         skill_dir=None,
         skill_name=None,
         tools=READ_TOOLS,
-        prepare=harness.fixture_installer(fixture_dir),
+        prepare=_harness_fixture.fixture_installer(fixture_dir),
     )
 
     expect_equal(seen["files"], ["CLAUDE.md", "docs/retry.md"])
@@ -176,7 +180,7 @@ def test_refuses_a_run_whose_init_does_not_offer_a_requested_tool(
     claude_env: pytest.MonkeyPatch,
 ) -> None:
     install_runner(claude_env, Recorder(stdout=_stream(offered=("Read",))))
-    with pytest.raises(RuntimeError, match=r"did not offer the requested tools .*Grep"):
+    with pytest.raises(RuntimeError, match="did not offer every requested tool: Read,Grep"):
         harness.run_harness(
             "do X", model=shared.MODEL, skill_dir=None, skill_name=None, tools="Read,Grep"
         )
@@ -199,7 +203,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
         model=shared.MODEL,
         skill_dir=skill_dir,
         skill_name="demo",
-        prepare=harness.fixture_installer(fixture_dir),
+        prepare=_harness_fixture.fixture_installer(fixture_dir),
     )
 
     expect_equal(
@@ -213,27 +217,34 @@ def test_a_fixture_and_a_skill_share_the_workspace(
     )
 
 
-def test_refuses_a_symlink_added_after_the_installer_was_built(
-    claude_env: pytest.MonkeyPatch, fixture_dir: Path, tmp_path: Path
+@pytest.mark.parametrize("source", ["fixture", "skill"])
+def test_a_link_stays_a_link_when_the_run_has_tools(
+    claude_env: pytest.MonkeyPatch, fixture_dir: Path, skill_dir: Path, tmp_path: Path, source: str
 ) -> None:
-    prepare = harness.fixture_installer(fixture_dir)
-    _plant_link(fixture_dir / "docs" / "notes.md", tmp_path)
-    _install_never(claude_env)
-    with pytest.raises(RuntimeError, match="will not copy a symlink"):
-        harness.run_harness(
-            "do X", model=shared.MODEL, skill_dir=None, skill_name=None, prepare=prepare
-        )
-
-
-def test_refuses_a_skill_symlink_when_the_run_has_tools(
-    claude_env: pytest.MonkeyPatch, skill_dir: Path, tmp_path: Path
-) -> None:
-    _plant_link(skill_dir / "notes.md", tmp_path)
-    _install_never(claude_env)
-    with pytest.raises(RuntimeError, match="will not copy a symlink"):
-        harness.run_harness(
-            "do X", model=shared.MODEL, skill_dir=skill_dir, skill_name="demo", tools="Read"
-        )
+    """A followed link would put a file from outside inside the CLI's read block."""
+    planted, installed = {
+        "fixture": (fixture_dir, "notes.md"),
+        "skill": (skill_dir, ".claude/skills/demo/notes.md"),
+    }[source]
+    _plant_link(planted / "notes.md", tmp_path)
+    kept: list[bool] = []
+    stream = _stream(offered=("Read",))
+    install_runner(
+        claude_env,
+        Recorder(
+            stdout=stream,
+            on_call=lambda record: kept.append(Path(record["cwd"], installed).is_symlink()),
+        ),
+    )
+    harness.run_harness(
+        "do X",
+        model=shared.MODEL,
+        skill_dir=skill_dir,
+        skill_name="demo",
+        tools="Read",
+        prepare=_harness_fixture.fixture_installer(fixture_dir),
+    )
+    expect_equal(kept, [True])
 
 
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
@@ -249,7 +260,7 @@ def test_refuses_a_fixture_that_carries_project_settings(
             model=shared.MODEL,
             skill_dir=None,
             skill_name=None,
-            prepare=harness.fixture_installer(fixture_dir),
+            prepare=_harness_fixture.fixture_installer(fixture_dir),
         )
 
 
@@ -266,4 +277,4 @@ def test_a_prepare_failure_is_a_runtime_error(claude_env: pytest.MonkeyPatch) ->
 
 def test_refuses_a_missing_fixture_directory(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="fixture directory does not exist"):
-        harness.fixture_installer(tmp_path / "absent")
+        _harness_fixture.fixture_installer(tmp_path / "absent")

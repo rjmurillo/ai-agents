@@ -993,6 +993,9 @@ in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner wit
 tool-free.
 
 ```python
+from _claude_skill_harness import run_harness
+from _harness_fixture import fixture_installer
+
 reply = run_harness(
     "What is the Zorble client retry limit?",
     model="claude-sonnet-5-6",
@@ -1009,8 +1012,8 @@ that the CLI refused. The run fails when the CLI does not offer a requested tool
 or when the fixture carries `.claude/settings.json` or
 `.claude/settings.local.json`. A run with tools needs Claude Code 2.1.257 or
 later, for the setting that blocks reads outside the workspace. A skill's own
-`allowed-tools` does not lift that block. A fixture, or a skill that runs with
-tools, must not hold a symlink.
+`allowed-tools` does not lift that block, and neither does a symlink: the copy
+keeps it a link, so the CLI refuses a target outside the workspace.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
