@@ -125,6 +125,7 @@ EXAMPLE_PLACEHOLDER_RE = re.compile(
 CITATION_LABEL_RE = re.compile(
     r"\bcitations?\b[^.\n]*,\s*not\s+(?:local\s+)?paths?\b", re.IGNORECASE
 )
+BLOCKQUOTE_RE = re.compile(r"^\s*(?:>\s*)+")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
@@ -352,19 +353,55 @@ def owner_skills_for_script(line: str, script_ref: str) -> list[str]:
     """Return skills the line names as the owner of ``script_ref``.
 
     Two phrasings bind a script to one skill: "``ref`` in the ``owner``
-    skill" and "the ``owner`` skill's ``ref``". A skill named elsewhere on the
+    skill" and "the ``owner`` skill's ``ref``". "project-toolkit's" may stand
+    in place of "the" (issue #8069). A skill named elsewhere on the
     line is not an owner of this reference (issue #5872).
     """
     ref = re.escape(script_ref)
+    article = r"(?:the|project-toolkit['\u2019]s)"
     patterns = (
-        rf"`{ref}`\s+(?:in|of|from)\s+the\s+`([a-z][a-z0-9-]*)`\s+skill\b",
-        rf"\bthe\s+`([a-z][a-z0-9-]*)`\s+skill's\s+`{ref}`",
+        rf"`{ref}`\s+(?:in|of|from)\s+{article}\s+`([a-z][a-z0-9-]*)`\s+skill\b",
+        rf"\b{article}\s+`([a-z][a-z0-9-]*)`\s+skill's\s+`{ref}`",
     )
     return [
         match.group(1)
         for pattern in patterns
         for match in re.finditer(pattern, line, re.IGNORECASE)
     ]
+
+
+def is_plugin_attributed(lines: list[str], lineno: int, token: str) -> bool:
+    """True when the prose credits ``token`` to the project-toolkit plugin.
+
+    Matches "project-toolkit's `token`", "the project-toolkit plugin `token`",
+    "the project-toolkit skill `token`", and "`token` from project-toolkit". A
+    bare plugin name before the token is not a credit: a heading that ends in
+    "project-toolkit" says nothing about the next line. Prose wraps, so the
+    owner may sit on the line before or after the token (issue #8069). The
+    token itself must be on ``lineno``: a credited mention next door says
+    nothing about this one.
+
+    Returns:
+        Whether a credit binds the plugin to this mention of ``token``.
+    """
+    padded = ["", *lines, ""]
+    previous, line, following = (
+        BLOCKQUOTE_RE.sub("", text) for text in padded[lineno - 1 : lineno + 2]
+    )
+    # A heading is not part of the sentence below it.
+    before = "\n" if previous.startswith("#") else previous + "\n"
+    after = "\n" + following
+    name = rf"`(?P<token>{re.escape(token)})`"
+    owner = r"(?<![\w-])`?project-toolkit(?:-[a-z]+)*`?(?![\w-])"
+    patterns = (
+        rf"{owner}(?:['\u2019]s|\s+plugin(?:['\u2019]s)?|\s+skill)\s+{name}",
+        rf"{name}\s+(?:skill\s+)?(?:in|of|from|by)\s+(?:the\s+)?{owner}",
+    )
+    return any(
+        len(before) <= match.start("token") < len(before) + len(line)
+        for pattern in patterns
+        for match in re.finditer(pattern, before + line + after, re.IGNORECASE)
+    )
 
 
 def is_explicit_skill_route(line: str, token: str) -> bool:
