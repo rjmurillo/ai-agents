@@ -119,7 +119,11 @@ def _leg_durations_path(partition: str) -> str:
 
 
 def leg_digest_name(partition: str) -> str:
-    """The artifact that names the durations map one split leg partitioned from."""
+    """The artifact that names the durations map one split leg partitioned from.
+
+    Returns:
+        A file name inside LEG_DURATIONS_DIR.
+    """
     return f"durations-map-{partition}.txt"
 
 

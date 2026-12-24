@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "renovate.json"
 
 # Every Renovate update automerges. Richard directed this on 2026-11-23 (PR #7521):
@@ -127,18 +129,17 @@ def test_devcontainer_updates_automerge(config: dict[str, Any]) -> None:
     assert matches[-1] == len(rules) - 1
 
 
-def test_scanner_lock_and_action_share_one_pull_request(config: dict[str, Any]) -> None:
+def test_scanner_lock_and_action_share_one_pull_request(config: RenovateConfig) -> None:
     """The lock and the action must name one scanner, so they move together (#7835)."""
-    names = ("plugin-scanner", "hashgraph-online/ai-plugin-scanner-action")
-    groups = {
-        name: [
-            rule["groupName"]
-            for rule in config["packageRules"]
-            if name in rule.get("matchPackageNames", []) and "groupName" in rule
-        ]
-        for name in names
-    }
-    assert groups == dict.fromkeys(names, ["plugin scanner"])
+    grouped = [
+        (rule["matchPackageNames"], rule["groupName"])
+        for rule in config["packageRules"]
+        if "groupName" in rule
+    ]
+    expect_equal(
+        grouped,
+        [(["plugin-scanner", "hashgraph-online/ai-plugin-scanner-action"], "plugin scanner")],
+    )
 
 
 def test_no_package_rule_excludes_packages_from_automerge(config: dict[str, Any]) -> None:

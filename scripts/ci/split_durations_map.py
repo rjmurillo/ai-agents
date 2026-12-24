@@ -17,6 +17,8 @@ another one; `check` then fails, and a rerun of all jobs repairs it.
 `check` runs in the coverage job, which the required check needs. It fails when
 the legs report different maps, whatever the cause.
 
+Run it with `uv run`, which installs the `scripts` package it imports from.
+
 Exit codes: 0 ok, 1 the legs disagree or a leg reported no map, 2 config,
 3 GitHub did not answer the lookup.
 """
@@ -26,22 +28,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
-from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from scripts.ci import run_pytest_partition as runner
+from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
+from scripts.testing.duration_render import escape_command_data
 
-try:
-    from scripts.ci import run_pytest_partition as runner
-    from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
-    from scripts.testing.duration_render import escape_command_data
-except ModuleNotFoundError:  # pragma: no cover - exercised via direct file execution
-    sys.path.insert(0, str(_PROJECT_ROOT))
-    from scripts.ci import run_pytest_partition as runner
-    from scripts.ci.consecutive_breach import MAIN_REF, Fetch, PriorStateError, gh_fetch
-    from scripts.testing.duration_render import escape_command_data
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 KEY_PREFIX = "pytest-split-durations-"
 # One page is enough: main held 27 maps, about a day of pushes, on 2026-12-24.
@@ -68,6 +64,9 @@ def resolve_key(repository: str, run_id: str, fetch: Fetch = gh_fetch) -> str:
 
     The creation time stays the same on every attempt, so a rerun of one failed
     leg reads the map the other legs already used.
+
+    Returns:
+        The cache key every leg of this run restores, or an empty string.
     """
     run = json.loads(fetch(f"repos/{repository}/actions/runs/{run_id}"))
     listing = json.loads(
@@ -101,38 +100,40 @@ def _resolve(env: Mapping[str, str]) -> int:
     return 0
 
 
-def check_legs(artifacts: Path) -> list[str]:
-    """What is wrong with the maps the legs reported; empty when all legs agree."""
-    digests: dict[str, str] = {}
-    problems: list[str] = []
+def leg_digests(artifacts: Path) -> dict[str, str]:
+    """The map digest each split leg reported.
+
+    Returns:
+        One entry per split leg, empty when that leg's report is absent or blank.
+    """
+    digests = {}
     for partition in runner.split_names():
-        path = artifacts / runner.leg_digest_name(partition)
-        digest = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
-        if digest:
-            digests[partition] = digest
-        else:
-            problems.append(f"{partition} reported no durations map in {path.name}")
-    if len(set(digests.values())) > 1:
-        used = ", ".join(f"{leg}={digest}" for leg, digest in digests.items())
-        problems.append(f"the split legs used different durations maps: {used}")
-    return problems
+        report = artifacts / runner.leg_digest_name(partition)
+        digests[partition] = report.read_text(encoding="utf-8").strip() if report.is_file() else ""
+    return digests
 
 
 def _check(artifacts: Path) -> int:
-    problems = check_legs(artifacts)
-    for problem in problems:
-        print(
-            f"::error title=pytest-split::{problem}. Some test modules may have run on no "
-            "leg. Rerun all jobs of this run, not only the failed ones."
-        )
-    if problems:
-        return 1
-    shared = (artifacts / runner.leg_digest_name(runner.split_names()[0])).read_text("utf-8")
-    print(f"every split leg used the same durations map: {shared.strip()}")
-    return 0
+    digests = leg_digests(artifacts)
+    reported = set(digests.values())
+    if len(reported) == 1 and all(reported):
+        print(f"every split leg used the same durations map: {reported.pop()}")
+        return 0
+    used = ", ".join(f"{leg}={digest or 'no report'}" for leg, digest in digests.items())
+    print(
+        f"::error title=pytest-split::the split legs used different durations maps: {used}. "
+        "Some test modules may have run on no leg. Rerun all jobs of this run, not only "
+        "the failed ones."
+    )
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run ``resolve`` or ``check``.
+
+    Returns:
+        The exit code the module docstring lists.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("resolve", help="write this run's cache key to GITHUB_OUTPUT")

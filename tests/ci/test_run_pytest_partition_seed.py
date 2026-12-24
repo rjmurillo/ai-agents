@@ -9,6 +9,7 @@ import pytest
 
 from scripts.ci import run_pytest_partition as mod
 from tests.ci.run_pytest_partition_helpers import capture_runner
+from tests.lib.expectations import expect_equal
 
 
 def _restore(root: Path, payload: bytes) -> Path:
@@ -87,4 +88,4 @@ def test_a_split_leg_reports_the_map_it_partitioned_from(
         expected = hashlib.sha256(restored).hexdigest()[:12]
     mod.main(["--partition", "split-4"])
     report = tmp_path / mod.LEG_DURATIONS_DIR / mod.leg_digest_name("split-4")
-    assert report.read_text(encoding="utf-8") == f"{expected}\n"
+    expect_equal(report.read_text(encoding="utf-8"), f"{expected}\n")
