@@ -11,7 +11,9 @@ first test ran.
 A module with recorded durations takes part in the longest-first balance below.
 A module with no recorded duration (a new file) goes to the leg its path hash
 picks. Every leg reads the same map and hashes the same path, so each test file
-lands on exactly one leg whatever the map holds.
+lands on exactly one leg whatever the map holds. Legs that read different maps
+break that: some files land on no leg. `scripts/ci/split_durations_map.py` picks
+one map per run and fails the run when the legs disagree (issue #7835).
 
 pytest-split's `least_duration` places single tests, so it spread the tests of
 1835 of 1984 modules across the five legs (run 39886538175, 2026-10-23). Tests

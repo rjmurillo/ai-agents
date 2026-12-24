@@ -70,3 +70,21 @@ class TestSeedLegDurations:
         monkeypatch.setattr(mod, "_PROJECT_ROOT", tmp_path)
         mod.main(["--partition", "pr-autofix"])
         assert not (tmp_path / mod.LEG_DURATIONS_DIR).exists()
+
+
+@pytest.mark.parametrize(
+    ("restored", "expected"), [('{"a::t": 1.0}', "eaef75a88270\n"), (None, "missing\n")]
+)
+def test_a_split_leg_reports_the_map_it_partitioned_from(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, restored: str | None, expected: str
+) -> None:
+    """The coverage job compares these files across legs (issue #7835)."""
+    capture_runner(monkeypatch)
+    monkeypatch.setattr(mod, "_PROJECT_ROOT", tmp_path)
+    if restored is not None:
+        (tmp_path / mod.DURATIONS_RESTORE_PATH).parent.mkdir()
+        (tmp_path / mod.DURATIONS_RESTORE_PATH).write_text(restored, encoding="utf-8")
+    mod.main(["--partition", "split-4"])
+    report = tmp_path / mod.LEG_DURATIONS_DIR / mod.leg_digest_name("split-4")
+    if (reported := report.read_text(encoding="utf-8")) != expected:
+        pytest.fail(f"split-4 reported {reported!r}")

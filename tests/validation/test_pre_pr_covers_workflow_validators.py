@@ -58,6 +58,10 @@ import workflow_validator_inventory as inventory
 # Validators a pull-request workflow runs that no pre_pr gate runs, with the
 # reason. One place, so a reader can see every gap and why it is allowed.
 EXEMPT: dict[str, str] = {
+    "explain_dispatch_closure": (
+        "posts a pull request comment about a result that verify_dispatch_closure.py "
+        "already decided. It needs a pull request and a write token, and it judges no file."
+    ),
     "testmon_seed_build": (
         "The testmon-seed job runs the on-demand git_hook_policy.py pytest "
         "wrapper through this script on a push to main to build the testmon "
