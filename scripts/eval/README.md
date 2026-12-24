@@ -22,7 +22,7 @@ python3 scripts/eval/eval-agents.py --agent analyst --dry-run
 python3 scripts/eval/eval-knowledge-integration.py --skill cva-analysis --dry-run
 
 # Eval rule activation (does the rule fire when conditions hold?):
-uv run python scripts/eval/eval-rule-activation.py \
+python3 scripts/eval/eval-rule-activation.py \
   --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json --dry-run
 
 # Detect pairwise skill overlap (are two skills redundant with each other?):

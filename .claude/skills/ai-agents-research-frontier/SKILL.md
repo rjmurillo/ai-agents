@@ -53,7 +53,7 @@ issue, or write-up. All commands run from the repo root.
 | ADR-069 status is accepted | `head -5 .project-toolkit/architecture/ADR-069-context-corpus-is-the-product.md` |
 | ADR-072 status is accepted | `sed -n '1,15p' .project-toolkit/architecture/ADR-072-jtbd-plugin-architecture.md` |
 | ADR-068 status is accepted | `sed -n '1,10p' .project-toolkit/architecture/ADR-068-consolidated-hook-dispatcher.md` |
-| Rule-activation eval exists with a no-spend path | `uv run python scripts/eval/eval-rule-activation.py --help` |
+| Rule-activation eval exists with a no-spend path | `python3 scripts/eval/eval-rule-activation.py --help` |
 | Runtime contract tests pass | `uv run pytest tests/build_scripts/test_generate_hooks_runtime_contract.py -q` |
 | Tool-call hooks retired (ADR-097) | `ls .claude/hooks/PreToolUse/` expects no `invoke_*_guard.py` |
 

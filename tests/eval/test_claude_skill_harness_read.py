@@ -120,6 +120,8 @@ class TestReferenceRead:
             "@C:\\secret",
             "@zz @/etc/passwd",
             "`see @/etc/passwd now`",
+            "\ufeff@/etc/passwd",
+            '@" /etc/passwd"',
         ],
     )
     @pytest.mark.parametrize("reference", [None, _REF])
@@ -164,7 +166,19 @@ class TestReferenceRead:
             outcome = str(exc)
         assert ("mentions a file outside" in outcome) is refused
 
-    @pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md", ".claude"])
+    @pytest.mark.parametrize(("prompt", "refused"), [('"@/etc/passwd"', True), ("x", False)])
+    def test_a_prompt_mention_cannot_reach_a_placeholder(
+        self, skill_dir: Path, prompt: str, refused: bool
+    ) -> None:
+        (skill_dir / "SKILL.md").write_text("---\nname: demo\n---\nDo $1\n", encoding="utf-8")
+        try:
+            harness._refuse_outside_mentions(prompt, skill_dir)
+            outcome = ""
+        except RuntimeError as exc:
+            outcome = str(exc)
+        assert ("mentions a file outside" in outcome) is refused
+
+    @pytest.mark.parametrize("name", ["CLAUDE.md", "claude.md", "AGENTS.md", ".claude"])
     def test_a_skill_with_its_own_instruction_file_is_refused(
         self, claude_env: pytest.MonkeyPatch, skill_dir: Path, name: str
     ) -> None:

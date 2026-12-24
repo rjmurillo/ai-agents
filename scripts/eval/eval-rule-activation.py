@@ -20,25 +20,25 @@ Compares mechanisms per scenario, aggregates to per-rule verdict.
 
 Usage:
     # Eval one rule
-    uv run python scripts/eval/eval-rule-activation.py \
+    python3 scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json
 
     # Dry run (skip API calls)
-    uv run python scripts/eval/eval-rule-activation.py \
+    python3 scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json --dry-run
 
     # Multiple rules at once
-    uv run python scripts/eval/eval-rule-activation.py \
+    python3 scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/*.json
 
     # Save results
-    uv run python scripts/eval/eval-rule-activation.py \
+    python3 scripts/eval/eval-rule-activation.py \
         --scenarios tests/evals/rule-scenarios/working-with-legacy-code.json \
         --output rule-activation-results.json
 
     # One scenario, repeated, on chosen arms. skill-routed installs the skill
     # in a Claude Code workspace and invokes it as /<name> (#6737).
-    EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
+    EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-rule-activation.py \
         --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
         --repeats 10 --arms harness-baseline skill-routed --judge-repeats 1
 

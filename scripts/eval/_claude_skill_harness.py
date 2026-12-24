@@ -57,7 +57,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
@@ -85,8 +84,9 @@ READ_TOOL = "Read"
 _INERT_FRONTMATTER = frozenset(
     "name version description license metadata argument-hint user-invocable".split()
 )
-#: One `@` file mention, read both as a bare word and as a quoted path.
-_MENTION_RE = re.compile(r"""(?<!\S)@(?=(\S*))(?=(?:"([^"\n]*)|'([^'\n]*))?)""")
+#: One `@` file mention, read both as a bare word and as a quoted path. Only a
+#: character measured to stop the expansion may stand before a skipped `@`.
+_MENTION_RE = re.compile(r"""(?<![A-Za-z0-9_"`\[(^,>:])@(?=(\S*))(?=(?:"([^"\n]*)|'([^'\n]*))?)""")
 #: A value the CLI fills into a skill body. PowerShell's `$env:` is not one.
 _PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
 
@@ -192,7 +192,7 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
                 f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: a link leaves it"
             )
         # `Read` loads one of these from a folder it opens, along with its `@` imports.
-        if any(path.name in _INSTRUCTION_NAMES for path in source.rglob("*")):
+        if any(path.name.casefold() in _INSTRUCTION_NAMES for path in source.rglob("*")):
             raise RuntimeError(
                 f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: it holds "
                 "an instruction file"
@@ -212,7 +212,8 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
 #: the sandbox would load into both arms, so the control would not be empty.
 _AMBIENT_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".claude/CLAUDE.md")
 #: Names a skill may not hold, because the CLI would load them as instructions.
-_INSTRUCTION_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude"})
+#: Lowercase, since a case-insensitive disk loads `claude.md` too.
+_INSTRUCTION_NAMES = frozenset({"claude.md", "claude.local.md", "agents.md", ".claude"})
 
 
 def ambient_instruction_paths(start: Path) -> list[Path]:
@@ -317,6 +318,8 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
 
 def frontmatter_error(skill_dir: Path) -> str | None:
     """Return why the skill-read arm refuses this skill's frontmatter, or None."""
+    import yaml  # only this arm needs it, so the other arms run without PyYAML
+
     parts = re.split(
         r"^---\s*$", (skill_dir / "SKILL.md").read_text(encoding="utf-8"), maxsplit=2, flags=re.M
     )
@@ -339,7 +342,7 @@ def _mentions_outside_file(text: str) -> bool:
     at the start of a line or after a space, code fences and longer backtick spans
     included. It does not expand one after a letter, quote, bracket, or backtick.
     """
-    paths = [part.strip("\"'") for match in _MENTION_RE.findall(text) for part in match]
+    paths = [part.strip("\"'\ufeff \t") for match in _MENTION_RE.findall(text) for part in match]
     return any(
         path.startswith(("~", "/", "\\"))
         or re.match(r"[A-Za-z]:[\\/]", path) is not None
@@ -356,13 +359,18 @@ def _refuse_outside_mentions(prompt: str, skill_dir: Path | None) -> None:
     with `--tools ""`. No tool event records it, so the check runs before launch.
     A mention inside a file that `Read` returned was not expanded in 3 of 3 runs,
     so reference files are not scanned. A placeholder counts as an outside path,
-    because the CLI fills it before it expands mentions.
+    because the CLI fills it before it expands mentions. For the same reason a skill
+    with a placeholder refuses any prompt that holds an `@`: shell-style splitting
+    can strip the quote that kept it from expanding.
     """
     texts = [prompt]
+    filled = False
     if skill_dir is not None:
         body = (skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
-        texts.append(_PLACEHOLDER_RE.sub("/../ ", body))
-    if any(map(_mentions_outside_file, texts)):
+        rendered, count = _PLACEHOLDER_RE.subn("/../ ", body)
+        texts.append(rendered)
+        filled = count > 0 and "@" in prompt
+    if filled or any(map(_mentions_outside_file, texts)):
         raise RuntimeError(
             f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file "
             "outside the workspace"
