@@ -35,7 +35,8 @@ Any other shape keeps the finding blocking: a parameter, another call, an
 attribute, a rebound or shadowed name, a star import, or a file that does not
 parse. A file that uses a listed dynamic binder, such as `locals`, `exec`, or
 `setattr`, also keeps it blocking. The proof and the list are in
-`scripts/validation/semgrep_constant_sql.py`.
+`scripts/validation/semgrep_constant_sql.py`. The gate prints a `NOTE` with the
+path, line, and rule for each finding it clears.
 
 Issue #7876, opened by the repository owner, asks for this exception in the hook
 policy.
@@ -49,26 +50,28 @@ added after the first candidate, so the set is not held out.
 |---|---:|
 | Base `ae0544be06` (2026-12-23) | 16/24 |
 | Rule excluded for files without a SQLAlchemy import | 11/24 |
-| This amendment, `121e8e2ae7` (2026-12-23) | 24/24 |
+| This amendment, `f3b03ad23e` (2026-12-23) | 24/24 |
 
 Alternatives rejected:
 
 - **Exclude the rule for files that do not import SQLAlchemy.** This unblocked
   all 13 injection and unproved cases in files without that import. The other
   matching registry rule, `formatted-sql-query`, reports at `WARNING`.
+- **Allowlist an inline `nosemgrep` directive.** The scan disables native
+  suppressions, and an annotation proves nothing about the SQL.
 - **Document the literal-SQL pattern only.** Each false positive still costs a
   push attempt.
 
 Limits:
 
 - The proof reads one file and finds dynamic rebinding by name. It cannot see
-  another module or a mock that sets this module's attribute, or a binder
-  reached through a string.
+  another module or a mock that sets this module's attribute, a binder reached
+  through a string, or a write to a closure cell.
 - SQL from a function parameter stays blocked even when every caller passes a
   literal. The second push in issue #7876 has this shape and still blocks.
 - The remote Semgrep check has its own policy and does not change.
 
-To roll back, remove the `is_constant_sql_finding` clause from
+To roll back, remove the `_clears` clause from `findings_are_nonblocking` in
 `scripts/validation/semgrep_findings.py`. The rule then blocks every match.
 
 Refs: issue #7876.
