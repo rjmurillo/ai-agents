@@ -33,6 +33,9 @@ REFRESH_TIMEOUTS_SECONDS = (15, 45)
 
 _Result = tuple[int, str, str]
 
+#: The command and result of each retry of a run, as ``retried_snapshot`` returns them.
+Retried = tuple[tuple[tuple[str, ...], _Result], ...]
+
 # Retry results this run, good or bad, by command. About ten gates refresh the same
 # base, and up to a minute for each would outlast the pre-push job's 9m limit.
 _retried: dict[tuple[str, ...], _Result] = {}
@@ -42,11 +45,24 @@ class BaseRefreshTimeoutError(Exception):
     """The remote did not answer a base refresh within the retry limit."""
 
     def __init__(self, base_ref: str, detail: str) -> None:
+        self.base_ref = base_ref
+        self.detail = detail
         super().__init__(
             f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
             f"({detail.strip()}). The remote or this host is slow, so this gate gave no "
             "verdict on the diff. Re-run when the load drops."
         )
+
+    def __reduce__(self) -> tuple[type[BaseRefreshTimeoutError], tuple[str, str]]:
+        """Rebuild from the two arguments, not from the one formatted message in ``args``.
+
+        A gate that raises in a pool worker sends this exception to the caller
+        through a pickle, which needs ``__init__`` to accept what it is given.
+
+        Returns:
+            The class and the ``base_ref`` and ``detail`` it was built with.
+        """
+        return type(self), (self.base_ref, self.detail)
 
 
 def _timed_out(result: _Result) -> bool:
@@ -95,3 +111,23 @@ def run_with_timeout_retry(
 def reset_refresh_timeouts() -> None:
     """Forget remembered results so the next run asks the remote again."""
     _retried.clear()
+
+
+def retried_snapshot() -> Retried:
+    """Copy the remembered results, to hand to the gate workers with the other base-ref state.
+
+    A worker starts empty. With these results a gate in a worker raises
+    :class:`BaseRefreshTimeoutError` for a command that timed out in the caller, as
+    a gate in a serial run does. One difference stays: a timeout that a worker meets
+    after the pool started is remembered in that worker only, so another worker can
+    ask the remote once more, where a serial run would not.
+
+    Returns:
+        The command and result of each remembered retry, as a tuple that pickles.
+    """
+    return tuple(_retried.items())
+
+
+def adopt_retried(snapshot: Retried) -> None:
+    """Worker side of :func:`retried_snapshot`: remember what the caller remembered."""
+    _retried.update(snapshot)

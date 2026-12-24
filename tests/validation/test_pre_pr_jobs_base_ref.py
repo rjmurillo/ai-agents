@@ -43,6 +43,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+import base_refresh
 import checks_ci_parity
 import checks_common
 import pre_pr_console
@@ -103,7 +104,7 @@ class TestWorkersShareOneBaseRefAnswer:
         key, note = resolved
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        expect_equal(state, (tmp_path, {key: "origin/main"}, frozenset(), frozenset({note})))
+        expect_equal(state, (tmp_path, {key: "origin/main"}, frozenset(), frozenset({note}), ()))
 
         # A worker starts empty, adopts, and then answers without a query or a note.
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
@@ -163,7 +164,7 @@ class TestWorkersShareOneBaseRefAnswer:
     def test_the_state_is_a_copy(resolved: _Resolved, tmp_path: Path) -> None:
         key, _note = resolved
 
-        _adopt, (_root, cache, _failures, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
+        _adopt, (_root, cache, *_rest) = pre_pr_jobs.base_ref_worker_state(tmp_path)
         cache["x", "y", "z"] = None
 
         expect_equal(checks_common.base_ref_state()[0], {key: "origin/main"})
@@ -241,13 +242,35 @@ class TestTheCallerFetchesBeforeTheWorkers:
         expect(
             adopt is pre_pr_jobs.adopt_base_ref_state, "adopt is pre_pr_jobs.adopt_base_ref_state"
         )
-        expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
+        expect_equal(state, (tmp_path, {}, frozenset(), frozenset(), ()))
         captured = capsys.readouterr()
         expect_equal(captured.out, "")
         expect_equal(
             captured.err,
             "NOTE: initial base refresh failed (PRE_PR_POOL_DEBUG=1 shows the cause). "
-            "Gates will retry.\n",
+            "Gates still run.\n",
+        )
+
+    @staticmethod
+    def test_a_refresh_timeout_preserves_worker_state_and_the_fetch_lock(
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        def slow(_root: Path, _label: str) -> str:
+            raise base_refresh.BaseRefreshTimeoutError("origin/main", "git fetch timed out")
+
+        monkeypatch.setattr(checks_ci_parity, "require_base_ref", slow)
+
+        adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
+
+        expect(
+            adopt is pre_pr_jobs.adopt_base_ref_state, "adopt is pre_pr_jobs.adopt_base_ref_state"
+        )
+        expect_equal(state, (tmp_path, {}, frozenset(), frozenset(), ()))
+        expect(
+            "initial base refresh failed" in capsys.readouterr().err,
+            '"initial base refresh failed" in capsys.readouterr().err',
         )
 
     @staticmethod
@@ -268,7 +291,7 @@ class TestTheCallerFetchesBeforeTheWorkers:
         expect(
             adopt is pre_pr_jobs.adopt_base_ref_state, "adopt is pre_pr_jobs.adopt_base_ref_state"
         )
-        expect_equal(state, (tmp_path, {}, frozenset(), frozenset()))
+        expect_equal(state, (tmp_path, {}, frozenset(), frozenset(), ()))
         expect(
             "(RuntimeError: not a base-ref failure)" in capsys.readouterr().err,
             '"(RuntimeError: not a base-ref failure)" in capsys.readouterr().err',

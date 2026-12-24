@@ -1,47 +1,42 @@
 """``pre_pr.py --jobs``: start the gates in worker processes, read them in order.
 
-``pre_pr.main`` opens :func:`started_gates` around the sequence loop and hands
-the loop a runner wrapped by :func:`reading_started`. The loop in
-``pre_pr_sequence.run_all_validations`` does not change: it still decides, in
-table order, which gate is skipped and which is run and recorded. A gate it runs
-returns the result its worker already has.
+``pre_pr.main`` opens :func:`started_gates` around the sequence loop and hands the loop a runner
+wrapped by :func:`reading_started`. The loop in ``pre_pr_sequence.run_all_validations`` does not
+change: it still decides, in table order, which gate is skipped and which is run and recorded. A
+gate it runs returns the result its worker already has.
 
-Gates may overlap only when none of them changes what another reads. The
-decisions that keep that true live here:
+Gates may overlap only when none of them changes what another reads. The decisions that keep that
+true live here:
 
-- how many workers the run may use. ``--jobs`` above 1 needs
-  ``SKIP_AUTOFIX=1``: without it Markdown Linting rewrites files
-  (``markdownlint-cli2 --fix``, ``checks_tooling.validate_markdown_lint``)
-  while other gates read them. A gate in ``REWRITES_THE_TREE`` that will run
-  has the same effect. In both cases the run stays serial and says so. The
-  count is also held to the CPUs this process may use.
-- which gates start. Only a gate the loop will run: not one the pre-push hook
-  defers (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips.
-  That rule is ``pre_pr_sequence.skip_reason``, the function the loop reads
-  for every row. A started gate the loop never reads would run for nothing,
-  and a gate that was not started runs in the loop, so a wrong answer there
-  costs time and never a verdict. ``test_pre_pr_jobs.py`` runs the loop and
+- how many workers the run may use. ``--jobs`` above 1 needs ``SKIP_AUTOFIX=1``: without it
+  Markdown Linting rewrites files (``markdownlint-cli2 --fix``,
+  ``checks_tooling.validate_markdown_lint``) while other gates read them. A gate in
+  ``REWRITES_THE_TREE`` that will run has the same effect. In both cases the run stays serial and
+  says so. The count is also held to the CPUs this process may use.
+- which gates start. Only a gate the loop will run: not one the pre-push hook defers
+  (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips. That rule is
+  ``pre_pr_sequence.skip_reason``, the function the loop reads for every row. A started gate the
+  loop never reads would run for nothing, and a gate that was not started runs in the loop, so a
+  wrong answer there costs time and never a verdict. ``test_pre_pr_jobs.py`` runs the loop and
   fails when the started rows differ from the rows it runs.
-- what a worker adopts from the caller. A worker starts with an empty base-ref
-  cache, so each one would repeat the ``gh pr view`` query and print the
-  ``[base-ref] selected`` note again. The caller resolves the base ref once
-  and every worker adopts the answer: one query and one note per run, as in
-  the serial run (``checks_common._reset_gh_base_cache`` scopes both to a run).
-  One difference stays: when the caller's query fails and a later one in a
-  worker succeeds, each such worker prints the note, where the serial run
-  prints it once.
+- what a worker adopts from the caller. A worker starts with an empty base-ref cache, so each one
+  would repeat the ``gh pr view`` query and print the ``[base-ref] selected`` note again. The
+  caller resolves the base ref once and every worker adopts the answer: one query and one note per
+  run, as in the serial run (``checks_common._reset_gh_base_cache`` scopes both to a run). One
+  difference stays: when the caller's query fails and a later one in a worker succeeds, each such
+  worker prints the note, where the serial run prints it once. Each worker also adopts the results
+  of the refreshes that the caller retried (``base_refresh.retried_snapshot``), so it does not ask
+  the remote again after a timeout.
 
-The pool puts one shared write in turn: several gates run ``git fetch`` on the
-base ref (``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the
-caller and each worker the lock from ``base_fetch_lock``, unless the lock times
-out. The caller sets its lock before the pool opens. A run selected as serial
-takes no lock. Each other path that two gates write has the lock or the atomic
-write of its tool: ``.project-toolkit/metrics/gate-latency-w8-shared-writes.md``.
+The pool puts one shared write in turn: several gates run ``git fetch`` on the base ref
+(``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller and each worker the
+lock from ``base_fetch_lock``, unless the lock times out. The caller sets its lock before the pool
+opens. A run selected as serial takes no lock. Each other path that two gates write has the lock or
+the atomic write of its tool: ``.project-toolkit/metrics/gate-latency-w8-shared-writes.md``.
 
-One order stays: the first fetch ends before a gate reads the base ref. One
-at a time, the first gate that fetches ends before the next gate starts.
-Workers have no such order, so the caller fetches once before the pool opens
-(``base_ref_worker_state``).
+One order stays: the first fetch ends before a gate reads the base ref. One at a time, the first
+gate that fetches ends before the next gate starts. Workers have no such order, so the caller
+fetches once before the pool opens (``base_ref_worker_state``).
 """
 
 from __future__ import annotations
@@ -56,6 +51,7 @@ from typing import TYPE_CHECKING
 
 # Bare names, as ``pre_pr.py`` imports them: one module object each, so the
 # caches below are the ones the gates read.
+import base_refresh
 import checks_ci_parity
 import checks_common
 import pre_pr_console
@@ -170,11 +166,13 @@ def adopt_base_ref_state(
     cache: _BaseRefCache,
     failures: frozenset[tuple[str, str, str]],
     printed: frozenset[str],
+    retried: base_refresh.Retried = (),
 ) -> None:
     """Worker side: fetch in turn; take the caller's base-ref answer and what it printed."""
     fetches_in_turn(repo_root)
     checks_common.adopt_base_ref_state(cache, failures)
     pre_pr_console.reset_noted(printed)
+    base_refresh.adopt_retried(retried)
 
 
 def base_ref_worker_state(repo_root: Path) -> WorkerState:
@@ -190,11 +188,11 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     """
     try:
         checks_common.resolve_branch_base_ref(repo_root)
-        # Warm the same ref the first gate will require. Gates retry and report failures.
+        # Warm the same ref the first gate will require. Each gate then reports its own result.
         checks_ci_parity.require_base_ref(repo_root, "The gate workers")
-    except checks_ci_parity.BaseRefUnavailable:
+    except (checks_ci_parity.BaseRefUnavailable, checks_common.BaseRefreshTimeoutError):
         logger.debug("The first base refresh failed", exc_info=True)
-        note("initial base refresh failed (PRE_PR_POOL_DEBUG=1 shows the cause). Gates will retry.")
+        note("initial base refresh failed (PRE_PR_POOL_DEBUG=1 shows the cause). Gates still run.")
     except (OSError, RuntimeError, ValueError) as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch lock (``pre_pr_pool._computed``).
@@ -204,7 +202,8 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
             f"({type(failed).__name__}: {failed}); each gate resolves it."
         )
     answers, logged = checks_common.base_ref_state()
-    return adopt_base_ref_state, (repo_root, answers, frozenset(logged), pre_pr_console.noted())
+    seen = (answers, frozenset(logged), pre_pr_console.noted(), base_refresh.retried_snapshot())
+    return adopt_base_ref_state, (repo_root, *seen)
 
 
 @contextlib.contextmanager

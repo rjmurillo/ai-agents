@@ -18,6 +18,7 @@ Coverage:
 from __future__ import annotations
 
 import argparse
+import copy
 import io
 import multiprocessing
 import os
@@ -38,7 +39,24 @@ from tests.validation.pre_pr_pool_helpers import inline as _inline
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+# Import the way production imports (issue #2223): one class per exception.
+_VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
+if str(_VALIDATION_DIR) not in sys.path:
+    sys.path.insert(0, str(_VALIDATION_DIR))
+import checks_ci_parity
+import checks_common
+from base_refresh import BaseRefreshTimeoutError
+
 _ARGS = argparse.Namespace(quick=False)
+
+# Each class ``pre_pr.run_validation`` maps to a gate state, plus its plain
+# ``Exception`` branch.
+_MAPPED_ERRORS = [
+    pytest.param(checks_common.MissingScriptSkip("a.py not present"), id="skip"),
+    pytest.param(BaseRefreshTimeoutError("origin/main", " git fetch timed out\n"), id="timeout"),
+    pytest.param(checks_ci_parity.BaseRefUnavailable("no base ref"), id="unavailable"),
+    pytest.param(RuntimeError("boom"), id="any-exception"),
+]
 
 
 def _descriptor(number: int) -> tuple[int, int]:
@@ -143,6 +161,36 @@ class TestWorkerEntry:
         if not isinstance(run.error, SystemExit):
             pytest.fail("Expected run.error to be a SystemExit")
         expect_equal(run.error.code, 3)
+
+    @staticmethod
+    @pytest.mark.parametrize("error", _MAPPED_ERRORS)
+    def test_it_sends_every_error_the_runner_maps_to_a_state(error: Exception) -> None:
+        pre_pr_pool_worker._check_transport(error)
+
+    @staticmethod
+    @pytest.mark.parametrize("error", _MAPPED_ERRORS)
+    def test_the_rebuilt_error_equals_the_original(error: Exception) -> None:
+        rebuilt = copy.copy(error)
+
+        expect_equal(type(rebuilt), type(error))
+        expect_equal(str(rebuilt), str(error))
+
+    @staticmethod
+    def test_the_rebuilt_timeout_keeps_its_base_ref_and_detail() -> None:
+        error = BaseRefreshTimeoutError("origin/main", "git fetch timed out")
+
+        rebuilt = copy.copy(error)
+
+        expect_equal((rebuilt.base_ref, rebuilt.detail), ("origin/main", "git fetch timed out"))
+
+    @staticmethod
+    def test_it_refuses_an_error_that_arrives_with_another_message() -> None:
+        class Rewrites(Exception):  # noqa: N818 - a stand-in, not an error class
+            def __init__(self, first: str, second: str) -> None:
+                super().__init__(f"{first} {second}")
+
+        with pytest.raises(RuntimeError, match="Rewrites does not cross the process boundary"):
+            pre_pr_pool_worker._check_transport(Rewrites("a", "b"))
 
     @staticmethod
     def test_outside_a_worker_the_sigterm_handler_is_left_alone() -> None:
