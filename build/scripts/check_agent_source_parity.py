@@ -84,7 +84,6 @@ EXIT CODES (ADR-035)
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 from pathlib import Path
@@ -121,6 +120,7 @@ from detect_agent_drift import (  # noqa: E402
     normalize_content,
     remove_yaml_frontmatter,
 )
+from skill_template_grammar import RENDER_ERRORS, read_shared_source  # noqa: E402
 
 from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
     FrontmatterStatus,
@@ -257,26 +257,17 @@ def _read(path: Path) -> str:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
 
 
-_RENDER_ERRORS = (
-    agent_templates.TemplateGrammarError,
-    agent_templates.MissingPartialError,
-    agent_templates.PartialNewlineError,
-    agent_templates.UnresolvedTagError,
-)
-
-
 def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) -> str:
     try:
         return str(agent_templates.render_claude(tmpl, partials, table or {}))
-    except (*_RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
+    except (*RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
         raise ConfigError(f"cannot render {tmpl}: {exc}") from exc
 
 
 def _read_shared(shared: Path) -> str:
     try:
-        grammar = importlib.import_module("skill_template_grammar")
-        return str(grammar.read_shared_source(shared))
-    except (*_RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
+        return str(read_shared_source(shared))
+    except (*RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
         problem = f"cannot read {shared}: {exc}"
         raise ConfigError(problem) from exc
 
