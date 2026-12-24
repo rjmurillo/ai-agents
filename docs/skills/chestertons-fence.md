@@ -57,7 +57,9 @@ uv run python .claude/skills/chestertons-fence/scripts/investigate.py --target s
 | `--change` | Description of the proposed change. Required. |
 | `--format` | `text` (default) or `json`. |
 
-The script exits 0 when it prints the report. It exits 1 when the target path contains `..` or the target is not readable text.
+The script exits 0 when it prints the report. It exits 1 when the target path contains `..`, when a relative target resolves outside the working directory, or when an ADR or the report template is not UTF-8. A copy of the script outside the plugin applies the same path rules.
+
+The dependent search covers tracked Markdown, YAML, and common source files, such as Python, PowerShell, shell, JavaScript, and TypeScript. It skips JSON and JSONL, which are mostly data.
 
 For code committed in 2023 or later, the skill applies stricter evidence rules:
 
