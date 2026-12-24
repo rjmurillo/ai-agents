@@ -189,7 +189,7 @@ claude mcp add --scope user --transport http github \
   --header "Authorization: Bearer $GITHUB_PAT"
 ```
 
-For `failure-analyst` and `failure-mode-judge`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
+For `analyst`, `failure-analyst` and `failure-mode-judge`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
 omit Actions. Add `--header "X-MCP-Toolsets: default,actions"` and
 `--header "X-MCP-Readonly: true"` to the command above for a read-only setup.
 Grant the token read access to Actions and Contents on the selected repository.
