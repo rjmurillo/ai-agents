@@ -12,9 +12,10 @@ code block of ``src/claude/skills/<name>/SKILL.md``. Plain prose that names a
 command is not an instruction. The other vendor trees are generated from this
 one, and ``build_all.py --check`` holds them equal, so they are not scanned.
 
-Not covered: ``references/*.md`` files, other ``gh`` subcommands, a four-space
-indented code block, and a command split over a line break (a wrapped code span,
-or a trailing backslash in a fence). A reviewer still owns those.
+Not covered: ``references/*.md`` files, other ``gh`` subcommands, a flag other
+than ``-R`` or ``--repo`` before the subcommand, a four-space indented code block,
+and a command split over a line break (a wrapped code span, or a trailing
+backslash in a fence). A reviewer still owns those.
 
 Allowlist
 ---------
