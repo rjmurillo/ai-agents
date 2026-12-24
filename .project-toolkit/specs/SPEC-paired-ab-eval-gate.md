@@ -253,7 +253,7 @@ Search, rechecked at `df26bfb752` (2026-11-29) over the four skill folders under
 - The catch-rate corpus tests agent text. The reviewer sees "The introducing diff and its commit subject." (`evals/code-review-catch-rate/README.md:21`) Its baseline reads "3/32". (`evals/code-review-catch-rate/README.md:39`) At that size it cannot show a small loss.
 - The e2e delivery script scores a plan: "plan quality, NOT delivered code". (`scripts/eval/eval-e2e-delivery.py:11`)
 
-Finding: in the paths searched, no eval scores review, push, ship, or PR work as delivered work in a tool session with the plugin on and off. Issue #7877 is the open record that touches the gap.
+Finding: in the paths searched, no eval scores review, push, ship, or PR work as delivered work in a tool session with the plugin on and off. Issue #7877 touched the gap: it added read-only tools and fixture files to the skill harness. Edit and shell tools have no open record.
 Requirement that follows: REQ-17 keeps the claim bounded. Proposed guardrail, the owner decides whether a pass requires it: the 29 cases (2026-11-29) with and without the plugin, scored by their graders, plus the catch-rate corpus in two arms. The breach threshold is not set. A pass on this gate does not cover review or PR work.
 
 ## Integrations
@@ -321,7 +321,7 @@ Gap (2026-11-29): package A is $15.82 under $50. Package A plus B is $44.72 over
 
 ## Later stage
 
-- The review and PR counter-metric, which needs #7877. Owner: Richard.
+- The review and PR counter-metric, which needs edit and shell tools that #7877 did not add. Owner: Richard.
 - A run extension for an Inconclusive result. Not set. The owner declares it and its size before the first run.
 - A second base run on the sampled slice and a third on the hard slice, to measure spread.
 
