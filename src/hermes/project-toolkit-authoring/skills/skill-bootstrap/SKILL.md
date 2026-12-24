@@ -202,7 +202,7 @@ Pass each skill this run wrote or updated with `--authored`, so its uncommitted 
 
    Add `--update <skill>` for each authorized improvement and `--also-allow <path>` for each path the user authorized in Phase 1. A file grant covers that exact path; end a directory grant with `/`.
    For ADR backfill, add `--also-create <repo-relative file>` for each draft actually created. Use the original snapshot and keep drafts untracked until verify exits 0. See [ADR backfill](references/adr-backfill.md#verify-the-boundary) for the command and draft delivery checks.
-4. Draft the [report](references/authoring-and-gates.md#bootstrap-report). Check each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) against the run and the draft. Route each failed item as that section says. Never deliver a run with a failed item as accepted. If you cannot read the checklist, record verification `NOT RUN` and not accepted in the Limits row.
+4. Draft the [report](references/authoring-and-gates.md#bootstrap-report). Check each item of the [verification checklist](references/authoring-and-gates.md#verification-checklist) against the run and the draft. Route each failed item as that section says. Never deliver a run with a failed item as accepted. If you cannot read the checklist, record verification `NOT RUN` and `not accepted` in the Limits row.
 5. Deliver the report.
 
 ## Reply-friction audit

@@ -365,7 +365,7 @@ of a guess.
 | Stages | skill-doctor, candidates, skillforge, context-optimizer, capability eval, past-bug replay, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
 | Evaluation | Accepted results, human corrections, rejected attempts, recovery, unnecessary discovery; tokens, tool calls, context size, elapsed time where measured, else `UNMEASURED` |
 | Boundary | Output root, authorized names, `bootstrap_boundary.py verify` exit code |
-| Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run; each failed checklist item with its reason, and `not accepted` if any remains |
+| Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run; each failed checklist item with its reason, or verification `NOT RUN`; and `not accepted` if any remains |
 | Handoff | Uncommitted files and the commands the user runs next, such as the repository's build and validation gates |
 
 ## Skill limits
@@ -395,7 +395,7 @@ Add a discovery lens in `references/discovery.md`, the plan-file lens table in `
 
 Check each item against the run and the report draft. Route a failed item by its cause:
 
-1. The run meets the item but the draft omits or misstates it, or the only gap is a cleanup step such as an undeleted sweep run directory: fix the draft or do the cleanup. Rerun nothing.
+1. The run meets the item but the draft omits or misstates it, or the only gap is an undeleted sweep run directory: fix the draft or delete the directory. Rerun nothing. A failed blocking gate (`bootstrap_forms.py check --require-scripts`, `bootstrap_drift.py check --require`, `bootstrap_boundary.py verify`) never takes this route.
 2. The run does not meet the item and rework can fix it: return to the earliest phase whose output fails the item (Phase 2 for mining and discovery, Phase 3 for selection and tool forms, Phase 4 for authored text, scripts, and claims, Phase 5 for evaluation, Phase 6 for reviews), then rerun every later phase through Phase 6. Keep the Phase 1 boundary snapshot; never rerun Phase 1 step 7.
 3. Rework cannot fix the item because the run lacks something only the user or the environment can supply (for example, no agent runner exists to score the frozen cases): deliver the run as not accepted. Cost or effort is not such a reason. Name the item and the reason in the report's Limits row, and say there that the run is not accepted.
 

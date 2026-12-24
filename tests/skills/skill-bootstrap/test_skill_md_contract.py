@@ -152,7 +152,8 @@ def test_delivery_requires_the_verification_checklist(root: str) -> None:
     assert "Rerun nothing" in checklist
     assert "report's Limits row" in checklist
     assert "Keep the Phase 1 boundary snapshot" in checklist
-    assert "not accepted in the Limits row" in delivery
+    assert "`not accepted` in the Limits row" in delivery
+    assert "never takes this route" in checklist
 
 
 def locator_calls(text: str) -> set[tuple[str, str]]:
