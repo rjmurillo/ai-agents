@@ -230,28 +230,6 @@ class TestMain:
         assert data["Owner"] == "o"
         assert data["Repo"] == "r"
 
-    def test_unresolved_only_filter(self, capsys):
-        threads = [_thread("PRRT_1", resolved=False), _thread("PRRT_2", resolved=True)]
-        response = _graphql_response(threads)
-        with (
-            patch(
-                "get_pr_review_threads.assert_gh_authenticated",
-            ),
-            patch(
-                "get_pr_review_threads.resolve_repo_params",
-                return_value=RepoInfo(owner="o", repo="r"),
-            ),
-            patch(
-                "subprocess.run",
-                return_value=_completed(stdout=response, rc=0),
-            ),
-        ):
-            rc = main(["--pull-request", "50", "--unresolved-only"])
-        assert rc == 0
-        data = _parse_envelope(capsys.readouterr().out)["Data"]
-        assert len(data["Threads"]) == 1
-        assert data["Threads"][0]["is_resolved"] is False
-
     def test_include_comments(self, capsys):
         threads = [_thread("PRRT_1")]
         response = _graphql_response(threads)
@@ -626,6 +604,61 @@ class TestMain:
         assert "CURSOR_X" in str(call_two_kwargs), (
             "endCursor from page 1 was not propagated to page 2 query"
         )
+
+
+def _run_unresolved_only(resolved_flags, *extra_args):
+    threads = [_thread(f"PRRT_{i}", resolved=flag) for i, flag in enumerate(resolved_flags)]
+    with (
+        patch("get_pr_review_threads.assert_gh_authenticated"),
+        patch(
+            "get_pr_review_threads.resolve_repo_params",
+            return_value=RepoInfo(owner="o", repo="r"),
+        ),
+        patch("subprocess.run", return_value=_completed(stdout=_graphql_response(threads))),
+    ):
+        return main(["--pull-request", "50", "--unresolved-only", *extra_args])
+
+
+@pytest.mark.parametrize(
+    ("resolved_flags", "listed_ids", "counts"),
+    [
+        (
+            [False, True],
+            ["PRRT_0"],
+            {"TotalThreads": 2, "ResolvedCount": 1, "UnresolvedCount": 1},
+        ),
+        (
+            [True] * 8,
+            [],
+            {"TotalThreads": 8, "ResolvedCount": 8, "UnresolvedCount": 0},
+        ),
+        (
+            [False] * 3,
+            ["PRRT_0", "PRRT_1", "PRRT_2"],
+            {"TotalThreads": 3, "ResolvedCount": 0, "UnresolvedCount": 3},
+        ),
+        (
+            [],
+            [],
+            {"TotalThreads": 0, "ResolvedCount": 0, "UnresolvedCount": 0},
+        ),
+    ],
+    ids=["mixed", "all-resolved", "none-resolved", "no-threads"],
+)
+def test_unresolved_only_narrows_threads_but_not_counts(capsys, resolved_flags, listed_ids, counts):
+    # Issue #7850: a fully resolved PR reported TotalThreads 0.
+    rc = _run_unresolved_only(resolved_flags)
+    data = _parse_envelope(capsys.readouterr().out)["Data"]
+    assert rc == 0
+    assert ([t["thread_id"] for t in data["Threads"]], {k: data[k] for k in counts}) == (
+        listed_ids,
+        counts,
+    )
+
+
+def test_unresolved_only_human_summary_reports_full_total(capsys):
+    _run_unresolved_only([True, True], "--output-format", "human")
+    assert "PR #50: 2 thread(s), 0 unresolved" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
