@@ -27,10 +27,11 @@ from skill_bootstrap import ensure_plugin_paths
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
 from github_core import (
+    IssueNotFoundError,
     add_output_format_arg,
     assert_gh_authenticated,
     get_output_format,
-    gh_graphql,
+    query_or_not_found,
     resolve_repo_params,
     write_skill_error,
     write_skill_output,
@@ -67,25 +68,6 @@ LIST_FIELDS = (
 )
 
 
-class IssueNotFoundError(RuntimeError):
-    """The repository has no issue with the requested number."""
-
-
-def query_or_not_found(query: str, variables: dict[str, Any], label: str) -> dict[str, Any]:
-    """Run a GraphQL query, mapping GitHub's unresolved-number error to not found.
-
-    GitHub answers an unknown issue number with a GraphQL error ("Could not
-    resolve to an issue"), not a null node, so gh_graphql raises.
-    """
-    try:
-        data: dict[str, Any] = gh_graphql(query, variables)
-        return data
-    except RuntimeError as exc:
-        if "Could not resolve to" in str(exc):
-            raise IssueNotFoundError(f"{label} not found") from exc
-        raise
-
-
 def _flatten(node: dict[str, Any]) -> dict[str, Any]:
     return {
         "number": node["number"],
@@ -110,7 +92,7 @@ def fetch_relationships(owner: str, repo: str, number: int) -> dict[str, Any]:
     )
     issue = (data.get("repository") or {}).get("issue")
     if not issue:
-        raise IssueNotFoundError(f"Issue #{number} not found in {owner}/{repo}")
+        raise IssueNotFoundError(f"Issue #{number} in {owner}/{repo}")
     result: dict[str, Any] = {
         "id": issue["id"],
         "number": issue["number"],

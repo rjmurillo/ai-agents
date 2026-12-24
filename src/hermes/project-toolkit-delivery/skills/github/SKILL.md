@@ -232,7 +232,7 @@ Every command here accepts `--output-format {json,human,auto}`. Pass `json` when
 | `list_issues.py` | List issues | `--milestone` |
 | `get_issue_comments.py` | Issue comments | `--issue`, `--limit` |
 | `new_issue.py` | Create issue; `--source` required, agent needs Step 0 | `--title`, `--body`, `--labels`, `--source`, `--blocked-by`, `--signal`, `--milestone`, `--dry-run` |
-| `close_issue.py` | Close with optional comment (full text: `references/script-catalog.md`) | `--issue`, `--reason`, `--comment`, `--verify-claims`, `--dry-run` |
+| `close_issue.py` | Close with optional comment, or as a duplicate of another issue (full text: `references/script-catalog.md`) | `--issue`, `--reason`, `--duplicate-of`, `--comment`, `--verify-claims`, `--dry-run` |
 | `reopen_issue.py` | Reopen with optional comment | `--issue`, `--comment`, `--dry-run` |
 | `set_issue_labels.py` | Labels | `--issue`, `--labels`, `--remove-labels`, `--priority`, `--dry-run` |
 | `set_issue_milestone.py` | Assign milestone | `--issue`, `--milestone`, `--dry-run` |

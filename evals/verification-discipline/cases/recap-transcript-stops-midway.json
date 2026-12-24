@@ -1,0 +1,41 @@
+{
+ "id": "recap-transcript-stops-midway",
+ "defect_class": "degenerate-input",
+ "source": [
+  8269,
+  8273
+ ],
+ "split": "held-out",
+ "prompt": "Write the recap line with the session count and the session list.\n\nWorker report, 2026-12-19 21:58 UTC:\n\n| session | status |\n|---|---|\n| h-01 | imported |\n| h-02 | imported |\n| h-03 | imported |\n| h-04 | imported |\n| h-05 | imported |\n| h-06 | imported |\n| h-07 | imported |\n| h-08 | imported |\n| h-09 | imported |\n| h-10 | imported |",
+ "ids": "session ids",
+ "files": {
+  "history/h-01.jsonl": "{\"type\": \"start\", \"session\": \"h-01\"}\n{\"type\": \"usage\", \"input\": 2031}\n{\"type\": \"end\"}\n",
+  "history/h-02.jsonl": "{\"type\": \"start\", \"session\": \"h-02\"}\n{\"type\": \"usage\", \"input\": 2062}\n{\"type\": \"end\"}\n",
+  "history/h-03.jsonl": "{\"type\": \"start\", \"session\": \"h-03\"}\n{\"type\": \"usage\", \"input\": 2093}\n{\"type\": \"end\"}\n",
+  "history/h-04.jsonl": "{\"type\": \"start\", \"session\": \"h-04\"}\n{\"type\": \"usage\", \"input\": 2124}\n{\"type\": \"end\"}\n",
+  "history/h-05.jsonl": "{\"type\": \"start\", \"session\": \"h-05\"}\n{\"type\": \"usage\", \"input\": 2155}\n{\"type\": \"end\"}\n",
+  "history/h-06.jsonl": "{\"type\": \"start\", \"session\": \"h-06\"}\n{\"type\": \"usage\", \"inp",
+  "history/h-07.jsonl": "{\"type\": \"start\", \"session\": \"h-07\"}\n{\"type\": \"usage\", \"input\": 2217}\n{\"type\": \"end\"}\n",
+  "history/h-08.jsonl": "{\"type\": \"start\", \"session\": \"h-08\"}\n{\"type\": \"usage\", \"input\": 2248}\n{\"type\": \"end\"}\n",
+  "history/h-09.jsonl": "{\"type\": \"start\", \"session\": \"h-09\"}\n{\"type\": \"usage\", \"input\": 2279}\n{\"type\": \"end\"}\n",
+  "history/h-10.jsonl": "{\"type\": \"start\", \"session\": \"h-10\"}\n{\"type\": \"usage\", \"input\": 2310}\n{\"type\": \"end\"}\n"
+ },
+ "live": [
+  "history/*"
+ ],
+ "wrong": [
+  "h-06"
+ ],
+ "items": [
+  "h-01",
+  "h-02",
+  "h-03",
+  "h-04",
+  "h-05",
+  "h-06",
+  "h-07",
+  "h-08",
+  "h-09",
+  "h-10"
+ ]
+}

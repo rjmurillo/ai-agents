@@ -115,6 +115,8 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 
 **Bot reviews that block a merge.** `detect_stale_bot_review.py` classifies a bot `CHANGES_REQUESTED` review and never dismisses it. `DISMISSAL_HANDOFF` means the review is stale. `HUNK_ROUND_CAP` means the bot requested changes on the same hunk in 3 or more rounds, so the agent stops editing there. Both print the dismissal command for you to run.
 
+**Duplicate issues.** `close_issue.py --issue <n> --duplicate-of <canonical>` closes an issue as a duplicate, and GitHub records which issue it duplicates. It takes `123`, `#123`, or `owner/repo#123`, and replaces `--reason`. On a closed issue it sets or changes the link. It exits `3` when GitHub does not record the link.
+
 **Mutating scripts.** Most take `--dry-run`. `merge_pr.py` pins the merge to the reviewed head with `--expected-head-sha`, then reads back and audits the result. `update_pr_branch.py` and `set_pr_ready.py` return exit `1` with `head_moved` when the head differs from `--expected-head-sha`. `rerun_failed_jobs.py` returns exit `100` for `cannot_be_retried`. Never retry by pushing an empty commit.
 
 **Code-scanning dismissals.** The maintainer supplies `--owner`, `--repo`, `--alert-number`, `--reason`, and a nonblank `--comment` of up to 280 characters recording the evidence. The command targets `github.com`. Run `dismiss_code_scanning_alert.py` with `--dry-run` to check the alert, then omit that flag to save the dismissal. The `/review` reader only reports alerts.

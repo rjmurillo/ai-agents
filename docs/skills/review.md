@@ -37,9 +37,10 @@ You get a findings table with one row per axis, a final verdict line, and an opt
 | Findings table | Columns: Axis, Verdict, Selection, Emoji, Summary. Skipped axes show their reason. |
 | Final verdict | `PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`, merged from all axes. |
 | Correctness row | An always-on `correctness` row from the code-review pass. |
+| Citation preflight line | The result of the check that runs before the axes, printed under the table. Hermes has no such line. |
 | CodeQL status line | Printed under the table when the `security` axis ran. |
 | Flagged notes | After round 1 only: findings that do not count toward the verdict. |
-| Marker commit | An empty commit on top of the reviewed tip, written only on a PASS, or a WARN where every WARN was acknowledged. |
+| Marker commit | An empty commit on top of the reviewed tip, written only on a PASS, or a WARN where every WARN was acknowledged. Never written when the citation preflight did not run. |
 
 How the verdict forms:
 
@@ -53,6 +54,8 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 ## Advanced use
 
 ### Stages
+
+Before Stage 1, `citation_preflight.py` looks for `path:line` citations in other files that your diff made stale. A stale citation ends the review with `CRITICAL_FAIL` before any axis runs, so commit the fix and run `review` again. If the check cannot run, `review` tries it once more, then adds `UNKNOWN` to the verdict and writes no marker. A repository whose base branch has no `scripts/validation/citation_reverse_pass.py` passes this step. Hermes does not ship the script, so `review` there runs no citation check, and pre-push can still find a stale citation after the marker.
 
 1. Stage 1 is the `spec-compliance` gate. A Stage-1 `CRITICAL_FAIL` stops the review. Every other axis shows `SKIPPED`. A Stage-1 `UNKNOWN` (no spec found) does not stop it.
 2. Stage 2 runs the axes that `select_axes.py` picks from the changed paths and diff effects. `analyst` always runs. Callers can pin more axes.
@@ -76,6 +79,7 @@ A passing review writes an empty commit. Its body holds the review report. Its t
 See the [script purposes and exit codes](../../src/claude/skills/review/resources/review-reference-notes.md). Run the following commands from the repository root.
 
 ```bash
+uv run python .claude/skills/review/scripts/citation_preflight.py --help
 uv run python .claude/skills/review/scripts/select_axes.py --help
 uv run python .claude/skills/review/scripts/validate_review_marker.py --help
 uv run python .claude/skills/review/scripts/review_depth_tier.py --help
@@ -88,6 +92,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 
 | Script | Purpose | Exit codes |
 | --- | --- | --- |
+| `citation_preflight.py` | Finds citations your diff made stale, with the base branch's own checker. Reads commits, not uncommitted edits. Flags: `--base-branch`, `--repo-root`. | `0` clean, or no checker on the base branch, `1` stale citations, `2` check did not run, such as a base branch that is not fetched |
 | `select_axes.py` | Picks axes. Flags: `--changed-path`, `--effect`, `--pin`, `--deep`, `--references-dir`. Prints JSON. | `0` selection printed, `2` unknown pinned axis or no references directory |
 | `validate_review_marker.py` | Checks the SHA-bound marker. Flags: `--ref`, `--base-ref`, `--require-axis`, `--digest REPORT_FILE`, `--repo-root`, `--references-dir`. `--isolation STREAM_JSONL` (with `--out`, `--allowed-tools`) reads a path 2 `claude -p` reviewer's stream-json output, writes its answer, and reports open channels for outside context: hooks, MCP servers, tools outside Read, Grep, Glob, auto-memory, skills. | `0` valid, `1` missing, stale, or bad, `2` config error. `--isolation`: `0` isolated, `1` a channel was open (no marker), `2` no `init` or `result` event, an `init` without its tool, MCP, or skill list, or `--out` unwritable (axis `UNKNOWN`) |
 | `review_depth_tier.py` | Reads a diff on stdin and prints a depth tier as JSON. Flag: `--exclude GLOB`. | `0` tier printed, `2` no diff headers |
@@ -97,7 +102,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 | `claim_fresh_invocation.py` | The [claim script](../../src/claude/skills/review/scripts/claim_fresh_invocation.py) records the one fresh invocation per brief as a file in the git common directory. Actions: `claim`, `reset` (human checkpoint only). Flags: `--key`, `--repo`. | `0` claimed or reset, `1` already used, `2` not a repository or no key, `3` record unreadable or unwritable |
 | `scan_principles.py` | Golden principle scan. See [Golden principles](#golden-principles). | `0` clean, `1` script error, `10` violations |
 
-The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_scanner_guard.py` for the CodeQL pre-step of the `security` axis.
+The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_scanner_guard.py` for the CodeQL pre-step of the `security` axis. `citation_preflight.py` also uses the command runner in `codeql_scanner_guard.py`.
 
 ### Other behavior
 

@@ -91,6 +91,27 @@ def test_tools_change_only_the_tools_and_the_read_block() -> None:
     )
 
 
+def test_effort_adds_only_its_flag() -> None:
+    """A run without an effort keeps the argv it had, so older records stay comparable."""
+    bare = harness.build_argv("claude", shared.MODEL)
+    expect_equal(
+        harness.build_argv("claude", shared.MODEL, effort="high"), [*bare, "--effort", "high"]
+    )
+
+
+def test_a_run_passes_its_effort_to_the_cli(claude_env: pytest.MonkeyPatch) -> None:
+    recorder = Recorder(stdout=_stream())
+    install_runner(claude_env, recorder)
+    harness.run_harness("do X", model=shared.MODEL, skill_dir=None, skill_name=None, effort="high")
+    expect_equal(recorder.argv, harness.build_argv("claude", shared.MODEL, effort="high"))
+
+
+def test_refuses_an_unknown_effort() -> None:
+    """The CLI only warns on one and runs at its default level."""
+    with pytest.raises(ValueError, match="effort must be one of"):
+        harness.build_argv("claude", shared.MODEL, effort="extreme")
+
+
 def test_a_fixture_without_tools_changes_only_the_read_block() -> None:
     """A skill in the fixture reads outside through an `@path`, with no tool at all."""
     bare = harness.build_argv("claude", shared.MODEL)
