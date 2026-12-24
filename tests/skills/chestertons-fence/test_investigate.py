@@ -240,14 +240,15 @@ STANDALONE_LAYOUTS = ("lib-absent", "lib-without-helper")
 
 def _run_script(script: Path, target: str, cwd: Path, **plugin_roots: str):
     env = {key: value for key, value in os.environ.items() if key not in PLUGIN_ROOT_VARS}
-    argv = [sys.executable, script, "--target", target, "--change", "refactor", "--format", "json"]
-    return run(argv, env | plugin_roots, cwd=cwd)
+    options = ["--target", target, "--change", "refactor", "--format", "json"]
+    return run([sys.executable, script, *options], env | plugin_roots, cwd=cwd)
 
 
 def _dependents(target: str, repo: Path) -> list[str]:
     result = _run_script(SCRIPT, target, repo)
     expect_equal(result.returncode, 0)
-    return json.loads(result.stdout)["dependents"]
+    dependents: list[str] = json.loads(result.stdout)["dependents"]
+    return dependents
 
 
 # A copy of the script outside its plugin. "lib-without-helper" has a lib/
