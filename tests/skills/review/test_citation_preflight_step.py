@@ -70,3 +70,5 @@ def test_the_rendered_skill_and_the_marker_checklist_carry_it():
     checklist = (REVIEW / "resources" / "marker-and-no-task.md").read_text(encoding="utf-8")
     section = checklist.split("## Verification before the marker")[1].split("\n## ")[0]
     expect("`citation_preflight.py` exited `0`" in section, section)
+    # Only a copy without the step may skip the check. A lost script may not.
+    expect("a missing script is an exit `2` and never passes this item" in section, section)
