@@ -50,8 +50,7 @@ def _consequential_rules() -> list[str]:
 # can end the word before `-f`. The set omits `[`, which opens a file test and
 # cannot end a ref name, the wildcards `*` and `?`, and shell characters that
 # need a backslash. KNOWN_GAPS pins the force pushes that still pass.
-_PRINTABLE_ASCII = {chr(code) for code in range(33, 127)}
-_WORD_ENDS = sorted(_PRINTABLE_ASCII - set("[(*?\\;|&<>"))
+_WORD_ENDS = sorted({chr(code) for code in range(33, 127)} - set("[(*?\\;|&<>"))
 FORCE_FLAG_MID_COMMAND = tuple(f"git push x{char} -f main" for char in _WORD_ENDS)
 
 # The push-pr step 7 call, chained after a push as in the 2026-11-26 denial.
@@ -252,12 +251,9 @@ def test_legitimate_neighbor_is_not_denied(command: str) -> None:
 @pytest.mark.parametrize("command", KNOWN_FALSE_DENIALS)
 def test_only_a_whole_line_matcher_refuses_a_recorded_false_denial(command: str) -> None:
     rules = _deny_rules()
-    refused = {
-        "split": bool(_denied_by(command, rules)),
-        "whole line": bool(_denied_by_whole_line(command, rules)),
-    }
+    split, whole_line = _denied_by(command, rules), _denied_by_whole_line(command, rules)
 
-    assert refused == {"split": False, "whole line": True}, (
+    assert (bool(split), bool(whole_line)) == (False, True), (
         f"{command!r} changed. If nothing refuses it now, move it to "
         f"PUSH_THEN_FILE_TEST and update the ADR-112 Negative consequences."
     )
