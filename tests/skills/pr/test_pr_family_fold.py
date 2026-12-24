@@ -293,14 +293,8 @@ def test_eval_cases_moved_under_pr_with_prefixed_names() -> None:
 
 # Hermes ships the merge-resolver skill and no agent. Copilot CLI ships the
 # agent and no skill. One shared line has to serve both (issue #7936).
-_PLUGIN_ROOTS = (
-    "src/claude",
-    "src/codex",
-    "src/copilot-cli",
-    "src/cursor",
-    "src/hermes/project-toolkit-delivery",
-    "src/muse",
-)
+_SHIPPED = _ROOT / "src"
+_PLUGIN_ROOTS = tuple(root.parent for root in _RENDERED_ROOTS if root.is_relative_to(_SHIPPED))
 
 
 def _names_agent_and_skill(text: str) -> bool:
@@ -316,12 +310,16 @@ def _merge_resolver_targets(plugin: Path) -> set[str]:
     return targets
 
 
-@pytest.mark.parametrize("plugin", _PLUGIN_ROOTS)
-def test_conflicts_alone_reaches_merge_resolver_on_every_host(plugin: str) -> None:
-    root = _ROOT / plugin
-    text = read_text(root / "skills" / "pr" / "SKILL.md")
+def test_every_shipped_pr_skill_is_in_the_plugin_roots() -> None:
+    on_disk = {path.parents[2] for path in _SHIPPED.rglob("skills/pr/SKILL.md")}
+    _verify(on_disk == set(_PLUGIN_ROOTS), f"unlisted or missing: {on_disk ^ set(_PLUGIN_ROOTS)}")
+
+
+@pytest.mark.parametrize("plugin", _PLUGIN_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
+def test_conflicts_alone_reaches_merge_resolver_on_every_host(plugin: Path) -> None:
+    text = read_text(plugin / "skills" / "pr" / "SKILL.md")
     _verify(_names_agent_and_skill(text), f"{plugin}: conflicts-alone line lost a target")
-    _verify(_merge_resolver_targets(root), f"{plugin} ships no merge-resolver target")
+    _verify(_merge_resolver_targets(plugin), f"{plugin} ships no merge-resolver target")
 
 
 def test_hermes_ships_merge_resolver_as_a_skill_only() -> None:
