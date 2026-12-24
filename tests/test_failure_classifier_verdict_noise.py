@@ -240,6 +240,8 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
 def test_a_check_with_a_wrong_path_is_not_a_candidate(output: str) -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
     _assert_candidates(0, output, failed, worked)
+    # A command that is not a check gets the same answer for the same slip.
+    _assert_candidates(0, f"error: see below\n{output}")
 
 
 @pytest.mark.parametrize(

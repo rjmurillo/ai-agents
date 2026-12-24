@@ -105,6 +105,30 @@ _NAME_CHAR = r"[^\s'\"`\u2018\u2019/\\:]"
 _NOT_A_SCRIPT = r"(?!" + _NAME_CHAR + r"*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
 # A bare name that the system tried to run. A name with a separator or a drive is a path.
 _PROGRAM = _NOT_A_SCRIPT + _NAME_CHAR + "+"
+# The other half: a path or a script name.
+_WRONG_NAME = (
+    r"(?=[^\s'\"`]*(?:[/\\][^\s'\"`]|(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b))"
+    r"[^\s'\"`]+"
+)
+_SH_PREFIX = r"^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
+_SH_BUILTIN = r"(?:declare|local|shopt|source|typeset|\[\[)"
+
+
+def _not_found(name: str) -> str:
+    # Each way a shell or a runtime says that it could not find the program ``name``.
+    return (
+        # Bash puts the name first and zsh puts it last.
+        r"(?:^|[\s'\"`])" + name + r"['\"`]?: command not found\b(?!: )"
+        r"|\bcommand not found: ['\"`]?" + name + r"(?=['\"`\s]|$)"
+        r"|" + _SH_PREFIX + r"(?!" + _SH_BUILTIN + r":)" + name + r": not found$"
+        r"|\bfailed to spawn: `" + name + r"`"
+        r"|\"" + name + r"\\?\": executable file not found in\b"
+        r"|\bspawn " + name + r" ENOENT\b"
+        # cmd.exe and PowerShell.
+        r"|'" + name + r"' is not recognized as (?:an internal|(?:the|a) name of a cmdlet)\b"
+    )
+
+
 # ``env`` shows a shebang whole, such as ``'python3 -u'``. In a CRLF script GNU prints
 # ``'python3\r'``, uutils prints ``$'python3\r'``, and BusyBox prints a real CR.
 _ENV_PROGRAM = (
@@ -122,8 +146,13 @@ _MISSING_PATH = re.compile(
     r".*(?:No such file or directory|cannot access)"
     r"|\bcannot find (?:module|package) '"
     + _LOCAL_MODULE
-    + r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
-    r"(?:\S*[/\\]\S*|declare|local|shopt|source|typeset|\[\[): not found$"
+    + r"|"
+    + _not_found(_WRONG_NAME)
+    + r"|"
+    # A Bash builtin under sh is a wrong shell.
+    + _SH_PREFIX
+    + _SH_BUILTIN
+    + r": not found$"
 )
 _CUT_INLINE_TRACEBACK = re.compile(r'File "<(?:string|stdin)>"')
 _SAFETY_MARKERS: tuple[str, ...] = (
@@ -159,21 +188,15 @@ def is_workaround_noise(command: str, error: str) -> bool:
 # flag or a refused value is left out: the same text covers the agent's own slip.
 _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
-    # Bash puts the name first, zsh puts it last, and some tools give no name.
-    r"|(?:^|[\s'\"`])" + _PROGRAM + r"['\"`]?: command not found\b(?!: )"
-    r"|\bcommand not found: ['\"`]?" + _PROGRAM + r"(?=['\"`\s]|$)"
+    # Some tools give no name.
     r"|(?<!: )\bcommand not found\b(?!: )|\bnot installed\b|\bnot found\. Install\b"
     r"|^" + _ENV_PROGRAM + r"No such file|\bbad interpreter: No such file\b"
-    # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
     r"|\bcannot find (?:module|package) '(?!" + _LOCAL_MODULE + r")[^'\n]+'"
-    r"|\bfailed to spawn: `" + _PROGRAM + r"`"
-    r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '" + _PROGRAM + r"'"
-    r"|\"" + _PROGRAM + r"\\?\": executable file not found in\b"
-    r"|\bspawn " + _PROGRAM + r" ENOENT\b"
-    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
-    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)" + _PROGRAM + r": not found$"
-    # cmd.exe and PowerShell.
-    r"|'" + _PROGRAM + r"' is not recognized as (?:an internal|(?:the|a) name of a cmdlet)\b"
+    r"|"
+    + _not_found(_PROGRAM)
+    + r"|\b_execute_child\b[\s\S]{0,600}?No such file or directory: '"
+    + _PROGRAM
+    + r"'"
     # The loader names a library that is not installed. A stopped service leaves no socket.
     r"|\berror while loading shared libraries: |\bLibrary not loaded: "
     r"|(?:^|[\s'\"`])" + _PROGRAM + r": cannot open shared object file\b"
