@@ -37,6 +37,7 @@ from check_promotion_exceptions import validate_promotion_exceptions
 from check_push_lock_paths import validate_push_lock_paths
 from check_required_context_conditions import validate_required_context_conditions
 from check_serena_memory_worktree_scope import validate_serena_memory_worktree_scope
+from check_skill_raw_gh import validate_skill_raw_gh
 from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
@@ -60,7 +61,6 @@ from checks_portability import (
     validate_agent_template_drift,
     validate_plugin_root_interpreter,
     validate_projection_invariants,
-    validate_skill_raw_gh,
 )
 from checks_ratchet import validate_count_ratchets
 from checks_spec import (

@@ -76,6 +76,7 @@ from check_serena_memory_worktree_scope import (
 )
 from check_skill_adr_bindings import validate_skill_adr_bindings
 from check_skill_output_envelopes import validate_skill_output_envelopes
+from check_skill_raw_gh import validate_skill_raw_gh
 from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
@@ -138,7 +139,6 @@ from checks_portability import (
     validate_rule_template_drift,
     validate_skill_contract_tests,
     validate_skill_md_exec_portability,
-    validate_skill_raw_gh,
     validate_skill_resolver_anchoring,
     validate_skill_script_portability,
     validate_skill_template_drift,

@@ -205,5 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     return EXIT_FINDING if findings or stale else EXIT_OK
 
 
+def validate_skill_raw_gh(repo_root: Path) -> bool:
+    """Pre-PR entry point. A finding, a stale entry, or a config error is False."""
+    return main(["--repo-root", str(repo_root)]) == EXIT_OK
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
