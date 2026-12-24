@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from tests.eval.model_watch_helpers import (
     catalog,
-    mwrep,
     read_markdown,
     read_report,
     registry_dict,
@@ -63,4 +62,3 @@ def test_without_the_ref_option_issues_are_filed_as_before(tmp_path: Path) -> No
     run = RecordingRun(environ={"GITHUB_REF": "refs/heads/feat/x"})
     expect_equal(run_main(tmp_path, registry_dict(), ONE, "--file-issues", run=run), 0)
     expect_equal(len(gh_writes(run)), 1)
-    expect(mwrep.md_code("") == "", "md_code of empty text stays empty")

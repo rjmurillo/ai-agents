@@ -185,7 +185,7 @@ def render_report(report: Report) -> str:
         The report text, ending in a newline.
     """
     head = [f"# Model release benchmarks, {report['checked_at']}", "", _catalog_line(report), ""]
-    for note in report.get("notes", []):
+    for note in report.get("notes") or []:
         head += [f"Note: {note}", ""]
     if report.get("run_url"):
         head += [f"Run: {report['run_url']}", ""]

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-
-import pytest
+from typing import TYPE_CHECKING
 
 from tests.eval.model_watch_helpers import (
     catalog,
@@ -13,6 +12,9 @@ from tests.eval.model_watch_helpers import (
     write_registry,
 )
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    import pytest
 
 HUGE = "9" * 400
 ONE = catalog(**{"claude-opus-5-6": "2026-12-21"})
@@ -23,7 +25,7 @@ def test_a_write_denied_registry_dir_exits_two_without_a_traceback(
 ) -> None:
     reg = write_registry(tmp_path, registry_dict())
 
-    def denied(**_kwargs: object) -> tuple[int, str]:
+    def denied(**_kwargs: Path | str) -> tuple[int, str]:
         msg = "read-only directory"
         raise PermissionError(msg)
 

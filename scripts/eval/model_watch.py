@@ -90,25 +90,20 @@ def _keyless(environ: Mapping[str, str]) -> bool:
     return run_transport(environ) == DEFAULT_TRANSPORT and not has_api_key(environ)
 
 
-def _issue_source(
-    args: argparse.Namespace, run_cmd: RunCmd, environ: Mapping[str, str]
-) -> tuple[GitHubIssues | None, tuple[str, ...]]:
-    """Choose whether this run files watch issues.
+def _issue_note(args: argparse.Namespace, environ: Mapping[str, str]) -> str:
+    """Explain why this run files no watch issues.
 
     `--file-issues-ref REF` files only when `GITHUB_REF` equals REF, so a run
-    from another branch is report-only and says why.
+    from another branch is report-only.
 
     Returns:
-        The issue source (None when nothing is filed) and the notes for the report.
+        The note for the report, or "" when the run may file issues.
     """
-    if not args.file_issues:
-        return None, ()
     target, ref = args.file_issues_ref, environ.get(REF_ENV, "")
-    if target is not None and ref != target:
-        where = md_code(ref) or "an unknown ref"
-        note = f"issues not filed: this run is on {where}, not {md_code(target)}"
-        return None, (note,)
-    return GitHubIssues(run_cmd, args.repo, run_url(environ)), ()
+    if not args.file_issues or target is None or ref == target:
+        return ""
+    where = md_code(ref) or "an unknown ref"
+    return f"issues not filed: this run is on {where}, not {md_code(target)}"
 
 
 def _credential_deferred(report: Report) -> bool:
@@ -140,7 +135,10 @@ def cmd_check(
         msg = "--smoke needs --live"
         raise WatchError(msg, EXIT_CONFIG)
     safe_run = redacting(run_cmd, environ)
-    issues, notes = _issue_source(args, safe_run, environ)
+    note = _issue_note(args, environ)
+    issues = None
+    if args.file_issues and not note:
+        issues = GitHubIssues(safe_run, args.repo, run_url(environ))
     forced = tuple(dict.fromkeys(args.model))
     out_dir = Path(args.out_dir)
     config = GateConfig(
@@ -163,7 +161,7 @@ def cmd_check(
         smoke=args.smoke,
         forced=forced,
         clock=clock,
-        notes=notes,
+        notes=(note,) if note else (),
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
     report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
@@ -176,6 +174,11 @@ def cmd_check(
     return code
 
 
+def _fill(handle: int, text: str) -> None:
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        out.write(text)
+
+
 def write_registry(path: Path, text: str) -> None:
     """Replace the registry file in one step: write a sibling temp file, then `os.replace`.
 
@@ -186,8 +189,7 @@ def write_registry(path: Path, text: str) -> None:
     try:
         handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
         tmp = Path(name)
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
-            out.write(text)
+        _fill(handle, text)
         tmp.chmod(path.stat().st_mode & 0o777)
         tmp.replace(path)
     except OSError as exc:

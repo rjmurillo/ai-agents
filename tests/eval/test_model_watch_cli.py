@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import importlib
 import json
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.eval.model_watch_helpers import (
-    REPO,
+    EVAL_DIR,
     Canned,
     StubRun,
     catalog,
@@ -111,14 +111,13 @@ def test_report_cli_refuses_a_missing_or_bad_report(tmp_path: Path, args: list[s
     expect_equal(mwrep.main([str(tmp_path / a) for a in args]), 2)
 
 
-def test_importing_the_helpers_does_not_leave_the_eval_dir_on_sys_path() -> None:
-    code = (
-        "import sys; sys.path.insert(0, sys.argv[1]);"
-        "import tests.eval.model_watch_helpers as h;"
-        "print(str(h.EVAL_DIR) in sys.path, hasattr(h.mw, 'main'))"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", code, str(REPO)], capture_output=True, text=True, check=False
-    )
-    expect_equal(result.stdout.split(), ["False", "True"])
-    expect_equal(result.returncode, 0)
+def test_importing_the_helpers_does_not_leave_the_eval_dir_on_sys_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in [n for n in sys.modules if n.startswith("model_watch")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delitem(sys.modules, "tests.eval.model_watch_helpers")
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(EVAL_DIR)])
+    fresh = importlib.import_module("tests.eval.model_watch_helpers")
+    expect(str(EVAL_DIR) not in sys.path, "the helper import left scripts/eval on sys.path")
+    expect(hasattr(fresh.mw, "main"), "the modules still imported")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tests.eval.model_watch_helpers import (
     Canned,
@@ -16,6 +16,9 @@ from tests.eval.model_watch_helpers import (
     write_baseline,
 )
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 HUGE = "9" * 400
 ONE = catalog(**{"claude-opus-5-6": "2026-12-21"})
