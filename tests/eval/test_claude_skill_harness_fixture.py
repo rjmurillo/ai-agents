@@ -5,6 +5,7 @@ No process starts here. `test_claude_skill_harness_tools.py` covers whole runs.
 
 from __future__ import annotations
 
+import stat
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -38,6 +39,16 @@ def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path) -> Path:
     workspace.mkdir(parents=True)
     MODULE.workspace_filler(prepare, skill, "demo")(workspace)
     return workspace
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+@pytest.mark.parametrize("mode", [0o777, 0o555])
+def test_the_workspace_stays_private(fixture_dir: Path, skill_dir: Path, mode: int) -> None:
+    """The copy takes the fixture's mode. A read-only one would also stop the skill copy."""
+    fixture_dir.chmod(mode)
+    workspace = _fill(fixture_dir.parent, MODULE.fixture_installer(fixture_dir), skill_dir)
+    expect_equal(stat.S_IMODE(workspace.stat().st_mode), stat.S_IRWXU)
+    assert (workspace / INSTALLED / "SKILL.md").is_file()
 
 
 @pytest.mark.parametrize("name", ["notes.md", ".claude"])

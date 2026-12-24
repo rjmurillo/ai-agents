@@ -159,6 +159,15 @@ def test_a_reference_the_skill_lacks_is_refused(skill_dir: Path) -> None:
         harness.run_harness("x", model=base.MODEL, skill_dir=None, skill_name=None, reference=REF)
 
 
+@pytest.mark.parametrize("prefix", ["./", "../{name}/", "{root}/"])
+def test_a_reference_no_read_could_match_is_refused(skill_dir: Path, prefix: str) -> None:
+    """Each names the real file, but `reference_read` would then always be False."""
+    spelled = prefix.format(name=skill_dir.name, root=skill_dir) + REF
+    assert (skill_dir / spelled).is_file()
+    with pytest.raises(ValueError, match="has no reference"):
+        run(skill_dir, reference=spelled)
+
+
 @pytest.mark.parametrize(
     "text",
     [

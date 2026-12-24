@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from itertools import takewhile
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple
 
 import _claude_stream
@@ -151,11 +152,14 @@ def refuse_unsafe_inputs(prompt: str, skill_dir: Path | None, reference: str | N
     """Run every check that reads the prompt or the skill, before a process starts.
 
     Raises:
-        ValueError: The skill has no such reference.
+        ValueError: The skill has no such reference, or it is not a plain relative path.
         RuntimeError: The skill or prompt could reach outside the workspace.
     """
     if reference is not None:
-        if skill_dir is None or not (skill_dir / reference).is_file():
+        # `opened_reference` compares this text with a path relative to the workspace.
+        path = PurePosixPath(reference)
+        plain = path.as_posix() == reference and not path.is_absolute() and ".." not in path.parts
+        if skill_dir is None or not plain or not (skill_dir / reference).is_file():
             message = f"skill directory has no reference: {reference}"
             raise ValueError(message)
         error = frontmatter_error(skill_dir)
@@ -210,6 +214,8 @@ def opened_reference(
     """Tell whether text of the skill's reference came back.
 
     A `Read` of a line range counts, so this shows an opened file, not a full one.
+    The path is compared as the model named it. A read through a fixture link does
+    not count, but `file_reads` lists it.
 
     Returns:
         None when the run named no reference to look for.

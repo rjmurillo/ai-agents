@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import stat
 from typing import TYPE_CHECKING
 
 from _cli_transport import run_cli
@@ -48,12 +49,15 @@ def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
 
 
 def _install_fixture(prepare: Callable[[Path], None], workspace: Path) -> None:
-    """Run the hook, then refuse project settings and an unsafe link.
+    """Run the hook, make the workspace private again, then refuse unsafe files.
 
     Raises:
-        RuntimeError: the hook left project settings in the workspace.
+        RuntimeError: the hook left project settings or an unsafe link.
     """
     prepare(workspace)
+    # A copy takes the source directory's mode, which can open the workspace to
+    # other local users or stop the skill copy.
+    workspace.chmod(stat.S_IRWXU)
     if any((workspace / name).exists() for name in _PROJECT_SETTINGS):
         message = f"{PROVIDER_LABEL} harness fixture carries project settings"
         raise RuntimeError(message)
@@ -64,8 +68,9 @@ def _refuse_outside_links(workspace: Path) -> None:
     """Refuse a link whose target is not in the workspace.
 
     A `.claude` link would send the skill copy outside, before the CLI and its
-    read block start. A link to an outside file would fail later, as a refused
-    read. A broken link would score a fixture that lacks one of its files.
+    read block start. Before 2.1.290 the CLI could load an outside `CLAUDE.md`
+    link despite that block, by its changelog. A broken link would score a
+    fixture that lacks one of its files.
 
     Raises:
         RuntimeError: a link leaves the workspace or has no target.
