@@ -138,6 +138,14 @@ def test_model_without_a_rate_shows_unknown_cost(run):
     expect_equal(run.rows(), [["claude-unpriced", "1", "100.0%", "unknown"]])
 
 
+def test_watch_refuses_a_run_id_that_leaves_the_runs_folder(run):
+    with pytest.raises(SystemExit) as stopped:
+        cli_mod.main(["--agent", "security", "--watch", "../live-1"])
+
+    expect_equal(stopped.value.code, cli_mod.EXIT_CONFIG)
+    expect("run" in run.capsys.readouterr().err, "the error does not name the run ID")
+
+
 def test_view_is_flushed_before_the_watcher_sleeps(run):
     flushes: list[str] = []
     seen: list[int] = []

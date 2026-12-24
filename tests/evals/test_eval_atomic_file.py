@@ -7,18 +7,26 @@ import os
 import pytest
 
 from scripts.eval import actionability_io
+from tests.evals.run_watch_harness import cli_mod, record
 from tests.lib.expectations import expect_equal
 
 
-def _sharing_error(code: int | None) -> PermissionError:
-    error = PermissionError(13, "in use")
-    vars(error).update(winerror=code)
-    return error
+class _WindowsError(PermissionError):
+    """A refusal with the given Windows code, on any system."""
+
+    def __init__(self, winerror: int) -> None:
+        super().__init__(13, "in use")
+        self.winerror = winerror
 
 
-def test_write_waits_for_a_windows_reader(tmp_path, monkeypatch):
-    target = tmp_path / "runs.jsonl"
-    failures = [_sharing_error(5), _sharing_error(32), _sharing_error(33)]
+@pytest.fixture
+def busy_file(monkeypatch):
+    """Refuse the first three replaces, as Windows does while a reader has the file.
+
+    Returns:
+        The refusals that are still to come.
+    """
+    failures = [_WindowsError(5), _WindowsError(32), _WindowsError(33)]
     real_replace = os.replace
 
     def busy_then_free(source, destination):
@@ -28,18 +36,33 @@ def test_write_waits_for_a_windows_reader(tmp_path, monkeypatch):
 
     monkeypatch.setattr("os.replace", busy_then_free)
     monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    return failures
+
+
+def test_write_waits_for_a_windows_reader(tmp_path, busy_file):
+    target = tmp_path / "runs.jsonl"
 
     actionability_io.atomic_write_text(target, "record\n")
 
     expect_equal(target.read_text(encoding="utf-8"), "record\n")
+    expect_equal(busy_file, [])
+
+
+def test_journal_record_waits_for_a_windows_reader(tmp_path, busy_file):
+    persistence = cli_mod.RunPersistence(tmp_path / "run")
+
+    persistence.write_record(record())
+
+    expect_equal(len(list(persistence.iter_records())), 1)
+    expect_equal(busy_file, [])
 
 
 @pytest.mark.parametrize(
     ("error", "attempts"),
     [
-        (_sharing_error(32), 20),
+        (_WindowsError(32), 20),
         # Windows, but not a file that is in use.
-        (_sharing_error(1314), 1),
+        (_WindowsError(1314), 1),
         pytest.param(
             PermissionError(13, "denied"),
             1,
@@ -81,3 +104,16 @@ def test_write_survives_a_reader_that_holds_the_file(tmp_path, monkeypatch):
         actionability_io.atomic_write_text(target, "new\n")
 
     expect_equal(target.read_text(encoding="utf-8"), "new\n")
+
+
+@pytest.mark.windows_path
+def test_journal_reader_does_not_block_the_next_record(tmp_path):
+    persistence = cli_mod.RunPersistence(tmp_path / "run")
+    persistence.write_record(record())
+    records = iter(persistence.iter_records())
+    next(records)
+
+    # On Windows this fails when the reader still has the file open.
+    persistence.write_record(record(variant="baseline"))
+
+    expect_equal(len(list(persistence.iter_records())), 2)

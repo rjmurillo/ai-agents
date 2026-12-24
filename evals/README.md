@@ -123,14 +123,15 @@ prints one row per model:
 
 - **Tasks**: finished (fixture, variant, repetition) records.
 - **Mean score**: the mean of each task's assertion pass rate. A task that errored counts as 0.
-- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, when a resume changed the billing unit, or when no file records the unit.
+- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, when a resume changed the billing unit, or when no file records the unit. A run from before `watch.json` existed uses the unit in its report, which is the unit of its last resume.
 
 When the run ends, the watcher prints the `REPORT.md` path if this run wrote
 one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
 does not stop the run. A runner that is killed outright, or that fails before the
 run starts, records no end. The watcher then prints a note every 5 minutes
-without a change, and you detach by hand. To follow a `--resume`, start the resumed run first: a watcher that starts
-earlier shows how the earlier attempt ended and exits.
+without a change, and you detach by hand. To follow a `--resume`, start the
+resumed run first: a watcher that starts earlier shows how the earlier attempt
+ended and exits.
 
 The runner publishes the billing unit and the end of the run in
 `runs/<RUN_ID>/watch.json`.

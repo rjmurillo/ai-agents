@@ -61,9 +61,9 @@ flowchart TD
 **Purpose**: Parse arguments, coordinate components, exit with typed codes.
 
 **Responsibilities**:
-- Accept `--agent <name>`, `--fixtures <path>`, `--n-runs <int>`, `--dry-run`, `--run-id <str>`, `--resume <RUN_ID>`
+- Accept `--agent <name>`, `--fixtures <path>`, `--n-runs <int>`, `--dry-run`, `--run-id <str>`, `--resume <RUN_ID>`, `--watch <RUN_ID>`
 - Delegate to `FixtureValidator`, `PlanRunner`, `RunPersistence`, `ReportAggregator`
-- Exit 0 = success, 1 = logic/flakiness/duplicate, 2 = config/fixture invalid, 3 = external/API persistent failure
+- Exit 0 = success, 1 = logic/flakiness/duplicate, 2 = config/fixture invalid, 3 = external/API persistent failure, 130 = interrupted
 
 **Interface**: `main(argv: list[str]) -> int`
 

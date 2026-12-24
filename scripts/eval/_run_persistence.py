@@ -41,6 +41,7 @@ import json
 import math
 from collections.abc import Iterable
 from dataclasses import asdict
+from io import BytesIO
 from pathlib import Path
 from typing import Any, cast
 
@@ -325,21 +326,21 @@ def read_records(path: Path) -> Iterable[RunRecord]:
     """
     if not path.exists():
         return
-    with path.open("rb") as fh:
-        for line_no, line in enumerate(fh, 1):
-            # Surface a decode or parse failure as `MalformedRunRecordError`
-            # (with the line number) so the CLI maps it to EXIT_CONFIG.
-            # Without this guard, the bare `ValueError` would escape
-            # `read_records` and bypass the documented config-class error
-            # contract.
-            try:
-                record = _parse_record(line.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise MalformedRunRecordError(
-                    f"{path}: line {line_no} is not valid JSON ({exc})"
-                ) from exc
-            if record is not None:
-                yield record
+    # Close the file before parsing: on Windows an open reader blocks the runner's next write.
+    for line_no, line in enumerate(BytesIO(path.read_bytes()), 1):
+        # Surface a decode or parse failure as `MalformedRunRecordError`
+        # (with the line number) so the CLI maps it to EXIT_CONFIG.
+        # Without this guard, the bare `ValueError` would escape
+        # `read_records` and bypass the documented config-class error
+        # contract.
+        try:
+            record = _parse_record(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MalformedRunRecordError(
+                f"{path}: line {line_no} is not valid JSON ({exc})"
+            ) from exc
+        if record is not None:
+            yield record
 
 
 @dataclasses.dataclass
