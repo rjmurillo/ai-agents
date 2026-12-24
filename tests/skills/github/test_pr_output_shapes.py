@@ -328,6 +328,14 @@ def _key_case(key: str) -> str:
     return "camelCase"
 
 
+# The most common case. A single lowercase word fits snake_case and camelCase, so it
+# counts only when the row has no other key.
+def _main_key_case(keys: list[str]) -> str:
+    telling = [key for key in keys if not re.fullmatch(r"[a-z0-9]+", key)]
+    cases = [_key_case(key) for key in telling or keys]
+    return max(sorted(set(cases)), key=cases.count)
+
+
 @pytest.fixture(scope="module")
 def documented() -> dict[str, tuple[Shape, str]]:
     return _table_rows(REFERENCE.read_text(encoding="utf-8"))
@@ -340,7 +348,9 @@ def printed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Shape]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "COV_"))}
     env[OUTPUT_DIR_VARIABLE] = str(output)
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist"]
+    # Parallel workers must not share the default temp root (issue #7288).
     command += ["-p", "tests.skills.github.pr_output_shape_recorder"]
+    command.append(f"--basetemp={output / 'child'}")
     result = run_tool(*command, *sorted(set(SHAPE_NODES.values())), cwd=REPO_ROOT, env=env)
     expect(result.returncode == 0, f"{result.stdout[-3000:]}\n{result.stderr[-3000:]}")
 
@@ -381,8 +391,7 @@ def test_documented_key_case_is_the_most_common_one(
     row: str, documented: dict[str, tuple[Shape, str]]
 ) -> None:
     shape, label = documented[row]
-    cases = [_key_case(key) for key in shape.keys]
-    expect_equal(label, max(sorted(set(cases)), key=cases.count))
+    expect_equal(label, _main_key_case(shape.keys))
 
 
 def test_only_legacy_scripts_leave_the_envelope_or_snake_case(
@@ -419,3 +428,16 @@ def test_item_parser_skips_notes_for_people() -> None:
     cell = "`rows[]`: `id`, `path`; `--all` adds `state`; raw records in `logs[]`"
 
     expect_equal(_parse_items(cell), {"rows": ["id", "path"]})
+
+
+@pytest.mark.parametrize(
+    ("keys", "case"),
+    [
+        (["found", "analysis", "message", "followUpPRs"], "camelCase"),
+        (["found", "analysis", "thread_id"], "snake_case"),
+        (["success", "number"], "snake_case"),
+        (["Success", "Number"], "PascalCase"),
+    ],
+)
+def test_single_lowercase_words_do_not_decide_the_key_case(keys: list[str], case: str) -> None:
+    expect_equal(_main_key_case(keys), case)
