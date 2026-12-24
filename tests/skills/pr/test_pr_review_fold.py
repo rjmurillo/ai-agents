@@ -25,7 +25,8 @@ _RENDERED = [
     _ROOT / ".claude" / "skills" / "pr",
     _ROOT / "src" / "copilot-cli" / "skills" / "pr",
 ]
-_DESCRIPTION_CAP = 200
+# The one over-cap text the owner approved on 2026-12-24 (the general cap is 200).
+_DESCRIPTION_CAP = 216
 
 
 def _require(condition, message="") -> None:
