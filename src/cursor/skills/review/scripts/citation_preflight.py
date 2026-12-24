@@ -35,11 +35,13 @@ from __future__ import annotations
 
 import argparse
 import io
-import subprocess
 import sys
 import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
+from typing import NoReturn
+
+from codeql_scanner_guard import run_process
 
 CHECKER = "scripts/validation/citation_reverse_pass.py"
 # The checker imports its siblings and other scripts/ packages, so copy the tree.
@@ -51,32 +53,17 @@ GIT_TIMEOUT_SECONDS = 60
 CHECKER_TIMEOUT_SECONDS = 600
 
 
-class NotRunError(Exception):
-    """The preflight has no result. The message is the reason."""
-
-
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    """Run git in ``root``.
-
-    Returns:
-        The completed process, whatever its exit code.
+def not_run(reason: str) -> NoReturn:
+    """Stop: the preflight has no result.
 
     Raises:
-        NotRunError: git is missing or timed out.
+        RuntimeError: always, with ``reason``.
     """
-    try:
-        return subprocess.run(
-            ["git", "-C", str(root), *args],
-            capture_output=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise NotRunError(f"git {args[0]} did not run: {exc}") from exc
+    raise RuntimeError(reason)
 
 
-def _tail(text: str) -> str:
-    """Join the last lines of an error stream, where tools put the cause.
+def tail(text: str) -> str:
+    """Join the last lines of an error text, where tools put the cause.
 
     Returns:
         Up to three lines, or ``no output``.
@@ -84,13 +71,16 @@ def _tail(text: str) -> str:
     return "; ".join(text.strip().splitlines()[-3:]) or "no output"
 
 
-def _git_error(done: subprocess.CompletedProcess[bytes]) -> str:
-    """Describe a failed git call.
+def git(root: Path, *args: str) -> bytes:
+    """Run git in ``root``, and stop the preflight when it fails.
 
     Returns:
-        The end of its stderr.
+        Its stdout.
     """
-    return _tail(done.stderr.decode("utf-8", errors="replace"))
+    done = run_process(["git", *args], root, GIT_TIMEOUT_SECONDS)
+    if done.returncode != 0:
+        not_run(f"git {args[0]} failed: {tail(done.stderr.decode('utf-8', errors='replace'))}")
+    return done.stdout
 
 
 def resolve_base(root: Path, base_branch: str) -> str:
@@ -101,114 +91,84 @@ def resolve_base(root: Path, base_branch: str) -> str:
 
     Returns:
         The commit SHA of ``refs/remotes/origin/<base>``.
-
-    Raises:
-        NotRunError: the remote-tracking branch does not exist.
     """
     ref = f"refs/remotes/origin/{base_branch.removeprefix('origin/')}"
-    probe = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    command = ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
+    probe = run_process(command, root, GIT_TIMEOUT_SECONDS)
     if probe.returncode != 0:
-        raise NotRunError(f"{ref} does not resolve; fetch it")
+        not_run(f"{ref} does not resolve; fetch it")
     return probe.stdout.decode("ascii").strip()
-
-
-def base_has_checker(root: Path, base_sha: str) -> bool:
-    """Look for the checker at the base commit.
-
-    Returns:
-        True when the base commit tracks the checker.
-
-    Raises:
-        NotRunError: git could not list the base commit.
-    """
-    listing = _git(root, "ls-tree", "--name-only", base_sha, "--", CHECKER)
-    if listing.returncode != 0:
-        raise NotRunError(f"git could not list the base commit: {_git_error(listing)}")
-    return bool(listing.stdout.strip())
 
 
 def copy_base_scripts(root: Path, base_sha: str, target: Path) -> None:
     """Write the base commit's ``scripts/**/*.py`` under ``target``.
 
     Only regular files are written. A link or a path that leaves ``target`` is refused.
-
-    Raises:
-        NotRunError: git could not archive the tree, or a member is unsafe.
     """
-    archive = _git(root, "archive", "--format=tar", base_sha, "--", CHECKER_TREE)
-    if archive.returncode != 0:
-        raise NotRunError(f"git could not archive the base scripts: {_git_error(archive)}")
-    try:
-        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-            for member in tar:
-                parts = PurePosixPath(member.name).parts
-                if member.isdir() or not member.name.endswith(".py"):
-                    continue
-                source = tar.extractfile(member) if member.isreg() else None
-                if source is None or parts[0] != CHECKER_TREE or ".." in parts:
-                    raise NotRunError(f"unsafe path in the base scripts: {member.name}")
-                path = target.joinpath(*parts)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(source.read())
-    except (OSError, tarfile.TarError) as exc:
-        raise NotRunError(f"could not copy the base scripts: {exc}") from exc
+    archive = git(root, "archive", "--format=tar", base_sha, "--", CHECKER_TREE)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar:
+            parts = PurePosixPath(member.name).parts
+            if member.isdir() or not member.name.endswith(".py"):
+                continue
+            source = tar.extractfile(member) if member.isreg() else None
+            if source is None or parts[0] != CHECKER_TREE or ".." in parts:
+                not_run(f"unsafe path in the base scripts: {member.name}")
+            path = target.joinpath(*parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(source.read())
 
 
-def run_checker(root: Path, base_sha: str, tree: Path) -> tuple[int, str]:
-    """Run the copied checker against ``root``.
+def run_checker(root: Path, base_sha: str, tree: Path) -> int:
+    """Run the copied checker against ``root`` and print its output.
 
     Returns:
-        ``(0, output)`` when clean and ``(1, output)`` with findings.
-
-    Raises:
-        NotRunError: the checker crashed, timed out, or reported its own failure.
+        0 when clean and 1 with findings. Any other result stops the preflight.
     """
     argv = [sys.executable, "-I", "-X", "utf8", str(tree / CHECKER)]
     argv += ["--repo-root", str(root), "--base", base_sha]
-    try:
-        done = subprocess.run(
-            argv,
-            cwd=root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=CHECKER_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise NotRunError(f"the checker did not finish: {exc}") from exc
-    if done.returncode == 0 or (done.returncode == 1 and FINDINGS_TEXT in done.stdout):
-        return done.returncode, done.stdout
-    raise NotRunError(f"the checker exited {done.returncode}: {_tail(done.stderr or done.stdout)}")
+    done = run_process(argv, root, CHECKER_TIMEOUT_SECONDS)
+    output = done.stdout.decode("utf-8", errors="replace")
+    if done.returncode and not (done.returncode == 1 and FINDINGS_TEXT in output):
+        error = done.stderr.decode("utf-8", errors="replace") or output
+        not_run(f"the checker exited {done.returncode}: {tail(error)}")
+    print(output.rstrip())
+    return done.returncode
+
+
+def check(start: Path, base_branch: str) -> tuple[int, str]:
+    """Run the base branch's checker, if it holds one.
+
+    Returns:
+        The exit code and the state.
+    """
+    top = git(start, "rev-parse", "--show-toplevel")
+    root = Path(top.decode("utf-8", errors="surrogateescape").rstrip("\r\n"))
+    base_sha = resolve_base(root, base_branch)
+    if not git(root, "ls-tree", "--name-only", base_sha, "--", CHECKER):
+        return 0, "NOT APPLICABLE (the base branch holds no checker)"
+    with tempfile.TemporaryDirectory(prefix="citation-preflight-") as scratch:
+        copy_base_scripts(root, base_sha, Path(scratch))
+        code = run_checker(root, base_sha, Path(scratch))
+    return code, "STALE" if code else "CLEAN"
 
 
 def preflight(start: Path, base_branch: str) -> int:
-    """Run the preflight and print its output and result line.
+    """Run the check and print the result line.
+
+    An uncaught fault would exit 1, which reads as STALE, so each fault that git, the
+    file system, the archive or the console can raise becomes NOT RUN. The reason is
+    one line of ASCII, so this print cannot fault itself.
 
     Returns:
         The exit code the module docstring documents.
     """
     try:
-        top = _git(start, "rev-parse", "--show-toplevel")
-        if top.returncode != 0:
-            raise NotRunError(f"no git work tree at {start}: {_git_error(top)}")
-        root = Path(top.stdout.decode("utf-8", errors="surrogateescape").rstrip("\r\n"))
-        base_sha = resolve_base(root, base_branch)
-        if not base_has_checker(root, base_sha):
-            print("Citation preflight: NOT APPLICABLE (the base branch holds no checker)")
-            return 0
-        with tempfile.TemporaryDirectory(prefix="citation-preflight-") as scratch:
-            copy_base_scripts(root, base_sha, Path(scratch))
-            code, output = run_checker(root, base_sha, Path(scratch))
-        print(output, end="" if output.endswith("\n") else "\n")
-    except Exception as exc:  # An uncaught fault exits 1, which reads as STALE.
-        reason = str(exc) if isinstance(exc, NotRunError) else f"{type(exc).__name__}: {exc}"
-        # One line of ASCII, so this print cannot fault and exit 1 itself.
-        reason = _tail(reason).encode("ascii", "backslashreplace").decode("ascii")
-        print(f"Citation preflight: NOT RUN ({reason})")
-        return 2
-    print("Citation preflight: STALE" if code else "Citation preflight: CLEAN")
+        code, state = check(start, base_branch)
+    except (RuntimeError, OSError, ValueError, tarfile.TarError) as exc:
+        reason = tail(str(exc)).encode("ascii", "backslashreplace").decode("ascii")
+        code, state = 2, f"NOT RUN ({reason})"
+    print(f"Citation preflight: {state}")
     return code
 
 
@@ -224,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Base branch on origin, as main or origin/main.",
     )
-    parser.add_argument("--repo-root", type=Path, default=Path("."), help="Default: current dir.")
+    parser.add_argument("--repo-root", type=Path, default=Path(), help="Default: current dir.")
     return parser
 
 

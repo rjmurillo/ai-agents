@@ -104,6 +104,25 @@ def display(text: str) -> str:
     return text.encode("utf-8", errors="backslashreplace").decode("ascii", errors="replace")
 
 
+def run_process(
+    command: Sequence[str], cwd: Path, timeout: float
+) -> subprocess.CompletedProcess[bytes]:
+    """Run ``command`` in ``cwd`` without a shell and capture its output as bytes.
+
+    Returns:
+        The completed process, whatever its exit code.
+
+    Raises:
+        TimeoutError: the command did not finish in time. A command that cannot
+            start raises another ``OSError``, so callers catch ``OSError`` only.
+    """
+    try:
+        return subprocess.run(command, cwd=cwd, capture_output=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        reason = f"{Path(command[0]).name} did not finish in {timeout} seconds"
+        raise TimeoutError(reason) from exc
+
+
 def run_git(repo_root: Path, args: Sequence[str]) -> str:
     """Run ``git -C repo_root args`` and return stdout decoded by ``decode_path``.
 
@@ -117,13 +136,8 @@ def run_git(repo_root: Path, args: Sequence[str]) -> str:
         GitError: git is missing, times out, or exits non-zero.
     """
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo_root), *args],
-            capture_output=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
+        result = run_process(["git", *args], repo_root, GIT_TIMEOUT_SECONDS)
+    except OSError as exc:
         raise GitError(args[0], "could not run") from exc
     if result.returncode != 0:
         raise GitError(args[0], "failed")
