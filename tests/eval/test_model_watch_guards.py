@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -33,15 +32,12 @@ if TYPE_CHECKING:
 OLD = "claude-opus-5-6"
 ONE = catalog(**{OLD: "2026-12-21"})
 LIVE = ("--live", "--file-issues")
-WARNING = "::warning title=model-watch::live run needs ANTHROPIC_API_KEY; new models were deferred"
+WARNING = (
+    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
+    "new models were deferred"
+)
 TWO_CORPORA = registry_dict([corpus_entry("alpha"), corpus_entry("beta")])
 HOSTILE_IDS = ["x;rm", "../etc/passwd", "a b", "claude-opus-5\n", ""]
-
-
-@pytest.fixture(autouse=True)
-def no_repo_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the transport's `.env` lookup at an empty temp dir, never the real repository root."""
-    monkeypatch.setattr(mwt, "ENV_FILE", tmp_path / "no-repo" / ".env")
 
 
 def _corpus(tmp_path: Path) -> Corpus:
@@ -126,54 +122,7 @@ def test_the_warning_annotation_prints_once_and_only_for_a_credential_deferral(
     expect(WARNING not in capsys.readouterr().out, "no warning for a forced run")
 
 
-def test_a_key_only_in_the_repo_env_file_does_not_defer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env_file = tmp_path / "root" / ".env"
-    env_file.parent.mkdir()
-    env_file.write_text('# c\nANTHROPIC_API_KEY="from-dotenv"\n', encoding="utf-8")
-    monkeypatch.setattr(mwt, "ENV_FILE", env_file)
-    write_baseline(tmp_path)
-    run = StubRun(environ={KEY_ENV: ""})
-    expect_equal(run_main(tmp_path, registry_dict(), ONE, "--live", run=run), 0)
-    expect_equal(rows_of(tmp_path)[0]["status"], "RAN")
-
-
-@pytest.mark.parametrize(
-    "dotenv",
-    [
-        None,
-        "ANTHROPIC_API_KEY=plain\n",
-        "ANTHROPIC_API_KEY='quoted'\n",
-        "ANTHROPIC_API_KEY=\n",
-        "OTHER=1\n",
-        "# ANTHROPIC_API_KEY=commented\n",
-        "ANTHROPIC_API_KEY=first\nANTHROPIC_API_KEY=second\n",
-    ],
-)
-def test_has_api_key_agrees_with_the_transports_own_lookup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dotenv: str | None
-) -> None:
-    api = importlib.import_module("_anthropic_api")
-    module = tmp_path / "scripts" / "eval" / "_anthropic_api.py"
-    module.parent.mkdir(parents=True)
-    module.write_text("", encoding="utf-8")
-    monkeypatch.setattr(api, "__file__", str(module))
-    monkeypatch.delenv(KEY_ENV, raising=False)
-    if dotenv is not None:
-        (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
-    try:
-        found = bool(api.load_api_key())
-    except RuntimeError:
-        found = False
-    expect_equal(mwt.has_api_key({}, tmp_path / ".env"), found)
-
-
-def test_has_api_key_refuses_a_symlinked_env_file_like_the_transport(tmp_path: Path) -> None:
-    real = tmp_path / "real.env"
-    real.write_text("ANTHROPIC_API_KEY=x\n", encoding="utf-8")
-    link = tmp_path / ".env"
-    link.symlink_to(real)
-    expect(not mwt.has_api_key({}, link), "a symlinked .env is ignored")
-    expect(mwt.has_api_key({KEY_ENV: " k "}, link), "the environment key still counts")
-    expect(not mwt.has_api_key({KEY_ENV: "  "}, tmp_path / "missing.env"), "blank is no key")
+def test_has_api_key_reads_only_the_environment() -> None:
+    expect(not mwt.has_api_key({}), "unset is no key")
+    expect(not mwt.has_api_key({KEY_ENV: "  "}), "blank is no key")
+    expect(mwt.has_api_key({KEY_ENV: " k "}), "a value is a key")

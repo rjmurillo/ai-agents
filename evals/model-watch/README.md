@@ -116,7 +116,7 @@ deferral reasons quoted above must match the code.
 
 A live run with the default Anthropic transport and an empty
 `ANTHROPIC_API_KEY` defers a non-forced, non-smoke model before the claim
-(DEFERRED, "live run needs ANTHROPIC_API_KEY"), so a missing secret files no
+(DEFERRED, "live run needs ANTHROPIC_API_KEY in the environment"), so a missing secret files no
 issue and spends nothing. A forced `--model` re-run and a run on another
 transport skip this check.
 
@@ -144,14 +144,15 @@ installed, so only the default Anthropic transport (stdlib `urllib`, read from
 `*-cli` providers need a signed-in CLI (`_providers.py`). Add a setup step
 before using one of those. Without `MODEL_WATCH_LIVE` each corpus reports NOT RUN.
 With it but with no credential on the default transport, a non-forced,
-non-smoke model is DEFERRED ("live run needs ANTHROPIC_API_KEY"), nothing is
-filed, and the job stays green. The job prints one `::warning
-title=model-watch::` annotation so a maintainer sees the missing secret on the
-run page, and each DEFERRED row names it. The key counts as present when
-`ANTHROPIC_API_KEY` is set or the repository root `.env` holds it, as the
-transport reads it. A forced `--model` run, a `--smoke` run, or another
-transport has no such check, so a missing credential there makes the runner
-fail and the corpus reports FAILED.
+non-smoke model is DEFERRED ("live run needs ANTHROPIC_API_KEY in the
+environment"), nothing is filed, and the job stays green. The job prints one
+`::warning title=model-watch::` annotation so a maintainer sees the missing
+secret on the run page, and each DEFERRED row names it. The preflight reads
+only the environment variable, so a local `check --live` with the key only in
+a repo-root `.env` defers; export the key or force with `--model <id> --live`.
+A forced `--model` run, a `--smoke` run, or another transport has no such
+check, so a missing credential there makes the runner fail and the corpus
+reports FAILED.
 
 A live result is comparable to its baseline only on the same transport. The
 code-review baseline records `claude-cli`. The adr-review baseline records no

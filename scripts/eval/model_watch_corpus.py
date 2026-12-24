@@ -38,7 +38,7 @@ FETCH_TIMEOUT_S = 900
 LIVE_TIMEOUT_S = 90 * 60
 RACED_REASON = "another run filed this model"
 TIME_REASON = "not enough job time left for a live run"
-CREDENTIAL_REASON = "live run needs ANTHROPIC_API_KEY"
+CREDENTIAL_REASON = "live run needs ANTHROPIC_API_KEY in the environment"
 #: The workflow's `timeout-minutes` in seconds. A test keeps it equal to the workflow.
 JOB_BUDGET_S = 360 * 60
 #: Job time the live budget does not count: runner start, checkout, setup-python, the

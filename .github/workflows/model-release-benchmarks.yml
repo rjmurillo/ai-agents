@@ -28,7 +28,7 @@
 # (secret ANTHROPIC_API_KEY, or the transport that the repository variable
 # MODEL_WATCH_EVAL_PROVIDER names). Without MODEL_WATCH_LIVE each corpus
 # reports NOT RUN. With it but with no credential on the default
-# transport, a model is DEFERRED ("live run needs ANTHROPIC_API_KEY"), nothing
+# transport, a model is DEFERRED ("live run needs ANTHROPIC_API_KEY in the environment"), nothing
 # is filed, the job stays green, and the job prints a ::warning annotation that
 # names the missing secret. FAILED, which turns this job red, is for a forced
 # run, a smoke run, or another transport.

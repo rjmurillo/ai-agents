@@ -73,7 +73,8 @@ EXIT_FAILED = 1
 
 LIVE_ENV = "MODEL_WATCH_LIVE"
 CREDENTIAL_WARNING = (
-    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY; new models were deferred"
+    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
+    "new models were deferred"
 )
 
 
