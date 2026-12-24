@@ -9,7 +9,7 @@
 [Skip]
 |`PostToolUse/README.md`: authoring template for a class with zero scripts; it... (see: .project-toolkit/context/claude-hooks/details/skip.md)
 [Constraints]
-|The next build overwrites hand edits, which fail pre-PR row `Generated Artifa... (see: .project-toolkit/context/claude-hooks/details/constraints.md)
+|Hand edits are overwritten and fail pre-PR row `Generated Artifact Staleness`... (see: .project-toolkit/context/claude-hooks/details/constraints.md)
 [Dangerous assumptions]
 |`PreToolUse/_bootstrap.py` looks dead. The Copilot dispatcher generator copie... (see: .project-toolkit/context/claude-hooks/details/dangerous-assumptions.md)
 [Dependencies]

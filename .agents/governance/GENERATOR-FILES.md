@@ -54,7 +54,7 @@ Every other file below is kept in sync by hand and guarded by `check_surface_par
 every surface in this file and the ones it leaves out. Each row names the
 surface path, its authority, its generator, the gate that validates it, and a
 relation: `generated`, `binplaced`, `mirrored`, `translated`, or `independent`.
-`build/scripts/check_surface_parity.py` reads it, and `build/scripts/build_all.py --check`
+`build/scripts/check_surface_parity.py` reads it, and `uv run python build/scripts/build_all.py --check`
 runs the same checks. A new output path in `binplace.yaml`, a platform YAML, or
 `OWNED_PREFIXES` with no row fails as `UNMANIFESTED`; a tracked file under
 `src/`, `.claude/`, or `.github/` that no row owns fails as `UNCLASSIFIED`.
@@ -203,7 +203,7 @@ uv run python build/scripts/build_all.py
 # Verify generated trees match sources without writing (CI drift gate).
 uv run python build/scripts/build_all.py --check
 
-# Surface parity only (same checks that build/scripts/build_all.py --check also runs).
+# Surface parity only (same checks that uv run python build/scripts/build_all.py --check also runs).
 uv run python build/scripts/check_surface_parity.py
 
 # Agents only (also runnable standalone).
