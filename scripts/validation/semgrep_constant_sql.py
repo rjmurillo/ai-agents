@@ -121,6 +121,8 @@ def _lines_match_semgrep(source: bytes) -> bool:
 def _parts(node: ast.expr) -> list[ast.expr] | None:
     """List the expressions that decide the value of ``node``.
 
+    A list display is unknown, because a later call can change its items.
+
     Returns:
         An empty list for a literal, or None for a shape the proof does not know.
     """
@@ -132,19 +134,37 @@ def _parts(node: ast.expr) -> list[ast.expr] | None:
             parts = values
         case ast.FormattedValue(value=value, format_spec=spec):
             parts = [value, spec] if spec else [value]
-        case ast.BinOp(left=left, op=ast.Add() | ast.Mod(), right=right):
+        case ast.BinOp(left=left, op=ast.Add() | ast.Mod() | ast.Mult(), right=right):
             parts = [left, right]
-        case ast.Call(func=ast.Attribute(value=template, attr="format")):
+        case ast.IfExp(body=body, orelse=orelse):
+            parts = [body, orelse]
+        case ast.Call(func=ast.Attribute(value=template, attr="format" | "join")):
             parts = [template, *node.args, *(keyword.value for keyword in node.keywords)]
     return parts
+
+
+def _target_names(target: ast.expr) -> list[str]:
+    """List the names that take a value, or an item of a value, from an assignment.
+
+    Returns:
+        No name for a starred target, because it binds a list.
+    """
+    names: list[str] = []
+    match target:
+        case ast.Name(id=name):
+            names = [name]
+        case ast.Tuple(elts=items) | ast.List(elts=items):
+            names = [name for item in items for name in _target_names(item)]
+    return names
 
 
 class _ConstantNames:
     """Decide which expressions in one file can only hold constants.
 
     A name counts only when every binding of it in the file, in any scope, is a
-    plain assignment of a constant. That rejects parameters, shadowing, and
-    rebinding without a model of Python scopes.
+    assignment of a constant or a loop over one. An item of a constant is also a
+    constant. That rejects parameters, shadowing, and rebinding without a model
+    of Python scopes.
     """
 
     def __init__(self, tree: ast.Module) -> None:
@@ -202,9 +222,13 @@ class _ConstantNames:
         match node:
             case ast.Assign(targets=targets, value=value):
                 pass
-            case ast.AnnAssign(target=target, value=ast.expr() as value):
+            case (
+                ast.AnnAssign(target=target, value=ast.expr() as value)
+                | ast.For(target=target, iter=value)
+                | ast.comprehension(target=target, iter=value)
+            ):
                 targets = [target]
             case _:
                 return
-        for name in (target.id for target in targets if isinstance(target, ast.Name)):
+        for name in (name for target in targets for name in _target_names(target)):
             self._values[name] += [value]

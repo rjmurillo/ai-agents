@@ -56,6 +56,13 @@ def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
         'c.execute(f"SELECT a FROM {TABLE} WHERE a = ?", (value,))',
         'dict(\n    c.execute(\n        f"SELECT a FROM {TABLE}"\n    )\n)',
         'QUERY: str = f"SELECT a FROM {TABLE}"\nc.execute(QUERY)',
+        'for name in ("a", TABLE):\n    c.execute(f"DELETE FROM {name}")',
+        'for name, column in (("a", "b"), (TABLE, "c")):\n    c.execute(f"{column} {name}")',
+        '[c.execute(f"DELETE FROM {name}") for name in ("a", TABLE)]',
+        'left, [right] = "a", (TABLE,)\nc.execute(f"SELECT {left} FROM {right}")',
+        'c.execute(f"DELETE FROM {TABLE if new else COLUMNS}")',
+        'names = ("a", TABLE)\nc.execute("SELECT " + ", ".join(names))',
+        'c.execute("VALUES " + "(?), " * 3)',
         (
             "def f(c):\n    q = 'SELECT ' + TABLE\n    c.execute(q)\n"
             "def g(c):\n    q = 'DELETE ' + TABLE\n    c.execute(q)"
@@ -80,6 +87,14 @@ def test_constant_sql_clears(tmp_path: Path, body: str) -> None:
         'c.execute(f"SELECT a FROM {input()}")',
         'c.execute(f"SELECT a FROM {config.TABLE}")',
         'c.execute(f"SELECT a FROM {TABLE}"); c.execute(f"SELECT a FROM {name}")',
+        'for name in names:\n    c.execute(f"DELETE FROM {name}")',
+        'for name in ("a", runtime):\n    c.execute(f"DELETE FROM {name}")',
+        'first, *rest = "a", "b"\nrest.append(name)\nc.execute(f"SELECT {rest}")',
+        'items = ["a"]\nitems.append(name)\nc.execute("SELECT " + ", ".join(items))',
+        'c.execute(f"DELETE FROM {TABLE if new else name}")',
+        'c.execute(f"DELETE FROM {name or TABLE}")',
+        'c.execute(", ".join(names))',
+        'c.execute("SELECT 1" - TABLE)',
         "c.execute(*names)",
         "c.execute()",
         "print(TABLE)",

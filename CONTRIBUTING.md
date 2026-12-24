@@ -1296,8 +1296,8 @@ errors block the push.
 One rule has a narrower test. The gate clears a finding from
 `sqlalchemy-execute-raw-query` when the file itself proves that the SQL is
 constant: only literals, and names that the file always binds to constants. SQL
-that uses a function parameter, an attribute, or any call except `.format()`
-still blocks. Pass runtime values as bound parameters
+that uses a function parameter, an attribute, or any call except `.format()` and
+`.join()` still blocks. Pass runtime values as bound parameters
 (`execute("... WHERE id = ?", (value,))`). Write table and column names as
 literals or module constants. A file that uses `vars`, `setattr`, `eval`, or
 another binder listed in `scripts/validation/semgrep_constant_sql.py` clears
