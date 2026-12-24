@@ -264,9 +264,6 @@ class GhAuthStatus(Enum):
 # describe_gh_auth_failure.
 _AUTH_FAILURE_STATUSES = frozenset({GhAuthStatus.MISSING_GH, GhAuthStatus.INVALID_CREDENTIALS})
 
-# Verdicts from a viewer probe that timed out, so GitHub answered nothing.
-_TIMED_OUT_STATUSES = frozenset({GhAuthStatus.CREDENTIAL_HANG, GhAuthStatus.PROBE_TIMEOUT})
-
 # Substrings that prove a gh failure message is a credential fault (ADR-035
 # exit 4). Quoted verbatim from the canonical per-script copy in
 # `.claude/skills/github/scripts/issue/close_issue.py::_AUTH_ERROR_MARKERS`
@@ -588,11 +585,13 @@ def _classify_viewer_probe_timeout() -> GhAuthResult:
 
 
 def _resolve_timed_out_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResult:
-    """Keep a cause REST already named when the viewer probe then timed out.
+    """Keep a cause REST already named over an unexplained probe timeout.
 
     A 5xx or a quota refusal is an observed answer from GitHub, so it outranks
-    a timeout. A REST failure that is itself a timeout is no more evidence than
-    the probe's, so the probe's verdict stands.
+    ``PROBE_TIMEOUT``. A REST failure that is itself a timeout is no more
+    evidence than the probe's, so the probe's verdict stands.
+    ``CREDENTIAL_HANG`` never comes here: a GitHub outage cannot explain a
+    lookup that makes no network call.
 
     Returns:
         The REST classification when REST named a cause, else *probe*.
@@ -723,7 +722,7 @@ def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuth
     returning it reports REST's unconfirmed verdict as if it had been
     confirmed, which is the #3139 and #4344 shape.
     """
-    if probe.status in _TIMED_OUT_STATUSES:
+    if probe.status is GhAuthStatus.PROBE_TIMEOUT:
         return _resolve_timed_out_probe(rest_text, probe)
 
     if not (
@@ -973,8 +972,8 @@ _GRAPHQL_BLOCKED_MESSAGE = (
 
 _CREDENTIAL_HANG_MESSAGE = (
     "The local gh credential lookup hung. `gh auth token` makes no network call "
-    "and still timed out, so this points to a local credential fault, not a "
-    "GitHub outage, and a retry will probably hang too. Look for a stuck `gh auth "
+    "and still timed out, so this points to a local credential fault that a "
+    "GitHub outage cannot explain. A retry will probably hang too. Look for a stuck `gh auth "
     "login` or `gh auth git-credential` process, check that the OS credential "
     "store is unlocked and responding, then confirm with `gh auth status`."
 )

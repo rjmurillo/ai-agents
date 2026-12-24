@@ -32,7 +32,6 @@ _EXIT_EXTERNAL = 3
 _EXIT_AUTH = 4
 
 _FAST_LOOKUP = completed(stdout=_TOKEN)
-_BOTH_LOOKUPS = pytest.mark.parametrize("token_lookup", [_FAST_LOOKUP, timed_out()])
 
 
 def _preflight(*calls) -> tuple[GhAuthResult, list]:
@@ -112,19 +111,31 @@ def test_an_observed_503_keeps_the_transient_message():
     verify(_FALSE_CLAIM in describe_gh_auth_failure(result)[0])
 
 
-@_BOTH_LOOKUPS
 @pytest.mark.parametrize(
     ("rest_body", "status"),
     [
         (REST_503, GhAuthStatus.TRANSIENT_ERROR),
         ("HTTP 504: Gateway Timeout", GhAuthStatus.TRANSIENT_ERROR),
         (REST_403_QUOTA, GhAuthStatus.RATE_LIMITED),
-        (PROXY_REST_403, GhAuthStatus.TRANSPORT_BLOCKED),
     ],
 )
-def test_a_cause_rest_already_named_outranks_the_timeout(rest_body, status, token_lookup):
-    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), token_lookup)
+def test_a_cause_rest_already_named_outranks_the_timeout(rest_body, status):
+    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), _FAST_LOOKUP)
     verify_equal(result.status, status)
+
+
+@pytest.mark.parametrize("rest_body", [REST_503, REST_403_QUOTA])
+def test_a_local_hang_outranks_a_cause_rest_named(rest_body):
+    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), timed_out())
+    verify_equal(result.status, GhAuthStatus.CREDENTIAL_HANG)
+    message = describe_gh_auth_failure(result)[0]
+    verify(_FALSE_CLAIM not in message, message)
+
+
+@pytest.mark.parametrize("token_lookup", [_FAST_LOOKUP, timed_out()])
+def test_a_session_denial_outranks_the_timeout(token_lookup):
+    result, _ = _preflight(completed(stderr=PROXY_REST_403, rc=1), timed_out(), token_lookup)
+    verify_equal(result.status, GhAuthStatus.TRANSPORT_BLOCKED)
 
 
 def test_a_rest_timeout_message_is_not_a_known_cause():
