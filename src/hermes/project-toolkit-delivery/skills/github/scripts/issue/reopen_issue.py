@@ -40,6 +40,7 @@ ensure_plugin_paths(__file__, (".claude", "lib"))
 
 from github_core.api import (
     assert_gh_authenticated,
+    comment_bodies,
     resolve_repo_params,
 )
 from github_core.output import (
@@ -277,20 +278,6 @@ def _post_comment(owner: str, repo: str, issue: int, body: str, fmt: str) -> Non
         raise SystemExit(code)
 
 
-def _comment_bodies(payload: object) -> list[str]:
-    if isinstance(payload, dict):
-        return _comment_bodies(payload.get("comments"))
-    if not isinstance(payload, list):
-        return []
-    bodies: list[str] = []
-    for item in payload:
-        if isinstance(item, list):
-            bodies.extend(_comment_bodies(item))
-        elif isinstance(item, dict) and isinstance(item.get("body"), str):
-            bodies.append(item["body"])
-    return bodies
-
-
 def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> bool:
     result = subprocess.run(
         [
@@ -326,7 +313,7 @@ def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> b
             extra={"issue": issue},
         )
         raise SystemExit(3) from exc
-    return body in _comment_bodies(payload)
+    return body in comment_bodies(payload)
 
 
 def _reopen_issue(owner: str, repo: str, issue: int) -> subprocess.CompletedProcess[str]:
