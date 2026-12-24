@@ -309,11 +309,9 @@ def _is_candidate_failure(event: FailureEvent) -> bool:
 
     Shell only: scripts, hooks, and CLIs run there. A failed Edit, Read, Agent,
     or MCP call is mostly a slip or an outage, and a later success of the same
-    tool is rarely a workaround. Not a denial or user rejection, and not a run of
-    the agent's own scratch script. An error that names an outside blocker then
-    counts, even from a check command: ``No module named pytest`` is not a
-    verdict. Any other failure must not be a check command or one of the
-    self-inflicted kinds in ``failure_noise``.
+    tool is rarely a workaround. Denials, rejections, and runs of the agent's own
+    scratch script never count. An error that names an outside blocker counts even
+    from a check command. Checks and ``failure_noise`` kinds do not otherwise.
     """
     if event.ok or event.tool not in SHELL_TOOLS or _is_rejection(event.error):
         return False

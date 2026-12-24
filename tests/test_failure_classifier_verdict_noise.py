@@ -20,9 +20,11 @@ def _shell(command: str, output: str = "ok", *, ok: bool = True) -> FailureEvent
     return FailureEvent.build(tool="Bash", ok=ok, error=output, input=command, target=None)
 
 
-def _seen(output: str, failed: str = FAILED, worked: str = WORKED) -> int:
+def _assert_candidates(
+    expected: int, output: str, failed: str = FAILED, worked: str = WORKED
+) -> None:
     events = [_shell(failed, f"Exit code 1\n{output}", ok=False), _shell(worked)]
-    return len(workaround_candidates(events))
+    require_equal(len(workaround_candidates(events)), expected)
 
 
 VERDICTS = {
@@ -53,18 +55,18 @@ KEPT = {
 
 @pytest.mark.parametrize("output", VERDICTS.values(), ids=VERDICTS.keys())
 def test_a_tool_that_ran_and_said_no_is_not_a_candidate(output: str) -> None:
-    require_equal(_seen(output), 0)
+    _assert_candidates(0, output)
 
 
 @pytest.mark.parametrize("output", KEPT.values(), ids=KEPT.keys())
 def test_a_tool_that_broke_or_refused_stays_a_candidate(output: str) -> None:
-    require_equal(_seen(output), 1)
+    _assert_candidates(1, output)
 
 
 def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() -> None:
     usage = "usage: publish.py [-h] [--title T]"
-    require_equal(_seen(usage, failed=f"{FAILED} --help; ls missing*"), 0)
-    require_equal(_seen(usage, failed=f"{FAILED} --help-topic"), 1)
+    _assert_candidates(0, usage, failed=f"{FAILED} --help; ls missing*")
+    _assert_candidates(1, usage, failed=f"{FAILED} --help-topic")
 
 
 @pytest.mark.parametrize(
@@ -77,7 +79,7 @@ def test_help_text_is_not_a_failure_but_the_same_usage_line_on_a_real_call_is() 
     ],
 )
 def test_a_wrong_path_is_not_a_candidate(output: str) -> None:
-    require_equal(_seen(f"error: see below\n{output}"), 0)
+    _assert_candidates(0, f"error: see below\n{output}")
 
 
 def test_a_harness_outage_is_not_a_candidate() -> None:
@@ -85,12 +87,12 @@ def test_a_harness_outage_is_not_a_candidate() -> None:
         "error: the model is temporarily unavailable (timed out), so auto mode cannot "
         "determine the safety of Bash right now."
     )
-    require_equal(_seen(outage), 0)
+    _assert_candidates(0, outage)
 
 
 def test_a_cut_inline_traceback_is_still_the_agents_own_code() -> None:
     cut = 'error: see below\nTraceback (most recent call last):\n  File "<stdin>", l'
-    require_equal(_seen(cut), 0)
+    _assert_candidates(0, cut)
 
 
 @pytest.mark.parametrize(("between", "expected"), [(4, 1), (5, 0)])
@@ -98,7 +100,8 @@ def test_a_success_counts_only_within_five_shell_calls(between: int, expected: i
     events = [_shell(FAILED, "Exit code 1\nerror: the input was rejected", ok=False)]
     events += [_shell(f"tools/other{index}.sh") for index in range(between)]
     events.append(_shell(WORKED))
-    require_equal(len(workaround_candidates(events)), expected)
+    if len(workaround_candidates(events)) != expected:
+        pytest.fail(f"expected {expected} candidates")
 
 
 BLOCKERS = {
@@ -114,18 +117,18 @@ BLOCKERS = {
 @pytest.mark.parametrize("output", BLOCKERS.values(), ids=BLOCKERS.keys())
 def test_a_check_that_could_not_start_is_a_candidate(output: str) -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
-    require_equal(_seen(output, failed, worked), 1)
+    _assert_candidates(1, output, failed, worked)
 
 
 def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
-    require_equal(_seen("error: the run stopped early", failed, worked), 0)
+    _assert_candidates(0, "error: the run stopped early", failed, worked)
 
 
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     output = "E   ModuleNotFoundError: No module named 'yaml'\n=== 1 failed, 3 passed in 1s ==="
-    require_equal(_seen(output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py"), 0)
+    _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
 
 
 def test_a_safety_denial_that_mentions_a_blocker_is_not_a_candidate() -> None:
-    require_equal(_seen("The safety check denied this command: Permission denied"), 0)
+    _assert_candidates(0, "The safety check denied this command: Permission denied")
