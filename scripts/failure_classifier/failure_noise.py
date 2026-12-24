@@ -99,11 +99,12 @@ _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 _NOT_A_SCRIPT = r"(?!\S*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
 # A bare name that the system tried to run. A name with a separator or a drive is a path.
 _PROGRAM = _NOT_A_SCRIPT + r"[^\s'\"`\u2018\u2019/\\:]+"
-# ``env`` shows a shebang whole: ``'python3 -u'``, or ``'python3\r'`` in a CRLF script.
+# ``env`` shows a shebang whole, such as ``'python3 -u'``. In a CRLF script GNU prints
+# ``'python3\r'``, uutils prints ``$'python3\r'``, and BusyBox prints a real CR.
 _ENV_PROGRAM = (
-    r"(?:/\S*/)?env: (?:can't execute )?['\u2018]?"
+    r"(?:/\S*/)?env: (?:can't execute )?\$?['\u2018]?"
     + _PROGRAM
-    + r"(?: -[^'\u2019\n]*)?(?:\\r)?['\u2019]?: "
+    + r"(?: -[^'\u2019\n]*)?(?:\\r|\r)?['\u2019]?: "
 )
 # Node names a local file by path. A path inside an installed package is a broken install.
 _LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\:])?node_modules[/\\])(?:[./\\]|[a-z]:)"
