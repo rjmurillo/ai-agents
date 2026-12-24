@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # taste-lint: ignore file-size -- pre-existing debt, unlinted before the ADR-119 source classification
-"""Verify commit references in resolved review threads are in the PR head."""
+"""Verify commit references in resolved review threads are in the PR head.
+
+A cited commit that is in the head but whose change to the thread's file is no
+longer there gets the status ``change-absent`` instead of ``reachable``. That
+status is advisory: it does not change the exit code (issue #7897).
+"""
 
 from __future__ import annotations
 
@@ -21,7 +26,14 @@ _script_dir = os.path.dirname(os.path.abspath(__file__))
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-from commit_ancestry import check_ancestor
+from commit_ancestry import (
+    ABSENT,
+    STATUS_CHANGE_ABSENT,
+    UNKNOWN,
+    check_ancestor,
+    check_fix_present,
+    find_shas,
+)
 from github_core.api import assert_gh_authenticated, gh_graphql, resolve_repo_params
 
 try:
@@ -35,19 +47,13 @@ except ImportError:  # pragma: no cover - exercised when markdown-it-py is missi
     _MARKDOWN = None
 
 _MAX_THREAD_PAGES = 50
+NOT_CHECKED = "not-checked"
 # Which text the SHA regex read: the rendered text, or the raw body as a
 # fail-closed fallback (reported per reference and per comment).
 TEXT_MODE_PARSED = "parsed"
 TEXT_MODE_RAW_PARSER_MISSING = "raw-parser-missing"
 TEXT_MODE_RAW_NESTING_LIMIT = "raw-nesting-limit"
-_SHA_RE = re.compile(r"\b([0-9a-f]{7,40})\b", re.IGNORECASE)
-# Actions run IDs are decimal. A digits-only token after "run", "run ID", or
-# "runs/" (as in actions/runs/<id>) is a run ID, not a commit.
-_RUN_ID_RE = re.compile(r"\bruns?(?:[ \t]+id)?[ \t/#:=(\[\"'`-]{0,4}(\d+)\b", re.IGNORECASE)
 _RUN_URL_RE = re.compile(r"/actions/runs/\d+", re.IGNORECASE)
-# Run IDs are 9 to 11 digits today. Shorter digits-only tokens stay candidates,
-# since about 4% of 7-character abbreviated SHAs are all digits.
-_MIN_BARE_RUN_ID_DIGITS = 10
 _COMMIT_URL_RE = re.compile(r"/commits?/([0-9a-f]{7,40})\b", re.IGNORECASE)
 
 _THREADS_QUERY = """\
@@ -249,39 +255,10 @@ def _visible_text(body: str) -> tuple[str, str]:
     return "\n".join(parts), TEXT_MODE_PARSED
 
 
-def _is_run_id(match: re.Match[str], run_ids: set[int]) -> bool:
-    token = match.group(1)
-    if not token.isdigit():
-        return False
-    return match.start(1) in run_ids or len(token) >= _MIN_BARE_RUN_ID_DIGITS
-
-
-_REF_URL_SEGMENTS = ("/commit/", "/commits/", "/blob/", "/tree/", "/compare/")
-
-
-def _is_path_fragment(visible: str, match: re.Match[str]) -> bool:
-    # A hex run glued to path characters is a directory or file name suffix, as in
-    # "evals/_archive/spike-20260503T165136Z-84f918a9/" (issue #7338), not a commit.
-    # "_" needs no check: it is a word character, so \b already rejects it. A run
-    # right after a ref URL segment (/commit/, /commits/, /blob/, /tree/,
-    # /compare/) names a commit, so it stays checked.
-    start, end = match.span(1)
-    if visible[:start].lower().endswith(_REF_URL_SEGMENTS):
-        return False
-    return visible[start - 1 : start] in ("-", "/") or visible[end : end + 1] == "/"
-
-
 def scan_comment(body: str) -> tuple[list[str], str]:
     """Return the SHAs a comment shows and the text mode that found them."""
     visible, text_mode = _visible_text(body)
-    # A link and its definition name the same commit; check each SHA once.
-    run_ids = {match.start(1) for match in _RUN_ID_RE.finditer(visible)}
-    shas = dict.fromkeys(
-        match.group(1).lower()
-        for match in _SHA_RE.finditer(visible)
-        if not _is_run_id(match, run_ids) and not _is_path_fragment(visible, match)
-    )
-    return list(shas), text_mode
+    return find_shas(visible), text_mode
 
 
 def extract_shas(body: str) -> list[str]:
@@ -372,8 +349,13 @@ def _reference(
     sha: str,
     text_mode: str,
     ancestry: tuple[bool, str, str],
+    presence: tuple[str, str],
 ) -> dict[str, Any]:
+    # "reachable" stays the ancestry fact. "status" is the evidence verdict.
     reachable, status, detail = ancestry
+    fix_evidence, fix_detail = presence
+    if fix_evidence == ABSENT:
+        status = STATUS_CHANGE_ABSENT
     author = comment.get("author")
     return {
         "thread_id": thread.get("id"),
@@ -387,6 +369,8 @@ def _reference(
         "reachable": reachable,
         "status": status,
         "detail": detail,
+        "fix_evidence": fix_evidence,
+        "fix_detail": fix_detail,
         "text_mode": text_mode,
     }
 
@@ -407,6 +391,7 @@ def build_report(
     raw_scan_comments: list[dict[str, Any]] = []
     # One git lookup per SHA for the whole run, however many threads cite it.
     ancestry: dict[str, tuple[bool, str, str]] = {}
+    presence: dict[tuple[str, Any], tuple[str, str]] = {}
     resolved_threads = [t for t in threads if t.get("isResolved")]
     for thread in resolved_threads:
         comment = _latest_comment(thread)
@@ -424,7 +409,16 @@ def build_report(
         for sha in shas:
             if sha not in ancestry:
                 ancestry[sha] = check_ancestor(sha, head_sha, repo_path)
-            references.append(_reference(thread, comment, sha, text_mode, ancestry[sha]))
+            key = (sha, thread.get("path"))
+            if key not in presence:
+                presence[key] = (
+                    check_fix_present(sha, head_sha, key[1], repo_path)
+                    if ancestry[sha][0]
+                    else (NOT_CHECKED, "")
+                )
+            references.append(
+                _reference(thread, comment, sha, text_mode, ancestry[sha], presence[key])
+            )
 
     unreachable_count = sum(1 for r in references if r["status"] == "unreachable")
     invalid_count = sum(1 for r in references if r["status"] == "invalid")
@@ -440,6 +434,8 @@ def build_report(
         "resolved_thread_count": len(resolved_threads),
         "sha_reference_count": len(references),
         "reachable_count": sum(1 for r in references if r["status"] == "reachable"),
+        "change_absent_count": sum(1 for r in references if r["status"] == STATUS_CHANGE_ABSENT),
+        "fix_unknown_count": sum(1 for r in references if r["fix_evidence"] == UNKNOWN),
         "unreachable_count": unreachable_count,
         "invalid_count": invalid_count,
         "ambiguous_count": ambiguous_count,
@@ -459,6 +455,17 @@ def _warn_raw_scans(raw_scan_comments: list[dict[str, Any]]) -> None:
                 f"Comment {entry['comment_id']} in thread {entry['thread_id']} nests past "
                 f"the markdown parser limit; scanned its raw body ({entry['text_mode']}). "
                 "Hidden hex IDs in it may report as invalid.",
+                file=sys.stderr,
+            )
+
+
+def _warn_absent_changes(references: list[dict[str, Any]]) -> None:
+    for reference in references:
+        if reference["status"] == STATUS_CHANGE_ABSENT:
+            print(
+                f"Advisory: thread {reference['thread_id']} on {reference['path']} cites "
+                f"{reference['sha']}, but that change is not at the head "
+                f"({reference['fix_detail']}). Read the thread again.",
                 file=sys.stderr,
             )
 
@@ -499,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         args.repo_path,
     )
     _warn_raw_scans(report["raw_scan_comments"])
+    _warn_absent_changes(report["references"])
     print(json.dumps(report, indent=2))
     return 0
 

@@ -27,6 +27,10 @@ that no failing checks exist. This addresses the pagination-cliff
 masking failure documented in retrospective
 2026-05-05-pr-1887-iteration-paradox.md.
 
+``ResolvedThreadFixes`` lists resolved threads whose cited fix commit is in the
+head but whose change is not (status ``change-absent``). It is advisory: it
+never changes ``CanMerge``, ``Tier``, or the exit code (issue #7897).
+
 Exit codes follow ADR-035:
     0 - PR is ready to merge
     1 - PR is not ready to merge
@@ -70,6 +74,12 @@ from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
+
+
+from commit_ancestry import summarize_thread_fixes
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -106,7 +116,12 @@ query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
             reviewThreads(first: 100, after: $cursor) {
                 totalCount
                 pageInfo { hasNextPage endCursor }
-                nodes { id isResolved }
+                nodes {
+                    id
+                    isResolved
+                    path
+                    comments(last: 1) { nodes { body } }
+                }
             }
         }
     }
@@ -180,6 +195,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
                 nodes {
                     id
                     isResolved
+                    path
+                    comments(last: 1) { nodes { body } }
                 }
             }
             commits(last: 1) {
@@ -943,14 +960,15 @@ def _evaluate_review_threads(
     owner: str,
     repo: str,
     pr_number: int,
-) -> tuple[int, int, bool]:
+) -> tuple[int, int, bool, list[dict] | None]:
     """Verify the whole connection and retain known blockers even on page failure.
 
     Returns:
-        Unresolved count, reported total, and whether all threads are proven resolved.
+        Unresolved count, reported total, whether all threads are proven resolved,
+        and every thread, or None when the threads were skipped or not all read.
     """
     if ignore_threads:
-        return 0, 0, True
+        return 0, 0, True, None
 
     inline = pr.get("reviewThreads")
     total_threads = _thread_total(inline) or 0
@@ -977,6 +995,7 @@ def _evaluate_review_threads(
         reasons.append("Incomplete review thread data")
         unresolved_count = inline_unresolved_count + count_unresolved_threads(observed)
         pages_complete = False
+        threads = None
     else:
         unresolved_count = max(inline_unresolved_count, count_unresolved_threads(threads))
         pages_complete = True
@@ -984,7 +1003,7 @@ def _evaluate_review_threads(
     if unresolved_count > 0:
         reasons.append(f"{unresolved_count} unresolved review thread(s)")
         pages_complete = False
-    return unresolved_count, total_threads, pages_complete
+    return unresolved_count, total_threads, pages_complete, threads
 
 
 def _paginate_contexts(
@@ -1887,7 +1906,7 @@ def check_merge_readiness(
     _evaluate_head_pin(pr, expected_head_sha, reasons)
     merge_state = _merge_state_status(pr)
     mergeable = _evaluate_pr_state(pr, reasons)
-    unresolved_count, total_threads, threads_pages_complete = _evaluate_review_threads(
+    unresolved_count, total_threads, threads_pages_complete, threads = _evaluate_review_threads(
         pr,
         ignore_threads,
         reasons,
@@ -1958,6 +1977,9 @@ def check_merge_readiness(
         "StaleDirtySuspected": stale_dirty_suspected(mergeable or "", merge_state),
         "UnresolvedThreads": unresolved_count,
         "TotalThreads": total_threads,
+        "ResolvedThreadFixes": summarize_thread_fixes(
+            threads, str(pr.get("headRefOid") or ""), "."
+        ),
         "FailedRequiredChecks": failed_required,
         "PendingRequiredChecks": pending_required,
         "FailedNonRequiredChecks": failed_non_required,
@@ -2218,6 +2240,12 @@ def main(argv: list[str] | None = None) -> int:
 
     print(json.dumps(result, indent=2))
 
+    for fix in result["ResolvedThreadFixes"]["References"]:
+        print(
+            f"Advisory: thread {fix['ThreadId']} on {fix['Path']} cites {fix['Sha']}, "
+            f"but that change is not at the head ({fix['Detail']})",
+            file=sys.stderr,
+        )
     if result["CanMerge"]:
         print(f"PR #{args.pull_request} is READY to merge", file=sys.stderr)
         return 0

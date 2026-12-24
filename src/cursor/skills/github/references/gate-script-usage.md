@@ -26,3 +26,18 @@ script's header docstring and its exit statements.
 | `pr/check_suppressed_review_findings.py` | `--pull-request 123`; `--pull-request 123 --dispositions-file dispositions.json` | 0 report printed; 2 pull request number not positive, bad owner or repo, or plugin lib missing; 3 review fetch failed; 4 auth |
 | `pr/check_review_thread_resolution_shas.py` | `--pull-request 123`; `--pull-request 123 --repo-path .` | 0 ok; 2 pull request number not positive, bad owner or repo, or plugin lib missing; 3 markdown parser missing or thread fetch failed; 4 auth |
 | `pr/run_completion_gate.py` | `--pull-request 123`; `--pull-request 123 --json`; `--pull-request 123 --verify-config-only` | 0 all criteria passed; 1 a criterion failed or errored; 2 config or usage error, including an untrusted config; 3 external error or `verdict: unknown` |
+
+A resolved thread can cite a commit whose change a later commit reverted. Both
+`check_review_thread_resolution_shas.py` and `test_pr_merge_ready.py` compare the
+cited commit's change to the thread's file with the head. They are advisory: the
+result changes no exit code and no gate.
+
+- The checker gives such a reference the status `change-absent` and counts it in
+  `change_absent_count`. `fix_evidence` is `present`, `absent`, `unknown`, or
+  `not-checked`, and `fix_detail` says why.
+- `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`.
+- `Unknown` and `fix_unknown_count` count commits that could not be compared: a
+  merge commit, a commit that did not change the thread's file, or a commit the
+  local clone lacks. Zero absent with some unknown is not a clean result.
+- Read the thread again before you act on `change-absent`. A fix that was reworded
+  from the first word to the last looks the same as a revert.
