@@ -24,6 +24,7 @@ from typing import Any
 
 import yaml
 
+from scripts.validation import check_agent_skill_discriminator as discriminator
 from scripts.validation.agent_skill_discriminator_baseline import (
     DEFAULT_BASELINE_NAME,
 )
@@ -193,3 +194,25 @@ class TestGateRunsAgainstTheCommittedBaseline:
     def test_a_baseline_only_change_runs_the_gate(self) -> None:
         """A PR that edits only the baseline must not get the skip job's tick."""
         assert _BASELINE in _agent_filter_patterns()
+
+
+class TestRenderedAgentIsScored:
+    """An edit to an included partial changes only the rendered agent (issue #8117)."""
+
+    def test_the_changed_file_step_lists_the_rendered_agents(self) -> None:
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["validate-discriminator"]["steps"]
+        script = next(step["run"] for step in steps if step.get("id") == "changed")
+        words = shlex.split(script, comments=True)
+
+        assert words.count("src/claude/agents") == 2, (
+            "Both the diff branch and the ls-files branch must list src/claude/agents."
+        )
+
+    def test_a_rendered_agent_is_scored_under_its_baseline_path(self) -> None:
+        rendered = "src/claude/agents/architect.md"
+        link = ".claude/agents/architect.md"
+        others = ["src/claude/agents/AGENTS.md", "src/claude/rules/core.md"]
+
+        assert discriminator.filter_agent_paths([rendered, *others]) == [link]
+        assert discriminator.filter_agent_paths([link, rendered]) == [link]

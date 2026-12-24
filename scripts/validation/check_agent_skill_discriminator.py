@@ -390,6 +390,9 @@ def build_pipeline_index(repo_root: Path) -> PipelineIndex:
 # ---------------------------------------------------------------------------
 
 
+_RENDERED_AGENTS = "src/claude/agents/"
+
+
 def agent_name_from_path(path: str) -> str:
     """Derive the agent name from a .claude/agents or templates/agents path."""
     stem = Path(path).name
@@ -461,11 +464,18 @@ def score_agent(repo_root: Path, agent_path: str, index: PipelineIndex) -> Agent
 
 
 def filter_agent_paths(changed_files: list[str]) -> list[str]:
-    """Keep only agent-definition paths, de-duplicated, order-stable."""
+    """Keep only agent-definition paths, de-duplicated, order-stable.
+
+    A rendered agent counts as its ``.claude/agents`` link, the path the baseline
+    records. An edit to an included partial changes only the rendered file, not the
+    link or the shared source (issue #8117).
+    """
     seen: set[str] = set()
     out: list[str] = []
     for raw in changed_files:
         path = raw.strip()
+        if path.startswith(_RENDERED_AGENTS):
+            path = f".claude/agents/{path.removeprefix(_RENDERED_AGENTS)}"
         if not path or not is_agent_path(path):
             continue
         if path in seen:
