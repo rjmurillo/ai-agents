@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "PR work: address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over a PR, modernize old PR, maintainer PR/issue verdict"
+description: "PR work: failed checks or new comments, address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over, modernize, maintainer PR/issue verdict"
 license: Apache-2.0
 metadata:
   source_pattern: t3dotgg/tstack babysit-pr and takeover (MIT)

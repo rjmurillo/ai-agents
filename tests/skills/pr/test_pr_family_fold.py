@@ -44,10 +44,11 @@ def _verify(condition: _Value, message: str = "requirement failed") -> None:
 
 
 _ROOT = Path(__file__).resolve().parents[3]
-_DESCRIPTION_CAP = 200
+# The one over-cap text the owner approved on 2026-12-24 (the general cap is 200).
+_DESCRIPTION_CAP = 216
 # The Copilot listing cost of one entry is 93 plus the name plus the
-# description. At the 200-character description cap, `pr` costs 295.
-_LISTING_CAP = 295
+# description. At its 216-character description, `pr` costs 311.
+_LISTING_CAP = 311
 _LISTING_OVERHEAD = 93
 _DRIVER_BYTE_CAP = 12 * 1024
 _TEMPLATE = _ROOT / "templates" / "skills" / "pr.SKILL.md.tmpl"
