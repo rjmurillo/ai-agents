@@ -8382,15 +8382,15 @@ def _load_note(stage: str) -> str:
 def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
     """How long pytest may wait for host headroom before its budget starts (issue #6609).
 
-    Zero in a managed container, where the process ceiling leaves no room, and
-    in CI, where one runner runs one job. Otherwise the part of the lefthook
-    cap that the budget and the margin do not use. No hook runs a database build,
-    so the cap does not bound it and it waits as long as a selection does.
+    Zero in a managed container (the process ceiling leaves no room) and in CI (one
+    runner runs one job). Otherwise the part of the lefthook cap that the budget and the
+    margin do not use. A build waits as a selection does: no hook, so no cap, bounds it.
     """
-    if budget < suite_budget or _in_ci():
-        return 0.0
     if _testmon_build_budget() is not None:
         suite_budget = PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+        budget = _container_clamped(suite_budget)  # its own budget can be under the clamp
+    if budget < suite_budget or _in_ci():
+        return 0.0
     return max(0.0, PYTHON_TESTS_JOB_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
 
 
@@ -8563,7 +8563,7 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
     """
     if outcome.timed_out and _testmon_build_budget() is not None:
         print(
-            f"ERROR: the .testmondata build did not finish in {budget:g}s, so the database is "
+            f"ERROR: the testmon database build did not finish in {budget:g}s, so its records are "
             f"partial. Run it again with a larger {TESTMON_BUILD_BUDGET_ENV}. A managed "
             "container clamps it to 150s, too short for a cold build.",
             file=sys.stderr,
@@ -8577,7 +8577,7 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
         f"  Set {PYTEST_FULL_SUITE_LOCALLY_ENV}=1 to run the whole suite here under the "
         f"{TEST_SUITE_TIMEOUT_SECONDS}s budget (ADR-104).\n"
         "  A change to uv.lock or pyproject.toml makes testmon select every test. The opt-in "
-        f"does not refresh .testmondata; {TESTMON_BUILD_BUDGET_ENV}=<seconds> rebuilds it. "
+        f"does not refresh the testmon databases; {TESTMON_BUILD_BUDGET_ENV}=<seconds> does. "
         "In a managed container the 150s clamp applies to both.",
         file=sys.stderr,
     )

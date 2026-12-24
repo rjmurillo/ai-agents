@@ -167,6 +167,21 @@ def test_pytest_does_not_wait_in_a_container(monkeypatch: pytest.MonkeyPatch) ->
     assert policy._pytest_headroom_wait_seconds(180, 150) == 0
 
 
+@pytest.mark.parametrize("build_budget", ["60", "150", "3300"])
+def test_a_database_build_does_not_wait_in_a_container(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, build_budget: str
+) -> None:
+    """A build budget at or under the clamp must not hide the container (#7833)."""
+    events: list[Any] = []
+    record_runs(monkeypatch)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(policy, "_heavy_stage_slot", _recording_slot(events))
+    monkeypatch.setattr(policy, "_container_clamped", lambda seconds: min(seconds, 150.0))
+    monkeypatch.setenv(policy.TESTMON_BUILD_BUDGET_ENV, build_budget)
+    assert policy.run_pytest(tmp_path) == 0
+    assert [event[2] for event in events if event[0] == "enter"] == [0.0]
+
+
 def test_pytest_does_not_wait_in_ci(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CI", "true")
     assert policy._pytest_headroom_wait_seconds(180, 180) == 0
