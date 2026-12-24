@@ -13,10 +13,6 @@
       [
         "result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-tainted-env-args",
         0
-      ],
-      [
-        "result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-tainted-env-args",
-        1
       ]
     ],
     "codeql-scan/scripts/invoke_codeql_scan.py": [

@@ -116,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--unresolved-only",
         action="store_true",
-        help="Return only unresolved threads",
+        help="List only unresolved threads; the counts still cover every thread",
     )
     parser.add_argument(
         "--include-comments",
@@ -395,13 +395,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 3
 
-    if args.unresolved_only:
-        threads = filter_unresolved_threads(threads)
-
-    transformed = [_transform_thread(t, args.include_comments) for t in threads]
-
+    # Count before filtering: --unresolved-only narrows the Threads list, not
+    # the counts, so a fully resolved PR does not read as never reviewed.
     total = len(threads)
     unresolved = count_unresolved_threads(threads)
+
+    listed = filter_unresolved_threads(threads) if args.unresolved_only else threads
+    transformed = [_transform_thread(t, args.include_comments) for t in listed]
 
     data = {
         "PullRequest": pr,
