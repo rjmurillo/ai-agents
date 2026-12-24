@@ -5,6 +5,7 @@ title: Registrations of the second and later sets of the paired pre-push latency
 created: 2026-12-15
 status: draft
 ---
+<!-- # taste-lint: ignore file-size, the registrations of sets 2 to 9 in the order they were made; the results file and the claims ledger of ADR-133 cite this file by name for each set, so splitting breaks those references. -->
 
 # Registrations of the second and later sets of runs for workstream W8
 

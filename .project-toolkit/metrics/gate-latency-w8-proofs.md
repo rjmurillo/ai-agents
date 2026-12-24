@@ -5,6 +5,7 @@ title: Selection proof, worker comparison and validator count cap for workstream
 created: 2026-12-18
 status: draft
 ---
+<!-- # taste-lint: ignore file-size, the proofs of four measured commits; the claims ledger of ADR-133 reads sentences of this file by command, so splitting breaks those rows. -->
 
 # Selection proof, worker comparison and validator count cap for workstream W8
 
