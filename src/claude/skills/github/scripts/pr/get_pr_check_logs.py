@@ -34,7 +34,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -567,18 +567,21 @@ def _job_lines(log_lines: list[str], job_name: str) -> list[str]:
     return [line for line in log_lines if line.startswith(f"{job_name}\t")]
 
 
+class LogExcerpt(NamedTuple):
+    """How much of each log to return. ``tail_lines`` of 0 returns no ``Tail``."""
+
+    max_lines: int
+    context_lines: int
+    tail_lines: int = 0
+
+
 def get_check_logs(
     owner: str,
     repo: str,
     failing_checks: list[dict[str, Any]],
-    max_lines: int,
-    context_lines: int,
-    tail_lines: int = 0,
+    excerpt: LogExcerpt,
 ) -> list[dict[str, object]]:
-    """Fetch logs for all failing checks.
-
-    ``tail_lines`` adds ``Tail``, the last lines of each log, beside the snippets.
-    """
+    """Fetch logs for all failing checks."""
     results: list[dict[str, object]] = []
 
     for check in failing_checks:
@@ -632,13 +635,13 @@ def get_check_logs(
         content = log_result["Content"]
         log_lines = content.splitlines() if isinstance(content, str) else []
 
-        snippets = get_failure_snippets(log_lines, context_lines, max_lines)
+        snippets = get_failure_snippets(log_lines, excerpt.context_lines, excerpt.max_lines)
         check_result["Snippets"] = snippets
         check_result["TotalLogLines"] = len(log_lines)
-        if tail_lines:
+        if excerpt.tail_lines:
             if job_id and log_result["Scope"] == "run":
                 log_lines = _job_lines(log_lines, str(check_result["Name"]))
-            check_result["Tail"] = "\n".join(log_lines[-tail_lines:])
+            check_result["Tail"] = "\n".join(log_lines[-excerpt.tail_lines :])
 
         results.append(check_result)
 
@@ -1213,9 +1216,8 @@ def main(argv: list[str] | None = None) -> int:
         summary = _no_failing_summary(source, args)
         return _write_no_failing_output(header, summary, merge_ref_unusable, payload, fmt)
 
-    check_logs = get_check_logs(
-        owner, repo, failing_checks, args.max_lines, args.context_lines, args.tail_lines
-    )
+    excerpt = LogExcerpt(args.max_lines, args.context_lines, args.tail_lines)
+    check_logs = get_check_logs(owner, repo, failing_checks, excerpt)
     output = {**header, "FailingChecks": len(failing_checks), "CheckLogs": check_logs}
     if merge_ref_warning:
         output["MergeRefWarning"] = merge_ref_warning
