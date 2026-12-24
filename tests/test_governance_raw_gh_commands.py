@@ -14,10 +14,12 @@ subcommands anywhere in a file, reports one per file, and exits 0 on a finding.
 from __future__ import annotations
 
 import re
-import time
 from pathlib import Path
 
 import pytest
+
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GOVERNANCE_DIR = REPO_ROOT / ".agents" / "governance"
@@ -30,7 +32,7 @@ _FENCE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 # repository API, and has no skill script.
 _GH = r"gh\s+(?!auth\s+token\b)[a-z-]"
 # Command position: line start, or after a shell operator, a substitution, or a
-# prompt, with any keywords, wrappers, and assignments in between.
+# prompt, with common keywords, wrappers, and assignments in between.
 _RAW_GH = re.compile(
     r"(?:^|[|;&(`]|\$ |> )\s*"
     r"(?:(?:if|while|until|then|do|else|!|time|sudo|env|xargs|exec|timeout\s+\S+)\s+"
@@ -40,7 +42,11 @@ _REQUIRED_GH = re.compile(r"\bMUST\b(?! NOT)(?=.*`" + _GH + r")|`" + _GH + r".*\
 
 
 def raw_gh_lines(markdown: str) -> list[int]:
-    """Return the 1-based numbers of lines that tell an agent to run raw ``gh``."""
+    """Find the lines that tell an agent to run raw ``gh``.
+
+    Returns:
+        The 1-based line numbers, in order.
+    """
     hits: list[int] = []
     opener = ""
     for number, raw_line in enumerate(markdown.splitlines(), 1):
@@ -80,7 +86,7 @@ def raw_gh_lines(markdown: str) -> list[int]:
     ],
 )
 def test_scan_finds_a_fenced_raw_command(command: str) -> None:
-    assert raw_gh_lines(f"text\n\n```bash\n{command}\n```\n") == [4]
+    verify_equal(raw_gh_lines(f"text\n\n```bash\n{command}\n```\n"), [4])
 
 
 @pytest.mark.parametrize(
@@ -91,7 +97,7 @@ def test_scan_finds_a_fenced_raw_command(command: str) -> None:
     ],
 )
 def test_scan_finds_a_required_raw_command_in_prose(line: str) -> None:
-    assert raw_gh_lines(line) == [1]
+    verify_equal(raw_gh_lines(line), [1])
 
 
 @pytest.mark.parametrize(
@@ -110,7 +116,7 @@ def test_scan_finds_a_required_raw_command_in_prose(line: str) -> None:
     ],
 )
 def test_scan_ignores_text_that_requires_no_raw_command(markdown: str) -> None:
-    assert raw_gh_lines(markdown) == []
+    verify_equal(raw_gh_lines(markdown), [])
 
 
 @pytest.mark.parametrize(
@@ -124,20 +130,19 @@ def test_scan_ignores_text_that_requires_no_raw_command(markdown: str) -> None:
     ids=["shorter-inner-fence", "unclosed", "blockquote", "list-item"],
 )
 def test_scan_tracks_fence_shapes(markdown: str, expected: list[int]) -> None:
-    assert raw_gh_lines(markdown) == expected
+    verify_equal(raw_gh_lines(markdown), expected)
 
 
-def test_scan_stays_fast_on_a_line_of_quoted_assignments() -> None:
+def test_scan_does_not_backtrack_on_a_line_of_quoted_assignments() -> None:
+    # Overlapping value patterns take exponential time here and hit the suite timeout.
     line = 'A="x" ' * 200 + "true"
-    started = time.perf_counter()
 
-    assert raw_gh_lines(f"```bash\n{line}\n```\n") == []
-    assert time.perf_counter() - started < 5
+    verify_equal(raw_gh_lines(f"```bash\n{line}\n```\n"), [])
 
 
 def test_no_governance_doc_requires_a_raw_gh_command() -> None:
     docs = sorted(GOVERNANCE_DIR.rglob("*.md"))
-    assert PROTOCOL in docs, "the scan must reach the protocol it guards"
+    verify(PROTOCOL in docs, "the scan must reach the protocol it guards")
 
     hits = [
         f"{doc.relative_to(REPO_ROOT)}:{number}"
@@ -145,14 +150,14 @@ def test_no_governance_doc_requires_a_raw_gh_command() -> None:
         for number in raw_gh_lines(doc.read_text(encoding="utf-8"))
     ]
 
-    assert hits == [], "use a github skill script instead of raw gh"
+    verify(not hits, f"use a github skill script instead of raw gh: {hits}")
 
 
 def test_protocol_step_0_allows_only_the_prestep() -> None:
     text = PROTOCOL.read_text(encoding="utf-8")
     step_0 = text.split("### Step 0:", 1)[1].split("\n### ", 1)[0]
 
-    assert PRESTEP in step_0
-    assert (REPO_ROOT / PRESTEP).is_file()
-    assert "`not read` never means clean" in step_0
-    assert "code-scanning/alerts" not in step_0
+    verify(PRESTEP in step_0, "Step 0 must name the pre-step")
+    verify((REPO_ROOT / PRESTEP).is_file(), "the pre-step must exist")
+    verify("`not attached` never means clean" in step_0, "no result must never read as clean")
+    verify("code-scanning/alerts" not in step_0, "Step 0 must not show the alerts endpoint")

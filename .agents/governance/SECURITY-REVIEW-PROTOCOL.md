@@ -31,7 +31,7 @@ When external reviewers (Gemini Code Assist, human reviewers) identify vulnerabi
 
 The pre-step is the only supported path, and `/review` is its only caller. `/review` prints a `CodeQL:` status line for every outcome, and that line is the record. It attaches a `CODEQL RESULTS` block with the alerts to the security agent's input for `CURRENT` and `FINDINGS` only.
 
-Under **Validation Status**, the security agent reports CodeQL as `attached` when its input has that block, and as `not read` when it does not. `not read` never means clean. If no `/review` ran on this change, the calling session runs it.
+Under **Validation Status**, the security agent reports CodeQL as `attached` when its input has that block, and as `not attached` when it does not. `not attached` never means clean: the status line says whether CodeQL was read. If no `/review` ran on this change, the calling session runs it.
 
 Do not run a shell command against the alerts endpoint. Any other read, an MCP tool included, skips the scanner-input guard that the pre-step applies, so it never replaces the pre-step result. Refs #7894.
 
