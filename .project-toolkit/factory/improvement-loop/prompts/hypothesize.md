@@ -15,6 +15,10 @@ Goal: state one fix hypothesis for one finding, before any change.
 2. Find the root cause in the first fix target that explains the evidence, in
    the `fix_targets` order from `blueprint.yaml`. Prefer a root-cause fix in a
    skill, a rule, config, or routing over a one-off patch.
+   When the evidence shows a factory run past the
+   [retry budget](../../dispatcher/dispatcher.md#retry-budget), the target is
+   `factory definition`, whatever target the issue names: the rule is the
+   defect, not the worker.
 3. Write the hypothesis: the target file, the change, the metric it moves and in
    which direction, and the regression it can cause.
 4. Before you change existing code or a constraint, run `chestertons-fence` on it.

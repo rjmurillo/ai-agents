@@ -176,6 +176,12 @@ judge adds. Do not copy the schema here.
   | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
   | Scorer, `agent-tool` | `codebase` | stage |
   | Scorer, `model-provider` | `model routing` | stage |
+
+  The map does not see a streak of failures. When the evidence shows a factory
+  run past the [retry budget](../../factory/dispatcher/dispatcher.md#retry-budget),
+  the finding is a rule defect, not a worker defect. In an issue you file with
+  the friction skill, use the fix target
+  `factory definition: .project-toolkit/factory/dispatcher/dispatcher.md`.
 - **No state in the body.** The body carries no blocker and no state word, in
   prose or in an HTML comment. The one comment is the identity line
   `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
