@@ -109,6 +109,7 @@ These files of a shipped skill ship in no pack.
 - `build/references/rule-code-quality.md`: Folded path rule; references observability in the quality pack.
 - `build/references/rule-csharp.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
 - `build/references/rule-powershell.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
+- `github/EXTENSIONS.md`: List of evaluated gh extensions that no file of the skill links to. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897).
 - `github/references/copilot-prompts.md`: Low-traffic guide to @copilot directives, linked only from the skill's reference table. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897).
 - `plan/scripts/planner/executor.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).

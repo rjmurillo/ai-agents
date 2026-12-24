@@ -215,7 +215,7 @@ def test_a_tree_that_repeats_itself_is_not_listed(
         raw.write_bytes(b"".join(entries))
         level = repo.git("hash-object", "-w", "-t", "tree", str(raw))
     head = repo.git("commit-tree", level, "-p", fix, "-m", "bomb")
-    monkeypatch.setattr(sys.modules["commit_ancestry"], "_MAX_OUTPUT_BYTES", 1_000_000)
+    monkeypatch.setattr(sys.modules["git_process"], "_MAX_OUTPUT_BYTES", 1_000_000)
     verdict, detail = fix_presence.presence_checker(head, str(repo.root))(fix, _PATH)
     expect_equal(verdict, "unknown")
     expect_equal(detail, "git-error: git ls-tree printed more than 1000000 bytes")

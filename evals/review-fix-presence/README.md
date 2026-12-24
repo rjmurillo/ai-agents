@@ -54,9 +54,10 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
   repeats a line is `unknown` until the file is back to its text from before the fix.
 - A fix that only removed lines is `absent` when at least half of the four-token runs it
-  removed are back. Counting single lines called two standing removals `absent`. On 580
-  file changes that only removed lines, from the last 2,500 commits up to `6e3e03c845`
-  (2026-12-23), the rule flags none.
+  removed are back. Counting single lines called two standing removals `absent`. The
+  rule was also run on 915 edits that only removed lines, from the last 2,500 commits up
+  to `6e3e03c845` (run on 2026-12-24). It flags 1 and leaves 30 `unknown`. The 1 removed
+  five copies of a line, and one copy is back.
 
 ## Labels and limits
 

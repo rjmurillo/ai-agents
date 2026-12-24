@@ -17,7 +17,8 @@ import time
 from collections import Counter
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from commit_ancestry import check_ancestor, git_error, run_git
+from commit_ancestry import check_ancestor
+from git_process import git_error, run_git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
