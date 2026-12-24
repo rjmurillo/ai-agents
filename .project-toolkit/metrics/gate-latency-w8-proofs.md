@@ -11,11 +11,50 @@ status: draft
 The paired times of the pre-push hook are in `gate-latency-w8-results.md`.
 This file holds the other results of the workstream: the selection proof,
 the comparison of one process against workers, the worker count trials and
-the validator count cap. The latest validation covers `676452d9b4`
-(2026-12-23 UTC), arm B of set 8. The earlier proofs cover `aed1e67cad`
-(2026-12-20 UTC) and `bd57d1fac5` (2026-12-17), arm B of the void set 7.
+the validator count cap. The latest validation covers `377dad4f3f`
+(2026-12-23 UTC), arm B of set 9. The earlier proofs cover `676452d9b4`
+(2026-12-23 UTC), arm B of the void set 8, `aed1e67cad` (2026-12-20 UTC) and
+`bd57d1fac5` (2026-12-17), arm B of the void set 7.
+
+## Validation on 2026-12-24 UTC
+
+This is local evidence only. The seed is a local build, and no hosted CI
+run produced these results.
+
+The local seed build exited 0 and completed every partition at `377dad4f3f`
+(2026-12-23 UTC). Each run of the selection command started from the same
+SQLite backup of that seed. The clean control selected 5,932 tests on
+2026-12-24 with zero failures. The 26 registered selectors expanded to 27
+direct test cases on 2026-12-24, all of which passed on the clean tree. After
+reversing one fix at a time, the selection caught all six regressions.
+
+| Item | Listed | Failed only after reversal | Also failed in control | Unselected | Tests selected | Seconds |
+|---|---|---|---|---|---|---|
+| S1 | 5 | 5 | 0 | 0 | 6220 | 56.9 |
+| S2 | 5 | 5 | 0 | 0 | 6077 | 60.4 |
+| S3 | 4 | 4 | 0 | 0 | 6227 | 61.1 |
+| S4 | 2 | 2 | 0 | 0 | 6032 | 69.7 |
+| S5 | 5 | 5 | 0 | 0 | 6162 | 70.8 |
+| S6 | 5 | 3 | 0 | 2 | 6014 | 58.7 |
+
+Across the six reversals on 2026-12-24, 24 of the 26 listed selectors produced
+a failure with a test name absent from the control log. The receipt holds the
+rule of that count (`selector_rule`). One selector of S4 names a parametrized
+test. The 2 selectors with no failure are in S6: the selection did not run
+them. The longest run took 70.8 s against the selection limit of 180 s
+(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists of
+six handpicked fixes. It cannot estimate the miss rate on other changes.
+
+The receipt also holds the comparison of one process against 8 workers at
+`377dad4f3f` on 2026-12-24 UTC. The section on worker concurrency below gives
+its numbers.
+
+[Validation receipt](gate-latency-w8/validation-377dad4f3f.json)
 
 ## Validation on 2026-12-23 UTC
+
+This section covers `676452d9b4` (2026-12-23 UTC), arm B of set 8. Set 8 is
+void, and the section stays as the record of that commit.
 
 This is local evidence only. The seed is a local build, and no hosted CI
 run produced these results.
@@ -46,7 +85,7 @@ six handpicked fixes. It cannot estimate the miss rate on other changes.
 
 The receipt also holds the comparison of one process against 8 workers at
 `676452d9b4` (2026-12-23 UTC). The section on worker concurrency below gives
-its numbers.
+its numbers in one paragraph.
 
 [Validation receipt](gate-latency-w8/validation-676452d9b4.json)
 
@@ -67,7 +106,7 @@ failure are in S6. Every run completed within the selection budget.
 The serial and eight-worker hook-mode pre-PR runs each exited 0. All 138 gates
 matched in order, state, reason and finding count. The pool accepted 132 gates,
 with eight workers and zero fallbacks to the caller. This comparison covers
-the pre-PR job. Set 8 in `gate-latency-w8-results.md` holds the paired
+the pre-PR job. Set 9 in `gate-latency-w8-results.md` holds the paired
 pre-push timing.
 
 [Validation receipt](gate-latency-w8/validation-aed1e67cad.json)
@@ -135,21 +174,35 @@ It holds one hook-mode run of each kind on one clean tree. Each gate row
 gives the state, the reason, the finding count, the examined count and the
 time in both runs.
 
-| Run at `676452d9b4` (2026-12-23) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+| Run at `377dad4f3f` (2026-12-23) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
-| One process | 0 | 165.9 | 7.33 | 138 |
-| 8 workers | 0 | 30.8 | 2.20 | 138 |
+| One process | 0 | 190.5 | 12.88 | 138 |
+| 8 workers | 0 | 34.0 | 5.40 | 138 |
 
-Both runs on 2026-12-23 UTC returned the same 138 gate names in the same
+Both runs on 2026-12-24 UTC returned the same 138 gate names in the same
 order with identical states, reasons and finding counts. Each had 127
 passes, eight skips and three advisory failures. The pool took 132 gates
-with 8 workers on 2026-12-23, and no gate ran in the caller. The temporary
-worktree check examined 954 entries in one process and 958 with workers.
+with 8 workers on 2026-12-24, and no gate ran in the caller. The temporary
+worktree check examined 1,602 entries in one process and 1,608 with workers.
 The check reads the live temporary directory. The record lists each
 difference between the runs in its `gates_whose_..._differs` fields.
 That examined count is the only entry. Neither run had a blocking
 failure. This comparison times only the pre-PR job. The paired hook
 runs in `gate-latency-w8-results.md` determine the 120 s result.
+
+An earlier pair of runs at `377dad4f3f` on 2026-12-24 UTC is not the record.
+A local tool changed `.serena/project.yml` in the working tree between its
+two runs, so `validate_yaml_style` examined 1 file in one process and 2 with
+workers. Its 138 rows matched in state, reason and finding count, at 179.5 s
+and 33.5 s. The pair above ran after it on a tree that was clean before and
+after.
+
+The comparison at `676452d9b4` (2026-12-23), arm B of the void set 8, took
+165.9 s in one process and 30.8 s with 8 workers on 2026-12-23 UTC, at
+1-minute loads of 7.33 and 2.20. Its 138 gate rows matched in the same way,
+and its temporary worktree check examined 954 and 958 entries. Its record
+stays as
+`gate-latency-w8/pre-pr-one-process-against-workers-676452d9b4.json`.
 
 The earlier comparison at `bd57d1fac5` (2026-12-17) took 139.8 s in one
 process and 27.2 s with 8 workers on 2026-12-18 UTC, at 1-minute loads of
@@ -158,7 +211,7 @@ and its temporary worktree check examined 3,138 and 3,141 entries. Its
 record stays as
 `gate-latency-w8/pre-pr-one-process-against-workers-bd57d1fac5.json`.
 
-The workers saved 135.1 s in this comparison. All validators kept their
+The workers saved 156.5 s in the comparison at `377dad4f3f` on 2026-12-24. All validators kept their
 existing enforcement. The following options would change what a developer
 can verify locally.
 

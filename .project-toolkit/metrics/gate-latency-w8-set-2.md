@@ -349,3 +349,9 @@ and rule of the entry above stays.
 Other work on this host can fetch during the session, and a fetch moves
 the local `origin/main` for both arms. The session records the commit of
 `origin/main` at the start of each run, and Results give each move.
+
+**Note, 2026-12-24, after the runs of set 9.** The entry above says that
+the tables of set 8 stay in `gate-latency-w8-results.md` until the records
+of set 9 replace them. The commit that adds this note replaced them.
+`gate-latency-w8-results.md` now says where the records of set 8 are, and
+it gives the five moves of `origin/main` during the session.
