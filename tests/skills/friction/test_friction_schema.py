@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import ast
 import sys
+import time
 
 import pytest
 
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.friction.skill_modules import SCRIPTS_DIR, friction_schema
+
+MAX_SECONDS = 2
 
 
 def _section(text: str) -> friction_schema.Section:
@@ -135,6 +138,20 @@ def test_cost_numbers(text: str, number: float | None) -> None:
 def test_counts(text: str, plain: int | None, whole: int | None) -> None:
     expect_equal(friction_schema.plain_count(text), plain)
     expect_equal(friction_schema.whole_number(text), whole)
+
+
+def test_a_bullet_keeps_a_tab_inside_its_text() -> None:
+    section = friction_schema.sections("## A\n- Reason: a\tb\n-\tkey: 1\n")["A"]
+    expect_equal(section.bullets, ["- Reason: a\tb", "- key: 1"])
+
+
+def test_a_heading_line_of_many_spaces_is_read_in_linear_time() -> None:
+    # The old pattern took 13 seconds on this line.
+    body = "## a" + " " * 65_000 + "b\n- x: 1\n"
+    started = time.perf_counter()
+    found = friction_schema.sections(body)
+    expect(time.perf_counter() - started < MAX_SECONDS, "the heading pattern backtracks")
+    expect_equal([section.bullets for section in found.values()], [["- x: 1"]])
 
 
 def test_the_rows_of_other_lines_are_none() -> None:

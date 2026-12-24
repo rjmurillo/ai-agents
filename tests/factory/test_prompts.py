@@ -276,7 +276,7 @@ def test_intake_states_the_real_shipped_rule() -> None:
     [
         "src/claude/skills/skillopt/scripts/_skillopt_trust.py",
         "scripts/github_core/**",
-        "scripts/__init__.py",
+        "scripts/__init__.*",
         "pyproject.toml",
         "uv.lock",
     ],
@@ -284,7 +284,7 @@ def test_intake_states_the_real_shipped_rule() -> None:
 def test_the_trust_and_build_files_are_protected(pattern: str) -> None:
     patterns = BLUEPRINT["config"]["protected_paths"]
     check_in(pattern, patterns, "protected paths")
-    sample = pattern.replace("**", "api.py")
+    sample = pattern.replace("**", "api.py").replace("*", "py")
     check_equal(match_protected(sample, patterns), pattern, "match")
 
 

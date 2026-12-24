@@ -24,7 +24,7 @@ MAX_COST_VALUE = 10**12
 # A fenced finding, the loop's older format. The loop reads it before schema v1 sections.
 FINDING_FENCE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 
-_HEADING = re.compile(r"## (.+?)\s*")
+_HEADING = re.compile(r"## (.*\S)")
 _LIST_MARKER = r"(?:[-*+]|\d{1,9}[.)])"
 _ITEM = re.compile(rf" {{0,3}}{_LIST_MARKER}(?= |$)")
 _MARKERS = re.compile(rf"(?:{_LIST_MARKER} +)*")
@@ -119,8 +119,11 @@ class _Scanner:
         self.after_blank = blank
         if self._open_fence(line, indent):
             return _Line(text, fenced=True, bullet="")
-        bullet = line.strip() if starts_item and _BULLET.fullmatch(line.strip()) else ""
-        return _Line(text, fenced=False, bullet=bullet)
+        if not starts_item or not _BULLET.fullmatch(line.strip()):
+            return _Line(text, fenced=False, bullet="")
+        # Tabs count as columns only for nesting. The bullet keeps the text as written.
+        raw = text.strip()
+        return _Line(text, fenced=False, bullet=f"{raw[0]} {raw[2:]}")
 
     def _close_fence(self, stripped: str, indent: int) -> None:
         run = len(stripped) >= len(self.fence) and not stripped.strip(self.fence[0])
@@ -184,7 +187,7 @@ def sections(body: str) -> dict[str, Section]:
     found: dict[str, Section] = {}
     current = Section([], [])
     for line in _scan(body):
-        heading = None if line.fenced else _HEADING.fullmatch(line.text)
+        heading = None if line.fenced else _HEADING.fullmatch(line.text.rstrip())
         if heading:
             current = found.setdefault(heading[1], Section([], []))
             continue

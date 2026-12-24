@@ -158,7 +158,10 @@ def _label_failure(case: JsonObject) -> Verdict:
     read_state = _module(f"{SKILL}.read_state")
     split = []
     for failing in (FRICTION, f"{FRICTION}:{UNMEASURED}"):
-        labels = _file(body, "agent", failing).labels
+        filing = _file(body, "agent", failing)
+        if not filing.published:
+            split.append(f"{failing} fails: no issue was filed")
+        labels = filing.labels
         state = read_state.issue_state(labels, []).state
         status = _queue_row(body, labels)[0]
         if FRICTION in labels and (state == UNMEASURED) != (status == UNMEASURED):

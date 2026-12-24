@@ -287,6 +287,12 @@ def test_a_count_above_the_factory_maximum_is_refused(total: str) -> None:
     )
 
 
+def test_a_tab_inside_an_unmeasured_reason_passes() -> None:
+    lines = "- cost: unmeasured\n- Reason: a\tb\n- Closing measurement: a week of runs\n"
+    body = build(cost=f"## Measured cost\n\n{lines}")
+    expect_equal(validate_issue.validate(body).errors, [])
+
+
 def _cost(*values: str) -> str:
     lines = "".join(f"- {value} retries (measured, one week)\n" for value in values)
     return build(cost=f"## Measured cost\n\n{lines}")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 from operator import itemgetter
 from pathlib import Path
@@ -156,6 +157,14 @@ def test_a_mismatch_exits_one_and_names_the_case(
 def test_the_committed_cases_exit_zero(capsys: pytest.CaptureFixture[str]) -> None:
     check_equal(runner.main([]), runner.EXIT_OK, "exit code")
     check_contains(capsys.readouterr().out, "mismatches: 0 of 22")
+
+
+def test_a_label_case_that_files_nothing_is_a_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    file_issue = importlib.import_module("src.claude.skills.friction.scripts.file_issue")
+    monkeypatch.setattr(file_issue, "main", lambda *_args, **_kwargs: 2)
+    flows: list[Json] = [c for c in SCORED if c.get("flow") == "label_failure"]
+    scored, _ = runner.run({"bodies": [], "flows": flows, "known_open": []})
+    check_equal([verdict.agree for verdict in scored], [False], "verdicts")
 
 
 def test_an_unreadable_cases_file_exits_two(tmp_path: Path) -> None:
