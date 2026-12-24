@@ -100,6 +100,42 @@ def test_a_legitimate_non_ascii_case_path_is_not_refused(repo: Path) -> None:
     _expect_clean(_commit_then_refuse(repo, files, "qa"), "refused a legitimate non-ASCII case")
 
 
+def test_the_reason_signal_of_a_case_is_accepted(repo: Path) -> None:
+    files = ["evals/agents/qa/verdict-S1/reason-signal.json"]
+    _expect_clean(_commit_then_refuse(repo, files, "qa"), "refused the converter's diagnostic")
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "evals/agents/qa/reason-signal.json",
+        "evals/agents/qa/verdict-S1/notes.json",
+        "evals/agents/qa/verdict-S1/graders/reason-signal.json",
+        "evals/agents/qa/verdict-S1/reason-signal.json.bak",
+    ],
+)
+def test_other_json_files_in_an_agent_tree_are_refused(repo: Path, rel: str) -> None:
+    reason = _commit_then_refuse(repo, [rel], "qa")
+    if "outside the case layout" not in reason or rel not in reason:
+        pytest.fail(f"expected {rel} to be refused, got {reason!r}")
+
+
+@pytest.mark.parametrize(
+    "agent",
+    sorted(
+        path.name
+        for path in (REPO_ROOT / "evals/agents").iterdir()
+        if path.is_dir() and path.name[0] != "_"
+    ),
+)
+def test_the_committed_agent_trees_stay_in_the_case_layout(agent: str) -> None:
+    """A converter output the guard does not know blocks every paid pass of that agent."""
+    reason = _reason(REPO_ROOT, agent, trust=False)
+    refusals = ("outside the case layout", "invalid verdict prompt grants", "non-regular tracked")
+    if any(text in reason for text in refusals):
+        pytest.fail(f"a paid {agent} pass is refused on the committed tree: {reason}")
+
+
 def test_a_verdict_grader_named_prompt_is_not_checked_as_a_case(repo: Path) -> None:
     write(repo, "evals/agents/qa/verdict-S1/graders/prompt.md", '---\ntype: "regex"\n---\n')
     commit(repo, "add grader named prompt")

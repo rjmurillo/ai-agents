@@ -27,6 +27,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _label_batches(runner: FakeRunner) -> list[str]:
+    calls = [args for script, args in runner.calls if script == "set_issue_labels.py"]
+    return [args[args.index("--labels") + 1] for args in calls]
+
+
 def test_invalid_body_creates_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     runner = FakeRunner()
     code = file_with(tmp_path, runner, body=ISSUE_8207)
@@ -48,12 +53,12 @@ def test_valid_body_with_blocked_by_creates_links_and_reads_back(tmp_path: Path)
             "set_issue_relationship.py",
             "get_issue_relationships.py",
             "set_issue_labels.py",
+            "set_issue_labels.py",
         ],
     )
     create = runner.args_for("new_issue.py")
     expect("--labels" not in create, "new_issue.py cannot create a missing label")
-    labels = runner.args_for("set_issue_labels.py")
-    expect_equal(labels[:4], ["--issue", "42", "--labels", "extra,friction"])
+    expect_equal(_label_batches(runner), ["extra", "friction"])
     expect("5" not in create, "numeric --blocked-by must not reach new_issue.py")
     link = runner.args_for("set_issue_relationship.py")
     expect_equal(link[:6], ["--issue", "42", "--relation", "blocked-by", "--target", "5"])
@@ -84,8 +89,7 @@ def test_wrong_parent_on_read_back_exits_one(tmp_path: Path) -> None:
 def test_unmeasured_body_adds_unmeasured_label(tmp_path: Path) -> None:
     runner = FakeRunner()
     expect_equal(file_with(tmp_path, runner, body=VALID_UNMEASURED), 0)
-    labels = runner.args_for("set_issue_labels.py")
-    expect_equal(labels[labels.index("--labels") + 1], "friction,friction:unmeasured")
+    expect_equal(_label_batches(runner), ["friction:unmeasured", "friction"])
 
 
 def test_a_label_the_repository_lacks_still_lands_and_the_relations_link(tmp_path: Path) -> None:
@@ -95,8 +99,7 @@ def test_a_label_the_repository_lacks_still_lands_and_the_relations_link(tmp_pat
     runner.missing_labels = {"friction:unmeasured"}
     code = file_with(tmp_path, runner, "--blocked-by", "5", body=VALID_UNMEASURED)
     expect_equal(code, 0)
-    labels = runner.args_for("set_issue_labels.py")
-    expect_equal(labels[labels.index("--labels") + 1], "friction,friction:unmeasured")
+    expect_equal(_label_batches(runner), ["friction:unmeasured", "friction"])
     expect("set_issue_relationship.py" in runner.scripts(), "the relation was never linked")
 
 
@@ -111,6 +114,43 @@ def test_a_label_failure_exits_one_with_the_created_number(
     out = json.loads(capsys.readouterr().out)
     expect_equal(out["created"], 42)
     expect("set_issue_labels.py" in out["error"], str(out))
+
+
+def test_a_failed_state_label_leaves_the_issue_out_of_the_queue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The queue lists issues by the friction label. Without friction:unmeasured on the
+    # issue, read_state and the queue would name different states.
+    runner = FakeRunner()
+    runner.fail["set_issue_labels.py"] = gh_runner.RunResult(3, "", "api down")
+    expect_equal(file_with(tmp_path, runner, body=VALID_UNMEASURED), 1)
+    expect_equal(json.loads(capsys.readouterr().out)["created"], 42)
+    expect_equal(_label_batches(runner), ["friction:unmeasured"])
+
+
+def test_a_given_friction_label_is_applied_once_and_last(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner, "--label", "friction", "--label", "extra"), 0)
+    expect_equal(_label_batches(runner), ["extra", "friction"])
+
+
+@pytest.mark.parametrize("given", ["Friction", "friction,extra", " friction ", "extra, FRICTION"])
+def test_no_spelling_of_the_queue_label_goes_early(tmp_path: Path, given: str) -> None:
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner, "--label", given, body=VALID_UNMEASURED), 0)
+    first, last = _label_batches(runner)
+    expect("friction" not in first.lower().split(","), f"queued early: {first}")
+    expect_equal(last, "friction")
+
+
+def test_an_unloadable_provenance_module_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(gh_runner, "PLUGIN_ROOT", tmp_path)
+    runner = FakeRunner()
+    expect_equal(file_with(tmp_path, runner), 2)
+    expect_equal(runner.calls, [])
+    expect("issue_provenance.py: cannot load" in capsys.readouterr().err, "no named reason")
 
 
 def test_a_relation_failure_leaves_the_issue_out_of_the_queue(

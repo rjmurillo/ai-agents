@@ -1,0 +1,154 @@
+{
+  "_comment": [
+    "Registry for scripts/eval/model_watch.py (issue #8325). Read by the Model Release Benchmarks workflow.",
+    "known_models: ids already seen. The seed is every id in the pinned family that models.dev listed with a release date before 2026-12-21 (catalog read 2026-12-23).",
+    "A model with a watch issue (label model-release-benchmark, open or closed) also counts as seen, so the workflow never commits here.",
+    "auto_run false opts one corpus out. Use: model_watch.py auto-runs off <corpus-id>."
+  ],
+  "catalog_url": "https://models.dev/api.json",
+  "providers": [
+    {
+      "name": "anthropic",
+      "catalog_key": "anthropic",
+      "model_pattern": "^claude-(opus|sonnet|haiku|fable)-\\d+(-\\d{1,2})?$"
+    }
+  ],
+  "known_models": [
+    "claude-fable-5",
+    "claude-fable-5-1",
+    "claude-fable-5-2",
+    "claude-haiku-4-5",
+    "claude-haiku-5-5",
+    "claude-opus-4-5",
+    "claude-opus-4-6",
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-opus-5",
+    "claude-opus-5-5",
+    "claude-sonnet-4-6",
+    "claude-sonnet-5",
+    "claude-sonnet-5-5"
+  ],
+  "corpora": [
+    {
+      "id": "code-review-catch-rate",
+      "auto_run": true,
+      "runner": "scripts/eval/eval_code_review_catch_rate.py",
+      "args": [],
+      "prepare_fetch": [],
+      "baseline": "evals/code-review-catch-rate/results/2026-11-10-claude-sonnet-5.json",
+      "metrics": {
+        "caught_top5": "aggregate.caught_top5.rate",
+        "file_only_top5": "aggregate.file_only_top5.rate"
+      },
+      "smoke_args": [
+        "--entries",
+        "CR01"
+      ],
+      "error_paths": [
+        "aggregate.errors"
+      ]
+    },
+    {
+      "id": "adr-review-catch-rate",
+      "auto_run": true,
+      "runner": "scripts/eval/eval_adr_review_catch_rate.py",
+      "args": [],
+      "prepare_fetch": [
+        "refs/pull/5181/head"
+      ],
+      "baseline": "evals/adr-review-catch-rate/results/2026-10-13-claude-sonnet-5.json",
+      "metrics": {
+        "assisted_mentioned": "unions.assisted.mentioned.rate",
+        "assisted_flagged": "unions.assisted.flagged.rate",
+        "assisted_blocked": "unions.assisted.blocked.rate"
+      },
+      "smoke_args": [
+        "--entries",
+        "D01",
+        "--roles",
+        "analyst",
+        "--arms",
+        "assisted"
+      ],
+      "error_paths": [
+        "table.unassisted.analyst.errors",
+        "table.unassisted.architect.errors",
+        "table.unassisted.critic.errors",
+        "table.unassisted.high-level-advisor.errors",
+        "table.unassisted.independent-thinker.errors",
+        "table.unassisted.security.errors",
+        "table.assisted.analyst.errors",
+        "table.assisted.architect.errors",
+        "table.assisted.critic.errors",
+        "table.assisted.high-level-advisor.errors",
+        "table.assisted.independent-thinker.errors",
+        "table.assisted.security.errors"
+      ]
+    },
+    {
+      "id": "third-party-review-gap-heldout",
+      "auto_run": true,
+      "runner": "scripts/eval/eval_third_party_gap_replay.py",
+      "args": [
+        "--split",
+        "heldout",
+        "--trials",
+        "2",
+        "--prompt-ref",
+        "c98e82b21"
+      ],
+      "prepare_fetch": [
+        "refs/pull/7080/head",
+        "refs/pull/7081/head",
+        "refs/pull/7083/head",
+        "refs/pull/7089/head",
+        "refs/pull/7106/head",
+        "refs/pull/7111/head",
+        "refs/pull/7113/head",
+        "refs/pull/7115/head",
+        "refs/pull/7119/head",
+        "refs/pull/7126/head",
+        "refs/pull/7127/head",
+        "refs/pull/7136/head",
+        "refs/pull/7140/head",
+        "refs/pull/7166/head",
+        "refs/pull/7167/head",
+        "refs/pull/7174/head",
+        "refs/pull/7179/head",
+        "refs/pull/7181/head",
+        "refs/pull/7183/head",
+        "refs/pull/7193/head",
+        "refs/pull/7194/head",
+        "refs/pull/7195/head",
+        "refs/pull/7196/head",
+        "refs/pull/7234/head",
+        "refs/pull/7237/head",
+        "refs/pull/7239/head",
+        "refs/pull/7243/head",
+        "refs/pull/7285/head",
+        "refs/pull/7296/head",
+        "refs/pull/7307/head",
+        "refs/pull/7317/head",
+        "refs/pull/7321/head",
+        "refs/pull/7326/head",
+        "refs/pull/7329/head",
+        "refs/pull/7330/head",
+        "refs/pull/7366/head",
+        "refs/pull/7370/head",
+        "refs/pull/7372/head",
+        "refs/pull/7377/head",
+        "refs/pull/7378/head"
+      ],
+      "baseline": "evals/third-party-review-gap/results/replay-heldout-baseline.json",
+      "metrics": {
+        "caught": "result.all.all.caught.rate",
+        "same_file": "result.all.all.same_file.rate"
+      },
+      "smoke_args": [
+        "--revisions",
+        "TG190"
+      ]
+    }
+  ]
+}
