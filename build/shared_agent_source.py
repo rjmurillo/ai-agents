@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Read a shared agent source for ``generate_agents.py``, which reports errors itself."""
 
 from __future__ import annotations
