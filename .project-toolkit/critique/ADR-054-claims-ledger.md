@@ -18,9 +18,9 @@
 |---|---|---|---|
 | The raw-query rule reports at `ERROR` and does not check for SQLAlchemy or runtime input. | Behavior | Read the rule from `https://semgrep.dev/c/r/python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query`. Its patterns name only `$CONNECTION.execute` and SQL built with `+`, `%`, `.format`, or an f-string. | VERIFIED |
 | `formatted-sql-query` reports at `WARNING`. | Behavior | Scanned eight fixtures with Semgrep 1.189.0 and `--config auto`. Every hit from that rule carried `WARNING`. | VERIFIED |
-| Excluding the rule by import unblocks 13 injection and unproved cases. | Behavior | Paired eval, 11/24. Each miss named an unsafe case that exited 0. | VERIFIED |
-| The base scores 16/24 and the candidate 24/24. | Behavior | Paired eval on `ae0544be0624a477d0f5f0d5f130239ee91554cb` and `f03ef73de964dd2fdf71408a8b64e28eec5c6431` (2026-12-23). The cases are listed below. | VERIFIED |
-| Every listed dynamic binder keeps a named constant unproved. A lone carriage return, an encoding other than UTF-8, and an unparseable file each keep the finding blocking. | Contract | `tests/validation/test_semgrep_constant_sql.py`, 82 tests at `f03ef73de9` (2026-12-23), 100% line and branch coverage of the proof module. | VERIFIED |
+| Excluding the rule by import unblocks 16 injection and unproved cases. | Behavior | Paired eval, 14/30. Each miss named an unsafe case that exited 0. | VERIFIED |
+| The base scores 19/30 and the candidate 30/30. | Behavior | Paired eval on `ae0544be0624a477d0f5f0d5f130239ee91554cb` and `29fa43574102df03e0af007a615639a4574f3b10` (2026-12-23). The cases are listed below. | VERIFIED |
+| Every listed dynamic binder keeps a named constant unproved. A lone carriage return, an encoding other than UTF-8, and an unparseable file each keep the finding blocking. | Contract | `tests/validation/test_semgrep_constant_sql.py`, 97 tests at `29fa435741` (2026-12-23), 100% line and branch coverage of the proof module. | VERIFIED |
 | Both pushes in issue #7876 have the stated shapes. | History | Read `bbd2d4b90b^` (2026-11-27 issue report) for push 1 and `06a551c786^` for push 2. Push 1 uses module constants. Push 2 uses the `columns` parameter. | VERIFIED |
 
 Eval cases. `pr7870_push1` and `pr7870_push2_parameter` are the two files that
@@ -30,8 +30,10 @@ eval script is not in the repository, and
 
 - Must pass: `const_fstring`, `const_concat`, `const_percent`, `const_format`,
   `const_local_var`, `const_with_bound_params`, `const_multiline`,
-  `pr7870_push1`, `literal_control`, `const_reused_name`.
+  `pr7870_push1`, `literal_control`, `const_reused_name`, `const_loop`,
+  `const_ternary`, `const_join`.
 - Must block: `inj_fstring`, `inj_concat`, `inj_percent`, `inj_format`,
   `inj_local_var`, `inj_shadowed_constant`, `inj_rebound_constant`,
   `inj_beside_constant`, `pr7870_push2_parameter`, `inj_reused_name`,
-  `inj_locals_update`, `inj_star_import`, `inj_call_result`, `inj_sqlalchemy`.
+  `inj_locals_update`, `inj_loop`, `inj_ternary`, `inj_join_list`,
+  `inj_star_import`, `inj_call_result`, `inj_sqlalchemy`.

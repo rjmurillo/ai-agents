@@ -41,13 +41,18 @@ The panel reviewed the draft amendment and commit `17241d27ce` (2026-12-23).
 
 A separate code review of `f42bc9019b` (2026-12-23) led to `f3b03ad23e`
 (2026-12-23). The gate prints a `NOTE` for each cleared finding, refuses source
-encodings other than UTF-8, and tests every listed binder. Closure cells moved to
-Limits. None of these widens the exception. A second review led to `f03ef73de9` (2026-12-23), which
-prints notes only for a push that passes.
+encodings other than UTF-8, and tests every listed binder. Closure cells moved
+to Limits. That does not widen the exception. A second review led to
+`f03ef73de9` (2026-12-23), which prints notes only for a scan report that
+passes. A third led to `29fa435741` (2026-12-23), which also proves loops over a
+constant tuple, `.join()`, `*`, and conditional expressions. This widens the
+shapes the proof knows, not the rule: every value that reaches the SQL must
+still be a constant in the file. The panel did not vote again. The security and
+decision-rigor review axes read this text on the final branch.
 
 ### Deferred
 
-- Joins, repeated strings, and literal ternaries stay blocked. No reported push
-  needed them.
+- Class attributes and constants imported from another file stay blocked. The
+  proof reads one file.
 - `.agents/governance/GOTCHAS.md` allows listed `nosemgrep` lines while this ADR
   rejects inline suppressions. That difference predates this amendment.

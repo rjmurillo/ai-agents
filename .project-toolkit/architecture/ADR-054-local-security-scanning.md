@@ -30,32 +30,33 @@ does not check for SQLAlchemy or for runtime input, so it blocked stdlib
 The gate clears a finding from this one rule when the pushed file's syntax tree
 proves the SQL constant. Every `.execute()` call on the finding's lines must
 build its first argument only from literals and from names that the file always
-binds to constants. It can join them with an f-string, `+`, `%`, or `.format()`.
-Any other shape keeps the finding blocking: a parameter, another call, an
-attribute, a rebound or shadowed name, a star import, or a file that does not
-parse. A file that uses a listed dynamic binder, such as `locals`, `exec`, or
-`setattr`, clears literals only. The proof and the list are in
-`scripts/validation/semgrep_constant_sql.py`. When it lets a push
-through, the gate prints a `NOTE` with the path and line of each cleared finding.
+binds to constants, by assignment or by a loop over a constant tuple. It can
+join them with an f-string, `+`, `%`, `*`, `.format()`, `.join()`, or a
+conditional expression. Any other shape keeps the finding blocking: a parameter,
+another call, an attribute, a list, a rebound or shadowed name, a star import,
+or a file that does not parse. A file that uses a listed dynamic binder, such as
+`locals`, `exec`, or `setattr`, clears literals only. The proof and the list are
+in `scripts/validation/semgrep_constant_sql.py`. When a scan report passes, the
+gate prints a `NOTE` with the reported path and line of each cleared finding.
 
-Issue #7876, opened by the repository owner, asks for this exception in the hook
-policy.
+Issue #7876, opened by the repository owner, asks for an exclusion in the hook
+policy. This proof replaces the exclusion it proposed.
 
-A paired eval on 2026-12-23 scored the gate decision on 24 files with Semgrep
-1.189.0 and `--config auto`. Eight hold constant SQL that the rule flags, 14
-hold injection or unproved SQL, and two are clean controls. Three cases were
+A paired eval on 2026-12-23 scored the gate decision on 30 files with Semgrep
+1.189.0 and `--config auto`. Eleven hold constant SQL that the rule flags, 17
+hold injection or unproved SQL, and two are clean controls. Nine cases were
 added after the first candidate, so the set is not held out.
 
 | Gate | Correct |
 |---|---:|
-| Base `ae0544be06` (2026-12-23) | 16/24 |
-| Rule excluded for files without a SQLAlchemy import | 11/24 |
-| This amendment, `f03ef73de9` (2026-12-23) | 24/24 |
+| Base `ae0544be06` (2026-12-23) | 19/30 |
+| Rule excluded for files without a SQLAlchemy import | 14/30 |
+| This amendment, `29fa435741` (2026-12-23) | 30/30 |
 
 Alternatives rejected:
 
 - **Exclude the rule for files that do not import SQLAlchemy.** This unblocked
-  all 13 injection and unproved cases in files without that import. The other
+  all 16 injection and unproved cases in files without that import. The other
   matching registry rule, `formatted-sql-query`, reports at `WARNING`.
 - **Allowlist an inline `nosemgrep` directive.** The scan disables native
   suppressions, and an annotation proves nothing about the SQL.
@@ -71,8 +72,9 @@ Limits:
   literal. The second push in issue #7876 has this shape and still blocks.
 - The remote Semgrep check has its own policy and does not change.
 
-To roll back, remove the `_clears` clause from `findings_are_nonblocking` in
-`scripts/validation/semgrep_findings.py`. The rule then blocks every match.
+To roll back, replace the `constant_sql_location` call in
+`scripts/validation/semgrep_findings.py` with `None`. The rule then blocks every
+match.
 
 Refs: issue #7876.
 
