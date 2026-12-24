@@ -11795,8 +11795,8 @@ def test_semgrep_push_clears_only_proved_constant_sql(
     if reported != [RAW_SQL_RULE_ID] * len(names):
         pytest.fail(f"Expected one finding for each of {names}, got {reported}")
     outcome = _verify_semgrep_fixture_report(result, [str(target)], tmp_path)
-    notes = capsys.readouterr().err.count("constant SQL proved")
-    if (outcome.returncode, notes) != (expected, names.count("TABLE")):
+    notes = capsys.readouterr().err.count("the file proves this SQL constant")
+    if (outcome.returncode, notes) != (expected, 0 if expected else len(names)):
         pytest.fail(f"Expected exit {expected}, got {outcome.returncode} with {notes} notes")
 
 

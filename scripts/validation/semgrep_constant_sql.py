@@ -15,6 +15,7 @@ write to a closure cell.
 from __future__ import annotations
 
 import ast
+import codecs
 import io
 import tokenize
 from collections import Counter, defaultdict
@@ -48,12 +49,13 @@ _DYNAMIC_BINDERS = frozenset(
 )
 
 
-def is_constant_sql_finding(finding: JsonValue, base_dir: Path) -> bool:
-    """Check that every ``.execute()`` call at a raw-SQL finding takes constant SQL.
+def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
+    """Locate a raw-SQL finding whose ``.execute()`` calls all take constant SQL.
 
     Returns:
-        True only for the raw-SQL rule, and only when the file proves the SQL constant.
+        ``path:line``, or None for another rule and for SQL the file does not prove constant.
     """
+    location = None
     match finding:
         case {
             "check_id": rule_id,
@@ -62,25 +64,45 @@ def is_constant_sql_finding(finding: JsonValue, base_dir: Path) -> bool:
             "end": {"line": int(last)},
         } if rule_id == RAW_SQL_RULE_ID:
             try:
-                return _proves_constant((base_dir / path).read_bytes(), first, last)
-            except (MemoryError, OSError, RecursionError, SyntaxError, ValueError):
-                return False
-    return False
+                if _proves_constant((base_dir / path).read_bytes(), first, last):
+                    location = f"{path}:{first}"
+            except (LookupError, MemoryError, OSError, RecursionError, SyntaxError, ValueError):
+                location = None
+    return location
 
 
 def _proves_constant(source: bytes, first: int, last: int) -> bool:
-    tree, names = _analyze(source)
+    calls, names = _analyze(source)
     # Lines, not columns: a second call on the same line must also be constant.
+    at_finding = [
+        call for call in calls if call.lineno <= last and (call.end_lineno or call.lineno) >= first
+    ]
+    return bool(at_finding) and all(
+        bool(call.args) and names.prove(call.args[0]) for call in at_finding
+    )
+
+
+@lru_cache(maxsize=1)
+def _analyze(source: bytes) -> tuple[list[ast.Call], _ConstantNames]:
+    """Parse one file once for all its findings.
+
+    Returns:
+        Its ``.execute()`` calls and the names it binds.
+
+    Raises:
+        ValueError: If the finding's line number may not mean the same line here.
+    """
+    if not _lines_match_semgrep(source):
+        raise ValueError  # The caller keeps the finding blocking.
+    tree = ast.parse(source)
     calls = [
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "execute"
-        and node.lineno <= last
-        and (node.end_lineno or node.lineno) >= first
     ]
-    return bool(calls) and all(bool(call.args) and names.prove(call.args[0]) for call in calls)
+    return calls, _ConstantNames(tree)
 
 
 def _lines_match_semgrep(source: bytes) -> bool:
@@ -91,23 +113,9 @@ def _lines_match_semgrep(source: bytes) -> bool:
         a declared encoding that can decode other bytes to a line end.
     """
     encoding, _ = tokenize.detect_encoding(io.BytesIO(source).readline)
-    return encoding.startswith("utf-8") and b"\r" not in source.replace(b"\r\n", b"\n")
-
-
-@lru_cache(maxsize=1)
-def _analyze(source: bytes) -> tuple[ast.Module, _ConstantNames]:
-    """Parse one file once for all its findings.
-
-    Returns:
-        The syntax tree and the names it binds.
-
-    Raises:
-        ValueError: If the finding's line number may not mean the same line here.
-    """
-    if not _lines_match_semgrep(source):
-        raise ValueError  # The caller keeps the finding blocking.
-    tree = ast.parse(source)
-    return tree, _ConstantNames(tree)
+    return codecs.lookup(encoding).name in {"utf-8", "utf-8-sig"} and (
+        b"\r" not in source.replace(b"\r\n", b"\n")
+    )
 
 
 def _parts(node: ast.expr) -> list[ast.expr] | None:

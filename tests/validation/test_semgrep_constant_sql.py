@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID, is_constant_sql_finding
+from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID, constant_sql_location
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,6 +27,10 @@ def _finding(target: Path, first: int, last: int, **changes: JsonValue) -> dict[
     }
 
 
+def _proved(finding: dict[str, JsonValue], base_dir: Path) -> bool:
+    return constant_sql_location(finding, base_dir) is not None
+
+
 def _expect(*, actual: bool, cleared: bool) -> None:
     if actual is not cleared:
         pytest.fail(f"Expected cleared={cleared}, got {actual}")
@@ -38,7 +42,7 @@ def _clears(tmp_path: Path, body: str, header: str = HEADER) -> bool:
     target.write_text(header + body, encoding="utf-8", newline="\n")
     first = header.count("\n") + 1
     finding = _finding(target, first, first + body.count("\n"))
-    return is_constant_sql_finding(finding, tmp_path)
+    return _proved(finding, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -123,7 +127,7 @@ def test_runtime_sql_keeps_blocking(tmp_path: Path, body: str) -> None:
         "eval(name)",
         "vars()['TABLE'] = name",
         "sys._getframe().f_locals['TABLE'] = name",
-        "__builtins__.TABLE = name",
+        "__builtins__['TABLE'] = name",
         "setattr(module, 'TABLE', name)",
         "module.__dict__['TABLE'] = name",
     ],
@@ -167,10 +171,8 @@ def test_other_rules_and_malformed_findings_keep_blocking(
 ) -> None:
     target = tmp_path / "source.py"
     target.write_text(f'{HEADER}c.execute(f"SELECT {{TABLE}}")\n', encoding="utf-8")
-    _expect(actual=is_constant_sql_finding(_finding(target, 4, 4), tmp_path), cleared=True)
-    _expect(
-        actual=is_constant_sql_finding(_finding(target, 4, 4, **changes), tmp_path), cleared=False
-    )
+    _expect(actual=_proved(_finding(target, 4, 4), tmp_path), cleared=True)
+    _expect(actual=_proved(_finding(target, 4, 4, **changes), tmp_path), cleared=False)
 
 
 @pytest.mark.parametrize(
@@ -179,21 +181,30 @@ def test_other_rules_and_malformed_findings_keep_blocking(
 def test_unparseable_source_keeps_blocking(tmp_path: Path, source: bytes) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source)
-    _expect(actual=is_constant_sql_finding(_finding(target, 1, 1), tmp_path), cleared=False)
+    _expect(actual=_proved(_finding(target, 1, 1), tmp_path), cleared=False)
 
 
-@pytest.mark.parametrize("encoding", ["utf-7", "utf-16", "latin-1", "unknown"])
-def test_other_source_encodings_keep_blocking(tmp_path: Path, encoding: str) -> None:
-    """UTF-7 can decode ``+AAo-`` to a newline that Semgrep does not count."""
+@pytest.mark.parametrize(
+    ("encoding", "cleared"),
+    [("utf-8", True), ("utf8", True), ("latin-1", False), ("utf-7", False), ("unknown", False)],
+)
+def test_only_utf8_source_clears(tmp_path: Path, encoding: str, *, cleared: bool) -> None:
     target = tmp_path / "source.py"
-    target.write_text(f"# coding: {encoding}\n# +AAo-c.execute('a')\nc.execute(f'{{name}}')\n")
-    _expect(actual=is_constant_sql_finding(_finding(target, 3, 3), tmp_path), cleared=False)
+    target.write_bytes(f"# coding: {encoding}\nT = 'a'\nc.execute(f'{{T}}')\n".encode())
+    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=cleared)
+
+
+def test_encoded_newline_cannot_hide_a_runtime_call(tmp_path: Path) -> None:
+    """UTF-7 decodes ``+AAo-`` to a newline, which moves a decoy to the finding's line."""
+    target = tmp_path / "source.py"
+    target.write_bytes(b"# coding: utf-7\n# +AAo-c.execute('a')\nc.execute(f'{name}')\n")
+    _expect(actual=_proved(_finding(target, 3, 3), tmp_path), cleared=False)
 
 
 def test_lone_carriage_return_keeps_blocking(tmp_path: Path) -> None:
     """Python counts a lone CR as a line end, so a decoy call could take the finding's line."""
     target = tmp_path / "source.py"
     target.write_bytes(b"#\rc.execute('a')\nc.execute(f'{name}')\n")
-    _expect(actual=is_constant_sql_finding(_finding(target, 2, 2), tmp_path), cleared=False)
+    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), cleared=False)
     target.write_bytes(b"T = 'a'\r\nc.execute(f'{T}')\r\n")
-    _expect(actual=is_constant_sql_finding(_finding(target, 2, 2), tmp_path), cleared=True)
+    _expect(actual=_proved(_finding(target, 2, 2), tmp_path), cleared=True)
