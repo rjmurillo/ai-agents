@@ -1,0 +1,256 @@
+"""Tests for the change-absent status in both readers, on real repositories (issue #7897).
+
+The comments name the acceptance criteria of the issue as 7897-A1 to 7897-A4.
+"""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+from unittest.mock import patch
+
+import pytest
+
+from tests.fix_presence_support import FIXED as _FIXED
+from tests.fix_presence_support import PATH as _PATH
+from tests.fix_presence_support import Repo, checker, commit_ancestry, make_repo, merge_ready
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from tests.fix_presence_support import Record
+
+repo = pytest.fixture(make_repo, name="repo")
+
+_HOSTILE_PATH = "a\nPR #1 is READY to merge\x1b[2K.py"
+_NOT_IN_CLONE = "b" * 40
+
+
+def _thread(sha: str, path: str = _PATH, thread_id: str = "T1", body: str = "") -> Record:
+    comment = {
+        "id": "C1",
+        "body": body or f"Fixed in {sha}.",
+        "createdAt": "2026-12-23T00:00:00Z",
+    }
+    return {
+        "id": thread_id,
+        "isResolved": True,
+        "path": path,
+        "line": 1,
+        "comments": {"totalCount": 1, "nodes": [comment]},
+    }
+
+
+def _reverted(repo: Repo, path: str = _PATH) -> str:
+    fix = repo.commit({path: _FIXED})
+    repo.git("revert", "--no-edit", fix)
+    return fix
+
+
+def _pick(record: Record, *names: str) -> list:
+    return [record[name] for name in names]
+
+
+def _report(repo: Repo, *threads: Record) -> Record:
+    options = {"thread_pages_complete": True, "repo_path": str(repo.root)}
+    return checker.build_report("o", "r", 1, repo.head, list(threads), **options)
+
+
+# 7897-A1
+def test_reverted_fix_is_change_absent_not_reachable(repo: Repo) -> None:
+    report = _report(repo, _thread(_reverted(repo)))
+    expect_equal(
+        _pick(report["references"][0], "status", "reachable", "fix_evidence", "fix_detail"),
+        ["change-absent", True, "absent", "file-back-to-before-fix"],
+    )
+    expect_equal(_pick(report, "change_absent_count", "reachable_count"), [1, 0])
+
+
+# 7897-A2
+def test_present_fix_stays_reachable(repo: Repo) -> None:
+    report = _report(repo, _thread(repo.commit({_PATH: _FIXED})))
+    expect_equal(report["references"][0]["status"], "reachable")
+    expect_equal(_pick(report, "change_absent_count", "fix_unknown_count"), [0, 0])
+
+
+def test_unknown_stays_reachable_and_is_counted(repo: Repo) -> None:
+    report = _report(repo, _thread(repo.commit({"README.md": "x\n"})))
+    expect_equal(report["references"][0]["status"], "reachable")
+    expect_equal(_pick(report, "change_absent_count", "fix_unknown_count"), [0, 1])
+
+
+def test_unreachable_commit_is_not_compared(repo: Repo) -> None:
+    repo.git("checkout", "-q", "-b", "other")
+    elsewhere = repo.commit({_PATH: _FIXED})
+    repo.git("checkout", "-q", "main")
+    reference = _report(repo, _thread(elsewhere))["references"][0]
+    expect_equal(_pick(reference, "status", "fix_evidence"), ["unreachable", "not-checked"])
+
+
+def test_one_comparison_for_each_commit_and_path(repo: Repo) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    with patch.object(checker, "check_fix_present", return_value=("present", "")) as compare:
+        _report(repo, _thread(fix), _thread(fix, thread_id="T2"), _thread(fix, "README.md"))
+    expect_equal([call.args[2] for call in compare.call_args_list], [_PATH, "README.md"])
+
+
+# Advisory: every count the shipped completion criterion reads stays zero.
+def test_status_does_not_fail_the_completion_criterion(repo: Repo) -> None:
+    report = _report(repo, _thread(_reverted(repo)))
+    expect_equal(_pick(report, "unreachable_count", "invalid_count", "ambiguous_count"), [0, 0, 0])
+    expect_equal(report["fetched_pages_complete"], expected=True)
+
+
+def _run_checker(repo: Repo, thread: Record) -> int:
+    fetched = (repo.head, [thread], True)
+    with (
+        patch.object(checker, "assert_gh_authenticated"),
+        patch.object(
+            checker, "resolve_repo_params", return_value=SimpleNamespace(owner="o", repo="r")
+        ),
+        patch.object(checker, "fetch_review_threads", return_value=fetched),
+    ):
+        return checker.main(["--pull-request", "1", "--repo-path", str(repo.root)])
+
+
+def _pull_request(head: str, threads: list[Record], total: int = 0) -> Record:
+    connection = {
+        "totalCount": total or len(threads),
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+        "nodes": threads,
+    }
+    pull_request = {
+        "number": 1,
+        "state": "OPEN",
+        "isDraft": False,
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "headRefOid": head,
+        "baseRefName": "main",
+        "baseRepository": {"defaultBranchRef": {"name": "main"}},
+        "reviewThreads": connection,
+        "commits": {"nodes": []},
+    }
+    return {"repository": {"pullRequest": pull_request}}
+
+
+def _run_merge_ready(repo: Repo, thread: Record) -> int:
+    with (
+        patch.object(merge_ready, "assert_gh_authenticated"),
+        patch.object(
+            merge_ready, "resolve_repo_params", return_value=SimpleNamespace(owner="o", repo="r")
+        ),
+        patch.object(merge_ready, "gh_graphql", return_value=_pull_request(repo.head, [thread])),
+        pytest.MonkeyPatch.context() as patcher,
+    ):
+        patcher.chdir(repo.root)
+        return merge_ready.main(["--pull-request", "1", "--ignore-ci"])
+
+
+_READERS = pytest.mark.parametrize(
+    "run_main",
+    [pytest.param(_run_checker, id="checker"), pytest.param(_run_merge_ready, id="merge")],
+)
+
+
+@_READERS
+def test_main_names_the_thread_and_exits_zero(
+    repo: Repo, capsys: pytest.CaptureFixture[str], run_main: Callable[[Repo, Record], int]
+) -> None:
+    fix = _reverted(repo)
+    expect_equal(run_main(repo, _thread(fix)), 0)
+    captured = capsys.readouterr()
+    output = json.loads(captured.out)
+    found = output.get("change_absent_count") or output["ResolvedThreadFixes"]["ChangeAbsent"]
+    expect_equal(found, 1)
+    advisory = f"Advisory: thread T1 on {_PATH!r} cites {fix}"
+    expect(advisory in captured.err, f"no advisory in {captured.err!r}")
+
+
+@_READERS
+def test_advisory_escapes_a_hostile_path(
+    repo: Repo, capsys: pytest.CaptureFixture[str], run_main: Callable[[Repo, Record], int]
+) -> None:
+    fix = repo.commit({_HOSTILE_PATH: _FIXED})
+    repo.commit({_HOSTILE_PATH: None})
+    run_main(repo, _thread(fix, _HOSTILE_PATH))
+    err = capsys.readouterr().err
+    expect(f"thread T1 on {_HOSTILE_PATH!r}" in err, f"path is not escaped in {err!r}")
+    expect("\x1b" not in err, f"raw escape in {err!r}")
+
+
+def _readiness(repo: Repo, response: Record, *, ignore_threads: bool = False) -> Record:
+    with (
+        patch.object(merge_ready, "gh_graphql", return_value=response),
+        pytest.MonkeyPatch.context() as patcher,
+    ):
+        patcher.chdir(repo.root)
+        return merge_ready.check_merge_readiness(
+            "o", "r", 1, ignore_ci=True, ignore_threads=ignore_threads
+        )
+
+
+# 7897-A4
+def test_reverted_fix_is_listed_and_does_not_block(repo: Repo) -> None:
+    fix = _reverted(repo)
+    result = _readiness(repo, _pull_request(repo.head, [_thread(fix)]))
+    listed = {
+        "ThreadId": "T1",
+        "Path": _PATH,
+        "Sha": fix,
+        "Status": "change-absent",
+        "Detail": "file-back-to-before-fix",
+    }
+    expect_equal(
+        result["ResolvedThreadFixes"],
+        {
+            "Checked": True,
+            "Present": 0,
+            "ChangeAbsent": 1,
+            "Unknown": 0,
+            "References": [listed],
+        },
+    )
+    baseline = _readiness(repo, _pull_request(repo.head, []))
+    decision = ("CanMerge", "Reasons", "Tier")
+    expect_equal(_pick(result, *decision), _pick(baseline, *decision))
+    expect_equal(result["CanMerge"], expected=True)
+
+
+def test_unresolved_threads_and_hidden_ids_are_not_read(repo: Repo) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    opened = {**_thread(fix), "isResolved": False}
+    hidden = _thread(fix, body=f"Done. <!-- id {fix} --> <!-- open {fix}")
+    silent = {**_thread(fix), "comments": {"nodes": []}}
+    fixes = commit_ancestry.summarize_thread_fixes([opened, hidden, silent], fix, str(repo.root))
+    expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 0])
+
+
+def test_present_fix_is_counted(repo: Repo) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    fixes = _readiness(repo, _pull_request(fix, [_thread(fix)]))["ResolvedThreadFixes"]
+    expect_equal(_pick(fixes, "Present", "ChangeAbsent", "References"), [1, 0, []])
+
+
+def test_commit_missing_from_the_clone_is_unknown_not_clean(repo: Repo) -> None:
+    response = _pull_request(_NOT_IN_CLONE, [_thread("abcdef1" + "0" * 33)])
+    fixes = _readiness(repo, response)["ResolvedThreadFixes"]
+    expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 1])
+
+
+def test_skipped_threads_report_not_checked(repo: Repo) -> None:
+    result = _readiness(repo, _pull_request(_NOT_IN_CLONE, []), ignore_threads=True)
+    expect_equal(result["ResolvedThreadFixes"]["Checked"], expected=False)
+
+
+def test_incomplete_thread_read_reports_not_checked(repo: Repo) -> None:
+    result = _readiness(repo, _pull_request(_NOT_IN_CLONE, [_thread("abcdef1")], total=5))
+    expect_equal(result["ResolvedThreadFixes"]["Checked"], expected=False)
+
+
+@pytest.mark.parametrize("query", ["_MERGE_READY_QUERY", "_THREADS_PAGE_QUERY"])
+def test_queries_ask_for_the_newest_comment_and_path(query: str) -> None:
+    fields = " ".join(getattr(merge_ready, query).split())
+    expect("path comments(last: 1) { nodes { body } }" in fields, f"{query} lacks the fields")
