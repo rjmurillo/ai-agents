@@ -34,19 +34,17 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-# Add build directory to path for imports
-_SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(_SCRIPT_DIR))
-sys.path.insert(0, str(_SCRIPT_DIR / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
 
-from agent_tree_copy import uses_agent_tree_copy  # noqa: E402
-from drift_allowlist import (  # noqa: E402
+from agent_tree_copy import uses_agent_tree_copy
+from drift_allowlist import (
     AllowedDivergence,
     AllowlistError,
     load_allowlist,
     split_differences,
 )
-from generate_agents_common import (  # noqa: E402
+from generate_agents_common import (
     COPILOT_ROOT,
     convert_frontmatter_for_platform,
     convert_handoff_syntax,
@@ -59,9 +57,12 @@ from generate_agents_common import (  # noqa: E402
     read_toolset_definitions,
     read_yaml_frontmatter,
 )
-from model_pin_manifest import load_pin_manifest  # noqa: E402
-from regen_guard import detect_reason as regen_detect_reason  # noqa: E402
-from yaml_loader import ConfigError, load_platform_config  # noqa: E402
+from model_pin_manifest import load_pin_manifest
+from regen_guard import detect_reason as regen_detect_reason
+from shared_agent_source import expand_shared
+from yaml_loader import ConfigError, load_platform_config
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
 
 
 def read_artifacts_stanza(config_path: Path, artifact: str) -> dict[str, object] | None:
@@ -394,7 +395,11 @@ def generate_agents(
         except ValueError:
             source_unit = None
 
-        content = shared_file.read_text(encoding="utf-8")
+        content = expand_shared(shared_file)
+        if content is None:
+            # Return now: validate mode reports differences only, so a counted
+            # error would pass the check.
+            return 2
         parsed = read_yaml_frontmatter(content)
         if not parsed:
             print(f"  Error: Failed to parse frontmatter for {agent_name}", file=sys.stderr)

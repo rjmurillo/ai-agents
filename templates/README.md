@@ -142,7 +142,7 @@ uv run python build/generate_agents.py --validate
 
 For **universal changes** (content that applies to ALL platforms):
 
-1. Edit the VS Code source: `templates/agents/{agent}.shared.md`. It drives only the VS Code output.
+1. Edit the VS Code source: `templates/agents/{agent}.shared.md`, or the partial it includes. It drives only the VS Code output.
 2. Edit the Copilot template: `templates/agents/{agent}.copilot.md.tmpl`, or the shared `templates/agents/partials/*.mustache` file it includes. It drives `src/copilot-cli/agents` and `.github/agents`.
 3. Edit the Claude template: `templates/agents/{agent}.claude.md.tmpl`, or the shared `templates/agents/partials/*.mustache` file it includes
 4. Regenerate everything: `uv run python build/scripts/build_all.py`
@@ -158,7 +158,14 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
 
 ### Add a New Agent
 
-1. Create `templates/agents/{name}.shared.md`
+1. Create `templates/agents/{name}.shared.md`. Put the body in
+   `templates/agents/partials/{name}-body.mustache`. In the shared file and both
+   `.tmpl` files, write the closing `---`, the `# {Name} Agent` heading, and then
+   `{{> {name}-body}}` on its own line. Do not paste the body into the shared
+   file: the structural debt ratchet counts the second copy as new debt, and a
+   branch cannot raise that ceiling. `scripts/eval/eval-prompt-change.py` does not
+   expand partials, so give its `--prompt` the generated file, for example
+   `src/vs-code-agents/{name}.agent.md`
 2. Define frontmatter with platform-specific tools (use toolset references to reduce duplication):
 
    ```yaml
@@ -192,10 +199,10 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
    ---
    ```
 
-3. Add agent content following existing patterns
+3. Add agent content to the body partial, following existing patterns
 4. Add `templates/agents/{name}.claude.md.tmpl` and `templates/agents/{name}.copilot.md.tmpl`. A stem with only one of the two is a configuration error.
 5. Run `uv run python build/scripts/build_all.py`
-6. Update documentation (README.md, CLAUDE.md)
+6. Add the reference page `docs/agents/{name}.md`, and update documentation (README.md, CLAUDE.md)
 
 ## Drift Detection
 
