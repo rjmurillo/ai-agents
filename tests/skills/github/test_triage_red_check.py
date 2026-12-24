@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -478,7 +479,7 @@ class TestPrOnly:
         assert data["EvidenceRunId"] is None
         assert data["EvidenceCommit"] is None
         assert data["MatchedRows"] == []
-        assert "gh run view <run-id> --log-failed" in data["Guidance"]
+        assert "get_pr_check_logs.py --pull-request <N>" in data["Guidance"]
         assert "--history-depth" in data["Guidance"]
 
     def test_incomplete_pagination_is_not_pr_only(self):
@@ -514,6 +515,43 @@ class TestPrOnly:
         assert envelope["Data"]["Verdict"] == "UNKNOWN"
 
 
+_RAW_GH = re.compile(r"(?<![\w-])gh\s+[a-z]")
+_GUIDED_COMMAND = re.compile(r"`(\w+)\.py ([^`]+)`")
+_REFERENCE_DOCS = (
+    "github/references/script-catalog.md",
+    "pr/references/gates.md",
+    "pr/references/pr-autofix.md",
+)
+
+
+class TestGuidanceCommands:
+    """Guidance is followed verbatim, so it must name commands that work (issue #7851)."""
+
+    @pytest.mark.parametrize("verdict", sorted(_mod._GUIDANCE))
+    def test_guidance_names_no_raw_gh_command(self, verdict):
+        assert not _RAW_GH.search(_mod._GUIDANCE[verdict])
+
+    def test_raw_gh_pattern_separates_commands_from_prose(self):
+        assert _RAW_GH.search("read it with `gh run view <run-id>`")
+        assert _RAW_GH.search("gh api repos/o/r")
+        assert not _RAW_GH.search("walk through the log, then a high run count")
+
+    @pytest.mark.parametrize("verdict", ["PR_ONLY", "CANCELLED_ON_MAIN"])
+    def test_guided_flags_exist_on_the_named_script(self, verdict):
+        commands = _GUIDED_COMMAND.findall(_mod._GUIDANCE[verdict])
+        assert commands
+        for script, arguments in commands:
+            known = _import_script(script).build_parser()._option_string_actions
+            flags = re.findall(r"--[a-z-]+", arguments)
+            assert flags
+            assert [f for f in flags if f not in known] == []
+
+    @pytest.mark.parametrize("doc", _REFERENCE_DOCS)
+    def test_reference_docs_give_no_raw_gh_run_command(self, doc):
+        text = (_SCRIPTS_DIR.parents[2] / doc).read_text(encoding="utf-8")
+        assert re.findall(r"(?<![\w-])gh run (?:view|rerun)[^\n]*", text) == []
+
+
 class TestCancelledOnMain:
     def test_cancelled_only_rows_report_newest_run(self):
         response = history_response(
@@ -531,8 +569,9 @@ class TestCancelledOnMain:
         assert data["EvidenceRunId"] == 300
         assert data["EvidenceUrl"] == _RUN_URL.format(run_id=300, job_id=1)
         assert data["CommitsExamined"] == 2
-        assert "gh run rerun <run-id>" in data["Guidance"]
-        assert "--log-failed" in data["Guidance"]
+        assert "get_pr_check_logs.py --run-id <EvidenceRunId>" in data["Guidance"]
+        # Without --job-id, rerun_failed_jobs.py skips a cancelled run and exits 0.
+        assert "rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>" in data["Guidance"]
 
     def test_stale_only_rows_are_cancelled_on_main(self):
         response = history_response([commit_node("aaa", [check_run("Run Python Tests", "STALE")])])
