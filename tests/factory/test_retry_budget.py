@@ -21,22 +21,38 @@ HYPOTHESIZE = ".project-toolkit/factory/improvement-loop/prompts/hypothesize.md"
 FIX_TARGET = f"factory definition: {DISPATCHER}"
 
 BRIEF_PHRASES = (
-    "The same failing call three times in a row ends the loop.",
+    "Three identical failures of one call end the loop.",
     "Make no fourth identical call.",
-    "the same tool, target, and error",
-    "Count across turns and wakes",
+    "Identical means the same tool, target, and error.",
+    "Record each failure and its count in your notes",
+    "The count survives a new turn and other calls in between.",
+    "a code edit before a test rerun",
+    "A poll that reports pending is not a failure.",
+    "a refusal ends the call at the first failure",
     "**Change surface.**",
     "**Abandon the step with evidence.**",
-    "a refusal ends the call at the first failure",
 )
 
 DISPATCHER_PHRASES = (
     "also binds each cycle's own calls",
+    "Step 7 wins when T3 or `gh` is unreachable.",
+    "the first probe of a new cycle",
     "a replay of a saved request ID after a lost response",
-    "the one canary per cycle in quota outage mode",
+    "a nudge retry that the [README](README.md#state) permits",
+    "the quota outage canary",
     "is a rule defect, not a worker defect",
     f"`{FIX_TARGET}`",
+    "A broken tool that the run also retried keeps its own target.",
 )
+
+FILING_PHRASES = {
+    JUDGE: ("a rule defect, not a worker defect", f"| `factory definition` | `{DISPATCHER}` |"),
+    HYPOTHESIZE: (
+        "is a rule defect, not a worker defect",
+        "Fix the call that failed at its own target.",
+        "name the rule defect to June",
+    ),
+}
 
 
 def _section(relative: str, heading: str) -> str:
@@ -81,7 +97,5 @@ def test_a_filing_past_the_budget_is_a_rule_defect(surface: str) -> None:
     if link:
         target = (path.parent / link.group(1)).resolve()
         expect(target == ROOT / DISPATCHER, f"{surface} links {target}")
-    expect(
-        "not a worker defect" in text or "not the worker" in text, f"{surface} blames the worker"
-    )
-    expect("factory definition" in text, f"{surface} names no factory fix target")
+    for phrase in FILING_PHRASES[surface]:
+        expect(phrase in text, f"{surface} lost {phrase!r}")
