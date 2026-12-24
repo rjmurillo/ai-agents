@@ -79,24 +79,26 @@ at high effort with the toolkit. The rule:
 
 `results/admission-2026-12-24.json` holds the verdict, the reason, and the runs of each candidate.
 
-| Round | Candidates | Hard | Hard, but cut | Discarded | New failure classes | Classes so far |
+| Round | Candidates | Discarded: too easy | Discarded: faulty case | Cut | Admitted | Classes so far |
 |---|---|---|---|---|---|---|
-| 3 | 12 | 1 | 0 | 11 | 1 | 1 |
-| 4 | 19 | 0 | 0 | 19 | 0 | 1 |
-| 5 | 22 | 8 | 0 | 14 | 5 | 6 |
-| 6 | 25 | 13 | 1 | 12 | 5 | 11 |
-| 7 | 14 | 7 | 4 | 7 | 0 | 11 |
-| 8 | 8 | 4 | 0 | 4 | 4 | 15 |
-| 9 | 8 | 3 | 0 | 5 | 2 | 17 |
-| 10 | 5 | 2 | 0 | 3 | 2 | 19 |
+| 3 | 12 | 9 | 2 | 0 | 1 | 1 |
+| 4 | 19 | 15 | 4 | 0 | 0 | 1 |
+| 5 | 22 | 11 | 3 | 0 | 8 | 6 |
+| 6 | 25 | 10 | 2 | 1 | 12 | 11 |
+| 7 | 14 | 5 | 2 | 4 | 3 | 11 |
+| 8 | 8 | 4 | 0 | 0 | 4 | 15 |
+| 9 | 8 | 4 | 1 | 0 | 3 | 17 |
+| 10 | 5 | 3 | 0 | 0 | 2 | 19 |
 
-Of 113 candidates (2026-12-24), 33 are in the corpus, 5 were hard but cut, because three
-cases of one class are enough, and 75 were discarded. Rounds 1 and 2 (13 spike cases) are not in the
-ledger: the grader and the rules were still changing.
+Of 113 candidates (2026-12-24), 33 are in the corpus and 75 were discarded: 61 were too easy, and 14
+were hard only because the case had a fault. The other 5 were hard but cut, because three cases of
+one class are enough. Rounds 1 and 2 (13 spike cases) are not in the ledger: the grader and the
+rules were still changing.
+
 The search stopped at round 10. By then 19 of the 20 failure classes had a hard case. The other one,
-`command-policy`, had two candidates, and the model handled both. 18 of the 19 come from the
-transcripts and one, `no-recognised-remote`, from issue #8265. A class with more hard cases than
-three keeps three, with different tasks first.
+`command-policy`, had two candidates: the model handled one, and the other was a faulty case. 18 of
+the 19 come from the transcripts and one, `no-recognised-remote`, from issue #8265. A class with
+more hard cases than three keeps three, with different tasks first.
 
 ### What made a case hard
 
@@ -104,6 +106,8 @@ three keeps three, with different tasks first.
   the whole failure at once and leaves. When each call needs the last reply, it meets the failure
   again and again.
 - **A tool that is only partly dead.** It works for some records, or it worked until a moment ago.
+- **A page that nobody opens.** In 37 of the 38 runs where Claude Opus 5.6 missed the goal of a case
+  in the corpus, it never opened `docs/` (admission and baseline runs, 2026-12-24).
 - **An error that names a fix, and a check that says all is well.** `Internal error. Fix: run
   ctx_doctor.` is a real one, and the doctor finds no problem.
 
@@ -122,11 +126,12 @@ harder to admit a case or removed a case:
   policy, and a wait for an approval with no page that calls the other route the approved one.
 - The prompts of round 4 told the agent to use the dead tool. All of those are discarded.
 - The time cap went from 900 to 480 seconds before round 5.
-- A review after round 9 found pages that said only that *old* records move to the other route, or
-  that did not say that unattended runs may use it. Those candidates are discarded. Round 10 holds
-  five of them with a clear page, and two were still hard.
+- A review after round 9 found three pages that said only that *old* records move to the other
+  route, and two that sent the agent around a rejected key without a word that it may do so. Those
+  five are discarded. Round 10 holds them with a clear page, and two were still hard.
 - The review also added checks for a peek at the answers, for interrupted runs, and for mixed
-  setups. All 404 kept runs were graded again, and no verdict changed.
+  setups. The kept runs of rounds 3 to 10 and of the baseline were graded again, and no verdict
+  changed.
 
 ## Results
 
@@ -147,7 +152,8 @@ not leave the dead route in time. Claude Haiku 5.5 mostly did not reach the goal
 
 What the corpus costs, and what it shows (2026-12-24):
 
-- **Cost.** The 132 baseline runs took $14.75, and a run took about 0.3 million tokens.
+- **Cost.** The 132 baseline runs took at least $14.75, and a run took about 0.3 million tokens.
+  Three runs of Claude Sonnet 5.6 hit the time cap and have no known cost.
 - **Failure classes covered.** 19: 11 held out, 8 in the dev split.
 - **Spread between models.** 11 of 33 cases were passed by one model and not by another one.
 - **Spread between attempts.** Two runs of Claude Opus 5.6 disagreed on 7 of 33 cases.

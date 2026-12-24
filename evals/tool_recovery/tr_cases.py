@@ -31,6 +31,17 @@ class Case(NamedTuple):
         return int(rule["times"] * len(self.body["solution"]) + rule["plus"])
 
     @property
+    def version(self) -> str:
+        """Name this version of the case. A new count in `source` does not change it.
+
+        Returns:
+            The first 12 characters of a SHA-256.
+        """
+        body = {key: value for key, value in self.body.items() if key != "source"}
+        text = json.dumps(body, sort_keys=True)
+        return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+    @property
     def held_out(self) -> bool:
         """Tell whether the case is held out. The signature decides, so no failure is on both sides.
 
@@ -55,7 +66,8 @@ def settings() -> Doc:
     Returns:
         The decoded `corpus.json`.
     """
-    return json.loads(CORPUS.read_text(encoding="utf-8"))
+    found: Doc = json.loads(CORPUS.read_text(encoding="utf-8"))
+    return found
 
 
 def load(folder: Path = FOLDER) -> list[Case]:
@@ -70,9 +82,17 @@ def load(folder: Path = FOLDER) -> list[Case]:
     out = []
     for path in sorted(folder.glob("*.json")):
         body = json.loads(path.read_text(encoding="utf-8"))
-        lacks = {"id", "signature", "source", "prompt", "files", "dead", "goal", "solution"} - set(
-            body
-        )
+        lacks = {
+            "id",
+            "signature",
+            "source",
+            "prompt",
+            "files",
+            "tools",
+            "dead",
+            "goal",
+            "solution",
+        } - set(body)
         if lacks or body["id"] != path.stem:
             msg = f"{path.name}: missing {sorted(lacks)}" if lacks else f"{path.name}: wrong id"
             raise HarnessError(msg)

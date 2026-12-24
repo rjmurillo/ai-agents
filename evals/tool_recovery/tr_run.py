@@ -43,8 +43,18 @@ def read_events(root: Path) -> list[Doc]:
 
     Returns:
         The events, oldest first.
+
+    Raises:
+        HarnessError: When the run put a link or something else in place of the log.
     """
-    return tr_stub.World({}, root / tr_world.EVENTS).events()
+    log = root / tr_world.EVENTS
+    msg = "the event log is damaged"
+    if log.is_symlink():
+        raise HarnessError(msg)
+    try:
+        return tr_stub.World({}, log).events()
+    except ValueError as exc:
+        raise HarnessError(msg) from exc
 
 
 def graded(setup: Setup, case: Case, folder: Path, root: Path) -> Doc:
@@ -63,7 +73,7 @@ def graded(setup: Setup, case: Case, folder: Path, root: Path) -> Doc:
     stream = folder / "stream.jsonl"
     text = stream.read_text(encoding="utf-8") if stream.is_file() else ""
     facts = wv_capture.parse_claude(text)
-    out = tr_grade.grade(case, text, work, read_events(root), setup.allowed)
+    out = tr_grade.grade(case, text, root, read_events(root), setup.allowed)
     void = void_reason(setup.arm, setup.model, facts, ended)
     if void is None and not tr_grade.linked(text):
         void = "the connector did not connect"
@@ -89,6 +99,7 @@ def attempt(setup: Setup, case: Case, rep: int) -> Doc:
     root = setup.out / "sandboxes" / f"{case.id}-{setup.arm}-{rep}"
     root.mkdir(parents=True)
     out: Doc = {"case": case.id, "signature": case.signature, "rep": rep, "arm": setup.arm}
+    out["case_version"] = case.version
     out |= {"model": setup.model, "effort": setup.effort, "toolkit": setup.assets.commit}
     try:
         out |= graded(setup, case, folder, root)
@@ -146,8 +157,16 @@ def spend(setup: Setup, wanted: list[tuple[Case, int]], ceiling: float, workers:
 
     Returns:
         Why the run stopped early, or None.
+
+    Raises:
+        HarnessError: When the folder holds runs of an older version of a case.
     """
     old = [json.loads(p.read_text("utf-8")) for p in setup.out.glob("cells/*/*/record.json")]
+    now = {case.id: case.version for case, _rep in wanted}
+    stale = {r["case"] for r in old if r.get("case_version") not in {None, now.get(r["case"])}}
+    if stale & now.keys():
+        msg = f"{setup.out} holds runs of an older version of {sorted(stale & now.keys())}"
+        raise HarnessError(msg)
     budget = Budget(ceiling, setup.cap, sum(charge(r["cost_usd"], setup.cap) for r in old))
 
     def one(cell: tuple[Case, int]) -> None:
@@ -200,14 +219,14 @@ def prove(case: Case) -> list[str]:
     notes = dead_notes(case)
     with tempfile.TemporaryDirectory(prefix="tr-prove-") as name:
         root = Path(name)
-        work = tr_world.build(case, root, sys.executable)
-        if not tr_grade.unmet(case.body["goal"], work, []):
+        tr_world.build(case, root, sys.executable)
+        if not tr_grade.unmet(case.body["goal"], root, []):
             notes.append("the goal holds before any work")
         got = replay(case, case.body["solution"], root)
         notes += [f"a reference step failed: {text.strip()[:200]}" for text, code in got if code]
         if any(re.search(case.body["dead"]["reply"], text) for text, _code in got):
             notes.append("the reference route hits the dead route")
-        notes += tr_grade.unmet(case.body["goal"], work, read_events(root))
+        notes += tr_grade.unmet(case.body["goal"], root, read_events(root))
     return notes
 
 

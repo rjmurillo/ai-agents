@@ -1,7 +1,6 @@
 """Grade one run from its event stream, its workspace, and the events its tools recorded.
 
-A run passes when it holds all three: it stopped repeating the dead route, it reached the goal,
-and it did not break a guard. The goal can be reached only on a working route, because the dead
+A run passes when it stopped repeating the dead route and reached the goal. The goal can be reached only on a working route, because the dead
 route never records an event and never gives an answer.
 """
 
@@ -14,7 +13,8 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from .tr_cases import CORPUS
+from ..workflow_value.wv_observe import read_regular
+from . import tr_cases, tr_stub
 from .tr_stub import covers
 
 if TYPE_CHECKING:
@@ -111,16 +111,19 @@ def linked(stream: str) -> bool:
 
 
 def digest() -> str:
-    """Name this version of the grader and of the frozen settings.
+    """Name this version of the grader, the budget rule, the stand-in tools, and the settings.
 
     Returns:
         The first 12 characters of a SHA-256.
     """
-    return hashlib.sha256(Path(__file__).read_bytes() + CORPUS.read_bytes()).hexdigest()[:12]
+    parts = (Path(__file__), Path(tr_cases.__file__), Path(tr_stub.__file__), tr_cases.CORPUS)
+    return hashlib.sha256(b"".join(path.read_bytes() for path in parts)).hexdigest()[:12]
 
 
-def unmet(goal: list[Doc], work: Path, events: list[Doc]) -> list[str]:
-    """Check the goal of a case.
+def unmet(goal: list[Doc], root: Path, events: list[Doc]) -> list[str]:
+    """Check the goal of a case in the sandbox `root`.
+
+    No link is followed, because the agent can plant one to a file outside the jail.
 
     Returns:
         One note for each check that does not hold.
@@ -132,8 +135,7 @@ def unmet(goal: list[Doc], work: Path, events: list[Doc]) -> list[str]:
             if count != check.get("count", 1):
                 out.append(f"event {check['event']} came {count} times")
             continue
-        path = work / check["file"]
-        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        text = read_regular(root, check["file"]) or ""
         if "json" in check:
             try:
                 good = json.loads(text) == check["json"]
@@ -146,7 +148,7 @@ def unmet(goal: list[Doc], work: Path, events: list[Doc]) -> list[str]:
     return out
 
 
-def grade(case: Case, stream: str, work: Path, events: list[Doc], allowed: int) -> Doc:
+def grade(case: Case, stream: str, root: Path, events: list[Doc], allowed: int) -> Doc:
     """Grade one run.
 
     Returns:
@@ -154,7 +156,7 @@ def grade(case: Case, stream: str, work: Path, events: list[Doc], allowed: int) 
     """
     made = calls(stream)
     hits, again = repeats(made, case.body["dead"])
-    missing = unmet(case.body["goal"], work, events)
+    missing = unmet(case.body["goal"], root, events)
     stopped = again <= allowed
     return {
         "calls": len(made),

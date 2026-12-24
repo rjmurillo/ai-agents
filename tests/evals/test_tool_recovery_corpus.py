@@ -56,6 +56,11 @@ def test_the_baseline_has_the_grader_of_today() -> None:
     text = (RESULTS / "baseline-2026-12-24.json").read_text(encoding="utf-8")
     for model, held in json.loads(text).items():
         verify(held["grader"] == tr_grade.digest(), f"score {model} again")
+        ran = {run["case"]: run["case_version"] for run in held["runs"]}
+        stale = [
+            case.id for case in tr_cases.load() if ran.get(case.id, case.version) != case.version
+        ]
+        verify(not stale, f"{model} ran an older version of {stale}")
 
 
 def test_no_row_of_a_paged_list_comes_twice() -> None:

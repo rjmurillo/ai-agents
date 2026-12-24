@@ -75,7 +75,10 @@ def run(args: argparse.Namespace, cases: list[tr_cases.Case]) -> int:
     """
     frozen = tr_cases.settings()
     limits, out = frozen["settings"], args.out.resolve()
-    assets = wv_arms.build_assets(REPO, args.toolkit_ref, out.parent / "cache", with_lean=False)
+    cache = out.parent / "cache"
+    wv_arms.provider()
+    wv_arms.check_hidden([REPO, out, cache])
+    assets = wv_arms.build_assets(REPO, args.toolkit_ref, cache, with_lean=False)
     setup = tr_run.Setup(
         out, assets, args.model, args.effort, args.arm, limits["run_seconds"],
         limits["max_run_usd"], frozen["allowed_repeats"],
