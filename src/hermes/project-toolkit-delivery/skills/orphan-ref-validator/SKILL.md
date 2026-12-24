@@ -227,7 +227,7 @@ verdict calculation.
 
 ### Vendored install behavior
 
-In a repository whose own catalog lacks this skill, a skill name also resolves against the installed plugin that holds `scan.py`. A name in neither catalog is `warn` ("unverified") when the text credits it to the plugin (`project-toolkit's` before the name, or `from the project-toolkit plugin` after it), else `critical`.
+In a repository whose own catalog lacks this skill, skill names, and scripts cited "in the" named skill, also resolve against the installed plugin. A name in neither place is `warn` when the repository has no catalog or the text credits the plugin (`project-toolkit's` before it, `from project-toolkit` after it), else `critical`.
 
 Missing targets are incomplete scans and exit `2` by default. Truncation is also an incomplete scan: if the finding budget is exhausted, the scanner prioritizes active findings before baselined findings, adds a `scan_truncated` finding, and exits nonzero. A vendored caller that intentionally lacks repository-only paths must pass `--allow-missing-targets`; a caller that intentionally scans an empty scope must also pass `--allow-empty-scan`.
 

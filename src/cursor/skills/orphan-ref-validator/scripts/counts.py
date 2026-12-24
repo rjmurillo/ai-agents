@@ -35,6 +35,9 @@ from pathlib import Path
 # This skill's own directory name. Its presence in a scanned repository's
 # catalog means that repository owns the skills, so its catalog is complete.
 _THIS_SKILL = "orphan-ref-validator"
+# Hermes caps a plugin's file count, so the toolkit installs there as sibling
+# directories with this prefix, each with its own ``skills/``.
+_PACK_PREFIX = "project-toolkit-"
 
 # Directories whose ``*.md`` stems are legal, non-skill reference targets.
 # Each entry is a (relative directory, recursive) pair.
@@ -77,13 +80,14 @@ def _catalog_names(catalog: Path) -> set[str] | None:
     return {d.name for d in catalog.iterdir() if d.is_dir() and (d / "SKILL.md").exists()}
 
 
-def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> frozenset[str] | None:
-    """Return the skills shipped beside this script, for a consumer repository.
+def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> dict[str, Path] | None:
+    """Map each installed toolkit skill to its directory, for a consumer repository.
 
     A consumer names installed plugin skills in its own documents without
     copying them into its checkout (issue #8069). The catalog is found from
     this file's location because a direct ``python scan.py`` run has no
-    plugin-root environment variable.
+    plugin-root environment variable. On a host that splits the toolkit into
+    packs, every installed pack counts.
 
     Returns ``None`` when the installed catalog must not be used:
 
@@ -96,7 +100,13 @@ def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> froz
     skill = (script or Path(__file__)).resolve().parents[1]
     if skill.name != _THIS_SKILL or not (skill / "SKILL.md").exists():
         return None
-    return frozenset(_catalog_names(skill.parent) or ())
+    root = skill.parents[1]
+    roots = root.parent.glob(f"{_PACK_PREFIX}*") if root.name.startswith(_PACK_PREFIX) else [root]
+    return {
+        name: catalog / name
+        for catalog in (plugin / "skills" for plugin in roots)
+        for name in _catalog_names(catalog) or ()
+    }
 
 
 def enumerate_sibling_artifacts(repo_root: Path) -> frozenset[str]:

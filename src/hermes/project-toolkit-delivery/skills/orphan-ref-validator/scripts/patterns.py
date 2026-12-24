@@ -125,6 +125,7 @@ EXAMPLE_PLACEHOLDER_RE = re.compile(
 CITATION_LABEL_RE = re.compile(
     r"\bcitations?\b[^.\n]*,\s*not\s+(?:local\s+)?paths?\b", re.IGNORECASE
 )
+BLOCKQUOTE_RE = re.compile(r"^\s*(?:>\s*)+")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
@@ -370,21 +371,27 @@ def owner_skills_for_script(line: str, script_ref: str) -> list[str]:
 def is_plugin_attributed(lines: list[str], lineno: int, token: str) -> bool:
     """True when the prose credits ``token`` to the project-toolkit plugin.
 
-    Matches "project-toolkit's `token` skill" and "`token` skill from the
-    project-toolkit plugin". Prose wraps, so the owner may sit on the line
-    before or after the token (issue #8069). The token itself must be on
-    ``lineno``: a credited mention next door says nothing about this one.
+    Matches "project-toolkit's `token`", "the project-toolkit plugin `token`",
+    "the project-toolkit skill `token`", and "`token` from project-toolkit". A
+    bare plugin name before the token is not a credit: a heading that ends in
+    "project-toolkit" says nothing about the next line. Prose wraps, so the
+    owner may sit on the line before or after the token (issue #8069). The
+    token itself must be on ``lineno``: a credited mention next door says
+    nothing about this one.
     """
     if not 0 < lineno <= len(lines):
         return False
-    before = lines[lineno - 2] + "\n" if lineno > 1 else ""
-    line = lines[lineno - 1]
-    after = "\n" + lines[lineno] if lineno < len(lines) else ""
+    previous, line, following = (
+        BLOCKQUOTE_RE.sub("", lines[i]) if 0 <= i < len(lines) else ""
+        for i in (lineno - 2, lineno - 1, lineno)
+    )
+    before = previous + "\n"
+    after = "\n" + following
     name = rf"`(?P<token>{re.escape(token)})`"
     owner = r"(?<![\w-])`?project-toolkit(?:-[a-z]+)*`?(?![\w-])"
     patterns = (
-        rf"{owner}(?:\s+plugin)?(?:['\u2019]s)?\s+{name}",
-        rf"{name}\s+skill\s+(?:in|of|from|by)\s+(?:the\s+)?{owner}",
+        rf"{owner}(?:['\u2019]s|\s+plugin(?:['\u2019]s)?|\s+skill)\s+{name}",
+        rf"{name}\s+(?:skill\s+)?(?:in|of|from|by)\s+(?:the\s+)?{owner}",
     )
     return any(
         len(before) <= match.start("token") < len(before) + len(line)

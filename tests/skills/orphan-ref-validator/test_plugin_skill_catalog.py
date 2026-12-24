@@ -134,14 +134,55 @@ class TestInstalledScannerInConsumer:
             ("gone-skill", "warn")
         ]
 
+    def test_script_in_a_plugin_skill_resolves(self, installed, consumer):
+        script = installed / "technical-writing" / "scripts" / "real.py"
+        script.parent.mkdir()
+        script.write_text("", encoding="utf-8")
+        text = (
+            "Run `scripts/real.py` in the `technical-writing` skill.\n"
+            "Run `scripts/gone.py` in the `technical-writing` skill.\n"
+        )
+        code, data = run_installed(installed, consumer, text)
+        assert code == 1
+        assert [(f["kind"], f["line"]) for f in data["findings"]] == [("script_path", 2)]
+
+    def test_plugin_does_not_hide_a_script_lost_from_a_local_skill(self, installed, consumer):
+        add_skill(_scan.skills_dir(consumer), "technical-writing")
+        script = installed / "technical-writing" / "scripts" / "real.py"
+        script.parent.mkdir()
+        script.write_text("", encoding="utf-8")
+        text = "Run `scripts/real.py` in the `technical-writing` skill.\n"
+        code, data = run_installed(installed, consumer, text)
+        assert (code, [f["kind"] for f in data["findings"]]) == (1, ["script_path"])
+
+    def test_sibling_packs_resolve(self, installed, consumer, tmp_path):
+        plugins = tmp_path / "hermes-plugins"
+        delivery = plugins / "project-toolkit-delivery" / "skills"
+        shutil.copytree(installed, delivery)
+        shutil.rmtree(delivery / "technical-writing")
+        add_skill(plugins / "project-toolkit-quality" / "skills", "technical-writing")
+        add_skill(plugins / "other-plugin" / "skills", "other-skill")
+        code, data = run_installed(delivery, consumer, ISSUE_TEXT)
+        assert (code, data["findings"]) == (0, [])
+        code, data = run_installed(delivery, consumer, "Use the `other-skill` skill.\n")
+        assert (code, [f["severity"] for f in data["findings"]]) == (1, ["critical"])
+
+    def test_symlinked_skill_directory_uses_the_real_catalog(self, installed, consumer, tmp_path):
+        links = tmp_path / "links"
+        links.mkdir()
+        (links / "orphan-ref-validator").symlink_to(
+            installed / "orphan-ref-validator", target_is_directory=True
+        )
+        code, data = run_installed(links, consumer, ISSUE_TEXT)
+        assert (code, data["findings"]) == (0, [])
+
 
 class TestEnumeratePluginSkills:
     def test_lists_only_directories_with_a_skill_file(self, installed, consumer):
         (installed / "partial").mkdir()
         script = installed / "orphan-ref-validator" / "scripts" / "counts.py"
         assert enumerate_plugin_skills(consumer, script) == {
-            "orphan-ref-validator",
-            "technical-writing",
+            name: installed / name for name in ("orphan-ref-validator", "technical-writing")
         }
 
     def test_none_when_script_is_not_in_a_catalog(self, consumer, tmp_path):
@@ -155,7 +196,7 @@ class TestEnumeratePluginSkills:
 def test_scan_ignores_the_installed_catalog_unless_given_one(consumer):
     (consumer / "docs" / "x.md").write_text(ISSUE_TEXT, encoding="utf-8")
     assert scan([Path("docs")], consumer).verdict == "CRITICAL_FAIL"
-    given = scan([Path("docs")], consumer, plugin_skills=frozenset({"technical-writing"}))
+    given = scan([Path("docs")], consumer, plugin_skills={"technical-writing": consumer})
     assert given.verdict == "PASS"
 
 
@@ -169,6 +210,13 @@ def test_scan_ignores_the_installed_catalog_unless_given_one(consumer):
         ("project-toolkit's\n`a-b` skill", 2, True),
         ("the `a-b` skill from the project-toolkit plugin", 1, True),
         ("the `a-b` skill\nfrom project-toolkit", 1, True),
+        ("Project-Toolkit\u2019s `a-b` skill", 1, True),
+        ("the project-toolkit skill `a-b`", 1, True),
+        ("`a-b` from the project-toolkit plugin", 1, True),
+        ("the `a-b` skill in project-toolkit", 1, True),
+        ("> project-toolkit's\n> `a-b` skill", 2, True),
+        # A bare plugin name before the token is not a credit.
+        ("# Moving off project-toolkit\n`a-b` skill replaces it.", 2, False),
         # The owner is on the line, but it does not own this token.
         ("project-toolkit ships many. Use the `a-b` skill", 1, False),
         ("project-toolkit's `c-d` skill and the `a-b` skill", 1, False),

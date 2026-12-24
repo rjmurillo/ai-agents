@@ -32,7 +32,7 @@ import json
 import logging
 import subprocess
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -216,7 +216,7 @@ def scan_file(
     known_skills: set[str],
     skill_catalog_present: bool = True,
     sibling_names: frozenset[str] | None = None,
-    plugin_skills: frozenset[str] | None = None,
+    plugin_skills: Mapping[str, Path] | None = None,
 ) -> FileScanOutcome:
     """Scan one file. Returns findings and count of refs checked.
 
@@ -232,8 +232,8 @@ def scan_file(
     reference; see ``enumerate_sibling_artifacts``. Defaults to empty so
     existing callers keep the previous behavior.
 
-    ``plugin_skills`` is the installed plugin's catalog, or ``None`` when the
-    repository's own catalog is the only authority.
+    ``plugin_skills`` maps installed plugin skills to their directories, or is
+    ``None`` when the repository's own catalog is the only authority.
     """
     findings: list[Finding] = []
     refs_checked = 0
@@ -266,7 +266,7 @@ def scan_file(
     findings.extend(skill_findings)
     refs_checked += skill_refs
 
-    script_findings, script_refs = _check_script_refs(text, rel, repo_root)
+    script_findings, script_refs = _check_script_refs(text, rel, repo_root, plugin_skills)
     findings.extend(script_findings)
     refs_checked += script_refs
 
@@ -371,7 +371,7 @@ def _check_skill_refs(
     known_skills: set[str],
     skill_catalog_present: bool,
     sibling_names: frozenset[str] | None = None,
-    plugin_skills: frozenset[str] | None = None,
+    plugin_skills: Mapping[str, Path] | None = None,
 ) -> tuple[list[Finding], int]:
     """Emit skill_name findings for orphaned skill references.
 
@@ -427,7 +427,7 @@ def _check_skill_refs(
     findings: list[Finding] = []
     refs_checked = 0
     siblings = sibling_names if sibling_names is not None else frozenset()
-    known_skills = known_skills | (plugin_skills or frozenset())
+    known_skills = known_skills | set(plugin_skills or ())
     typed = extract_typed_skill_refs(text)
     typed_only = _requires_typed_skill_refs(rel)
     lines = text.splitlines()
@@ -540,7 +540,13 @@ def _owning_skill_dir(rel: str) -> Path | None:
     return Path(*parts[:root])
 
 
-def _script_ref_resolves(script_ref: str, rel: str, repo_root: Path, line: str = "") -> bool:
+def _script_ref_resolves(
+    script_ref: str,
+    rel: str,
+    repo_root: Path,
+    line: str = "",
+    plugin_skills: Mapping[str, Path] | None = None,
+) -> bool:
     """True when a script reference resolves on disk.
 
     Tries repo-root-relative first (the historical contract). For a reference
@@ -557,10 +563,12 @@ def _script_ref_resolves(script_ref: str, rel: str, repo_root: Path, line: str =
     skill_dir = _owning_skill_dir(rel)
     if skill_dir is not None and _exists_under_repo(repo_root, repo_root / skill_dir / script_ref):
         return True
-    return _resolves_in_named_skill(script_ref, repo_root, line)
+    return _resolves_in_named_skill(script_ref, repo_root, line, plugin_skills or {})
 
 
-def _resolves_in_named_skill(script_ref: str, repo_root: Path, line: str) -> bool:
+def _resolves_in_named_skill(
+    script_ref: str, repo_root: Path, line: str, plugin_skills: Mapping[str, Path]
+) -> bool:
     """True when the line names this script's owner skill and the file exists.
 
     Prose such as "``scripts/resolve_route.py`` in the ``autoplan`` skill"
@@ -568,14 +576,26 @@ def _resolves_in_named_skill(script_ref: str, repo_root: Path, line: str) -> boo
     Only an owner bound to this reference counts: a script missing from its
     stated owner still yields a finding even when another skill on the line
     ships a file of that name (issue #5872).
+
+    An owner the repository does not hold is looked up in the installed plugin
+    (issue #8069). A local owner wins, so a same-named plugin skill cannot
+    hide a script the repository lost.
     """
-    return any(
-        _exists_under_repo(repo_root, skills_dir(repo_root) / name / script_ref)
-        for name in owner_skills_for_script(line, script_ref)
-    )
+    for name in owner_skills_for_script(line, script_ref):
+        local = skills_dir(repo_root) / name
+        if _exists_under_repo(repo_root, local / script_ref):
+            return True
+        installed = plugin_skills.get(name)
+        if installed is None or local.is_dir():
+            continue
+        if _exists_under_repo(installed, installed / script_ref):
+            return True
+    return False
 
 
-def _check_script_refs(text: str, rel: str, repo_root: Path) -> tuple[list[Finding], int]:
+def _check_script_refs(
+    text: str, rel: str, repo_root: Path, plugin_skills: Mapping[str, Path] | None = None
+) -> tuple[list[Finding], int]:
     """Emit script_path findings for backticked repo-relative ``.py`` paths
     that do not exist on disk."""
     findings: list[Finding] = []
@@ -583,7 +603,7 @@ def _check_script_refs(text: str, rel: str, repo_root: Path) -> tuple[list[Findi
     lines = text.splitlines()
     for lineno, script_ref in extract_script_refs(text):
         refs_checked += 1
-        if _script_ref_resolves(script_ref, rel, repo_root, lines[lineno - 1]):
+        if _script_ref_resolves(script_ref, rel, repo_root, lines[lineno - 1], plugin_skills):
             continue
         findings.append(
             Finding(
@@ -855,7 +875,7 @@ def scan(
     max_findings: int = MAX_FINDINGS,
     baseline: set[str] | None = None,
     allow_missing_targets: bool = False,
-    plugin_skills: frozenset[str] | None = None,
+    plugin_skills: Mapping[str, Path] | None = None,
 ) -> ScanResult:
     """Scan all targets relative to repo_root.
 
