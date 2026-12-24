@@ -6,8 +6,8 @@ cannot tell that result from a regression (issue #7852). When the pull request a
 changes the checker, the comment says that the base branch's copy ran.
 
 The report arrives in ``CLOSURE_REPORT``, a job output `dispatch_closure_report.py`
-wrote. This module never reads the pull request head. File names in the report come
-from the head, so each one is escaped again before it enters Markdown.
+wrote. This module reads the head's commit id, never its files. File names in the
+report come from the head, so each one is escaped again before it enters Markdown.
 
   * findings: post the comment, or update the earlier one;
   * no findings: update an earlier comment, and never post a new one;
@@ -20,9 +20,10 @@ the marker into a comment, and its author could edit the text later.
 
 EXIT CODES (ADR-035):
   0 - the comment is current, none is needed, or the report is on an old commit
-  1 - a post or an update timed out or gave an unreadable answer; the traceback names it
+  1 - the comment list, a post or an update timed out, or a post or an update gave an
+      unreadable answer; the traceback names it
   2 - configuration: a bad argument, or a bad or missing report
-  3 - external: the GitHub API refused a call, or a read gave no usable answer
+  3 - external: the GitHub API refused a call, or the head could not be read
   4 - auth: the token cannot update the comment (a refused first post exits 3)
 """
 
@@ -88,16 +89,13 @@ Add this pull request's number to `pull_requests`. Add the files above and why t
 `reason`. Make sure that `expires` is a future date.
 4. Merge that pull request first. Then merge the base branch into this one. The merge \
 readiness check reads the registry from this branch, and it must match the base branch."""
-_STAYS_RED = "This check stays red until this pull request merges. "
-_GATE_HALTS = (
-    f"{_STAYS_RED}The changed, removed and new files above are gate files. The local completion "
-    "gate also halts on them until then. A disposition does not lift that halt: a person must "
+# True for every kind of finding: the gate skips a removed file, so this names no removal.
+_STAYS_RED = (
+    "This check stays red until this pull request merges. Until then, the local completion gate "
+    "also halts on a gate file that is changed or new, that is behind a new symlink, or that has "
+    "a dynamic load it cannot follow. A disposition does not lift that halt: a person must "
     "inspect the diff and approve the run. An agent must not pass "
     "`--approve-untrusted-config` on its own."
-)
-_GATE_MAY_HALT = (
-    f"{_STAYS_RED}The local completion gate halts only if a file that it reads is behind the "
-    "new symlink."
 )
 _STALE_NOTE = (
     "The base branch also moved some gate files after this branch started. The log lists "
@@ -131,11 +129,9 @@ def _next_steps(report: ClosurePayload, repo_url: str) -> list[str]:
         "The agent that works on this pull request decides the disposition. "
         f"It needs no owner approval ([policy]({repo_url}/blob/main/{POLICY}))."
     )
-    kinds = {key for key in FINDINGS if report.totals[key]}
-    remaining = _GATE_MAY_HALT if kinds == {"symlinks"} else _GATE_HALTS
     if report.registry_changed and sum(report.totals[key] for key in FINDINGS) == 1:
-        return [_REGISTRY_ONLY, policy, remaining]
-    steps = [_STEPS, policy, remaining]
+        return [_REGISTRY_ONLY, policy, _STAYS_RED]
+    steps = [_STEPS, policy, _STAYS_RED]
     if report.registry_changed:
         steps.append("The registry change in this pull request cannot waive this pull request.")
     return steps

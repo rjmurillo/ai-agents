@@ -99,16 +99,15 @@ def test_every_red_comment_states_the_policy_and_the_remaining_halt(changed) -> 
     body = _body(changed=changed)
 
     expect("It needs no owner approval" in body, body)
-    expect("The local completion gate also halts on them" in body, body)
     expect("A disposition does not lift that halt" in body, body)
 
 
-def test_a_symlink_alone_is_not_said_to_halt_the_local_gate() -> None:
-    body = _body(symlinks=["docs/latest"])
+@pytest.mark.parametrize("kind", explain.FINDINGS)
+def test_the_halt_text_is_a_condition_and_names_no_removal(kind) -> None:
+    [halt] = [part for part in _body(**{kind: ["a.py"]}).split("\n\n") if "stays red" in part]
 
-    expect("This check stays red until" in body, body)
-    expect("halts only if a file that it reads is behind the new symlink" in body, body)
-    expect("also halts on them" not in body, body)
+    expect("halts on a gate file that is changed or new" in halt, halt)
+    expect("removed" not in halt, halt)
 
 
 def test_the_disposition_step_names_the_fields_to_change() -> None:
