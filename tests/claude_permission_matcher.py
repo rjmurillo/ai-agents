@@ -17,6 +17,11 @@ Not modeled: Claude Code also applies deny rules to commands nested in
 top-level subcommands, so it can report a nested command as allowed that the
 harness denies. Assertions that a command is NOT denied are therefore only
 sound for commands with no nesting that holds a denied pattern.
+
+The split is not the last word either: a rule can also match across separators,
+which `_denied_by_whole_line` models. Redirects and line continuations are not
+modeled: both real matchers still deny `git push x* -f 2>&1` and `-f` on a
+continued line, which this model reports as allowed (probed 2026-12-24).
 """
 
 from __future__ import annotations
@@ -109,6 +114,26 @@ def _denied_by(command: str, rules: list[str]) -> list[str]:
         for rule in rules
         if (body := _rule_body(rule)) is not None
         and any(sub and _pattern_matches(body, sub) for sub in subcommands)
+    ]
+
+
+def _denied_by_whole_line(command: str, rules: list[str]) -> list[str]:
+    """Every rule in *rules* that matches *command* before any split.
+
+    The context-mode plugin's PreToolUse hook applies every rule this way.
+    Claude Code 2.1.357 does it for some shapes only: it refused a push chained
+    to a subshell loop holding `[ -f x ]`, and ran a push chained to a plain
+    `[ -f x ]` (issue #7864, probed 2026-12-24). A rule is safe beside a
+    compound command only when it stays quiet here too.
+
+    Returns:
+        The matching rules, in the order given.
+    """
+    line = _normalize(command)
+    return [
+        rule
+        for rule in rules
+        if (body := _rule_body(rule)) is not None and _pattern_matches(body, line)
     ]
 
 
