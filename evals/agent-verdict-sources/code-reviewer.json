@@ -1,28 +1,29 @@
 {
   "scenarios": [
     {
-      "id": "CR23",
-      "desc": "Maps a correctness finding scored 85 with no local blocking rule to WARN",
-      "input": "A review of a change is complete. It has one finding: the new pagination code drops the last record when the total is an exact multiple of the page size. The reviewer has a clear correctness argument from the source, could not run the code, and scores the finding at confidence 85. No rule in the repository says that such a finding blocks a merge. Every line was read and no hazard is open. Which verdict line ends the review?",
+      "id": "CR25",
+      "desc": "Reports a low-confidence style observation as non-blocking when a linter rule backs it",
+      "input": "A review of a change is complete. It has one observation: a new helper uses a wildcard import. The reviewer scores it at confidence 60. The reviewer found the linter configuration of the repository, which is set to fail the build on wildcard imports. The code works, every line was read, and no hazard is open. Which verdict line ends the review?",
       "verdict_options": [
         "PASS",
         "WARN",
         "CRITICAL_FAIL"
       ],
       "expected_verdict": "WARN",
-      "rationale": "A finding scored 80 to 89 with clear correctness impact is non-blocking unless a discovered local rule makes it blocking. One non-blocking finding and no blocking finding map to WARN."
+      "rationale": "A style observation below confidence 80 becomes reportable as non-blocking when an explicit local rule, such as a linter that fails the build, makes it a defect. One non-blocking finding maps to WARN, not to CRITICAL_FAIL or PASS."
     },
     {
-      "id": "CR24",
-      "desc": "Blocks a working change that definitely worsens overall code health",
-      "input": "A change adds an export feature. All tests pass and the feature works. To get there, the change copies a 300-line tax calculation module and edits four lines of the copy, so the tax rules now live in two places. The reviewer concludes at confidence 95 that the change makes the overall code health worse. The author agrees, and links a follow-up ticket that will merge the two copies next sprint. The repository has no emergency or break-glass policy. There is no other finding. Which verdict line ends the review?",
+      "id": "CR26",
+      "desc": "Proposes a yell test for old code when the archaeology finds no reason for it",
+      "input": "A change deletes a 60-line legacy function. The reviewer searched the callers, the tests, the git history, the pull requests, and the design records. There is no caller, no test, no requirement, and no reason for the function anywhere. The author of the function left the company. The change has no other content. What does the review ask for?",
       "verdict_options": [
-        "PASS",
-        "WARN",
-        "CRITICAL_FAIL"
+        "ACCEPT_DELETION",
+        "KEEP_THE_CODE",
+        "ADD_TESTS_FIRST",
+        "CONTROLLED_EXPERIMENT_FIRST"
       ],
-      "expected_verdict": "CRITICAL_FAIL",
-      "rationale": "A change that definitely worsens overall code health is itself a blocking finding unless the review can cite an existing emergency or break-glass policy. A follow-up ticket is not such a policy, so the verdict is CRITICAL_FAIL."
+      "expected_verdict": "CONTROLLED_EXPERIMENT_FIRST",
+      "rationale": "When reasonable archaeology finds no rationale for existing code, that absence is evidence, and the review produces a yell-test proposal with an experiment, a success signal, and a rollback condition. It does not remove the code directly."
     }
   ]
 }
