@@ -13,7 +13,7 @@ public import surface ``from scripts.github_core.api import ...`` stays stable
   ``check_workflow_rate_limit``.
 
 Defined here: ``wait_for_pr_event`` waits on ``gh event listen``, or sleeps without
-event streams. ``parse_target`` and ``resolve_target`` look up an issue reference.
+event streams. ``parse_target`` reads an issue reference; ``resolve_target`` looks it up.
 """
 
 from __future__ import annotations
@@ -2011,12 +2011,12 @@ def query_or_not_found(query: str, variables: dict[str, str | int], label: str) 
 
     Raises:
         IssueNotFoundError: The number does not exist.
-        RuntimeError: Any other API failure.
+        RuntimeError: Any other API failure, a missing repository included.
     """
     try:
         return gh_graphql(query, variables)
     except RuntimeError as exc:
-        if "Could not resolve to" in str(exc):
+        if "could not resolve to an issue" in str(exc).lower():
             raise IssueNotFoundError(label) from exc
         raise
 
