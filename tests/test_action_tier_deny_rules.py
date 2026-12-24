@@ -32,7 +32,6 @@ from tests.claude_permission_matcher import (
     _denied_by_whole_line,
     _deny_rules,
 )
-from tests.push_chain_commands import KNOWN_FALSE_DENIALS, PUSH_THEN_FILE_TEST
 
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -46,16 +45,35 @@ def _consequential_rules() -> list[str]:
     return [rule for rule in _deny_rules() if not rule.startswith("Bash(git *")]
 
 
-# `git push * -f *` also matched ` -f ` in a later shell file test (issue
-# #7864). A glob cannot exclude a character, so one rule per character that can
-# end the word before `-f` replaces it. `[` is left out: it opens a file test,
-# and git refuses it in a ref name. The rest are wildcards in a rule pattern
-# (`*`, and `?` in the context-mode plugin) or need a backslash to end a shell
-# word. `git push * -f -*` catches any of them when an option follows `-f`.
-# KNOWN_GAPS pins the force pushes that still pass.
+# #7864: `git push * -f *` also matched ` -f ` in a later shell file test. A
+# pattern cannot exclude a character, so there is one rule per character that
+# can end the word before `-f`. The set omits `[`, which opens a file test and
+# cannot end a ref name, the wildcards `*` and `?`, and shell characters that
+# need a backslash. KNOWN_GAPS pins the force pushes that still pass.
 _PRINTABLE_ASCII = {chr(code) for code in range(33, 127)}
 _WORD_ENDS = sorted(_PRINTABLE_ASCII - set("[(*?\\;|&<>"))
 FORCE_FLAG_MID_COMMAND = tuple(f"git push x{char} -f main" for char in _WORD_ENDS)
+
+# The push-pr step 7 call, chained after a push as in the 2026-11-26 denial.
+_HELPER_LOOP = (
+    '( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && '
+    '[ -f "$d/lib/ptk_run.py" ]; then exec python3 -I "$d/lib/ptk_run.py" '
+    "skills/github/scripts/pr/new_pr.py; fi; done )"
+)
+PUSH_THEN_FILE_TEST = (
+    f"git push -u origin docs/x 2>&1 | tail -3 && {_HELPER_LOOP}",
+    f"git push -u origin docs/x 2>&1 | tail -3 && \\\n  {_HELPER_LOOP}",
+    f"git push origin feat/x; {_HELPER_LOOP}",
+    "git push origin feat/x && [ -f marker ] && echo present",
+    "git push origin feat/x && [[ -f marker ]] && echo present",
+)
+# Still refused on the whole line: the word before `-f` ends like a ref name.
+KNOWN_FALSE_DENIALS = (
+    "git push origin feat/x && [ ! -f marker ]",
+    "git push origin feat/x && test -f marker && echo present",
+    "git push origin feat/x && rm -f marker file",
+    "git push origin feat/x; gh api graphql -f query=q",
+)
 
 HISTORY_REWRITE = (
     "git push --force",
