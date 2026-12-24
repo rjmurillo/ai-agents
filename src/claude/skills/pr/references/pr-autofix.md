@@ -781,7 +781,7 @@ moves the state to one of the three named states; reclassify after the fix.
 |------|----------|--------|
 | T1 | `CanMerge=true` (`CLEAN`, `HAS_HOOKS`, or `UNSTABLE` with all non-required failures disposed) and `BaseRef == DefaultBranch`; never `BLOCKED` | Merge via the row for that state in "Merge path by `mergeStateStatus`" below; each of the three names its own script |
 | T2 | CI failures only (required or undisposed non-required), no threads; includes `BLOCKED` | Fix CI, verify required checks pass |
-| T3 | Threads only (CI passing); includes `BLOCKED` | Walk full thread lifecycle, then merge. A `BLOCKED` PR that still reports `BLOCKED` after its threads resolve is waiting on an outside gate: run `detect_stale_bot_review.py` and act on its verdict ("Stale bot `CHANGES_REQUESTED` review" below) |
+| T3 | Threads only (CI passing); includes `BLOCKED` | Walk full thread lifecycle, then merge. A `BLOCKED` PR that still reports `BLOCKED` after its threads resolve is waiting on an outside gate: run `detect_stale_bot_review.py` and act on its verdict ("Bot `CHANGES_REQUESTED` review" below) |
 | T4 | Both CI failures + threads; includes `BLOCKED` | Fix CI first, then lifecycle threads |
 | T5 | Bot PR that passes merge-state gates but has failures or threads | Handle individually |
 
@@ -795,21 +795,25 @@ here would re-assert the thing that earlier revision got wrong.
 
 | State | Criteria | Action |
 |-------|----------|--------|
-| BEHIND | `StaleBaseline == true` with an executable merge state, or `MergeStateStatus == "BEHIND"`. GitHub reports the latter only while the ruleset requires up-to-date branches, which it does not today | Update branch against main, then reclassify |
-| BLOCKED | `MergeStateStatus == "BLOCKED"` with no CI failure and no unresolved thread (branch protection, pending reviews) | Run `detect_stale_bot_review.py` ("Stale bot `CHANGES_REQUESTED` review" below), then wait for the external gate (review approval, etc.). `BLOCKED` with a failure or thread is T2, T3, T4, or T5 instead |
+| BEHIND | `StaleBaseline == true` with an executable merge state, or with `BLOCKED` plus a CI failure or open thread (it outranks T1 to T5), or `MergeStateStatus == "BEHIND"`. GitHub reports the latter only while the ruleset requires up-to-date branches, which it does not today | Update branch against main, then reclassify |
+| BLOCKED | `MergeStateStatus == "BLOCKED"` with no CI failure and no unresolved thread (branch protection, pending reviews) | Run `detect_stale_bot_review.py` ("Bot `CHANGES_REQUESTED` review" below), then wait for the external gate (review approval, etc.). `BLOCKED` with a failure or thread is T2, T3, T4, or T5 instead |
 | DIRTY | `MergeStateStatus == "DIRTY"` (merge conflict) | Resolve conflict via the merge-resolver agent, then reclassify |
 | SKIP | Draft, merged, or closed | No action |
 | UNSUPPORTED | `MergeStateStatus` outside `CLEAN`/`HAS_HOOKS`/`UNSTABLE`/`BEHIND`/`BLOCKED`/`DIRTY` (`UNKNOWN`, missing, or a value GitHub adds later) | Disarm auto-merge, then stop and hand the PR to a human. Do not attempt a merge and do not enter the round-cap loop |
 | STACKED | Would be T1 (`CanMerge=true`, `CLEAN`/`HAS_HOOKS`/`UNSTABLE`), but `BaseRef` differs from `DefaultBranch` or either is missing | Disarm auto-merge, then stop and hand the PR to a human. Do not run any merge script and do not enter the round-cap loop. A human lands the stack: `merge_pr.py` gates every downstack member before it merges one |
 
-### Stale bot `CHANGES_REQUESTED` review
+### Bot `CHANGES_REQUESTED` review: stale, or repeating on one hunk
 
 A PR can stay `BLOCKED` after every thread is fixed and resolved and CI is green. A bot such as CodeRabbit left a `CHANGES_REQUESTED` review on an
 older commit. A later bot pass posts `COMMENTED`, which does not supersede it.
 Only an `APPROVED` review or a dismissal clears it. Dismissal is a human action:
 this skill never dismisses a review.
 
-Run the detector on a `BLOCKED` PR with no failure and no unresolved thread, and
+A bot can also answer each fix push with a fresh review on the same hunk. PR #7695
+took 14 such rounds. That loop ends at round 3 on one hunk: no more edits there.
+
+Run the detector before you edit for any active bot `CHANGES_REQUESTED` review,
+on the current head or older, on a `BLOCKED` PR with no failure and no unresolved thread, and
 again after a bot re-review:
 
 ```bash
@@ -822,19 +826,23 @@ posts nothing, and exits 0 with `Data.verdict`. A nonzero exit is an unknown: ne
 | `Data.verdict` | Meaning | Action |
 |----------------|---------|--------|
 | `NO_BOT_CHANGES_REQUESTED` | No bot holds an active `CHANGES_REQUESTED` review | The block is another outside gate: stop |
-| `NOT_READY` | A bot holds one, but `Data.reasons` lists open work (thread, a required check not passing (or any check, when the repo marks none required), `BEHIND`, `DIRTY`, an `UNKNOWN` or missing merge state, an incomplete thread count, an unknown CI state, or an unknown head SHA) | Finish open work. An unknown merge state, an incomplete count, an unknown CI state, or an unknown head SHA is an unknown: re-run the detector, do not fix anything. Then run the detector again |
-| `FRESH_CHANGES_REQUESTED` | The review is on the current head | Address its findings through the thread lifecycle |
+| `NOT_READY` | A bot holds one that is not at the hunk cap, but `Data.reasons` lists open work (thread, a required check not passing (or any check, when the repo marks none required), `BEHIND`, `DIRTY`, an `UNKNOWN` or missing merge state, an incomplete thread count, an unknown CI state, or an unknown head SHA) | Finish open work, but never edit for a `Data.bots[].capped_findings` entry: reply without an edit and resolve it. An unknown merge state, an incomplete count, an unknown CI state, or an unknown head SHA is an unknown: re-run the detector, do not fix anything. Then run the detector again |
+| `HUNK_ROUND_CAP` | The review has a finding on a hunk where that bot requested changes in 3 or more rounds, and every other finding is capped too, or every thread is resolved, or head moved past it | Terminal for the capped findings. Edit nothing for them and request no re-review. Reply `[WONTFIX]` to each `Data.bots[].capped_findings` entry with its round number and whether the finding is valid, then resolve that bot thread. Skip an entry that already has the reply. Finish the other open work in `Data.reasons`, such as an uncapped finding with an open thread, another reviewer's thread, or a red check, and run the detector again. Give `Data.handoff` to the human verbatim, once per review id, and stop |
+| `FRESH_CHANGES_REQUESTED` | The review is on the current head | Address its findings through the thread lifecycle, except the ones in `Data.bots[].capped_findings`: reply to those without an edit and resolve them |
 | `REQUEST_REREVIEW` | Stale review, PR ready, no bot review at head yet | For each `Data.bots[]` entry whose `action` is `REQUEST_REREVIEW`, post its `rereview_trigger` as a PR comment once per head SHA. First read the PR comments: if that trigger was already posted since the last push, wait instead. Then run the detector again. `Data.handoff` stays null on this verdict even when another bot is handoff-ready; the next run produces it |
 | `DISMISSAL_HANDOFF` | Stale review, PR ready, and the bot already reviewed head (or has no known trigger) | Give `Data.handoff` to the human verbatim and stop |
 
 An `APPROVED` bot review at head supersedes the stale one, so the detector reports
-`NO_BOT_CHANGES_REQUESTED`. The handoff carries the review id, the reviewed commit,
-the `PUT .../reviews/{id}/dismissals` command, and what the detector checked (every
-thread resolved, required CI checks green, review older than head). It does not check that later
-commits fixed each finding, so the human confirms that before dismissing. A bot with no verified re-review trigger goes straight to the
+`NO_BOT_CHANGES_REQUESTED`. Each handoff carries the review id, the reviewed commit,
+and the `dismiss_pr_review.py` command. A `DISMISSAL_HANDOFF` also states what the
+detector checked (every thread resolved, required CI checks green, review older than
+head). A `HUNK_ROUND_CAP` handoff checks none of those three. It lists each finding the
+agent left unfixed and what is still open. Neither checks that later commits
+fixed each finding, so the human confirms that before dismissing. A bot with no verified re-review trigger goes straight to the
 handoff; the script never guesses one.
 
-Do not loop on re-reviews. Each push can start a new bot round on the same lines.
+Do not loop on re-reviews. Each push can start a new bot round on the same lines,
+and `HUNK_ROUND_CAP` ends that case.
 When a re-review opens new threads, the PR is T3 again and `check_pr_round_cap.py`
 bounds that loop (Workflow list, step 5). The round cap is the fixed point: when it
 returns `ESCALATE`, stop and hand off instead of requesting another review.
@@ -1035,7 +1043,7 @@ GitHub refuses auto-merge for `UNSTABLE` PRs and may also reject an already-`CLE
 | `CLEAN` | Auto-merge when waiting is useful; direct merge if GitHub returns the already-clean rejection | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `HAS_HOOKS` | Same path as `CLEAN`. GitHub defines it as "Mergeable with passing commit status and pre-receive hooks" | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `UNSTABLE` with documented non-required failures | Direct merge (immediate) | Guard `merge_pr.py --strategy squash` |
-| `BEHIND` (only while the ruleset requires up-to-date branches), or `StaleBaseline: true` with an executable state | Update branch first, then re-classify | Guard the fetch, merge, and push separately |
+| `BEHIND` (only while the ruleset requires up-to-date branches), or tier `BEHIND` from `StaleBaseline: true` | Update branch first, then re-classify | Guard the fetch, merge, and push separately |
 | `DIRTY`/`CONFLICTING` | See Stale merge-state cache pattern below | merge-resolver agent if real conflict |
 | Base is not the default branch (`STACKED`) | A squash merge lands on the parent branch and collapses the stack. `test_pr_merge_ready.py` keeps `CanMerge=true` and reports tier `STACKED` | Disarm auto-merge, then hand to a human. No script in this table is run |
 | Anything else (`UNKNOWN`, missing, future) | No verified merge path in this document. `test_pr_merge_ready.py` reports `CanMerge=false` and tier `UNSUPPORTED` | Disarm auto-merge, then hand to a human. Refusing is deliberately conservative: GitHub may well accept the merge, but nothing here has been verified against that state |

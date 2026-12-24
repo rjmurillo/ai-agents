@@ -127,6 +127,15 @@ pressure.
   except for a repeat escalation already noted or recorded (`:414-415`). Never
   call it only to read state; read the latest marker comment instead. The `review` skill's self-audit cap
   (5 rounds) is a separate counter, local to one invocation and not persisted.
+- **Three bot rounds on one hunk end the edits.** A round is one
+  `CHANGES_REQUESTED` review from the same bot with an inline finding on that
+  hunk. From round 3, reply to the finding without an edit, even when it is
+  valid: each fix is what starts the next round. Request no
+  re-review. When the other work on the PR is done, hand the review to a human
+  with its review id and a dismissal request. The
+  `detect_stale_bot_review.py` script of the `github` skill counts the rounds
+  and reports `HUNK_ROUND_CAP` with a ready handoff. Rounds 1 and 2 stay normal
+  fix rounds, and so does a finding on any other hunk.
 - A resolved thread reopens only with new contradicting evidence cited in the
   reopening comment.
 - **Freeze the finding contract after round 1.** The round caps bound cost,

@@ -42,8 +42,8 @@ to a terminal status. ``--auto`` never takes this path.
 Baseline edits (issue #7896): a PR that edits a violation baseline file is
 refused with exit 100 while its head is behind the base, and always with
 ``--auto``, because its checks may not have measured the tree that would land. A
-stack is judged as the one tree it lands: the head must also hold the head of
-every unmerged downstack PR. An unreadable answer is exit 3. See auto_merge_guard.py.
+stack must pass twice: each member against its own base, then as the one tree it
+lands, where the head must also hold the head of every unmerged downstack PR. An unreadable answer is exit 3. See auto_merge_guard.py.
 
 Exit codes follow ADR-035:
     0 - Success
@@ -828,8 +828,8 @@ def _member_not_ready_reason(member: int, repo_flag: str, pinned_head: str) -> s
     return f"readiness check could not run (exit {result.returncode}): {detail}"
 
 
-def _stale_stack_baseline(ctx: _MergeContext, pins: dict[int, str]) -> list[str]:
-    """Return the reason the whole landing set could install a wrong baseline."""
+def _assert_stack_baseline_fresh(ctx: _MergeContext, pins: dict[int, str]) -> None:
+    """Refuse when the stack, landing as one tree, could install a wrong baseline."""
     try:
         reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha, pins)
     except BaselineLookupError as exc:
@@ -838,7 +838,8 @@ def _stale_stack_baseline(ctx: _MergeContext, pins: dict[int, str]) -> list[str]
             3,
             "ApiError",
         ) from exc
-    return [reason] if reason else []
+    if reason:
+        raise _MergeFailureError(f"{reason}. No merge attempted.", _EXIT_NOT_MERGEABLE, "General")
 
 
 def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
@@ -856,9 +857,6 @@ def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
         reason = _member_not_ready_reason(member, ctx.repo_flag, pinned_head)
         if reason:
             failures.append(f"#{member} ({reason})")
-    if not failures and pins:
-        # Each member passed against its own base; the stack lands as one tree.
-        failures += _stale_stack_baseline(ctx, pins)
     if failures:
         raise _MergeFailureError(
             f"merging PR #{ctx.pr} would also merge PRs that are not "
@@ -866,6 +864,9 @@ def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
             _EXIT_NOT_MERGEABLE,
             "General",
         )
+    if pins:
+        # Each member passed against its own base; the stack lands as one tree.
+        _assert_stack_baseline_fresh(ctx, pins)
     return pins
 
 

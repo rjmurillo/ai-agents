@@ -322,10 +322,16 @@ class _StackGitHub(_GitHub):
 
     _BOTTOM = _PR - 1
 
-    def __init__(self, repo: Path, bottom: str, top: str):
+    def __init__(self, repo: Path, bottom: str, top: str, middle: str = ""):
         super().__init__(repo, top)
         self.unreadable = ""
         self.members = {self._BOTTOM: ("main", bottom), _PR: ("bottom", top)}
+        if middle:
+            self.members = {
+                self._BOTTOM - 1: ("main", bottom),
+                self._BOTTOM: ("bottom", middle),
+                _PR: ("middle", top),
+            }
 
     def __call__(self, cmd, **kwargs):
         argv = [str(part) for part in cmd]
@@ -393,6 +399,21 @@ class TestStackLandsAsOneTree:
         code, body = _run_merge(gh, capsys)
         assert (code, gh.merged) == (100, False)
         assert "1 commit(s) behind PR #7761" in body["Error"]["Message"]
+
+    @pytest.mark.parametrize("late", ["bottom", "middle"])
+    def test_late_push_to_either_lower_member_is_blocked(self, repo, capsys, late):
+        """Three members: the top must hold every lower head, not only one of them."""
+        heads = {}
+        for name in ("bottom", "middle", "top"):
+            _git(repo, "checkout", "-q", "-b", name)
+            heads[name] = _commit(repo, f"{name}.py", "x = 1\n")
+        _git(repo, "checkout", "-q", late)
+        heads[late] = _commit(repo, _COUNT_BASELINE, "218\n")
+        gh = _StackGitHub(repo, heads["bottom"], heads["top"], heads["middle"])
+        code, body = _run_merge(gh, capsys)
+        number = {"bottom": 7760, "middle": 7761}[late]
+        assert (code, gh.merged) == (100, False)
+        assert f"behind PR #{number}, so" in body["Error"]["Message"]
 
     def test_unreadable_stack_member_is_blocked(self, repo, capsys):
         """The target answers, then the lookup of the member below it fails."""

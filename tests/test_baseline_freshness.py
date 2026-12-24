@@ -134,7 +134,7 @@ def _run_readiness(capsys, evaluate, reasons=(), ruleset_failed=False) -> tuple[
         "baseRefName": "main",
         "baseRepository": {"defaultBranchRef": {"name": "main"}},
     }
-    checks = ([], [], [], [], [], True, [], True, ruleset_failed)
+    checks: tuple[object, ...] = ([], [], [], [], [], True, [], True, ruleset_failed)
 
     def threads(_pr, _ignore, out, *_args):
         out.extend(reasons)
