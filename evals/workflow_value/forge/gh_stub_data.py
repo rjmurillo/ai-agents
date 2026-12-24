@@ -135,6 +135,7 @@ class Model(Threads):
             "draft": False,
             "merge_commit_sha": self.head if g["merged"] else None,
             "comments": len(g["comments"]),
+            "changed_files": g["changedFiles"],
             "review_comments": len(self.all_comments()),
             "requested_reviewers": [],
         }

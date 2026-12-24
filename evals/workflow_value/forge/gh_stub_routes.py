@@ -141,6 +141,8 @@ ROUTES: list[tuple[str, str, Handler]] = [
     (G, "pulls/comments/{id}", lambda s, r: s.rest_comment(s.one_comment(int(r.p["id"])))),
     (G, "pulls/{n}/reviews", lambda s, r: s.guard(r).gh_pr()["reviews"]),
     (G, "pulls/{n}/files", lambda s, r: s.guard(r).files),
+    # The stub never moves the base branch, so no head is behind it.
+    (G, "compare/{span}", lambda _s, _r: {"status": "ahead", "behind_by": 0}),
     (
         G,
         "pulls/{n}/commits",
