@@ -121,9 +121,10 @@ SECTION_ANCHORS = (
 
 
 def _section(text: str, heading: str) -> str:
-    """Return the text under ``heading`` up to the next heading of the same level."""
-    level = heading.split(" ", 1)[0]
-    return text.split(f"\n{heading}", 1)[1].split(f"\n{level} ", 1)[0]
+    """Return the text under ``heading`` up to the next heading of the same or a higher level."""
+    depth = len(heading.split(" ", 1)[0])
+    body = text.split(f"\n{heading}", 1)[1]
+    return re.split(rf"\n#{{1,{depth}}} ", body, maxsplit=1)[0]
 
 
 @pytest.mark.parametrize("root", SHIPPED_ROOTS)
@@ -139,7 +140,8 @@ def test_delivery_requires_the_verification_checklist(root: str) -> None:
     delivery = _section(_skill_md(root), "### Phase 6:")
     link = f"({GATES_REFERENCE}#verification-checklist)"
     assert delivery.index(link) < delivery.index("Deliver the report")
-    assert "Fix a failed item" in delivery
+    assert "rerun Phases 5 and 6" in delivery
+    assert "Never deliver a run with a failed item as accepted" in delivery
     assert "`NOT RUN`" in delivery
     reference = (_skill_dir(root) / GATES_REFERENCE).read_text(encoding="utf-8")
     assert _section(reference, "## Verification checklist").count("- [ ]") >= 11
