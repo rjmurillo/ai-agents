@@ -15,6 +15,8 @@ import sys
 from hashlib import sha1
 from pathlib import Path
 
+from tests.require_support import require as verify
+
 _SCRIPT_DIR = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "review" / "scripts"
 _SCRIPT = _SCRIPT_DIR / "scan_principles.py"
 _MODULE_NAME = f"golden_principles_scan_{sha1(str(_SCRIPT).encode()).hexdigest()[:12]}"
@@ -347,3 +349,50 @@ def test_adopting_scan_keeps_script_language_error(tmp_path: Path) -> None:
 
     assert [v.severity for v in result.violations] == ["error"]
     assert "ADR-042" in result.violations[0].remediation
+
+
+def _scan_agent(tmp_path: Path, frontmatter: str) -> list[tuple[str, str, str, str]]:
+    """Scan one agent file with the agent-definition rule only.
+
+    Args:
+        tmp_path: The directory that holds the agent file.
+        frontmatter: The text to put before the agent body.
+
+    Returns:
+        The principle, severity, message, and remediation of each finding.
+    """
+    agent = _write(tmp_path, _AGENT_DEMO, f"{frontmatter}# Demo\n")
+    found = _mod.run_scan([agent], ("agent-definition",)).violations
+    return [(v.principle, v.severity, v.message, v.remediation) for v in found]
+
+
+def test_agent_that_inherits_its_model_is_valid(tmp_path: Path) -> None:
+    """ADR-111: an agent with no model field inherits the host model (#8128)."""
+    found = _scan_agent(tmp_path, "---\nname: demo\ndescription: Does it.\n---\n")
+
+    verify(found == [], f"unexpected findings: {found}")
+
+
+def test_agent_with_a_model_field_is_still_valid(tmp_path: Path) -> None:
+    """GP-004 does not judge a pin; check_model_pins.py owns that check."""
+    frontmatter = "---\nname: demo\ndescription: Does it.\nmodel: haiku\n---\n"
+    found = _scan_agent(tmp_path, frontmatter)
+
+    verify(found == [], f"unexpected findings: {found}")
+
+
+def test_agent_without_description_warns_and_names_only_description(tmp_path: Path) -> None:
+    found = _scan_agent(tmp_path, "---\nname: demo\n---\n")
+
+    expected = [("GP-004", "warning", "Agent definition missing fields: description")]
+    verify([f[:3] for f in found] == expected, f"unexpected findings: {found}")
+    verify("model" not in found[0][3], f"remediation asks for a model: {found[0][3]}")
+
+
+def test_agent_without_frontmatter_remediation_does_not_suggest_a_model(tmp_path: Path) -> None:
+    """Following the remediation must not introduce a pin ADR-111 rejects."""
+    found = _scan_agent(tmp_path, "")
+
+    verify([f[:2] for f in found] == [("GP-004", "error")], f"unexpected findings: {found}")
+    verify("description:" in found[0][3], f"remediation omits description: {found[0][3]}")
+    verify("model" not in found[0][3], f"remediation asks for a model: {found[0][3]}")
