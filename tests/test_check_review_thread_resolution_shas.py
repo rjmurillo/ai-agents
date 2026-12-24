@@ -34,8 +34,10 @@ main = _mod.main
 
 def _completed_process(
     argv: list[str], returncode: int, *, stdout: str = "", stderr: str = ""
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr=stderr)
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess(
+        argv, returncode, stdout=stdout.encode(), stderr=stderr.encode()
+    )
 
 
 def _check_ancestor_run(

@@ -57,11 +57,11 @@ def _report(*threads: dict[str, Any], complete: bool = True, result=(True, "reac
     return report, ancestor
 
 
-def _git_stub(*results: subprocess.CompletedProcess[str] | BaseException):
+def _git_stub(*results: subprocess.CompletedProcess[bytes] | BaseException):
     calls: list[dict[str, Any]] = []
     queue = list(results)
 
-    def _run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def _run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
         calls.append({"argv": argv, **kwargs})
         result = queue.pop(0)
         if isinstance(result, BaseException):
@@ -71,8 +71,12 @@ def _git_stub(*results: subprocess.CompletedProcess[str] | BaseException):
     return _run, calls
 
 
-def _done(returncode: int, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr=stderr)
+def _done(
+    returncode: int, stdout: str = "", stderr: str = ""
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.CompletedProcess(
+        [], returncode, stdout=stdout.encode(), stderr=stderr.encode()
+    )
 
 
 def test_parsed_comment_reports_parsed_text_mode() -> None:
@@ -250,7 +254,9 @@ def test_check_ancestor_reports_ambiguous_count() -> None:
     ],
     ids=["verify", "disambiguate", "merge-base", "ref-probe"],
 )
-def test_check_ancestor_names_git_errors(results: tuple[subprocess.CompletedProcess[str]]) -> None:
+def test_check_ancestor_names_git_errors(
+    results: tuple[subprocess.CompletedProcess[bytes]],
+) -> None:
     # 6195-A5: a git failure is invalid (gate blocks) and carries git's message.
     run, _ = _git_stub(*results)
     with patch("subprocess.run", side_effect=run):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from tests.lib.expectations import expect_equal
 from tests.skills.claude_skills_import import import_cached_module
 from tests.skills.review.codeql_repo_fixture import git
 
@@ -56,6 +57,15 @@ class Repo:
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", "c")
         return self.head
+
+
+def check_fix(repo: Repo, sha: str, path: str | None = PATH) -> tuple[str, str]:
+    verdict, detail = fix_presence.presence_checker(repo.head, str(repo.root))(sha, path)
+    return verdict, detail
+
+
+def expect_fix(repo: Repo, sha: str, verdict: tuple[str, str], path: str | None = PATH) -> None:
+    expect_equal(check_fix(repo, sha, path), verdict)
 
 
 def make_repo(tmp_path: Path) -> Repo:

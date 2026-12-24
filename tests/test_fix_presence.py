@@ -1,14 +1,11 @@
 """Tests for presence_checker on real repositories (issue #7897).
 
 The comments name the acceptance criteria of the issue as 7897-A1 to 7897-A4.
-The status that the two readers report is tested in test_fix_presence_reports.py.
+The limits and the calls to git are tested in test_fix_presence_limits.py, and the
+status that the two readers report in test_fix_presence_reports.py.
 """
 
 from __future__ import annotations
-
-import sys
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -16,22 +13,12 @@ from tests.fix_presence_support import BUGGY as _BUGGY
 from tests.fix_presence_support import FILLER as _FILLER
 from tests.fix_presence_support import FIXED as _FIXED
 from tests.fix_presence_support import PATH as _PATH
-from tests.fix_presence_support import Repo, fix_presence, make_repo
-from tests.lib.expectations import expect, expect_equal
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
+from tests.fix_presence_support import Repo, make_repo
+from tests.fix_presence_support import check_fix as _check
+from tests.fix_presence_support import expect_fix as _expect
+from tests.lib.expectations import expect_equal
 
 repo = pytest.fixture(make_repo, name="repo")
-
-
-def _check(repo: Repo, sha: str, path: str | None = _PATH) -> tuple[str, str]:
-    return fix_presence.presence_checker(repo.head, str(repo.root))(sha, path)
-
-
-def _expect(repo: Repo, sha: str, verdict: tuple[str, str], path: str | None = _PATH) -> None:
-    expect_equal(_check(repo, sha, path), verdict)
 
 
 # 7897-A3.
@@ -318,196 +305,6 @@ def test_indentation_only_fix_in_a_file_that_changed_again(repo: Repo) -> None:
     fix = repo.commit({"x.py": "if a:\n    go()\n    run()\n"})
     repo.commit({"x.py": "if a:\n    go()\nrun()\nlast()\n"})
     _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
-
-
-def test_file_over_the_size_limit(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 100)
-    fix = repo.commit({_PATH: _FIXED})
-    _expect(repo, fix, ("present", ""))
-    repo.commit({_PATH: _BUGGY})
-    _expect(repo, fix, ("unknown", "file-too-large"))
-
-
-# The head's own attributes must not lift the limit.
-@pytest.mark.parametrize("attributes", ["", "* diff\n"])
-def test_another_file_over_the_size_limit_is_not_searched(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, attributes: str
-) -> None:
-    text = "the signed reader checks every single field\n"
-    fix = repo.commit({"doc.md": text, ".gitattributes": attributes})
-    repo.commit({"doc.md": None, "big.md": text + "filler\n" * 200})
-    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
-    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
-    _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
-
-
-# The name of a small file can match a directory of big files that it replaced.
-def test_a_directory_that_became_a_file_is_not_read(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
-    fix = repo.commit({"doc.md": _FIXED[:500], "lib/big.txt": "filler\n" * 200})
-    repo.commit({"doc.md": None, "lib/big.txt": None})
-    (repo.root / "lib").rmdir()
-    repo.commit({"lib": "one small file\n"})
-    outputs: list[str] = []
-    run_git = fix_presence.run_git
-
-    def recording_git(path: str, *args: str, **options: Any) -> tuple[int, str, str]:
-        result = run_git(path, *args, **options)
-        outputs.append(result[1] if args[0] == "diff" else "")
-        return result
-
-    monkeypatch.setattr(fix_presence, "run_git", recording_git)
-    _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
-    expect("one small file" in outputs[-1], "the new file was not read")
-    expect("filler" not in outputs[-1], "the old directory was read")
-
-
-def test_attributes_do_not_hide_a_move(repo: Repo) -> None:
-    text = "the signed reader checks every single field\n"
-    fix = repo.commit({"doc.md": text, ".gitattributes": "* -diff\n"})
-    repo.commit({"doc.md": None, "kept.md": text})
-    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
-
-
-def test_no_comparison_starts_after_the_time_budget(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    _expect(repo, fix, ("present", ""))
-    monkeypatch.setattr(fix_presence, "_BUDGET_SECONDS", 0)
-    _expect(repo, fix, ("unknown", "time-budget-spent"))
-
-
-# Ten slow seconds for each git call use up the budget inside one comparison.
-def test_the_time_budget_holds_inside_a_comparison(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    repo.commit({_PATH: _BUGGY})
-    now = [0.0]
-    limits: list[float] = []
-    run_git = fix_presence.run_git
-
-    def slow_git(path: str, *args: str, **options: Any) -> tuple[int, str, str]:
-        limits.append(options["timeout"])
-        now[0] += 10
-        return run_git(path, *args, **options)
-
-    monkeypatch.setattr(fix_presence, "run_git", slow_git)
-    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
-    _expect(repo, fix, ("unknown", "time-budget-spent"))
-    expect_equal(limits, [30, 20, 10])
-
-
-def test_a_git_timeout_reports_the_budget(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    now = [0.0]
-
-    def stuck_git(_path: str, *_args: str, **options: Any) -> tuple[int, str, str]:
-        now[0] += options["timeout"]
-        return -1, "", "git rev-list timed out"
-
-    monkeypatch.setattr(fix_presence, "run_git", stuck_git)
-    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
-    _expect(repo, fix, ("unknown", "time-budget-spent"))
-
-
-# A pull request can name one big blob many times, so one diff must not hold them all.
-def test_other_files_are_read_in_batches(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    text = "the signed reader checks every single field\n"
-    fix = repo.commit({"doc.md": text})
-    others: dict[str, str | bytes | None] = {f"n{number}.txt": "x\n" for number in range(4)}
-    repo.commit({"doc.md": None, **others, "z.md": text})
-    batches: list[int] = []
-    run_git = fix_presence.run_git
-
-    def counting_git(path: str, *args: str, **options: Any) -> tuple[int, str, str]:
-        if "-U0" in args:
-            batches.append(sum(arg.startswith(":(top,literal)") for arg in args))
-        return run_git(path, *args, **options)
-
-    monkeypatch.setattr(fix_presence, "run_git", counting_git)
-    monkeypatch.setattr(fix_presence, "_FILES_PER_DIFF", 2)
-    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
-    expect_equal(batches, [2, 2, 1])
-
-
-def test_a_form_feed_does_not_end_an_added_line(repo: Repo) -> None:
-    text = "\x0cthe signed reader checks every single field\n"
-    fix = repo.commit({"a.txt": text})
-    repo.commit({"a.txt": None, "b.txt": text})
-    _expect(repo, fix, ("present", "moved-to-another-file"), "a.txt")
-
-
-def test_a_carriage_return_does_not_end_an_added_line(repo: Repo) -> None:
-    text = "start\rthe signed reader checks every single field\n"
-    fix = repo.commit({"a.txt": text})
-    repo.commit({"a.txt": None, "b.txt": text})
-    _expect(repo, fix, ("present", "moved-to-another-file"), "a.txt")
-
-
-def test_a_move_is_found_from_a_subdirectory(repo: Repo) -> None:
-    text = "the signed reader checks every single field\n"
-    fix = repo.commit({"doc.md": text})
-    repo.commit({"doc.md": None, "other/kept.md": text})
-    repo.git("config", "diff.relative", "true")
-    check = fix_presence.presence_checker(repo.head, str(repo.root / "src"))
-    expect_equal(check(fix, "doc.md"), ("present", "moved-to-another-file"))
-
-
-# A small file must not lend its size to a directory of big files with a similar name.
-@pytest.mark.skipif(sys.platform != "linux", reason="needs file names of any bytes")
-@pytest.mark.parametrize(
-    ("small", "big"), [("a\rb", "a\nb/big.txt"), ("a\udcff", "a\ufffd/big.txt")]
-)
-def test_a_name_reaches_git_unchanged(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, small: str, big: str
-) -> None:
-    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
-    fix = repo.commit({"doc.md": _FIXED[:500]})
-    repo.commit({"doc.md": None, small: "one small file\n", big: "filler\n" * 200})
-    outputs: list[str] = []
-    run_git = fix_presence.run_git
-
-    def recording_git(path: str, *args: str, **options: Any) -> tuple[int, str, str]:
-        result = run_git(path, *args, **options)
-        outputs.append(result[1] if args[0] == "diff" else "")
-        return result
-
-    monkeypatch.setattr(fix_presence, "run_git", recording_git)
-    _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
-    expect("one small file" in outputs[-1], "the small file was not read")
-    expect("filler" not in outputs[-1], "the big file was read")
-
-
-def test_a_partial_clone_fetches_nothing(repo: Repo, tmp_path: Path) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    repo.commit({_PATH: _BUGGY})
-    repo.git("config", "uploadpack.allowFilter", "true")
-    clone = tmp_path / "partial"
-    repo.git("clone", "-q", "--filter=blob:none", repo.root.as_uri(), str(clone))
-    packs = sorted(clone.glob(".git/objects/pack/*"))
-    check = fix_presence.presence_checker(repo.head, str(clone))
-    expect_equal(check(fix, _PATH), ("unknown", "blob-not-in-clone"))
-    expect_equal(sorted(clone.glob(".git/objects/pack/*")), packs)
-
-
-# The search of each file's text counts against the budget, not only the git calls.
-def test_the_time_budget_holds_between_files(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    fix = repo.commit({_PATH: _FIXED})
-    repo.commit({_PATH: _BUGGY, "other.txt": "other\n"})
-    now = [0.0]
-
-    def slow_texts(_diff: str) -> Iterator[str]:
-        for text in ("one", "two"):
-            now[0] += 20
-            yield text
-
-    monkeypatch.setattr(fix_presence, "_added_text_by_file", slow_texts)
-    monkeypatch.setattr(fix_presence, "time", SimpleNamespace(monotonic=lambda: now[0]))
-    _expect(repo, fix, ("unknown", "time-budget-spent"))
 
 
 def test_git_failure_reports_the_reason(repo: Repo) -> None:
