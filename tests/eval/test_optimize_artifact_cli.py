@@ -512,6 +512,40 @@ class TestExtract:
         assert "degraded agent report" in out["error"]
         assert "error_count=1" in out["error"]
 
+    @pytest.mark.parametrize(
+        "spend_ceiling",
+        [{"incomplete": True}, {"incomplete": None}, {}, None, "incomplete"],
+    )
+    def test_agent_report_refuses_incomplete_spend_ceiling(self, tmp_path, capsys, spend_ceiling):
+        report = _write(
+            tmp_path,
+            "report.json",
+            {
+                "error_count": 0,
+                "fixture_ids": ["C1"],
+                "per_fixture_pass_rates": {"C1": {"agent": [1.0]}},
+                "spend_ceiling": spend_ceiling,
+            },
+        )
+        code, out = _run(capsys, "extract", "--kind", "agent", "--input", report)
+        assert code == EXIT_CONFIG
+        assert "incomplete agent report" in out["error"]
+
+    def test_agent_report_accepts_complete_spend_ceiling(self, tmp_path, capsys):
+        report = _write(
+            tmp_path,
+            "report.json",
+            {
+                "error_count": 0,
+                "fixture_ids": ["C1"],
+                "per_fixture_pass_rates": {"C1": {"agent": [1.0, 0.0, 1.0]}},
+                "spend_ceiling": {"incomplete": False},
+            },
+        )
+        code, out = _run(capsys, "extract", "--kind", "agent", "--input", report)
+        assert code == EXIT_OK
+        assert out["results"] == {"C1": False}
+
     @pytest.mark.parametrize("error_count", ["1", None, -1])
     def test_agent_report_refuses_malformed_error_count(self, tmp_path, capsys, error_count):
         report = _write(
