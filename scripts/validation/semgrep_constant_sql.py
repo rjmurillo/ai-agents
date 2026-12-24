@@ -8,14 +8,23 @@ finding only when the source proves that no runtime value reaches the SQL.
 
 A shape the proof does not know keeps the finding blocking. The proof covers one
 file, and it finds dynamic rebinding by name. It cannot see another module or a
-mock that sets this module's attribute, or a binder reached through a string.
+mock that sets this module's attribute, a binder reached through a string, or a
+write to a closure cell.
 """
 
 from __future__ import annotations
 
 import ast
+import io
+import tokenize
 from collections import Counter, defaultdict
-from pathlib import Path
+from functools import lru_cache
+from typing import TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 
 RAW_SQL_RULE_ID = (
     "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query"
@@ -39,39 +48,30 @@ _DYNAMIC_BINDERS = frozenset(
 )
 
 
-def is_constant_sql_finding(finding: object, base_dir: Path) -> bool:
-    """Return True when every ``.execute()`` call at the finding takes constant SQL."""
-    if not isinstance(finding, dict) or finding.get("check_id") != RAW_SQL_RULE_ID:
-        return False
-    path = finding.get("path")
-    first, last = _line(finding.get("start")), _line(finding.get("end"))
-    if not isinstance(path, str) or first is None or last is None:
-        return False
-    try:
-        source = (base_dir / path).read_bytes()
-        if b"\r" in source.replace(b"\r\n", b"\n"):
-            return False  # Python ends a line at a lone CR; Semgrep may not.
-        tree = ast.parse(source)
-        calls = _execute_calls(tree, first, last)
-        constants = _ConstantNames(tree)
-        return bool(calls) and all(
-            bool(call.args) and constants.prove(call.args[0]) for call in calls
-        )
-    except (MemoryError, OSError, RecursionError, SyntaxError, ValueError):
-        return False
+def is_constant_sql_finding(finding: JsonValue, base_dir: Path) -> bool:
+    """Check that every ``.execute()`` call at a raw-SQL finding takes constant SQL.
 
-
-def _line(position: object) -> int | None:
-    line = position.get("line") if isinstance(position, dict) else None
-    return line if isinstance(line, int) else None
-
-
-def _execute_calls(tree: ast.Module, first: int, last: int) -> list[ast.Call]:
-    """Return each ``.execute()`` call that shares a line with the finding.
-
-    Lines, not columns: a second call on the same line must also be constant.
+    Returns:
+        True only for the raw-SQL rule, and only when the file proves the SQL constant.
     """
-    return [
+    match finding:
+        case {
+            "check_id": rule_id,
+            "path": str(path),
+            "start": {"line": int(first)},
+            "end": {"line": int(last)},
+        } if rule_id == RAW_SQL_RULE_ID:
+            try:
+                return _proves_constant((base_dir / path).read_bytes(), first, last)
+            except (MemoryError, OSError, RecursionError, SyntaxError, ValueError):
+                return False
+    return False
+
+
+def _proves_constant(source: bytes, first: int, last: int) -> bool:
+    tree, names = _analyze(source)
+    # Lines, not columns: a second call on the same line must also be constant.
+    calls = [
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
@@ -80,6 +80,55 @@ def _execute_calls(tree: ast.Module, first: int, last: int) -> list[ast.Call]:
         and node.lineno <= last
         and (node.end_lineno or node.lineno) >= first
     ]
+    return bool(calls) and all(bool(call.args) and names.prove(call.args[0]) for call in calls)
+
+
+def _lines_match_semgrep(source: bytes) -> bool:
+    """Check that Python and Semgrep number the lines of ``source`` the same way.
+
+    Returns:
+        False for a lone CR, which only Python must treat as a line end, and for
+        a declared encoding that can decode other bytes to a line end.
+    """
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(source).readline)
+    return encoding.startswith("utf-8") and b"\r" not in source.replace(b"\r\n", b"\n")
+
+
+@lru_cache(maxsize=1)
+def _analyze(source: bytes) -> tuple[ast.Module, _ConstantNames]:
+    """Parse one file once for all its findings.
+
+    Returns:
+        The syntax tree and the names it binds.
+
+    Raises:
+        ValueError: If the finding's line number may not mean the same line here.
+    """
+    if not _lines_match_semgrep(source):
+        raise ValueError  # The caller keeps the finding blocking.
+    tree = ast.parse(source)
+    return tree, _ConstantNames(tree)
+
+
+def _parts(node: ast.expr) -> list[ast.expr] | None:
+    """List the expressions that decide the value of ``node``.
+
+    Returns:
+        An empty list for a literal, or None for a shape the proof does not know.
+    """
+    parts: list[ast.expr] | None = None
+    match node:
+        case ast.Constant():
+            parts = []
+        case ast.JoinedStr(values=values) | ast.Tuple(elts=values):
+            parts = values
+        case ast.FormattedValue(value=value, format_spec=spec):
+            parts = [value, spec] if spec else [value]
+        case ast.BinOp(left=left, op=ast.Add() | ast.Mod(), right=right):
+            parts = [left, right]
+        case ast.Call(func=ast.Attribute(value=template, attr="format")):
+            parts = [template, *node.args, *(keyword.value for keyword in node.keywords)]
+    return parts
 
 
 class _ConstantNames:
@@ -96,61 +145,58 @@ class _ConstantNames:
         self._proved: dict[str, bool] = {}
         self._opaque = False
         for node in ast.walk(tree):
-            self._record(node)
+            self._count_bindings(node)
+            self._keep_assigned_value(node)
 
     def prove(self, node: ast.expr) -> bool:
-        """Return True when ``node`` can only evaluate to a constant."""
-        match node:
-            case ast.Constant():
-                return True
-            case ast.Name():
-                return self._prove_name(node.id)
-            case ast.JoinedStr(values=parts) | ast.Tuple(elts=parts):
-                return all(map(self.prove, parts))
-            case ast.FormattedValue(value=value, format_spec=spec):
-                return self.prove(value) and (spec is None or self.prove(spec))
-            case ast.BinOp(left=left, op=ast.Add() | ast.Mod(), right=right):
-                return self.prove(left) and self.prove(right)
-            case ast.Call(func=ast.Attribute(value=template, attr="format")):
-                arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
-                return self.prove(template) and all(map(self.prove, arguments))
-        return False
+        """Check that ``node`` can only evaluate to a constant.
+
+        Returns:
+            False for any shape or name the proof cannot settle.
+        """
+        if isinstance(node, ast.Name):
+            return self._prove_name(node.id)
+        parts = _parts(node)
+        return parts is not None and all(map(self.prove, parts))
 
     def _prove_name(self, name: str) -> bool:
-        # A class body mangles `__name` to `_Class__name`, so a binding can hide.
-        if self._opaque or "__" in name:
-            return False
-        if name not in self._proved:
-            self._proved[name] = False  # A name defined through itself stays unproved.
-            values = self._values[name]
-            self._proved[name] = (
-                bool(values)
-                and len(values) == self._bindings[name]
-                and all(map(self.prove, values))
-            )
+        if name in self._proved:
+            return self._proved[name]
+        self._proved[name] = False  # A name defined through itself stays unproved.
+        values = self._values[name]
+        self._proved[name] = (
+            not self._opaque
+            # A class body mangles `__name` to `_Class__name`, so a binding can hide.
+            and "__" not in name
+            and bool(values)
+            and len(values) == self._bindings[name]
+            and all(map(self.prove, values))
+        )
         return self._proved[name]
 
-    def _record(self, node: ast.AST) -> None:
+    def _count_bindings(self, node: ast.AST) -> None:
         match node:
             case ast.Name(id=used, ctx=ast.Load()) | ast.Attribute(attr=used, ctx=ast.Load()):
-                self._opaque = self._opaque or used in _DYNAMIC_BINDERS
+                self._opaque |= used in _DYNAMIC_BINDERS
             case ast.alias():
-                self._opaque = self._opaque or node.name == "*" or node.name in _DYNAMIC_BINDERS
+                self._opaque |= node.name == "*" or node.name in _DYNAMIC_BINDERS
                 self._bindings[node.asname or node.name.partition(".")[0]] += 1
             case ast.Constant() | ast.keyword():
                 pass
             case _:
-                # Parameters, def and class names, `except as`, match captures,
-                # and type parameters all bind through a string field.
+                # Assignment targets, parameters, def and class names, `except as`,
+                # match captures, and type parameters all bind through a string field.
                 self._bindings.update(
                     value for _, value in ast.iter_fields(node) if isinstance(value, str)
                 )
-        if isinstance(node, ast.Assign):
-            targets, assigned = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, assigned = [node.target], node.value
-        else:
-            return
-        for target in targets:
-            if isinstance(target, ast.Name):
-                self._values[target.id].append(assigned)
+
+    def _keep_assigned_value(self, node: ast.AST) -> None:
+        match node:
+            case ast.Assign(targets=targets, value=value):
+                pass
+            case ast.AnnAssign(target=target, value=ast.expr() as value):
+                targets = [target]
+            case _:
+                return
+        for name in (target.id for target in targets if isinstance(target, ast.Name)):
+            self._values[name] += [value]

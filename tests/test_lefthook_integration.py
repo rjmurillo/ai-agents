@@ -25,6 +25,7 @@ import yaml
 
 from scripts.validation import check_git_hook_health, lefthook_shim_staleness
 from scripts.validation import git_hook_policy as policy
+from scripts.validation.semgrep_constant_sql import RAW_SQL_RULE_ID
 from tests.support.lefthook_binary import resolve_lefthook
 
 pytestmark = pytest.mark.windows_path
@@ -11767,6 +11768,36 @@ def test_semgrep_push_decides_from_reported_severities(
     reported = sorted(finding["extra"]["severity"] for finding in findings)
     if reported != sorted(severities):
         pytest.fail(f"Expected findings {severities}, got {reported}")
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [(("TABLE",), 0), (("runtime",), 1), (("TABLE", "runtime"), 1), (("TABLE", "TABLE"), 0)],
+)
+def test_semgrep_push_clears_only_proved_constant_sql(
+    names: tuple[str, ...], expected: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #7876: a local rule under the registry id drives the real scanner."""
+    rule = {
+        "id": RAW_SQL_RULE_ID,
+        "languages": ["python"],
+        "message": "SQL built from parts",
+        "severity": "ERROR",
+        "pattern": '$CONNECTION.execute(f"...{...}...", ...)',
+    }
+    _write_lf(tmp_path / "rules.json", json.dumps({"rules": [rule]}))
+    target = tmp_path / "source.py"
+    calls = "".join(f'c.execute(f"PRAGMA table_info({{{name}}})")\n' for name in names)
+    _write_lf(target, f'TABLE = "rows"\n{calls}')
+
+    result = _scan_semgrep_fixture(tmp_path, _semgrep_fixture_command("rules.json", target))
+    reported = [finding["check_id"] for finding in json.loads(result.stdout)["results"]]
+    if reported != [RAW_SQL_RULE_ID] * len(names):
+        pytest.fail(f"Expected one finding for each of {names}, got {reported}")
+    outcome = _verify_semgrep_fixture_report(result, [str(target)], tmp_path)
+    notes = capsys.readouterr().err.count("constant SQL proved")
+    if (outcome.returncode, notes) != (expected, names.count("TABLE")):
+        pytest.fail(f"Expected exit {expected}, got {outcome.returncode} with {notes} notes")
 
 
 @pytest.mark.skipif(SEMGREP is None, reason="semgrep executable is unavailable")
