@@ -69,7 +69,7 @@ Read only the named reference.
 
 ## Step 0: Classify PR Type
 
-Detect the base branch from `gh pr view --json baseRefName` or fall back to `main`. Run `git diff origin/<base-branch> --name-only` and classify changed files:
+Detect the base branch: `base` of its PR (`github` skill: `get_pull_requests.py --current-branch`), else `main`. Report the base and why. Run `git diff origin/<base-branch> --name-only` and classify changed files:
 
 | Type | Patterns | Gates to Run |
 |------|----------|--------------|
@@ -84,8 +84,6 @@ and still a developer interface, so the Gate 5 DX trigger, not the file
 extension, decides whether `dx-review` runs.
 
 Print: `PR TYPE: [type]. Running gates: [list].`
-
-Skip gates that do not apply.
 
 **Delegation on each host.** "Delegate to the `X` agent" means the host's subagent tool: Claude Code `Task` with `subagent_type="X"`; Copilot CLI `task` with `agent_type="project-toolkit:X"`; Codex `spawn_agent` with `agent_type="X"`, plus `fork_turns="none"` when the agent reviews or judges work (the default hands it your whole history); Muse Code `subagent_spawn` with `role="X"` and an `objective`, plus `worktree_isolation: true` for an agent that writes files. If the host has no subagent tool, or no `X` agent is installed, run the step yourself in this session.
 

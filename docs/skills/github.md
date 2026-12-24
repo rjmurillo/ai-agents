@@ -111,6 +111,8 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 
+**The PR of your branch.** `get_pull_requests.py --current-branch` returns the PR of the checked-out branch, in any state, or an empty list. It also finds a PR whose head is a fork. `--head <branch>` matches the name alone, so a fork that reuses the name matches too.
+
 **Bot reviews that block a merge.** `detect_stale_bot_review.py` classifies a bot `CHANGES_REQUESTED` review and never dismisses it. `DISMISSAL_HANDOFF` means the review is stale. `HUNK_ROUND_CAP` means the bot requested changes on the same hunk in 3 or more rounds, so the agent stops editing there. Both print the dismissal command for you to run.
 
 **Mutating scripts.** Most take `--dry-run`. `merge_pr.py` pins the merge to the reviewed head with `--expected-head-sha`, then reads back and audits the result. `update_pr_branch.py` and `set_pr_ready.py` return exit `1` with `head_moved` when the head differs from `--expected-head-sha`. `rerun_failed_jobs.py` returns exit `100` for `cannot_be_retried`. Never retry by pushing an empty commit.

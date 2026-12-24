@@ -65,7 +65,7 @@ If shell execution is unavailable, do NOT produce a step-by-step resolution plan
 
 | Step | Action | Verification |
 |------|--------|--------------|
-| 1.1 | Fetch PR metadata via `gh pr view` | PR metadata displayed |
+| 1.1 | Fetch PR metadata: `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_context.py --pull-request <number> --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`. No number given: run the same command with `get_pull_requests.py --current-branch` in place of `get_pr_context.py --pull-request <number>`, then this command with the `number` it returns; empty list: no PR, so skip 1.2 and use the default branch as the base | PR metadata displayed |
 | 1.2 | Checkout PR branch | `git branch --show-current` matches |
 | 1.3 | Attempt merge with base (`--no-commit`) | Conflict markers created |
 | 1.4 | List conflicted files | `git diff --name-only --diff-filter=U` output |
@@ -232,7 +232,7 @@ Uses `git diff --cached --check MERGE_HEAD` when a merge is in progress (MERGE_H
 | Accept `--ours` for HANDOFF.md | Branch version often stale | Accept `--theirs` (main is canonical) |
 | Merge lock files manually | JSON corruption, broken deps | Accept base, regenerate with `npm install` |
 | Skip `git blame` analysis | Wrong intent inference | Always check commit messages |
-| Resolve before fetching PR context | Missing context, wrong base | Always `gh pr view` first |
+| Resolve before fetching PR context | Missing context, wrong base | Always run step 1.1 first |
 | Forget to stage `.agents/` | Dirty worktree CI failure | Include all `.agents/` changes |
 
 ## Verification

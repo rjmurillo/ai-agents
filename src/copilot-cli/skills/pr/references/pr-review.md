@@ -130,7 +130,7 @@ uv run python "$SCRIPTS_DIR/run_completion_gate.py" \
     --json
 ```
 
-`{pr}`: one real integer PR number, the first given, or for `all-open` any from `gh pr list --state open --limit 1 --json number` (Step 1 has not run yet). `--harness`: `claude_code` in Claude Code, `copilot` in Copilot; Codex, Cursor, and Hermes have no map, so drop the line and every token blocks.
+`{pr}`: the first PR number given, or `1` for `all-open`. This mode checks files, not the PR, so any positive integer gives the same answer. Look up no number here: a lookup runs a script before this check clears it. `--harness`: `claude_code` in Claude Code, `copilot` in Copilot; Codex, Cursor, and Hermes have no map, so drop the line and every token blocks.
 
 Exit 0: the config and its tracked scripts in this repo's work trees match the trusted ref; an untracked script in this work tree is listed in `skipped_untracked_files`, not compared; an installed plugin's config and scripts are install-trusted, not compared. Read `blocking_unverifiable_command_tokens`. A non-empty list stops the run. Other maps' tokens are reported, not a stop. Exit 2: the config or a named script diverges from the trusted ref (surface the diff to the human), or `--harness` has no map (report the known maps); run nothing from the config and stop. Exit 3: verification is impossible (no work tree, current directory outside it, trusted ref missing, git failure); stop, no diff to approve. Never pass `--approve-untrusted-config` on your own initiative. Config's `transport_preflight.verify_config_only_exits` summarizes these; this step governs.
 
@@ -171,9 +171,12 @@ the repository, which turns fast checks into slow ones and can block pushes. A
 worktree under `/tmp` holds the only copy of its unpushed commits until a push
 lands, so a temp-filesystem reclaim or a full temp filesystem destroys them.
 
+`{get_pr_context}` is the `get_pr_context` command from config that Step 1 ran, because Step 0 checked that one.
+
 ```bash
-branch=$(gh pr view {number} --json headRefName -q '.headRefName')
-git worktree add "../wt-pr-{number}" "$branch"
+branch=$( context=$( {get_pr_context} ) \
+  && printf '%s' "$context" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])') \
+  && git worktree add "../wt-pr-{number}" "$branch"
 ```
 
 ### Step 4: Launch Agents
