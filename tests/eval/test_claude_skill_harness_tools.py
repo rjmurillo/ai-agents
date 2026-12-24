@@ -6,7 +6,6 @@ Offline, like `test_claude_skill_harness.py`, whose stream builder they share.
 from __future__ import annotations
 
 import json
-import sys
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,14 +21,8 @@ from tests.lib.expectations import expect_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_EVAL_DIR = str(Path(__file__).resolve().parents[2] / "scripts" / "eval")
-sys.path.insert(0, _EVAL_DIR)
-try:
-    import _harness_workspace
-finally:
-    sys.path.remove(_EVAL_DIR)
-
-harness = sys.modules["_claude_skill_harness"]
+harness = shared.harness
+MODULE = harness.workspace
 claude_env = shared.claude_env
 skill_dir = shared.skill_dir
 
@@ -115,9 +108,7 @@ def test_refuses_a_tool_that_is_not_read_only(tools: str) -> None:
 def test_refuses_an_unsafe_tool_before_any_process_starts(claude_env: pytest.MonkeyPatch) -> None:
     _install_never(claude_env)
     # The version probe is the first process of a run, so it must not start either.
-    claude_env.setattr(
-        _harness_workspace, "require_version", lambda *_: pytest.fail("version probe ran")
-    )
+    claude_env.setattr(MODULE, "require_version", lambda *_: pytest.fail("version probe ran"))
     with pytest.raises(ValueError, match="comma-separated subset"):
         harness.run_harness(
             "do X", model=shared.MODEL, skill_dir=None, skill_name=None, tools="Bash"
@@ -140,7 +131,7 @@ def test_the_version_floor_follows_the_tools(
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fixture")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda _: [])
     monkeypatch.setattr(
-        _harness_workspace,
+        MODULE,
         "run_cli",
         lambda *_args, **_kwargs: SimpleNamespace(stdout=f"{version} (Claude Code)"),
     )
@@ -166,7 +157,7 @@ def test_runs_with_tools_and_a_fixture_and_records_the_calls(
         skill_dir=None,
         skill_name=None,
         tools=READ_TOOLS,
-        prepare=_harness_workspace.fixture_installer(fixture_dir),
+        prepare=MODULE.fixture_installer(fixture_dir),
     )
 
     expect_equal(seen["files"], ["CLAUDE.md", "docs/retry.md"])
@@ -210,7 +201,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
         model=shared.MODEL,
         skill_dir=skill_dir,
         skill_name="demo",
-        prepare=_harness_workspace.fixture_installer(fixture_dir),
+        prepare=MODULE.fixture_installer(fixture_dir),
     )
 
     expect_equal(
@@ -227,7 +218,7 @@ def test_a_fixture_and_a_skill_share_the_workspace(
 def _fill(tmp_path: Path, prepare: Callable[[Path], None], skill: Path, *, links: bool) -> Path:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    _harness_workspace.workspace_filler(prepare, skill, "demo", keep_links=links)(workspace)
+    MODULE.workspace_filler(prepare, skill, "demo", keep_links=links)(workspace)
     return workspace
 
 
@@ -257,7 +248,7 @@ def test_refuses_a_fixture_link_that_leaves_the_workspace(
     outside = fixture_dir.parent / "outside"
     outside.mkdir()
     _plant_link(fixture_dir / name, outside)
-    install = _harness_workspace.fixture_installer(fixture_dir)
+    install = MODULE.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match=f"no target in the workspace: {name}"):
         _fill(fixture_dir.parent, install, skill_dir, links=links)
     expect_equal(list(outside.iterdir()), [])
@@ -268,7 +259,7 @@ def test_keeps_links_that_stay_in_the_workspace(
 ) -> None:
     _plant_link(fixture_dir / "inner.md", Path("CLAUDE.md"))
     _plant_link(skill_dir / "inner.md", Path("SKILL.md"))
-    prepare = _harness_workspace.fixture_installer(fixture_dir)
+    prepare = MODULE.fixture_installer(fixture_dir)
     workspace = _fill(tmp_path, prepare, skill_dir, links=True)
     kept = [(workspace / folder / "inner.md").readlink() for folder in ("", INSTALLED)]
     expect_equal(kept, [Path("CLAUDE.md"), Path("SKILL.md")])
@@ -280,7 +271,7 @@ def test_refuses_a_fixture_that_carries_project_settings(
 ) -> None:
     (fixture_dir / ".claude").mkdir()
     (fixture_dir / ".claude" / name).write_text("{}", encoding="utf-8")
-    prepare = _harness_workspace.fixture_installer(fixture_dir)
+    prepare = MODULE.fixture_installer(fixture_dir)
     with pytest.raises(RuntimeError, match="carries project settings"):
         _fill(tmp_path, prepare, skill_dir, links=False)
 
@@ -295,4 +286,4 @@ def test_a_prepare_failure_is_a_runtime_error(skill_dir: Path, tmp_path: Path) -
 
 def test_refuses_a_missing_fixture_directory(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="fixture directory does not exist"):
-        _harness_workspace.fixture_installer(tmp_path / "absent")
+        MODULE.fixture_installer(tmp_path / "absent")

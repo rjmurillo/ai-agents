@@ -56,9 +56,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import _harness_workspace
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
+from skill_harness import workspace
 
 __all__ = [
     "HarnessReply",
@@ -233,17 +233,15 @@ def run_harness(
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
     provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
-    fill = _harness_workspace.workspace_filler(
-        prepare, skill_dir, skill_name, keep_links=bool(requested)
-    )
+    fill = workspace.workspace_filler(prepare, skill_dir, skill_name, keep_links=bool(requested))
     with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
         env = provider._build_env(Path(profile), credential, inherit=False)
         minimum = _MIN_CONFINED_VERSION if requested else _MIN_SAFE_VERSION
-        _harness_workspace.require_version(executable, env, minimum)
-        stdout = _harness_workspace.run_claude(
+        workspace.require_version(executable, env, minimum)
+        stdout = workspace.run_claude(
             build_argv(executable, model, tools), prompt, env=env, timeout=timeout, fill=fill
         )
     facts = parse_stream(stdout)

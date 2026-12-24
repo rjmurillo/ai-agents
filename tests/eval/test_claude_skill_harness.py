@@ -87,7 +87,7 @@ def claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     guard replace it with one that finds nothing. The guard has its own tests,
     which restore the real function.
     """
-    monkeypatch.setattr(sys.modules["_harness_workspace"], "require_version", lambda *_: None)
+    monkeypatch.setattr(harness.workspace, "require_version", lambda *_: None)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "metered-key")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda start: [])
@@ -164,7 +164,7 @@ def test_refuses_an_executable_without_skill_execution_controls(
         expect_equal(prompt, None)
         return SimpleNamespace(stdout=version)
 
-    monkeypatch.setattr(sys.modules["_harness_workspace"], "run_cli", version_only)
+    monkeypatch.setattr(harness.workspace, "run_cli", version_only)
     with pytest.raises(RuntimeError, match=r"requires Claude Code 2\.1\.91"):
         harness.run_harness("do X", model=MODEL, skill_dir=skill_dir, skill_name="demo")
 

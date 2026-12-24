@@ -87,7 +87,7 @@ def workspace_filler(
     """Build the hook that puts the fixture files, then a copy of the skill, in a workspace.
 
     `keep_links` copies a link in the skill as a link, so one that leaves the
-    skill stops the run. A run with tools needs it: a followed link would become
+    workspace stops the run. A run with tools needs it: a followed link would become
     a workspace file, which the read block allows.
 
     Returns:
