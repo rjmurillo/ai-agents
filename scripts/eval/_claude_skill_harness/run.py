@@ -63,10 +63,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
-from _claude_stream import READ_TOOL, FileRead, parse_stream
+import _claude_stream
+from _claude_cli import _ClaudeCLIProvider
 
 from . import confinement, workspace
+from .errors import harness_error
 
 __all__ = [
     "HarnessReply",
@@ -117,7 +118,7 @@ class HarnessReply:
     tool_errors: int = 0
     #: None when the run named no reference to look for.
     reference_read: bool | None = None
-    file_reads: tuple[FileRead, ...] = ()
+    file_reads: tuple[_claude_stream.FileRead, ...] = ()
 
 
 def skill_name_error(name: str) -> str | None:
@@ -155,7 +156,11 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
             f"{sorted(_READ_ONLY_TOOLS)} with no spaces; got {refused}"
         )
         raise ValueError(message)
-    return names if reference is None or READ_TOOL in names else (*names, READ_TOOL)
+    return (
+        names
+        if reference is None or _claude_stream.READ_TOOL in names
+        else (*names, _claude_stream.READ_TOOL)
+    )
 
 
 def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
@@ -240,8 +245,8 @@ def run_harness(
     confinement.refuse_unsafe_inputs(prompt, skill_dir, reference)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} harness sandbox sits under instruction files "
+        raise harness_error(
+            "harness sandbox sits under instruction files "
             f"({', '.join(str(path) for path in ambient)}); set TMPDIR to a directory whose "
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
@@ -262,27 +267,21 @@ def run_harness(
             timeout=timeout,
             fill=fill,
         )
-    facts = parse_stream(stdout)
+    facts = _claude_stream.parse_stream(stdout)
     if not facts.completed or facts.limit_hit:
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} harness run did not complete: "
-            f"error={facts.failure or facts.limit_hit or 'unknown'}; response redacted"
-        )
+        cause = facts.failure or facts.limit_hit or "unknown"
+        raise harness_error(f"harness run did not complete: error={cause}; response redacted")
     if skill_name is not None and skill_name not in facts.skills:
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} did not list the installed skill {skill_name!r}, "
-            "so the turn did not load it"
+        raise harness_error(
+            f"did not list the installed skill {skill_name!r}, so the turn did not load it"
         )
     if missing := sorted(set(requested) - set(facts.tools_offered)):
-        message = f"{PROVIDER_LABEL} did not offer every requested tool: no {', '.join(missing)}"
-        raise RuntimeError(message)
+        raise harness_error(f"did not offer every requested tool: no {', '.join(missing)}")
     if not facts.final_text.strip():
-        raise RuntimeError(f"{PROVIDER_LABEL} harness run returned no answer text")
+        raise harness_error("harness run returned no answer text")
     if not all(_ClaudeCLIProvider._model_matches(served, model) for served in facts.models):
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
-        )
-    reads = confinement.child_reads(stdout, can_read=READ_TOOL in requested)
+        raise harness_error("model attribution mismatch; model identifiers redacted")
+    reads = confinement.child_reads(stdout, can_read=_claude_stream.READ_TOOL in requested)
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(

@@ -6,10 +6,10 @@ import re
 import shutil
 from typing import TYPE_CHECKING
 
-from _claude_cli import PROVIDER_LABEL
 from _cli_transport import run_cli
 
 from .confinement import refuse_unsafe_files
+from .errors import PROVIDER_LABEL, harness_error
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,8 +55,7 @@ def _install_fixture(prepare: Callable[[Path], None], workspace: Path) -> None:
     """
     prepare(workspace)
     if any((workspace / name).exists() for name in _PROJECT_SETTINGS):
-        message = f"{PROVIDER_LABEL} harness fixture carries project settings"
-        raise RuntimeError(message)
+        raise harness_error("harness fixture carries project settings")
     _refuse_outside_links(workspace)
 
 
@@ -75,8 +74,14 @@ def _refuse_outside_links(workspace: Path) -> None:
         inside = path.exists() and path.resolve().is_relative_to(root)
         if path.is_symlink() and not inside:
             name = path.relative_to(workspace)
-            message = f"{PROVIDER_LABEL} harness link has no target in the workspace: {name}"
-            raise RuntimeError(message)
+            raise harness_error(f"harness link has no target in the workspace: {name}")
+
+
+def _install_skill(source: Path, skill_name: str, workspace: Path) -> None:
+    """Copy the skill to where the CLI loads project skills, after a check of its files."""
+    refuse_unsafe_files(source, skill_name)
+    target = workspace / ".claude" / "skills" / skill_name
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def workspace_filler(
@@ -99,16 +104,9 @@ def workspace_filler(
                 _install_fixture(prepare, workspace)
             if skill_dir is not None:
                 step = f"install skill {skill_name!r}"
-                source = skill_dir.resolve()
-                refuse_unsafe_files(source, str(skill_name))
-                shutil.copytree(
-                    source,
-                    workspace / ".claude" / "skills" / str(skill_name),
-                    ignore=shutil.ignore_patterns("__pycache__"),
-                )
+                _install_skill(skill_dir.resolve(), str(skill_name), workspace)
         except (OSError, shutil.Error) as exc:
-            message = f"{PROVIDER_LABEL} harness could not {step}: {type(exc).__name__}"
-            raise RuntimeError(message) from None
+            raise harness_error(f"harness could not {step}: {type(exc).__name__}") from None
 
     return _fill
 

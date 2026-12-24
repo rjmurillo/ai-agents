@@ -7,7 +7,8 @@ from itertools import takewhile
 from typing import TYPE_CHECKING
 
 import _claude_stream
-from _claude_cli import PROVIDER_LABEL
+
+from .errors import harness_error
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -111,11 +112,10 @@ def refuse_outside_mentions(prompt: str, skill_dir: Path | None) -> None:
         texts.append(rendered)
         filled = count > 0 and "@" in prompt
     if filled or any(map(_mentions_outside_file, texts)):
-        message = (
-            f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file outside "
+        raise harness_error(
+            "harness refused a prompt or skill that mentions a file outside "
             "the workspace, or a prompt with an `@` for a skill that fills in arguments"
         )
-        raise RuntimeError(message)
 
 
 def refuse_unsafe_inputs(prompt: str, skill_dir: Path | None, reference: str | None) -> None:
@@ -150,8 +150,7 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
             reason = "it holds an instruction file"
         else:
             continue
-        message = f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: {reason}"
-        raise RuntimeError(message)
+        raise harness_error(f"harness refused skill {skill_name!r}: {reason}")
 
 
 def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead, ...]:
@@ -165,10 +164,7 @@ def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead
     """
     reads = _claude_stream.file_reads(stdout) if can_read else ()
     if any(read.returned and read.path is None for read in reads):
-        message = (
-            f"{PROVIDER_LABEL} harness run read a file outside its workspace; response redacted"
-        )
-        raise RuntimeError(message)
+        raise harness_error("harness run read a file outside its workspace; response redacted")
     return reads
 
 
