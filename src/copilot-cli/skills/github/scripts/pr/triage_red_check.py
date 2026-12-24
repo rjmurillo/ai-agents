@@ -223,10 +223,11 @@ _GUIDANCE = {
         "Every base-branch row for this check is CANCELLED or STALE, so the "
         "base branch holds no completed evidence. Not green: read the newest "
         "cancelled run with `get_pr_check_logs.py --run-id <EvidenceRunId> "
-        '--check-name "<name>"`, which also reports the JobId. Rerun that job '
-        "with `rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id "
-        "<JobId>`, then probe again. Without --job-id that script skips a "
-        "cancelled run and reruns nothing."
+        '--check-name "<name>"`. Rerun its job with `rerun_failed_jobs.py '
+        "--run-id <EvidenceRunId> --job-id <JobId>`, then probe again. JobId is "
+        "the number after /job/ in EvidenceUrl; if the URL has none, the log "
+        "output reports it. Without --job-id that script skips a cancelled run "
+        "and reruns nothing."
     ),
     _VERDICT_UNKNOWN: (
         "Could not determine the check's state on the base branch. Probe "

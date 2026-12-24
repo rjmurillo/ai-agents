@@ -738,10 +738,10 @@ attribution costs a full investigation.
 #          it cannot be inherited; read the PR run with
 #          `get_pr_check_logs.py --pull-request [number] --check-name "[name]"`.
 #          Widen --history-depth only for path-filtered or scheduled workflows.
-#          CANCELLED_ON_MAIN: main has only cancelled or stale runs; get the
-#          JobId from `get_pr_check_logs.py --run-id [EvidenceRunId] --check-name "[name]"`,
-#          then `rerun_failed_jobs.py --run-id [EvidenceRunId] --job-id [JobId]`.
-#          Without --job-id that script skips a cancelled run.
+#          CANCELLED_ON_MAIN: main has only cancelled or stale runs; rerun with
+#          `rerun_failed_jobs.py --run-id [EvidenceRunId] --job-id [JobId]`.
+#          JobId is the number after /job/ in Data.EvidenceUrl. Without
+#          --job-id that script skips a cancelled run.
 #          UNKNOWN: probe failure is not absence.
 ```
 
