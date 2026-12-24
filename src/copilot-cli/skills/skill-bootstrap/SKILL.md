@@ -273,7 +273,7 @@ Read [skill limits](references/authoring-and-gates.md#skill-limits) before you c
 
 ## Anti-Patterns
 
-Read [anti-patterns](references/authoring-and-gates.md#anti-patterns) before you select skills in Phase 3 and before you write the report.
+Read [anti-patterns](references/authoring-and-gates.md#anti-patterns) before you select skills in Phase 3, author in Phase 4, and write the report.
 
 ## Extension Points
 

@@ -1,6 +1,6 @@
 # Authoring Brief, Optimization Gates, and Report
 
-Load this reference in Phases 3 to 6.
+Load this reference in Phases 3 to 6, or when you extend this skill.
 
 ## Contents
 
@@ -128,7 +128,7 @@ outcome is a write.
 The rejected alternative is "add a script only for repeated deterministic
 work". It was dropped because a claim computed once is still a claim the model
 can miscompute, and the repeat count is unknowable before the skill ships.
-The SKILL.md Limits entry records that run `20261017T164000Z-2e1e279c` did not
+The [skill limits](#skill-limits) entry records that run `20261017T164000Z-2e1e279c` did not
 show a capability gain from the script-first rule, so this rationale is a
 design argument, not a measured result.
 
