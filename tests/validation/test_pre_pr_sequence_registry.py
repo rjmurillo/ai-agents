@@ -187,6 +187,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Skill Artifact Flow (metadata.inputs/outputs)",
     "Skill Trigger Phrase Resolution (ratchet)",
     "Path-Local Effective Context Ratchet",
+    "Skill Raw gh Instructions",
 )
 
 QUICK_SKIPPED: frozenset[str] = frozenset(
