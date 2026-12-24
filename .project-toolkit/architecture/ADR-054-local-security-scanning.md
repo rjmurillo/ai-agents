@@ -45,7 +45,8 @@ A file that has a star import, or that uses a listed dynamic binder such as
 `scripts/validation/semgrep_constant_sql.py`. When a scan report passes, the
 gate prints a `NOTE` with the reported path and line of each cleared finding. A
 proof that stops on an error keeps the finding blocking and prints the path and
-the error.
+the error. Lefthook hides output from a passing push, so `CONTRIBUTING.md` names
+the setting that shows the notes.
 
 Issue #7876, opened by the repository owner, asks for an exclusion in the hook
 policy. This proof replaces the exclusion it proposed.
@@ -65,9 +66,9 @@ from the second panel review.
 | Gate | Correct |
 |---|---:|
 | Base `ae0544be06` (2026-12-23) | 23/36 |
-| Rule excluded for files without a SQLAlchemy import, `868d352097` (2026-12-23) | 16/36 |
+| Rule excluded for files without a SQLAlchemy import, `48972f1caf` (2026-12-23) | 16/36 |
 | Before the second panel review, `22f89010a8` (2026-12-23) | 32/36 |
-| This amendment, `868d352097` (2026-12-23) | 36/36 |
+| This amendment, `48972f1caf` (2026-12-23) | 36/36 |
 
 Alternatives rejected:
 
@@ -80,7 +81,9 @@ Alternatives rejected:
 - **Allowlist an inline `nosemgrep` directive.** The scan disables native
   suppressions, and an annotation proves nothing about the SQL.
 - **Document the literal-SQL pattern only.** Each false positive still costs a
-  push attempt.
+  push attempt and a rewrite of safe code. The chosen proof costs one module of
+  285 lines (`48972f1caf`, 2026-12-23), which can clear injection if it is wrong.
+  The closed shape list and the block on every unknown shape limit that cost.
 
 Limits:
 
@@ -97,15 +100,15 @@ Limits:
 - SQL from a function parameter stays blocked even when every caller passes a
   literal. The second push in issue #7876 has this shape and still blocks.
 - Loops, unpacked names, `.join()`, `*`, and conditional expressions serve the
-  issue's constant-SQL criterion. They come from eval cases, not from a blocked
-  push. Clear another shape only after a push blocks on constant SQL and a
+  issue's constant-SQL criterion. They come from eval cases or, for unpacked
+  names and `*`, from unit tests. No blocked push needed them. Clear another shape only after a push blocks on constant SQL and a
   literal rewrite is not practical. That change amends this record and needs a
   new `adr-review`.
 - The remote Semgrep check has its own policy and does not change.
 
-To roll back, replace the `constant_sql_location` call in
-`scripts/validation/semgrep_findings.py` with `None`. The rule then blocks every
-match.
+To roll back, pass `lambda _finding: None` to `findings_are_nonblocking` in
+`scripts/validation/git_hook_policy.py`, and remove the unused `prove_constant`
+line and its two imports. The rule then blocks every match.
 
 Refs: issue #7876.
 
