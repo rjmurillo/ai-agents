@@ -1,15 +1,15 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $116.92. Cases read at d7530f73c4 (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.06. Cases read at 64eb5e79cf (2026-12-24).
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 872 |
-| First-try passes over scored cases | 392 of 872 (45.0%) |
+| Active cases | 873 |
+| First-try passes over scored cases | 392 of 873 (44.9%) |
 | Cases with no score (errored or not run) | 0 |
 | Corpora above 90% | 0 |
 | Cases retired | 18 |
@@ -154,7 +154,7 @@ No corpus is above 90%.
 | `skills/analyze` | 5 | 5 | 0 | 0.0% |
 | `skills/code-qualities-assessment` | 5 | 5 | 0 | 0.0% |
 | `skills/friction` | 2 | 2 | 0 | 0.0% |
-| `skills/github` | 13 | 13 | 0 | 0.0% |
+| `skills/github` | 14 | 14 | 0 | 0.0% |
 | `skills/llm-council` | 2 | 2 | 0 | 0.0% |
 | `skills/memory-search` | 5 | 5 | 0 | 0.0% |
 | `skills/observability` | 4 | 4 | 0 | 0.0% |

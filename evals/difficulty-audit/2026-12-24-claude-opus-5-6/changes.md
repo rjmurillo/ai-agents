@@ -1,7 +1,7 @@
 # What this audit changed
 
 `before/report.md` scores the cases at c08efeca6d (2026-12-24). `report.md`
-scores them after the changes below. Five cases that merged to `main` during
+scores them after the changes below. Six cases that merged to `main` during
 the work are in the second report only.
 
 ## 18 retired agent cases

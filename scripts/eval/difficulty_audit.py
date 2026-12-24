@@ -68,13 +68,8 @@ JUDGE_MODEL = "claude-sonnet-5-5"
 GIT_TIMEOUT_S = 30
 
 
-def _is_corpus_row(row: object) -> bool:
-    if not (isinstance(row, dict) and CorpusRow.__required_keys__ <= row.keys()):
-        return False
-    plan = row["plan"]
-    return isinstance(plan, list) and all(
-        isinstance(item, dict) and PlanRow.__required_keys__ <= item.keys() for item in plan
-    )
+def _have_keys(rows: list[CorpusRow] | list[PlanRow] | None, keys: frozenset[str]) -> bool:
+    return isinstance(rows, list) and all(isinstance(r, dict) and keys <= r.keys() for r in rows)
 
 
 def _report_rows(path: Path) -> list[CorpusRow]:
@@ -87,7 +82,11 @@ def _report_rows(path: Path) -> list[CorpusRow]:
         AuditError: The file is not an audit report.
     """
     rows = cast("dict[str, list[CorpusRow]]", load_result(path)).get("corpora")
-    if not (rows and isinstance(rows, list) and all(map(_is_corpus_row, rows))):
+    if not (
+        rows
+        and _have_keys(rows, CorpusRow.__required_keys__)
+        and all(_have_keys(row["plan"], PlanRow.__required_keys__) for row in rows)
+    ):
         msg = f"{path} is not an audit report"
         raise AuditError(msg)
     return rows

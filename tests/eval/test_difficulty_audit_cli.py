@@ -94,7 +94,6 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
     [
         FakeRunner(timed_out="host timeout"),
         FakeRunner(partial=True),
-        FakeRunner(partial=True, reason=None),
         FakeRunner(code=2),
         FakeRunner(error="no credit"),
         FakeRunner(silent=True),

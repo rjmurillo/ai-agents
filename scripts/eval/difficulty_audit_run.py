@@ -121,7 +121,7 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
             result = load_result(plan.out / "result.json")
             runs = read_runs(result, plan.tree)
             if result.get("partial"):
-                reason = f"partial result: {result.get('partialReason')}"
+                reason = f"partial result: {result.get('partialReason', 'no reason given')}"
         except AuditError as exc:
             reason = str(exc)
     empty = [
