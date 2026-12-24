@@ -23,16 +23,26 @@ Coverage:
   the workers takes the name away before it stops them: an abort, an
   interrupt, and a pool timeout.
 - positive: the removal leaves no tree behind, under either name.
-- edge: a directory that is absent already raises nothing.
+- negative: a tree that the first removal left under its new name is removed
+  when the pool's directory ends, and ``open_gate_pool`` uses that directory.
+- negative: the worker of the first test writes into the renamed tree after
+  the caller's removal; nothing of the pool stays in the temp directory.
+- negative: a worker that ends removes the tree that the caller renamed.
+- negative: a rename that is refused logs a debug record, and the tree is
+  removed in place.
+- edge: a directory that is absent already raises nothing and logs no record.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import logging
 import os
+import shutil
 import signal
 import sys
+import threading
 import time
 from concurrent.futures import Future
 from pathlib import Path
@@ -42,6 +52,7 @@ from unittest.mock import Mock
 import pytest
 
 from scripts.validation import pre_pr_pool, pre_pr_pool_deadline, pre_pr_pool_stop
+from scripts.validation.pre_pr_pool_debug import LOGGER
 from tests.lib.expectations import expect, expect_equal
 from tests.validation.pre_pr_pool_helpers import POOL_STARTS, has_ended, wait_until
 
@@ -80,15 +91,33 @@ with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
 
 def _blocks_sigterm_and_waits(_repo_root: Path, args: argparse.Namespace) -> bool:
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    # The write comes from a thread: Python runs the SIGTERM handler in the main
+    # thread between two of its calls, so the main thread stays in one call.
+    threading.Thread(target=_writes_late, args=(Path(args.pid_dir),), daemon=True).start()
     (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
     time.sleep(120)
     return True
+
+
+def _writes_late(pid_dir: Path) -> None:
+    """Leave a part of the pool's tree under its new name, after the caller's removal.
+
+    A write that lands while a tree is removed leaves such a part. The file
+    ``late`` in ``pid_dir`` says that this part was made.
+    """
+    root = Path(os.environ[pre_pr_pool_stop.PYTEST_ROOT_ENV])
+    wait_until(lambda: not root.exists(), 120)
+    time.sleep(1)
+    pool = root.parent
+    (pool.with_name(f"{pool.name}.gone") / root.name).mkdir(parents=True)
+    (pid_dir / "late").write_text("", encoding="utf-8")
 
 
 def _dies(_repo_root: Path, _args: argparse.Namespace) -> bool:
     os._exit(9)
 
 
+_POSIX = pytest.mark.skipif(os.name != "posix", reason="worker startup requires POSIX")
 GATES = (SimpleNamespace(run=_blocks_sigterm_and_waits), SimpleNamespace(run=_dies))
 REGISTRY = (__name__, "GATES")
 
@@ -132,6 +161,8 @@ def test_a_broken_pool_that_is_aborted_ends_a_worker_that_blocks_sigterm(tmp_pat
     expect_equal(ended, [_CALLER_EXIT])
     expect_equal(len(blocked), 1)
     expect_equal(outlived, [])
+    expect((pid_dir / "late").exists(), "The gate made no late part of the tree")
+    expect_equal(list(pool_home.iterdir()), [])
 
 
 def test_the_name_goes_when_the_removal_of_the_tree_leaves_the_directory(
@@ -167,6 +198,7 @@ def _pool_that_records_its_stops(tmp_path: Path) -> tuple[pre_pr_pool.GatePool, 
     return opened, had_its_name
 
 
+@_POSIX  # ``submit`` sets the POSIX alarm of the startup deadline.
 def test_an_aborted_close_takes_the_name_away_before_it_stops_the_workers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -178,6 +210,7 @@ def test_an_aborted_close_takes_the_name_away_before_it_stops_the_workers(
     expect_equal(had_its_name, [False])
 
 
+@_POSIX  # ``submit`` sets the POSIX alarm of the startup deadline.
 @pytest.mark.parametrize(
     "stopped", [KeyboardInterrupt(), pre_pr_pool_deadline.PoolTimeoutError("exceeded")]
 )
@@ -204,7 +237,95 @@ def test_the_removal_leaves_no_tree_behind(tmp_path: Path) -> None:
     expect_equal(list(tmp_path.iterdir()), [])
 
 
-def test_a_directory_that_is_absent_raises_nothing(tmp_path: Path) -> None:
-    pre_pr_pool_stop.remove_directory(tmp_path / "pre-pr-pool")
+def test_a_directory_that_is_absent_raises_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        pre_pr_pool_stop.remove_directory(tmp_path / "pre-pr-pool")
 
     expect_equal(list(tmp_path.iterdir()), [])
+    expect_equal(caplog.records, [])
+
+
+def test_a_tree_that_the_first_removal_left_is_removed_when_the_pool_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    remove_tree = shutil.rmtree
+
+    with pre_pr_pool_stop.pool_directory() as name:
+        directory = Path(name)
+        (directory / "pytest-1").mkdir()
+        # A worker that still writes makes the first removal leave the tree.
+        monkeypatch.setattr("shutil.rmtree", lambda *_args, **_kwargs: None)
+        pre_pr_pool_stop.remove_directory(directory)
+        left = list(tmp_path.iterdir())
+        monkeypatch.setattr("shutil.rmtree", remove_tree)
+
+    expect_equal(left, [directory.with_name(f"{directory.name}.gone")])
+    expect_equal(list(tmp_path.iterdir()), [])
+
+
+def test_a_worker_that_ends_removes_the_tree_that_the_caller_renamed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directory = tmp_path / "pre-pr-pool"
+    directory.mkdir()
+    monkeypatch.setenv("SKIP_AUTOFIX", "")
+    monkeypatch.setenv(pre_pr_pool_stop.PYTEST_ROOT_ENV, "")
+    monkeypatch.setattr(vars(pre_pr_pool_stop)["_stop"], "renamed", None)
+    monkeypatch.setattr(pre_pr_pool_stop, "child_pids", list)
+    exits: list[int] = []
+    monkeypatch.setattr(os, "_exit", exits.append)
+    pre_pr_pool_stop.start_worker(None, (), directory)
+    pre_pr_pool_stop.remove_directory(directory)
+    # The gate of this worker writes after the caller's removal.
+    late = directory.with_name(f"{directory.name}.gone") / "pytest-1"
+    late.mkdir(parents=True)
+
+    vars(pre_pr_pool_stop)["_exit_now"]()
+
+    expect_equal(list(tmp_path.iterdir()), [])
+    expect_equal(len(exits), 1)
+
+
+@_POSIX  # ``open_gate_pool`` starts a pool only on the POSIX main thread.
+def test_the_pool_removes_a_tree_that_the_first_removal_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr(pre_pr_pool, "ProcessPoolExecutor", Mock())
+    monkeypatch.setattr(pre_pr_pool, "can_track", lambda: True)
+    remove_tree = shutil.rmtree
+    removals: list[str] = []
+
+    def leaves_the_first_tree(path: str | Path, **options: bool) -> None:
+        # A worker that still writes makes the removal in ``close`` leave the tree.
+        removals.append(str(path))
+        if len(removals) > 1:
+            remove_tree(path, **options)
+
+    monkeypatch.setattr("shutil.rmtree", leaves_the_first_tree)
+    args = argparse.Namespace(quick=False)
+
+    with pytest.raises(KeyboardInterrupt), pre_pr_pool.open_gate_pool(REGISTRY, tmp_path, args, 2):
+        raise KeyboardInterrupt
+
+    expect(removals[0].endswith(".gone"), "The close did not remove the renamed tree first")
+    expect_equal(list(tmp_path.iterdir()), [])
+
+
+def test_a_rename_that_is_refused_logs_a_record_and_removes_the_tree_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    directory = tmp_path / "pre-pr-pool"
+    (directory / "pytest-1").mkdir(parents=True)
+    monkeypatch.setattr(Path, "rename", Mock(side_effect=PermissionError("refused")))
+
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        pre_pr_pool_stop.remove_directory(directory)
+
+    expect_equal(list(tmp_path.iterdir()), [])
+    (record,) = caplog.records
+    expect("Cannot rename the pool directory" in record.getMessage(), "wrong record")
+    expect(record.exc_info is not None, "The record holds no traceback")

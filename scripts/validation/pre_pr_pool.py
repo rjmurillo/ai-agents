@@ -32,7 +32,6 @@ import contextlib
 import logging
 import multiprocessing
 import os
-import tempfile
 import threading
 import time
 from collections.abc import Callable, Generator
@@ -43,7 +42,7 @@ from typing import TYPE_CHECKING
 from scripts.validation.pre_pr_pool_children import can_track
 from scripts.validation.pre_pr_pool_deadline import PoolDeadline, PoolTimeoutError
 from scripts.validation.pre_pr_pool_debug import LOGGER, show_debug_records
-from scripts.validation.pre_pr_pool_stop import remove_directory, start_worker
+from scripts.validation.pre_pr_pool_stop import pool_directory, remove_directory, start_worker
 from scripts.validation.pre_pr_pool_worker import WorkerArgs, run_gate
 from scripts.validation.pre_pr_pooled_gate import LostResults, PooledGate, note
 
@@ -268,12 +267,7 @@ def open_gate_pool(
         began = time.monotonic()
         try:
             context = multiprocessing.get_context("spawn")
-            # A worker that was stopped at the deadline can still write here
-            # while the directory is removed. A failed removal must not raise
-            # in place of the run's summary; the leftover is in the temp root.
-            directory = stack.enter_context(
-                tempfile.TemporaryDirectory(prefix="pre-pr-", ignore_cleanup_errors=True)
-            )
+            directory = stack.enter_context(pool_directory())
             executor = ProcessPoolExecutor(
                 max_workers=jobs,
                 mp_context=context,

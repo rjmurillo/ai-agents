@@ -13,28 +13,35 @@ limit. At the limit the worker kills the children it still has and exits.
 While a gate runs, the watch thread also records the gate's children, so the
 caller can stop them after a worker that the kernel killed
 (``pre_pr_pool_children``).
+
+The caller's side of that stop is here too: ``pool_directory`` makes the
+directory, and ``remove_directory`` takes its name away.
 """
 
 from __future__ import annotations
 
 import contextlib
+import logging
 import multiprocessing
 import os
 import shutil
 import signal
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.validation import pre_pr_pool_children
-from scripts.validation.pre_pr_pool_debug import show_debug_records
+from scripts.validation.pre_pr_pool_debug import LOGGER, show_debug_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from types import FrameType
 
     from scripts.validation.pre_pr_pool_worker import WorkerArgs
+
+logger = logging.getLogger(LOGGER)
 
 # A stopped worker has no result and no reader, so its exit status is only 1.
 _STOPPED_EXIT = 1
@@ -45,14 +52,21 @@ _STOPPED_EXIT = 1
 STOP_GRACE_SECONDS = 10.0
 # How often the watch thread looks for a stop that SIGTERM began.
 _WATCH_SECONDS = 0.2
+# ``remove_directory`` adds this to the name of the pool's directory.
+_GONE = ".gone"
 #: pytest takes the root of its temp directories from this variable.
 PYTEST_ROOT_ENV = "PYTEST_DEBUG_TEMPROOT"
 
 
 class _Stop:
-    """Whether SIGTERM began a stop; the handler sets it and the watch thread reads it."""
+    """Whether SIGTERM began a stop; the handler sets it and the watch thread reads it.
+
+    ``renamed`` is the name the caller gives the pool's directory when it
+    stops the workers (``remove_directory``); ``start_worker`` sets it.
+    """
 
     requested = False
+    renamed: Path | None = None
 
 
 _stop = _Stop()
@@ -107,6 +121,10 @@ def _exit_now() -> None:
     """
     for child in child_pids():
         pre_pr_pool_children.signal_child(child, signal.SIGKILL)
+    if _stop.renamed is not None:
+        # This worker's gate could write after the caller removed the renamed
+        # tree. Nothing reads that tree, and the last worker to end removes it.
+        shutil.rmtree(_stop.renamed, ignore_errors=True)
     os._exit(_STOPPED_EXIT)
 
 
@@ -183,12 +201,32 @@ def remove_directory(directory: Path) -> None:
     removal then leaves the directory in place. The rename is one step, so the
     name is gone even then. The removal of the renamed tree is best effort.
     """
-    gone = directory.with_name(f"{directory.name}.gone")
+    gone = directory.with_name(directory.name + _GONE)
     try:
         directory.rename(gone)
+    except FileNotFoundError:
+        gone = directory  # Absent already, so no watch thread reads it.
     except OSError:
-        gone = directory  # Absent, or the rename was refused: remove it where it is.
+        logger.debug("Cannot rename the pool directory; removing it in place", exc_info=True)
+        gone = directory
     shutil.rmtree(gone, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def pool_directory() -> Generator[str]:
+    """Make the pool's directory; remove it, under both of its names, at the end.
+
+    A worker that still writes can leave a part of the tree that
+    ``remove_directory`` renamed, and the temporary directory's own removal
+    knows only the first name. Each removal is best effort: a failed one must
+    not raise in place of the run's summary. A worker that still runs then
+    removes the renamed tree when it ends (``_exit_now``).
+    """
+    with tempfile.TemporaryDirectory(prefix="pre-pr-", ignore_cleanup_errors=True) as directory:
+        try:
+            yield directory
+        finally:
+            shutil.rmtree(directory + _GONE, ignore_errors=True)
 
 
 def watch_caller(directory: Path | None = None) -> None:
@@ -250,6 +288,7 @@ def start_worker(
     os.environ["SKIP_AUTOFIX"] = "1"
     if directory is not None:
         own_pytest_root(directory)
+        _stop.renamed = directory.with_name(directory.name + _GONE)
     show_debug_records()
     if multiprocessing.parent_process() is not None:
         signal.signal(signal.SIGTERM, signal.SIG_DFL)

@@ -144,7 +144,7 @@ def test_a_worker_that_does_not_end_after_its_last_gate_is_stopped_at_the_deadli
 
     @contextlib.contextmanager
     def kept(**_options: str | bool) -> Generator[str, None, None]:
-        # Nothing removes this directory after the pool, so only ``close`` can
+        # Nothing removes this directory before ``close``, so only ``close`` can
         # stop the worker through it.
         (tmp_path / "pool").mkdir()
         yield str(tmp_path / "pool")

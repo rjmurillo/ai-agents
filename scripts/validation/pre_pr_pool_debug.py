@@ -5,9 +5,11 @@
 an error and print a note for it. ``tests/validation/test_pre_pr_pool_debug.py``
 fails for a handler in those modules that prints a note and logs no record.
 Some places log a record and print no note, for example a gate that raises in
-a worker, whose error goes back to the caller as the gate's result. The other
-pool modules log no record: the code that records and stops child processes
-passes over an OS error and goes on.
+a worker, whose error goes back to the caller as the gate's result.
+``pre_pr_pool_stop`` logs one record and prints no note: the caller could not
+rename the pool's directory and removed it in place. The rest of that module
+and ``pre_pr_pool_children`` log no record: the code that records and stops
+child processes passes over an OS error and goes on.
 
 Nothing shows a debug record by default. With the variable set to 1, the
 caller and each worker print the records too. A worker holds its gate's
@@ -15,8 +17,8 @@ standard error, so its records arrive with that gate's output: a gate that
 raises in a worker then has a traceback in its standard error that the same
 gate does not have in a serial run.
 
-The four modules get the one logger named here, so the one switch covers
-each record.
+Each module that logs gets the one logger named here, so the one switch
+covers each record.
 """
 
 from __future__ import annotations
