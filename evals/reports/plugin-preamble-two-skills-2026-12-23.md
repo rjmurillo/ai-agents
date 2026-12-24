@@ -33,6 +33,7 @@ Model: `claude-sonnet-5-5`. Both acceptance gates returned PASS, with no reason 
 - This is the second run. The first, before the review fixes, also passed both gates and scored the same. It flagged R2, because the scenario expected the word "rename" and the model wrote "Renaming". R2 now expects "renam", and R6 no longer calls its key live.
 - The scenarios score 100 percent on both sides. They show no regression. They do not show a behavior gain, and that includes C9 and R9, which test always-on rules.
 - ADR-130 decision 5 measured the behavior lift of the preamble text on its own scenario set. This run did not repeat it.
+- After the second run, one HTML comment in `chestertons-fence` changed: the vendor-portability note. The eval was not repeated for it.
 - The author of the change wrote the scenarios, after the trim. Each is one turn that picks a label.
 - The probe shows that the text is in context right after the skill loads. It does not measure a later turn.
 

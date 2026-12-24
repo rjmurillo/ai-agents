@@ -102,4 +102,4 @@ python3 scripts/investigate.py --target path/to/file.py --change "remove unused 
 - `references/boy-scout-rule.md`: scope of improvements
 - `references/legacy-code-techniques.md`: refactoring legacy code
 
-<!-- vendor-portability: declared. Writes .project-toolkit/analysis/; reads .project-toolkit/architecture/ if present. -->
+<!-- vendor-portability: declared. Writes .project-toolkit/analysis/. The ADR read is best-effort. -->
