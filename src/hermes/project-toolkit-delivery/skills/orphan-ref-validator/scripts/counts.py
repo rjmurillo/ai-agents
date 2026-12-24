@@ -30,7 +30,10 @@ pins both halves.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+LOGGER = logging.getLogger("orphan_ref_validator")
 
 # This skill's own directory name. Its presence in a scanned repository's
 # catalog means that repository owns the skills, so its catalog is complete.
@@ -100,13 +103,19 @@ def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> dict
     skill = (script or Path(__file__)).resolve().parents[1]
     if skill.name != _THIS_SKILL or not (skill / "SKILL.md").exists():
         return None
-    root = skill.parents[1]
-    roots = root.parent.glob(f"{_PACK_PREFIX}*") if root.name.startswith(_PACK_PREFIX) else [root]
-    return {
-        name: catalog / name
-        for catalog in (plugin / "skills" for plugin in roots)
-        for name in _catalog_names(catalog) or ()
-    }
+    catalogs = [skill.parent]
+    pack = skill.parents[1]
+    if pack.name.startswith(_PACK_PREFIX):
+        catalogs += [p / "skills" for p in pack.parent.glob(f"{_PACK_PREFIX}*") if p != pack]
+    found: dict[str, Path] = {}
+    for catalog in catalogs:
+        try:
+            names = _catalog_names(catalog) or set()
+        except OSError as exc:
+            LOGGER.warning("could not read installed skills at %s: %s", catalog, exc)
+            continue
+        found.update((name, catalog / name) for name in names)
+    return found
 
 
 def enumerate_sibling_artifacts(repo_root: Path) -> frozenset[str]:

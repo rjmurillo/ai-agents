@@ -353,13 +353,15 @@ def owner_skills_for_script(line: str, script_ref: str) -> list[str]:
     """Return skills the line names as the owner of ``script_ref``.
 
     Two phrasings bind a script to one skill: "``ref`` in the ``owner``
-    skill" and "the ``owner`` skill's ``ref``". A skill named elsewhere on the
+    skill" and "the ``owner`` skill's ``ref``". "project-toolkit's" may stand
+    in place of "the" (issue #8069). A skill named elsewhere on the
     line is not an owner of this reference (issue #5872).
     """
     ref = re.escape(script_ref)
+    article = r"(?:the|project-toolkit['\u2019]s)"
     patterns = (
-        rf"`{ref}`\s+(?:in|of|from)\s+the\s+`([a-z][a-z0-9-]*)`\s+skill\b",
-        rf"\bthe\s+`([a-z][a-z0-9-]*)`\s+skill's\s+`{ref}`",
+        rf"`{ref}`\s+(?:in|of|from)\s+{article}\s+`([a-z][a-z0-9-]*)`\s+skill\b",
+        rf"\b{article}\s+`([a-z][a-z0-9-]*)`\s+skill's\s+`{ref}`",
     )
     return [
         match.group(1)
@@ -385,7 +387,8 @@ def is_plugin_attributed(lines: list[str], lineno: int, token: str) -> bool:
         BLOCKQUOTE_RE.sub("", lines[i]) if 0 <= i < len(lines) else ""
         for i in (lineno - 2, lineno - 1, lineno)
     )
-    before = previous + "\n"
+    # A heading is not part of the sentence below it.
+    before = "\n" if previous.startswith("#") else previous + "\n"
     after = "\n" + following
     name = rf"`(?P<token>{re.escape(token)})`"
     owner = r"(?<![\w-])`?project-toolkit(?:-[a-z]+)*`?(?![\w-])"

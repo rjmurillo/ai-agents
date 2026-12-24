@@ -586,7 +586,7 @@ def _resolves_in_named_skill(
         if _exists_under_repo(repo_root, local / script_ref):
             return True
         installed = plugin_skills.get(name)
-        if installed is None or local.is_dir():
+        if installed is None or (local / "SKILL.md").exists():
             continue
         if _exists_under_repo(installed, installed / script_ref):
             return True

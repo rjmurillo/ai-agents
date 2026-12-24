@@ -79,9 +79,9 @@ The loop adds a `./` prefix to each path, so a file name that starts with `-` is
 
 **Baseline known debt.** Save a full scan as JSON and pass it with `--baseline`. Baseline keys are positional (`target_file:line:kind:referenced_entity`), so regenerate the baseline after you edit a baselined file. Treat it as debt to pay down.
 
-**Skills from the installed plugin.** Your documents can name a project-toolkit skill without a copy of it in your repository. When your own `.claude/skills/` does not contain `orphan-ref-validator`, the scanner also checks the plugin it was installed with. On Hermes, it checks every installed `project-toolkit-*` pack. A script cited as "`scripts/x.py` in the `review` skill" resolves the same way. If neither place has the skill, the result depends on the text:
+**Skills from the installed plugin.** Your documents can name a project-toolkit skill without a copy of it in your repository. When your own `.claude/skills/` does not contain `orphan-ref-validator`, the scanner also checks the plugin it was installed with. On Hermes, it checks every installed `project-toolkit-*` pack. A script path that the text places "in the" named skill is looked up in the plugin too, and a script that is in neither place is always `critical`. If neither place has the skill, the skill name's result depends on the text:
 
-- The text credits the plugin, as in "project-toolkit's `technical-writing` skill": the finding is a `warn` that says the skill is unverified, and the scan exits `0`.
+- The text credits the plugin, as in "project-toolkit's `technical-writing` skill": the finding is a `warn` that says the skill is unverified. A `warn` alone exits `0`.
 - The text does not credit the plugin: the finding stays `critical`. In a repository with no `.claude/skills/` directory it is a `warn`, because there is no local catalog to check.
 
 The scanner does not search plugins other than project-toolkit.

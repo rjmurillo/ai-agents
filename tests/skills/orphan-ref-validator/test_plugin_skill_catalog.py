@@ -141,6 +141,7 @@ class TestInstalledScannerInConsumer:
         text = (
             "Run `scripts/real.py` in the `technical-writing` skill.\n"
             "Run `scripts/gone.py` in the `technical-writing` skill.\n"
+            "Run `scripts/real.py` in project-toolkit's `technical-writing` skill.\n"
         )
         code, data = run_installed(installed, consumer, text)
         assert code == 1
@@ -154,6 +155,21 @@ class TestInstalledScannerInConsumer:
         text = "Run `scripts/real.py` in the `technical-writing` skill.\n"
         code, data = run_installed(installed, consumer, text)
         assert (code, [f["kind"] for f in data["findings"]]) == (1, ["script_path"])
+
+    def test_leftover_local_directory_does_not_block_the_plugin(self, installed, consumer):
+        (_scan.skills_dir(consumer) / "technical-writing" / "__pycache__").mkdir(parents=True)
+        script = installed / "technical-writing" / "scripts" / "real.py"
+        script.parent.mkdir()
+        script.write_text("", encoding="utf-8")
+        text = "Run `scripts/real.py` in the `technical-writing` skill.\n"
+        code, data = run_installed(installed, consumer, text)
+        assert (code, data["findings"]) == (0, [])
+
+    def test_catalog_directory_may_have_any_name(self, installed, consumer, tmp_path):
+        custom = tmp_path / "workspace" / "custom-skills"
+        shutil.copytree(installed, custom)
+        code, data = run_installed(custom, consumer, ISSUE_TEXT)
+        assert (code, data["findings"]) == (0, [])
 
     def test_sibling_packs_resolve(self, installed, consumer, tmp_path):
         plugins = tmp_path / "hermes-plugins"
@@ -184,6 +200,27 @@ class TestEnumeratePluginSkills:
         assert enumerate_plugin_skills(consumer, script) == {
             name: installed / name for name in ("orphan-ref-validator", "technical-writing")
         }
+
+    def test_unreadable_pack_is_skipped_with_a_warning(
+        self, installed, consumer, tmp_path, monkeypatch, caplog
+    ):
+        plugins = tmp_path / "packs"
+        delivery = plugins / "project-toolkit-delivery" / "skills"
+        shutil.copytree(installed, delivery)
+        locked = plugins / "project-toolkit-quality" / "skills"
+        add_skill(locked, "locked-skill")
+        real_iterdir = Path.iterdir
+
+        def iterdir(self):
+            if self == locked:
+                raise PermissionError(13, "denied", str(self))
+            return real_iterdir(self)
+
+        monkeypatch.setattr(Path, "iterdir", iterdir)
+        script = delivery / "orphan-ref-validator" / "scripts" / "counts.py"
+        found = enumerate_plugin_skills(consumer, script)
+        assert set(found) == {"orphan-ref-validator", "technical-writing"}
+        assert str(locked) in caplog.text
 
     def test_none_when_script_is_not_in_a_catalog(self, consumer, tmp_path):
         assert enumerate_plugin_skills(consumer, tmp_path / "bin" / "scripts" / "x.py") is None
@@ -217,6 +254,7 @@ def test_scan_ignores_the_installed_catalog_unless_given_one(consumer):
         ("> project-toolkit's\n> `a-b` skill", 2, True),
         # A bare plugin name before the token is not a credit.
         ("# Moving off project-toolkit\n`a-b` skill replaces it.", 2, False),
+        ("## Moving off the project-toolkit plugin\n`a-b` skill replaces it.", 2, False),
         # The owner is on the line, but it does not own this token.
         ("project-toolkit ships many. Use the `a-b` skill", 1, False),
         ("project-toolkit's `c-d` skill and the `a-b` skill", 1, False),
