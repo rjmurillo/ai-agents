@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,20 @@ class TestSeedLegDurations:
         monkeypatch.setattr(mod, "_PROJECT_ROOT", tmp_path)
         mod.main(["--partition", "pr-autofix"])
         assert not (tmp_path / mod.LEG_DURATIONS_DIR).exists()
+
+
+@pytest.mark.parametrize("restored", [b'{"a::t": 1.0}', None])
+def test_a_split_leg_reports_the_map_it_partitioned_from(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, restored: bytes | None
+) -> None:
+    """The coverage job compares these files across legs (issue #7835)."""
+    capture_runner(monkeypatch)
+    monkeypatch.setattr(mod, "_PROJECT_ROOT", tmp_path)
+    expected = "missing"
+    if restored is not None:
+        (tmp_path / mod.DURATIONS_RESTORE_PATH).parent.mkdir()
+        (tmp_path / mod.DURATIONS_RESTORE_PATH).write_bytes(restored)
+        expected = hashlib.sha256(restored).hexdigest()[:12]
+    mod.main(["--partition", "split-4"])
+    report = tmp_path / mod.LEG_DURATIONS_DIR / mod.leg_digest_name("split-4")
+    assert report.read_text(encoding="utf-8") == f"{expected}\n"
