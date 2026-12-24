@@ -207,7 +207,7 @@ directly instead of raw `gh`.
 | `reopen_pr.py` | `.claude/skills/github/scripts/pr/` | Reopen pull request |
 | `merge_pr.py` | `.claude/skills/github/scripts/pr/` | Merge pull request |
 | `get_pr_checks.py` | `.claude/skills/github/scripts/pr/` | Get PR check status |
-| `get_pr_check_logs.py` | `.claude/skills/github/scripts/pr/` | Get PR check logs |
+| `get_pr_check_logs.py` | `.claude/skills/github/scripts/pr/` | Get failed check logs for a PR or a run ID |
 | `get_pr_reviewers.py` | `.claude/skills/github/scripts/pr/` | Get PR reviewers |
 | `get_pr_review_comments.py` | `.claude/skills/github/scripts/pr/` | Get review comments |
 | `get_pr_comments_by_reviewer.py` | `.claude/skills/github/scripts/pr/` | Get comments by reviewer |
