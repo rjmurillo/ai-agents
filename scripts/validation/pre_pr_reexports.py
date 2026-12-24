@@ -37,6 +37,7 @@ from check_promotion_exceptions import validate_promotion_exceptions
 from check_push_lock_paths import validate_push_lock_paths
 from check_required_context_conditions import validate_required_context_conditions
 from check_serena_memory_worktree_scope import validate_serena_memory_worktree_scope
+from check_skill_raw_gh import validate_skill_raw_gh
 from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
@@ -128,6 +129,7 @@ __all__ = [
     "validate_skill_description_budget",
     "validate_agent_description_budget",
     "validate_skill_memory_references",
+    "validate_skill_raw_gh",
     "validate_skill_artifact_flow_declarations",
     "validate_skill_routing_roles_declarations",
     "validate_skill_shell_placeholders",
