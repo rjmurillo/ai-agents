@@ -23,6 +23,7 @@ if _script_dir not in sys.path:
 
 from commit_ancestry import check_ancestor
 from github_core.api import assert_gh_authenticated, gh_graphql, resolve_repo_params
+from github_core.output import add_output_format_arg, get_output_format
 
 try:
     from markdown_it import MarkdownIt
@@ -99,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=".",
         help="Local git repository path used for ancestry checks.",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -499,7 +501,17 @@ def main(argv: list[str] | None = None) -> int:
         args.repo_path,
     )
     _warn_raw_scans(report["raw_scan_comments"])
-    print(json.dumps(report, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(report, indent=2))
+        return 0
+    print(
+        f"PR #{args.pull_request}: {report['sha_reference_count']} commit reference(s) in "
+        f"{report['resolved_thread_count']} resolved thread(s): "
+        f"{report['reachable_count']} reachable, {report['unreachable_count']} unreachable, "
+        f"{report['invalid_count']} invalid, {report['ambiguous_count']} ambiguous"
+    )
+    if report["failure_reason"]:
+        print(f"  Incomplete: {report['failure_reason']}")
     return 0
 
 

@@ -76,19 +76,15 @@ CONFIG = "src/claude/skills/pr/pr-review-config.yaml"
 CHANGED = "changed"
 ADDED = "added"
 STALE = "stale"
-STALE_REMEDY = (
-    "dispatch-closure: STALE files match every merge base but not the base ref. "
-    "STALE findings alone do not fail the check"
-)
 _PR_NUMBER = 1  # command templates substitute {pr}; the value does not change which files are named
 
 
-def _load_sibling(name: str) -> ModuleType:
-    """Load ``<name>.py`` by path from this trusted tool root, never by name.
+def _load_sibling(name: str, folder: str = "ci") -> ModuleType:
+    """Load ``scripts/<folder>/<name>.py`` by path from this trusted tool root, never by name.
 
     Neither ``sys.path`` nor the head work tree can substitute it.
     """
-    path = Path(__file__).resolve().parent / f"{name}.py"
+    path = Path(__file__).resolve().parents[1] / folder / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"vdc_{name.lstrip('_')}", path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
@@ -99,6 +95,8 @@ def _load_sibling(name: str) -> ModuleType:
 
 _REF_LINKS = _load_sibling("_ref_links")
 _EXEMPTION = _load_sibling("_link_exemption")
+closure_report = _load_sibling("dispatch_closure_report", "validation")
+_plain = closure_report.plain
 _base_blob = _REF_LINKS.base_blob
 _blob_id = _REF_LINKS.blob_id
 _in_ref = _REF_LINKS.in_ref
@@ -124,6 +122,7 @@ class Report:
     exempt: list[str] = field(default_factory=list)
     unresolved: list[str] = field(default_factory=list)
     stale: list[str] = field(default_factory=list)
+    checker: list[str] = field(default_factory=list)
 
     @property
     def clean(self) -> bool:
@@ -131,9 +130,9 @@ class Report:
         found = (self.changed, self.removed, self.added, self.symlinks, self.unresolved)
         return not any(found)
 
-    def to_json(self) -> dict[str, Any]:
+    def found(self) -> dict[str, list[str]]:
+        # Every list of the report under its output key.
         return {
-            "examined": self.examined,
             "changed": sorted(self.changed),
             "removed": sorted(self.removed),
             "symlinks": sorted(self.symlinks),
@@ -141,7 +140,11 @@ class Report:
             "added": sorted(self.added),
             "unresolved": sorted(self.unresolved),
             "stale": sorted(self.stale),
+            "checker_changed": sorted(self.checker),
         }
+
+    def to_json(self) -> dict[str, Any]:
+        return {"examined": self.examined, **self.found()}
 
 
 def _load_gate(tool_root: Path) -> ModuleType:
@@ -280,6 +283,21 @@ def _missing_roots(
     return [path for path in missing if path not in stale], stale
 
 
+def _changed_checker_files(
+    tool_root: Path, base_ref: str, head_root: Path, head_sha: str | None, forks: list[str]
+) -> list[str]:
+    # Context for a reader, never a finding. `_missing_roots` tells a file the head
+    # deleted from one the base added later.
+    known = [path for path in closure_report.CHECKER_FILES if _in_ref(tool_root, base_ref, path)]
+    _, base_added = _missing_roots(tool_root, head_root, base_ref, known, forks)
+    return [
+        path
+        for path in known
+        if path not in base_added
+        and _classify(tool_root, base_ref, head_root, head_sha, path, forks) == CHANGED
+    ]
+
+
 def _new_symlinks(
     tool_root: Path,
     head_root: Path,
@@ -343,6 +361,7 @@ def verify(tool_root: Path, head_root: Path, base_ref: str, head_sha: str | None
     )
     report.stale.extend(stale_links)
     report.unresolved.extend(unresolved)
+    report.checker = _changed_checker_files(tool_root, base_ref, head_root, head_sha, forks)
     return report
 
 
@@ -430,43 +449,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--advisory", action="store_true", help="Report, but exit 0 unless a config error."
     )
     parser.add_argument("--json", action="store_true", help="Print the report as JSON.")
+    parser.add_argument(
+        "--github-output",
+        action="store_true",
+        help="Also write the report to $GITHUB_OUTPUT.",
+    )
     return parser
-
-
-def _plain(line: str) -> str:
-    """ASCII with every control character escaped.
-
-    A head file name reaches this output through a literal dynamic load. A line
-    feed followed by `::error::` or `::stop-commands::` would start a workflow
-    command at the beginning of a log line, so a name is never printed raw.
-    """
-    ascii_line = line.encode("ascii", "backslashreplace").decode("ascii")
-    return re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\x{ord(m.group()):02x}", ascii_line)
 
 
 def _print(report: Report, as_json: bool) -> None:
     if as_json:
         print(json.dumps(report.to_json(), indent=2))
         return
-    print(
-        f"dispatch-closure: {report.examined} files examined; {len(report.changed)} differ, "
-        f"{len(report.removed)} removed, {len(report.added)} not in the base ref, "
-        f"{len(report.symlinks)} new symlinks, {len(report.unresolved)} unresolved loads, "
-        f"{len(report.stale)} stale, {len(report.exempt)} exempt install links"
-    )
-    for label, items in (
-        ("DIFFERS", report.changed),
-        ("REMOVED", report.removed),
-        ("SYMLINK", report.symlinks),
-        ("NEW", report.added),
-        ("UNRESOLVED", report.unresolved),
-        ("STALE", report.stale),
-        ("EXEMPT", report.exempt),
-    ):
-        for item in sorted(items):
-            print(_plain(f"dispatch-closure: {label} {item}"))
-    if report.stale:
-        print(STALE_REMEDY)
+    closure_report.print_findings(report.found(), examined=report.examined, clean=report.clean)
 
 
 def _head_root(args: argparse.Namespace, scratch: Path) -> Path:
@@ -493,6 +488,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(_plain(f"ERROR: {exc}"), file=sys.stderr)
         return EXIT_CONFIG
     _print(report, args.json)
+    if args.github_output:
+        closure_report.write_job_output(report.found(), clean=report.clean)
     return EXIT_OK if report.clean or args.advisory else EXIT_DIFFERS
 
 

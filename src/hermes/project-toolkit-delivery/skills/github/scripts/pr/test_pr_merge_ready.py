@@ -38,6 +38,10 @@ Exit codes follow ADR-035:
         a JSON error envelope on stdout with ``Error.Type`` ``NotFound``. A
         caller that retries on 3 must not retry when that Type is NotFound.
     4 - Auth error
+
+``--output-format human`` prints the verdict and its reasons on stdout, with no
+JSON and no error envelope. ``json`` prints the flat result object on stdout and
+the verdict on stderr. The exit codes are the same in every format.
 """
 
 from __future__ import annotations
@@ -88,6 +92,7 @@ from github_core.checks_rollup import (
     partition_rows_by_run,
 )
 from github_core.not_found import is_pr_not_found
+from github_core.output import add_output_format_arg, get_output_format
 from github_core.review_thread_pager import ReviewThreadsIncompleteError, collect_all_review_threads
 
 # ---------------------------------------------------------------------------
@@ -577,8 +582,10 @@ def _count_passed_checks(
 # ---------------------------------------------------------------------------
 
 
-def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
+def _exit_pr_not_found(message: str, pr_number: int, output_format: str = "json") -> NoReturn:
     """Exit 3 (ADR-035 external) with a NotFound envelope on stdout.
+
+    ``human`` output gets the stderr message only.
 
     Exit 3 also means a retryable ruleset lookup failure or a transport fault,
     so ``Error.Type`` is the signal that tells a deleted PR from an outage.
@@ -590,6 +597,8 @@ def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
     (``scripts/github_core/output.py``): Success, Data, Error, Metadata.
     """
     print(message, file=sys.stderr)
+    if output_format == "human":
+        raise SystemExit(3)
     print(
         json.dumps(
             {
@@ -608,7 +617,9 @@ def _exit_pr_not_found(message: str, pr_number: int) -> NoReturn:
     raise SystemExit(3)
 
 
-def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> dict:
+def _fetch_pr_data(
+    owner: str, repo: str, pr_number: int, op_start: float, output_format: str = "json"
+) -> dict:
     """Run the merge-ready GraphQL query. Exits on auth/transport/missing PR.
 
     Emits a structured `op=merge_ready_failed reason=... duration_ms=...`
@@ -631,7 +642,9 @@ def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> di
                 repo,
                 duration_ms,
             )
-            _exit_pr_not_found(f"PR #{pr_number} not found in {owner}/{repo}", pr_number)
+            _exit_pr_not_found(
+                f"PR #{pr_number} not found in {owner}/{repo}", pr_number, output_format
+            )
         logger.warning(
             "op=merge_ready_failed pr=%d owner=%s repo=%s "
             "reason=graphql_error duration_ms=%d error=%s",
@@ -657,7 +670,7 @@ def _fetch_pr_data(owner: str, repo: str, pr_number: int, op_start: float) -> di
             repo,
             duration_ms,
         )
-        _exit_pr_not_found(f"PR #{pr_number} not found", pr_number)
+        _exit_pr_not_found(f"PR #{pr_number} not found", pr_number, output_format)
     return pr
 
 
@@ -1895,6 +1908,7 @@ def check_merge_readiness(
     dispositions_file: str | None = None,
     is_bot: bool = False,
     expected_head_sha: str = "",
+    output_format: str = "json",
 ) -> dict:
     """Check if a PR is ready to merge. Sergeant orchestrator.
 
@@ -1903,7 +1917,7 @@ def check_merge_readiness(
     result describe a commit the caller never saw, and the PR is not ready.
     """
     op_start = time.monotonic()
-    pr = _fetch_pr_data(owner, repo, pr_number, op_start)
+    pr = _fetch_pr_data(owner, repo, pr_number, op_start, output_format)
 
     reasons: list[str] = []
     _evaluate_head_pin(pr, expected_head_sha, reasons)
@@ -2229,12 +2243,14 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help="Head SHA the caller reviewed. A different head makes the PR not ready.",
     )
+    add_output_format_arg(parser)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     assert_gh_authenticated()
+    output_format = get_output_format(args.output_format)
 
     resolved = resolve_repo_params(args.owner, args.repo)
     owner = resolved.owner
@@ -2250,17 +2266,28 @@ def main(argv: list[str] | None = None) -> int:
         dispositions_file=args.dispositions_file,
         is_bot=args.is_bot,
         expected_head_sha=args.expected_head_sha,
+        output_format=output_format,
     )
 
-    print(json.dumps(result, indent=2))
+    # The verdict lines are the whole answer in human output, and a side note
+    # to the JSON object otherwise.
+    verdict_stream = sys.stdout
+    if output_format == "json":
+        print(json.dumps(result, indent=2))
+        verdict_stream = sys.stderr
+    else:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
 
     if result["CanMerge"]:
-        print(f"PR #{args.pull_request} is READY to merge", file=sys.stderr)
+        print(f"PR #{args.pull_request} is READY to merge", file=verdict_stream)
         return 0
 
-    print(f"PR #{args.pull_request} is NOT ready to merge", file=sys.stderr)
+    print(f"PR #{args.pull_request} is NOT ready to merge", file=verdict_stream)
     for reason in result["Reasons"]:
-        print(f"  - {reason}", file=sys.stderr)
+        print(f"  - {reason}", file=verdict_stream)
     # Each lookup failure adds exactly one reason. When they are the only reasons,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.
