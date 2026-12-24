@@ -4,7 +4,7 @@ Written 2026-12-23, before any candidate in this round was labeled. The split, t
 
 ## Question
 
-What share of the candidates that `workaround_candidates` lists are real workarounds? The gate is criterion 19 of the script-first spec: at least 60 percent on an unseen set.
+What share of the candidates that `workaround_candidates` lists are real workarounds? The gate is criterion 19 of the script-first spec, which issue #7950 repeats: at least 60 percent on an unseen set.
 
 ## Corpus
 

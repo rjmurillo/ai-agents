@@ -108,6 +108,8 @@ BLOCKERS = {
     "missing module": "ModuleNotFoundError: No module named 'yaml'",
     "missing program": "zsh:1: command not found: jq",
     "missing interpreter": "env: 'node': No such file or directory",
+    "missing interpreter, GNU env": "/usr/bin/env: \u2018node\u2019: No such file or directory",
+    "missing interpreter, bash": "bash: ./t.sh: /bin/zsh: bad interpreter: No such file",
     "stale lock": "fatal: Unable to create '/r/.git/index.lock': File exists.",
     "read-only disk": "error: cannot open '/r/FETCH_HEAD': Read-only file system",
     "denied write": "mv: cannot move 'a' to 'b': Permission denied",
@@ -128,6 +130,15 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     output = "E   ModuleNotFoundError: No module named 'yaml'\n=== 1 failed, 3 passed in 1s ==="
     _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
+
+
+def test_a_blocker_counts_even_when_an_inline_program_hit_it() -> None:
+    output = "File \"<string>\", line 1\nModuleNotFoundError: No module named 'yaml'"
+    failed, worked = (
+        f"python3 -c 'import yaml'; {FAILED}",
+        f"uv run python -c 'import yaml'; {FAILED}",
+    )
+    _assert_candidates(1, output, failed, worked)
 
 
 def test_a_safety_denial_that_mentions_a_blocker_is_not_a_candidate() -> None:

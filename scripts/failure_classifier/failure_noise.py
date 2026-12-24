@@ -6,18 +6,28 @@ tool that a later call got past. Most failed calls in a session are not that.
 
 - the agent's inline program or scratch script crashed;
 - the command failed on a file it had just written (a probe under edit);
+- a scratch file the agent meant to write first was missing;
 - the target already existed, so a rerun of the agent's own step failed;
-- the output holds a verdict (``[FAIL] ...``, ``2 failed in 3s``, a failed Git
-  hook step, a compiler diagnostic): the tool worked and said no;
+- the output is a verdict line (``[FAIL] ...``): the tool worked and said no;
+- a safety check denied the command.
+
+``is_workaround_noise`` adds kinds that make a poor workaround lead. A caller that
+counts failures across sessions must not use it, because a wrong path that many
+sessions hit is a finding there:
+
+- the output holds any other verdict: a test or linter summary, a failed Git
+  hook step, a compiler diagnostic;
 - the call asked for help text, and a trailing probe set the exit code;
-- a path the agent named does not exist;
-- a safety check denied the command, or the harness could not run that check.
+- a file or directory is missing;
+- the harness could not run its safety check;
+- the harness cut the traceback of an inline program.
+
+``names_a_blocker`` answers the opposite question: which failures say outright
+that the environment stood in the way. ``workarounds`` asks it first, so a named
+blocker counts even from a check command or an inline program.
 
 Each pattern was seen in local transcripts, on 2026-11-28 or 2026-12-23. A miss
 here leaves a noisy lead in the report; a wrong match drops a real one.
-
-``names_a_blocker`` answers the opposite question: which failures say outright
-that the environment stood in the way. Those are leads even from a check command.
 
 Stdlib only, plus ``command_shape``.
 """
@@ -38,11 +48,38 @@ _PROBE_SUFFIXES = (".py", ".sh", ".ps1", ".js", ".ts", ".rb", ".pl")
 
 _SCRATCH = "(?:" + "|".join(re.escape(marker) for marker in SCRATCH_PATH_MARKERS) + ")"
 # A traceback frame in ``<string>`` or ``<stdin>`` (``python -c``, a heredoc), or
-# in a file under a scratch path. The harness can cut the frame before its line number.
+# in a file under a scratch path.
 _OWN_CODE_CRASH = re.compile(
-    r'File "(?:<(?:string|stdin)>"|[^"\n]{0,400}' + _SCRATCH + r'[^"\n]{0,400}", line \d+)'
+    r'File "(?:<(?:string|stdin)>|[^"\n]{0,400}' + _SCRATCH + r'[^"\n]{0,400})", line \d+'
+)
+_MISSING_SCRATCH_FILE = re.compile(
+    r"(?m)^.{0,400}" + _SCRATCH + r".{0,400}(?:No such file or directory|cannot access)"
+    r"|^.{0,200}(?:No such file or directory|cannot access).{0,400}" + _SCRATCH
 )
 _ALREADY_EXISTS = re.compile(r"\balready exists\b")
+_VERDICT_LINE = re.compile(r"(?m)^\s*(?:\x1b\[[\d;]*m)?\[FAIL\]")
+_SAFETY_DENIAL = "denied this command"
+
+
+def is_self_inflicted(command: str, error: str) -> bool:
+    """True when the failed ``command`` with output ``error`` is not a gap.
+
+    Returns:
+        True when the failed ``command`` with output ``error`` is not a gap.
+    """
+    text = error[:SCAN_MAX_CHARS]
+    return bool(
+        _OWN_CODE_CRASH.search(text)
+        or _MISSING_SCRATCH_FILE.search(text)
+        or _ALREADY_EXISTS.search(text)
+        or _VERDICT_LINE.search(text)
+        or _SAFETY_DENIAL in text
+    ) or any(
+        len(name) >= _PROBE_NAME_MIN and name.endswith(_PROBE_SUFFIXES) and name in text
+        for name in {posixpath.basename(target) for target in shell_write_targets(command)}
+    )
+
+
 _ANSI = re.compile(r"\x1b\[[\d;]*m")
 # A test runner, linter, compiler, or Git hook that ran and reported a failure.
 _VERDICT = re.compile(
@@ -55,33 +92,30 @@ _VERDICT = re.compile(
 )
 _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
-# ``env: 'node': No such file or directory`` is a missing program, not a wrong path.
+# ``env: 'node': No such file or directory`` is a missing program, not a missing path.
 _MISSING_PATH = re.compile(
     r"(?mi)^(?!(?:/usr/bin/)?env: ).*(?:No such file or directory|cannot access)"
 )
+_CUT_INLINE_TRACEBACK = re.compile(r'File "<(?:string|stdin)>"')
 _SAFETY_MARKERS: tuple[str, ...] = (
-    "denied this command",
+    _SAFETY_DENIAL,
     "so auto mode cannot determine the safety of",
 )
 
 
-def is_self_inflicted(command: str, error: str) -> bool:
-    """True when the failed ``command`` with output ``error`` is not a gap.
+def is_workaround_noise(command: str, error: str) -> bool:
+    """True when the failed ``command`` with output ``error`` is a poor workaround lead.
 
     Returns:
-        True when the failed ``command`` with output ``error`` is not a gap.
+        True for every ``is_self_inflicted`` failure and for the finder-only kinds.
     """
     text = _ANSI.sub("", error[:SCAN_MAX_CHARS])
-    return bool(
-        _OWN_CODE_CRASH.search(text)
+    return is_self_inflicted(command, error) or bool(
+        _VERDICT.search(text)
         or _MISSING_PATH.search(text)
-        or _ALREADY_EXISTS.search(text)
-        or _VERDICT.search(text)
+        or _CUT_INLINE_TRACEBACK.search(text)
         or any(marker in text for marker in _SAFETY_MARKERS)
         or (_HELP_FLAG.search(command) and _USAGE_LINE.search(text))
-    ) or any(
-        len(name) >= _PROBE_NAME_MIN and name.endswith(_PROBE_SUFFIXES) and name in text
-        for name in {posixpath.basename(target) for target in shell_write_targets(command)}
     )
 
 
@@ -89,7 +123,8 @@ def is_self_inflicted(command: str, error: str) -> bool:
 # flag or a refused value is left out: the same text covers the agent's own slip.
 _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
-    r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b|^env: '"
+    r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
+    r"|^(?:/usr/bin/)?env: ['\u2018]|\bbad interpreter: No such file\b"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"

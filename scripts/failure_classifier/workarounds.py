@@ -43,7 +43,7 @@ from scripts.failure_classifier.classifier import (
     is_denial,
 )
 from scripts.failure_classifier.command_shape import action_heads, strip_cd_prefix
-from scripts.failure_classifier.failure_noise import is_self_inflicted, names_a_blocker
+from scripts.failure_classifier.failure_noise import _ANSI, is_workaround_noise, names_a_blocker
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -256,7 +256,6 @@ def _error_lines(error: str) -> list[str]:
 # failure word in the middle of ordinary output (a commit subject, a status
 # line) does not count: a compound command can exit non-zero and print only that.
 _FAILURE_SCAN_LINES = 40
-_ANSI = re.compile(r"\x1b\[[\d;]*m")
 _ERROR_LINE = re.compile(
     r"^(?:[\w./()\[\]'\"-]{1,80}: ?){0,3}(?:error|fatal|fail(?:ed|ure)?|denied|invalid|unknown"
     r"|unrecogni[sz]ed|unable|cannot|can't|usage|refus(?:ed|ing)|rejected|missing|abort(?:ed)?"
@@ -321,7 +320,7 @@ def _is_candidate_failure(event: FailureEvent) -> bool:
     return names_a_blocker(event.error) or (
         not _is_check(event)
         and _has_failure_message(event.error)
-        and not is_self_inflicted(text, event.error)
+        and not is_workaround_noise(text, event.error)
     )
 
 
