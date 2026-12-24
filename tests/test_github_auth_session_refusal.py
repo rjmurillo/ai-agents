@@ -454,6 +454,8 @@ class TestAssertRestOnly:
             (GhAuthStatus.MISSING_GH, 4),
             (GhAuthStatus.RATE_LIMITED, 3),
             (GhAuthStatus.TRANSIENT_ERROR, 3),
+            (GhAuthStatus.CREDENTIAL_HANG, 4),
+            (GhAuthStatus.PROBE_TIMEOUT, 3),
         ],
     )
     def test_rest_only_still_fails_every_other_refusal(self, status, code):

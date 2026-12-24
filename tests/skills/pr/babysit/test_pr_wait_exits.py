@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -19,6 +20,7 @@ _node = _helpers.node
 _pr = _helpers.pr_payload
 pw = _helpers.pw
 pws = _helpers.pws
+_EXIT_AUTH = 4
 
 
 def test_main_exits_four_on_snapshot_auth_failure(
@@ -32,6 +34,20 @@ def test_main_exits_four_on_snapshot_auth_failure(
     monkeypatch.setattr(api, "gh_graphql", no_auth)
 
     assert pw.main(["5", "--repo", "o/r"]) == 4
+
+
+@pytest.mark.usefixtures("isolated_state")
+def test_a_credential_hang_logs_its_whole_remedy(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    remedy = f"{'The local gh credential lookup hung. ' * 15}Clear the stuck gh auth login."
+    monkeypatch.setattr(pw, "fetch_snapshot", Mock(return_value=(_pr(), "me")))
+    monkeypatch.setattr(pw, "fetch_gate", Mock(side_effect=pw.AuthError(remedy)))
+
+    code = pw.main(["5", "--repo", "o/r"])
+    log = capsys.readouterr().err
+    if code != _EXIT_AUTH or remedy not in log:
+        pytest.fail(f"exit {code}, log: {log}")
 
 
 def test_main_exits_three_on_null_pull_request(

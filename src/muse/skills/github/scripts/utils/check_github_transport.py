@@ -19,8 +19,10 @@ Three environments produce three different answers:
 Exit codes follow ADR-035:
     0 - The gh capability check completed; read ``transport`` for the verdict
     2 - Config error (plugin lib missing)
-    3 - External error (quota refusal or transport wobble; retry shortly)
-    4 - Auth error (a credential fault the operator can fix)
+    3 - External error (quota refusal, transport wobble, or a probe timeout
+        with no known cause; retry shortly)
+    4 - Auth error (a credential fault or local credential hang the operator
+        can fix)
 
 Exit 0 is not a promise that a usable transport exists. It says this check ran
 and reached a verdict about ``gh``. ``gh_unusable`` in particular is a
