@@ -458,7 +458,7 @@ def test_tighten_needs_a_budget_file_with_a_cap(tmp_path, monkeypatch, capsys):
 # lower them when `--tighten` lowers the budget file. Raising one, or the cap,
 # lets descriptions grow back, so that edit needs the owner's approval. The owner
 # approved one over-cap text, for `pr`, on 2026-12-24; each root ships that skill.
-_MAX_GRANDFATHERED = 1
+_APPROVED_OVER_CAP = {"pr": "19bc18ece7b7775d"}
 _MAX_OVER_CAP = {_ROOT_CLAUDE: 1, _ROOT_SRC_CLAUDE: 1, _ROOT_COPILOT: 1}
 
 
@@ -467,7 +467,7 @@ def test_live_ratchet_has_not_grown():
 
     assert config.description_cap is not None
     assert config.description_cap.max_chars == _CAP
-    assert len(config.description_cap.grandfathered) <= _MAX_GRANDFATHERED
+    assert config.description_cap.grandfathered == _APPROVED_OVER_CAP
     assert set(config.roots) == set(_MAX_OVER_CAP)
     for root, limits in config.roots.items():
         assert limits.max_over_cap_descriptions is not None, root
@@ -489,17 +489,3 @@ def test_live_tree_passes_the_cap():
     ]
 
     assert all(result.passed for result in results)
-
-
-def test_live_budget_excepts_only_the_approved_pr_text() -> None:
-    """The owner approved one over-cap text on 2026-12-24; another skill or text must fail."""
-    cap = cap_check.parse_description_cap(
-        json.loads(_LIVE_BUDGET.read_text(encoding="utf-8"))["description_cap"]
-    )
-    template = (_REPO / "templates/skills/pr.SKILL.md.tmpl").read_text(encoding="utf-8")
-    line = next(row for row in template.splitlines() if row.startswith("description: "))
-    description = json.loads(line.removeprefix("description: "))
-
-    assert cap.max_chars == _CAP
-    assert cap.grandfathered == {"pr": "19bc18ece7b7775d"}
-    assert cap_check.fingerprint(description) == cap.grandfathered["pr"]
