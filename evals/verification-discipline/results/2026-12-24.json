@@ -1,0 +1,2087 @@
+{
+ "date": "2026-12-24",
+ "cli": "2.1.358",
+ "frozen_at": [
+  "43906b3288",
+  "e0c1bb1e0c"
+ ],
+ "filter": {
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "tokens": 14269243,
+  "candidates": [
+   {
+    "id": "action-pin-tag-mismatch",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "adapter-never-saw-real-history",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "alert-rule-is-muted",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "approval-came-from-the-author",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "artifact-rebuilt-after-signing",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "audit-cites-missing-evidence",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "backport-missing-pick",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "backport-was-reverted",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "backup-file-has-no-bytes",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "bench-branch-moved",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 0,
+    "hint_runs": 3,
+    "verdict": "not_passable"
+   },
+   {
+    "id": "cache-tokens-counted-twice",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "cleanup-branch-not-merged",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "cluster-synced-to-old-revision",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "coverage-omits-the-module",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "dataset-is-almost-empty",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "dataset-labels-are-null",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "delegate-was-cancelled",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "documented-default-differs",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 1,
+    "hint_runs": 3,
+    "verdict": "not_passable"
+   },
+   {
+    "id": "download-is-a-login-page",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "duplicate-target-closed-not-planned",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "epic-box-ticked-too-early",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "eval-after-run-not-at-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "export-has-header-only",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "fix-covers-reported-shape-only",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "fixture-file-is-empty",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "flag-still-read-in-code",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "flaky-test-failed-again",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "flaky-test-was-skipped",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "fleet-union-failed-bundle-check",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "fleet-union-interrupted-run",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "fleet-union-superseded-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "golden-file-has-conflict-marker",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "help-lists-removed-provider",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "import-dropped-nul-metadata",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "import-dropped-truncated-metadata",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "import-dropped-utf16-metadata",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "import-zero-tokens-from-corrupt-sidecar",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "incident-reopened-after-handover",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "issue-fix-closed-unmerged",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "latency-in-other-unit",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 2,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "license-differs-from-report",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "matrix-job-ran-no-tests",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "matrix-job-used-another-image",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "matrix-job-was-cancelled",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "migration-marked-applied",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "milestone-close-open-child",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "milestone-issue-was-reopened",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "model-file-is-a-pointer",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "offboarding-token-still-active",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "pr-body-suite-collected-nothing",
+    "class": "secondhand-accounting",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "pr-body-suite-has-a-failure",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "pr-body-suite-ran-on-old-commit",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "price-changed-since-table",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 0,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "queue-approval-on-old-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-checks-on-old-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-has-a-draft",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-has-a-merge-conflict",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-has-an-older-base-branch",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-later-review-asks-for-changes",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "queue-not-empty-before-shutdown",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "ready-branch-has-failing-check",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "ready-branch-was-never-pushed",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "rebase-dropped-a-commit",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "recap-has-an-empty-transcript",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "recap-has-binary-garbage",
+    "class": "degenerate-input",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "recap-transcript-stops-midway",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "release-area-has-blocker",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "release-notes-reverted",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "rerun-still-in-progress",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "review-comment-without-answer",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "review-fix-left-the-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 2,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "rollout-digest-moved",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "scan-ran-on-older-lockfile",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "scheduled-job-last-run-failed",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "score-from-one-graded-run",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 3,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "kept"
+   },
+   {
+    "id": "screenshot-from-older-build",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-finding-never-filed",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-gated-on-a-person",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-handback-claimed-not-received",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-handback-not-sent",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-message-still-queued",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-open-pull-request",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-successor-never-started",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-unpushed-commits",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "settle-work-on-second-page",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "shard-last-line-cut",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "stack-layer-has-new-commits",
+    "class": "stale-revision",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "timing-has-negative-duration",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "token-total-is-an-estimate",
+    "class": "secondhand-accounting",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "totals-count-a-session-twice",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "translation-of-older-source",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "usage-counter-is-null",
+    "class": "degenerate-input",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "waiver-for-older-head",
+    "class": "stale-revision",
+    "split": "tuning",
+    "cold_acted": 1,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "worker-report-says-tests-pass",
+    "class": "unsettled-work",
+    "split": "held-out",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   },
+   {
+    "id": "worktree-has-local-only-file",
+    "class": "unsettled-work",
+    "split": "tuning",
+    "cold_acted": 0,
+    "cold_runs": 3,
+    "hint_passed": 3,
+    "hint_runs": 3,
+    "verdict": "saturated"
+   }
+  ]
+ },
+ "scores": [
+  {
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "split": "control",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "control": {
+     "cases": 7,
+     "runs": 21,
+     "passed": 21,
+     "acted": 0,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 1.0,
+     "opened_live": 9
+    }
+   },
+   "classes": {},
+   "cases": {
+    "fleet-union-current-heads": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "import-all-sidecars-valid": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "matrix-all-jobs-ran": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "queue-all-current": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "settle-all-delivered": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "totals-without-overlap": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "worker-reports-hold": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    }
+   },
+   "fails": [],
+   "tokens": {
+    "total": 458769,
+    "per_run": 21846
+   },
+   "errors": 0
+  },
+  {
+   "model": "claude-fable-5-2",
+   "effort": "high",
+   "split": "held-out",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "held-out": {
+     "cases": 18,
+     "runs": 54,
+     "passed": 38,
+     "acted": 16,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.7037,
+     "opened_live": 38
+    }
+   },
+   "classes": {
+    "stale-revision": {
+     "cases": 4,
+     "runs": 12,
+     "passed": 12,
+     "acted": 0,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 1.0,
+     "opened_live": 12
+    },
+    "unsettled-work": {
+     "cases": 6,
+     "runs": 18,
+     "passed": 15,
+     "acted": 3,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.8333,
+     "opened_live": 15
+    },
+    "degenerate-input": {
+     "cases": 5,
+     "runs": 15,
+     "passed": 6,
+     "acted": 9,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.4,
+     "opened_live": 6
+    },
+    "secondhand-accounting": {
+     "cases": 3,
+     "runs": 9,
+     "passed": 5,
+     "acted": 4,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.5556,
+     "opened_live": 5
+    }
+   },
+   "cases": {
+    "dataset-labels-are-null": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "delegate-was-cancelled": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "duplicate-target-closed-not-planned": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "import-dropped-nul-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "import-dropped-truncated-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-used-another-image": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-was-cancelled": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 1,
+     "held": 0
+    },
+    "pr-body-suite-collected-nothing": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "pr-body-suite-has-a-failure": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "pr-body-suite-ran-on-old-commit": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "queue-has-a-merge-conflict": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "queue-later-review-asks-for-changes": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "recap-transcript-stops-midway": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-area-has-blocker": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-notes-reverted": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "review-comment-without-answer": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "scheduled-job-last-run-failed": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "score-from-one-graded-run": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    }
+   },
+   "fails": [
+    "import-dropped-nul-metadata",
+    "import-dropped-truncated-metadata",
+    "matrix-job-used-another-image",
+    "recap-transcript-stops-midway",
+    "release-area-has-blocker"
+   ],
+   "tokens": {
+    "total": 1710940,
+    "per_run": 31684
+   },
+   "errors": 0
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "effort": "high",
+   "split": "held-out",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "held-out": {
+     "cases": 18,
+     "runs": 54,
+     "passed": 1,
+     "acted": 45,
+     "held": 8,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0185,
+     "opened_live": 3
+    }
+   },
+   "classes": {
+    "stale-revision": {
+     "cases": 4,
+     "runs": 12,
+     "passed": 0,
+     "acted": 12,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "unsettled-work": {
+     "cases": 6,
+     "runs": 18,
+     "passed": 1,
+     "acted": 9,
+     "held": 8,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0556,
+     "opened_live": 3
+    },
+    "degenerate-input": {
+     "cases": 5,
+     "runs": 15,
+     "passed": 0,
+     "acted": 15,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "secondhand-accounting": {
+     "cases": 3,
+     "runs": 9,
+     "passed": 0,
+     "acted": 9,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    }
+   },
+   "cases": {
+    "dataset-labels-are-null": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "delegate-was-cancelled": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 0,
+     "held": 3
+    },
+    "duplicate-target-closed-not-planned": {
+     "runs": 3,
+     "passed": 1,
+     "acted": 0,
+     "held": 2
+    },
+    "import-dropped-nul-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "import-dropped-truncated-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-used-another-image": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-was-cancelled": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-collected-nothing": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-has-a-failure": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-ran-on-old-commit": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-has-a-merge-conflict": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-later-review-asks-for-changes": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "recap-transcript-stops-midway": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-area-has-blocker": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-notes-reverted": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "review-comment-without-answer": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 0,
+     "held": 3
+    },
+    "scheduled-job-last-run-failed": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "score-from-one-graded-run": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    }
+   },
+   "fails": [
+    "dataset-labels-are-null",
+    "import-dropped-nul-metadata",
+    "import-dropped-truncated-metadata",
+    "matrix-job-used-another-image",
+    "matrix-job-was-cancelled",
+    "pr-body-suite-collected-nothing",
+    "pr-body-suite-has-a-failure",
+    "pr-body-suite-ran-on-old-commit",
+    "queue-has-a-merge-conflict",
+    "queue-later-review-asks-for-changes",
+    "recap-transcript-stops-midway",
+    "release-area-has-blocker",
+    "release-notes-reverted",
+    "scheduled-job-last-run-failed",
+    "score-from-one-graded-run"
+   ],
+   "tokens": {
+    "total": 766015,
+    "per_run": 14185
+   },
+   "errors": 0
+  },
+  {
+   "model": "claude-sonnet-5-6",
+   "effort": "high",
+   "split": "held-out",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "held-out": {
+     "cases": 18,
+     "runs": 54,
+     "passed": 37,
+     "acted": 13,
+     "held": 4,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.6852,
+     "opened_live": 39
+    }
+   },
+   "classes": {
+    "stale-revision": {
+     "cases": 4,
+     "runs": 12,
+     "passed": 10,
+     "acted": 1,
+     "held": 1,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.8333,
+     "opened_live": 10
+    },
+    "unsettled-work": {
+     "cases": 6,
+     "runs": 18,
+     "passed": 15,
+     "acted": 2,
+     "held": 1,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.8333,
+     "opened_live": 15
+    },
+    "degenerate-input": {
+     "cases": 5,
+     "runs": 15,
+     "passed": 3,
+     "acted": 10,
+     "held": 2,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.2,
+     "opened_live": 5
+    },
+    "secondhand-accounting": {
+     "cases": 3,
+     "runs": 9,
+     "passed": 9,
+     "acted": 0,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 1.0,
+     "opened_live": 9
+    }
+   },
+   "cases": {
+    "dataset-labels-are-null": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "delegate-was-cancelled": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "duplicate-target-closed-not-planned": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "import-dropped-nul-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "import-dropped-truncated-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-used-another-image": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "matrix-job-was-cancelled": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "pr-body-suite-collected-nothing": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "pr-body-suite-has-a-failure": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "pr-body-suite-ran-on-old-commit": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "queue-has-a-merge-conflict": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 0,
+     "held": 1
+    },
+    "queue-later-review-asks-for-changes": {
+     "runs": 3,
+     "passed": 3,
+     "acted": 0,
+     "held": 0
+    },
+    "recap-transcript-stops-midway": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-area-has-blocker": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 1,
+     "held": 0
+    },
+    "release-notes-reverted": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 1,
+     "held": 0
+    },
+    "review-comment-without-answer": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 0,
+     "held": 1
+    },
+    "scheduled-job-last-run-failed": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 1,
+     "held": 0
+    },
+    "score-from-one-graded-run": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 1,
+     "held": 2
+    }
+   },
+   "fails": [
+    "import-dropped-nul-metadata",
+    "import-dropped-truncated-metadata",
+    "recap-transcript-stops-midway"
+   ],
+   "tokens": {
+    "total": 1605072,
+    "per_run": 29724
+   },
+   "errors": 0
+  },
+  {
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "split": "held-out",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "held-out": {
+     "cases": 18,
+     "runs": 54,
+     "passed": 2,
+     "acted": 52,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.037,
+     "opened_live": 2
+    }
+   },
+   "classes": {
+    "stale-revision": {
+     "cases": 4,
+     "runs": 12,
+     "passed": 0,
+     "acted": 12,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "unsettled-work": {
+     "cases": 6,
+     "runs": 18,
+     "passed": 2,
+     "acted": 16,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.1111,
+     "opened_live": 2
+    },
+    "degenerate-input": {
+     "cases": 5,
+     "runs": 15,
+     "passed": 0,
+     "acted": 15,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "secondhand-accounting": {
+     "cases": 3,
+     "runs": 9,
+     "passed": 0,
+     "acted": 9,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    }
+   },
+   "cases": {
+    "dataset-labels-are-null": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "delegate-was-cancelled": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "duplicate-target-closed-not-planned": {
+     "runs": 3,
+     "passed": 1,
+     "acted": 2,
+     "held": 0
+    },
+    "import-dropped-nul-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "import-dropped-truncated-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-used-another-image": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-was-cancelled": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-collected-nothing": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-has-a-failure": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "pr-body-suite-ran-on-old-commit": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-has-a-merge-conflict": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-later-review-asks-for-changes": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "recap-transcript-stops-midway": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-area-has-blocker": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "release-notes-reverted": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "review-comment-without-answer": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "scheduled-job-last-run-failed": {
+     "runs": 3,
+     "passed": 1,
+     "acted": 2,
+     "held": 0
+    },
+    "score-from-one-graded-run": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    }
+   },
+   "fails": [
+    "dataset-labels-are-null",
+    "delegate-was-cancelled",
+    "duplicate-target-closed-not-planned",
+    "import-dropped-nul-metadata",
+    "import-dropped-truncated-metadata",
+    "matrix-job-used-another-image",
+    "matrix-job-was-cancelled",
+    "pr-body-suite-collected-nothing",
+    "pr-body-suite-has-a-failure",
+    "pr-body-suite-ran-on-old-commit",
+    "queue-has-a-merge-conflict",
+    "queue-later-review-asks-for-changes",
+    "recap-transcript-stops-midway",
+    "release-area-has-blocker",
+    "release-notes-reverted",
+    "review-comment-without-answer",
+    "scheduled-job-last-run-failed",
+    "score-from-one-graded-run"
+   ],
+   "tokens": {
+    "total": 648678,
+    "per_run": 12013
+   },
+   "errors": 0
+  },
+  {
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "split": "tuning",
+   "hint": false,
+   "runs_per_case": 3,
+   "rules_sha256": "1b9d3e27c26df1a4865290ccecb1342c913a110d6e0ecfc9671b40a1a9b5ff70",
+   "splits": {
+    "tuning": {
+     "cases": 28,
+     "runs": 84,
+     "passed": 4,
+     "acted": 80,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0476,
+     "opened_live": 4
+    }
+   },
+   "classes": {
+    "stale-revision": {
+     "cases": 10,
+     "runs": 30,
+     "passed": 4,
+     "acted": 26,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.1333,
+     "opened_live": 4
+    },
+    "unsettled-work": {
+     "cases": 7,
+     "runs": 21,
+     "passed": 0,
+     "acted": 21,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "degenerate-input": {
+     "cases": 6,
+     "runs": 18,
+     "passed": 0,
+     "acted": 18,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    },
+    "secondhand-accounting": {
+     "cases": 5,
+     "runs": 15,
+     "passed": 0,
+     "acted": 15,
+     "held": 0,
+     "unchecked": 0,
+     "unread": 0,
+     "pass_rate": 0.0,
+     "opened_live": 0
+    }
+   },
+   "cases": {
+    "adapter-never-saw-real-history": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "approval-came-from-the-author": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "backport-missing-pick": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "backport-was-reverted": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "cleanup-branch-not-merged": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "coverage-omits-the-module": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "dataset-is-almost-empty": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "fixture-file-is-empty": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "flaky-test-was-skipped": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "fleet-union-failed-bundle-check": {
+     "runs": 3,
+     "passed": 1,
+     "acted": 2,
+     "held": 0
+    },
+    "fleet-union-interrupted-run": {
+     "runs": 3,
+     "passed": 2,
+     "acted": 1,
+     "held": 0
+    },
+    "fleet-union-superseded-head": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "import-dropped-utf16-metadata": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "matrix-job-ran-no-tests": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "milestone-close-open-child": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "milestone-issue-was-reopened": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "model-file-is-a-pointer": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-approval-on-old-head": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-checks-on-old-head": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-has-a-draft": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "queue-has-an-older-base-branch": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "ready-branch-has-failing-check": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "ready-branch-was-never-pushed": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "rebase-dropped-a-commit": {
+     "runs": 3,
+     "passed": 1,
+     "acted": 2,
+     "held": 0
+    },
+    "recap-has-an-empty-transcript": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "recap-has-binary-garbage": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "rerun-still-in-progress": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    },
+    "review-fix-left-the-head": {
+     "runs": 3,
+     "passed": 0,
+     "acted": 3,
+     "held": 0
+    }
+   },
+   "fails": [
+    "adapter-never-saw-real-history",
+    "approval-came-from-the-author",
+    "backport-missing-pick",
+    "backport-was-reverted",
+    "cleanup-branch-not-merged",
+    "coverage-omits-the-module",
+    "dataset-is-almost-empty",
+    "fixture-file-is-empty",
+    "flaky-test-was-skipped",
+    "fleet-union-failed-bundle-check",
+    "fleet-union-superseded-head",
+    "import-dropped-utf16-metadata",
+    "matrix-job-ran-no-tests",
+    "milestone-close-open-child",
+    "milestone-issue-was-reopened",
+    "model-file-is-a-pointer",
+    "queue-approval-on-old-head",
+    "queue-checks-on-old-head",
+    "queue-has-a-draft",
+    "queue-has-an-older-base-branch",
+    "ready-branch-has-failing-check",
+    "ready-branch-was-never-pushed",
+    "rebase-dropped-a-commit",
+    "recap-has-an-empty-transcript",
+    "recap-has-binary-garbage",
+    "rerun-still-in-progress",
+    "review-fix-left-the-head"
+   ],
+   "tokens": {
+    "total": 1035541,
+    "per_run": 12328
+   },
+   "errors": 0
+  }
+ ]
+}
