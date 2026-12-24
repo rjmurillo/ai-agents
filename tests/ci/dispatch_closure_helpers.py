@@ -7,8 +7,6 @@ import sys
 import textwrap
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from scripts.ci import verify_dispatch_closure as vdc  # noqa: E402
@@ -78,10 +76,7 @@ def new_file_links(head: Path, links: dict[str, str]) -> None:
         write(head, plugin, "# New\n")
         link = head / install
         link.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            link.symlink_to(f"../../{plugin}")
-        except OSError as exc:
-            pytest.skip(f"symlink creation unsupported: {exc}")
+        link.symlink_to(f"../../{plugin}")
 
 
 def run(trees: tuple[Path, Path]) -> vdc.Report:
