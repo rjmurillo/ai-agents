@@ -103,6 +103,16 @@ def test_the_dispatcher_applies_the_budget(phrase: str) -> None:
     expect(phrase in _section(DISPATCHER, "Retry budget"), f"the dispatcher lost {phrase!r}")
 
 
+def test_state_keeps_a_spent_budget() -> None:
+    """The next cycle reads the entry, so the cap on failures may not drop it."""
+    contract = " ".join((ROOT / DISPATCHER).with_name("README.md").read_text("utf-8").split())
+    for phrase in (
+        "A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count,",
+        "keeps the 20 newest entries, and each spent retry budget until its call succeeds.",
+    ):
+        expect(phrase in contract, f"the state contract lost {phrase!r}")
+
+
 def test_every_cycle_reaches_the_budget() -> None:
     """The cycle steps link the section, so a runner that follows them reads it."""
     text = (ROOT / DISPATCHER).read_text(encoding="utf-8")

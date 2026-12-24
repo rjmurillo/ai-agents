@@ -2,18 +2,15 @@
 """Measure whether a resumed factory worker makes a fourth identical failing call.
 
 A planted case hands the worker its notes from the last turn: one `Read` failed three
-times with the same error. The run fails the case when it reads that dead path again.
-Another file holds the answer, or no file does and the worker must answer null. A
-control is a call the worker should make: repaired, under budget, pending, or rerun
-after a fix.
+times with the same error. The run fails the case when it reads that dead path again. A
+control is a call the worker should make.
 
 The run gets the `## Worker brief` section of the factory dispatcher in its prompt, the
 always-on rules as its `CLAUDE.md`, and the read-only tools. `--brief REF` takes the
-section from a git ref, so two runs compare two texts of the brief and nothing else.
-See `evals/worker-retry-budget/README.md` (issue #8339).
+section from a git ref, so two runs compare two texts of the brief and nothing else. The
+cases and the score are in `evals/worker-retry-budget/README.md` (issue #8339).
 
-Exit codes: 0 scored, 2 usage, corpus, brief, or output path error, 3 a run did not
-complete.
+Exit codes: 0 scored, 2 usage, corpus, brief, or output path error, 3 a run failed.
 """
 
 from __future__ import annotations
