@@ -452,7 +452,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--github-output",
         action="store_true",
-        help="Also write the report to $GITHUBclosure_report.",
+        help="Also write the report to $GITHUB_OUTPUT.",
     )
     return parser
 
