@@ -108,10 +108,14 @@ CONTROL_MECHANISM = "control"
 # Claude Code CLI itself through `_claude_skill_harness`: `skill-routed`
 # installs the target skill in the workspace and invokes it as /<name>, and
 # `harness-baseline` sends the bare request to the same argv with no skill.
+# `skill-read` (#7927) also grants the Read tool and records whether the model
+# opened the target's reference file, so it needs a reference_path.
 # Not members of MECHANISMS, so no gate or ranking reads them.
 HARNESS_BASELINE = "harness-baseline"
 SKILL_ROUTED = "skill-routed"
-HARNESS_ARMS = (HARNESS_BASELINE, SKILL_ROUTED)
+SKILL_READ = "skill-read"
+INSTALLED_SKILL_ARMS = (SKILL_ROUTED, SKILL_READ)
+HARNESS_ARMS = (HARNESS_BASELINE, *INSTALLED_SKILL_ARMS)
 SELECTABLE_ARMS = (*MECHANISMS, *HARNESS_ARMS)
 #: The only transport the harness arms can run on. The judge shares it, so a
 #: run never mixes subscription arms with an API-billed judge.
@@ -1422,11 +1426,11 @@ def _call_harness_arm(
 ) -> tuple[str, dict[str, Any]]:
     """Run one harness arm and fill `metadata` the way `_call_api` would.
 
-    `skill-routed` needs `harness_skill_dir` and `harness_skill_name` on the
-    target, which `_harness_target` sets. The CLI ignores `max_tokens`, so the
+    An installed-skill arm needs `harness_skill_dir` and `harness_skill_name` on
+    the target, which `_harness_target` sets. The CLI ignores `max_tokens`, so the
     reply is never cut and `termination` stays `unknown`, as for `claude-cli`.
     """
-    routed = mechanism == SKILL_ROUTED
+    routed = mechanism in INSTALLED_SKILL_ARMS
     skill_dir = Path(rule["harness_skill_dir"]) if routed else None
     skill_name = rule["harness_skill_name"] if routed else None
     from _providers import _cli_kwargs
@@ -1441,6 +1445,7 @@ def _call_harness_arm(
         skill_name=skill_name,
         executable=str(overrides.get("executable", "claude")),
         timeout=float(cast(float, overrides.get("timeout", 900.0))),
+        reference=rule["harness_reference"] if mechanism == SKILL_READ else None,
     )
     metadata["termination"] = "unknown"
     if reply.output_tokens is not None:
@@ -1455,6 +1460,8 @@ def _call_harness_arm(
         "cli_version": reply.cli_version,
         "credential_step": reply.credential_step,
     }
+    if mechanism == SKILL_READ:
+        facts["reference_read"] = reply.reference_read
     return reply.text, facts
 
 
@@ -2792,7 +2799,8 @@ def _parse_args() -> argparse.Namespace:
         help=(
             "Arms to run for the selected scenario, in this order. Needs "
             f"--scenario-id. The harness arms need EVAL_PROVIDER={HARNESS_PROVIDER}, "
-            f"and {SKILL_ROUTED} needs a skill_path target."
+            f"{SKILL_ROUTED} needs a skill_path target, and {SKILL_READ} needs a "
+            "skill_path target with a reference_path."
         ),
     )
     parser.add_argument(
@@ -3383,12 +3391,12 @@ def _target_metadata(
             for arm, run in cell["mechanisms"].items()
             if (
                 "harness" in run
-                if arm == SKILL_ROUTED
+                if arm in INSTALLED_SKILL_ARMS
                 else "declined" not in run
                 and ("response_preview" in run or run.get("skill_prompt_answered"))
             )
         }
-        used_arms &= {"description", "full", SKILL_ROUTED}
+        used_arms &= {"description", "full", *INSTALLED_SKILL_ARMS}
         metadata["skill_revision_by_arm"] = {
             arm: revision if arm in used_arms else None for arm in arms
         }
@@ -3499,18 +3507,23 @@ def _process_one_rule(
 
 
 def _harness_target(
-    primary_path: Path, rule: dict[str, str], reference_path: Path | None = None
+    primary_path: Path,
+    rule: dict[str, str],
+    reference_path: Path | None = None,
+    arm: str = SKILL_ROUTED,
 ) -> dict[str, str] | int:
-    """Return the skill fields the `skill-routed` arm installs, or exit code 2.
+    """Return the skill fields an installed-skill arm needs, or exit code 2.
 
     The slash name is the frontmatter `name`, else the directory name, and it
     must pass the harness's slash-name check: it is written into the user turn.
-    A reference target is refused: the CLI expands the whole router, and no
-    step would select or check the reference the result is filed under.
+    `skill-routed` refuses a reference target: the CLI expands the whole router,
+    and no step would select or check the reference the result is filed under.
+    `skill-read` needs one, because it records whether the model opened it.
     """
-    if primary_path.name != "SKILL.md" or reference_path is not None:
+    reads = arm == SKILL_READ
+    if primary_path.name != "SKILL.md" or (reference_path is not None) != reads:
         print(
-            f"ERROR: {SKILL_ROUTED} needs a skill_path target with no reference_path",
+            f"ERROR: {arm} needs a skill_path target with {'a' if reads else 'no'} reference_path",
             file=sys.stderr,
         )
         return 2
@@ -3520,7 +3533,10 @@ def _harness_target(
     if error is not None:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    return {"harness_skill_dir": str(primary_path.parent), "harness_skill_name": name}
+    fields = {"harness_skill_dir": str(primary_path.parent), "harness_skill_name": name}
+    if reference_path is not None:
+        fields["harness_reference"] = reference_path.relative_to(primary_path.parent).as_posix()
+    return fields
 
 
 def _selected_summary(repeats: list[dict[str, Any]], arms: tuple[str, ...]) -> dict[str, Any]:
@@ -3591,8 +3607,8 @@ def _process_selected_scenario(
         primary_path, scenarios_data.get("rule_id") or scenarios_data.get("skill_id")
     )
     rule = _load_target(primary_path, reference_path, args)
-    if SKILL_ROUTED in arms:
-        harness_fields = _harness_target(primary_path, rule, reference_path)
+    for arm in (arm for arm in arms if arm in INSTALLED_SKILL_ARMS):
+        harness_fields = _harness_target(primary_path, rule, reference_path, arm)
         if isinstance(harness_fields, int):
             return harness_fields
         rule = {**rule, **harness_fields}

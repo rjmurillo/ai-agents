@@ -60,6 +60,7 @@ class _FakeReply:
         self.tool_calls = ()
         self.invocation = invocation
         self.credential_step = "env"
+        self.reference_read = True
 
 
 @pytest.fixture
@@ -413,3 +414,56 @@ class TestReviewFixes:
         cell = result["repeats"][0]["mechanisms"]["harness-baseline"]
         assert "output_tokens" not in cell
         assert cell["harness"]["input_tokens_total"] is None
+
+
+class TestSkillReadArm:
+    """The arm that lets the model open the reference it is filed under (issue #7927)."""
+
+    SKILL = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
+    REFERENCE = SKILL.parent / "references" / "step-0-5-memory-gate.md"
+
+    def test_target_carries_the_reference_path_inside_the_skill(self) -> None:
+        rule = eval_mod.parse_rule(self.SKILL)
+        fields = eval_mod._harness_target(self.SKILL, rule, self.REFERENCE, "skill-read")
+        assert fields["harness_reference"] == "references/step-0-5-memory-gate.md"
+        assert fields["harness_skill_name"] == "spec"
+
+    def test_a_target_with_no_reference_is_refused(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rule = eval_mod.parse_rule(self.SKILL)
+        assert eval_mod._harness_target(self.SKILL, rule, None, "skill-read") == 2
+        assert "skill-read needs a skill_path target with a reference_path" in (
+            capsys.readouterr().err
+        )
+
+    def test_both_installed_arms_cannot_share_one_target(
+        self, harness_calls: list[dict[str, Any]]
+    ) -> None:
+        # skill-routed refuses a reference target and skill-read needs one.
+        data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        for reference in (None, self.REFERENCE):
+            args = _args(arms=["skill-routed", "skill-read"])
+            paths = (self.SKILL, reference)
+            assert eval_mod._process_selected_scenario("", data, paths, args) == 2
+        assert harness_calls == []
+
+    def test_run_passes_the_reference_and_records_the_read(
+        self, harness_calls: list[dict[str, Any]]
+    ) -> None:
+        data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+        args = _args(arms=["harness-baseline", "skill-read"])
+        _, result, _ = eval_mod._process_selected_scenario(
+            "", data, (self.SKILL, self.REFERENCE), args
+        )
+        assert [c["reference"] for c in harness_calls] == [
+            None,
+            "references/step-0-5-memory-gate.md",
+        ]
+        cells = result["repeats"][0]["mechanisms"]
+        assert cells["skill-read"]["harness"]["reference_read"] is True
+        assert "reference_read" not in cells["harness-baseline"]["harness"]
+        assert result["skill_revision_by_arm"] == {
+            "harness-baseline": None,
+            "skill-read": "working-tree",
+        }

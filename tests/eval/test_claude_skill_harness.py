@@ -453,3 +453,86 @@ class TestChildEnv:
             assert "CLAUDE_CONFIG_DIR" not in env
         else:
             assert env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "profile")
+
+
+_REF = "references/ref.md"
+_INSTALLED_REF = f"/tmp/ws/.claude/skills/demo/{_REF}"
+
+
+def _read_stream(
+    path: object = _INSTALLED_REF,
+    *,
+    name: str = "Read",
+    error: bool = False,
+    answered: bool = True,
+) -> str:
+    """A run whose model called `name` on `path`, with or without a tool result."""
+    init, answer, result = _stream().splitlines()
+    call = {"type": "tool_use", "id": "t1", "name": name, "input": {"file_path": path}}
+    events = [{"type": "assistant", "message": {"model": MODEL, "content": [call]}}]
+    if answered:
+        reply = {"type": "tool_result", "tool_use_id": "t1", "is_error": error, "content": "REF"}
+        events.append({"type": "user", "message": {"content": [reply]}})
+    return "\n".join([init, *(json.dumps(event) for event in events), answer, result])
+
+
+class TestReferenceRead:
+    """The skill-read arm grants `Read` and proves the reference arrived (issue #7927)."""
+
+    @pytest.mark.parametrize("path", [_INSTALLED_REF, f".claude/skills/demo/{_REF}"])
+    def test_a_successful_read_of_the_reference_counts(self, path: str) -> None:
+        assert harness.reference_was_read(_read_stream(path), "demo", _REF) is True
+
+    @pytest.mark.parametrize(
+        "stream",
+        [
+            pytest.param(_stream(), id="no read"),
+            pytest.param(_read_stream(error=True), id="denied or missing"),
+            pytest.param(_read_stream(answered=False), id="call with no result"),
+            pytest.param(_read_stream("/tmp/ws/.claude/skills/demo/SKILL.md"), id="other file"),
+            pytest.param(_read_stream(f"/tmp/ws/.claude/skills/x/{_REF}"), id="other skill"),
+            pytest.param(_read_stream(None), id="no path"),
+            pytest.param(_read_stream(name="Grep"), id="other tool"),
+            pytest.param("not json\n[]\n" + _stream(), id="noise lines"),
+        ],
+    )
+    def test_anything_else_does_not_count(self, stream: str) -> None:
+        assert harness.reference_was_read(stream, "demo", _REF) is False
+
+    def test_run_grants_only_read_and_reports_it(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path
+    ) -> None:
+        recorder = Recorder(stdout=_read_stream())
+        install_runner(claude_env, recorder)
+        reply = harness.run_harness(
+            "do X", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+        )
+        assert recorder.argv[recorder.argv.index("--tools") + 1] == "Read"
+        assert reply.reference_read is True
+
+    def test_an_unread_reference_is_a_result_not_an_error(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path
+    ) -> None:
+        install_runner(claude_env, Recorder(stdout=_stream()))
+        reply = harness.run_harness(
+            "do X", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+        )
+        assert reply.text == "ANSWER"
+        assert reply.reference_read is False
+
+    def test_other_arms_get_no_tool_and_no_claim(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path
+    ) -> None:
+        recorder = Recorder(stdout=_read_stream())
+        install_runner(claude_env, recorder)
+        reply = harness.run_harness("do X", model=MODEL, skill_dir=skill_dir, skill_name="demo")
+        assert recorder.argv[recorder.argv.index("--tools") + 1] == ""
+        assert reply.reference_read is None
+
+    def test_a_reference_the_skill_lacks_is_refused(self, skill_dir: Path) -> None:
+        with pytest.raises(ValueError, match="has no reference"):
+            harness.run_harness(
+                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference="nope.md"
+            )
+        with pytest.raises(ValueError, match="has no reference"):
+            harness.run_harness("x", model=MODEL, skill_dir=None, skill_name=None, reference=_REF)

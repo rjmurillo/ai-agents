@@ -986,6 +986,17 @@ records `input_tokens_total`, which shows whether the skill body was loaded.
 Both arms require Claude Code 2.1.91 or later to disable project hooks and
 skill shell expansion.
 
+A third harness arm, `skill-read` (issue #7927), measures text that lives in a
+skill's reference file. `skill-routed` cannot, because `--tools ""` leaves the
+model no way to open one. `skill-read` installs and invokes the skill the same
+way, grants the `Read` tool and nothing else, and needs a target with both
+`skill_path` and `reference_path`. Each cell records `harness.reference_read`:
+true only when the stream holds a `Read` of that file and its result came back
+without an error. A run that never opens the reference is scored and reads
+false, since a skill that fails to send the model there is a finding. Compare
+`skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
+tool, so that pair differs by more than the skill.
+
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
 compile. Each graded cell then records `proof_points`, one boolean per id, from
@@ -1012,7 +1023,7 @@ unused arm. A failed arm reports `null` when there is no evidence that the
 harness loaded the skill or that a skill-bearing text prompt got a response.
 `run.skill_ref` records the requested commit even if a run fails, while
 `run.git_commit` names the runner's checkout. With a `reference_path`, use
-the text arms so the eval can verify reference selection.
+the text arms or `skill-read` so the eval can verify reference selection.
 
 Per-rule or per-reference scenario files live in `tests/evals/rule-scenarios/{rule}.json`:
 

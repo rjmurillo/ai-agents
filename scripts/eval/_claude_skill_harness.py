@@ -34,6 +34,11 @@ with slash commands on, so an unrelated parent secret such as `GH_TOKEN` must
 not reach it. Only project settings load, and the workspace holds nothing but the copied skill.
 `--tools ""` leaves the model no tool to call. The CLI also disables native
 hooks and skill shell expansion before loading the project skill.
+
+With `reference`, for the skill-read arm (issue #7927), the only tool is
+`Read`, so the model can open the skill's own reference files. The reply then
+records whether a successful `Read` of that reference is in the stream. A run
+that never opens it is a result, not an error.
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
@@ -55,6 +61,7 @@ __all__ = [
     "ambient_instruction_paths",
     "build_argv",
     "harness_prompt",
+    "reference_was_read",
     "run_harness",
     "skill_name_error",
 ]
@@ -62,6 +69,9 @@ __all__ = [
 #: A slash command name the CLI resolves. Anything else could carry text into
 #: the user turn, so it is refused before a process starts.
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+#: The one tool the skill-read arm grants.
+READ_TOOL = "Read"
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
@@ -83,6 +93,8 @@ class HarnessReply:
     tool_calls: tuple[str, ...]
     invocation: str | None
     credential_step: str | None = None
+    #: None when the run named no reference to look for.
+    reference_read: bool | None = None
 
 
 def skill_name_error(name: str) -> str | None:
@@ -103,8 +115,8 @@ def harness_prompt(text: str, skill_name: str | None) -> str:
     return f"/{skill_name} {request}"
 
 
-def build_argv(executable: str, model: str) -> list[str]:
-    """Build the shell-free argv. Both arms use it unchanged."""
+def build_argv(executable: str, model: str, tools: str = "") -> list[str]:
+    """Build the shell-free argv. `tools` is empty except on the skill-read arm."""
     return [
         executable,
         "--print",
@@ -121,7 +133,7 @@ def build_argv(executable: str, model: str) -> list[str]:
         "--mcp-config",
         _EMPTY_MCP_CONFIG,
         "--tools",
-        "",
+        tools,
         "--no-session-persistence",
     ]
 
@@ -204,6 +216,44 @@ def _stream_extras(stdout: str) -> tuple[list[str] | None, bool]:
     return skills, usage_present
 
 
+def _content_blocks(stdout: str) -> list[dict[str, Any]]:
+    """Return every content block of every message in the stream, in order."""
+    blocks: list[dict[str, Any]] = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        message = event.get("message") if isinstance(event, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            blocks.extend(block for block in content if isinstance(block, dict))
+    return blocks
+
+
+def reference_was_read(stdout: str, skill_name: str, reference: str) -> bool:
+    """Return whether a `Read` of the installed reference came back without an error.
+
+    The call alone is not proof: a denied or missing read also leaves a
+    `tool_use` block. Only a matching `tool_result` shows the text arrived.
+    """
+    suffix = f"/.claude/skills/{skill_name}/{reference}"
+    blocks = _content_blocks(stdout)
+    calls: set[str] = set()
+    for block in blocks:
+        call_input = block.get("input")
+        path = call_input.get("file_path") if isinstance(call_input, dict) else None
+        if block.get("type") == "tool_use" and block.get("name") == READ_TOOL:
+            if isinstance(path, str) and f"/{path}".endswith(suffix):
+                calls.add(str(block.get("id")))
+    return any(
+        block.get("type") == "tool_result"
+        and block.get("tool_use_id") in calls
+        and block.get("is_error") is not True
+        for block in blocks
+    )
+
+
 def run_harness(
     text: str,
     *,
@@ -212,8 +262,12 @@ def run_harness(
     skill_name: str | None,
     executable: str = "claude",
     timeout: float = 900.0,
+    reference: str | None = None,
 ) -> HarnessReply:
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
+
+    `reference` is a path inside the skill directory. It grants the `Read` tool
+    and fills `reference_read` on the reply.
 
     Raises RuntimeError on instruction files above the sandbox, a failed
     install or process, an incomplete or limit-cut stream, a skill the CLI did
@@ -223,6 +277,8 @@ def run_harness(
         raise ValueError("skill_dir and skill_name are set together or not at all")
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
+    if reference is not None and (skill_dir is None or not (skill_dir / reference).is_file()):
+        raise ValueError(f"skill directory has no reference: {reference}")
     prompt = harness_prompt(text, skill_name)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
@@ -242,7 +298,7 @@ def run_harness(
         env = provider._build_env(Path(profile), credential, inherit=False)
         _require_safe_skill_settings(executable, env)
         completed = run_cli(
-            build_argv(executable, model),
+            build_argv(executable, model, READ_TOOL if reference is not None else ""),
             prompt,
             provider_label=PROVIDER_LABEL,
             env=env,
@@ -278,4 +334,7 @@ def run_harness(
         tool_calls=facts.tool_calls,
         invocation=None if skill_name is None else f"/{skill_name}",
         credential_step=credential.step,
+        reference_read=None
+        if skill_name is None or reference is None
+        else reference_was_read(completed.stdout, skill_name, reference),
     )
