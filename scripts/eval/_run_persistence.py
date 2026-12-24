@@ -311,6 +311,8 @@ def _parse_record(line: str) -> RunRecord | None:
 def read_records(path: Path) -> Iterable[RunRecord]:
     """Read a journal without claiming its run directory.
 
+    A record with an unknown schemaVersion raises SchemaVersionError.
+
     Yields:
         Each record in file order, or nothing when the file does not exist.
 

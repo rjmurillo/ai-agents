@@ -40,8 +40,11 @@ def test_write_waits_for_a_windows_reader(tmp_path, monkeypatch):
         (_sharing_error(32), 20),
         # Windows, but not a file that is in use.
         (_sharing_error(1314), 1),
-        # Other systems set no `winerror`.
-        (PermissionError(13, "denied"), 1),
+        pytest.param(
+            PermissionError(13, "denied"),
+            1,
+            marks=pytest.mark.skipif(os.name == "nt", reason="Windows sets winerror to None"),
+        ),
         (OSError(28, "No space left on device"), 1),
     ],
 )
@@ -54,13 +57,15 @@ def test_failed_write_keeps_the_old_file(tmp_path, monkeypatch, error, attempts)
         calls.append(1)
         raise error
 
+    waits: list[float] = []
     monkeypatch.setattr("os.replace", always_fails)
-    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("time.sleep", waits.append)
 
     with pytest.raises(type(error)):
         actionability_io.atomic_write_text(target, "new\n")
 
     expect_equal(len(calls), attempts)
+    expect_equal(waits, [0.05] * (attempts - 1))
     expect_equal([path.name for path in tmp_path.iterdir()], ["runs.jsonl"])
     expect_equal(target.read_text(encoding="utf-8"), "old\n")
 

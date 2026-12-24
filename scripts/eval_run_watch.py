@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 STATUS_FILENAME = "watch.json"
 POLL_SECONDS = 1.0
+IDLE_NOTICE_POLLS = 300
 MAX_EXIT_CODE = 255
 # A resume can change transport, so one run can mix billing units.
 UNKNOWN_BASIS = "unknown"
@@ -45,8 +46,8 @@ class Status(NamedTuple):
     report_written: bool = False
 
 
-class UnreadableStatusError(Exception):
-    """A status or report file does not hold what the runner writes."""
+class UnreadableRunError(Exception):
+    """A file of the run does not hold what the runner writes."""
 
     def __init__(self, path: Path, detail: str) -> None:
         super().__init__(f"{path}: {detail}")
@@ -59,12 +60,12 @@ def _read_object(path: Path) -> JsonObject | None:
     except FileNotFoundError:
         return None
     except ValueError as exc:
-        raise UnreadableStatusError(path, str(exc)) from exc
+        raise UnreadableRunError(path, str(exc)) from exc
     match value:
         case dict():
             return value
         case _:
-            raise UnreadableStatusError(path, "not a JSON object")
+            raise UnreadableRunError(path, "not a JSON object")
 
 
 def _status_from_report(report_path: Path) -> Status:
@@ -74,7 +75,7 @@ def _status_from_report(report_path: Path) -> Status:
         An active status when no report exists, else a finished one.
 
     Raises:
-        UnreadableStatusError: The report does not say how the run ended.
+        UnreadableRunError: The report does not say how the run ended.
     """
     if not report_path.exists():
         return Status()
@@ -82,7 +83,7 @@ def _status_from_report(report_path: Path) -> Status:
     report = _read_object(path)
     match report:
         case None:
-            raise UnreadableStatusError(path, "missing")
+            raise UnreadableRunError(path, "missing")
         case {"recommendation": "halt-due-to-flakiness" | "form-factor-invalid"}:
             exit_code = 1
         case {"spend_ceiling": {"incomplete": True}, "error_count": int(errors)} if errors:
@@ -99,7 +100,7 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
         The status of the run.
 
     Raises:
-        UnreadableStatusError: `watch.json`, or the report of an older run,
+        UnreadableRunError: `watch.json`, or the report of an older run,
             does not hold what the runner writes.
     """
     path = run_dir / STATUS_FILENAME
@@ -116,7 +117,7 @@ def read_status(run_dir: Path, report_path: Path) -> Status:
             "report_written": bool() as report_written,
         } if (exit_code or 0) in range(MAX_EXIT_CODE + 1):
             return Status(basis, exit_code, report_written)
-    raise UnreadableStatusError(path, "not a run status")
+    raise UnreadableRunError(path, "not a run status")
 
 
 def _modified_ns(path: Path) -> int | None:
@@ -136,6 +137,7 @@ class RunStatus:
         self._target: tuple[Path, Path] | None = None
         self._earlier_report: int | None = None
         self._basis: str | None = None
+        self._published_basis: str | None = None
 
     def start(self, run_dir: Path, report_path: Path, *, has_records: bool) -> None:
         """Mark the run active, keeping the billing unit of resumed records."""
@@ -144,16 +146,15 @@ class RunStatus:
         if has_records:
             try:
                 self._basis = read_status(run_dir, report_path).basis or UNKNOWN_BASIS
-            except (OSError, UnreadableStatusError) as exc:
+            except (OSError, UnreadableRunError) as exc:
                 print(f"warning: the billing unit is unknown: {exc}", file=sys.stderr)
                 self._basis = UNKNOWN_BASIS
         self._publish()
 
     def bill(self, basis: str) -> None:
         """Name the unit of the next record before that record is written."""
-        merged = basis if self._basis in {None, basis} else UNKNOWN_BASIS
-        if merged != self._basis:
-            self._basis = merged
+        self._basis = basis if self._basis in {None, basis} else UNKNOWN_BASIS
+        if self._basis != self._published_basis:
             self._publish()
 
     def finish(self, exit_code: int) -> None:
@@ -174,6 +175,8 @@ class RunStatus:
             actionability_io.atomic_write_text(run_dir / STATUS_FILENAME, json.dumps(status) + "\n")
         except OSError as exc:
             print(f"warning: --watch cannot follow this run: {exc}", file=sys.stderr)
+        else:
+            self._published_basis = self._basis
 
 
 def _cost_per_task(
@@ -212,31 +215,44 @@ def render_models(records: list[_run_persistence.RunRecord], basis: str | None) 
     return lines
 
 
+def _read_records(path: Path) -> list[_run_persistence.RunRecord]:
+    try:
+        records: list[_run_persistence.RunRecord] = actionability_io.retry_windows_sharing(
+            lambda: list(_run_persistence.read_records(path))
+        )
+    except (_run_persistence.SchemaVersionError, _run_persistence.MalformedRunRecordError) as exc:
+        raise UnreadableRunError(path, str(exc)) from exc
+    return records
+
+
 def watch_run(run_dir: Path, report_path: Path, emit: Callable[[str], None]) -> int:
     """Print the per-model view each time it changes, until the run is over.
 
     Returns:
         The exit code the runner recorded.
     """
-    records_path = run_dir / _run_persistence.RUNS_FILENAME
     shown = None
+    idle_polls = 0
     while True:
         # Status first: the runner publishes the end after its last record, so
         # the records read next are complete when the status says finished.
         status = read_status(run_dir, report_path)
-        records = actionability_io.retry_windows_sharing(
-            lambda: list(_run_persistence.read_records(records_path))
-        )
+        records = _read_records(run_dir / _run_persistence.RUNS_FILENAME)
         view = render_models(records, status.basis) or [f"Waiting for a task in {run_dir}"]
+        idle_polls += 1
         if view != shown:
             for line in view:
                 emit(line)
             sys.stdout.flush()
             shown = view
+            idle_polls = 0
         if status.exit_code is not None:
             if status.report_written:
                 emit(f"Report: {report_path}")
             if status.exit_code:
                 print(f"error: the run exited with code {status.exit_code}", file=sys.stderr)
             return status.exit_code
+        if idle_polls and idle_polls % IDLE_NOTICE_POLLS == 0:
+            minutes = round(idle_polls * POLL_SECONDS / 60)
+            print(f"note: no new task for {minutes} minutes, is the run alive?", file=sys.stderr)
         time.sleep(POLL_SECONDS)

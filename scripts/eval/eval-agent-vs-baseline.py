@@ -1441,12 +1441,7 @@ def _watch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         exit_code: int = run_watch.watch_run(run_dir, report_path, _emit_line)
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
-    except (
-        OSError,
-        SchemaVersionError,
-        MalformedRunRecordError,
-        run_watch.UnreadableStatusError,
-    ) as exc:
+    except (OSError, run_watch.UnreadableRunError) as exc:
         print(f"error: cannot watch {run_dir}: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     return exit_code
