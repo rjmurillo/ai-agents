@@ -69,6 +69,11 @@ Every other task takes the default pick.
 
 Before any nudge, including a quota canary or recovery nudge, configure the
 idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
+If the configure call fails, do not send the nudge in that cycle. Record a T3
+failure and keep the worker active.
+
+When an active [quota policy](#proactive-quota-routing) selects another route
+for a worker, that route replaces the class pick for its launch and its nudges.
 
 The `worker` and `worker_harder` rows in [router.yaml](../router/router.yaml)
 carry the same picks. Change this section and those rows in the same PR.

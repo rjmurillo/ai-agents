@@ -57,6 +57,13 @@ def test_router_row_matches_the_ruling(row: str, pick: str) -> None:
     expect_equal(route["harness_model_ids"]["t3"], route["model"])
 
 
+def test_only_the_harder_row_names_the_sol_loop() -> None:
+    raw = (FACTORY / "router/router.yaml").read_text(encoding="utf-8")
+    routes = cast("dict[str, dict[str, dict[str, str]]]", yaml.safe_load(raw))["routes"]
+    loops = {name: row["working_loop"] for name, row in routes.items() if "working_loop" in row}
+    expect_equal(loops, {"worker_harder": "sol-loop"})
+
+
 def test_dispatcher_maps_each_class_to_its_pick() -> None:
     section = _section()
     expect(f"| Default | `{DEFAULT_PICK}` |" in section, "the default pick changed")
