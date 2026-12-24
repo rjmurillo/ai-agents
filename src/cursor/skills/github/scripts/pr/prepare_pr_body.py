@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import runpy
@@ -386,20 +387,32 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ref to read the PR template from (default: the repository default base)",
     )
+    parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' prints one JSON object with the path in "
+            "body_file. 'human' and 'auto' print the bare path (default: auto)."
+        ),
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     try:
-        base_ref = _build_parser().parse_args(argv).base_ref
+        args = _build_parser().parse_args(argv)
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else 2
     try:
-        body_path = prepare_pr_body(Path.cwd(), base_ref)
+        body_path = prepare_pr_body(Path.cwd(), args.base_ref)
     except (OSError, PreparePrBodyError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
-    print(body_path.as_posix())
+    if args.output_format == "json":
+        print(json.dumps({"success": True, "body_file": body_path.as_posix()}))
+    else:
+        print(body_path.as_posix())
     return 0
 
 

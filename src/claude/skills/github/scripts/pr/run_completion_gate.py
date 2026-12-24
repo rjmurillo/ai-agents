@@ -3993,9 +3993,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="Pull request number",
     )
     parser.add_argument(
+        "--output-format",
+        choices=["json", "human", "auto"],
+        default="auto",
+        help=(
+            "Output format. 'json' emits a single JSON object. 'human' and 'auto' "
+            "print the human table (default: auto)"
+        ),
+    )
+    parser.add_argument(
         "--json",
-        action="store_true",
-        help="Emit a single JSON object rather than the human table",
+        dest="output_format",
+        action="store_const",
+        const="json",
+        default="auto",
+        help="Same as --output-format json",
     )
     parser.add_argument(
         "--evidence-path",
@@ -4932,7 +4944,7 @@ def main(argv: list[str] | None = None) -> int:
             trust.status,
             command_trust,
             args.trust_anchor_ref,
-            args.json,
+            args.output_format == "json",
             unverifiable,
             harness,
             _blocking_tokens(found, harness),
@@ -4998,7 +5010,7 @@ def main(argv: list[str] | None = None) -> int:
     if not _try_write_evidence(args.evidence_path, payload):
         return 2
 
-    if args.json:
+    if args.output_format == "json":
         print(json.dumps(payload, indent=2))
     else:
         _print_table(rows)
