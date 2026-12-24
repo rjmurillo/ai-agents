@@ -8,6 +8,8 @@ failing PR checks. Extracts relevant failure snippets with configurable context.
 Supports standalone mode (provide --pull-request), pipeline mode (provide
 --checks-input with JSON from get_pr_checks.py), and run mode (provide --run-id,
 optionally --job-id) for a run with no pull request, such as a red push on main.
+Run mode reads the latest attempt; --attempt names an earlier one, whose failed
+jobs a rerun hides.
 
 Each result carries ``LogScope``: ``job`` when the text belongs to that job only,
 ``run`` when only the log of the whole run was readable. A run-scope result for a
@@ -559,8 +561,13 @@ def get_check_logs(
     failing_checks: list[dict[str, Any]],
     max_lines: int,
     context_lines: int,
+    tail_lines: int = 0,
 ) -> list[dict[str, object]]:
-    """Fetch logs for all failing checks."""
+    """Fetch logs for all failing checks.
+
+    ``tail_lines`` adds ``Tail``, the last lines of each log, beside the snippets.
+    A test summary that exceeds the snippet budget is whole there.
+    """
     results: list[dict[str, object]] = []
 
     for check in failing_checks:
@@ -617,6 +624,8 @@ def get_check_logs(
         snippets = get_failure_snippets(log_lines, context_lines, max_lines)
         check_result["Snippets"] = snippets
         check_result["TotalLogLines"] = len(log_lines)
+        if tail_lines:
+            check_result["Tail"] = "\n".join(log_lines[-tail_lines:])
 
         results.append(check_result)
 
@@ -763,8 +772,10 @@ def _get_object(endpoint: str, what: str) -> _Json:
     raise _SourceError(message, 3, error_type)
 
 
-def _read_run_jobs(base: str, run_id: int) -> list[_Json]:
-    """Read every job of the latest attempt, across all pages.
+def _read_run_jobs(run_endpoint: str, run_name: str) -> list[_Json]:
+    """Read every job under a run or run attempt endpoint, across all pages.
+
+    A run endpoint lists the jobs of its latest attempt.
 
     Returns:
         The job objects.
@@ -772,12 +783,12 @@ def _read_run_jobs(base: str, run_id: int) -> list[_Json]:
     Raises:
         _SourceError: A page could not be read, so the list is incomplete.
     """
-    what = f"Jobs of run {run_id}"
+    what = f"Jobs of {run_name}"
     jobs: list[_Json] = []
     page = 1
     while True:
         query = f"per_page={_JOBS_PER_PAGE}&page={page}"
-        listing = _get_object(f"{base}/runs/{run_id}/jobs?{query}", what)
+        listing = _get_object(f"{run_endpoint}/jobs?{query}", what)
         if "jobs" not in listing:
             message = f"{what} read failed: response has no jobs list"
             raise _SourceError(message, 3, "ApiError")
@@ -805,28 +816,51 @@ def _job_to_check(job: _Json) -> _Json:
     }
 
 
-def _payload_from_run(owner: str, repo: str, run_id: int, job_id: int) -> _Json:
-    """Read a run's jobs, or one job of it, as a normalized checks payload.
+def _run_name(run_id: int, attempt: int | None) -> str:
+    """Name a run, or one attempt of it, for a message.
 
     Returns:
-        The payload, plus the status and conclusion of the run.
+        A phrase that starts in lower case.
+    """
+    return f"attempt {attempt} of run {run_id}" if attempt else f"run {run_id}"
+
+
+def _payload_from_run(
+    owner: str, repo: str, run_id: int, job_id: int, attempt: int | None = None
+) -> _Json:
+    """Read a run's jobs, or one job of it, as a normalized checks payload.
+
+    Without ``attempt`` the run and its jobs are those of the latest attempt.
+
+    Returns:
+        The payload, plus the attempt, status, and conclusion of the run.
 
     Raises:
-        _SourceError: A read failed, or the job belongs to another run.
+        _SourceError: A read failed, or the job belongs to another run or attempt.
     """
     base = f"repos/{owner}/{repo}/actions"
-    run = _get_object(f"{base}/runs/{run_id}", f"Run {run_id}")
+    run_endpoint = f"{base}/runs/{run_id}"
+    if attempt:
+        run_endpoint += f"/attempts/{attempt}"
+    run_name = _run_name(run_id, attempt)
+    run = _get_object(run_endpoint, run_name[0].upper() + run_name[1:])
+    run_attempt = run.get("run_attempt")
     if job_id:
         job = _get_object(f"{base}/jobs/{job_id}", f"Job {job_id}")
         job_run = job.get("run_id")
         if job_run != run_id:
             message = f"Job {job_id} belongs to run {job_run}, not run {run_id}"
             raise _SourceError(message, 1, "InvalidParams")
+        run_attempt = job.get("run_attempt")
+        if attempt and run_attempt != attempt:
+            message = f"Job {job_id} belongs to attempt {run_attempt}, not attempt {attempt}"
+            raise _SourceError(message, 1, "InvalidParams")
         jobs = [job]
     else:
-        jobs = _read_run_jobs(base, run_id)
+        jobs = _read_run_jobs(run_endpoint, run_name)
     return {
         "Checks": [_job_to_check(job) for job in jobs],
+        "RunAttempt": run_attempt,
         "RunStatus": run.get("status"),
         "RunConclusion": run.get("conclusion"),
     }
@@ -843,12 +877,14 @@ examples:
   %(prog)s --pull-request 123 --check-name "build" --max-lines 200
   %(prog)s --run-id 44220804544
   %(prog)s --run-id 44220804544 --job-id 132465798012
+  %(prog)s --run-id 44220804544 --attempt 1 --check-name "build" --tail-lines 500
 
 exit codes:
   0  success (logs retrieved, or no failing checks)
   1  invalid parameters
   2  config or usage error
-  3  external error (API failure; PR, run, or job not found; no run log readable)
+  3  external error (API failure; PR, run, attempt, or job not found;
+     no run log readable)
   4  auth error
 """
 
@@ -880,6 +916,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Only read this job of --run-id. Accepts a job of an earlier attempt.",
     )
     parser.add_argument(
+        "--attempt",
+        type=int,
+        help=(
+            "Read this attempt of --run-id (default: the latest). After a rerun, "
+            "the first failure is in --attempt 1."
+        ),
+    )
+    parser.add_argument(
         "--checks-input",
         default="",
         help="JSON string from get_pr_checks.py output (pipeline mode). Use '-' for stdin.",
@@ -897,6 +941,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Lines of context before/after failure markers (default: 30)",
     )
     parser.add_argument(
+        "--tail-lines",
+        type=int,
+        default=0,
+        help="Also return the last N lines of each log, in Tail (default: 0, no tail)",
+    )
+    parser.add_argument(
         "--check-name",
         action="append",
         default=[],
@@ -910,7 +960,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _check_source(args: argparse.Namespace) -> None:
-    """Reject flags that name no single log source.
+    """Reject flags that are out of range or name no single log source.
 
     Raises:
         _SourceError: The message names the conflict.
@@ -918,8 +968,14 @@ def _check_source(args: argparse.Namespace) -> None:
     problem = ""
     if args.run_id < 0 or args.job_id < 0:
         problem = "--run-id and --job-id must be positive"
+    elif args.attempt is not None and args.attempt < 1:
+        problem = "--attempt must be positive"
+    elif args.tail_lines < 0:
+        problem = "--tail-lines must not be negative"
     elif args.job_id and not args.run_id:
         problem = "--job-id requires --run-id"
+    elif args.attempt and not args.run_id:
+        problem = "--attempt requires --run-id"
     elif args.run_id and (args.pull_request or args.checks_input):
         problem = "--run-id cannot be combined with --pull-request or --checks-input"
     elif not (args.run_id or args.checks_input or args.pull_request > 0):
@@ -939,24 +995,25 @@ def _source_fields(args: argparse.Namespace, pr_number: int, payload: _Json) -> 
     return {
         "PullRequest": None,
         "RunId": args.run_id,
+        "RunAttempt": payload.get("RunAttempt"),
         "RunStatus": payload.get("RunStatus"),
         "RunConclusion": payload.get("RunConclusion"),
     }
 
 
-def _no_failing_summary(source: _Json, check_names: list[str], job_id: int) -> str:
+def _no_failing_summary(source: _Json, args: argparse.Namespace) -> str:
     """Summarize an empty result without implying that an unfinished or red run passed.
 
     Returns:
         One sentence.
     """
-    if check_names:
-        return f"No failing checks among the named checks: {', '.join(check_names)}"
+    if args.check_name:
+        return f"No failing checks among the named checks: {', '.join(args.check_name)}"
     if not source.get("RunId"):
         return "No failing checks to analyze"
-    run = f"run {source['RunId']}"
-    if job_id:
-        return f"Job {job_id} of {run} has not failed"
+    run = _run_name(source["RunId"], args.attempt)
+    if args.job_id:
+        return f"Job {args.job_id} of {run} has not failed"
     if source["RunStatus"] != "completed":
         return f"No failed job yet; {run} is {source['RunStatus']}"
     return f"No failed job in {run}; the run concluded {source['RunConclusion']}"
@@ -1028,7 +1085,7 @@ def _visible_controls(text: str) -> str:
 
 
 def _log_text(check_logs: list[_Json]) -> str:
-    """Lay out the failure snippets for a terminal, one block per check.
+    """Lay out the tail, or else the failure snippets, for a terminal, one block per check.
 
     Returns:
         The text, with the reason in place of a log that could not be read.
@@ -1037,6 +1094,9 @@ def _log_text(check_logs: list[_Json]) -> str:
     for log in check_logs:
         scope = log.get("LogScope")
         lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
+        if log.get("Tail"):
+            lines.append(log["Tail"])
+            continue
         lines.extend(snippet["Context"] for snippet in log["Snippets"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
@@ -1056,7 +1116,8 @@ def _load_payload(
     """
     pr_number = args.pull_request
     if args.run_id:
-        return _payload_from_run(owner, repo, args.run_id, args.job_id), pr_number, 0
+        run = _payload_from_run(owner, repo, args.run_id, args.job_id, args.attempt)
+        return run, pr_number, 0
     if args.checks_input:
         return _payload_from_checks_input(args.checks_input, pr_number, fmt)
     payload, exit_code = _payload_from_pull_request(owner, repo, pr_number, fmt)
@@ -1135,10 +1196,12 @@ def main(argv: list[str] | None = None) -> int:
     source = _source_fields(args, pr_number, payload)
     header = {"Owner": owner, "Repo": repo, **source, "CheckNames": args.check_name}
     if not failing_checks:
-        summary = _no_failing_summary(source, args.check_name, args.job_id)
+        summary = _no_failing_summary(source, args)
         return _write_no_failing_output(header, summary, merge_ref_unusable, payload, fmt)
 
-    check_logs = get_check_logs(owner, repo, failing_checks, args.max_lines, args.context_lines)
+    check_logs = get_check_logs(
+        owner, repo, failing_checks, args.max_lines, args.context_lines, args.tail_lines
+    )
     output = {**header, "FailingChecks": len(failing_checks), "CheckLogs": check_logs}
     if merge_ref_warning:
         output["MergeRefWarning"] = merge_ref_warning

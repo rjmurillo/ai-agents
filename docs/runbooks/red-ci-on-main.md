@@ -46,6 +46,16 @@ is `run`, `LogScopeReason` says why the job log could not be read. It also says
 when the run attempt is unknown, because the text is then from the latest attempt.
 Exit 3 means that no log of the run could be read.
 
+A rerun replaces the visible result. To read the job that failed before it, name
+the attempt:
+
+```bash
+uv run --frozen python .claude/skills/github/scripts/pr/get_pr_check_logs.py --run-id <run id> --attempt 1 --check-name "<job name>" --tail-lines 500
+```
+
+`--tail-lines` returns the end of the log in `Tail`, where pytest lists every
+failed test.
+
 ## Recover
 
 1. Find the first red commit. Open the failing run from `EvidenceUrl` and walk

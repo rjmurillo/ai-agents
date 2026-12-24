@@ -48,6 +48,21 @@ CI check status. Under `--wait` it re-reads checks every 10 seconds, or sooner w
 
 Parameters: `--pull-request`, `--wait`, `--timeout-seconds` (keep at or below 570 with `--wait`; it warns above), `--missing-grace-seconds`, `--required-only`, `--output-format {json,human,auto}`
 
+### `get_pr_check_logs.py`
+
+`--run-id` reads the failed jobs of the latest attempt. A rerun hides an earlier
+failure, so name the attempt to read its log:
+
+```text
+get_pr_check_logs.py --run-id <id> --attempt 1 --check-name "<job name>" --tail-lines 500
+```
+
+A rerun gives every job a new ID, so a job ID belongs to one attempt. `--job-id`
+needs no `--attempt`; a pair that disagrees exits 1. An unknown attempt exits 3
+(`Error.Type` `NotFound`). `RunAttempt` in the output names the attempt read.
+`--tail-lines` adds `Tail`, the last lines of each log, beside `Snippets`. Use it
+when a long test summary does not fit the snippets. It works in every mode.
+
 ### `manage_squash_merge_message.py`
 
 Read or update the `squash_merge_commit_message` repository setting with an expected-current-value guard; reports a real before/after re-read. Needs a token with administration read: GitHub omits merge settings for anyone else, and the script exits 3 rather than assuming a value.
@@ -177,7 +192,7 @@ shows. `waiting_on_environment_approval` is the boolean agents branch on.
 Approving stays a human action in the GitHub UI.
 
 It returns no log text. For the failed log of a run, use
-`get_pr_check_logs.py --run-id <id>`.
+`get_pr_check_logs.py --run-id <id>`. This script reads the latest attempt only.
 
 Parameters: `--run-id` (required), `--owner`, `--repo`.
 
