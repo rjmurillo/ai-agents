@@ -381,9 +381,7 @@ does the counting. The scheduled agent does the judgment.
    before it creates anything.
 3. **Orphan check.** A `v0.7.0` open issue that no workstream or thread owns is
    flagged by name to the v0.7.0 orchestrator thread.
-4. **Weekly queue health line.** One line, with drift as a finding. It carries the
-   factory quality number: the monthly share of merged pull requests that drew a
-   changes-requested review.
+4. **Weekly queue health line.** One line, with drift as a finding.
 
 ### Milestones and the necessity test
 
@@ -420,18 +418,17 @@ The status is an evidence class, not the action. Only `Demonstrated` supports
 uv run --frozen python -m scripts.friction_judge queue
 ```
 
-The command is read-only. It reads GitHub through the github skill scripts and
-prints one JSON object: `health_line`, `counts`, `truncated`, `drift`,
-`unmilestoned` (number, url), `orphan_candidates` (number, url), and
-`changes_requested` (one record per month). The
-report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
-config, 3 GitHub failed, 4 GitHub rejected the credentials.
+The command is read-only. It reads GitHub through the github skill scripts, and the
+merged pull requests through GraphQL. It prints one JSON object: `health_line`,
+`counts`, `truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url),
+and `changes_requested` (one record per month). The report leaves out issue titles: a
+title is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2
+unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
-`config.json`, `v0.7.0` now) with no assignee and no open pull
-request that claims it with a closing keyword (the rules of
-`check_existing_pr_for_issue.py`). A candidate is a lead, not proof: a T3 thread
-or a workstream can own an issue with neither signal.
+`config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it
+with a closing keyword (the rules of `check_existing_pr_for_issue.py`). A candidate is a
+lead, not proof: a T3 thread or a workstream can own an issue with neither signal.
 
 ### Health line
 
@@ -449,14 +446,7 @@ That line is the live output of 2026-12-24T22:35Z. Fields:
 | `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
 | `median_age_days` | median of `now - createdAt` over the open issues |
 | `<release_milestone>` (`v0.7.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
-| `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, over all pull requests merged in it |
-
-The line prints the last two finished months, so each report compares two
-consecutive months. A review that somebody dismissed later still counts, because
-a dismissal must not lower the rate. That makes the rate higher than a count of
-current review states: over the 94 pull requests merged before
-2026-12-22T19:04Z, 11 still showed the state and 17 drew it at some time
-(measured 2026-12-24). The rate has no drift finding, because no target exists.
+| `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, a dismissed one included, over all pull requests merged in it. The last two finished months print. `>=` and `~` mark a month GitHub did not return in full. No target exists, so no drift finding |
 
 `DRIFT=` appears only when a drift finding fires:
 
@@ -464,8 +454,7 @@ current review states: over the 94 pull requests merged before
 - `unmilestoned`: `unmilestoned` is greater than 0.
 
 A list that reaches the 1000-row search cap prints as a lower bound (`>=N`), and
-the median prints with `~` when the open list is truncated. A month that GitHub
-did not return in full prints `>=` on both counts and `~` on the rate. A truncated
+the median prints with `~` when the open list is truncated. A truncated
 `closed_7d` is a lower bound, so it cannot prove `growing_queue`; the check
 stays silent rather than guess.
 

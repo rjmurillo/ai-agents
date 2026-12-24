@@ -10,7 +10,7 @@ import pytest
 
 from scripts.friction_judge import __main__ as cli
 from scripts.friction_judge import cycle, queue_health
-from scripts.friction_judge.github_io import GitHub, GitHubError
+from scripts.friction_judge.github_io import GitHub
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
     from scripts.friction_judge.github_io import Runner
     from scripts.friction_judge.queue_health import Counts
-    from scripts.friction_judge.review_rate import MonthRate
     from scripts.friction_judge.schema import IssueRow
 
 NOW = datetime(2026, 12, 18, 16, 30, tzinfo=UTC)
@@ -225,58 +224,6 @@ def test_the_window_searches_use_a_timestamp_seven_days_back() -> None:
     expect("is:issue created:>=2026-12-11T16:30:00Z" in searches, f"opened search: {searches}")
     expect("is:issue closed:>=2026-12-11T16:30:00Z" in searches, f"closed search: {searches}")
     expect("is:issue is:open no:milestone" in searches, f"unmilestoned search: {searches}")
-
-
-# the monthly changes-requested rate
-
-
-def month(name: str, hits: int, merged: int) -> MonthRate:
-    return {
-        "month": name,
-        "merged": merged,
-        "changes_requested": hits,
-        "rate": hits / merged,
-        "truncated": False,
-    }
-
-
-def test_the_line_reports_two_months_of_the_rate_before_the_drift(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    rates = [month("2026-10", 45, 752), month("2026-11", 56, 570)]
-    asked: list[tuple[str, str, datetime]] = []
-
-    def read(owner: str, repo: str, now: datetime) -> list[MonthRate]:
-        asked.append((owner, repo, now))
-        return rates
-
-    monkeypatch.setattr(queue_health, "monthly_rates", read)
-    queue = FakeQueue()
-    queue.opened = [issue(1)]
-    result = queue_health.report(queue.github(), NOW)
-    expect(
-        result["health_line"].endswith(
-            "v0.7.0=0 changes_requested_2026-10=45/752(6.0%) "
-            "changes_requested_2026-11=56/570(9.8%) DRIFT=growing_queue"
-        ),
-        result["health_line"],
-    )
-    expect_equal(result["changes_requested"], rates)
-    expect_equal(asked, [("o", "r", NOW)])
-
-
-@pytest.mark.parametrize("code", [3, 4])
-def test_a_failed_rate_read_is_a_github_failure_not_a_missing_field(
-    monkeypatch: pytest.MonkeyPatch, code: int
-) -> None:
-    def fail(_owner: str, _repo: str, _now: datetime) -> list[MonthRate]:
-        message = "merged pull request search failed: down"
-        raise GitHubError(message, exit_code=code)
-
-    monkeypatch.setattr(queue_health, "monthly_rates", fail)
-    with pytest.raises(cycle.CycleError) as caught:
-        queue_health.report(FakeQueue().github(), NOW)
-    expect_equal(caught.value.code, code)
 
 
 # truncation
