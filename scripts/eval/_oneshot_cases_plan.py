@@ -132,7 +132,7 @@ def make_plan(repo: Path, case: Candidate) -> Plan | None:
 
 def commit_messages(repo: Path, case: Candidate) -> str:
     span = f"{case.merge_base}..{case.commit}"
-    text = git_text(repo, "log", "--reverse", "--no-merges", "--format=%B", span)
+    text: str = git_text(repo, "log", "--reverse", "--no-merges", "--format=%B", span)
     return text.strip()[:MESSAGE_CHARS]
 
 
@@ -202,7 +202,9 @@ def tree_matches(repo: Path, plan: Plan, added: Sequence[str]) -> str:
     wanted = [arg for line in patterns for arg in ("-e", line)]
     skipped = [f":(exclude,literal){path}" for path in plan.removed]
     try:
-        found = git(repo, "grep", "-h", "-F", "-I", *wanted, plan.case.commit, "--", ".", *skipped)
+        found: bytes = git(
+            repo, "grep", "-h", "-F", "-I", *wanted, plan.case.commit, "--", ".", *skipped
+        )
     except SandboxError:
         return ""  # git grep exits 1 when nothing matches
     return found.decode("utf-8", "replace")

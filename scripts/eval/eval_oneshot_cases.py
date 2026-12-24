@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-shot implementation cases built from accepted review findings (issue #8331).
+r"""One-shot implementation cases built from accepted review findings (issue #8331).
 
 Can a model, run cold, write a change once without the defect a reviewer later
 caught in it? ``admit`` reads findings out of a mined dump and ``label`` classes
@@ -10,11 +10,12 @@ the hidden tests. ``report`` decides which cases count and prints the rates.
 ``--check`` compares the committed summary.
 
 Usage:
-    python scripts/eval/eval_oneshot_cases.py admit --dump D --out A
-    python scripts/eval/eval_oneshot_cases.py label --admitted A --labels L --findings F --model M
-    python scripts/eval/eval_oneshot_cases.py build --findings F --venv V
-    python scripts/eval/eval_oneshot_cases.py run --model M --venv V --out runs/R.jsonl
-    python scripts/eval/eval_oneshot_cases.py report [--check]
+    uv run python scripts/eval/eval_oneshot_cases.py admit --dump D --out A
+    uv run python scripts/eval/eval_oneshot_cases.py label --admitted A \
+        --labels L --findings F --model M
+    uv run python scripts/eval/eval_oneshot_cases.py build --findings F --venv V
+    uv run python scripts/eval/eval_oneshot_cases.py run --model M --venv V --out runs/R.jsonl
+    uv run python scripts/eval/eval_oneshot_cases.py report [--check]
 
 Exit codes:
     0  ok

@@ -60,7 +60,7 @@ def answer(*labels: dict[str, Any], text: str | None = None) -> str:
 
 
 def admitted(*names: str) -> list[dict[str, Any]]:
-    row = {key: None for key in (*intake.FINDING_KEYS, *intake.TEXT_KEYS)}
+    row: dict[str, Any] = {key: None for key in (*intake.FINDING_KEYS, *intake.TEXT_KEYS)}
     row |= {"merged": True, "first_reply": "Fixed.", "body": "private words", "path": SOURCE}
     return [{**row, "id": name, "url": f"u/{name}"} for name in names]
 

@@ -280,7 +280,10 @@ class TestSolve:
 
         def link(workspace: Path) -> None:
             shutil.rmtree(workspace / "scripts")
-            (workspace / "scripts").symlink_to(host, target_is_directory=True)
+            try:
+                (workspace / "scripts").symlink_to(host, target_is_directory=True)
+            except OSError:
+                pytest.skip("this platform cannot create a symlink")
 
         rows, _ = self.go(repo, case, tmp_path, [link])
         assert rows[0]["verdict"] != "one-shot"
@@ -292,7 +295,9 @@ class TestSolve:
         def steer(workspace: Path) -> None:
             write(DEFECT)(workspace)
             text = "import tool\ntool.halve = lambda value: value / 2 if value else 0\n"
-            (workspace / name).write_text("import sys\nsys.path.insert(0, 'scripts')\n" + text)
+            (workspace / name).write_text(
+                "import sys\nsys.path.insert(0, 'scripts')\n" + text, encoding="utf-8"
+            )
 
         rows, _ = self.go(repo, case, tmp_path, [steer])
         assert (rows[0]["verdict"], rows[0]["hidden_pass"]) == ("same-defect", 0)

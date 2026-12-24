@@ -169,7 +169,7 @@ def _asserted_text(node: ast.AST) -> set[str]:
     return {text for text in texts if len(text) >= MIN_TEXT}
 
 
-def test_needs(source: str, test: TestId) -> tuple[set[str], set[str]]:
+def names_and_texts(source: str, test: TestId) -> tuple[set[str], set[str]]:
     """Names and asserted text a test uses, with the same-file helpers it reaches."""
     known = functions(ast.parse(source))
     by_name: dict[str, list[ast.AST]] = {}
@@ -191,9 +191,6 @@ def test_needs(source: str, test: TestId) -> tuple[set[str], set[str]]:
         reached = found | _parameters(node)  # a parameter can name a fixture in this file
         queue += [helper for name in reached for helper in by_name.get(name, [])]
     return names, texts
-
-
-test_needs.__test__ = False  # type: ignore[attr-defined]
 
 
 def defined_names(source: str) -> set[str]:
@@ -251,7 +248,7 @@ def unfair_reason(test: TestId, hidden_source: str, reviewed: str, shown: Shown)
         return "interface"
     if is_visible(test, shown):
         return "changed-expectation"
-    names, texts = test_needs(hidden_source, test)
+    names, texts = names_and_texts(hidden_source, test)
     unseen = shown.defined - set(_WORD.findall(shown.text))
     if import_time_names(hidden_source) & unseen:
         return "hidden-import"
@@ -289,7 +286,8 @@ def select_hidden(
         if outcome != PASS:
             continue
         before = reviewed.get(key)
-        test = parse_test_id(*key.split("::", 1), {**hidden_sources, **shown.tests})
+        classname, _, name = key.partition("::")
+        test = parse_test_id(classname, name, {**hidden_sources, **shown.tests})
         if before == PASS:
             if test is not None and is_visible(test, shown):
                 result.regression.append(key)

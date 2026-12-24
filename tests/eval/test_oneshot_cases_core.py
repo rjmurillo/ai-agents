@@ -91,12 +91,12 @@ class TestFairness:
 
     def test_needs_reach_through_a_helper(self) -> None:
         source = "def go():\n    return load(strict=1)\ndef test_new():\n    assert go()\n"
-        names, _ = core.test_needs(source, core.TestId(PATH, "", "test_new"))
+        names, _ = core.names_and_texts(source, core.TestId(PATH, "", "test_new"))
         assert "strict" in names
 
     def test_a_recursive_helper_ends(self) -> None:
         source = "def go():\n    return go()\ndef test_new():\n    assert go()\n"
-        names, _ = core.test_needs(source, core.TestId(PATH, "", "test_new"))
+        names, _ = core.names_and_texts(source, core.TestId(PATH, "", "test_new"))
         assert names == {"go"}
 
     def test_a_test_may_name_its_own_variables(self) -> None:
@@ -110,7 +110,7 @@ class TestFairness:
 
     def test_a_fixture_reaches_the_test_through_its_parameter(self) -> None:
         source = "def ready():\n    return load(strict=1)\ndef test_new(ready):\n    assert ready\n"
-        names, _ = core.test_needs(source, core.TestId(PATH, "", "test_new"))
+        names, _ = core.names_and_texts(source, core.TestId(PATH, "", "test_new"))
         assert "strict" in names
 
 
