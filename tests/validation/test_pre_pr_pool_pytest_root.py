@@ -90,9 +90,10 @@ def test_the_same_gate_in_the_caller_makes_the_shared_temp_root(
 def test_a_worker_start_names_a_root_of_its_own_in_the_pool_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # ``start_worker`` sets both variables; the fixture puts the old values back.
+    # ``start_worker`` sets both variables and ``renamed``; the fixture puts the old values back.
     monkeypatch.setenv("SKIP_AUTOFIX", "1")
     monkeypatch.setenv(pre_pr_pool_stop.PYTEST_ROOT_ENV, _BEFORE)
+    monkeypatch.setattr(vars(pre_pr_pool_stop)["_stop"], "renamed", None)
 
     pre_pr_pool_stop.start_worker(None, (), tmp_path)
 
