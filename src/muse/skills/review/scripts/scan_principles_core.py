@@ -100,7 +100,8 @@ ALL_RULES = (
 
 REQUIRED_SKILL_FIELDS = ("name", "version", "description", "license")
 
-AGENT_REQUIRED_SECTIONS = ("description", "model")
+# ADR-111: agents inherit the host model by default, so model is not required.
+AGENT_REQUIRED_SECTIONS = ("description",)
 # ADR-080: skills inherit the harness model by default; model: is optional.
 # When present it must be a bare rolling alias (no versioned id) with a
 # model-rationale: field. Versioned ids like claude-opus-4-6 are forbidden.
@@ -587,7 +588,6 @@ def check_agent_definition(filepath: str, lines: list[str]) -> list[Violation]:
                     "  ---\n"
                     "  name: agent-name\n"
                     "  description: What the agent does\n"
-                    "  model: sonnet\n"
                     "  ---"
                 ),
             )
