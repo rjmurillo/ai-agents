@@ -1,0 +1,125 @@
+# Model Release Benchmarks
+#
+# Re-runs the pinned eval corpora when a pinned provider ships a new model
+# (issue #8325). scripts/eval/model_watch.py owns every decision (ADR-006);
+# each step below is one call.
+#
+# Daily, the script reads the public model catalog and finds each id in a
+# pinned family that evals/model-watch/registry.json does not list and no
+# watch issue names. It plans each enrolled corpus with the corpus's own
+# --dry-run and files one issue per new model with the plan, or with the
+# diff against the saved baseline when the re-run is live. The same report
+# goes to the job summary. A live run files the model's watch issue as a
+# claim before it spends. The issue list is read again first, so an
+# overlapping run usually defers the model; GitHub has no create-if-absent
+# call, so the claim narrows the race to about one gh round trip and does not
+# close it. The claim body is replaced by the report when the corpora finish.
+# An exception after a claim edits it to a stop notice with the re-run
+# command. A claimed model gets no second automatic paid attempt: its issue
+# exists even when a row FAILED, the job stays red, and the cause is fixed by
+# hand with `check --model <id> --live`. If the final edit fails the job exits
+# 3 and the model stays handled. A failure before any live work (fetch, dry
+# run, baseline) files nothing, so the next daily run retries it for free. A
+# --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
+# credential) is never filed.
+#
+# Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
+# passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
+# by hand, with the key exported:
+#   python3 scripts/eval/model_watch.py check --model <id> --live
+# A live run in CI needs an owner decision (#8388). ADR-114 and ADR-101 require
+# a job that reads a provider secret to declare the agent-claude environment,
+# and the 2026-11-25 decision removed every agent-* job. A test pins that this
+# workflow reads no other secret and passes no --live.
+#
+# Budget: a live run evaluates at most one new model per run, oldest release
+# first. The live slot goes to the first model that reaches a live run, so a
+# model that fails its free steps does not use it. No more than 5 models are
+# evaluated per run, which bounds dry-run time. The rest report DEFERRED and
+# the next run picks them up. Two phases share the job. Planning takes at most
+# 180 min: 5 x 3 x 10 min of dry runs plus 2 x 15 min of fetch. One live model
+# costs at most 330 min: 3 x (90 + 10) min of live and dry runs plus 2 x 15
+# min of fetch. The job timeout below is 360 min.
+#
+# The run clock starts when `model_watch.py check` starts. The live budget does
+# not count runner start, checkout, setup-python, the claim create, the final
+# or stop-notice gh edit, and the artifact upload. Before a model takes the live slot and claims, it is DEFERRED
+# (and not filed) when the elapsed time plus the live budget exceeds the job
+# timeout minus a reserve of 15 min. The gate therefore keeps the worst-case
+# sum of timeouts plus that reserve under the job timeout. A test keeps the
+# prose and the timeout in step (tests/eval/test_model_watch_budget.py).
+#
+# Every expression stays in env: and never in run:.
+#
+# Issues are filed only on the default branch: the run passes
+# --file-issues-ref with refs/heads/<default branch>, and model_watch.py files
+# issues only when GITHUB_REF equals it or the event is a schedule (GitHub runs
+# schedules on the default branch). A dispatch from a feature branch is
+# report-only and its report says so, so a plan-only issue there cannot make
+# the default branch skip the model.
+#
+# The job has no concurrency group on purpose: .github/AGENTS.md says "A workflow
+# adding a concurrency group ... sets cancel-in-progress: true unless an ADR
+# says otherwise", which would cancel a paid run mid-way.
+#
+# Every new model gets its watch issue from the plan-only pass, so the daily
+# pass skips it afterwards. Run it live by hand:
+#   python3 scripts/eval/model_watch.py check --model <id> --live
+#
+# Opt one corpus out: python3 scripts/eval/model_watch.py auto-runs off <id>
+
+name: Model Release Benchmarks
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Detect new models and plan pinned corpora
+    # ADR-025: ARM runner for cost efficiency
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The corpora diff historical commits, so they need full history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Detect new models and plan corpora
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL_WATCH_ISSUES_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: >-
+          python3 scripts/eval/model_watch.py check
+          --file-issues
+          --file-issues-ref "$MODEL_WATCH_ISSUES_REF"
+          --repo "$GITHUB_REPOSITORY"
+          --out-dir "$RUNNER_TEMP/model-watch"
+
+      - name: Upload the report and issue bodies
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: model-watch-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/model-watch/report.json
+            ${{ runner.temp }}/model-watch/report.md
+            ${{ runner.temp }}/model-watch/issue-*.md
+          retention-days: 7
+          if-no-files-found: ignore

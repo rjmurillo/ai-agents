@@ -41,7 +41,11 @@ def _stub_repo(monkeypatch: pytest.MonkeyPatch, module: ModuleType) -> None:
 def _merge_ready(monkeypatch: pytest.MonkeyPatch, *reasons: str) -> _Runner:
     mod = _load("test_pr_merge_ready")
     _stub_repo(monkeypatch, mod)
-    readiness = {"CanMerge": not reasons, "Reasons": list(reasons)}
+    readiness = {
+        "CanMerge": not reasons,
+        "Reasons": list(reasons),
+        "ResolvedThreadFixes": {"References": []},
+    }
     monkeypatch.setattr(mod, "check_merge_readiness", lambda *_, **__: readiness)
     return lambda *argv: mod.main(["--pull-request", "7", *argv])
 
