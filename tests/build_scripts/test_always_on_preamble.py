@@ -35,18 +35,15 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
-# Shipped skills that do not carry the preamble yet (issue #7885). Each needs
-# sections moved into references/ to fit the size and instruction-bytes gates,
-# and ADR-127 decision 7 gates that move on eval evidence. A follow-up change
-# adds them with that evidence; remove a name here when its skill gains the
-# include.
+# Shipped skills that do not carry the preamble yet (issue #7885).
+# skill-bootstrap: its contract tests pin one full command per subcommand, so it
+# fits the size limit only when sections move into references/, which ADR-127
+# decision 7 gates on eval evidence. skillopt: the gap audit rules it a driver
+# (G-101), so decision 7 gates any change to its prompt surface. Remove a name
+# here when its skill gains the include.
 DEFERRED = frozenset(
     {
-        "autoplan",
-        "orphan-ref-validator",
         "skill-bootstrap",
-        "skill-doctor",
-        "skillforge",
         "skillopt",
     }
 )
