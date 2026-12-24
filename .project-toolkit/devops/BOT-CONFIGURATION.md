@@ -53,7 +53,8 @@ This repository uses multiple AI-powered bots for PR review. This document expla
 **Tuning Applied** (Issue #326):
 
 1. **Profile**: Set to `chill` (reduces nitpicky feedback)
-2. **Path Filters**: Exclude generated files and agent artifacts
+2. **Path Filters**: Exclude agent artifacts and the `SKILL.md` copies that
+   `build_all.py` renders from `templates/skills/` (issue #7854)
 
    ```ts
    path_filters: [
@@ -63,6 +64,9 @@ This repository uses multiple AI-powered bots for PR review. This document expla
      "!**/*.generated.*",
      "!**/bin/**",
      "!**/obj/**",
+     "!src/*/skills/*/SKILL.md",
+     "!src/hermes/*/skills/*/SKILL.md",
+     "!.claude/skills/*/SKILL.md",
    ],
    ```
 
