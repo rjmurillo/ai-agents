@@ -113,6 +113,8 @@ For failing GitHub Actions checks, retrieve logs:
       "LogSource": "run-failed",
       "Snippets": [
         {
+          "Job": "build",
+          "Step": "Compile",
           "LineNumber": 142,
           "MatchedLine": "error TS2322: Type 'string' not assignable to 'number'",
           "Context": "... surrounding lines ..."
@@ -122,6 +124,8 @@ For failing GitHub Actions checks, retrieve logs:
   ]
 }
 ```
+
+`Job` and `Step` are present when `LogSource` starts with `run-` or is `job-failed`. A `job` log names neither, so read `FailedSteps`. Every snippet leaves out the `env:` dump of a step. To check an environment value, read the workflow file.
 
 ### Phase 4: Analyze Failures
 

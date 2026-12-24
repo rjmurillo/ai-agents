@@ -14,6 +14,11 @@ Each result carries ``LogScope``: ``job`` when the text belongs to that job only
 known job also carries ``LogScopeReason``, the errors that forced the fallback.
 The reason also says when the run attempt is unknown and gh read the latest one.
 
+``gh run view`` starts every line with the job and step name. Each snippet of such
+a log names them once, in ``Job`` and ``Step``, and its lines carry neither. The
+``env:`` dump that the runner prints before a step is left out of every snippet.
+Line numbers still count the lines of the log as fetched.
+
 Exit codes follow ADR-035:
     0 - Success (logs retrieved, or no failing checks)
     1 - Invalid parameters
@@ -32,7 +37,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -293,6 +298,108 @@ def _failing_checks_from_payload(
     return failing_checks, merge_ref_unusable, merge_ref_warning, 0
 
 
+class _Origin(NamedTuple):
+    """Where a searched line came from in the fetched log."""
+
+    number: int
+    job: str = ""
+    step: str = ""
+
+    @property
+    def section(self) -> tuple[str, str]:
+        """The job and step that printed the line."""
+        return self.job, self.step
+
+
+def _split_gh_prefix(content: str) -> tuple[list[str], list[_Origin]]:
+    """Move the ``<job>\\t<step>\\t`` prefix of each ``gh run view`` line into its origin.
+
+    gh writes one prefix per newline. ``str.splitlines`` also breaks on other
+    characters, such as a form feed, so a piece after one of those has no prefix.
+    It belongs to the step of the line before it, and its tabs are log text.
+
+    Returns:
+        The lines without the prefix, and the origin of each.
+    """
+    texts: list[str] = []
+    origins: list[_Origin] = []
+    job = step = ""
+    at_line_start = True
+    for number, raw in enumerate(content.splitlines(keepends=True), start=1):
+        text = raw.splitlines()[0]
+        parts = text.split("\t", 2)
+        if at_line_start and len(parts) == 3:
+            job, step, text = parts
+        texts.append(text)
+        origins.append(_Origin(number, job, step))
+        at_line_start = raw.endswith("\n")
+    return texts, origins
+
+
+# The runner opens a step with a ``Run`` group: the command, its shell or inputs,
+# then the environment. Every variable is indented by two spaces, and the later
+# lines of a multi-line value have no timestamp. A step's first line may start
+# with a byte order mark.
+_TIMESTAMP = r"\d{4}-\d\d-\d\dT[\d:.]+Z "
+_LINE_START = rf"^\ufeff?(?:{_TIMESTAMP})?"
+_GROUP_START = re.compile(_LINE_START + r"##\[group\]")
+_RUN_GROUP_START = re.compile(_LINE_START + r"##\[group\]Run ")
+_GROUP_END = re.compile(_LINE_START + r"##\[endgroup\]")
+_ENV_LINE = re.compile(_LINE_START + r"env:\s*$")
+_UNINDENTED_LINE = re.compile(rf"^\ufeff?{_TIMESTAMP}(?!  )")
+
+
+def _env_dump_lines(log_lines: list[str]) -> set[int]:
+    """Find the ``env:`` dump at the end of each ``Run`` group.
+
+    An unindented line after ``env:`` shows that the text is not a dump: it is an
+    echoed command, or the output of a tool that opened its own ``Run`` group and
+    may hold the failure. A group with no end marker gives nothing, because its
+    extent is unknown.
+
+    Returns:
+        The indices from each ``env:`` line up to its ``##[endgroup]``.
+    """
+    dumped: set[int] = set()
+    in_run_group = False
+    env_start: int | None = None
+    for i, line in enumerate(log_lines):
+        if _GROUP_START.match(line):
+            in_run_group = bool(_RUN_GROUP_START.match(line))
+            env_start = None
+        elif not in_run_group:
+            continue
+        elif _GROUP_END.match(line):
+            if env_start is not None:
+                dumped.update(range(env_start, i))
+            in_run_group = False
+        elif _ENV_LINE.match(line):
+            env_start = i
+        elif _UNINDENTED_LINE.match(line):
+            env_start = None
+    return dumped
+
+
+def _searchable_lines(content: str, source: object) -> tuple[list[str], list[_Origin]]:
+    """Return the log lines worth searching, and the origin of each.
+
+    Only the ``job`` source is free of the gh prefix, and a tab in it is log text.
+    The ``env:`` dump goes before the search, so a variable such as
+    ``OVERALL_STATUS: FAIL`` is no match and the dump uses none of ``max_lines``.
+
+    Returns:
+        The kept lines and their origins, in log order.
+    """
+    if source == "job":
+        lines = content.splitlines()
+        origins = [_Origin(number) for number in range(1, len(lines) + 1)]
+    else:
+        lines, origins = _split_gh_prefix(content)
+    dumped = _env_dump_lines(lines)
+    kept = [i for i in range(len(lines)) if i not in dumped]
+    return [lines[i] for i in kept], [origins[i] for i in kept]
+
+
 def _rank_matches(log_lines: list[str]) -> list[int]:
     """Return failure-matching line indices, most authoritative first.
 
@@ -308,11 +415,14 @@ def _rank_matches(log_lines: list[str]) -> list[int]:
 
 def _claim_lines(
     ranked: list[int],
-    line_count: int,
+    origins: list[_Origin],
     context_lines: int,
     max_lines: int,
 ) -> set[int]:
-    """Claim context windows around ranked matches until the budget fills."""
+    """Claim context windows around ranked matches until the budget fills.
+
+    A window stops at the step of its match. The next step may be another job's.
+    """
     claimed: set[int] = set()
     for i in ranked:
         if len(claimed) >= max_lines:
@@ -320,19 +430,23 @@ def _claim_lines(
         if i in claimed:
             continue
         start = max(0, i - context_lines)
-        end = min(line_count - 1, i + context_lines)
-        fresh = [n for n in range(start, end + 1) if n not in claimed]
+        end = min(len(origins) - 1, i + context_lines)
+        fresh = [
+            n
+            for n in range(start, end + 1)
+            if n not in claimed and origins[n].section == origins[i].section
+        ]
         remaining = max_lines - len(claimed)
         claimed.update(fresh[:remaining])
     return claimed
 
 
-def _group_runs(sorted_lines: list[int]) -> list[tuple[int, int]]:
-    """Collapse a sorted line-index list into contiguous (start, end) runs."""
+def _group_runs(sorted_lines: list[int], origins: list[_Origin]) -> list[tuple[int, int]]:
+    """Collapse a sorted line-index list into contiguous (start, end) runs of one step."""
     runs: list[tuple[int, int]] = []
     start = prev = sorted_lines[0]
     for n in sorted_lines[1:]:
-        if n == prev + 1:
+        if n == prev + 1 and origins[n].section == origins[prev].section:
             prev = n
             continue
         runs.append((start, prev))
@@ -346,17 +460,25 @@ def _run_has_authoritative(run: tuple[int, int], log_lines: list[str]) -> bool:
     return any(_AUTHORITATIVE_PATTERN.search(log_lines[n]) for n in range(start, end + 1))
 
 
-def _run_to_snippet(start: int, end: int, log_lines: list[str]) -> dict[str, object]:
+def _run_to_snippet(
+    start: int,
+    end: int,
+    log_lines: list[str],
+    origins: list[_Origin],
+) -> dict[str, object]:
     """Build a snippet dict for a claimed run, keyed on its best match line."""
     matches = [n for n in range(start, end + 1) if _COMBINED_PATTERN.search(log_lines[n])]
     authoritative = [n for n in matches if _AUTHORITATIVE_PATTERN.search(log_lines[n])]
     rep = authoritative[0] if authoritative else (matches[0] if matches else start)
+    job, step = origins[rep].section
+    names = {"Job": job, "Step": step} if job or step else {}
     return {
-        "LineNumber": rep + 1,
+        **names,
+        "LineNumber": origins[rep].number,
         "MatchedLine": log_lines[rep].strip(),
         "Context": "\n".join(log_lines[start : end + 1]),
-        "StartLine": start + 1,
-        "EndLine": end + 1,
+        "StartLine": origins[start].number,
+        "EndLine": origins[end].number,
     }
 
 
@@ -364,6 +486,7 @@ def get_failure_snippets(
     log_lines: list[str],
     context_lines: int,
     max_lines: int,
+    origins: list[_Origin] | None = None,
 ) -> list[dict[str, object]]:
     """Extract failure snippets, prioritizing authoritative verdicts.
 
@@ -374,14 +497,19 @@ def get_failure_snippets(
     later-in-log before earlier), claimed within budget, and overlapping
     windows merged, so the authoritative failure always lands in the snippet.
     Authoritative snippets are returned before weak ones.
+
+    ``origins`` gives the log line number, job, and step of each line. Without
+    it the lines are numbered from 1 and belong to one unnamed step.
     """
+    if origins is None:
+        origins = [_Origin(number) for number in range(1, len(log_lines) + 1)]
     ranked = _rank_matches(log_lines)
-    claimed = _claim_lines(ranked, len(log_lines), context_lines, max_lines)
+    claimed = _claim_lines(ranked, origins, context_lines, max_lines)
     if not claimed:
         return []
-    runs = _group_runs(sorted(claimed))
+    runs = _group_runs(sorted(claimed), origins)
     runs.sort(key=lambda r: (0 if _run_has_authoritative(r, log_lines) else 1, r[0]))
-    return [_run_to_snippet(start, end, log_lines) for start, end in runs]
+    return [_run_to_snippet(start, end, log_lines, origins) for start, end in runs]
 
 
 # Terminal escape sequences: CSI (colour), OSC (titles, links), then two-byte.
@@ -612,11 +740,12 @@ def get_check_logs(
             check_result["LogScopeReason"] = scope_reason
 
         content = log_result["Content"]
-        log_lines = content.splitlines() if isinstance(content, str) else []
+        text = content if isinstance(content, str) else ""
+        log_lines, origins = _searchable_lines(text, log_result["Source"])
 
-        snippets = get_failure_snippets(log_lines, context_lines, max_lines)
+        snippets = get_failure_snippets(log_lines, context_lines, max_lines, origins)
         check_result["Snippets"] = snippets
-        check_result["TotalLogLines"] = len(log_lines)
+        check_result["TotalLogLines"] = len(text.splitlines())
 
         results.append(check_result)
 
@@ -1037,7 +1166,10 @@ def _log_text(check_logs: list[_Json]) -> str:
     for log in check_logs:
         scope = log.get("LogScope")
         lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
-        lines.extend(snippet["Context"] for snippet in log["Snippets"])
+        for snippet in log["Snippets"]:
+            if "Step" in snippet:
+                lines.append(f"--- {snippet['Job']} / {snippet['Step']} ---")
+            lines.append(snippet["Context"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
     return _visible_controls("\n".join(lines))
