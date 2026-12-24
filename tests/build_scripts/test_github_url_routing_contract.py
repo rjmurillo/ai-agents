@@ -4,7 +4,7 @@
 declared read-only tools, not web_fetch or external skills (issue #4032).
 
 The analyst has structured GitHub read tools (pull_request_read, issue_read,
-list_workflow_runs, etc.) and uses them directly. It has no web access and
+actions_list, etc.) and uses them directly. It has no web access and
 must not attempt HTTP fetches of GitHub URLs.
 
 Surfaces checked:
@@ -118,7 +118,7 @@ def test_canonical_template_webfetch_note_restricts_to_non_github() -> None:
 _CANONICAL_PATTERNS: dict[str, str] = {
     "/pull/<n>": "pull_request_read",
     "/issues/<n>": "issue_read",
-    "/actions/runs/<id>": "get_workflow_run",
+    "/actions/runs/<id>": "actions_get",
     "/actions/runs/<id>/job/<jid>": "get_job_logs",
 }
 
@@ -315,11 +315,11 @@ def _parse_routing_table(body: str) -> tuple[dict[str, list[str]], list[str]]:
 _ALLOWED_NON_PATH_ALTS: dict[str, str] = {
     "pr #n": "pull_request_read",
     "issue #n": "issue_read",
-    "ci overview": "list_workflow_runs",
+    "ci overview": "actions_list",
 }
 _ALLOWED_EXTRA_PATHS: dict[str, str] = {
-    "/actions (list)": "list_workflow_runs",
-    "/actions": "list_workflow_runs",
+    "/actions (list)": "actions_list",
+    "/actions": "actions_list",
 }
 
 
@@ -439,7 +439,7 @@ def test_routing_table_rejects_swapped_mappings() -> None:
         "| `/pull/<N>` | `issue_read` |\n"
         "| `/issues/<N>` | `pull_request_read` |\n"
         "| `/actions/runs/<ID>` | `get_job_logs` |\n"
-        "| `/actions/runs/<ID>/job/<JID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>/job/<JID>` | `actions_get` |\n"
     )
     routes, all_pats = _parse_routing_table(swapped_table)
     errors = _validate_routing_table(routes, all_pats, "swapped-fixture")
@@ -462,7 +462,7 @@ def test_routing_table_rejects_duplicate_rows() -> None:
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(dup_table)
@@ -477,7 +477,7 @@ def test_routing_table_rejects_suffix_pattern() -> None:
         "|---|---|\n"
         "| `/pull/<N>/files` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(suffix_table)
@@ -492,7 +492,7 @@ def test_routing_table_rejects_noncanonical_placeholder() -> None:
         "|---|---|\n"
         "| `/pull/<number>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(noncanon_table)
@@ -507,7 +507,7 @@ def test_routing_table_validates_mcp_prefixed_tools() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `mcp__github__pull_request_read` |\n"
         "| `/issues/<N>` | `mcp__github__issue_read` |\n"
-        "| `/actions/runs/<ID>` | `mcp__github__get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `mcp__github__actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `mcp__github__get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(mcp_table)
@@ -522,7 +522,7 @@ def test_routing_table_rejects_mcp_when_bare_expected() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `mcp__github__pull_request_read` |\n"
         "| `/issues/<N>` | `mcp__github__issue_read` |\n"
-        "| `/actions/runs/<ID>` | `mcp__github__get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `mcp__github__actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `mcp__github__get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(mcp_table)
@@ -547,7 +547,7 @@ def test_routing_table_rejects_api_prefix() -> None:
         "|---|---|\n"
         "| `/api/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(api_table)
@@ -562,7 +562,7 @@ def test_routing_table_rejects_pull_latest() -> None:
         "|---|---|\n"
         "| `/pull/latest` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(latest_table)
@@ -578,7 +578,7 @@ def test_routing_table_rejects_extra_conflicting_row() -> None:
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/pull/<N>/files` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(extra_table)
@@ -593,7 +593,7 @@ def test_routing_table_rejects_commits_sha() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| `/commits/<SHA>` | `get_commit` |\n"
     )
@@ -609,7 +609,7 @@ def test_routing_table_rejects_arbitrary_path() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| `/foo` | `bar` |\n"
     )
@@ -625,7 +625,7 @@ def test_routing_table_rejects_malformed_row() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| malformed row |\n"
     )
@@ -641,7 +641,7 @@ def test_routing_table_rejects_mixed_alternative() -> None:
         "|---|---|\n"
         "| `/pull/<N>` or `/pull/latest` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(table)
@@ -656,7 +656,7 @@ def test_routing_table_rejects_non_path_alternative() -> None:
         "|---|---|\n"
         "| `/pull/<N>` or run shell commands | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(table)
@@ -671,7 +671,7 @@ def test_routing_table_rejects_duplicate_across_tables() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "\nExtra:\n"
         "| URL pattern | Tool |\n"
@@ -690,7 +690,7 @@ def test_routing_table_rejects_wrong_extra_path_tool() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| `/actions (list)` | `pull_request_read` |\n"
     )
@@ -708,7 +708,7 @@ def test_routing_table_rejects_bare_alias_wrong_tool() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| PR #N | `some_arbitrary_tool` |\n"
     )
@@ -726,7 +726,7 @@ def test_routing_table_rejects_crossed_alternatives() -> None:
         "|---|---|\n"
         "| `/pull/<N>` or `issue #N` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(table)
@@ -744,7 +744,7 @@ def test_routing_table_rejects_duplicate_across_rows() -> None:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
     )
@@ -760,8 +760,8 @@ def test_routing_multi_alternative_positive() -> None:
         "|---|---|\n"
         "| `/pull/<N>` or `PR #N` | `pull_request_read` |\n"
         "| `/issues/<N>` or `issue #N` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
-        "| `CI overview` | `list_workflow_runs` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
+        "| `CI overview` | `actions_list` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
     routes, all_pats = _parse_routing_table(table)
@@ -780,7 +780,7 @@ def test_routing_conflicting_duplicate_alias() -> None:
         "|---|---|\n"
         "| `/pull/<N>` or `PR #N` | `pull_request_read` |\n"
         "| `/issues/<N>` or `issue #N` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         "| `PR #N` | `issue_read` |\n"
     )
@@ -797,7 +797,7 @@ class TestRoutingMarkdownContext:
         "|---|---|\n"
         "| `/pull/<N>` | `pull_request_read` |\n"
         "| `/issues/<N>` | `issue_read` |\n"
-        "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+        "| `/actions/runs/<ID>` | `actions_get` |\n"
         "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
     )
 
@@ -864,7 +864,7 @@ class TestRoutingFenceBypassRegression:
             "|---|---|\n"
             "| `/pull/<N>` <!-- hidden --> | `pull_request_read` |\n"
             "| `/issues/<N>` | `issue_read` |\n"
-            "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+            "| `/actions/runs/<ID>` | `actions_get` |\n"
             "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         )
         routes, _ = _parse_routing_table(body)
@@ -883,7 +883,7 @@ class TestRoutingFenceBypassRegression:
             "> |---|---|\n"
             "> | `/pull/<N>` | `pull_request_read` |\n"
             "> | `/issues/<N>` | `issue_read` |\n"
-            "> | `/actions/runs/<ID>` | `get_workflow_run` |\n"
+            "> | `/actions/runs/<ID>` | `actions_get` |\n"
             "> | `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         )
         routes, _ = _parse_routing_table(body)
@@ -948,7 +948,7 @@ class TestRoutingFenceBypassRegression:
             "some code\n"
             "```\n"
             "| `/issues/<N>` | `issue_read` |\n"
-            "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+            "| `/actions/runs/<ID>` | `actions_get` |\n"
             "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         )
         routes, _ = _parse_routing_table(body)
@@ -963,7 +963,7 @@ class TestRoutingFenceBypassRegression:
             "<!-- hidden\n"
             "still hidden -->\n"
             "| `/issues/<N>` | `issue_read` |\n"
-            "| `/actions/runs/<ID>` | `get_workflow_run` |\n"
+            "| `/actions/runs/<ID>` | `actions_get` |\n"
             "| `/actions/runs/<ID>/job/<JID>` | `get_job_logs` |\n"
         )
         routes, _ = _parse_routing_table(body)

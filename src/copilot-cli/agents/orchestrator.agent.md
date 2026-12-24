@@ -14,8 +14,8 @@ tools:
   - github/list_pull_requests
   - github/issue_read
   - github/pull_request_read
-  - github/list_workflow_runs
-  - github/get_workflow_run
+  - github/actions_list
+  - github/actions_get
   - cloudmcp-manager/*
   - serena/*
 role: coordinator

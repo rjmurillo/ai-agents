@@ -51,8 +51,8 @@ CLAUDE_ALLOWED_TOOLS = frozenset(
         "mcp__github__pull_request_read",
         "mcp__github__get_file_contents",
         "mcp__github__list_commits",
-        "mcp__github__list_workflow_runs",
-        "mcp__github__get_workflow_run",
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
         "mcp__github__get_job_logs",
         # ADR-107 amendment 2026-10-17: Context7 is granted whole under each name
         # prefix, and ToolSearch loads the granted deferred MCP schemas.
@@ -73,8 +73,8 @@ PLATFORM_ALLOWED_TOOLS = frozenset(
         "github/pull_request_read",
         "github/get_file_contents",
         "github/list_commits",
-        "github/list_workflow_runs",
-        "github/get_workflow_run",
+        "github/actions_list",
+        "github/actions_get",
         "github/get_job_logs",
         "read",
         "search",
@@ -362,8 +362,8 @@ def _check_blocked_conditional(section: str) -> str | None:
 _TOOL_NAMES = (
     "pull_request_read",
     "issue_read",
-    "list_workflow_runs",
-    "get_workflow_run",
+    "actions_list",
+    "actions_get",
     "get_job_logs",
     "get_file_contents",
     "list_commits",
@@ -823,7 +823,7 @@ class TestNegativeControls:
     # Fixture 8: Actions URL routing test
     ACTIONS_URL_ROUTED = (
         "\n### delegation contract\n"
-        "the analyst uses get_workflow_run to retrieve CI data directly. "
+        "the analyst uses actions_get to retrieve CI data directly. "
         "return [blocked] only when retrieval via declared tools fails.\n"
     )
 
@@ -1691,8 +1691,8 @@ class TestAllCanonicalTools:
         [
             "pull_request_read",
             "issue_read",
-            "list_workflow_runs",
-            "get_workflow_run",
+            "actions_list",
+            "actions_get",
             "get_job_logs",
             "get_file_contents",
             "list_commits",
