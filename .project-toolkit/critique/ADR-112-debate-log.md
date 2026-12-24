@@ -206,14 +206,14 @@ vote. The author applied wording fixes after the vote; the rules did not change.
 | Finding | Seat | Disposition |
 |---|---|---|
 | The Negative bullet blames only the plugin for whole-line matching | Architect, critic, analyst, advisor | Fixed: names Claude Code 2.1.357 too |
-| G2 omits a redirect after `-f` | Security, independent-thinker | Fixed: in G2 and `KNOWN_GAPS` |
+| G2 omits a redirect after `-f` | Security, independent-thinker | False, from the test model: Claude Code 2.1.357 and the plugin both deny it (probed 2026-12-24). The matcher docstring records the model limit |
 | "Other file tests still trip" also applies to this design | Independent-thinker, advisor | Fixed: the row now rests on the loop count |
 | `push-pr` no longer exists as a skill | Analyst | Fixed: "the skills themselves" |
 | The rule count and the rejected escaped-asterisk rule are not stated | Architect | Fixed: Trade-offs and Alternatives |
 | No live probe of the unbalanced `*) -f *` rule | Critic | Probed alone on Claude Code 2.1.357, 2026-12-24: it denies `git push upstream $(echo r) -f y` |
 | File-test cases check only the whole-line matcher | Critic | Fixed: both matchers |
 | "Other branches rely on CI detection" is inexact | Security | Not changed: it predates this edit |
-| `git push origin x -f>log` passes | Advisor | Not changed: the old rules missed it too |
+| `git push origin x -f>log` passes the test model | Advisor | Not changed: the same model limit on redirects |
 
 ### Agent Positions
 

@@ -19,7 +19,9 @@ harness denies. Assertions that a command is NOT denied are therefore only
 sound for commands with no nesting that holds a denied pattern.
 
 The split is not the last word either: a rule can also match across separators,
-which `_denied_by_whole_line` models.
+which `_denied_by_whole_line` models. Redirects and line continuations are not
+modeled: both real matchers still deny `git push x* -f 2>&1` and `-f` on a
+continued line, which this model reports as allowed (probed 2026-12-24).
 """
 
 from __future__ import annotations

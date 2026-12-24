@@ -220,7 +220,6 @@ KNOWN_GAPS = (
     # follows `-f` (#7864).
     "git push caf\u00e9 -f main",
     "git push ../rep* -f main",
-    "git push origin refs/heads/* -f 2>&1 | tail -3",
     "git push ../rep? -f main",
     "git push -o [ -f origin main",
     "git push ../x\\( -f main",

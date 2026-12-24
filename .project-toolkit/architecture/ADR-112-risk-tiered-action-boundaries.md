@@ -208,8 +208,7 @@ nothing pins it.
 flags (`rm -rfv`, `rm -vrf`, `rm build -rf`), and a forced ref update through
   `gh api ... -X PATCH -F force=true`, and a lease pinned to a ref but not a
   SHA (`--force-with-lease=<ref>`), `git push -uf` (combined flags), and
-  `git push <word> -f` followed by an operand or a redirect, not an option,
-  when `<word>` ends in a non-ASCII character,
+  `git push <word> -f <operand>` when `<word>` ends in a non-ASCII character,
   `[`, `*`, `?`, or a backslash-escaped shell character (#7864 split that rule
   by preceding character; the list is `_WORD_ENDS` in the test). The server ruleset covers `main`; other
   branches rely on CI detection. `gh auth token` stays allowed because the
@@ -288,9 +287,8 @@ a pattern cannot exclude a character. Collapse them if patterns gain exclusion.
   followed by a space is denied. Use `-F` or a heredoc.
 - A deny rule can match across separators. The context-mode plugin does this
   for every command, and Claude Code 2.1.357 for some subshell loops (probed
-  2026-12-24). A push is then refused when any later ` -f ` follows a word that
-  does not end in `[`: `test -f`, `[ ! -f`, `rm -f`, `gh api -f` (#7864). Run
-  the push alone.
+  2026-12-24). A push is then refused when a later ` -f ` follows an ordinary
+  word: `test -f`, `[ ! -f`, `rm -f`, `gh api -f` (#7864). Run the push alone.
 - Raw `gh api -X DELETE` is denied even for label or reaction removal. Use
   the github skill scripts, which run through a subprocess the deny list does
   not see.
