@@ -72,6 +72,12 @@
         "assisted"
       ],
       "error_paths": [
+        "table.unassisted.analyst.errors",
+        "table.unassisted.architect.errors",
+        "table.unassisted.critic.errors",
+        "table.unassisted.high-level-advisor.errors",
+        "table.unassisted.independent-thinker.errors",
+        "table.unassisted.security.errors",
         "table.assisted.analyst.errors",
         "table.assisted.architect.errors",
         "table.assisted.critic.errors",

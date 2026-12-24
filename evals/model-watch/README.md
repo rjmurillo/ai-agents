@@ -217,6 +217,9 @@ takes `--model` and `--dry-run` and that has a saved result.
 | `adr-review-catch-rate` | 150 | assisted union `mentioned`, `flagged`, `blocked` |
 | `third-party-review-gap-heldout` | 51 | `caught`, `same_file` |
 
+The ADR corpus counts errors in both arms (`table.unassisted.*` and
+`table.assisted.*`).
+
 - **Every live diff in CI carries the transport note.** All three saved
   baselines differ from the CI transport: code-review recorded `claude-cli`, the
   other two recorded none. Deferred alternatives: a control run of the baseline
