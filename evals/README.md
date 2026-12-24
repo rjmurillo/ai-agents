@@ -105,11 +105,38 @@ platform package.
 evals/
   security-spike/
     fixtures/        # F001.json .. F010.json + README.md
-    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5)
+    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5), watch.json run status
     reports/<RUN_ID>/  # REPORT.md + report.json per live run (T4-5/T4-7)
 ```
 
 `<RUN_ID>` is `<ISO8601-compact>Z-<uuid4-hex8>` per DESIGN-004 §Persistence Layout. The runner builds it as `now().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]` (e.g., `20260503T182553Z-eaa08f8d`); operators MAY substitute their own value via `--run-id <value>` provided it matches the same shape.
+
+### Watch a run
+
+Start the runner with `--run-id <RUN_ID>`. In a second terminal, pass the same
+agent and run ID to `--watch`:
+
+```bash
+uv run --frozen python scripts/eval/eval-agent-vs-baseline.py --agent security --watch <RUN_ID>
+```
+
+The watcher makes no model call and writes nothing. Each time a task lands it
+prints one row per model:
+
+- **Tasks**: finished (fixture, variant, repetition) records.
+- **Mean score**: the mean of each task's assertion pass rate. A task that errored counts as 0.
+- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, when a resume changed the billing unit, or when no file records the unit. A run from before `watch.json` existed uses the unit in its report, which is the unit of its last resume.
+
+When the run ends, the watcher prints the `REPORT.md` path if this run wrote
+one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
+does not stop the run. A runner that is killed outright, or that fails before the
+run starts, records no end. The watcher then prints a note every 5 minutes
+without a change, and you detach by hand. To follow a `--resume`, start the
+resumed run first: a watcher that starts earlier shows how the earlier attempt
+ended and exits.
+
+The runner publishes the billing unit and the end of the run in
+`runs/<RUN_ID>/watch.json`.
 
 ## Cross-references
 

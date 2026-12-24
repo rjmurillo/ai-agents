@@ -91,4 +91,4 @@ script is harder to write. Those stay candidates.
 <!-- citation-freshness: ignore -- these AGENTS.md line numbers are the stale citations this finding reports, not citations this report relies on -->
 - `.claude/skills/ai-agents-research-methodology/SKILL.md:275-276` cites `AGENTS.md:40` and `AGENTS.md:38`; `AGENTS.md` has 24 lines.
 - `ai-agents-architecture-contract`, `ai-agents-portability-campaign`, and `ai-agents-research-frontier` cite `tests/build_scripts/test_copilot_dispatcher_artifact.py`, deleted by `f79e70c01` (ADR-097).
-- `.claude/skills/ai-agents-config-catalog/SKILL.md:122` lists `.claude/.claude-plugin/plugin.json` as a live manifest; it is retired.
+- `.claude/skills/ai-agents-config-catalog/SKILL.md:123` lists `.claude/.claude-plugin/plugin.json` as a live manifest; it is retired.
