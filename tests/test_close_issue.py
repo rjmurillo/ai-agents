@@ -1592,8 +1592,12 @@ class TestDryRun:
         assert "not merged" in _envelope(capsys)["Error"]["Message"]
 
 
+# The error text names this issue, and it must not read as an auth failure.
+_AUTH_NAME = "x/authentication#8"
+
+
 class FakeGitHub:
-    """Holds issues o/r#50, o/r#40 and x/y#7, and pull request o/r#60.
+    """Holds issues o/r#50, o/r#40, x/y#7 and _AUTH_NAME, and pull request o/r#60.
 
     The repository o/r was renamed from old/r, and the old name still resolves.
 
@@ -1607,7 +1611,7 @@ class FakeGitHub:
         self._link = link
         self._comments = list(comments)
         self._fault = fault
-        self._issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7"}
+        self._issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7", _AUTH_NAME: "ID8"}
         if fault == "source is a pull request":
             del self._issue_ids["o/r#50"]
 
@@ -1623,6 +1627,8 @@ class FakeGitHub:
             return self._reply({})
         if argv[2] == "graphql":
             return self._graphql(dict(arg.split("=", 1) for arg in argv if "=" in arg))
+        if "POST" in argv and self._fault == "comment times out":
+            raise subprocess.TimeoutExpired(cmd=argv, timeout=30)
         if "POST" in argv and self._fault.startswith("comment: "):
             return _completed(stderr=self._fault, rc=1)
         if "POST" in argv:
@@ -1818,6 +1824,33 @@ class TestDuplicateOf:
                 _API_ERROR._replace(state="CLOSED", link="o/r#40"),
                 id="comment-fails-after-the-mark",
             ),
+            pytest.param(
+                {"fault": "comment times out"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED", link="o/r#40"),
+                id="comment-times-out-after-the-mark",
+            ),
+            pytest.param(
+                {"state": "CLOSED", "link": "o/r#40", "fault": "comment: rejected"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED", link="o/r#40"),
+                id="comment-fails-on-an-already-marked-issue",
+            ),
+            pytest.param(
+                {"fault": "close: rejected"}, [_AUTH_NAME], _API_ERROR, id="close-fails-auth-name"
+            ),
+            pytest.param(
+                {"fault": "reason is dropped"},
+                [_AUTH_NAME],
+                _API_ERROR._replace(state="CLOSED", link=_AUTH_NAME),
+                id="reason-not-recorded-auth-name",
+            ),
+            pytest.param(
+                {"fault": "comment: rejected"},
+                [_AUTH_NAME, *_NOTE],
+                _API_ERROR._replace(state="CLOSED", link=_AUTH_NAME),
+                id="comment-fails-auth-name",
+            ),
         ],
     )
     def test_outcome(self, capsys, github, argv, expected):
@@ -1849,7 +1882,8 @@ class TestDuplicateOf:
             (
                 {"fault": "close times out"},
                 (
-                    "Failed to mark o/r#50 as a duplicate of o/r#40: gh timed out after 30s, "
+                    "Failed to mark o/r#50 as a duplicate of o/r#40 (previousReason none, "
+                    "previousDuplicateOf none): gh timed out after 30s, "
                     "so the result is unknown; it is safe to rerun"
                 ),
             ),

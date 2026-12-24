@@ -37,7 +37,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
+_script_dir = str(Path(__file__).resolve().parent)
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
 
+from close_issue import comment_bodies
 from github_core.api import (
     assert_gh_authenticated,
     resolve_repo_params,
@@ -277,20 +281,6 @@ def _post_comment(owner: str, repo: str, issue: int, body: str, fmt: str) -> Non
         raise SystemExit(code)
 
 
-def _comment_bodies(payload: object) -> list[str]:
-    if isinstance(payload, dict):
-        return _comment_bodies(payload.get("comments"))
-    if not isinstance(payload, list):
-        return []
-    bodies: list[str] = []
-    for item in payload:
-        if isinstance(item, list):
-            bodies.extend(_comment_bodies(item))
-        elif isinstance(item, dict) and isinstance(item.get("body"), str):
-            bodies.append(item["body"])
-    return bodies
-
-
 def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> bool:
     result = subprocess.run(
         [
@@ -326,7 +316,7 @@ def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> b
             extra={"issue": issue},
         )
         raise SystemExit(3) from exc
-    return body in _comment_bodies(payload)
+    return body in comment_bodies(payload)
 
 
 def _reopen_issue(owner: str, repo: str, issue: int) -> subprocess.CompletedProcess[str]:
