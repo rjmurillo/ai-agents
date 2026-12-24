@@ -379,7 +379,7 @@ def _check_skill_refs(
     - Hyphenated tokens (``alpha-skill``): candidate when the line carries an
       explicit type claim or when the token is listed in
       ``KNOWN_RETIRED_KEBAB_SKILLS``, flagged when absent from
-      ``.claude/skills/``. Prose-heavy memory files under ``.serena/memories``
+      ``known_skills``. Prose-heavy memory files under ``.serena/memories``
       are stricter still and require both, because those notes use backticked
       kebab-case for workflow values, labels, models, headers, hooks, and
       config keys (issue #3637, PR #3698).
@@ -402,7 +402,7 @@ def _check_skill_refs(
     Sibling resolution applies only to references that make no type claim.
     When the prose explicitly calls the token a skill ("the ``ship`` skill",
     ``skill=`ship` ``), REQ-009 AC-2 governs and the token must resolve
-    against ``.claude/skills/`` alone: a same-named agent or memory does not
+    against ``known_skills`` alone: a same-named agent or memory does not
     make the sentence true. Skipping that distinction would trade a false
     positive for a wrong pass.
 
