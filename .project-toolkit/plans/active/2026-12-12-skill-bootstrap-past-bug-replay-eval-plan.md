@@ -167,7 +167,7 @@ Rationale for the `N >= 20` (`sel >= 7`) floor: matches Claude Code `/eval-build
 
 ### 3.2 Two-Artifact Freeze and Isolation Contract
 
-Consistent with `skillopt` Precondition 4 (`src/claude/skills/skillopt/SKILL.md:69-88`) and `bootstrap_eval.py freeze`:
+Consistent with `skillopt` Precondition 4 (`src/claude/skills/skillopt/SKILL.md:83-102`) and `bootstrap_eval.py freeze`:
 
 `bootstrap_replay.py freeze --vetted <vetted.json> --repo . --seed <seed> --out <frozen_replay.json> --train-out <train_view.json>`
 
