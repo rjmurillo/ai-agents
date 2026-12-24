@@ -102,4 +102,6 @@ artifacts:
       review/resources/citation-preflight.md: "The page for citation_preflight.py, which Hermes leaves out (#7880)."
       review/scripts/citation_preflight.py: "Runs a checker that only the reviewed repository can hold; `/review` skips the step when the script is absent. Kept out to stay inside the 399-file delivery budget (ADR-115 Decision 6, #7880)."
       review/resources/review-reference-notes.md: "Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591)."
+      github/references/copilot-prompts.md: "Low-traffic guide to @copilot directives, linked only from the skill's reference table. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
+      github/EXTENSIONS.md: "List of evaluated gh extensions that no file of the skill links to. Kept out of Hermes to preserve delivery pack headroom (ADR-115 Decision 6, #7897)."
       retrospective/scripts/copilot_journal.py: "Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there."
