@@ -5,14 +5,17 @@
 Closes the issue via ``gh issue close --reason`` and posts an optional comment
 from ``--comment`` or ``--comment-file``. On retry, an already-closed issue can
 still receive a missing closing comment without duplicating an existing one.
+``--duplicate-of`` closes the issue as a duplicate and records the canonical
+issue on GitHub. It also marks an issue that is already closed.
 Emits the standard ADR-056 skill output envelope ({Success, Data, Error,
 Metadata}).
 
 Exit codes follow ADR-035:
     0 - Success (issue closed, or already closed)
-    1 - Invalid parameters / logic error
+    1 - Invalid parameters / logic error (for example, --duplicate-of names
+        the issue itself or a pull request)
     2 - Config or usage error (for example, the comment file is missing)
-    3 - External error (API failure, or the issue was not found;
+    3 - External error (API failure, or an issue was not found;
         Error.Type is NotFound for a missing issue, ApiError otherwise)
     4 - Auth error (not authenticated)
 
@@ -35,14 +38,20 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
 ensure_plugin_paths(__file__, (".claude", "lib"))
+_script_dir = os.path.dirname(os.path.abspath(__file__))
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
 
+from get_issue_relationships import IssueNotFoundError, query_or_not_found
 from github_core.api import (
     assert_gh_authenticated,
+    gh_graphql,
     is_auth_failure_text,
     resolve_repo_params,
     sanitize_failure_detail,
@@ -59,6 +68,7 @@ from github_core.pr_merge_state import (
     read_pr_merge_state,
 )
 from github_core.validation import is_allowed_body_file_path, read_body_file_text
+from set_issue_relationship import Target, UsageError, parse_target, resolve_target
 
 # gh issue close --reason accepts exactly these two values. "not planned" is the
 # spelling gh expects (with a space), so we pass the value through verbatim.
@@ -69,12 +79,13 @@ _HELP_EPILOG = """\
 examples:
   %(prog)s --issue 123
   %(prog)s --issue 123 --reason "not planned" --comment "Superseded by #130"
+  %(prog)s --issue 123 --duplicate-of 100 --dry-run
 
 exit codes:
   0  success (issue closed, or already closed)
-  1  invalid parameters / logic error
+  1  invalid parameters / logic error (for example, a pull request as --duplicate-of)
   2  config or usage error (for example, the comment file is missing)
-  3  external error (API failure, or the issue was not found; see Error.Type)
+  3  external error (API failure, or an issue was not found; see Error.Type)
   4  auth error (not authenticated)
 """
 
@@ -88,11 +99,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--owner", default="", help="Repository owner")
     parser.add_argument("--repo", default="", help="Repository name")
     parser.add_argument("--issue", type=int, required=True, help="Issue number")
-    parser.add_argument(
+    reason_group = parser.add_mutually_exclusive_group()
+    reason_group.add_argument(
         "--reason",
         choices=list(_VALID_REASONS),
         default="completed",
         help="Close reason: 'completed' (default) or 'not planned'.",
+    )
+    reason_group.add_argument(
+        "--duplicate-of",
+        default=None,
+        metavar="ISSUE",
+        help=(
+            "Close as a duplicate of this issue: 123, #123, or owner/repo#123. "
+            "GitHub records the link. Also marks an issue that is already closed."
+        ),
     )
 
     comment_group = parser.add_mutually_exclusive_group()
@@ -661,8 +682,139 @@ def _write_verification_error(
     return code
 
 
+# ---------------------------------------------------------------------------
+# Native "duplicate of" link (issue #8277)
+# ---------------------------------------------------------------------------
+
+# The link needs the GraphQL closeIssue mutation. gh 2.80.0 and older reject
+# "gh issue close --duplicate-of", and newer versions skip a closed issue.
+_DUPLICATE_OF = "duplicateOf { number repository { nameWithOwner } }"
+
+SOURCE_QUERY = f"""
+query($owner: String!, $repo: String!, $number: Int!) {{
+  repository(owner: $owner, name: $repo) {{
+    issue(number: $number) {{ id {_DUPLICATE_OF} }}
+  }}
+}}
+"""
+
+CLOSE_AS_DUPLICATE = f"""
+mutation($issue: ID!, $duplicateOf: ID!) {{
+  closeIssue(input: {{issueId: $issue, stateReason: DUPLICATE, duplicateIssueId: $duplicateOf}}) {{
+    issue {{ state {_DUPLICATE_OF} }}
+  }}
+}}
+"""
+
+
+@dataclass(frozen=True)
+class DuplicatePlan:
+    """The issue to mark, the canonical issue, and the link GitHub holds now."""
+
+    source_id: str
+    target: Target
+    current: str
+
+    @property
+    def already_marked(self) -> bool:
+        return self.current.lower() == self.target.key
+
+
+def _duplicate_label(issue: dict[str, Any]) -> str:
+    """Return ``owner/repo#N`` for the recorded canonical issue, or ""."""
+    canonical = issue.get("duplicateOf")
+    if not canonical:
+        return ""
+    return f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
+
+
+def plan_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> DuplicatePlan:
+    """Resolve both issues without changing either.
+
+    Raises UsageError for a malformed, self, or pull request target, and
+    IssueNotFoundError when either issue does not exist.
+    """
+    target = parse_target(duplicate_of, owner, repo)
+    source_label = f"{owner}/{repo}#{issue}"
+    if target.key == source_label.lower():
+        raise UsageError("An issue cannot be a duplicate of itself")
+    data = query_or_not_found(
+        SOURCE_QUERY, {"owner": owner, "repo": repo, "number": issue}, source_label
+    )
+    source = (data.get("repository") or {}).get("issue")
+    if not source:
+        raise RuntimeError(f"GitHub returned no data for {source_label}")
+    return DuplicatePlan(source["id"], resolve_target(target), _duplicate_label(source))
+
+
+def close_as_duplicate(plan: DuplicatePlan) -> None:
+    """Close the issue as a duplicate; raise RuntimeError unless GitHub confirms it."""
+    data = gh_graphql(
+        CLOSE_AS_DUPLICATE, {"issue": plan.source_id, "duplicateOf": plan.target.node_id}
+    )
+    issue = (data.get("closeIssue") or {}).get("issue") or {}
+    recorded = _duplicate_label(issue)
+    if issue.get("state") != "CLOSED" or recorded.lower() != plan.target.key:
+        raise RuntimeError(
+            f"GitHub did not record the duplicate link to {plan.target.label} "
+            f"(state {issue.get('state')}, duplicateOf {recorded or 'none'})"
+        )
+
+
+def _plan_duplicate(args: argparse.Namespace, owner: str, repo: str, fmt: str) -> DuplicatePlan:
+    """Resolve ``--duplicate-of``. Exits with code 1, 3, or 4 when it cannot."""
+    issue: int = args.issue
+    try:
+        return plan_duplicate(owner, repo, issue, args.duplicate_of)
+    except UsageError as exc:
+        write_skill_error(
+            str(exc),
+            1,
+            error_type="InvalidParams",
+            output_format=fmt,
+            script_name="close_issue.py",
+            extra={"issue": issue},
+        )
+        raise SystemExit(1) from exc
+    except IssueNotFoundError as exc:
+        raise SystemExit(_write_subprocess_error(str(exc), issue, fmt, not_found=True)) from exc
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        message = f"Failed to read the issues for --duplicate-of: {exc}"
+        raise SystemExit(_write_subprocess_error(message, issue, fmt)) from exc
+
+
+def _close(owner: str, repo: str, issue: int, reason: str, duplicate: DuplicatePlan | None) -> str:
+    """Close the issue. Returns the error text, or "" on success."""
+    if duplicate:
+        try:
+            close_as_duplicate(duplicate)
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            return str(exc)
+        return ""
+    result = _close_issue(owner, repo, issue, reason)
+    if result.returncode == 0:
+        return ""
+    return result.stderr.strip() or result.stdout.strip() or f"gh exited {result.returncode}"
+
+
+def _reason_data(args: argparse.Namespace, duplicate: DuplicatePlan | None) -> dict[str, object]:
+    """Return the ``reason`` fields every success envelope carries."""
+    if duplicate is None:
+        return {"reason": args.reason}
+    return {
+        "reason": "duplicate",
+        "duplicateOf": duplicate.target.label,
+        "previousDuplicateOf": duplicate.current or None,
+    }
+
+
 def _report_already_closed(
-    args: argparse.Namespace, owner: str, repo: str, body: str, fmt: str
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    body: str,
+    fmt: str,
+    duplicate: DuplicatePlan | None,
 ) -> int:
     """Handle an already closed issue: post a missing comment, or plan it under --dry-run."""
     issue: int = args.issue
@@ -681,7 +833,7 @@ def _report_already_closed(
         "owner": owner,
         "repo": repo,
         "state": "closed",
-        "reason": args.reason,
+        **_reason_data(args, duplicate),
         "commented": commented,
         "commentAlreadyPresent": comment_already_present,
         "action": "already_closed",
@@ -700,23 +852,31 @@ def _report_already_closed(
 
 
 def _report_dry_run_close(
-    args: argparse.Namespace, owner: str, repo: str, state: str, body: str, fmt: str
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    state: str,
+    would_comment: bool,
+    fmt: str,
+    duplicate: DuplicatePlan | None,
 ) -> int:
     """Report the close that would happen; nothing is closed or commented."""
+    remark = state == "closed"
+    verb = "mark" if remark else "close"
     write_skill_output(
         {
             "issue": args.issue,
             "owner": owner,
             "repo": repo,
             "state": state,
-            "reason": args.reason,
+            **_reason_data(args, duplicate),
             "commented": False,
-            "wouldComment": bool(body and body.strip()),
+            "wouldComment": would_comment,
             "dryRun": True,
-            "action": "would_close",
+            "action": "would_mark_duplicate" if remark else "would_close",
         },
         output_format=fmt,
-        human_summary=f"Dry run: would close issue #{args.issue}; nothing changed",
+        human_summary=f"Dry run: would {verb} issue #{args.issue}; nothing changed",
         status="PASS",
         script_name="close_issue.py",
     )
@@ -734,8 +894,9 @@ def main(argv: list[str] | None = None) -> int:
     issue: int = args.issue
 
     state = _get_issue_state(owner, repo, issue, fmt)
-    if state == "closed":
-        return _report_already_closed(args, owner, repo, body, fmt)
+    duplicate = _plan_duplicate(args, owner, repo, fmt) if args.duplicate_of is not None else None
+    if state == "closed" and (duplicate is None or duplicate.already_marked):
+        return _report_already_closed(args, owner, repo, body, fmt, duplicate)
 
     # Verify any cited commit / PR claims BEFORE we run the close; a bad
     # claim aborts the entire operation so the bot cannot post "resolved by
@@ -748,12 +909,17 @@ def main(argv: list[str] | None = None) -> int:
         if verification.blocked:
             return _write_verification_error(claims, verification, issue, fmt)
 
-    if args.dry_run:
-        return _report_dry_run_close(args, owner, repo, state, body, fmt)
+    # Only a closed issue that gets a new duplicate link can already hold the
+    # closing comment.
+    needs_comment = bool(body and body.strip()) and not (
+        state == "closed" and _comment_exists(owner, repo, issue, body, fmt)
+    )
 
-    result = _close_issue(owner, repo, issue, args.reason)
-    if result.returncode != 0:
-        error_str = result.stderr.strip() or result.stdout.strip()
+    if args.dry_run:
+        return _report_dry_run_close(args, owner, repo, state, needs_comment, fmt, duplicate)
+
+    error_str = _close(owner, repo, issue, args.reason, duplicate)
+    if error_str:
         code = _write_subprocess_error(
             f"Failed to close issue #{issue}: {error_str}",
             issue,
@@ -761,8 +927,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return code
 
-    commented = bool(body and body.strip())
-    if commented:
+    if needs_comment:
         _post_comment(owner, repo, issue, body, fmt)
 
     data = {
@@ -770,14 +935,14 @@ def main(argv: list[str] | None = None) -> int:
         "owner": owner,
         "repo": repo,
         "state": "closed",
-        "reason": args.reason,
-        "commented": commented,
-        "action": "closed",
+        **_reason_data(args, duplicate),
+        "commented": needs_comment,
+        "action": "marked_duplicate" if state == "closed" else "closed",
     }
     write_skill_output(
         data,
         output_format=fmt,
-        human_summary=f"Closed issue #{issue} as '{args.reason}'",
+        human_summary=f"Closed issue #{issue} as '{data['reason']}'",
         status="PASS",
         script_name="close_issue.py",
     )

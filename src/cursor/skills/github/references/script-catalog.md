@@ -40,7 +40,9 @@ Parameters: `--state open`, `--artifact`, `--resume-from`, `--output-format {jso
 
 Close with an optional comment. `--verify-claims` aborts with exit 1 on a cited commit or PR the remote disproves, and separately with exit 3 or 4 on one it could not check.
 
-Parameters: `--issue`, `--reason`, `--comment`, `--verify-claims`, `--dry-run`
+`--duplicate-of <issue>` (`123`, `#123`, or `owner/repo#123`) closes the issue as a duplicate and makes GitHub record which issue it duplicates. A comment alone records no link. It replaces `--reason`; passing both exits 2. On an issue that is already closed it sets or changes the link (`action: marked_duplicate`), and does nothing when the link is already there. The script reads the link back and exits 3 when GitHub did not record it. The issue itself or a pull request as the target exits 1; a missing issue exits 3.
+
+Parameters: `--issue`, `--reason`, `--duplicate-of`, `--comment`, `--verify-claims`, `--dry-run`
 
 ### `get_pr_checks.py`
 
@@ -102,7 +104,7 @@ adds the marker. Read the action to learn whether a change would happen.
 
 | Script | Action reported | Note |
 |--------|-----------------|------|
-| `close_issue.py` | `would_close` | `--verify-claims` still runs and can still refuse |
+| `close_issue.py` | `would_close`, `would_mark_duplicate` | `--verify-claims` still runs and can still refuse; `would_mark_duplicate` is `--duplicate-of` on a closed issue |
 | `new_issue.py` | `would_create` | no label, issue, or milestone write |
 | `edit_issue_body.py` | `would_update` | reads the issue first; a missing or hidden issue exits 3, as the edit would |
 | `edit_issue_comment.py` | `would_update` | reads the comment first; a missing comment exits 3 and a read refused with a credential or permission message exits 4; a bare HTTP 403 or a rate limit on the read exits 3. It does not check edit permission |
