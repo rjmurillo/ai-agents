@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import itertools
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.validation.index_line_endings_git import git_version
 from tests.fix_presence_support import BUGGY as _BUGGY
 from tests.fix_presence_support import FIXED as _FIXED
 from tests.fix_presence_support import PATH as _PATH
@@ -18,7 +20,6 @@ from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 Env = dict[str, str]
 
@@ -222,6 +223,9 @@ def test_a_name_reaches_git_unchanged(
     expect("filler" not in outputs[-1], "the big file was read")
 
 
+@pytest.mark.skipif(
+    git_version(Path.cwd()) < (2, 45), reason="git before 2.45 ignores GIT_NO_LAZY_FETCH"
+)
 def test_a_partial_clone_fetches_nothing(repo: Repo, tmp_path: Path) -> None:
     fix = repo.commit({_PATH: _FIXED})
     head = repo.commit({_PATH: _BUGGY})

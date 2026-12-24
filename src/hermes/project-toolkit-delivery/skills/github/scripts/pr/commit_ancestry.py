@@ -82,7 +82,8 @@ def check_ancestor(
     name is never a root ref, so the first dwim entry cannot shadow it. The
     remaining ref dwim entries are checked by ``_shadowing_ref``, casefolded.
 
-    ``git`` replaces ``run_git`` for a caller with its own limits.
+    ``git`` replaces ``run_git`` for a caller with its own limits. It already knows its
+    clone, so ``repo_path`` is not used then.
     """
     if not _HEX_SHA.fullmatch(sha):
         return False, "invalid", "not-a-sha"

@@ -102,6 +102,30 @@ def test_path_of_a_removal_only_fix_deleted(repo: Repo) -> None:
     _expect(repo, fix, ("present", ""), "x.py")
 
 
+# The line of the fix is unchanged in the renamed file, but the line below it is not.
+@pytest.mark.parametrize(
+    ("before", "fixed", "head"),
+    [
+        ("guard()\npass\nx\n", "guard()\nguard()\npass\nx\n", "guard()\nguard()\nrun()\nx\n"),
+        ("timeout: 10\nretries: 3\n", "timeout: 30\nretries: 3\n", "timeout: 30\ndebug: no\n"),
+    ],
+)
+def test_a_small_fix_renamed_with_an_edit_next_to_it(
+    repo: Repo, before: str, fixed: str, head: str
+) -> None:
+    repo.commit({"x": before})
+    fix = repo.commit({"x": fixed})
+    repo.commit({"x": None, "y": head})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "x")
+
+
+def test_a_removal_too_small_to_compare(repo: Repo) -> None:
+    repo.commit({"x.txt": "x\ny\n"})
+    fix = repo.commit({"x.txt": "x\n"})
+    repo.commit({"x.txt": "x\nz\n"})
+    _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.txt")
+
+
 # "level = 2" at the end of a file brings one new triple, and a move needs two.
 @pytest.mark.parametrize(
     ("line", "expected"),
@@ -149,7 +173,7 @@ def test_created_file_split_into_smaller_files(repo: Repo) -> None:
 
 def test_reworded_line(repo: Repo) -> None:
     before = "Run the tool before each release of the package.\n"
-    fix = repo.commit({"doc.md": before})
+    repo.commit({"doc.md": before})
     fix = repo.commit({"doc.md": "Run the signed tool twice before each public release.\n"})
     repo.commit({"doc.md": "Always run the signed tool twice before each public release!\n"})
     _expect(repo, fix, ("present", ""), "doc.md")

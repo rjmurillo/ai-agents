@@ -50,15 +50,15 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - A file that is back to its exact text from before the fix is `absent`, unless one other
   file gained every line the fix added. Before that, a reverted reorder, repeat, or
   indentation kept its tokens and read as `present`.
-- A move needs at least two matching triples. On this corpus, three or more lowered F1.
+- A share of the triples counts as a move from two matching triples on. On this corpus, three or more lowered F1.
   With this rule, a share of 5% or 6% of the triples would give 0.865 instead of 0.842
   (2026-12-24). The gain is one validation case, so the share stays at 8%.
-- A fix with fewer than two new triples moved only if one other file gained every line it
-  added (2026-12-24). Before that, a rename of its file read as `absent`. If the fix only
-  moved or indented lines, the text of its whole file is compared instead.
+- A fix also moved if one other file gained every line it added (2026-12-24). Before that,
+  a fix of a few words read as `absent` after a rename of its file. If the fix only moved
+  or indented lines, the text of its whole file is compared instead.
 - The thread's own file cannot count as the file a fix moved to.
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
-  repeats a line is `unknown` until the file is deleted or is back to its text from
+  repeats a line is `unknown` until the file is deleted, emptied, or back to its text from
   before the fix.
 - A fix that only removed lines is `absent` when at least half of the four-token runs it
   removed are back. Counting single lines called two standing removals `absent`. The
@@ -93,5 +93,5 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares
   enough of its text to look like a move.
 - A fix that only moved, repeated, or indented lines is `unknown` once its file gets any
-  other edit after the revert. If the file is deleted, the fix is `absent`. An `unknown`
+  other edit after the revert. If the file is deleted or emptied, the fix is `absent`. An `unknown`
   keeps the status `reachable`, and `fix_unknown_count` counts it.

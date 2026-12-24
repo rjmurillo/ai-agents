@@ -21,7 +21,7 @@ from commit_ancestry import check_ancestor
 from git_process import git_error, run_git
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
 # A record as GitHub's API or the reports built from it hold it.
 Record = dict[str, Any]
@@ -244,20 +244,22 @@ def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iter
 
 # One file gained every line the fix added. After an exact revert only this shows
 # a move: a small fix shares short runs with unrelated code.
-def _holds_every_line(before: str, fixed: str, gained: Iterator[str]) -> bool:
+def _holds_every_line(before: str, fixed: str, gained: Iterable[str]) -> bool:
     added = _lines(fixed) - _lines(before)
     return bool(added) and any(added <= _lines(text) for text in gained)
 
 
-# One file gained enough of the fix's new text, also when it was reworded there.
-def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
+# One file gained enough of the fix's new text, also when it was reworded there. Or it
+# gained every added line: a small fix has few triples, and an edit next to it breaks them.
+def _shares_text(before: str, fixed: str, gained: Iterable[str]) -> bool:
     if _lines(fixed) <= _lines(before):
         before = ""  # The fix only moved or indented lines, so the whole file stands for it.
     triples = _runs(fixed, 3) - _runs(before, 3)
-    if len(triples) < _MOVED_AT_LEAST:
-        return _holds_every_line(before, fixed, gained)
     needed = max(_MOVED_ELSEWHERE * len(triples), _MOVED_AT_LEAST)
-    return any(_count_shared(text, triples, 3) >= needed for text in gained)
+    return any(
+        _count_shared(text, triples, 3) >= needed or _holds_every_line(before, fixed, [text])
+        for text in gained
+    )
 
 
 def _compare_removal(before: str, fixed: str, head: str) -> Verdict:
