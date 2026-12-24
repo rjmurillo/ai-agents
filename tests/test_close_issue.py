@@ -1612,7 +1612,7 @@ class FakeGitHub:
         self._comments = list(comments)
         self._fault = fault
         self._issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7", _AUTH_NAME: "ID8"}
-        if fault == "source is a pull request":
+        if fault == "source is missing":
             del self._issue_ids["o/r#50"]
 
     def snapshot(self):
@@ -1652,11 +1652,12 @@ class FakeGitHub:
         label = f"{fields['owner']}/{fields['repo']}#{fields['number']}".lower()
         label = label.replace("old/r#", "o/r#")
         node = {"__typename": "Issue", "id": self._issue_ids.get(label), "parent": None}
-        if label == "o/r#60" and "issueOrPullRequest" in fields["query"]:
+        pull_request = "o/r#50" if self._fault == "source is a pull request" else "o/r#60"
+        if label == pull_request and "issueOrPullRequest" in fields["query"]:
             node = {"__typename": "PullRequest"}
         elif label not in self._issue_ids:
             return _completed(stderr="gh: Could not resolve to an Issue", rc=1)
-        repository = {"issue": {**node, **self._recorded()}, "issueOrPullRequest": node}
+        repository = {"issueOrPullRequest": {**node, **self._recorded()}}
         if self._fault == "read is empty":
             repository = None
         return self._reply({"data": {"repository": repository}})
@@ -1780,10 +1781,16 @@ class TestDuplicateOf:
             pytest.param({}, ["60", "--dry-run"], _REFUSED, id="dry-run-refuses-too"),
             pytest.param({}, ["999"], _API_ERROR._replace(result="NotFound"), id="missing-target"),
             pytest.param(
-                {"fault": "source is a pull request"},
+                {"fault": "source is missing"},
                 ["40"],
                 _API_ERROR._replace(result="NotFound"),
-                id="source-is-not-an-issue",
+                id="source-is-missing",
+            ),
+            pytest.param(
+                {"fault": "source is a pull request"},
+                ["40", *_NOTE],
+                _REFUSED,
+                id="source-is-a-pull-request",
             ),
             pytest.param({"fault": "read: HTTP 502"}, ["40"], _API_ERROR, id="read-fails"),
             pytest.param({"fault": "read times out"}, ["40"], _API_ERROR, id="read-times-out"),

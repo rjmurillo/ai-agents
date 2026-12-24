@@ -713,7 +713,10 @@ _DUPLICATE_OF = "stateReason duplicateOf { id number repository { nameWithOwner 
 _SOURCE_QUERY = f"""
 query($owner: String!, $repo: String!, $number: Int!) {{
   repository(owner: $owner, name: $repo) {{
-    issue(number: $number) {{ id {_DUPLICATE_OF} }}
+    issueOrPullRequest(number: $number) {{
+      __typename
+      ... on Issue {{ id {_DUPLICATE_OF} }}
+    }}
   }}
 }}
 """
@@ -770,7 +773,7 @@ def _is_duplicate_of(issue: dict, node_id: str) -> bool:
 
 
 def _failure_text(exc: Exception) -> str:
-    """Describe a failed GraphQL call without the query text a timeout carries.
+    """Describe a failed ``gh`` call without the command text a timeout carries.
 
     Returns:
         One line for the error envelope.
@@ -787,7 +790,8 @@ def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> 
         The plan for this close.
 
     Raises:
-        UsageError: The target is malformed, the issue itself, or a pull request.
+        UsageError: The target is malformed or the issue itself, or either
+                number is a pull request.
         RuntimeError: GitHub did not answer, or an issue does not exist.
     """
     target = parse_target(duplicate_of, owner, repo)
@@ -795,10 +799,13 @@ def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> 
     data = query_or_not_found(
         _SOURCE_QUERY, {"owner": owner, "repo": repo, "number": issue}, source_label
     )
-    source = (data.get("repository") or {}).get("issue")
+    source = (data.get("repository") or {}).get("issueOrPullRequest")
     if not source:
         message = f"GitHub returned no data for issue #{issue}"
         raise RuntimeError(message)
+    if source["__typename"] != "Issue":
+        message = f"{source_label} is a pull request, and only an issue can be a duplicate"
+        raise UsageError(message)
     target = resolve_target(target)
     if target.node_id == source["id"]:
         message = "An issue cannot be a duplicate of itself"
