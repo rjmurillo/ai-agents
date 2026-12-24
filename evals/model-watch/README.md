@@ -63,7 +63,8 @@ If the final edit fails after paid work, the run does not stop. The model stays
 handled because the claim exists. Its entry gets `issue: "claimed"` and an
 `issue_error`, shown in report.md. The claim gets a notice that the run
 finished and must not be re-run, because the result is in the job summary and
-the artifact. The job exits 3 at the end.
+the artifact. The artifact keeps the rendered report in `issue-<model>.md` and
+the notice in `issue-<model>-notice.md`. The job exits 3 at the end.
 
 A claim whose run died stays "in progress". Closing or editing it does not let
 a later run retry the model, because handled state counts open and closed

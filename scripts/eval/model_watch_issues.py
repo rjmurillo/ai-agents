@@ -182,9 +182,10 @@ class GitHubIssues:
     def note_edit_failed(self, model_id: str, url: str, out_dir: Path, error: str) -> None:
         """Replace a claim's body after the run finished but the report edit failed.
 
-        The notice gives no re-run advice: the paid run is done.
+        The notice gives no re-run advice: the paid run is done. It goes to its
+        own file, so the rendered report in `issue-<model>.md` stays in the artifact.
         """
-        body = out_dir / f"issue-{model_id}.md"
+        body = out_dir / f"issue-{model_id}-notice.md"
         body.write_text(
             "The live re-run finished, but replacing this issue's body with the report failed.\n"
             "The result is in the job summary and in the model-watch artifact of the run.\n"

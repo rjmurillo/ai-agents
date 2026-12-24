@@ -117,6 +117,10 @@ def test_a_failed_final_edit_still_leaves_a_stop_notice(tmp_path: Path) -> None:
     model = read_report(tmp_path)["new_models"][0]
     expect_equal(model["issue"], "claimed")
     expect("notice failed" not in model["issue_error"], "the notice went through")
+    out = tmp_path / "out"
+    report = (out / f"issue-{OLD}.md").read_text(encoding="utf-8")
+    expect_equal(report, run.bodies[-2][1])
+    expect_equal((out / f"issue-{OLD}-notice.md").read_text(encoding="utf-8"), notice)
 
 
 def test_both_edits_failing_keeps_both_messages(tmp_path: Path) -> None:
