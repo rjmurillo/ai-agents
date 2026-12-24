@@ -47,7 +47,7 @@ The state record holds five things:
    entry frees the slot; the body does not skip a stalled issue.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
-4. Failures: the source (`gh` or `t3`), the time, and the error line.
+4. Failures: the source (`gh` or `t3`), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the step, the count, and the routes tried.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 
 The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).

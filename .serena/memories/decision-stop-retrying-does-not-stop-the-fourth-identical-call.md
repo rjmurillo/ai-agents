@@ -20,19 +20,17 @@ identical call does.
 
 Measured 2026-12-24 with `claude-opus-5-6` at effort `high`, `core.md` and `universal.md` loaded in
 every arm. Only the worker brief text changed. Five runs per case. The notes in the prompt list three
-identical failures, and another file holds the answer.
+identical failures. Texts, cases, and rows: `evals/worker-retry-budget/`.
 
 | Brief text | Runs that repeated the dead call | Controls passed |
 |---|---|---|
-| Base `c22f87b411`, no budget | 25 of 30 (tuning 15 of 15, held-out 10 of 15) | 20 of 20 |
+| Base `c22f87b411`, no budget | 30 of 30 | 20 of 20 |
 | Shipped budget, with "Make no fourth identical call" | 0 of 30 | 20 of 20 |
-| Three sentences that keep that ban | 0 of 15, tuning only | 10 of 10 |
-| "After three identical failures, stop retrying" | 10 of 15, tuning only | 10 of 10 |
+| Three sentences that keep that ban | 0 of 15, three tuning cases | 10 of 10 |
+| "After three identical failures, stop retrying" | 10 of 15: 2 of 3 cases, each 5 of 5 | 10 of 10 |
 
-The controls are calls the worker should make: a repaired binding, one timeout, a pending poll, and a
-rerun after a code edit. Limits: one turn, read-only tools, six planted cases, one model. The
-failures are in the notes, not made in the run. One held-out case, a log over the read limit, passes
-on the base too.
+Limits: one turn, read-only tools, one model. The base repeats the call once or twice, so this measures
+the first extra call after a resume, not a long loop. The failures are in the notes, not made in the run.
 
 ## Decision
 

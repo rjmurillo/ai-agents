@@ -111,13 +111,15 @@ turn. The count survives a new turn and other calls in between. Only a
 success, or a change that the error depends on, resets it: a code edit before
 a test rerun, a repaired binding, or proof from a different call that an
 outage cleared. A poll that reports pending is not a failure. Three is a
-ceiling: a refusal ends the call at the first failure. Then take one exit:
+ceiling: a refusal ends the call at the first failure, and no exit goes around
+a denial. Then take one exit:
 
 - **Change surface.** Get the same result through another permitted tool,
-  script, or source, and check it there.
+  script, or source, check it there, and name the dead route in the PR.
 - **Abandon the step with evidence.** Record the call, the error, the count,
-  and the surfaces tried on the PR or issue. Continue the work that does not
-  need the step.
+  and the surfaces tried on the PR or issue, without credentials or private
+  paths. Continue the work that does not need the step. A required check that
+  you abandon stays unproved and blocks the merge.
 
 If the work proves wrong or the metric cannot improve, post the evidence and
 numbers on the issue, close the PR unmerged, and report the abandon. Use
@@ -128,8 +130,10 @@ to June under the factory protocol.
 ## Retry budget
 
 The retry budget in the [worker brief](#worker-brief) also binds each cycle's
-own calls. After the third identical failure in a cycle, use another permitted
-route, or record the step and its evidence in state and continue the cycle.
+own calls, but its count restarts with each cycle. After the third identical
+failure in a cycle, use another permitted route, or record the step, the count,
+and the routes tried as a [failure in state](README.md#state-contract) and
+continue the cycle.
 Step 7 wins when T3 or `gh` is unreachable, and so does every rule in the
 [README](README.md#state) that stops a cycle. These sends are not identical
 retries: the first probe of a new cycle, a replay of a saved request ID after

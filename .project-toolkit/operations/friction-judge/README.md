@@ -163,7 +163,7 @@ judge adds. Do not copy the schema here.
   invent one. The finding is refused at collect time, `scan` exits 1, and the
   error names the finding key.
 - **Fix target.** `## Fix target` follows `## Suspected root cause`, as
-  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`:
+  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`; the last row is policy, not code:
 
   | Finding | Target | Detail |
   |---|---|---|

@@ -27,22 +27,25 @@ BRIEF_PHRASES = (
     "Record each failure and its count in a notes file under `.project-toolkit/scratch/`",
     "read the count before the first call of a turn",
     "The count survives a new turn and other calls in between.",
+    "Only a success, or a change that the error depends on, resets it",
     "a code edit before a test rerun",
     "proof from a different call that an outage cleared",
     "A poll that reports pending is not a failure.",
-    "a refusal ends the call at the first failure",
+    "a refusal ends the call at the first failure, and no exit goes around a denial",
     "**Change surface.** Get the same result through another permitted tool, script, or source",
     (
         "**Abandon the step with evidence.** Record the call, the error, the count, and the"
-        " surfaces tried on the PR or issue."
+        " surfaces tried on the PR or issue, without credentials or private paths."
     ),
+    "A required check that you abandon stays unproved and blocks the merge.",
 )
 
 DISPATCHER_PHRASES = (
     "also binds each cycle's own calls",
     (
-        "After the third identical failure in a cycle, use another permitted route, or record"
-        " the step and its evidence in state and continue the cycle."
+        "its count restarts with each cycle. After the third identical failure in a cycle, use"
+        " another permitted route, or record the step, the count, and the routes tried as a"
+        " [failure in state](README.md#state-contract) and continue the cycle."
     ),
     "Step 7 wins when T3 or `gh` is unreachable, and so does every rule",
     "the first probe of a new cycle",
@@ -93,8 +96,12 @@ def test_the_dispatcher_applies_the_budget(phrase: str) -> None:
 
 def test_every_cycle_reaches_the_budget() -> None:
     """The cycle steps link the section, so a runner that follows them reads it."""
-    steps = (ROOT / DISPATCHER).read_text(encoding="utf-8").partition("## Worker model routing")[0]
-    expect("[retry budget](#retry-budget)" in steps, "no cycle step applies the retry budget")
+    text = (ROOT / DISPATCHER).read_text(encoding="utf-8")
+    steps = re.search(r"^Each cycle:\n(.*?)(?=^## )", text, re.MULTILINE | re.DOTALL)
+    expect(
+        steps is not None and "[retry budget](#retry-budget)" in steps.group(1),
+        "no cycle step applies the retry budget",
+    )
 
 
 @pytest.mark.parametrize("surface", [JUDGE, HYPOTHESIZE])
