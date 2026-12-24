@@ -456,9 +456,10 @@ def test_tighten_needs_a_budget_file_with_a_cap(tmp_path, monkeypatch, capsys):
 
 # The ratchet's starting point, measured 2026-11-29. These bounds only move down:
 # lower them when `--tighten` lowers the budget file. Raising one, or the cap,
-# lets descriptions grow back, so that edit needs the owner's approval.
-_MAX_GRANDFATHERED = 14
-_MAX_OVER_CAP = {_ROOT_CLAUDE: 14, _ROOT_SRC_CLAUDE: 0, _ROOT_COPILOT: 0}
+# lets descriptions grow back, so that edit needs the owner's approval. The owner
+# approved one over-cap text, for `pr`, on 2026-12-24; each root ships that skill.
+_MAX_GRANDFATHERED = 1
+_MAX_OVER_CAP = {_ROOT_CLAUDE: 1, _ROOT_SRC_CLAUDE: 1, _ROOT_COPILOT: 1}
 
 
 def test_live_ratchet_has_not_grown():
@@ -500,4 +501,5 @@ def test_live_budget_excepts_only_the_approved_pr_text() -> None:
     description = json.loads(line.removeprefix("description: "))
 
     assert cap.max_chars == _CAP
-    assert cap.grandfathered == {"pr": cap_check.fingerprint(description)}
+    assert cap.grandfathered == {"pr": "19bc18ece7b7775d"}
+    assert cap_check.fingerprint(description) == cap.grandfathered["pr"]

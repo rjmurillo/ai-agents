@@ -16,21 +16,23 @@ New text, 216 characters:
 
 > PR work: failed checks or new comments, address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over, modernize, maintainer PR/issue verdict
 
-The cap is 200 characters. The owner approved an exception for `pr` on 2026-12-24, after four texts inside the cap each lost a trigger:
+The cap is 200 characters. The owner approved an exception for `pr` on 2026-12-24, because no tested text inside the cap passed every limit:
 
 | Text | Tune events (sonnet, of 24) | Why it failed |
 |---|---:|---|
 | Old text | 10, 9 | |
 | A: drops "address" and "(dead code, race)" | 19 | Loses dead-code and race queries on both models |
-| E1: shortens the claim and babysit words | 15 | 1.5 under the old text on claim queries, sonnet (limit 1) |
+| E1, 199 characters: shortens the claim and babysit words | 15 | 2.0 under the old text on claim queries (limit 1) and 2 steady neighbor losses (limit 1), both on sonnet |
 | E2: shortens the babysit and maintainer words | 17 | 1.5 under on sonnet and 2 under on opus |
 | F: drops `(/pr-review 1234)` | 16 | That command goes from 4 of 4 to 0 of 4 on both models |
 | New text | 19 | Passes |
 
+E1 is close. On the held-out events it scores 31 of 40 on both models, against 32 for the new text. The choice rests on the claim and neighbor queries on sonnet, where the new text scores 1.0 higher on each mean (16.5 against 15.5, and 28.5 against 27.5).
+
 ## Method
 
 - Tune events come from 2026-12-10 to 2026-12-24. Held-out events come from 2026-11-15 to 2026-12-09. Samples are seeded, with at most 2 events per session. The 40 held-out events below are separate from a first set of 40 that text A used.
-- Each run sends one event to a new Claude Code 2.1.353 session with `AGENTS.md`, stubs of all 82 skills of that catalog with their real frontmatter, and the `Bash`, `Read`, `Edit`, and `Skill` tools. Limit: 3 turns.
+- Each run sends one event to a new Claude Code 2.1.353 session with `AGENTS.md`, stubs of all 82 skills at `ae0544be06` (2026-12-24) with their real frontmatter, and the `Bash`, `Read`, `Edit`, and `Skill` tools. Limit: 3 turns.
 - A hit is a `Skill` call for the right skill. For a PR event that is `pr`.
 - Claim queries: 42 queries about reviewer findings and PR work from the `pr-family-fold-routing-2026-12-10` and `-11` pools.
 - Neighbor queries: the 53 rows of `queries.json` at `ae0544be06` (2026-12-24) for `pr`, `github`, `review`, `ship`, and `merge-resolver`.
@@ -59,9 +61,11 @@ Held-out events by kind, old then new:
 
 ## Deviation
 
-One registered limit said that `/pr-review 1234` and the dead-code and race queries must hit in both runs on both models. `/pr-review 1234` did. Two of the four dead-code and race queries did not, so the limit failed as written. The old text also fails it, so no text could have been held to it. Before the held-out run, those two queries ran 8 more times per text and model under a new written rule (at most 3 hits under the old text in total): old text 2 of 32, new text 9 of 32.
+One registered limit said that `/pr-review 1234` and the dead-code and race queries must hit in both runs on both models. `/pr-review 1234` did. Two of the four dead-code and race queries did not, so the limit failed as written. The old text fails it too. Before the held-out run, those two queries ran 8 more times per text and model under a new written rule: at most 3 hits under the old text in total, and no query and model more than 3 of 8 under. In total the old text hit 2 of 32 and the new text 9 of 32. All 11 hits come from one of the two queries. The other scored 0 of 16 with each text.
 
 Round 4 also changed how a lost neighbor query counts, from one run to two runs per text. Under the one-run rule the new text loses 5 on sonnet and 2 on opus. A second run of the old text loses 4 and 0 against its own first run.
+
+E1 was first dropped on one run per model. After a review found that unfair, it got the same runs as the new text, under a rule written first.
 
 ## Limits
 

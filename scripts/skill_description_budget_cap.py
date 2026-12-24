@@ -53,7 +53,7 @@ class Described(Protocol):
 @dataclass(frozen=True)
 class DescriptionCap:
     """Per-skill description cap. `grandfathered` maps a skill name to the
-    fingerprint of the over-cap description it had when the cap landed."""
+    fingerprint of the exact over-cap description the owner approved."""
 
     max_chars: int
     grandfathered: dict[str, str]
