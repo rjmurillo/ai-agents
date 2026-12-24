@@ -251,6 +251,8 @@ def _holds_every_line(before: str, fixed: str, gained: Iterator[str]) -> bool:
 
 # One file gained enough of the fix's new text, also when it was reworded there.
 def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
+    if _lines(fixed) <= _lines(before):
+        before = ""  # The fix only moved or indented lines, so the whole file stands for it.
     triples = _runs(fixed, 3) - _runs(before, 3)
     if len(triples) < _MOVED_AT_LEAST:
         return _holds_every_line(before, fixed, gained)
@@ -260,7 +262,7 @@ def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
 
 def _compare_removal(before: str, fixed: str, head: str) -> Verdict:
     removed = _runs(before, _REMOVED_RUN) - _runs(fixed, _REMOVED_RUN)
-    if not removed or not _lines(before) - _lines(fixed):
+    if not removed:
         return UNKNOWN, _NOTHING_DISTINCT
     if _count_shared(head, removed, _REMOVED_RUN) >= _REMOVED_BACK * len(removed):
         return ABSENT, _REMOVED_LINES_RETURNED
@@ -270,12 +272,12 @@ def _compare_removal(before: str, fixed: str, head: str) -> Verdict:
 # Judge from the thread's file alone whether the change still stands.
 def _compare_text(before: str, fixed: str, head: str) -> Verdict:
     added = _lines(fixed) - _lines(before)
-    if not added:
+    if not added and _lines(before) - _lines(fixed):
         return _compare_removal(before, fixed, head)
     introduced = _runs(fixed, 2) - _runs(before, 2)
     # A repeated line brings only the pairs at its ends, which its neighbors change.
-    # A deleted or emptied file needs no pairs: none of the added lines is there.
-    if head and (not introduced or added.keys() <= _lines(before).keys()):
+    # A deleted or emptied file needs no pairs: nothing of the fix is there.
+    if head.strip() and (not introduced or added.keys() <= _lines(before).keys()):
         return UNKNOWN, _NOTHING_DISTINCT
     if _count_shared(head, introduced, 2) > _KEPT_IN_FILE * len(introduced):
         return PRESENT, ""

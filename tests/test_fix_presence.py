@@ -60,8 +60,8 @@ def test_thread_path_deleted_at_the_head(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "thread-path-deleted"))
 
 
-# Neither fix has a pair of tokens that the file did not have before.
-_NO_NEW_PAIR = [
+# None of these fixes has text that tells the fixed file from the file before it.
+_NO_NEW_TEXT = [
     pytest.param(
         "get(a, timeout=30)\nput(b, timeout=10)\n",
         "get(a, timeout=30)\nput(b, timeout=30)\n",
@@ -72,10 +72,13 @@ _NO_NEW_PAIR = [
         "if a:\n    return\none()\nif a:\n    return\ntwo()\n",
         id="repeated-lines",
     ),
+    pytest.param("check(one)\nsave(two)\n", "save(two)\ncheck(one)\n", id="moved-line"),
+    pytest.param("if a:\n    go()\nrun()\n", "if a:\n    go()\n    run()\n", id="indented-line"),
+    pytest.param("a\n", "  a\n", id="one-indented-word"),
 ]
 
 
-@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_PAIR)
+@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_TEXT)
 def test_path_of_a_fix_without_new_text_deleted(repo: Repo, before: str, fixed: str) -> None:
     repo.commit({"x.py": before})
     fix = repo.commit({"x.py": fixed})
@@ -83,12 +86,20 @@ def test_path_of_a_fix_without_new_text_deleted(repo: Repo, before: str, fixed: 
     _expect(repo, fix, ("absent", "thread-path-deleted"), "x.py")
 
 
-@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_PAIR)
+@pytest.mark.parametrize(("before", "fixed"), _NO_NEW_TEXT)
 def test_path_of_a_fix_without_new_text_renamed(repo: Repo, before: str, fixed: str) -> None:
     repo.commit({"x.py": before})
     fix = repo.commit({"x.py": fixed})
     repo.commit({"x.py": None, "y.py": fixed + "last()\n"})
     _expect(repo, fix, ("present", "moved-to-another-file"), "x.py")
+
+
+# The removed text is still gone, so this fix stands.
+def test_path_of_a_removal_only_fix_deleted(repo: Repo) -> None:
+    repo.commit({"x.py": "keep = 1\ndebug()\n"})
+    fix = repo.commit({"x.py": "keep = 1\n"})
+    repo.commit({"x.py": None})
+    _expect(repo, fix, ("present", ""), "x.py")
 
 
 # "level = 2" at the end of a file brings one new triple, and a move needs two.

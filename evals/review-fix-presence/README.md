@@ -54,7 +54,8 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   With this rule, a share of 5% or 6% of the triples would give 0.865 instead of 0.842
   (2026-12-24). The gain is one validation case, so the share stays at 8%.
 - A fix with fewer than two new triples moved only if one other file gained every line it
-  added (2026-12-24). Before that, a rename of its file read as `absent`.
+  added (2026-12-24). Before that, a rename of its file read as `absent`. If the fix only
+  moved or indented lines, the text of its whole file is compared instead.
 - The thread's own file cannot count as the file a fix moved to.
 - Lines are counted, so one more or one fewer copy of a line is a change. A fix that only
   repeats a line is `unknown` until the file is deleted or is back to its text from
@@ -91,6 +92,6 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   completely, one of them in another file. Token runs cannot tell that from a revert.
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares
   enough of its text to look like a move.
-- A fix that only moved or indented lines is `unknown` once its file gets any other edit
-  after the revert, or is deleted. A fix that only repeats a line is `unknown` after such
-  an edit. The status stays `reachable`, and `fix_unknown_count` counts it.
+- A fix that only moved, repeated, or indented lines is `unknown` once its file gets any
+  other edit after the revert. If the file is deleted, the fix is `absent`. An `unknown`
+  keeps the status `reachable`, and `fix_unknown_count` counts it.
