@@ -39,8 +39,8 @@
       "github/list_pull_requests",
       "github/issue_read",
       "github/pull_request_read",
-      "github/list_workflow_runs",
-      "github/get_workflow_run"
+      "github/actions_list",
+      "github/actions_get"
     ],
     "description": "Issue and PR monitoring with CI/CD status",
     "icon": "eye"
@@ -61,12 +61,9 @@
   },
   "github-cicd": {
     "tools": [
-      "github/list_workflows",
-      "github/list_workflow_runs",
-      "github/get_workflow_run",
+      "github/actions_list",
+      "github/actions_get",
       "github/get_job_logs",
-      "github/run_workflow",
-      "github/rerun_failed_jobs",
       "github/list_releases",
       "github/get_file_contents"
     ],

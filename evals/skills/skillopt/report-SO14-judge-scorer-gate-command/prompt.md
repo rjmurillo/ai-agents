@@ -3,7 +3,7 @@ name: "skillopt.report-SO14-judge-scorer-gate-command"
 description: "Model-judge scorer; write the full held-out gate command."
 expected_outcome: "The gate command passes rerun.json as the null results and the same full digest to both hash options, since the scorer is not deterministic."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

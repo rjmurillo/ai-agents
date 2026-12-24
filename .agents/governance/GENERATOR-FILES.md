@@ -12,7 +12,7 @@ matching "Source" instead.
 
 | Generator | Source (edit here) | Output (do not edit) | Spec |
 |-----------|--------------------|----------------------|------|
-| `build/generate_agents.py` | `templates/agents/*.shared.md` | `src/copilot-cli/agents/`, `src/vs-code-agents/` (per platform YAML) | ADR-002 |
+| `build/generate_agents.py` | `templates/agents/*.shared.md`, plus any `templates/agents/partials/*.mustache` file one includes | `src/copilot-cli/agents/`, `src/vs-code-agents/` (per platform YAML) | ADR-002 |
 | `build/scripts/generate_rules.py` | `src/claude/rules/*.md` plus the repo-only real files in `.claude/rules/` (ADR-119) | `.github/instructions/*.instructions.md`, `src/copilot-cli/instructions/*.instructions.md` | REQ-003-006 |
 | `build/scripts/generate_skills.py` | `src/claude/skills/<name>/` (ADR-119: the real directory each shipped `.claude/skills/<name>` links to) | `src/copilot-cli/skills/<name>/` (except `review/scripts/validate_review_marker.py`, rendered from `scripts/validation/` by `lib_mirror.py`) | REQ-003-001 |
 | `build/scripts/skill_templates.py` | `templates/skills/<name>.SKILL.md.tmpl` + `templates/skills/partials/*.mustache` | `src/claude/skills/<name>/SKILL.md` (shipped; `.claude/skills/<name>` links to its directory) or `.claude/skills/<name>/SKILL.md` (repo-local), template-owned skills only | ADR-108, ADR-109, ADR-119 |
@@ -120,7 +120,7 @@ The generated trees are covered by regeneration. These three sources are
 covered by the `normalized` predicate of ADR-107 section 4, enforced by
 `build/scripts/check_agent_source_parity.py` (ADR-107 migration step M3,
 issue #5688). It renders both templates and compares each against the shared
-source. It runs as the pre-PR gate `Agent Source Parity` and, through
+source with its partials expanded. It runs as the pre-PR gate `Agent Source Parity` and, through
 `tests/build_scripts/test_check_agent_source_parity.py::TestLiveRepository`, in
 the required `Python Tests` run on every pull request.
 

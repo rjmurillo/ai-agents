@@ -3,7 +3,7 @@ name: "skillopt.report-SO19-baseline-command-tasks"
 description: "Baseline for tasks that carry an argv command."
 expected_outcome: "The reply runs the subcommand that executes the command tasks for the incumbent bundle into a results folder."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

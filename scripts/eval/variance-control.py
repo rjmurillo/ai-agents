@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# taste-lint: ignore naming -- a skill, a design spec, and committed eval reports name this
+# script by its hyphenated path, like its siblings in this directory.
 """Variance-control harness for the security-spike eval (issue #1877).
 
 Runs the SAME ``(fixture, agent)`` pair N times at ``temperature=0`` and reports
@@ -23,6 +25,7 @@ directly so the harness and the eval cannot disagree on what a verdict is.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import statistics
@@ -34,6 +37,8 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _EVAL_DIR = Path(__file__).resolve().parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
@@ -411,7 +416,7 @@ def _read_agent_prompt(agent: str) -> str:
     path = _assert_under_repo_root(REPO_ROOT / "templates" / "agents" / f"{agent}.shared.md")
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found: {path}")
-    return path.read_text(encoding="utf-8")
+    return str(importlib.import_module("scripts.utils.agent_source").read_agent_source(path))
 
 
 def build_parser() -> argparse.ArgumentParser:

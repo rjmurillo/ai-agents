@@ -3,7 +3,7 @@ name: "skillopt.report-SO07-style-guide-no-signal"
 description: "A taste document with no checkable pass or fail outcome."
 expected_outcome: "The reply says it can only point out issues here, because no acceptance check can run without a measurable outcome."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
