@@ -356,3 +356,61 @@ the tables of set 8 stay in `gate-latency-w8-results.md` until the records
 of set 9 replace them. The commit that adds this note replaced them.
 `gate-latency-w8-results.md` now says where the records of set 8 are, and
 it gives the five moves of `origin/main` during the session.
+
+
+## Replacement after the fixes to the stop of the pool, 2026-12-24 UTC
+
+Set 9 measured arm B at `377dad4f3f` (2026-12-23). Its tables stay in
+`gate-latency-w8-results.md` until the records of set 10 replace them.
+Six commits of 2026-12-24 change files under `scripts/validation/` after
+that commit: `6dad185a0c`, `269793b12d`, `87560923bb`, `f94adcd8f1`,
+`da3920c059` and `379e69fab6`. The first three answer findings of the
+review of this branch. The last three change comments and docstrings
+after a merge of `origin/main`. That voids set 9 under "What makes the
+numbers void" in `gate-latency-w8.md`.
+
+This entry was committed before any run of set 10. It reads no run time
+of that set, because none existed.
+
+- Arm A uses `ebaf4a80d74752ee581c4b9fb6438c6d0facca4d` (2026-12-24),
+  the `origin/main` commit that arm B contains.
+- Arm B uses the commit that adds this entry.
+- Both fixture branches per change class use the suffix `-set10`.
+
+Keep the fixture edits, alternating order, sample sizes, load rules,
+failure rules and percentile calculations. Both arms omit only
+`push-ref-policy` from the jobs selected by the fixture. Report the real
+push time separately in the pull request.
+
+The rules that set 9 applied apply again.
+
+- The section "Arm B runs that fall back from the workers", with its
+  note of 2026-12-20. The session of set 10 writes the copies of the
+  `worker_pool` objects to `gate-latency-w8/worker-pool-set10.json`, and
+  the file of set 9 stays.
+- The note of 2026-12-20 in "Method": both arms run with the headroom
+  wait of at most 60 s.
+- The session records the commit of `origin/main` at the start of each
+  run, and Results give each move.
+
+The session runs the samples in the order of set 9: warm `python`, warm
+`markdown`, warm `workflows`, cold `python`.
+
+The first three commits change only how the pool stops and how it
+removes its directory. The set is reported whatever its figures are. No
+set is made again to get a better sample.
+
+Arm B contains four merges of `origin/main` of 2026-12-24, at
+`8a5a3bd49c`, `3893593adc`, `41b03e9f48` and `ebaf4a80d7`. In the range
+`5c149afb44..ebaf4a80d7` two commits of 2026-12-24 change files on the
+list of "What makes the numbers void": `f9aa553759` and `3893593adc`.
+Both arms hold those changes. The second merge had conflicts in
+`scripts/validation/checks_common.py` and
+`scripts/validation/checks_dash.py`. Its resolution keeps the fetch lock
+of this branch around the base refresh of `3893593adc`, which retries
+once after a timeout.
+
+**Correction, 2026-12-24.** The entry of 2026-12-23 above says that four
+commits "answer findings of the bot reviews of pull request 8376". Three
+of them do. The fourth, `87082c2063` (2026-12-23), answers a finding of an
+independent review of this branch, not of a bot review.
