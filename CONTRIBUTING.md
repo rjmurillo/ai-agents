@@ -1286,8 +1286,12 @@ The Lefthook job delegates to
 
 | Semgrep severity | Local action |
 |------------------|--------------|
-| `ERROR` | Selected by `--severity ERROR`; a finding blocks push with a nonzero exit |
-| Other severities | Not selected by the local command; CI and security review retain their own policies |
+| `ERROR`, `HIGH`, `CRITICAL` | A finding blocks the push |
+| `WARNING`, `MEDIUM`, `INFO`, `LOW`, `INVENTORY`, `EXPERIMENT` | Findings are advisory |
+
+The gate scans without a severity filter and reads severities from the JSON
+findings. Scanner failures, missing target coverage, and unrecognized scan
+errors block the push.
 
 ### Security Scan Findings
 
@@ -1298,7 +1302,7 @@ before merge.
 
 ### Resolving Security Scan Findings
 
-Fix reported findings before pushing. Do not bypass the scanner.
+Fix blocking findings before pushing. Do not bypass the scanner.
 
 ## Questions?
 
