@@ -17,20 +17,24 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src/claude/skills/test/scripts"))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
+SCANNER = REPO_ROOT / "src/claude/skills/test/scripts/doc_accuracy.py"
+sys.path.insert(0, str(SCANNER.parent))
 
-import doc_accuracy
-
+doc_accuracy = import_module("doc_accuracy")
 run_process = import_module("_durable_process").run_process
 # The scanner has no public name for this rule, and both arms must drop the same names.
 example_definitions = vars(doc_accuracy)["_doc_example_definitions"]
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
 TRIAL = REPO_ROOT / "evals" / "adr-124-dotnet-proof"
 SDK_VERSION = "10.0.404"
 PACK_VERSION = "10.0.15"
 TIMEOUT_SECONDS = 120
+# ``timeout`` ends the whole process group first, so a hung adapter leaves no orphan.
+ADAPTER_SECONDS = 100
+# A tool sees only these. An inherited GIT_DIR or DOTNET_ROOT could swap a pinned input.
+PASSED_ENVIRONMENT = ("HOME", "PATH", "TMPDIR", "SYSTEMROOT")
 CSHARP = frozenset({"csharp", "cs", "c#"})
 OBJECT_ID = re.compile(r"[0-9a-f]{40}")
 
@@ -53,8 +57,8 @@ class ToolError(Exception):
         super().__init__(f"tool unavailable: {detail}")
 
 
-def run_tool(command: list[str]) -> str:
-    """Run one external tool.
+def run_tool(command: list[str], label: str = "") -> str:
+    """Run one external tool. ``label`` names it in an error when the command is a wrapper.
 
     Returns:
         Its standard output.
@@ -62,10 +66,11 @@ def run_tool(command: list[str]) -> str:
     Raises:
         ToolError: The tool is absent, timed out, or exited with an error.
     """
-    env = {**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"}
+    env = {name: os.environ[name] for name in PASSED_ENVIRONMENT if name in os.environ}
+    env |= {"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"}
     code, stdout, stderr, detail = run_process(command, REPO_ROOT, env, timeout=TIMEOUT_SECONDS)
     if code != 0:
-        message = f"{command[0]}: {detail}: {(stderr or stdout)[-2000:]}"
+        message = f"{label or command[0]}: {detail}: {(stderr or stdout)[-2000:]}"
         raise ToolError(message)
     return str(stdout)
 
@@ -88,6 +93,8 @@ def read_blob(object_id: str) -> str:
 def csharp_fences(text: str) -> dict[int, str]:
     """Find the C# fences, split the way the scanner splits them.
 
+    An unclosed fence runs to the end of the document.
+
     Returns:
         The code of each fence, by the line of its opening mark.
     """
@@ -105,6 +112,8 @@ def csharp_fences(text: str) -> dict[int, str]:
             opened = 0
         else:
             body.append(line)
+    if opened and language in CSHARP:
+        fences[opened] = "\n".join(body)
     return fences
 
 
@@ -225,33 +234,32 @@ class ProofArm:
     """Roslyn binding against one pinned reference pack."""
 
     def __init__(self, dotnet_root: Path, build_dir: Path) -> None:
-        self._dotnet = str(dotnet_root / "dotnet")
-        roslyn = dotnet_root / "sdk" / SDK_VERSION / "Roslyn" / "bincore"
-        packs = dotnet_root / "packs" / "Microsoft.NETCore.App.Ref"
+        home = dotnet_root.resolve()
+        host = home / "dotnet"
+        self._dotnet = str(host)
+        roslyn = home / "sdk" / SDK_VERSION / "Roslyn" / "bincore"
+        packs = home / "packs" / "Microsoft.NETCore.App.Ref"
         self._references = packs / PACK_VERSION / "ref" / "net10.0"
-        compiler = roslyn / "csc.dll"
-        library = roslyn / "Microsoft.CodeAnalysis.CSharp.dll"
-        for needed in (Path(self._dotnet), compiler, library, self._references):
+        libraries = [roslyn / f"Microsoft.CodeAnalysis{part}.dll" for part in ("", ".CSharp")]
+        tools = [host, roslyn / "csc.dll", *libraries]
+        for needed in (*tools, self._references):
             if not needed.exists():
                 message = f"missing pinned input: {needed}"
                 raise ToolError(message)
-        self._pins = {path.name: file_digest(path) for path in (compiler, library)}
+        self._pins = {path.name: file_digest(path) for path in tools}
         self._pins["reference_pack"] = tree_digest(self._references)
         self._adapter = build_dir / "BindFences.dll"
-        self._build(roslyn, build_dir)
+        self._build(libraries, build_dir)
         self._wall_seconds = 0.0
         self._peak_rss_kib = 0
 
-    def _build(self, roslyn: Path, build_dir: Path) -> None:
-        libraries = [
-            roslyn / "Microsoft.CodeAnalysis.dll",
-            roslyn / "Microsoft.CodeAnalysis.CSharp.dll",
-        ]
+    def _build(self, libraries: list[Path], build_dir: Path) -> None:
+        compiler = libraries[0].with_name("csc.dll")
         references = [*sorted(self._references.glob("*.dll")), *libraries]
         options = ["-nologo", "-nullable:enable", "-langversion:latest", "-optimize+"]
         run_tool(
             [
-                *(self._dotnet, "exec", str(roslyn / "csc.dll"), *options),
+                *(self._dotnet, "exec", str(compiler), *options),
                 *(f"-out:{self._adapter}", str(TRIAL / "adapter" / "BindFences.cs")),
                 *(f"-r:{path}" for path in references),
             ]
@@ -281,18 +289,24 @@ class ProofArm:
             The adapter's record for every name in every fence.
 
         Raises:
-            ToolError: The adapter left out a fence.
+            ToolError: The adapter left out a fence, or its output is not what it promises.
         """
         peak = self._adapter.with_name("peak.txt")
         source = self._adapter.with_name("fences.json")
         source.write_text(json.dumps(fences), encoding="utf-8")
         adapter = [self._dotnet, "exec", str(self._adapter), str(self._references), str(source)]
         started = time.monotonic()
-        output = run_tool(["/usr/bin/time", "-f", "%M", "-o", str(peak), *adapter, *imports])
+        limit = ["timeout", "--signal=KILL", str(ADAPTER_SECONDS)]
+        measure = ["/usr/bin/time", "-f", "%M", "-o", str(peak)]
+        output = run_tool([*limit, *measure, *adapter, *imports], "BindFences")
         self._wall_seconds = time.monotonic() - started
-        self._peak_rss_kib = int(peak.read_text(encoding="utf-8").split()[-1])
-        names: BoundNames = json.loads(output)
-        if names.keys() != fences.keys():
+        try:
+            self._peak_rss_kib = int(peak.read_text(encoding="utf-8").split()[-1])
+            names: BoundNames = json.loads(output)
+        except (OSError, ValueError, IndexError) as exc:
+            message = f"BindFences output is unreadable: {exc!r}"
+            raise ToolError(message) from exc
+        if not isinstance(names, dict) or names.keys() != fences.keys():
             message = "adapter output is incomplete"
             raise ToolError(message)
         return names

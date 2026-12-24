@@ -15,6 +15,10 @@ with 65 fences. It lists 79 generated copies with 145 fences separately.
 Each row carries a Git blob ID. The harness reads documents from blobs. The
 scanner arms take their repository symbol index from the checkout.
 
+The 65 fences sit in 24 of the 27 documents. The other 3 hold only nested C#
+examples, 7 in all. The scanner reads a nested example as part of the outer
+block, so no arm measured them.
+
 ## Cases
 
 `cases.json` holds three groups. Odd case numbers are `dev`. Even numbers are
@@ -99,11 +103,11 @@ fence. T4 holds on both counts.
 
 | Cost, 27 canonical documents | `unmarked` | `proof` |
 | --- | ---: | ---: |
-| Wall time | 3.03 s | 0.76 s |
-| Peak RSS | 303,688 KiB | 118,968 KiB |
+| Wall time | 3.36 s | 0.97 s |
+| Peak RSS | 303,832 KiB | 118,408 KiB |
 
-The harness measured both on one 48-core Linux host. The scanner spent 2.69 of
-its seconds on the repository index. Building the adapter is not in the proof
+The harness measured both on one busy 48-core Linux host. The scanner spent 2.98
+of its seconds on the repository index. Building the adapter is not in the proof
 time. The `shipped` arm runs the same scan and then drops marked files, so it has
 no separate cost. An earlier one-off scanner run, on a busy host, took 9.3 seconds.
 
@@ -116,10 +120,16 @@ The proof found no invented .NET name in either document set.
 | Frozen corpus, `9ab622853b` (2026-12-24) | 65 | 75 | 1 | 0 |
 | Before the repairs, `d41431afe6` (2026-11-25) | 65 | 24 | 46 | 0 |
 
-`labels.json` records the cause of each leftover name. The agent that ran the
-trial wrote the labels, not a second person. Names behind a receiver that did not
-bind stay unjudged: 122 of 1,618 in the current corpus and 111 of 570 in the older
-set.
+`labels.json` records the cause of each leftover name in each fence. The agent
+that ran the trial wrote the labels, not a second person. The older set binds with
+the `using` lines in `PAYOFF_IMPORTS`, because those examples left theirs out.
+
+Two groups of names get no verdict:
+
+| Names without a verdict | Current corpus | Before the repairs |
+| --- | ---: | ---: |
+| The receiver did not bind | 124 of 1,622 | 111 of 571 |
+| Lowercase, or declared by another fence | 3 of 1,622 | 93 of 571 |
 
 A reviewer found two invented names among the unjudged older ones: `LogInfo` on a
 Microsoft.Extensions logger and `Assert.DoesNotThrow` in xUnit. Neither is in the
@@ -168,6 +178,11 @@ repository tracked no C# source, so no C# example here could name a repository t
 Iterations 3 and 4 ended the climb and were removed. One more variant ran in the
 same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
 
+A later code review found two adapter bugs that could hide an invented name: a
+chained `?.`, and a named argument, attribute property, or pattern property. Both
+were fixed after the climb ended. No score, finding, or target result changed. The
+adapter now reads 5 more names, 4 current and 1 older.
+
 ## Limits
 
 - The dev and held-out pairs share documents, and canonical findings steered the
@@ -176,8 +191,10 @@ same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
   pairs for `proof` and in 0 of 36 for `unmarked`.
 - The author wrote the seeded pairs, so they measure detection, not how often
   such errors occur. T7 measures that.
-- 65 fences is a small sample. By the rule of three, zero hits puts the 95% upper
-  bound near 4.6% of fences.
+- 65 fences is a small sample, and fences share documents. Zero hits does not
+  give an error rate.
+- No recorded run shows the T6 limit of 331,036 KiB. The recorded full scan peaked
+  at 328,940 KiB. The proof is under both.
 - The trial covers C# only. Python and TypeScript have no evidence here.
 
 ## Run it
@@ -186,7 +203,17 @@ same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
 uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json
 ```
 
-It needs SDK 10.0.404 and reference pack 10.0.15 under `~/.dotnet`
-(`--dotnet-root` changes that), GNU time, and the corpus commits in local Git
-history. The report records SHA-256 digests of the compiler and the reference
-pack. Exit 1 means a target missed, which is the recorded result.
+It runs on Linux only, because it needs GNU `time` and `timeout`. It also needs SDK
+10.0.404 and reference pack 10.0.15 under `~/.dotnet` (`--dotnet-root` changes
+that), and the corpus commits in local Git history. The report records SHA-256
+digests of the tools, the reference pack, and the scanner. Exit 1 means a target
+missed, which is the recorded result.
+
+To look for new inventions, refresh the corpus first:
+
+1. Pick a commit. Set `corpus_commit` in `corpus.json` to it.
+2. List each document with a C# fence, its `git rev-parse <commit>:<path>` blob ID,
+   and its fence count.
+3. Update the fence line of each case in `cases.json` that moved.
+4. Run the harness. It exits 2 and names each leftover without a cause.
+5. Check each name against its SDK, then add its cause to `labels.json`.

@@ -8,7 +8,8 @@ corpus is read from Git blobs, so later document edits do not change a score.
 The protocol, targets, and decision rule are in evals/adr-124-dotnet-proof/README.md.
 
 Exit codes: 0 every scored target met, 1 a target missed, 2 bad corpus or
-arguments, 3 the .NET SDK, reference pack, or Git was unavailable.
+arguments, or an unwritable report, 3 the .NET SDK, reference pack, or Git was
+unavailable.
 """
 
 from __future__ import annotations
@@ -16,25 +17,33 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import resource
 import sys
 import tempfile
 import time
 from collections import Counter
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 from typing import TypeAlias
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from dotnet_proof import arms
-from dotnet_proof.arms import CorpusError, Findings, ProofArm, Record, ScannerArm, ToolError
+from scripts.dotnet_proof import arms
+from scripts.dotnet_proof.arms import (
+    CorpusError,
+    Findings,
+    ProofArm,
+    Record,
+    ScannerArm,
+    ToolError,
+)
 
 MIN_CAUGHT = 0.90
 MIN_PRESERVED = 0.97
 MAX_WALL_SECONDS = 10.0
 MAX_RSS_KIB = 331_036
 INVENTED = "invented-dotnet"
+CAUSES = frozenset({"package", "example", INVENTED})
 MEASURES = ("caught", "preserved", "reported")
 # Unrepaired examples leave out their using lines. The payoff check supplies them, so a real
 # name is not mistaken for an invented one.
@@ -59,6 +68,8 @@ PAYOFF_IMPORTS = (
 
 Json: TypeAlias = "dict[str, Json] | list[Json] | str | float | bool | None"
 Judge = Callable[[dict[str, str]], Findings]
+# The cause of each leftover name, by fence key and then by name.
+Labels = dict[str, dict[str, str]]
 
 
 def dump_rows(value: Json, indent: str = "") -> str:
@@ -170,35 +181,62 @@ def count_kinds(names: arms.BoundNames) -> dict[str, int]:
     return dict(sorted(Counter(row["kind"] for rows in names.values() for row in rows).items()))
 
 
-def count_causes(found: Findings, labels: dict[str, str]) -> Counter[str]:
-    """Group leftover names by their recorded cause.
+def count_dropped(names: arms.BoundNames, found: Findings) -> int:
+    """Count the unknown bare names that both arms drop without a finding.
+
+    Returns:
+        The number of uses.
+    """
+    return sum(
+        row["kind"] == "unresolved" and row["name"] not in found.get(key, set())
+        for key, rows in names.items()
+        for row in rows
+    )
+
+
+def count_causes(found: Findings, labels: Labels) -> Counter[str]:
+    """Group leftover names by the cause recorded for that name in that fence.
 
     Returns:
         The number of names with each cause.
 
     Raises:
-        CorpusError: A name has no recorded cause.
+        CorpusError: A name has no recorded cause, or an unknown one.
     """
-    names = [name for leftover in found.values() for name in leftover]
-    unknown = sorted(set(names) - labels.keys())
+    causes: Counter[str] = Counter()
+    unknown = []
+    for key, names in sorted(found.items()):
+        recorded = labels.get(key) or {}
+        for name in sorted(names):
+            cause = recorded.get(name, "").split(":")[0]
+            causes[cause] += 1
+            if cause not in CAUSES:
+                unknown.append(f"{key} {name}")
     if unknown:
         message = f"no recorded cause for {unknown}"
         raise CorpusError(message)
-    return Counter(labels[name].split(":")[0] for name in names)
+    return causes
 
 
-def count_payoff(found: Findings, labels: dict[str, str]) -> Record:
+def count_payoff(docs: dict[str, str], names: arms.BoundNames, labels: Labels) -> Record:
     """Count what the proof found in documents nobody seeded.
 
     Returns:
-        The causes of the leftover names, and how many are invented .NET names.
+        The leftover names of each fence, their causes, and what stayed unjudged.
     """
+    found = ProofArm.judge(docs, names)
     causes = count_causes(found, labels)
-    return {"causes": dict(sorted(causes.items())), "invented": causes[INVENTED]}
+    return {
+        "causes": dict(sorted(causes.items())),
+        "invented": causes[INVENTED],
+        "kinds": count_kinds(names),
+        "dropped": count_dropped(names, found),
+        "findings": {key: sorted(left) for key, left in sorted(found.items())},
+    }
 
 
 def audit_markers(
-    docs: dict[str, str], scanner: ScannerArm, names: arms.BoundNames, labels: dict[str, str]
+    docs: dict[str, str], scanner: ScannerArm, names: arms.BoundNames, labels: Labels
 ) -> Record:
     """Show what each marked document would report if its marker went away.
 
@@ -275,6 +313,7 @@ def measure_scanner(docs: dict[str, str]) -> tuple[dict[str, float], list[Record
     """Time one scan by the incumbent.
 
     Call this before anything else in the process: the peak is the process high-water mark.
+    ``resource`` exists on POSIX only, so the module loads here and not at import time.
 
     Returns:
         The cost of the scan, and the symbol index it built.
@@ -284,10 +323,11 @@ def measure_scanner(docs: dict[str, str]) -> tuple[dict[str, float], list[Record
     indexed = time.monotonic()
     ScannerArm(symbols, honor_markers=False).scan(docs)
     ended = time.monotonic()
+    usage = import_module("resource")
     cost = {
         "wall_seconds": round(ended - started, 2),
         "index_seconds": round(indexed - started, 2),
-        "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_kib": usage.getrusage(usage.RUSAGE_SELF).ru_maxrss,
     }
     return cost, symbols
 
@@ -355,19 +395,20 @@ def evaluate(dotnet_root: Path, trial: Path) -> Record:
         # T5 and T6 bound this run, one pass over the canonical corpus.
         proof_cost = proof.cost
         older = proof.bind(arms.all_fences(docs["before_repairs"]), PAYOFF_IMPORTS)
-    markers = audit_markers(docs["canonical"], unmarked, current, labels)
+    markers = audit_markers(docs["canonical"], unmarked, current, labels["canonical"])
     report = {
         "corpus_commit": data["corpus"]["corpus_commit"],
         "arms": scores,
         "scanner_cost": scanner_cost,
         "proof_cost": proof_cost,
-        "tool_sha256": proof.tool_digests,
-        "proof_kinds": count_kinds(current),
-        "history_kinds": count_kinds(older),
+        "tool_sha256": {
+            **proof.tool_digests,
+            "doc_accuracy.py": arms.file_digest(arms.SCANNER),
+        },
         "markers": markers,
         "marker_summary": summarize_markers(markers),
         "payoff": {
-            name: count_payoff(ProofArm.judge(docs[name], names), labels)
+            name: count_payoff(docs[name], names, labels[name])
             for name, names in (("canonical", current), ("before_repairs", older))
         },
     }
@@ -378,9 +419,10 @@ def print_summary(report: Record) -> None:
     """Print every number the trial README quotes."""
     for name, arm in report["arms"].items():
         print(name, {key: value for key, value in arm.items() if key not in {"wrong", "findings"}})
-    for key in ("scanner_cost", "proof_cost", "proof_kinds", "history_kinds", "marker_summary"):
+    for key in ("scanner_cost", "proof_cost", "marker_summary"):
         print(key, report[key])
-    print("payoff", report["payoff"])
+    for name, payoff in report["payoff"].items():
+        print("payoff", name, {key: value for key, value in payoff.items() if key != "findings"})
     print("targets", report["targets"])
 
 
@@ -397,15 +439,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         report = evaluate(args.dotnet_root, args.trial)
-    except (CorpusError, KeyError, ValueError, FileNotFoundError) as exc:
+        print_summary(report)
+        if args.output:
+            args.output.write_text(dump_rows(report) + "\n", encoding="utf-8")
+    except (CorpusError, KeyError, ValueError, OSError) as exc:
         print(f"error: {exc!r}", file=sys.stderr)
         return 2
     except ToolError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 3
-    if args.output:
-        args.output.write_text(dump_rows(report) + "\n", encoding="utf-8")
-    print_summary(report)
     return 0 if all(report["targets"].values()) else 1
 
 
