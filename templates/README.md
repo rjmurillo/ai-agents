@@ -49,7 +49,7 @@ This concept aligns with [GitHub MCP Server toolsets](https://github.blog/change
 | `github-research` | 7 GitHub search/read tools | analyst |
 | `github-oversight` | 6 GitHub issue/PR/workflow tools | orchestrator |
 | `github-code` | 8 GitHub repo management tools | implementer |
-| `github-cicd` | 8 GitHub CI/CD tools | devops |
+| `github-cicd` | 5 GitHub CI/CD tools | devops |
 | `github-security` | 4 GitHub security scanning tools | security |
 | `research` | web, deepwiki, context7, perplexity | analyst |
 
