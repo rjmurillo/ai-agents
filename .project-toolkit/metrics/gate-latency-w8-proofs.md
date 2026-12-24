@@ -222,7 +222,9 @@ time in both runs.
 | 8 workers | 0 | 35.5 | 9.39 | 138 |
 
 `c2cf32ab34` (2026-12-24) differs from `ce39d5d9ea` (2026-12-24), arm B of
-set 10, in `gate-latency-w8-set-2.md` only.
+set 10, in `gate-latency-w8-set-2.md` only. The two runs followed the paired
+session, which ended at 14:34 UTC: the scratch log of the comparison was last
+written at 15:18 UTC on 2026-12-24. The record holds no start time.
 
 Both runs on 2026-12-24 UTC returned the same 138 gate names in the same
 order with identical states, reasons and finding counts. Each had 127

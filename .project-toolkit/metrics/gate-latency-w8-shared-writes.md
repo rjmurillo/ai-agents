@@ -157,6 +157,8 @@ The read is by inspection. It did not run each branch.
   `pre-pr-`. The standard error file and the child record of a gate carry the
   number of its submission to the pool (`<number>.stderr`,
   `<number>.children`), so each has one writer. The pytest root of a worker has the pid of the worker in its name.
+  A stop renames the directory with the suffix `.gone` and removes that tree. `pool_directory` and a worker before its
+  hard exit remove it again when it has the owner of the pool directory (`pre_pr_pool_stop.py`). ADR-133 lists the limits.
 - **The fetch lock.** A worker sets it when it adopts the state of the caller
   (`pre_pr_jobs.adopt_base_ref_state`). The lock belongs to the gate process:
   a script that a gate starts and that fetches by itself would not hold it.

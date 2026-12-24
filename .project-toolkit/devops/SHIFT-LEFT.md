@@ -97,6 +97,10 @@ have started. Workers unblock SIGTERM and watch for caller exit or removal
 of the pool directory. On Linux, a worker checks `/proc` for child processes
 to stop before a hard exit. If the pool directory cannot be removed, it
 stays in the temporary directory and the run still writes its summary.
+A stop renames the pool directory before it removes the tree. The caller
+removes the renamed tree again at the end of the pool, and a worker does so
+before its hard exit, each only when the tree has the owner of the pool
+directory. A part of the tree can still stay.
 
 The caller selects serial execution before pool setup if autofix is enabled
 or Generated Artifact Staleness will run. Both can rewrite files. A run

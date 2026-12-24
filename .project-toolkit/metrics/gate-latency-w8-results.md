@@ -72,7 +72,9 @@ The instrument records CLI exclusions. The common exclusion here came from
 the environment variable `LEFTHOOK_EXCLUDE`, as the method specifies.
 
 **Three discarded pairs.** Pairs 19, 21 and 22 of the warm Python sample
-were discarded by the load rule, and pairs 21, 22 and 23 replaced them. In
+were discarded by the load rule, and pairs 21, 22 and 23 replaced them. The
+replacement pairs ran at the end of that sample, before the other samples.
+The method says "at the end of the session". In
 each of the three the arm B run ended with a 1-minute load above 32.0:
 43.65, 35.22 and 36.36. The arm B runs of those pairs took 92.6 s, 102.6 s
 and 79.9 s, and the arm A runs 194.2 s, 207.5 s and 195.4 s. All six runs
@@ -80,9 +82,14 @@ exited 0. The host carried other work during the session, and the load
 table below gives its state.
 
 **Two stops of the session.** Both are recorded in
-`gate-latency-w8-set-2.md`, each before the next run started. In both, a
-session in another worktree had made the shared clone shallow with a fetch
-that has a depth limit, and a check that needs complete Git history failed.
+`gate-latency-w8-set-2.md`, each before the next run started. In both, the
+shared clone was shallow and a check that needs complete Git history failed.
+That file infers the cause of both and saw neither fetch: a session in
+another worktree runs a script that fetches with a depth limit. It ran that
+script 5 minutes after the first stop, and it started a command 2 s before
+the time on the `.git/shallow` file of the second stop. The method says that
+an arm B run that does not exit 0 stops the session. The session started
+again after each stop, under a note in that file written before the next run.
 
 | Stop (UTC) | Pair | Arm A run | Arm B run | What failed |
 |---|---|---|---|---|
@@ -94,7 +101,8 @@ warm `workflows` sample started again whole: pair 2 is its unscored pair
 and pairs 3, 4, 6, 7 and 8 are its 5 scored pairs. From the first stop on,
 a run started only in a clone with complete history. No run waited for
 that rule, and `workflows-head-05` is the one run that ended in a shallow
-clone. The cause lies outside this branch: a search of `lefthook.yml` and
+clone. Both facts come from the driver records of the session, which are
+not tracked; the load record has no column for them. The cause lies outside this branch: a search of `lefthook.yml` and
 `scripts/validation/` at `ce39d5d9ea` (2026-12-24) finds no fetch with a depth limit
 that the hook runs.
 
@@ -110,7 +118,7 @@ load record gives the wait of each run.
 
 - **Worker evidence.** All 40 arm B runs of 2026-12-24 UTC that exited 0 had `workers` 8, `gates_offered` 132 and an empty `gates_run_in_caller`.
   The arm B run that failed in `pre-pr-validation` held the same three values. The copy of each `worker_pool` object is in
-  `gate-latency-w8/worker-pool-set10.json`, the two stopped arm B runs included. No arm B run fell back to the caller.
+  `gate-latency-w8/worker-pool-set10.json`, that run included. The arm B run of pair 1 ended before the job and wrote no summary. No arm B run fell back to the caller.
 - **Jobs.** The pre-push hook has 25 named jobs in `lefthook.yml` at `ce39d5d9ea` (2026-12-24). `push-ref-policy` is left out in both arms. Its cost is outside this sample.
   The `python` class started 21 jobs in each run of both arms that exited 0 on 2026-12-24 UTC. The fixture did not start `hook-anchoring-e2e`, `plugin-load-e2e`, `workflow-local-run`.
   The `markdown` class started 19 jobs in each such run. The fixture did not start `hook-anchoring-e2e`, `plugin-load-e2e`, `python-lint-advisory`, `python-type-check`, `workflow-local-run`.
@@ -129,7 +137,8 @@ times of each stage and of each gate are in `gate-latency-w8-stages.md`.
 
 The load record of 2026-12-24 UTC includes both arms of every pair: the unscored
 pairs, the kept pairs, the discarded pairs and the two pairs at which the
-session stopped. The table covers the kept and the discarded runs.
+session stopped. The table covers the kept and the discarded runs, and for
+the warm `workflows` sample also the 2 runs per arm of the stopped pairs.
 
 | Sample | Arm | Runs | Load at start: min, median, max | Running tasks at start: min, median, max | Load at end: max | Seconds waited for the start rule: total |
 |---|---|---|---|---|---|---|
@@ -142,7 +151,10 @@ session stopped. The table covers the kept and the discarded runs.
 | `workflows`, warm | A, before | 7 | 2.19, 9.23, 15.88 | 1, 5, 11 | 13.48 | 60 |
 | `workflows`, warm | B, after | 7 | 2.99, 9.23, 13.48 | 2, 6, 19 | 19.73 | 0 |
 
-In each scored sample the median starting load was lower for B.
+Over the kept and the discarded runs the median starting load was lower for
+B in each sample. For the warm `workflows` sample that median is
+6.79 for A and 6.22 for B over 5 runs each, and the
+table row, which adds the stopped pairs, gives 9.23 for both.
 Each pair ran A first. The comparison does not isolate the effect
 of run order on load. The highest one-minute load at the start of a run was
 15.97 on 2026-12-24, before `python-base-01` of the warm sample. The highest at
@@ -183,8 +195,9 @@ that exited 0. The longest `pre-pr-validation` jobs took 199.52 s in
 
 The fixture commits stayed fixed for all 84 runs of 2026-12-24 UTC. The local
 `origin/main` moved 20 times between the first start and the end of the
-session, from `bd693088fc` to `408fc3c7ef` (both 2026-12-24), through fetches
-that the session did not make. The reflog of `refs/remotes/origin/main`,
+session, from `bd693088fc` to `408fc3c7ef` (both 2026-12-24): 19 fetches and one
+fast-forward that a pytest guard recorded. The driver of the session runs no
+command that moves that ref. The reflog of `refs/remotes/origin/main`,
 read on 2026-12-24, gives each move with its time. The driver recorded the
 commit of `origin/main` at the start and the end of each run, and it changed
 during 11 runs.
