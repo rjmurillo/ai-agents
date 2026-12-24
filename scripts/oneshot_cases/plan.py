@@ -154,6 +154,17 @@ def make_plan(repo: Path, case: Candidate) -> Plan | None:
     return Plan(case, source, hidden, overlay, visible)
 
 
+def source_lines(repo: Path, plan: Plan) -> int:
+    """
+    Returns:
+        How many source lines the change adds, copies left out.
+    """
+    case = plan.case
+    diff = git(repo, "diff", "--numstat", case.merge_base, case.commit, "--", *plan.source)
+    added = [line.partition("\t")[0] for line in diff.splitlines()]
+    return sum(int(count) for count in added if count.isdigit())
+
+
 def commit_messages(repo: Path, case: Candidate) -> str:
     span = f"{case.merge_base}..{case.commit}"
     text = git(repo, "log", "--reverse", "--no-merges", "--format=%B", span)

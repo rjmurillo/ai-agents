@@ -13,7 +13,13 @@ from typing import TYPE_CHECKING
 
 from scripts.oneshot_cases import rules
 from scripts.oneshot_cases.grade import grade
-from scripts.oneshot_cases.plan import make_plan, read_at, solution_leak, what_is_shown
+from scripts.oneshot_cases.plan import (
+    make_plan,
+    read_at,
+    solution_leak,
+    source_lines,
+    what_is_shown,
+)
 from scripts.oneshot_cases.sandbox import SandboxError, blob_id
 
 if TYPE_CHECKING:
@@ -30,6 +36,8 @@ TOO_FEW = "too-few-fair-tests"
 #: Statuses a busy machine can cause. ``build --retry`` runs them again.
 RETRY = frozenset({"fix-does-not-pass", "reviewed-does-not-run", "unstable-grader", "build-error"})
 ERROR_CHARS = 200
+#: A larger change does not fit one session at a sane cost.
+MAX_SOURCE_LINES = 1000
 NOTHING = rules.Selection([], [], {})
 
 
@@ -147,9 +155,13 @@ def screen(repo: Path, venv: Path, case: Candidate, scratch: Path) -> Record:
     plan = make_plan(repo, case)
     if plan is None:
         return {"status": "no-source-or-test-change"}
+    size = {"source_lines": source_lines(repo, plan)}
+    if size["source_lines"] > MAX_SOURCE_LINES:
+        return {**size, "status": "change-too-large"}
     shown = what_is_shown(repo, plan)
     leak = solution_leak(repo, plan, shown)
-    return {"status": leak} if leak else freeze(repo, venv, plan, scratch, shown)
+    found = {"status": leak} if leak else freeze(repo, venv, plan, scratch, shown)
+    return {**size, **found}
 
 
 def build_case(repo: Path, venv: Path, case: Candidate, scratch: Path) -> Record:

@@ -26,7 +26,7 @@ often does it avoid the defect a reviewer later caught in that change?
 | Split | `heldout` is pull request #7381 and later, the cut of `evals/review-feedback-90d`. The headline is the held-out rate |
 | Case order | SHA-256 of the case id. Iteration 1 takes the first case of each pull request |
 | Interval | 95 percent Wilson |
-| Spend | 600 USD at list price for the admitting model, over all iterations. See "Amendment" |
+| Spend | 600 USD at list price for the admitting model, over all iterations. See "Amendments" |
 
 ## Fairness rules
 
@@ -46,7 +46,8 @@ A hidden test is dropped when one of these holds:
 
 A case is dropped when half or more of the fix's distinctive added lines are
 already in the task text or in the tree (`solution-in-task-text`,
-`solution-in-tree`). A visible check cannot give a case away: every visible
+`solution-in-tree`), or when the change adds more than 1,000 source lines
+(`change-too-large`). A visible check cannot give a case away: every visible
 test that is graded passes on the reviewed code, so none of them can show the
 defect.
 
@@ -88,13 +89,21 @@ The held-out cases ran once for admission. A hill climb on a prompt, a skill, or
 a harness uses `derive` cases only and reports the held-out rate at the end. No
 held-out failure was read before this file was committed.
 
-## Amendment
+## Amendments
 
-On 2026-12-24, after 4 scored cases, the spend limit went from 300 to 600 USD.
-Those cases cost 2.50 USD each, against 0.86 USD in the pilot, so the old limit
-would have ended the run near case 120. The 4 verdicts were known at that point
-(3 `same-defect`, 1 `other-failure`). The run file stays, because the limit
-changes no case, grader, prompt, or rule.
+Both date from 2026-12-24 and precede every case but the first 8. At that point
+4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
+No amendment changes a grader, a prompt, or a verdict rule, so the run file and
+rules version 1 stay.
+
+1. **Spend.** The limit went from 300 to 600 USD. The first 4 graded cases cost
+   2.50 USD each, against 0.86 USD in the pilot.
+2. **Size and time.** A session took 16 minutes for a change of 333 lines, and
+   3 of 8 hit the limit of 30 minutes. A timeout leaves the rate, so a short
+   limit hides hard cases. The limit is now 60 minutes. A change with more than
+   1,000 added source lines is screened as `change-too-large` before any model
+   runs. That screen took 113 of 306 ready cases. One of the first 8 cases, a
+   timeout, is among them. The other 2 timeouts run again under the new limit.
 
 ## Pilot
 

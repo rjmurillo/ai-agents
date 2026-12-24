@@ -46,7 +46,7 @@ SOLVER_FLAGS = (
     *("--setting-sources", ""),
     *("--effort", EFFORT),
 )
-SOLVE_TIMEOUT_SECONDS = 1800
+SOLVE_TIMEOUT_SECONDS = 3600
 INPUT_KEYS = ("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens")
 ERROR_CHARS = 200
 LAST_VERDICTS = frozenset({rules.ONE_SHOT, rules.NO_RESULT})

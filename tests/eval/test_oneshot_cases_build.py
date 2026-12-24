@@ -58,6 +58,14 @@ def test_each_screen_names_what_it_drops(
     expect_equal(built(repo, case, tmp_path)["status"], status)
 
 
+def test_a_change_too_large_for_one_session_is_screened(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(build, "MAX_SOURCE_LINES", 1)
+    row = built(repo, pull_request(repo), tmp_path)
+    expect_equal((row["status"], row["source_lines"]), ("change-too-large", 2))
+
+
 def test_a_missing_commit_is_named_not_raised(repo: Path, tmp_path: Path) -> None:
     row = built(repo, pull_request(repo)._replace(fix="0" * 40), tmp_path)
     expect_equal(row["status"], "build-error")
