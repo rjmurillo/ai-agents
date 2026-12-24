@@ -264,6 +264,9 @@ class GhAuthStatus(Enum):
 # describe_gh_auth_failure.
 _AUTH_FAILURE_STATUSES = frozenset({GhAuthStatus.MISSING_GH, GhAuthStatus.INVALID_CREDENTIALS})
 
+# Verdicts from a viewer probe that timed out, so GitHub answered nothing.
+_TIMED_OUT_STATUSES = frozenset({GhAuthStatus.CREDENTIAL_HANG, GhAuthStatus.PROBE_TIMEOUT})
+
 # Substrings that prove a gh failure message is a credential fault (ADR-035
 # exit 4). Quoted verbatim from the canonical per-script copy in
 # `.claude/skills/github/scripts/issue/close_issue.py::_AUTH_ERROR_MARKERS`
@@ -458,10 +461,6 @@ _SESSION_POLICY_REFUSAL = re.compile(
 )
 
 
-# "504 Gateway Timeout" is an answer from GitHub, not a call that got none.
-_TIMEOUT_WORDING = re.compile(r"timed out|(?<!gateway )timeout", re.IGNORECASE)
-
-
 def sanitize_failure_detail(text: object, limit: int = 200) -> str:
     """Redact tokens and collapse whitespace so detail is envelope/log safe.
 
@@ -584,22 +583,20 @@ def _classify_viewer_probe_timeout() -> GhAuthResult:
     return GhAuthResult(GhAuthStatus.PROBE_TIMEOUT, detail)
 
 
-def _resolve_timed_out_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResult:
-    """Keep a cause REST already named over an unexplained probe timeout.
+def _with_rest_evidence(rest_text: str, result: GhAuthResult) -> GhAuthResult:
+    """Add what ``gh auth status`` said to a timed-out probe's detail.
 
-    A 5xx or a quota refusal is an observed answer from GitHub, so it outranks
-    ``PROBE_TIMEOUT``. A REST failure that is itself a timeout is no more
-    evidence than the probe's, so the probe's verdict stands.
-    ``CREDENTIAL_HANG`` never comes here: a GitHub outage cannot explain a
-    lookup that makes no network call.
+    REST's answer is evidence, not a verdict: it cannot rule a credential fault
+    in or out for a probe that got no answer (issue #7886).
 
     Returns:
-        The REST classification when REST named a cause, else *probe*.
+        *result* with the REST text in its detail, or *result* itself when the
+        probe answered or REST said nothing.
     """
-    rest_status = classify_gh_failure_text(rest_text)
-    if rest_status is GhAuthStatus.INVALID_CREDENTIALS or _TIMEOUT_WORDING.search(rest_text):
-        return probe
-    return GhAuthResult(rest_status, sanitize_failure_detail(rest_text))
+    if result.status not in _TIMED_OUT_STATUSES or not rest_text.strip():
+        return result
+    evidence = sanitize_failure_detail(rest_text)
+    return GhAuthResult(result.status, f"{result.detail}; gh auth status said: {evidence}")
 
 
 def _graphql_viewer_probe() -> GhAuthResult:
@@ -708,12 +705,12 @@ def _is_session_wide_refusal(rest_text: str, graphql_text: str) -> bool:
 
 
 def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResult:
-    """Decide the verdict when the probe timed out or was refused by policy.
+    """Decide the verdict when GraphQL refused the query by policy.
 
     Extracted from :func:`check_gh_auth` so that function stays inside the
-    repository's complexity ceiling. The timeout rule comes first. Any other
-    probe that is not a policy refusal is returned as it is. The classification
-    tests cover this path through the caller.
+    repository's complexity ceiling; the branches and their order are
+    unchanged, and the classification tests cover this path through the
+    caller exactly as before.
 
     A policy refusal on GraphQL is evidence about the policy and none at all
     about the credential, so the confirmation ``check_gh_auth`` exists to make
@@ -722,9 +719,6 @@ def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuth
     returning it reports REST's unconfirmed verdict as if it had been
     confirmed, which is the #3139 and #4344 shape.
     """
-    if probe.status is GhAuthStatus.PROBE_TIMEOUT:
-        return _resolve_timed_out_probe(rest_text, probe)
-
     if not (
         probe.status is GhAuthStatus.INVALID_CREDENTIALS
         and _SESSION_POLICY_REFUSAL.search(probe.detail)
@@ -844,7 +838,7 @@ def check_gh_auth() -> GhAuthResult:
     ):
         return GhAuthResult(GhAuthStatus.TRANSPORT_BLOCKED, probe.detail)
 
-    return _resolve_policy_refused_probe(rest_text, probe)
+    return _with_rest_evidence(rest_text, _resolve_policy_refused_probe(rest_text, probe))
 
 
 def is_gh_authenticated() -> bool:

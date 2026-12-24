@@ -112,35 +112,26 @@ def test_an_observed_503_keeps_the_transient_message():
 
 
 @pytest.mark.parametrize(
-    ("rest_body", "status"),
+    ("token_lookup", "status"),
     [
-        (REST_503, GhAuthStatus.TRANSIENT_ERROR),
-        ("HTTP 504: Gateway Timeout", GhAuthStatus.TRANSIENT_ERROR),
-        (REST_403_QUOTA, GhAuthStatus.RATE_LIMITED),
+        (_FAST_LOOKUP, GhAuthStatus.PROBE_TIMEOUT),
+        (timed_out(), GhAuthStatus.CREDENTIAL_HANG),
     ],
 )
-def test_a_cause_rest_already_named_outranks_the_timeout(rest_body, status):
-    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), _FAST_LOOKUP)
+@pytest.mark.parametrize("rest_body", [REST_503, REST_403_QUOTA, _REST_TIMEOUT])
+def test_a_rest_answer_is_evidence_and_not_the_verdict(rest_body, token_lookup, status):
+    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), token_lookup)
     verify_equal(result.status, status)
-
-
-@pytest.mark.parametrize("rest_body", [REST_503, REST_403_QUOTA])
-def test_a_local_hang_outranks_a_cause_rest_named(rest_body):
-    result, _ = _preflight(completed(stderr=rest_body, rc=1), timed_out(), timed_out())
-    verify_equal(result.status, GhAuthStatus.CREDENTIAL_HANG)
     message = describe_gh_auth_failure(result)[0]
+    verify(f"gh auth status said: {rest_body[:20]}" in message, message)
     verify(_FALSE_CLAIM not in message, message)
+    verify("the token is valid" not in message, message)
 
 
 @pytest.mark.parametrize("token_lookup", [_FAST_LOOKUP, timed_out()])
 def test_a_session_denial_outranks_the_timeout(token_lookup):
     result, _ = _preflight(completed(stderr=PROXY_REST_403, rc=1), timed_out(), token_lookup)
     verify_equal(result.status, GhAuthStatus.TRANSPORT_BLOCKED)
-
-
-def test_a_rest_timeout_message_is_not_a_known_cause():
-    result, _ = _preflight(completed(stderr=_REST_TIMEOUT, rc=1), timed_out(), _FAST_LOOKUP)
-    verify_equal(result.status, GhAuthStatus.PROBE_TIMEOUT)
 
 
 def test_a_rest_timeout_with_working_graphql_needs_no_token_lookup():
