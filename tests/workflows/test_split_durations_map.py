@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
+from scripts.ci import consecutive_breach as breach
 from scripts.ci import run_pytest_partition as runner
 from scripts.ci import split_durations_map as mod
 from scripts.ci.consecutive_breach import PriorStateError
@@ -197,6 +198,22 @@ def test_the_resolver_runs_before_the_restore_on_the_split_legs() -> None:
     expect("split_durations_map.py resolve" in resolve["run"], resolve["run"])
     expect("continue-on-error" not in resolve, "a failed lookup would not stop the leg")
     expect(restore["with"]["fail-on-cache-miss"], "a cache miss would not stop the leg")
+
+
+def test_every_retry_fits_in_the_step_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Otherwise the step dies before it prints which jobs to rerun."""
+    timeouts: list[float] = []
+
+    def answer(_: str, timeout: float) -> bytes:
+        timeouts.append(timeout)
+        return json.dumps({"created_at": NEW["created_at"], "actions_caches": []}).encode()
+
+    monkeypatch.setattr(mod, "gh_fetch", answer)
+    mod.resolve_key("o/r", "1")
+    backoff = breach.FETCH_BACKOFF_SECONDS * sum(range(1, breach.FETCH_ATTEMPTS))
+    worst = sum(breach.FETCH_ATTEMPTS * timeout + backoff for timeout in timeouts)
+    (resolve,) = [s for s in workflow_jobs()["test"]["steps"] if s.get("id") == "durations-map"]
+    expect(0 < worst < 60 * resolve["timeout-minutes"], f"the lookups can take {worst} s")
 
 
 def test_the_test_job_token_stays_read_only() -> None:

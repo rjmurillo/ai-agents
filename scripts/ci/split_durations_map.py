@@ -19,8 +19,8 @@ the legs report different maps, whatever the cause.
 
 Run it with `uv run`, which installs the `scripts` package it imports from.
 
-Exit codes: 0 ok, 1 the legs disagree or a leg reported no map, 2 config,
-3 GitHub did not answer the lookup.
+Exit codes: 0 ok, 1 the legs disagree or a leg wrote no report, 2 config,
+3 GitHub did not answer the lookup. Legs that all ran without a map agree.
 """
 
 from __future__ import annotations
@@ -42,6 +42,9 @@ if TYPE_CHECKING:
 KEY_PREFIX = "pytest-split-durations-"
 # One page is enough: main held 27 maps, about a day of pushes, on 2026-12-24.
 CACHES_PER_PAGE = 100
+# Two lookups with every retry and backoff take 102 s at most, so the error below
+# prints before the 2 minute cap of the workflow step.
+LOOKUP_TIMEOUT_SECONDS = 15.0
 
 
 def newest_key_before(caches: Sequence[Mapping[str, str]], created_at: str) -> str:
@@ -59,7 +62,11 @@ def newest_key_before(caches: Sequence[Mapping[str, str]], created_at: str) -> s
     return max((entry for entry in saved if entry[0] < cutoff), default=(cutoff, ""))[1]
 
 
-def resolve_key(repository: str, run_id: str, fetch: Fetch = gh_fetch) -> str:
+def _lookup(endpoint: str) -> bytes:
+    return gh_fetch(endpoint, timeout=LOOKUP_TIMEOUT_SECONDS)
+
+
+def resolve_key(repository: str, run_id: str, fetch: Fetch = _lookup) -> str:
     """Ask GitHub when this run was created, then pick its map.
 
     The creation time stays the same on every attempt, so a rerun of one failed
@@ -121,7 +128,7 @@ def _check(artifacts: Path) -> int:
         return 0
     used = ", ".join(f"{leg}={digest or 'no report'}" for leg, digest in digests.items())
     print(
-        f"::error title=pytest-split::the split legs used different durations maps: {used}. "
+        f"::error title=pytest-split::the split legs did not all report one durations map: {used}. "
         "Some test modules may have run on no leg. Rerun all jobs of this run, not only "
         "the failed ones."
     )
