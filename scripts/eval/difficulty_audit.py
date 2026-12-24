@@ -26,41 +26,62 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
-from _difficulty_audit_core import (
+from difficulty_audit_core import (
     RETIRE_RUNS,
     THRESHOLD,
     TREES,
     AuditError,
     CaseInfo,
+    CorpusRow,
+    HostResult,
+    Run,
     audit,
     crossed,
     read_cases,
     read_runs,
 )
-from _difficulty_audit_report import IssueError, Report, file_follow_up, render, run_gh
-from _difficulty_audit_run import (
+from difficulty_audit_report import EXIT_EXTERNAL, Report, file_follow_up, render, run_gh
+from difficulty_audit_run import (
     USD_PER_RUN,
     ColdPass,
     load_result,
     load_skills_runner,
     run_cold,
 )
+from model_watch_run import run_command
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from _difficulty_audit_report import GhRun
-    from _difficulty_audit_run import SkillsRunner
+    from difficulty_audit_report import GhRun
+    from difficulty_audit_run import SkillsRunner
 
-EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
+EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG = 0, 1, 2
 REPO = Path(__file__).resolve().parents[2]
 AUDIT_DIR = "evals/difficulty-audit"
 JUDGE_MODEL = "claude-sonnet-5-5"
+GIT_TIMEOUT_S = 30
+
+
+def _report_rows(path: Path) -> list[CorpusRow]:
+    """Read the corpus rows of an audit report.
+
+    Returns:
+        The rows.
+
+    Raises:
+        AuditError: The file is not an audit report.
+    """
+    rows = cast("dict[str, list[CorpusRow]]", load_result(path)).get("corpora")
+    keys = CorpusRow.__required_keys__
+    if not (isinstance(rows, list) and all(isinstance(r, dict) and keys <= r.keys() for r in rows)):
+        msg = f"{path} is not an audit report"
+        raise AuditError(msg)
+    return rows
 
 
 def _confirm_cases(path: Path) -> set[tuple[str, str]]:
@@ -68,20 +89,13 @@ def _confirm_cases(path: Path) -> set[tuple[str, str]]:
 
     Returns:
         The (corpus, case) pairs.
-
-    Raises:
-        AuditError: The file is not an audit report.
     """
-    try:
-        return {
-            (row["corpus"], item["case"])
-            for row in load_result(path)["corpora"]
-            for item in row["plan"]
-            if item["action"] == "harden" and item["cold_runs"] < RETIRE_RUNS
-        }
-    except (KeyError, TypeError) as exc:
-        msg = f"{path} is not an audit report: {exc!r}"
-        raise AuditError(msg) from exc
+    return {
+        (row["corpus"], item["case"])
+        for row in _report_rows(path)
+        for item in row["plan"]
+        if item["action"] == "harden" and item["cold_runs"] < RETIRE_RUNS
+    }
 
 
 def _select(args: argparse.Namespace, corpora: Mapping[str, list[CaseInfo]]) -> list[CaseInfo]:
@@ -106,9 +120,6 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
 
     Returns:
         0, or 1 when a pass is incomplete.
-
-    Raises:
-        AuditError: Nothing to run, or an output directory that is already used.
     """
     chosen = _select(args, read_cases(args.root))
     by_tree = {tree: [c for c in chosen if c.corpus.startswith(f"{tree}/")] for tree in TREES}
@@ -139,38 +150,27 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
     return code
 
 
-def _one(results: Sequence[Mapping[str, Any]], key: str) -> str:
-    values = {str((r.get("suite") or {}).get(key)) for r in results}
+def _one(values: set[str | None], what: str) -> str:
     if len(values) != 1:
-        msg = f"the runs do not share one {key}: {sorted(values)}"
+        msg = f"the runs do not share one {what}: {sorted(map(str, values))}"
         raise AuditError(msg)
-    return values.pop()
+    return str(values.pop())
 
 
 def _head(root: Path) -> str:
-    argv = ["git", "-C", str(root), "rev-parse", "HEAD"]
-    try:
-        done = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        msg = f"cannot read HEAD of {root}: {exc}; pass --commit"
-        raise AuditError(msg) from exc
-    return done.stdout.strip() if done.returncode == 0 else "unknown"
+    done = run_command(["git", "-C", str(root), "rev-parse", "HEAD"], GIT_TIMEOUT_S)
+    if done.returncode != 0:
+        msg = f"cannot read HEAD of {root}; pass --commit: {done.stderr.strip()}"
+        raise AuditError(msg)
+    return str(done.stdout.strip())
 
 
-def _cost(results: Sequence[Mapping[str, Any]]) -> float:
+def _cost(results: Sequence[HostResult]) -> float:
     runs = [r for d in results for c in d["cases"] for arm in c["arms"].values() for r in arm]
     return sum(float(r.get("costUsd") or 0) + float(r.get("judgeCostUsd") or 0) for r in runs)
 
 
-def _load_runs(directories: Sequence[Path]) -> list[tuple[str, Mapping[str, Any]]]:
+def _load_runs(directories: Sequence[Path]) -> list[tuple[str, HostResult]]:
     """Load the result of each tree under each run directory.
 
     Returns:
@@ -190,26 +190,6 @@ def _load_runs(directories: Sequence[Path]) -> list[tuple[str, Mapping[str, Any]
     return loaded
 
 
-def _previous(path: Path | None) -> list[Any]:
-    """Read the corpus rows of the audit before this one.
-
-    Returns:
-        The rows, empty when no file is given.
-
-    Raises:
-        AuditError: The file is not an audit report.
-    """
-    if path is None:
-        return []
-    rows = load_result(path).get("corpora")
-    if not isinstance(rows, list) or not all(
-        isinstance(row, dict) and {"corpus", "saturated"} <= row.keys() for row in rows
-    ):
-        msg = f"{path} is not an audit report"
-        raise AuditError(msg)
-    return rows
-
-
 def _check_changes(args: argparse.Namespace, active: set[str]) -> None:
     """Refuse a retired case that is still active, or a hardened case that is not.
 
@@ -227,13 +207,10 @@ def build_report(args: argparse.Namespace) -> Report:
 
     Returns:
         The report.
-
-    Raises:
-        AuditError: No result was found, or the runs mix models or judges.
     """
     loaded = _load_runs(args.runs_dir)
     results = [result for _, result in loaded]
-    runs: dict[Any, list[Any]] = {}
+    runs: dict[tuple[str, str], list[Run]] = {}
     for tree, result in loaded:
         for key, items in read_runs(result, tree).items():
             runs.setdefault(key, []).extend(items)
@@ -242,22 +219,26 @@ def build_report(args: argparse.Namespace) -> Report:
     rows = audit(corpora, runs)
     report = Report(
         schema=1,
-        model=_one(results, "modelOverride"),
-        judge_model=_one(results, "judgeModel"),
+        model=_one({(r.get("suite") or {}).get("modelOverride") for r in results}, "model"),
+        judge_model=_one(
+            {(r.get("suite") or {}).get("judgeModel") for r in results}, "judge model"
+        ),
         claude_version=", ".join(sorted({str(r.get("claudeVersion")) for r in results})),
         started_at=min(str(r.get("startedAt")) for r in results),
         commit=args.commit or _head(args.root),
         threshold=THRESHOLD,
         cost_usd=round(_cost(results), 2),
         corpora=rows,
-        crossed=crossed(rows, _previous(args.previous)),
+        incomplete=[],
+        crossed=crossed(rows, _report_rows(args.previous) if args.previous else []),
         retired=sorted(set(args.retired)),
         hardened=sorted(set(args.hardened)),
     )
     gaps = [str(r.get("partialReason")) for r in results if r.get("partial")]
     if missing := sum(row["not_run"] + row["errored"] for row in rows):
         gaps.append(f"{missing} active cases have no first-try score")
-    return report | {"incomplete": gaps} if gaps else report
+    report["incomplete"] = gaps
+    return report
 
 
 def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
@@ -274,7 +255,7 @@ def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
     print(text.split("## Hardening plan", maxsplit=1)[0], end="")
     if args.file_issue:
         print(f"follow-up: {file_follow_up(report, args.out / 'issue.md', gh)}")
-    return EXIT_INCOMPLETE if report.get("incomplete") else EXIT_OK
+    return EXIT_INCOMPLETE if report["incomplete"] else EXIT_OK
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -319,12 +300,14 @@ def main(
     args = build_parser().parse_args(argv)
     try:
         return cmd_run(args, runner) if args.command == "run" else cmd_report(args, gh)
-    except (AuditError, OSError) as exc:
+    except AuditError as exc:
+        print(
+            f"{'external' if exc.code == EXIT_EXTERNAL else 'config'} error: {exc}", file=sys.stderr
+        )
+        return int(exc.code)
+    except OSError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
-    except IssueError as exc:
-        print(f"external error: {exc}", file=sys.stderr)
-        return EXIT_EXTERNAL
 
 
 if __name__ == "__main__":

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Render the difficulty audit and file its follow-up issue (issue #8334).
 
 Exit codes (AGENTS.md): this module has no entry point; `difficulty_audit.py` owns them.
@@ -7,28 +6,26 @@ Exit codes (AGENTS.md): this module has no entry point; `difficulty_audit.py` ow
 from __future__ import annotations
 
 import json
-import subprocess
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-from _difficulty_audit_core import THRESHOLD
+from difficulty_audit_core import THRESHOLD, AuditError
 from model_watch_issues import MILESTONE_LIMIT, SEMVER_RE
+from model_watch_run import run_command
+from model_watch_values import tail_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from _difficulty_audit_core import CorpusRow
+    from difficulty_audit_core import CorpusRow
 
     GhRun = Callable[[Sequence[str]], str]
 
 TITLE_PREFIX = "Eval difficulty audit: saturated corpora on "
 LABEL = "eval-difficulty-audit"
 GH_TIMEOUT_S = 120
+EXIT_EXTERNAL = 3
 ISSUE_LIMIT = 1000
-
-
-class IssueError(Exception):
-    """A GitHub call failed or returned something unreadable (exit code 3)."""
 
 
 class Report(TypedDict):
@@ -46,11 +43,11 @@ class Report(TypedDict):
     crossed: list[str]
     retired: list[str]
     hardened: list[str]
-    incomplete: NotRequired[list[str]]
+    incomplete: list[str]
 
 
 def _rate(row: CorpusRow) -> str:
-    return "n/a" if row["rate"] is None else f"{row['rate']:.1%}"
+    return f"{row['first_try_passes'] / row['scored']:.1%}" if row["scored"] else "n/a"
 
 
 def _count(rows: Sequence[CorpusRow], action: str) -> int:
@@ -95,15 +92,18 @@ def render(report: Report) -> str:
         The report text, ending in a newline.
     """
     rows = report["corpora"]
+    source = (
+        f"Judge: {report['judge_model']}. Claude Code {report['claude_version']}. "
+        f"Cost ${report['cost_usd']:.2f}. Cases read at {report['commit'][:12]} "
+        f"({report['started_at'][:10]})."
+    )
     lines = [
         f"# Eval difficulty audit: {report['model']}, {report['started_at'][:10]}",
         "",
         "Each case ran cold: the model alone, with an empty plugin and no repository rules.",
-        f"Judge: {report['judge_model']}. Claude Code {report['claude_version']}. "
-        f"Cost ${report['cost_usd']:.2f}. Cases read at {report['commit'][:12]} "
-        f"({report['started_at'][:10]}).",
+        source,
         "",
-        *(line for why in report.get("incomplete", []) for line in (f"INCOMPLETE: {why}", "")),
+        *(line for why in report["incomplete"] for line in (f"INCOMPLETE: {why}", "")),
         "## Summary",
         "",
         *_summary(report),
@@ -138,24 +138,12 @@ def run_gh(argv: Sequence[str]) -> str:
         Its stdout.
 
     Raises:
-        IssueError: gh is missing, timed out, or exited non-zero.
+        AuditError: gh is missing, timed out, or exited non-zero (exit code 3).
     """
-    try:
-        done = subprocess.run(
-            ["gh", *argv],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=GH_TIMEOUT_S,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        msg = f"gh {argv[0]} {argv[1]}: {exc}"
-        raise IssueError(msg) from exc
+    done = run_command(["gh", *argv], GH_TIMEOUT_S)
     if done.returncode != 0:
-        msg = f"gh {argv[0]} {argv[1]} exit {done.returncode}: {done.stderr.strip()[-300:]}"
-        raise IssueError(msg)
+        msg = f"gh {argv[0]} {argv[1]} exit {done.returncode}: {tail_text(done.stderr)}"
+        raise AuditError(msg, EXIT_EXTERNAL)
     return done.stdout
 
 
@@ -166,9 +154,10 @@ def issue_body(report: Report) -> str:
         The issue body.
     """
     rows = [row for row in report["corpora"] if row["corpus"] in report["crossed"]]
+    count = f"{len(rows)} corpora crossed {THRESHOLD:.0%} first-try passes"
+    source = f"the audit of {report['started_at'][:10]} (commit {report['commit'][:12]})"
     lines = [
-        f"{len(rows)} corpora crossed {THRESHOLD:.0%} first-try passes on `{report['model']}` "
-        f"in the audit of {report['started_at'][:10]} (commit {report['commit'][:12]}).",
+        f"{count} on `{report['model']}` in {source}.",
         "Each needs harder variants from real failures, negative controls, or retirement.",
         "",
     ]
@@ -199,9 +188,9 @@ def file_follow_up(report: Report, body_path: Path, gh: GhRun = run_gh) -> str:
         The new issue URL, or the reason no issue was filed.
 
     Raises:
-        IssueError: A gh call failed, or the issue list is unreadable or truncated.
+        AuditError: A gh call failed, or the issue list is unreadable or truncated.
     """
-    if report.get("incomplete"):
+    if report["incomplete"]:
         return "not filed: the audit is incomplete"
     if not report["crossed"]:
         return "not filed: no corpus crossed the line"
@@ -212,10 +201,10 @@ def file_follow_up(report: Report, body_path: Path, gh: GhRun = run_gh) -> str:
         titles = [str(item["title"]) for item in json.loads(out)]
     except (ValueError, TypeError, KeyError) as exc:
         msg = f"gh issue list returned malformed JSON: {exc}"
-        raise IssueError(msg) from exc
+        raise AuditError(msg, EXIT_EXTERNAL) from exc
     if len(titles) >= ISSUE_LIMIT:
         msg = f"issue list hit the {ISSUE_LIMIT} limit; dedupe is unsafe"
-        raise IssueError(msg)
+        raise AuditError(msg, EXIT_EXTERNAL)
     if title in titles:
         return f"not filed: this model has an issue; add there: {', '.join(report['crossed'])}"
     about = "An eval corpus the best model passes cold on the first try"

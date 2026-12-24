@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Score and plan rules for `difficulty_audit.py` (issue #8334). No model call, no file write.
 
 A corpus is one case directory of a plugin eval tree: `skills/github` is `evals/skills/github`.
@@ -16,7 +15,8 @@ Exit codes (AGENTS.md): this module has no entry point; `difficulty_audit.py` ow
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict
+from collections import Counter
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from skill_cases import CaseTreeError, parse_frontmatter
 
@@ -37,7 +37,48 @@ NEGATIVE_GATE = "gate:skip-rule-not-applicable"
 
 
 class AuditError(Exception):
-    """A result, report, or case tree the audit cannot use (exit code 2)."""
+    """The audit cannot go on. `code` is the exit code: 2 for an input, 3 for a GitHub call."""
+
+    def __init__(self, message: str, code: int = 2) -> None:
+        """Keep the message and the exit code."""
+        super().__init__(message)
+        self.code = code
+
+
+class HostRun(TypedDict, total=False):
+    """The fields of one run in the host `result.json` that the audit reads."""
+
+    startedAt: str
+    passed: bool
+    error: str | None
+    skippedPaidGraders: bool
+    costUsd: float
+    judgeCostUsd: float
+
+
+class HostCase(TypedDict):
+    """One case in the host `result.json`."""
+
+    dir: str
+    arms: dict[str, list[HostRun]]
+
+
+class HostSuite(TypedDict, total=False):
+    """The settings one host run used."""
+
+    modelOverride: str
+    judgeModel: str
+
+
+class HostResult(TypedDict, total=False):
+    """The fields of the host `result.json` that the audit reads."""
+
+    startedAt: str
+    claudeVersion: str
+    partial: bool
+    partialReason: str | None
+    suite: HostSuite
+    cases: list[HostCase]
 
 
 class Run(NamedTuple):
@@ -81,11 +122,6 @@ class CorpusRow(TypedDict):
     plan: list[PlanRow]
 
 
-def _text_tags(meta: Mapping[str, object]) -> list[str]:
-    tags = meta.get("tags")
-    return [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []
-
-
 def _security_tier(folder: Path) -> bool:
     """Say whether `split.json` declares the security tier, whose cases never retire.
 
@@ -96,10 +132,10 @@ def _security_tier(folder: Path) -> bool:
         AuditError: The file exists and cannot be read.
     """
     path = folder / "split.json"
-    if not path.is_file():
-        return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
     except (OSError, ValueError) as exc:
         msg = f"cannot read {path}: {exc}"
         raise AuditError(msg) from exc
@@ -124,7 +160,8 @@ def read_case(prompt: Path, corpus: str, *, security: bool = False) -> CaseInfo:
     except (OSError, UnicodeDecodeError, CaseTreeError) as exc:
         msg = f"cannot read case {prompt}: {exc}"
         raise AuditError(msg) from exc
-    tags = _text_tags(meta)
+    listed = meta.get("tags")
+    tags = [t for t in listed if isinstance(t, str)] if isinstance(listed, list) else []
     gate = next((t for t in tags if t.startswith("gate:")), "")
     guard = gate == NEGATIVE_GATE or any(t.startswith("forbid-route:") for t in tags)
     return CaseInfo(corpus, prompt.parent.name, gate, guard, security)
@@ -167,14 +204,13 @@ def _first_try(runs: list[Run]) -> bool | None:
     return min(scored, key=_start).passed if scored else None
 
 
-def _score(run: Mapping[str, Any]) -> bool | None:
+def _score(run: HostRun) -> bool | None:
     if run.get("error") or run.get("skippedPaidGraders"):
         return None
-    passed = run.get("passed")
-    return passed if isinstance(passed, bool) else None
+    return run.get("passed")
 
 
-def read_runs(result: Mapping[str, Any], tree: str) -> dict[tuple[str, str], list[Run]]:
+def read_runs(result: HostResult, tree: str) -> dict[tuple[str, str], list[Run]]:
     """Take the runs of each case from one host `result.json`.
 
     Returns:
@@ -226,12 +262,10 @@ def plan_corpus(cases: list[CaseInfo], runs: Mapping[tuple[str, str], list[Run]]
         remove the last case of a gate.
     """
     left = len(cases)
-    gates: dict[str, int] = {}
-    for info in cases:
-        gates[info.gate] = gates.get(info.gate, 0) + 1
+    gates = Counter(info.gate for info in cases)
     rows = []
     for info in cases:
-        seen = runs.get((info.corpus, info.case), [])
+        seen = runs.get((info.corpus, info.case)) or []
         if not _first_try(seen):
             continue
         shared = not info.gate or gates[info.gate] > 1
@@ -257,7 +291,7 @@ def audit(
         firsts = [_first_try(runs[key]) for c in cases if runs.get(key := (name, c.case))]
         scored = [p for p in firsts if p is not None]
         rate = sum(scored) / len(scored) if scored else None
-        saturated = rate is not None and rate > THRESHOLD
+        saturated = bool(rate and rate > THRESHOLD)
         rows.append(
             CorpusRow(
                 corpus=name,
@@ -266,12 +300,12 @@ def audit(
                 errored=len(firsts) - len(scored),
                 not_run=len(cases) - len(firsts),
                 first_try_passes=sum(scored),
-                rate=None if rate is None else round(rate, 4),
+                rate=round(rate, 4) if scored and rate else rate,
                 saturated=saturated,
                 plan=plan_corpus(cases, runs) if saturated else [],
             )
         )
-    return sorted(rows, key=lambda r: (1.0 if r["rate"] is None else -r["rate"], r["corpus"]))
+    return sorted(rows, key=lambda r: (not r["scored"], -(r["rate"] or 0), r["corpus"]))
 
 
 def crossed(rows: Iterable[CorpusRow], previous: Iterable[CorpusRow]) -> list[str]:

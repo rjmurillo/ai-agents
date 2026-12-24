@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -13,6 +12,8 @@ from tests.eval.difficulty_audit_helpers import (
     REPO,
     FakeGh,
     FakeRunner,
+    RunResult,
+    core,
     da,
     host_result,
     host_run,
@@ -32,8 +33,8 @@ def run_argv(root: Path, out: Path, *extra: str) -> list[str]:
     return [*base, "--max-cost-usd", "10", *extra]
 
 
-def runner_for(repo: Path, **kwargs: Any) -> FakeRunner:
-    runner = FakeRunner(**kwargs)
+def runner_for(repo: Path, runner: FakeRunner | None = None) -> FakeRunner:
+    runner = runner or FakeRunner()
     runner.repo = repo
     return runner
 
@@ -90,13 +91,18 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
 
 @pytest.mark.parametrize(
     "bad",
-    [{"timed_out": "host timeout"}, {"partial": True}, {"code": 2}, {"error": "no credit"}],
+    [
+        FakeRunner(timed_out="host timeout"),
+        FakeRunner(partial=True),
+        FakeRunner(code=2),
+        FakeRunner(error="no credit"),
+    ],
 )
 def test_an_incomplete_pass_exits_one(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], bad: dict
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], bad: FakeRunner
 ) -> None:
     repo = make_repo(tmp_path / "repo")
-    expect_equal(da.main(run_argv(repo, tmp_path / "o"), runner=runner_for(repo, **bad)), 1)
+    expect_equal(da.main(run_argv(repo, tmp_path / "o"), runner=runner_for(repo, bad)), 1)
     expect("INCOMPLETE" in capsys.readouterr().err, "the reason is on stderr")
 
 
@@ -263,17 +269,15 @@ def test_an_unreadable_issue_list_exits_three(tmp_path: Path) -> None:
     expect_equal(da.main(argv, gh=FakeGh(full)), 3)
 
 
-def test_run_gh_maps_every_failure_to_an_issue_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def failed(argv, **_):
-        return subprocess.CompletedProcess(argv, 1, "", "HTTP 500")
-
-    def missing(argv, **_):
-        raise FileNotFoundError(argv[0])
-
-    for fake in (failed, missing):
-        monkeypatch.setattr(rep.subprocess, "run", fake)
-        with pytest.raises(rep.IssueError):
-            rep.run_gh(["issue", "list"])
+def test_run_gh_returns_stdout_or_raises_the_external_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rep, "run_command", lambda _argv, _timeout: RunResult(0, "out", ""))
+    expect_equal(rep.run_gh(["issue", "list"]), "out")
+    monkeypatch.setattr(rep, "run_command", lambda _argv, _timeout: RunResult(1, "", "HTTP 500"))
+    with pytest.raises(core.AuditError, match="HTTP 500") as caught:
+        rep.run_gh(["issue", "list"])
+    expect_equal(caught.value.code, 3)
 
 
 def test_load_result_rejects_a_list_and_bad_json(tmp_path: Path) -> None:

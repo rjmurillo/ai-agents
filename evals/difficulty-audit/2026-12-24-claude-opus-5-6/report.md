@@ -171,7 +171,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.75. Cases read at 0f641
 | `skills/build` | 29 | 29 | 15 | 51.7% |
 | `skills/decision-question` | 4 | 4 | 2 | 50.0% |
 | `skills/sync` | 4 | 4 | 2 | 50.0% |
-| `skills/technical-writing` | 37 | 37 | 17 | 46.0% |
+| `skills/technical-writing` | 37 | 37 | 17 | 45.9% |
 | `skills/ship` | 31 | 31 | 14 | 45.2% |
 | `skills/adr-generator` | 9 | 9 | 4 | 44.4% |
 | `skills/retrospective` | 12 | 12 | 5 | 41.7% |
@@ -200,7 +200,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.75. Cases read at 0f641
 | `skills/agent-harness-reference` | 4 | 4 | 1 | 25.0% |
 | `skills/research` | 12 | 12 | 3 | 25.0% |
 | `skills/skillify` | 5 | 5 | 1 | 20.0% |
-| `skills/skill-bootstrap` | 42 | 42 | 8 | 19.1% |
+| `skills/skill-bootstrap` | 42 | 42 | 8 | 19.0% |
 | `skills/autoplan` | 29 | 29 | 5 | 17.2% |
 | `skills/software-engineering-library` | 6 | 6 | 1 | 16.7% |
 | `skills/test` | 23 | 23 | 3 | 13.0% |

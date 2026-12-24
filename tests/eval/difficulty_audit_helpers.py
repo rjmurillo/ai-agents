@@ -18,9 +18,10 @@ if _ADDED:
     sys.path.insert(0, EVAL_DIR)
 try:
     da = importlib.import_module("difficulty_audit")
-    core = importlib.import_module("_difficulty_audit_core")
-    rep = importlib.import_module("_difficulty_audit_report")
-    runmod = importlib.import_module("_difficulty_audit_run")
+    core = importlib.import_module("difficulty_audit_core")
+    rep = importlib.import_module("difficulty_audit_report")
+    runmod = importlib.import_module("difficulty_audit_run")
+    RunResult = importlib.import_module("model_watch_values").RunResult
 finally:
     if _ADDED:
         sys.path.remove(EVAL_DIR)
@@ -46,13 +47,17 @@ def make_repo(root: Path, skills: int = 4, agents: int = 1) -> Path:
     return root
 
 
-def host_run(passed: bool = True, at: str = "2026-12-24T01:00:00Z", **extra: object) -> dict:
+def host_run(
+    *, passed: bool = True, at: str = "2026-12-24T01:00:00Z", **extra: str | bool | None
+) -> dict:
     base = {"passed": passed, "startedAt": at, "error": None, "costUsd": 0.1, "judgeCostUsd": 0.01}
     return base | extra
 
 
-def host_result(cases: dict[str, list[dict]], model: str = MODEL, **extra: object) -> dict:
-    """Build one host result; keys of `cases` are `<folder>/<case>`."""
+def host_result(
+    cases: dict[str, list[dict]], model: str = MODEL, **extra: str | bool | None
+) -> dict:
+    # Keys of `cases` are `<folder>/<case>`.
     rows = [{"dir": f"evals/{key}", "arms": {"with": runs}} for key, runs in cases.items()]
     base = {
         "startedAt": "2026-12-24T01:00:00Z",
@@ -92,10 +97,10 @@ class FakeRunner:
 
     def run_pass(self, argv, *, build, ledger):
         self.calls.append(argv)
-        self.ledgers.append(ledger)
         out = Path(argv[argv.index("--out") + 1])
-        self.roots.append(build(self.repo, out))
+        self.ledgers.append(ledger)
         reason = "cost ceiling" if self.partial else None
+        self.roots.append(build(self.repo, out))
         folders = [p.parent.relative_to(out / "root/evals") for p in out.rglob("prompt.md")]
         cases = {str(folder): [host_run(error=self.error)] for folder in folders}
         result = host_result(cases, partial=self.partial, partialReason=reason)
@@ -116,7 +121,7 @@ class FakeGh:
         self.calls.append(list(argv))
         if list(argv)[:2] == ["issue", "list"]:
             return self.listing
-        if list(argv)[0] == "api":
+        if "api" in argv:
             return self.milestones
         return "https://github.com/o/r/issues/1\n" if list(argv)[:2] == ["issue", "create"] else ""
 

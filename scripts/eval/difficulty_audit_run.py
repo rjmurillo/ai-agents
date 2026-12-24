@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run eval cases cold for `difficulty_audit.py` (issue #8334): the case and an empty plugin.
 
 The pass goes through `evals/skills/run.py`, which owns the host command line, the cost ceiling,
@@ -12,15 +11,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
-from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
+from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 
-from _difficulty_audit_core import TREES, AuditError, read_runs
+from difficulty_audit_core import TREES, AuditError, HostResult, read_runs
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from _difficulty_audit_core import CaseInfo
+    from difficulty_audit_core import CaseInfo
 
 MANIFEST = {"name": "cold", "version": "0.0.0", "description": "Empty: the model runs alone."}
 CONCURRENCY = 8
@@ -58,8 +57,7 @@ def cold_builder(cases: Sequence[CaseInfo], tree: str) -> Callable[..., Path]:
         A function that writes `<work>/root` with an empty plugin and copies of `cases`.
     """
 
-    def build(repo: Path, work: Path, only: list[str] | None = None) -> Path:
-        del only
+    def build(repo: Path, work: Path, **_: list[str] | None) -> Path:
         root = work / "root"
         if root.exists():
             msg = f"{root} exists; pass a new --out"
@@ -89,7 +87,7 @@ def load_skills_runner(repo: Path) -> SkillsRunner:
     """
     path = repo / "evals" / "skills" / "run.py"
     spec = importlib.util.spec_from_file_location("difficulty_audit_skills_run", path)
-    if spec is None or spec.loader is None or not path.is_file():
+    if not (path.is_file() and spec and spec.loader):
         msg = f"cannot load {path}"
         raise AuditError(msg)
     module = importlib.util.module_from_spec(spec)
@@ -112,10 +110,8 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     argv += ["--", "--ablation", "none", "--runs", str(plan.runs)]
     argv += ["--concurrency", str(CONCURRENCY), "--model", plan.model]
     code, timed_out = runner.run_pass(argv, build=cold_builder(cases, plan.tree), ledger=ledger)
-    if timed_out:
-        return timed_out
-    if code == runner.EXIT_CONFIG:
-        return "the runner refused the pass; its reason is on stderr"
+    if timed_out or code == runner.EXIT_CONFIG:
+        return timed_out or "the runner refused the pass; its reason is on stderr"
     result = load_result(plan.out / "result.json")
     if result.get("partial"):
         return f"partial result: {result.get('partialReason')}"
@@ -123,12 +119,12 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     empty = [
         f"{c.corpus}/{c.case}"
         for c in cases
-        if all(r.passed is None for r in runs.get((c.corpus, c.case), []))
+        if all(r.passed is None for r in runs.get((c.corpus, c.case)) or [])
     ]
     return f"no score for {len(empty)} cases: {', '.join(empty[:5])}" if empty else ""
 
 
-def load_result(path: Path) -> Mapping[str, Any]:
+def load_result(path: Path) -> HostResult:
     """Read one host result file.
 
     Returns:
@@ -145,4 +141,4 @@ def load_result(path: Path) -> Mapping[str, Any]:
     if not isinstance(data, dict):
         msg = f"{path} is not a JSON object"
         raise AuditError(msg)
-    return data
+    return cast("HostResult", data)

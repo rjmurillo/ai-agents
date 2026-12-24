@@ -157,7 +157,8 @@ def retired_cases(repo: Path) -> set[str]:
     try:
         return {str(row["case"]) for row in json.loads(path.read_text(encoding="utf-8"))["retired"]}
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ConversionError(f"{RETIRED_FILE}: cannot read: {exc!r}") from exc
+        msg = f"{RETIRED_FILE}: cannot read: {exc!r}"
+        raise ConversionError(msg) from exc
 
 
 def _drop_retired(repo: Path, cases: list[Case]) -> tuple[list[Case], list[str]]:
