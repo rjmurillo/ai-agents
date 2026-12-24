@@ -94,6 +94,7 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
     [
         FakeRunner(timed_out="host timeout"),
         FakeRunner(partial=True),
+        FakeRunner(partial=True, reason=None),
         FakeRunner(code=2),
         FakeRunner(error="no credit"),
         FakeRunner(silent=True),
@@ -149,6 +150,16 @@ def test_an_empty_selection_never_reaches_the_runner(tmp_path: Path) -> None:
     runner = runner_for(repo)
     argv = run_argv(repo, tmp_path / "o", "--confirm", str(tmp_path / "r" / "report.json"))
     expect_equal((da.main(argv, runner=runner), runner.calls), (2, []))
+
+
+def test_confirm_rejects_a_report_with_a_broken_plan_row(tmp_path: Path) -> None:
+    repo, runs = saturated_run(tmp_path)
+    da.main(report_argv(repo, runs, tmp_path / "r"))
+    report = read(tmp_path / "r")
+    report["corpora"][0]["plan"] = [{}]
+    (tmp_path / "x.json").write_text(json.dumps(report), encoding="utf-8")
+    argv = run_argv(repo, tmp_path / "o", "--confirm", str(tmp_path / "x.json"))
+    expect_equal(da.main(argv, runner=runner_for(repo)), 2)
 
 
 def test_confirm_rejects_a_file_that_is_not_a_report(tmp_path: Path) -> None:

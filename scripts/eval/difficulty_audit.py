@@ -38,6 +38,7 @@ from difficulty_audit_core import (
     CaseInfo,
     CorpusRow,
     HostResult,
+    PlanRow,
     Run,
     audit,
     crossed,
@@ -67,6 +68,15 @@ JUDGE_MODEL = "claude-sonnet-5-5"
 GIT_TIMEOUT_S = 30
 
 
+def _is_corpus_row(row: object) -> bool:
+    if not (isinstance(row, dict) and CorpusRow.__required_keys__ <= row.keys()):
+        return False
+    plan = row["plan"]
+    return isinstance(plan, list) and all(
+        isinstance(item, dict) and PlanRow.__required_keys__ <= item.keys() for item in plan
+    )
+
+
 def _report_rows(path: Path) -> list[CorpusRow]:
     """Read the corpus rows of an audit report.
 
@@ -77,12 +87,7 @@ def _report_rows(path: Path) -> list[CorpusRow]:
         AuditError: The file is not an audit report.
     """
     rows = cast("dict[str, list[CorpusRow]]", load_result(path)).get("corpora")
-    keys = CorpusRow.__required_keys__
-    if not (
-        rows
-        and isinstance(rows, list)
-        and all(isinstance(r, dict) and keys <= r.keys() for r in rows)
-    ):
+    if not (rows and isinstance(rows, list) and all(map(_is_corpus_row, rows))):
         msg = f"{path} is not an audit report"
         raise AuditError(msg)
     return rows
@@ -253,7 +258,7 @@ def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
     """Write `report.json` and `report.md`, and with `--file-issue` file the follow-up.
 
     Returns:
-        0, or 1 when a run stopped early or an active case has no first-try score.
+        0, or 1 when an active case has no first-try score.
     """
     report = build_report(args)
     args.out.mkdir(parents=True, exist_ok=True)
