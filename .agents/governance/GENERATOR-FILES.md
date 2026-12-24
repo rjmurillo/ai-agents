@@ -2,8 +2,9 @@
 
 This inventory lists every file tree that the build pipeline generates from a
 canonical source. Editing a generated file directly is wasted work: the next
-`build_all.py` run overwrites it, and the drift check (`build_all.py --check`)
-fails the PR. Edit the source, then regenerate.
+`build_all.py` run overwrites it, and the drift check
+(`uv run python build/scripts/build_all.py --check`) fails the PR. Edit the source, then
+regenerate.
 
 If you are about to edit a file under any "Output" path below, stop and edit the
 matching "Source" instead.
@@ -54,8 +55,8 @@ Every other file below is kept in sync by hand and guarded by `check_surface_par
 every surface in this file and the ones it leaves out. Each row names the
 surface path, its authority, its generator, the gate that validates it, and a
 relation: `generated`, `binplaced`, `mirrored`, `translated`, or `independent`.
-`build/scripts/check_surface_parity.py` reads it, and `build_all.py --check`
-runs the same checks. A new output path in `binplace.yaml`, a platform YAML, or
+`build/scripts/check_surface_parity.py` reads it, and
+`uv run python build/scripts/build_all.py --check` runs the same checks. A new output path in `binplace.yaml`, a platform YAML, or
 `OWNED_PREFIXES` with no row fails as `UNMANIFESTED`; a tracked file under
 `src/`, `.claude/`, or `.github/` that no row owns fails as `UNCLASSIFIED`.
 
@@ -203,7 +204,7 @@ uv run python build/scripts/build_all.py
 # Verify generated trees match sources without writing (CI drift gate).
 uv run python build/scripts/build_all.py --check
 
-# Surface parity only (same checks that build_all.py --check also runs).
+# Surface parity only (build/scripts/build_all.py --check also runs these checks).
 uv run python build/scripts/check_surface_parity.py
 
 # Agents only (also runnable standalone).
