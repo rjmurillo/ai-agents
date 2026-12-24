@@ -21,8 +21,10 @@ import io
 import sys
 import tokenize
 from collections import Counter, defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, TypeGuard
+
+from scripts.validation.semgrep_findings import findings_are_nonblocking
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,6 +51,15 @@ _DYNAMIC_BINDERS = frozenset(
         "vars",
     }
 )
+
+
+def report_is_nonblocking(report: dict[str, JsonValue], base_dir: Path) -> bool:
+    """Apply the severity policy to a report, and clear constant SQL.
+
+    Returns:
+        True if no finding blocks. Relative paths in it resolve from ``base_dir``.
+    """
+    return findings_are_nonblocking(report, partial(constant_sql_location, base_dir=base_dir))
 
 
 def constant_sql_location(finding: JsonValue, base_dir: Path) -> str | None:
