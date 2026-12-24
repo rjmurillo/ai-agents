@@ -19,6 +19,7 @@ SEEDS = [
     ("V001", "settled threads", "#maintainer-review-before-settling"),
     ("V002", "merge approval", "#lights-out-escalation"),
     ("V003", "manual restarts", "#quota-outage-mode"),
+    ("V004", "skipped it silently", "#the-blockedhuman-label"),
 ]
 LEDGER = ".project-toolkit/factory/violations.yaml"
 PROSE_ONLY = """\
