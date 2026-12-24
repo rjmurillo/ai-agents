@@ -8,6 +8,11 @@ One case needs an action but never a wait: a failed optional check whose
 workflow is not in the advisory list. A repository's readiness gate can ask
 for a recorded disposition for it. Record it, or fix the check.
 
+The disposition is the agent's decision. It needs no owner approval, and it
+never justifies a human-block label such as `blocked:human`. Decide it, record
+it where the readiness gate reads it, and keep working. A security scanner
+finding still gets a security review before you record it.
+
 ## Which checks are required
 
 The base branch ruleset is the only source. Read it live, through a script.
@@ -36,7 +41,7 @@ and an optional check is failing or pending. `UNSTABLE` is mergeable.
 | Required check, pending | Still running | Yes, until it settles | Wait through the watcher |
 | Optional check waiting on an environment approval | A job in an environment with required reviewers, state `WAITING` | No | Never wait. Never approve it yourself |
 | Optional check in the advisory list | A workflow in `advisory_agent_workflows` | No, in any state, failed included | Read the result as review input |
-| Optional check, failed, not in the advisory list | Any other non-required check | No wait. Needs a recorded disposition | Fix it, or record why in the dispositions file the readiness gate reads |
+| Optional check, failed, not in the advisory list | Any other non-required check | No wait. Needs a recorded disposition | Fix it, or decide the disposition yourself and record why in the dispositions file the readiness gate reads |
 | Review bot, has not posted | Copilot, CodeRabbit, Cursor, Devin, and others | No | Never wait for it |
 | Review bot, posted threads or `CHANGES_REQUESTED` | Same | Threads count like any reviewer's | Work them with `pr` |
 

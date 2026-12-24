@@ -120,8 +120,8 @@ Process tiers in order: T1, T2, T3, T4, T5.
 Not all failing checks block merge. Distinguish them before acting.
 
 - Required check with FAILURE: block landing. Fix before proceeding.
-- Non-required check with FAILURE: do not wait on it. If its workflow is not in `advisory_agent_workflows`, the readiness gate needs a recorded disposition in `.project-toolkit/pr-checks/dispositions.json`.
-- Non-required check PENDING or WAITING (for example, a job waiting on an environment approval): do not wait. Only the owner approves environments.
+- Non-required check with FAILURE: do not wait on it. If its workflow is not in `advisory_agent_workflows`, the readiness gate needs a recorded disposition in `.project-toolkit/pr-checks/dispositions.json`. The disposition is an agent decision, not an owner approval. The gate reads that file from the base branch, so land the entry through its own PR. A security scanner finding still gets a security review first. Never label the work `blocked:human` for it; see the [blocked:human rule](../.project-toolkit/factory/protocol.md#the-blockedhuman-label).
+- Non-required check PENDING or WAITING (for example, a job waiting on an environment approval): do not wait and do not approve it. The pending run blocks nothing, so it is never a reason to park the PR.
 - Review bot that has not posted: do not wait. Work its threads if it posts.
 
 The required set is the `main` ruleset, read live with `get_pr_checks.py --required-only`. Do not keep a hand list of optional checks. Workflows that never block in any state are listed in `advisory_agent_workflows` in `.claude/skills/pr/pr-review-config.yaml`. The full policy is the github skill reference `required-vs-optional-checks.md`.
