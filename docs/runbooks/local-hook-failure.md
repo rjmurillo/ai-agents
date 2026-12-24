@@ -264,7 +264,8 @@ uv run --frozen python -m scripts.testing.mutation_workspace recover
 refuses a target with an uncommitted change, because that change may be a
 leftover mutant. Inspect the change with `git diff HEAD -- <path>`. Commit the
 change if it is yours, or restore the path if it is a mutant. Then run
-`recover` again.
+`recover` again. If the diff is empty, `git ls-files -v -- <path>` shows a
+lowercase letter or `S` when an index flag hides the change from Git.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
