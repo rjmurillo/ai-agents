@@ -16,7 +16,7 @@ uv run python scripts/eval/eval_review_fix_presence.py               # working t
 uv run python scripts/eval/eval_review_fix_presence.py --ref <commit> # checker at a commit
 ```
 
-The run on 2026-12-23 took about 50 seconds.
+The run on 2026-12-23 took about 15 seconds with every head in the clone.
 
 ## Score
 
@@ -44,23 +44,33 @@ All rows score the same 162 cases (2026-12-23). F1 is for all cases.
 
 Iterations 5 and 6 brought no gain, so the work stopped at rule 4.
 
-Two later changes came from review, not from the score, and left it at 0.842 (2026-12-23):
+Later changes came from review, not from the score, and left it at 0.842 (2026-12-23):
 
 - A file that is back to its exact text from before the fix is `absent`, unless one other
   file gained every line the fix added. Before that, a reverted reorder, repeat, or
   indentation kept its tokens and read as `present`.
 - A move needs at least two matching triples. On this corpus, three or more lowered F1.
+- The thread's own file cannot count as the file a fix moved to.
+- Lines are counted, so one more or one fewer copy of a line is a change.
 
 ## Labels and limits
 
 - Model labelers read the diffs without the checker's verdicts. No person labeled a case.
-- The rule was set on the tuning cases. The validation cases were drawn and labeled
-  after the rule was set, and they were not used to choose it.
+  5 of the 19 `absent` labels have low confidence (corpus of 2026-12-23).
+- The first rule was set on the tuning cases, before the validation cases were drawn. The
+  variants in rows 5 and 6 were compared on all 162 cases (2026-12-23), so validation is
+  not an untouched test set.
+- The sets are not independent. 29 of the 40 validation cases, and 7 of its 9 `absent`
+  cases, come from a pull request that is also in tuning (2026-12-23).
+- Two pull requests, #8113 and #7505, supply 13 of the 19 `absent` cases (2026-12-23).
+- Two tuning labels changed from `absent` to `present`, marked `relabeled`. Their text
+  stands in another file at the head, and `why` names the line. With the first labels,
+  F1 is 0.800 for all cases and 0.762 for tuning (2026-12-23).
+- No `absent` case is a fix that only removed lines. The share of removed lines that must
+  return (50%) is a judgment, not a measured threshold.
 - Both sets were sampled toward hard cases, such as fixes with no surviving line. The
   precision here is not the rate in daily use. On all 1,696 comparable references from
   the 312 pull requests, the rule flagged 20 (2026-12-23).
-- Two tuning labels changed from `absent` to `present`, marked `relabeled`. Their
-  text stands in another file at the head, and `why` names the line.
 - The two false alarms in the validation set (RF220, RF233) are fixes reworded almost
   completely, one of them in another file. Token runs cannot tell that from a revert.
 - The one miss there (RF200) dropped the fix's wording, but another changed file shares

@@ -79,7 +79,7 @@ _script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-from fix_presence import Record, summarize_thread_fixes
+from fix_presence import Record, advisory, summarize_thread_fixes
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -1950,6 +1950,7 @@ def check_merge_readiness(
         reasons.append("Incomplete CI check data")
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
+    thread_fixes = summarize_thread_fixes(threads, str(pr.get("headRefOid") or ""), ".")
     _emit_merge_ready_log(
         pr_number,
         owner,
@@ -1977,9 +1978,7 @@ def check_merge_readiness(
         "StaleDirtySuspected": stale_dirty_suspected(mergeable or "", merge_state),
         "UnresolvedThreads": unresolved_count,
         "TotalThreads": total_threads,
-        "ResolvedThreadFixes": summarize_thread_fixes(
-            threads, str(pr.get("headRefOid") or ""), "."
-        ),
+        "ResolvedThreadFixes": thread_fixes,
         "FailedRequiredChecks": failed_required,
         "PendingRequiredChecks": pending_required,
         "FailedNonRequiredChecks": failed_non_required,
@@ -2218,6 +2217,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# After the reasons: a caller that shortens stderr keeps its start.
+def _warn_absent_changes(result: Record) -> None:
+    for fix in result["ResolvedThreadFixes"]["References"]:
+        print(advisory(fix["ThreadId"], fix["Path"], fix["Sha"], fix["Detail"]), file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     assert_gh_authenticated()
@@ -2240,20 +2245,15 @@ def main(argv: list[str] | None = None) -> int:
 
     print(json.dumps(result, indent=2))
 
-    for fix in result["ResolvedThreadFixes"]["References"]:
-        # The author names the file, so !r keeps control characters out of the log.
-        print(
-            f"Advisory: thread {fix['ThreadId']} on {fix['Path']!r} cites {fix['Sha']}, "
-            f"but that change is not at the head ({fix['Detail']})",
-            file=sys.stderr,
-        )
     if result["CanMerge"]:
         print(f"PR #{args.pull_request} is READY to merge", file=sys.stderr)
+        _warn_absent_changes(result)
         return 0
 
     print(f"PR #{args.pull_request} is NOT ready to merge", file=sys.stderr)
     for reason in result["Reasons"]:
         print(f"  - {reason}", file=sys.stderr)
+    _warn_absent_changes(result)
     # The lookup failure adds exactly one reason. When it is the only reason,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.

@@ -62,6 +62,12 @@ def test_thread_path_deleted_at_the_head(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "thread-path-deleted"))
 
 
+def test_an_emptied_file_is_not_called_deleted(repo: Repo) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    repo.commit({_PATH: ""})
+    _expect(repo, fix, ("absent", "change-not-at-head"))
+
+
 # 7897-A2: histories a line comparison would report as gone.
 
 
@@ -114,6 +120,21 @@ def test_deleted_file_that_returns_is_absent(repo: Repo) -> None:
     fix = repo.commit({_PATH: None})
     repo.commit({_PATH: _BUGGY})
     _expect(repo, fix, ("absent", "file-back-to-before-fix"))
+
+
+def test_a_removed_repeat_that_returns_is_absent(repo: Repo) -> None:
+    repo.commit({"x.py": "go()\ngo()\n"})
+    fix = repo.commit({"x.py": "go()\n"})
+    repo.commit({"x.py": "go()\ngo()\nend()\n"})
+    _expect(repo, fix, ("absent", "removed-lines-returned"), "x.py")
+
+
+def test_a_line_replaced_by_a_repeat_is_not_a_removal(repo: Repo) -> None:
+    repo.commit({"x.py": "def a():\n    x.close()\n\ndef b():\n    pass\n"})
+    fixed = "def a():\n    x.close()\n\ndef b():\n    x.close()\n"
+    fix = repo.commit({"x.py": fixed})
+    repo.commit({"x.py": fixed + "\ndef c():\n    pass\n"})
+    _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
 
 
 # A file back to its exact pre-fix content is present only when the fix moved whole.
@@ -187,6 +208,15 @@ def test_one_matching_run_elsewhere_is_not_a_move(repo: Repo) -> None:
     _expect(repo, fix, ("absent", "change-not-at-head"), "x.py")
 
 
+# Four of 25 new words are too few to stand in the file, and are not a move either.
+def test_text_that_returns_to_the_thread_file_is_not_a_move(repo: Repo) -> None:
+    words = [f"w{number}" for number in range(25)]
+    repo.commit({"x.txt": "start\n"})
+    fix = repo.commit({"x.txt": "start\n" + " ".join(words) + "\n"})
+    repo.commit({"x.txt": "begin\n" + " ".join(words[:4]) + "\n"})
+    _expect(repo, fix, ("absent", "change-not-at-head"), "x.txt")
+
+
 # An unknown never claims that the fix is gone.
 
 
@@ -237,6 +267,36 @@ def test_indentation_only_fix_in_a_file_that_changed_again(repo: Repo) -> None:
     fix = repo.commit({"x.py": "if a:\n    go()\n    run()\n"})
     repo.commit({"x.py": "if a:\n    go()\nrun()\nlast()\n"})
     _expect(repo, fix, ("unknown", "no-new-text-to-compare"), "x.py")
+
+
+def test_file_over_the_size_limit(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 100)
+    fix = repo.commit({_PATH: _FIXED})
+    _expect(repo, fix, ("present", ""))
+    repo.commit({_PATH: _BUGGY})
+    _expect(repo, fix, ("unknown", "file-too-large"))
+
+
+def test_another_file_over_the_size_limit_is_not_searched(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "the signed reader checks every single field\n"
+    fix = repo.commit({"doc.md": text})
+    repo.commit({"doc.md": None, "big.md": text + "filler\n" * 200})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
+    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
+    _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
+
+
+def test_no_comparison_starts_after_the_time_budget(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    check = fix_presence.presence_checker(repo.head, str(repo.root))
+    expect_equal(check(fix, _PATH), ("present", ""))
+    monkeypatch.setattr(fix_presence, "_BUDGET_SECONDS", 0)
+    late = fix_presence.presence_checker(repo.head, str(repo.root))
+    expect_equal(late(fix, _PATH), ("unknown", "time-budget-spent"))
 
 
 def test_git_failure_reports_the_reason(repo: Repo) -> None:

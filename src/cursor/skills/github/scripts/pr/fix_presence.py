@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import functools
 import re
+import time
+from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from commit_ancestry import check_ancestor, git_error, run_git
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 # A record as GitHub's API or the reports built from it hold it.
 Record = dict[str, Any]
@@ -88,49 +90,67 @@ _MOVED_AT_LEAST = 2
 _REMOVED_LINES_BACK = 0.5
 _REMOVED_LINES_RETURNED = "removed-lines-returned"
 
+# The callers stop a reader after 120 seconds or more, and this check is advisory.
+# After the budget no new comparison starts, so one git timeout can follow it.
+_BUDGET_SECONDS = 30
+_MAX_FILE_BYTES = 1024 * 1024
+
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 
 Runs = set[tuple[str, ...]]
+Verdict = tuple[str, str]
+# A git blob: its object id, "" when the path does not exist, and its size.
+Blob = tuple[str, int]
 
 
-class _GitFailureError(Exception):
-    """git could not answer, so the presence of the change is unknown."""
+class _CannotCompareError(Exception):
+    """The presence of the change is unknown. The message is the detail."""
 
-    def __init__(self, stderr: str) -> None:
-        super().__init__(git_error(stderr))
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
 
 
 def _run(repo_path: str, *args: str) -> str:
     returncode, stdout, stderr = run_git(repo_path, *args)
     if returncode != 0:
-        raise _GitFailureError(stderr)
+        raise _CannotCompareError(git_error(stderr))
     return stdout
 
 
-# The blob id of a path at a revision, or "" when it has no such file.
-def _blob_at(repo_path: str, revision: str, path: str) -> str:
+def _blob_at(repo_path: str, revision: str, path: str) -> Blob:
     listing = _run(
-        repo_path, "--literal-pathspecs", "ls-tree", "--full-tree", "-z", revision, "--", path
+        repo_path,
+        *("--literal-pathspecs", "ls-tree", "--full-tree", "--long", "-z", revision, "--", path),
     )
     for entry in listing.split("\0"):
         meta, _, name = entry.partition("\t")
         if name == path and " blob " in meta:
-            return meta.split()[-1]
-    return ""
+            blob_id, size = meta.split()[-2:]
+            return blob_id, int(size)
+    return "", 0
 
 
-def _text(repo_path: str, blob: str) -> str:
-    return _run(repo_path, "cat-file", "blob", blob) if blob else ""
+def _text(repo_path: str, blob: Blob) -> str:
+    blob_id, size = blob
+    if size > _MAX_FILE_BYTES:
+        detail = "file-too-large"
+        raise _CannotCompareError(detail)
+    return _run(repo_path, "cat-file", "blob", blob_id) if blob_id else ""
+
+
+def _iter_runs(text: str, length: int) -> Iterator[tuple[str, ...]]:
+    tokens = _TOKEN_RE.findall(text)
+    return zip(*(tokens[start:] for start in range(length)), strict=False)
 
 
 # Every run of ``length`` adjacent tokens in the text.
 def _runs(text: str, length: int) -> Runs:
-    tokens = _TOKEN_RE.findall(text)
-    return set(zip(*(tokens[start:] for start in range(length)), strict=False))
+    return set(_iter_runs(text, length))
 
 
-def _lines(text: str) -> set[str]:
-    return {line.strip() for line in text.splitlines() if line.strip()}
+# Counted, so that one more or one fewer copy of a line is a change.
+def _lines(text: str) -> Counter[str]:
+    return Counter(line.strip() for line in text.splitlines() if line.strip())
 
 
 # The added lines of each file in a ``git diff -U0`` output. A file header can
@@ -149,11 +169,14 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
     yield "\n".join(added)
 
 
-def _gained_elsewhere(repo_path: str, sha: str, head_sha: str) -> Iterator[str]:
+# The thread's own file is left out: it was compared already, and lines that came
+# back to it are not a move. git skips a file over the size limit as binary.
+def _gained_elsewhere(repo_path: str, sha: str, head_sha: str, path: str) -> Iterator[str]:
     diff = _run(
         repo_path,
+        *("-c", f"core.bigFileThreshold={_MAX_FILE_BYTES}"),
         *("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0"),
-        *(sha, head_sha, "--"),
+        *(sha, head_sha, "--", ":(top)", f":(top,exclude,literal){path}"),
     )
     return _added_text_by_file(diff)
 
@@ -162,7 +185,9 @@ def _gained_elsewhere(repo_path: str, sha: str, head_sha: str) -> Iterator[str]:
 def _shares_text(before: str, fixed: str, gained: Iterator[str]) -> bool:
     triples = _runs(fixed, 3) - _runs(before, 3)
     needed = max(_MOVED_ELSEWHERE * len(triples), _MOVED_AT_LEAST)
-    return any(len(triples & _runs(text, 3)) >= needed for text in gained)
+    return any(
+        len({run for run in _iter_runs(text, 3) if run in triples}) >= needed for text in gained
+    )
 
 
 # One file gained every line the fix added. After an exact revert only this shows
@@ -174,11 +199,12 @@ def _holds_every_line(before: str, fixed: str, gained: Iterator[str]) -> bool:
 
 def _removal_undone(before: str, fixed: str, head: str) -> bool:
     removed = _lines(before) - _lines(fixed)
-    return len(removed & _lines(head)) >= _REMOVED_LINES_BACK * len(removed)
+    returned = removed & (_lines(head) - _lines(fixed))
+    return returned.total() >= _REMOVED_LINES_BACK * removed.total()
 
 
 # Judge from the thread's file alone whether the change still stands.
-def _compare_text(before: str, fixed: str, head: str) -> tuple[str, str]:
+def _compare_text(before: str, fixed: str, head: str) -> Verdict:
     if not _lines(fixed) - _lines(before):
         if not _lines(before) - _lines(fixed):
             return UNKNOWN, "no-new-text-to-compare"
@@ -190,10 +216,10 @@ def _compare_text(before: str, fixed: str, head: str) -> tuple[str, str]:
         return UNKNOWN, "no-new-text-to-compare"
     if len(introduced & _runs(head, 2)) > _KEPT_IN_FILE * len(introduced):
         return PRESENT, ""
-    return ABSENT, "change-not-at-head" if head else "thread-path-deleted"
+    return ABSENT, "change-not-at-head"
 
 
-def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, str]:
+def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> Verdict:
     parents = _run(repo_path, "rev-list", "--parents", "-n", "1", sha, "--").split()[1:]
     if len(parents) != 1:
         return UNKNOWN, "merge-commit" if parents else "root-commit"
@@ -201,26 +227,27 @@ def _compare(repo_path: str, sha: str, head_sha: str, path: str) -> tuple[str, s
     before_blob, fixed_blob, head_blob = blobs
     if before_blob == fixed_blob:
         return UNKNOWN, "path-not-changed-by-commit"
-    before, fixed, head = (_text(repo_path, blob) for blob in blobs)
     if head_blob == fixed_blob:
-        verdict, detail = PRESENT, ""
-    elif "\0" in before + fixed + head:
-        verdict, detail = UNKNOWN, "binary-file"
-    else:
-        verdict, detail = _compare_text(before, fixed, head)
-        moved = _shares_text
-        if head_blob and head_blob == before_blob:
-            verdict, detail, moved = ABSENT, "file-back-to-before-fix", _holds_every_line
-        if (
-            verdict == ABSENT
-            and detail != _REMOVED_LINES_RETURNED
-            and moved(before, fixed, _gained_elsewhere(repo_path, sha, head_sha))
-        ):
-            verdict, detail = PRESENT, "moved-to-another-file"
+        return PRESENT, ""
+    before, fixed, head = (_text(repo_path, blob) for blob in blobs)
+    if "\0" in before + fixed + head:
+        return UNKNOWN, "binary-file"
+    verdict, detail = _compare_text(before, fixed, head)
+    moved = _shares_text
+    if head_blob[0] and head_blob == before_blob:
+        verdict, detail, moved = ABSENT, "file-back-to-before-fix", _holds_every_line
+    elif verdict == ABSENT and not head_blob[0]:
+        detail = "thread-path-deleted"
+    if (
+        verdict == ABSENT
+        and detail != _REMOVED_LINES_RETURNED
+        and moved(before, fixed, _gained_elsewhere(repo_path, sha, head_sha, path))
+    ):
+        return PRESENT, "moved-to-another-file"
     return verdict, detail
 
 
-def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str) -> tuple[str, str]:
+def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str) -> Verdict:
     """Judge a commit that is already an ancestor of the head.
 
     Returns:
@@ -228,30 +255,75 @@ def check_fix_present(sha: str, head_sha: str, path: str | None, repo_path: str)
         absent is one of file-back-to-before-fix, change-not-at-head,
         thread-path-deleted, or removed-lines-returned. detail for unknown says
         why no comparison was made: no-thread-path, merge-commit, root-commit,
-        path-not-changed-by-commit, binary-file, no-new-text-to-compare, or
-        git-error: <git's first stderr line>. An unknown is never evidence that
-        the fix is gone.
+        path-not-changed-by-commit, binary-file, file-too-large,
+        no-new-text-to-compare, or git-error: <git's first stderr line>. An
+        unknown is never evidence that the fix is gone.
     """
     if not path:
         return UNKNOWN, "no-thread-path"
     try:
         return _compare(repo_path, sha, head_sha, path)
-    except _GitFailureError as exc:
+    except _CannotCompareError as exc:
         return UNKNOWN, str(exc)
 
 
+# Judge each (sha, path) once, since many threads cite one commit on one path, and
+# answer unknown for a new pair after the time budget.
+def _within_budget(judge: Callable[[str, str | None], Verdict]) -> Callable[..., Verdict]:
+    deadline = time.monotonic() + _BUDGET_SECONDS
+
+    @functools.cache
+    def judge_once(sha: str, path: str | None) -> Verdict:
+        if time.monotonic() >= deadline:
+            return UNKNOWN, "time-budget-spent"
+        return judge(sha, path)
+
+    return judge_once
+
+
+def presence_checker(head_sha: str, repo_path: str) -> Callable[..., Verdict]:
+    """Share one time budget and one cache across the comparisons of a run.
+
+    Returns:
+        ``check(sha, path)``, which answers as check_fix_present does, or unknown
+        with the detail time-budget-spent.
+    """
+    return _within_budget(lambda sha, path: check_fix_present(sha, head_sha, path, repo_path))
+
+
+def advisory(thread_id: str, path: str | None, sha: str, detail: str) -> str:
+    """Word the stderr line for one absent change.
+
+    Returns:
+        One line. The author names the file, so !r keeps control characters out.
+    """
+    return (
+        f"Advisory: thread {thread_id} on {path!r} cites {sha}, but that change is "
+        f"not at the head ({detail}). Read the thread again."
+    )
+
+
 # test_pr_merge_ready.py must not reach the optional markdown parser, so the summary
-# reads raw comment bodies without HTML comments, where bots hide IDs.
-_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+# reads raw comment bodies without HTML comments, where bots hide IDs. An unclosed
+# comment hides the rest only from the start of a line. Elsewhere it is plain text.
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_UNCLOSED_COMMENT_RE = re.compile(r"^ {0,3}<!--.*", re.DOTALL | re.MULTILINE)
+
+
+def _without_html_comments(body: str) -> str:
+    # Only text before the last closer can hold a closed comment, so neither
+    # pattern rescans the body for each unclosed opener.
+    before, closer, after = body.rpartition("-->")
+    return _HTML_COMMENT_RE.sub(" ", before + closer) + _UNCLOSED_COMMENT_RE.sub(" ", after)
 
 
 def _newest_comment_shas(thread: Record) -> list[str]:
     nodes = (thread.get("comments") or {}).get("nodes") or []
     body = str((nodes[-1] or {}).get("body") or "") if nodes else ""
-    return find_shas(_HTML_COMMENT_RE.sub(" ", body))
+    return find_shas(_without_html_comments(body))
 
 
-def _judge(sha: str, path: str | None, head_sha: str, repo_path: str) -> tuple[str, str]:
+def _judge(sha: str, path: str | None, head_sha: str, repo_path: str) -> Verdict:
     reachable, status, detail = check_ancestor(sha, head_sha, repo_path)
     if reachable:
         return check_fix_present(sha, head_sha, path, repo_path)
@@ -265,13 +337,12 @@ def summarize_thread_fixes(threads: list[Record] | None, head_sha: str, repo_pat
 
     Returns:
         ``Checked`` is false when ``threads`` is None. ``Unknown`` counts cited
-        commits that could not be compared, for example because the clone lacks
-        them, so ``ChangeAbsent`` 0 beside a nonzero ``Unknown`` is not a clean
-        result.
+        commits that could not be compared, and ``UnknownReasons`` counts why, so
+        ``ChangeAbsent`` 0 beside a nonzero ``Unknown`` is not a clean result.
     """
-    judge = functools.cache(_judge)  # Many threads cite one commit on one path.
+    judge = _within_budget(lambda sha, path: _judge(sha, path, head_sha, repo_path))
     judged = [
-        (thread, sha, *judge(sha, thread.get("path"), head_sha, repo_path))
+        (thread, sha, *judge(sha, thread.get("path")))
         for thread in threads or []
         if thread.get("isResolved")
         for sha in _newest_comment_shas(thread)
@@ -282,6 +353,7 @@ def summarize_thread_fixes(threads: list[Record] | None, head_sha: str, repo_pat
         "Present": verdicts.count(PRESENT),
         "ChangeAbsent": verdicts.count(ABSENT),
         "Unknown": verdicts.count(UNKNOWN),
+        "UnknownReasons": Counter(detail for _, _, verdict, detail in judged if verdict == UNKNOWN),
         "References": [
             {
                 "ThreadId": thread.get("id"),

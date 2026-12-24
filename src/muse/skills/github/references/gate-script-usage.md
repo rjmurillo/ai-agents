@@ -30,15 +30,20 @@ script's header docstring and its exit statements.
 A resolved thread can cite a commit whose change a later commit reverted. Both
 `check_review_thread_resolution_shas.py` and `test_pr_merge_ready.py` compare the
 cited commit's change to the thread's file with the head. They are advisory: the
-result changes no exit code and no gate.
+result changes no exit code and no gate, and a passing completion gate does not show it.
 
 - The checker gives such a reference the status `change-absent` and counts it in
   `change_absent_count`. `fix_evidence` is `present`, `absent`, `unknown`, or
   `not-checked`, and `fix_detail` says why.
-- `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`.
-- `Unknown` and `fix_unknown_count` count commits that could not be compared: a
-  merge commit, a commit that did not change the thread's file, a commit the local
-  clone lacks, or a fix that only moved, repeated, or indented lines in a file that
-  changed again later. Zero absent with some unknown is not a clean result.
+- `test_pr_merge_ready.py` lists it under `ResolvedThreadFixes.References`. `Checked`
+  is false when the threads were skipped or not all read.
+- `Unknown` and `fix_unknown_count` count commits that could not be compared.
+  `UnknownReasons` counts each reason: a merge commit, a commit that did not change the
+  thread's file, a file over 1 MiB, a fix that only reuses text already in the file, or
+  the 30-second budget. `test_pr_merge_ready.py` also counts a commit that is missing
+  from the clone or not an ancestor of the head. The checker gives those two the status
+  `invalid` or `unreachable`.
 - Read the thread again before you act on `change-absent`. A fix that was reworded
   from the first word to the last looks the same as a revert.
+- An empty list does not prove that every fix stands. Other new text can match a
+  reverted fix by chance, so read `moved-to-another-file` as a lead.

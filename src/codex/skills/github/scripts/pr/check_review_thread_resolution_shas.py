@@ -10,7 +10,6 @@ status is advisory: it does not change the exit code (issue #7897).
 from __future__ import annotations
 
 import argparse
-import functools
 import json
 import os
 import re
@@ -33,8 +32,9 @@ from fix_presence import (
     STATUS_CHANGE_ABSENT,
     UNKNOWN,
     Record,
-    check_fix_present,
+    advisory,
     find_shas,
+    presence_checker,
 )
 from github_core.api import assert_gh_authenticated, gh_graphql, resolve_repo_params
 
@@ -391,8 +391,7 @@ def build_report(
     raw_scan_comments: list[dict[str, Any]] = []
     # One git lookup per SHA for the whole run, however many threads cite it.
     ancestry: dict[str, tuple[bool, str, str]] = {}
-    # And one comparison per SHA and path.
-    compare = functools.cache(check_fix_present)
+    compare = presence_checker(head_sha, repo_path)
     resolved_threads = [t for t in threads if t.get("isResolved")]
     for thread in resolved_threads:
         comment = _latest_comment(thread)
@@ -412,7 +411,7 @@ def build_report(
                 ancestry[sha] = check_ancestor(sha, head_sha, repo_path)
             presence = (NOT_CHECKED, "")
             if ancestry[sha][0]:
-                presence = compare(sha, head_sha, thread.get("path"), repo_path)
+                presence = compare(sha, thread.get("path"))
             judged = (ancestry[sha], presence)
             references.append(_reference(thread, comment, sha, text_mode, judged))
 
@@ -458,13 +457,8 @@ def _warn_raw_scans(raw_scan_comments: list[dict[str, Any]]) -> None:
 def _warn_absent_changes(references: list[Record]) -> None:
     for reference in references:
         if reference["status"] == STATUS_CHANGE_ABSENT:
-            # The author names the file, so !r keeps control characters out of the log.
-            print(
-                f"Advisory: thread {reference['thread_id']} on {reference['path']!r} cites "
-                f"{reference['sha']}, but that change is not at the head "
-                f"({reference['fix_detail']}). Read the thread again.",
-                file=sys.stderr,
-            )
+            where = (reference["thread_id"], reference["path"], reference["sha"])
+            print(advisory(*where, reference["fix_detail"]), file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:

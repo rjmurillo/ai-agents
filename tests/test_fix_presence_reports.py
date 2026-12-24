@@ -91,7 +91,7 @@ def test_unreachable_commit_is_not_compared(repo: Repo) -> None:
 
 def test_one_comparison_for_each_commit_and_path(repo: Repo) -> None:
     fix = repo.commit({_PATH: _FIXED})
-    with patch.object(checker, "check_fix_present", return_value=("present", "")) as compare:
+    with patch.object(fix_presence, "check_fix_present", return_value=("present", "")) as compare:
         _report(repo, _thread(fix), _thread(fix, thread_id="T2"), _thread(fix, "README.md"))
     expect_equal([call.args[2] for call in compare.call_args_list], [_PATH, "README.md"])
 
@@ -136,13 +136,15 @@ def _pull_request(head: str, threads: list[Record], total: int = 0) -> Record:
     return {"repository": {"pullRequest": pull_request}}
 
 
-def _run_merge_ready(repo: Repo, thread: Record) -> int:
+def _run_merge_ready(repo: Repo, thread: Record, **changes: str) -> int:
+    response = _pull_request(repo.head, [thread])
+    response["repository"]["pullRequest"].update(changes)
     with (
         patch.object(merge_ready, "assert_gh_authenticated"),
         patch.object(
             merge_ready, "resolve_repo_params", return_value=SimpleNamespace(owner="o", repo="r")
         ),
-        patch.object(merge_ready, "gh_graphql", return_value=_pull_request(repo.head, [thread])),
+        patch.object(merge_ready, "gh_graphql", return_value=response),
         pytest.MonkeyPatch.context() as patcher,
     ):
         patcher.chdir(repo.root)
@@ -181,6 +183,14 @@ def test_advisory_escapes_a_hostile_path(
     expect("\x1b" not in err, f"raw escape in {err!r}")
 
 
+# Callers keep only the start of stderr, so the refusal must come first.
+def test_advisory_follows_the_reasons(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    code = _run_merge_ready(repo, _thread(_reverted(repo)), mergeable="CONFLICTING")
+    lines = capsys.readouterr().err.splitlines()
+    starts = [line.split()[0] for line in lines]
+    expect_equal((code, starts), (1, ["PR", "-", "Advisory:"]))
+
+
 def _readiness(repo: Repo, response: Record, *, ignore_threads: bool = False) -> Record:
     with (
         patch.object(merge_ready, "gh_graphql", return_value=response),
@@ -210,6 +220,7 @@ def test_reverted_fix_is_listed_and_does_not_block(repo: Repo) -> None:
             "Present": 0,
             "ChangeAbsent": 1,
             "Unknown": 0,
+            "UnknownReasons": {},
             "References": [listed],
         },
     )
@@ -222,10 +233,26 @@ def test_reverted_fix_is_listed_and_does_not_block(repo: Repo) -> None:
 def test_unresolved_threads_and_hidden_ids_are_not_read(repo: Repo) -> None:
     fix = repo.commit({_PATH: _FIXED})
     opened = {**_thread(fix), "isResolved": False}
-    hidden = _thread(fix, body=f"Done. <!-- id {fix} --> <!-- open {fix}")
+    hidden = _thread(fix, body=f"Done. <!-- id {fix} -->\n<!-- open {fix}")
     silent = {**_thread(fix), "comments": {"nodes": []}}
     fixes = fix_presence.summarize_thread_fixes([opened, hidden, silent], fix, str(repo.root))
     expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 0])
+
+
+# Only a comment that opens a line can stay unclosed and still hide the rest.
+@pytest.mark.parametrize(
+    ("body", "present"),
+    [
+        pytest.param("Strip `<!--` too. Fixed in {}.", 1, id="code-span"),
+        pytest.param("Done.\n<!-- id\n{}", 0, id="line-start"),
+        pytest.param("<!-- a --> Fixed in {}. <!-- b -->", 1, id="between"),
+    ],
+)
+def test_unclosed_html_comment(repo: Repo, body: str, present: int) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    thread = _thread(fix, body=body.format(fix))
+    fixes = fix_presence.summarize_thread_fixes([thread], fix, str(repo.root))
+    expect_equal(fixes["Present"], present)
 
 
 def test_present_fix_is_counted(repo: Repo) -> None:
@@ -238,6 +265,7 @@ def test_commit_missing_from_the_clone_is_unknown_not_clean(repo: Repo) -> None:
     response = _pull_request(_NOT_IN_CLONE, [_thread("abcdef1" + "0" * 33)])
     fixes = _readiness(repo, response)["ResolvedThreadFixes"]
     expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 1])
+    expect_equal(fixes["UnknownReasons"], {"missing-object": 1})
 
 
 def test_skipped_threads_report_not_checked(repo: Repo) -> None:

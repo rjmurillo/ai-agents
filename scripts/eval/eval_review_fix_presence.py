@@ -230,8 +230,11 @@ def score(rows: list[Row]) -> Row:
 def run(cases: list[Case], repo: Path, ref: str | None) -> Row:
     with plugin_root(repo, ref) as plugin:
         build_report = load_build_report(plugin)
+        # The first case runs alone: the checker's shared Markdown parser builds its
+        # rules on first use, and that is not safe across threads.
+        rows = [judge(cases[0], build_report, repo)]
         with ThreadPoolExecutor(_WORKERS) as pool:
-            rows = list(pool.map(lambda case: judge(case, build_report, repo), cases))
+            rows += pool.map(lambda case: judge(case, build_report, repo), cases[1:])
     revision = git_output(repo, "rev-parse", ref or "HEAD").decode().strip()
     sets = sorted({row["set"] for row in rows})
     return {

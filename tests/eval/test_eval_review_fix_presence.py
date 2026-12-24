@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import types
 from typing import TYPE_CHECKING
@@ -58,14 +59,14 @@ def history(tmp_path: Path) -> tuple[Path, str, str]:
     return repo, fix, reverted
 
 
-# The runner's main on the test repository, with this checkout's checker and one
-# good corpus at good.json.
+# The runner's main on the test repository, with a copy of this checkout's checker
+# and one good corpus at good.json.
 @pytest.fixture
 def main_in(history: tuple[Path, str, str], tmp_path: Path) -> Callable[..., int]:
     repo, fix, reverted = history
     _write(tmp_path / "good.json", [_case(head=reverted, sha=fix)])
-    (repo / "src").mkdir()
-    (repo / "src" / "claude").symlink_to(runner.ROOT / "src" / "claude")
+    for part in ("lib", runner._SCRIPTS):
+        shutil.copytree(runner.ROOT / runner.PLUGIN / part, repo / runner.PLUGIN / part)
     return lambda *args: runner.main(["--no-fetch", "--repo", str(repo), *args])
 
 
