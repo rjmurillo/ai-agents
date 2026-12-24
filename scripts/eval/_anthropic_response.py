@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
+
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
+ProviderMetadata: TypeAlias = dict[str, object]
 
 # REQ-037 termination map. A Messages API `stop_reason` classifies into one
 # of five buckets; new provider stop reasons degrade to `incomplete` rather
@@ -35,7 +38,7 @@ _TOKEN_LIMIT_STOP_REASONS: frozenset[str] = frozenset(
 NON_SCOREABLE_TERMINATIONS: frozenset[str] = frozenset({"refusal", "token_limit", "incomplete"})
 
 
-def classify_termination(stop_reason: object) -> Termination:
+def classify_termination(stop_reason: JsonValue) -> Termination:
     """Map a raw `stop_reason` value to a `Termination` category.
 
     REQ-037 termination map (DESIGN-035):
@@ -78,6 +81,8 @@ class MessageResponse:
     # `usage.output_tokens` as the API reported it (#5405). None when the
     # provider sends no usage block, so a missing count is never read as zero.
     output_tokens: int | None = None
+    # Includes ordinary, cache creation, and cache read input tokens.
+    input_tokens: int | None = None
 
     @property
     def blocks_scoring(self) -> bool:
@@ -92,25 +97,44 @@ class MessageResponse:
 
 # No model emits a billion tokens in one reply. A larger value is a damaged
 # payload, and an unbounded int would overflow the float division in a mean.
-_MAX_PLAUSIBLE_OUTPUT_TOKENS = 10**9
+_MAX_PLAUSIBLE_TOKENS = 10**9
 
 
-def _read_output_tokens(payload: dict[str, Any]) -> int | None:
-    """Return `usage.output_tokens` when it is a plausible count, else None.
+def read_token_count(tokens: object) -> int | None:
+    """Return a plausible token count, or None when unavailable.
 
-    Plausible means a non-negative integer up to `_MAX_PLAUSIBLE_OUTPUT_TOKENS`.
-    `bool` is an `int` subclass in Python, so it is refused by name: `True`
-    would otherwise be recorded as one token.
+    Returns:
+        A non-negative integer up to `_MAX_PLAUSIBLE_TOKENS`, or None.
     """
-    usage = payload.get("usage")
-    if not isinstance(usage, dict):
-        return None
-    tokens = usage.get("output_tokens")
     if isinstance(tokens, bool) or not isinstance(tokens, int):
         return None
-    if tokens < 0 or tokens > _MAX_PLAUSIBLE_OUTPUT_TOKENS:
+    if tokens < 0 or tokens > _MAX_PLAUSIBLE_TOKENS:
         return None
     return tokens
+
+
+def read_anthropic_input_tokens(usage: dict[str, JsonValue]) -> int | None:
+    """Sum the disjoint input counts in an Anthropic usage envelope.
+
+    Returns:
+        The combined input count, or None when the envelope lacks valid input usage.
+    """
+    total = read_token_count(usage.get("input_tokens"))
+    if total is None:
+        return None
+    for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+        cached = usage.get(key)
+        count = read_token_count(cached)
+        if count is not None:
+            total += count
+        elif cached is not None:
+            return None
+    return total
+
+
+def anthropic_usage_fields(payload: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    usage = payload.get("usage")
+    return usage if isinstance(usage, dict) else {}
 
 
 def parse_message_response(payload: dict[str, Any]) -> MessageResponse:
@@ -154,6 +178,7 @@ def parse_message_response(payload: dict[str, Any]) -> MessageResponse:
             if isinstance(explanation, str):
                 refusal_explanation = explanation
 
+    usage = anthropic_usage_fields(payload)
     return MessageResponse(
         text="\n".join(text_parts),
         stop_reason=stop_reason,
@@ -161,7 +186,8 @@ def parse_message_response(payload: dict[str, Any]) -> MessageResponse:
         block_types=tuple(block_types),
         refusal_category=refusal_category,
         refusal_explanation=refusal_explanation,
-        output_tokens=_read_output_tokens(payload),
+        output_tokens=read_token_count(usage.get("output_tokens")),
+        input_tokens=read_anthropic_input_tokens(usage),
     )
 
 
@@ -215,8 +241,13 @@ def record_cache_usage(provider: object, metadata: dict[str, object] | None) -> 
         metadata["usage"] = dataclasses.asdict(usage)
 
 
-def record_provider_metadata(provider: object, metadata: dict[str, object] | None) -> None:
+def record_provider_metadata(provider: object, metadata: ProviderMetadata | None) -> None:
     """Copy a non-default provider's output cap, finish reason, token count, and usage."""
     record_provider_cap(provider, metadata)
     record_output_tokens(provider, metadata)
     record_cache_usage(provider, metadata)
+    if metadata is not None:
+        metadata.pop("input_tokens", None)
+        input_tokens = read_token_count(getattr(provider, "input_tokens", None))
+        if input_tokens is not None:
+            metadata["input_tokens"] = input_tokens

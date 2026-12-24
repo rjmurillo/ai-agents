@@ -1,10 +1,7 @@
 """Shared Anthropic API utilities for evaluation scripts.
 
-This module provides common functions for loading API keys, calling the
-Anthropic Messages API, and loading custom prompt JSON files. Used by
-eval-agents.py and eval-knowledge-integration.py.
-
-`call_api_response` keeps stop metadata (REQ-037); `call_api` is its text view.
+Load API keys and custom prompts. Call the Anthropic Messages API.
+`call_api_response` retains stop metadata (REQ-037), and `call_api` returns its text.
 """
 
 from __future__ import annotations
@@ -314,7 +311,8 @@ def call_api(
     """Call the selected provider and return assistant text.
 
     Text view over `call_api_response`. A passed `metadata` dict also gets `termination`,
-    `stop_reason`, `output_tokens` when reported, and `refusal_category` on a refusal.
+    `stop_reason`, `input_tokens` and `output_tokens` when reported, and
+    `refusal_category` on a refusal.
     """
     response = call_api_response(
         api_key, messages, system, model, max_tokens, temperature, provider, seed, metadata
@@ -325,6 +323,8 @@ def call_api(
             metadata["refusal_category"] = response.refusal_category
         if response.output_tokens is not None:  # never clobber a provider's own count
             metadata["output_tokens"] = response.output_tokens
+        if response.input_tokens is not None:
+            metadata["input_tokens"] = response.input_tokens
     # Per-file mypy resolves the sibling import as Any; the field is str.
     return cast(str, response.text)
 

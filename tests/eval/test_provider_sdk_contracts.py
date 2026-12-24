@@ -99,8 +99,15 @@ def _mock_anthropic_client(handler: Any) -> anthropic.Anthropic:
 # --- Anthropic SDK contract (real installed `anthropic` package) --------
 
 
+@pytest.mark.parametrize(
+    ("output_tokens", "expected_output_tokens"),
+    [(1, 1), (10**400, None)],
+    ids=["reported", "invalid"],
+)
 def test_sdk_provider_sends_temperature_via_extra_body_when_accepted(
     monkeypatch: pytest.MonkeyPatch,
+    output_tokens: int,
+    expected_output_tokens: int | None,
 ) -> None:
     """`messages.create` must accept every keyword the provider passes.
 
@@ -113,7 +120,9 @@ def test_sdk_provider_sends_temperature_via_extra_body_when_accepted(
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         calls.append(json.loads(request.content.decode()))
-        return httpx2.Response(200, json=_ok_message_body("accepted"))
+        payload = _ok_message_body("accepted")
+        payload["usage"] = {"input_tokens": 1, "output_tokens": output_tokens}
+        return httpx2.Response(200, json=payload)
 
     monkeypatch.setattr(anthropic, "Anthropic", lambda **_: _mock_anthropic_client(handler))
     provider = _http_providers._AnthropicSDKProvider()
@@ -126,7 +135,11 @@ def test_sdk_provider_sends_temperature_via_extra_body_when_accepted(
         temperature=0.0,
     )
 
-    assert text == "accepted"
+    assert (text, provider.input_tokens, provider.output_tokens) == (
+        "accepted",
+        1,
+        expected_output_tokens,
+    )
     assert len(calls) == 1
     assert calls[0]["temperature"] == 0.0
     assert calls[0]["system"] == "be terse"

@@ -21,7 +21,7 @@ PR = "https://github.com/rjmurillo/ai-agents/pull/7"
 RECEIPT = "https://github.com/o/r/actions/runs/23"
 HEAD_SHA = "a" * 40
 # Raise when an entry is added. Never lower it: entries are never deleted.
-RECORDED_ENTRIES = 3
+RECORDED_ENTRIES = 4
 
 
 def _repo(tmp_path: Path) -> Path:

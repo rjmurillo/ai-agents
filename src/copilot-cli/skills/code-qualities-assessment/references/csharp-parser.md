@@ -18,10 +18,10 @@ Use a virtual environment:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install tree-sitter==0.26.1 tree-sitter-c-sharp==0.23.5
+.venv/bin/python -m pip install tree-sitter==0.26.1 tree-sitter-c-sharp==0.25.0
 ```
 
-With uv, run `uv pip install tree-sitter==0.26.1 tree-sitter-c-sharp==0.23.5`.
+With uv, run `uv pip install tree-sitter==0.26.1 tree-sitter-c-sharp==0.25.0`.
 Then run the scanner with that environment's Python.
 
 The scanner imports these packages only when assessing C# source.
@@ -30,10 +30,11 @@ The scanner never installs packages or falls back to regex.
 
 ## Grammar limits
 
-The scanner pins `tree-sitter-c-sharp==0.23.5`.
-Some valid C# does not parse with that grammar.
-Known cases: a method signature split across `#if`/`#else`/`#endif`,
+The scanner pins `tree-sitter-c-sharp==0.25.0`.
+Some valid C# may not parse with that grammar.
+Version 0.23.5 rejected a method signature split across `#if`/`#else`/`#endif`,
 C# 14 `extension(string s) { ... }` blocks, and C# 14 `c?.X = 1`.
+Version 0.25.0 parses all three (checked 2026-12-23), so no case is known now.
 A file the grammar cannot parse fails the scan with exit 1.
 The error names the file and says the file may be valid C#.
 The scanner does not guess a count for such a file.

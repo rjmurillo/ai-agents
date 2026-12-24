@@ -140,6 +140,19 @@ def test_refuses_directory_another_user_owns(
         READERS[script](body, repo)
 
 
+@pytest.mark.parametrize("script", sorted(READERS))
+def test_refuses_foreign_group_writable_dir_below_private_ancestor(
+    repo: Path, script: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    private = _dir(repo / "private", 0o700)
+    drafts = _dir(private / "drafts", 0o775)
+    body = _body(drafts)
+    body.chmod(0o664)
+    _directories_owned_by(monkeypatch, os.getuid() + 1, drafts)
+    with pytest.raises(RefusedError):
+        READERS[script](body, repo)
+
+
 @pytest.mark.parametrize("script", ["close_issue", "reopen_issue", "post_issue_comment"])
 def test_refuses_world_writable_linked_worktree_git_dir(
     repo: Path, script: str, monkeypatch: pytest.MonkeyPatch
