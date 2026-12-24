@@ -11,7 +11,11 @@ from scripts.github_core.api import RepoInfo
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
 
-_mod = import_skill_script(".claude/skills/github/scripts/pr/get_pr_check_logs.py")
+# A name of its own: test_get_pr_check_logs.py patches "get_pr_check_logs.<name>"
+# strings, and a second import under that name would take the patches away from it.
+_mod = import_skill_script(
+    ".claude/skills/github/scripts/pr/get_pr_check_logs.py", "get_pr_check_logs_snippet_noise_copy"
+)
 
 _T = "2026-11-28T02:45:10.5934274Z "
 _CHECK = {"Name": "Validate PR", "DetailsUrl": "https://github.com/o/r/actions/runs/1/job/2"}
