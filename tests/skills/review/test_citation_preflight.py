@@ -17,8 +17,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 REVIEW = ROOT / "src" / "claude" / "skills" / "review"
-sys.path.insert(0, str(REVIEW / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import citation_preflight as preflight
 from codeql_repo_fixture import git, write
@@ -268,7 +266,7 @@ def test_each_exit_code_has_its_effect(code, effect):
 
 def test_the_report_always_prints_the_result_line():
     output = TEMPLATE.split("\n## Output\n", 1)[1]
-    expect("Under the table, print the step 1a result line." in output, "the line is missing")
+    expect("print the step 1a result line, if installed." in output, "the line is missing")
 
 
 def test_the_page_documents_every_state_and_exit_code():

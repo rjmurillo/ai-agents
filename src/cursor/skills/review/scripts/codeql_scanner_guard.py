@@ -124,7 +124,7 @@ def run_process(
 
 
 def run_git(repo_root: Path, args: Sequence[str]) -> str:
-    """Run ``git -C repo_root args`` and return stdout decoded by ``decode_path``.
+    """Run git in ``repo_root`` and return stdout decoded by ``decode_path``.
 
     Output is read as bytes, never through ``text=`` or ``errors="replace"``, so a
     non-UTF-8 path name is not rewritten into a different one.
