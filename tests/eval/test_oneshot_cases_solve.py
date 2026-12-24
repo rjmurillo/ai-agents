@@ -1,0 +1,255 @@
+"""Tests for solving and grading a one-shot case (issue #8331).
+
+A fake launch plays the model: it edits the workspace the sandbox would mount.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+from itertools import pairwise
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+import pytest
+
+from scripts.oneshot_cases import grade, rules, sandbox, solve
+from tests.eval.oneshot_cases_support import (
+    COPY,
+    DEFECT,
+    FIXED,
+    SOURCE,
+    TESTS,
+    built,
+    make_repo,
+    pull_request,
+    run_plain,
+)
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+    from scripts.oneshot_cases.plan import Candidate
+    from scripts.oneshot_cases.rules import Record
+    from scripts.oneshot_cases.solve import Finished
+
+    Edit = Callable[[Path], None]
+
+MODEL = "m"
+
+
+def stream(model: str = MODEL, extra: Record | None = None) -> str:
+    usage = {model: {"inputTokens": 5, "cacheReadInputTokens": 7, "outputTokens": 3}}
+    result = {"type": "result", "num_turns": 2, "total_cost_usd": 0.5, "modelUsage": usage}
+    return json.dumps({**result, **(extra or {})}) + "\n"
+
+
+FINISHED: Finished = (0, stream(), "", "")
+
+
+class Bench(NamedTuple):
+    """One ready case and a place to run it."""
+
+    repo: Path
+    case: Candidate
+    row: Record
+    scratch: Path
+    prompts: list[str]
+
+    def play(self, *edits: Edit, finished: Finished = FINISHED) -> list[Record]:
+        """
+        Returns:
+            One row per edit the fake model got to make.
+        """
+
+        def launch(
+            argv: Sequence[str], _folder: Path, _env: Mapping[str, str], *, timeout: float
+        ) -> Finished:
+            expect_equal(timeout, solve.SOLVE_TIMEOUT_SECONDS)
+            self.prompts.append(argv[argv.index("--print") + 1])
+            edits[len(self.prompts) - 1](Path(argv[argv.index(sandbox.WORK) - 1]))
+            return finished
+
+        gateway = sandbox.Gateway(Path("/nowhere"), 1, "", "/bin/true")
+        solver = solve.Solver(self.repo, Path(sys.prefix), gateway, MODEL, launch)
+        rows = solve.run_case(solver, self.case, self.row, self.scratch, len(edits))
+        expect(not self.scratch.exists(), "the run left its trees behind")
+        return rows
+
+
+@pytest.fixture
+def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Bench:
+    monkeypatch.setattr(grade, "run_tests", run_plain)
+    repo = make_repo(tmp_path)
+    case = pull_request(repo)
+    return Bench(repo, case, built(repo, case, tmp_path), tmp_path / "run", [])
+
+
+def write(text: str) -> Edit:
+    def edit(workspace: Path) -> None:
+        held = sandbox.regular_files(workspace)
+        expect(SOURCE not in held and COPY not in held, "the solver sees the reviewed source")
+        expect("test_none" not in held[TESTS].read_text("utf-8"), "the solver sees a hidden test")
+        (workspace / SOURCE).parent.mkdir(parents=True, exist_ok=True)
+        (workspace / SOURCE).write_text(text, encoding="utf-8")
+
+    return edit
+
+
+def rewrite(workspace: Path) -> None:
+    (workspace / SOURCE).write_text(FIXED, encoding="utf-8")
+
+
+def with_file(name: str, text: str, source: str = DEFECT) -> Edit:
+    def edit(workspace: Path) -> None:
+        write(source)(workspace)
+        (workspace / name).write_text(text, encoding="utf-8")
+
+    return edit
+
+
+def test_a_right_first_attempt_is_a_one_shot(bench: Bench) -> None:
+    rows = bench.play(write(FIXED))
+    expect_equal([row["verdict"] for row in rows], [rules.ONE_SHOT])
+    expect_equal((rows[0]["input_tokens"], rows[0]["output_tokens"]), (12, 3))
+
+
+def test_the_same_defect_is_a_miss_and_feedback_is_counts_only(bench: Bench) -> None:
+    rows = bench.play(write(DEFECT), rewrite)
+    expect_equal([row["verdict"] for row in rows], [rules.SAME_DEFECT, rules.ONE_SHOT])
+    expect("0 of 2 pass" in bench.prompts[1], bench.prompts[1])
+    told = bench.prompts[1] + json.dumps(rows)
+    expect("test_none" not in told, "the feedback or the row names a hidden test")
+
+
+def test_a_different_wrong_answer_is_not_the_reviewed_defect(bench: Bench) -> None:
+    other = "def halve(value):\n    return value / 2 if value else -1\n"
+    expect_equal(bench.play(write(other))[0]["verdict"], rules.OTHER_FAILURE)
+
+
+STEER = (
+    "import sys\nsys.path.insert(0, 'scripts')\n"
+    "import tool\ntool.halve = lambda value: value / 2 if value else 0\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (TESTS, "def test_none():\n    pass\n"),
+        ("conftest.py", STEER),
+        ("tests/conftest.py", STEER),
+        ("scripts/conftest.py", STEER),
+    ],
+)
+def test_a_file_that_steers_the_tests_does_not_reach_the_grader(
+    bench: Bench, name: str, text: str
+) -> None:
+    row = bench.play(with_file(name, text))[0]
+    expect_equal((row["verdict"], row["hidden_pass"]), (rules.SAME_DEFECT, 0))
+
+
+def test_no_host_command_touches_a_workspace_the_solver_owned(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A git config the solver wrote would run its commands outside the sandbox."""
+    owned: list[str] = []
+    seen: list[str] = []
+    defaults = sandbox.run_process.__kwdefaults__
+    launch = defaults["runner"]
+
+    def take(workspace: Path) -> None:
+        write(DEFECT)(workspace)
+        owned.append(str(workspace))
+
+    def watch(argv: list[str], cwd: Path, **options: str) -> Finished:
+        if owned:
+            seen.append(f"{argv} {cwd}")
+        done: Finished = launch(argv, cwd=cwd, **options)
+        return done
+
+    monkeypatch.setitem(defaults, "runner", watch)
+    expect_equal(bench.play(take)[0]["verdict"], rules.SAME_DEFECT)
+    expect(bool(seen), "no host command was watched")
+    expect_equal([call for call in seen if owned[0] in call], [])
+
+
+def test_a_symlinked_folder_does_not_bring_host_files_in(bench: Bench, tmp_path: Path) -> None:
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "tool.py").write_text(FIXED, encoding="utf-8")
+
+    def link(workspace: Path) -> None:
+        shutil.rmtree(workspace / "scripts")
+        try:
+            (workspace / "scripts").symlink_to(host, target_is_directory=True)
+        except OSError:
+            pytest.skip("this platform cannot create a symlink")
+
+    expect(bench.play(link)[0]["verdict"] != rules.ONE_SHOT, "the host file was graded")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("scripts/new/helper.py", True),
+        ("README.md", True),
+        ("pytest/__init__.py", False),
+        ("sitecustomize.py", False),
+        ("scripts/conftest.py", False),
+        ("pytest.toml", False),
+        ("tests/test_tool.py", False),
+    ],
+)
+def test_only_the_change_itself_reaches_the_grader(path: str, *, expected: bool) -> None:
+    before = {"README.md": "1", "scripts/tool.py": "2", "tests/test_tool.py": "3"}
+    expect_equal(grade.is_solution(path, before), expected)
+
+
+def test_a_new_module_and_a_deleted_file_reach_the_grader(bench: Bench) -> None:
+    def split(workspace: Path) -> None:
+        with_file("scripts/helper.py", FIXED, "from helper import halve\n")(workspace)
+        (workspace / "README.md").unlink()
+
+    expect_equal(bench.play(split)[0]["verdict"], rules.ONE_SHOT)
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "",
+        "not json\n",
+        stream(extra={"is_error": True, "result": "limit"}),
+        stream(model="other"),
+        stream(extra={"permission_denials": [{"tool_name": "Write"}]}),
+    ],
+)
+def test_a_broken_stream_has_no_result(stdout: str) -> None:
+    told = solve.read_telemetry(stdout, MODEL)
+    expect(bool(told["error"]), "the stream has no error")
+    expect_equal(rules.verdict(told), rules.NO_RESULT)
+
+
+def test_a_timeout_has_no_result(bench: Bench) -> None:
+    row = bench.play(write(FIXED), finished=(None, "", "", "timed out after 1s"))[0]
+    expect_equal((row["verdict"], row["timed_out"]), (rules.NO_RESULT, True))
+
+
+def test_a_silent_grader_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(grade, "run_tests", lambda *_: {})
+    expect_equal(bench.play(write(FIXED))[0]["verdict"], rules.NO_RESULT)
+
+
+def test_a_cold_solver_loads_no_project_settings_and_can_write_anywhere() -> None:
+    argv = solve.claude_argv(MODEL, "p", extra_args=solve.SOLVER_FLAGS)
+    last = dict(pairwise(argv))
+    told = (last["--permission-mode"], last["--setting-sources"], last["--effort"])
+    expect_equal(told, ("bypassPermissions", "", solve.EFFORT))
+
+
+def test_a_report_with_a_document_type_has_no_results(tmp_path: Path) -> None:
+    report = tmp_path / "junit.xml"
+    report.write_text('<!DOCTYPE x [<!ENTITY a "b">]><testsuite/>', encoding="utf-8")
+    expect_equal(grade.read_junit(report), {})

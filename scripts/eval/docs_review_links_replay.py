@@ -6,13 +6,18 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
-import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+run_process = import_module("_durable_process").run_process
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "evals/docs-review-catch-rate/links/corpus.json"
@@ -26,18 +31,10 @@ HUNK = re.compile(r"^@@ .*? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
 def command(args: list[str], cwd: Path = ROOT, *, codes: tuple[int, ...] = (0,)) -> str:
     """Run a bounded command and preserve errors."""
-    result = subprocess.run(
-        args,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=180,
-    )
-    if result.returncode not in codes:
-        raise RuntimeError(f"{args[0]} exited {result.returncode}: {result.stderr[-2000:]}")
-    return result.stdout
+    code, stdout, stderr, detail = run_process(args, cwd, os.environ, timeout=180)
+    if code not in codes:
+        raise RuntimeError(f"{args[0]} exited {code}: {stderr[-2000:] or detail}")
+    return str(stdout)
 
 
 def git(*args: str, cwd: Path = ROOT) -> str:

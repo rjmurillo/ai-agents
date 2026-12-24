@@ -14,11 +14,14 @@ import hashlib
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any, TypeGuard
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-PASS = "pass"
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+Record = dict[str, Any]
+
+PASSED = "pass"
 #: One discriminating test caps a climb at about two attempts (issue #8331 amendment).
 MIN_HIDDEN_TESTS = 2
 #: First held-out pull request, the cut of ``evals/review-feedback-90d``.
@@ -51,34 +54,39 @@ MIN_TEXT = 4
 MIN_LINE = 30
 
 
-@dataclass(frozen=True)
-class TestId:
+class NodeId(NamedTuple):
     """One test function, without its parameters."""
-
-    __test__ = False
 
     path: str
     group: str
     name: str
 
 
-def parse_test_id(classname: str, name: str, paths: Iterable[str]) -> TestId | None:
-    """Map a junit ``classname`` and ``name`` to a file in ``paths``."""
+def parse_test_id(classname: str, name: str, paths: Iterable[str]) -> NodeId | None:
+    """
+    Returns:
+        The file in ``paths`` that a junit ``classname`` and ``name`` belong to.
+    """
     for path in paths:
         module = path.removesuffix(".py").replace("/", ".")
         if classname == module or classname.startswith(module + "."):
-            return TestId(path, classname[len(module) + 1 :], name.split("[")[0])
-    return None
+            break
+    else:
+        return None
+    return NodeId(path, classname[len(module) + 1 :], name.partition("[")[0])
 
 
 def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
-    """Every function in a test file, keyed by its dotted class path and name."""
+    """
+    Returns:
+        Every function in a test file, keyed by its dotted class path and name.
+    """
     found: dict[tuple[str, str], ast.AST] = {}
 
     def visit(body: Sequence[ast.stmt], group: str) -> None:
         for node in body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                found[(group, node.name)] = node
+                found[group, node.name] = node
             elif isinstance(node, ast.ClassDef):
                 visit(node.body, f"{group}.{node.name}" if group else node.name)
 
@@ -87,7 +95,10 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
 
 
 def _names(node: ast.AST) -> set[str]:
-    """Names a piece of test code takes from elsewhere. Its own variables do not count."""
+    """
+    Returns:
+        The names test code takes from elsewhere. Its own variables do not count.
+    """
     own = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and not _loads(n)}
     names: set[str] = set()
     for item in ast.walk(node):
@@ -111,27 +122,36 @@ def _parameters(node: ast.AST) -> set[str]:
 
 
 def is_interface_failure(message: str) -> bool:
-    """True when a test failed on a name, signature, import, or fixture, not on behavior."""
+    """
+    Returns:
+        True when a test failed on a name, signature, import, or fixture.
+    """
     return _INTERFACE.match(message) is not None
 
 
 _VOLATILE = (
-    (re.compile(r"/tmp/pytest-of-[^/]+/pytest-\d+/"), "TMP/"),
+    (re.compile(r"(?:/[\w.-]+)*/pytest-of-[^/]+/pytest-\d+/"), "TMP/"),
     (re.compile(r"\b0x[0-9a-f]+\b"), "ADDR"),
     (re.compile(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b"), "HEX"),
 )
 
 
 def failure_digest(message: str) -> str:
-    """Identity of a failure: its first line, without paths, addresses, or object ids."""
-    line = message.strip().split("\n")[0]
+    """
+    Returns:
+        The identity of a failure: its first line, without paths, addresses, or object ids.
+    """
+    line = message.strip().partition("\n")[0]
     for pattern, stand_in in _VOLATILE:
         line = pattern.sub(stand_in, line)
     return hashlib.sha256(line.encode()).hexdigest()[:8]
 
 
 def import_time_names(source: str) -> set[str]:
-    """Names a test file uses when Python imports it: outside every function body."""
+    """
+    Returns:
+        The names a test file uses on import: outside every function body.
+    """
     names: set[str] = set()
 
     def visit(body: Sequence[ast.stmt]) -> None:
@@ -154,29 +174,29 @@ def import_time_names(source: str) -> set[str]:
 
 
 def _asserted_text(node: ast.AST) -> set[str]:
-    """String constants inside an ``assert`` or a ``match=`` argument."""
-    roots: list[ast.AST] = []
-    for item in ast.walk(node):
-        if isinstance(item, ast.Assert):
-            roots.append(item.test)
-        elif isinstance(item, ast.keyword) and item.arg == "match":
-            roots.append(item.value)
-    texts = set()
-    for root in roots:
-        for item in ast.walk(root):
-            if isinstance(item, ast.Constant) and isinstance(item.value, str):
-                texts.add(item.value.strip())
+    """
+    Returns:
+        The string constants inside an ``assert`` or a ``match=`` argument.
+    """
+    asserts = [item.test for item in ast.walk(node) if isinstance(item, ast.Assert)]
+    keywords = [item for item in ast.walk(node) if isinstance(item, ast.keyword)]
+    roots = [*asserts, *(item.value for item in keywords if item.arg == "match")]
+    constants = [
+        item for root in roots for item in ast.walk(root) if isinstance(item, ast.Constant)
+    ]
+    texts = {item.value.strip() for item in constants if isinstance(item.value, str)}
     return {text for text in texts if len(text) >= MIN_TEXT}
 
 
-def names_and_texts(source: str, test: TestId) -> tuple[set[str], set[str]]:
-    """Names and asserted text a test uses, with the same-file helpers it reaches."""
+def names_and_texts(source: str, test: NodeId) -> tuple[set[str], set[str]]:
+    """
+    Returns:
+        The names and asserted text of a test and the same-file helpers it reaches.
+    """
     known = functions(ast.parse(source))
-    by_name: dict[str, list[ast.AST]] = {}
-    for (_, name), node in known.items():
-        by_name.setdefault(name, []).append(node)
-    start = known.get((test.group, test.name))
-    queue = [start] if start is not None else list(by_name.get(test.name, []))
+    exact = (test.group, test.name)
+    queue = [node for key, node in known.items() if key == exact]
+    queue = queue or [node for (_, name), node in known.items() if name == test.name]
     seen: set[int] = set()
     names: set[str] = set()
     texts: set[str] = set()
@@ -189,17 +209,20 @@ def names_and_texts(source: str, test: TestId) -> tuple[set[str], set[str]]:
         names |= found
         texts |= _asserted_text(node)
         reached = found | _parameters(node)  # a parameter can name a fixture in this file
-        queue += [helper for name in reached for helper in by_name.get(name, [])]
+        queue += [helper for (_, name), helper in known.items() if name in reached]
     return names, texts
 
 
 def defined_names(source: str) -> set[str]:
-    """What other code can refer to: functions, classes, parameters, constants, attributes."""
+    """
+    Returns:
+        What other code can name: functions, classes, parameters, constants, attributes.
+    """
     tree = ast.parse(source)
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            names |= {node.name, *(arg.arg for arg in ast.walk(node.args) if _is_arg(arg))}
+            names |= {node.name, *_parameters(node.args)}
         elif isinstance(node, ast.ClassDef):
             names |= {node.name, *_assigned(node.body)}
         elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
@@ -207,12 +230,11 @@ def defined_names(source: str) -> set[str]:
     return names | _assigned(tree.body)
 
 
-def _is_arg(node: ast.AST) -> TypeGuard[ast.arg]:
-    return isinstance(node, ast.arg)
-
-
 def _assigned(body: Sequence[ast.stmt]) -> set[str]:
-    """Names assigned directly in a module or class body."""
+    """
+    Returns:
+        The names assigned directly in a module or class body.
+    """
     targets: list[ast.expr] = []
     for node in body:
         if isinstance(node, ast.Assign):
@@ -222,8 +244,7 @@ def _assigned(body: Sequence[ast.stmt]) -> set[str]:
     return {n.id for target in targets for n in ast.walk(target) if isinstance(n, ast.Name)}
 
 
-@dataclass(frozen=True)
-class Shown:
+class Shown(NamedTuple):
     """What the solver can read about the change, and what the source defines."""
 
     #: Prompt, visible tests, the change's docs, and the source before the change.
@@ -236,14 +257,20 @@ class Shown:
     fixed_source: str
 
 
-def is_visible(test: TestId, shown: Shown) -> bool:
-    """True when the solver's tree already holds a test of this name in this file."""
+def is_visible(test: NodeId, shown: Shown) -> bool:
+    """
+    Returns:
+        True when the solver's tree already holds a test of this name in this file.
+    """
     source = shown.tests.get(test.path)
     return source is not None and (test.group, test.name) in functions(ast.parse(source))
 
 
-def unfair_reason(test: TestId, hidden_source: str, reviewed: str, shown: Shown) -> str | None:
-    """Why a hidden test does not measure the defect, or None when it does."""
+def unfair_reason(test: NodeId, hidden_source: str, reviewed: str, shown: Shown) -> str | None:
+    """
+    Returns:
+        Why a hidden test does not measure the defect, or None when it does.
+    """
     if is_interface_failure(reviewed):
         return "interface"
     if is_visible(test, shown):
@@ -254,19 +281,33 @@ def unfair_reason(test: TestId, hidden_source: str, reviewed: str, shown: Shown)
         return "hidden-import"
     if names & unseen:
         return "hidden-name"
-    if any(text in shown.fixed_source and text not in shown.text for text in texts):
-        return "hidden-text"
-    return None
+    leaked = any(text in shown.fixed_source and text not in shown.text for text in texts)
+    return "hidden-text" if leaked else None
 
 
-@dataclass
-class Selection:
+class Selection(NamedTuple):
     """The hidden tests a case keeps, and why the others were dropped."""
 
-    hidden: list[str] = field(default_factory=list)
-    dropped: Counter[str] = field(default_factory=Counter)
+    hidden: list[str]
     #: Visible tests that pass before and after the fix. A solver must keep them passing.
-    regression: list[str] = field(default_factory=list)
+    regression: list[str]
+    dropped: Mapping[str, int]
+
+
+def bucket_of(key: str, before: str | None, hidden_sources: Mapping[str, str], shown: Shown) -> str:
+    """``before`` is the outcome on the reviewed code. A test without one never ran
+    there: its file did not import, so its failure says nothing about behavior.
+
+    Returns:
+        ``hidden``, ``regression``, ``uncounted``, or why the test is dropped.
+    """
+    classname, _, name = key.partition("::")
+    test = parse_test_id(classname, name, {**hidden_sources, **shown.tests})
+    if before == PASSED:
+        return "regression" if test and is_visible(test, shown) else "uncounted"
+    if not before or test is None or test.path not in hidden_sources:
+        return "not-run-on-reviewed"
+    return unfair_reason(test, hidden_sources[test.path], before, shown) or "hidden"
 
 
 def select_hidden(
@@ -275,42 +316,38 @@ def select_hidden(
     hidden_sources: Mapping[str, str],
     shown: Shown,
 ) -> Selection:
-    """Tests that pass on the fix, fail on the reviewed code, and are fair.
+    """``gold`` and ``reviewed`` map ``classname::name`` to ``pass`` or a failure
+    message.
 
-    ``gold`` and ``reviewed`` map ``classname::name`` to ``pass`` or a failure
-    message. A test absent from ``reviewed`` never ran there: its file did not
-    import, so its failure says nothing about behavior.
+    Returns:
+        The tests that pass on the fix, fail on the reviewed code, and are fair.
     """
-    result = Selection()
-    for key, outcome in sorted(gold.items()):
-        if outcome != PASS:
-            continue
-        before = reviewed.get(key)
-        classname, _, name = key.partition("::")
-        test = parse_test_id(classname, name, {**hidden_sources, **shown.tests})
-        if before == PASS:
-            if test is not None and is_visible(test, shown):
-                result.regression.append(key)
-            continue
-        if before is None or test is None or test.path not in hidden_sources:
-            result.dropped["not-run-on-reviewed"] += 1
-            continue
-        reason = unfair_reason(test, hidden_sources[test.path], before, shown)
-        if reason is None:
-            result.hidden.append(key)
-        else:
-            result.dropped[reason] += 1
-    return result
+    passing = sorted(key for key, outcome in gold.items() if outcome == PASSED)
+    buckets = {key: bucket_of(key, reviewed.get(key), hidden_sources, shown) for key in passing}
+    dropped = Counter(buckets.values())
+    for kept in ("hidden", "regression", "uncounted"):
+        del dropped[kept]
+    return Selection(
+        hidden=[key for key, bucket in buckets.items() if bucket == "hidden"],
+        regression=[key for key, bucket in buckets.items() if bucket == "regression"],
+        dropped=dropped,
+    )
 
 
 def solution_share(added: Sequence[str], text: str) -> float:
-    """Share of the fix's distinctive added lines that ``text`` already holds."""
+    """
+    Returns:
+        The share of the fix's distinctive added lines that ``text`` already holds.
+    """
     lines = {line.strip() for line in added if len(line.strip()) >= MIN_LINE}
     return sum(line in text for line in lines) / len(lines) if lines else 0.0
 
 
 def primary_class(classes: Sequence[str]) -> str:
-    """The class most findings of a fix carry. Prose and test classes yield to the rest."""
+    """
+    Returns:
+        The class most findings of a fix carry. Prose and test classes yield to the rest.
+    """
     behavioral = [name for name in classes if name not in SECONDARY_CLASSES]
     counts = Counter(behavioral or classes)
     return min(counts, key=lambda name: (-counts[name], name))
@@ -323,20 +360,24 @@ def split_of(pr: int) -> str:
 def grader_digest(
     blobs: Mapping[str, str], failures: Mapping[str, str], kept: Sequence[str]
 ) -> str:
-    """Freeze a grader: its files by blob, each hidden test, its known failure, and the rules."""
+    """
+    Returns:
+        One id for a grader: its files, hidden tests, their known failures, and the rules.
+    """
     parts = [f"rules {RULES_VERSION}"]
     parts += [f"{path} {blob}" for path, blob in sorted(blobs.items())]
     parts += [f"{test} {digest}" for test, digest in sorted(failures.items())]
     return hashlib.sha256("\n".join([*parts, *sorted(kept)]).encode()).hexdigest()[:16]
 
 
-def verdict(run: Mapping[str, Any]) -> str:
-    """What one graded run proves about its case.
-
-    ``same-defect`` needs a hidden test that fails the way it failed on the
+def verdict(run: Record) -> str:
+    """``same-defect`` needs a hidden test that fails the way it failed on the
     reviewed code. A test can also encode a choice the author made while fixing
     the defect; a model that chose otherwise fails differently, and that is
     ``other-failure``.
+
+    Returns:
+        What one graded run proves about its case.
     """
     if run.get("error") or run.get("timed_out") or run.get("hidden_pass") is None:
         return NO_RESULT
@@ -348,7 +389,10 @@ def verdict(run: Mapping[str, Any]) -> str:
 
 
 def wilson(hits: int, total: int) -> tuple[float, float]:
-    """95 percent Wilson score interval."""
+    """
+    Returns:
+        The 95 percent Wilson score interval.
+    """
     if total == 0:
         return 0.0, 1.0
     z = 1.959964
@@ -359,11 +403,14 @@ def wilson(hits: int, total: int) -> tuple[float, float]:
     return max(0.0, middle - spread), min(1.0, middle + spread)
 
 
-def rate_row(verdicts: Iterable[str]) -> dict[str, Any]:
-    """One-shot and same-defect rates over graded runs."""
+def rate_row(verdicts: Iterable[str]) -> Record:
+    """
+    Returns:
+        The one-shot and same-defect rates over graded runs.
+    """
     counts = Counter(verdicts)
     graded = sum(n for name, n in counts.items() if name not in NOT_GRADED)
-    row: dict[str, Any] = {"graded": graded, "verdicts": dict(sorted(counts.items()))}
+    row: Record = {"graded": graded, "verdicts": dict(sorted(counts.items()))}
     for key, name in (("one_shot", ONE_SHOT), ("same_defect", SAME_DEFECT)):
         low, high = wilson(counts[name], graded)
         row[key] = {"hits": counts[name], "n": graded, "ci95": [round(low, 4), round(high, 4)]}

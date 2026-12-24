@@ -6,14 +6,18 @@ reviewed commit: they predate the finding, and nobody can edit them later.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from itertools import groupby
+from operator import itemgetter
+from typing import TYPE_CHECKING, NamedTuple
 
-import _oneshot_cases_core as core
-from _oneshot_sandbox import SandboxError, blob_id, changed_paths, git, git_text
+from scripts.oneshot_cases import rules
+from scripts.oneshot_cases.sandbox import SandboxError, blob_id, changed_paths, git
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from pathlib import Path
+
+    from scripts.oneshot_cases.rules import Record
 
 MESSAGE_CHARS = 12_000
 #: Hand-edited trees first, so a generated copy is never the file the solver is told to write.
@@ -44,8 +48,7 @@ careful reviewer would raise that the tests do not cover. Held-out tests check t
 """
 
 
-@dataclass(frozen=True)
-class Candidate:
+class Candidate(NamedTuple):
     """One fix commit that a reviewer's finding forced, with its findings."""
 
     pr: int
@@ -56,8 +59,7 @@ class Candidate:
     classes: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class Plan:
+class Plan(NamedTuple):
     """The files of one case, split by who writes and who sees them."""
 
     case: Candidate
@@ -70,7 +72,10 @@ class Plan:
 
     @property
     def removed(self) -> list[str]:
-        """All source taken back to the merge base: the files and their copies."""
+        """
+        Returns:
+            All source taken back to the merge base: the files and their copies.
+        """
         return [path for main, copies in self.source.items() for path in (main, *copies)]
 
     @property
@@ -87,35 +92,54 @@ def is_test(path: str) -> bool:
     return path.startswith("tests/") and name.startswith("test_") and name.endswith(".py")
 
 
-def load_candidates(rows: Sequence[Mapping[str, Any]]) -> list[Candidate]:
-    """Group admitted findings on Python source by fix commit, merged pull requests only."""
-    groups: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
-    for row in rows:
-        if row.get("merged") and is_source(row["path"]):
-            groups[row["fix"]].append(row)
-    out = []
-    for fix, found in groups.items():
-        first = min(found, key=lambda row: row["id"])
-        classes = tuple(row["defect_class"] for row in found if row.get("defect_class"))
-        ids = tuple(sorted(row["id"] for row in found))
-        out.append(Candidate(first["pr"], first["commit"], first["merge_base"], fix, ids, classes))
-    return sorted(out, key=lambda case: (case.pr, case.fix))
+def candidate(fix: str, found: Sequence[Record]) -> Candidate:
+    """
+    Returns:
+        The case of one fix commit from its findings, in id order.
+    """
+    first = found[0]
+    return Candidate(
+        first["pr"],
+        first["commit"],
+        first["merge_base"],
+        fix,
+        tuple(row["id"] for row in found),
+        tuple(row["defect_class"] for row in found if row.get("defect_class")),
+    )
+
+
+def load_candidates(rows: Sequence[Record]) -> list[Candidate]:
+    """
+    Returns:
+        One candidate per fix commit, from merged pull requests only.
+    """
+    source = [row for row in rows if row.get("merged") and is_source(row["path"])]
+    ordered = sorted(source, key=itemgetter("fix", "id"))
+    cases = [candidate(fix, list(found)) for fix, found in groupby(ordered, itemgetter("fix"))]
+    return sorted(cases, key=lambda case: (case.pr, case.fix))
 
 
 def group_copies(blobs: Mapping[str, str | None]) -> dict[str, tuple[str, ...]]:
-    """Pair each hand-edited file with the copies that hold the same bytes."""
-    groups: dict[str, list[str]] = defaultdict(list)
-    for path, blob in blobs.items():
-        groups[blob or path].append(path)
-    out = {}
-    for paths in groups.values():
-        main, *copies = sorted(paths, key=lambda p: (not p.startswith(SOURCE_ROOTS), len(p), p))
-        out[main] = tuple(copies)
-    return dict(sorted(out.items()))
+    """
+    Returns:
+        Each hand-edited file with the copies that hold the same bytes.
+    """
+
+    def content(path: str) -> str:
+        return blobs[path] or path
+
+    def rank(path: str) -> tuple[str, bool, int, str]:
+        return content(path), not path.startswith(SOURCE_ROOTS), len(path), path
+
+    groups = [list(same) for _, same in groupby(sorted(blobs, key=rank), content)]
+    return dict(sorted((main, tuple(copies)) for main, *copies in groups))
 
 
 def make_plan(repo: Path, case: Candidate) -> Plan | None:
-    """The plan, or None when the fix changed no source or no test file."""
+    """
+    Returns:
+        The plan, or None when the fix changed no source or no test file.
+    """
     touched = changed_paths(repo, f"{case.fix}^", case.fix)
     overlay = tuple(path for path in touched if path.startswith("tests/"))
     hidden = tuple(path for path in overlay if is_test(path))
@@ -132,7 +156,7 @@ def make_plan(repo: Path, case: Candidate) -> Plan | None:
 
 def commit_messages(repo: Path, case: Candidate) -> str:
     span = f"{case.merge_base}..{case.commit}"
-    text: str = git_text(repo, "log", "--reverse", "--no-merges", "--format=%B", span)
+    text = git(repo, "log", "--reverse", "--no-merges", "--format=%B", span)
     return text.strip()[:MESSAGE_CHARS]
 
 
@@ -148,23 +172,30 @@ def render_prompt(repo: Path, plan: Plan) -> str:
 
 
 def read_at(repo: Path, sha: str, paths: Sequence[str]) -> dict[str, str]:
-    """Text of the paths that exist at ``sha``."""
+    """
+    Returns:
+        The text of the paths that exist at ``sha``.
+    """
     present = [path for path in paths if blob_id(repo, sha, path) is not None]
-    return {p: git(repo, "show", f"{sha}:{p}").decode("utf-8", "replace") for p in present}
+    return {path: git(repo, "show", f"{sha}:{path}") for path in present}
 
 
-def names_in(sources: Mapping[str, str]) -> set[str]:
-    names: set[str] = set()
-    for text in sources.values():
-        try:
-            names |= core.defined_names(text)
-        except SyntaxError:
-            continue
-    return names
+def names_in(text: str) -> set[str]:
+    """
+    Returns:
+        The names a source file defines, or none when it does not parse.
+    """
+    try:
+        return rules.defined_names(text)
+    except SyntaxError:
+        return set()
 
 
-def what_is_shown(repo: Path, plan: Plan) -> core.Shown:
-    """Collect the text the solver can read about this change, for the fairness rules."""
+def what_is_shown(repo: Path, plan: Plan) -> rules.Shown:
+    """
+    Returns:
+        The text the solver can read about this change, for the fairness rules.
+    """
     case = plan.case
     change = changed_paths(repo, case.merge_base, case.commit)
     docs = read_at(repo, case.commit, [p for p in change if not is_source(p) and not is_test(p)])
@@ -173,38 +204,41 @@ def what_is_shown(repo: Path, plan: Plan) -> core.Shown:
     fixed_paths = [p for p in changed_paths(repo, case.merge_base, case.fix) if is_source(p)]
     after = read_at(repo, case.fix, fixed_paths)
     text = [render_prompt(repo, plan), *docs.values(), *tests.values(), *before.values()]
-    return core.Shown(
+    return rules.Shown(
         text="\n".join(text),
         tests=tests,
-        defined=frozenset(names_in(after)),
+        defined=frozenset().union(*map(names_in, after.values())),
         fixed_source="\n".join(after.values()),
     )
 
 
-def solution_leak(repo: Path, plan: Plan, shown: core.Shown) -> str | None:
-    """Name the leak when the task text, or the tree, already holds the fix."""
+def solution_leak(repo: Path, plan: Plan, shown: rules.Shown) -> str | None:
+    """
+    Returns:
+        The name of the leak when the task text, or the tree, already holds the fix.
+    """
     case = plan.case
     touched = [p for p in changed_paths(repo, f"{case.fix}^", case.fix) if is_source(p)]
-    diff = git_text(repo, "diff", "-U0", f"{case.fix}^", case.fix, "--", *touched)
+    diff = git(repo, "diff", "-U0", f"{case.fix}^", case.fix, "--", *touched)
     added = [ln[1:] for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
-    if core.solution_share(added, shown.text) >= SCREEN_SOLUTION_SHARE:
+    in_text = rules.solution_share(added, shown.text) >= SCREEN_SOLUTION_SHARE
+    if in_text:
         return "solution-in-task-text"
-    if core.solution_share(added, tree_matches(repo, plan, added)) >= SCREEN_SOLUTION_SHARE:
-        return "solution-in-tree"
-    return None
+    in_tree = rules.solution_share(added, tree_matches(repo, plan, added)) >= SCREEN_SOLUTION_SHARE
+    return "solution-in-tree" if in_tree else None
 
 
 def tree_matches(repo: Path, plan: Plan, added: Sequence[str]) -> str:
-    """Lines anywhere in the solver's tree that hold one of the fix's distinctive lines."""
-    patterns = sorted({line.strip() for line in added if len(line.strip()) >= core.MIN_LINE})
+    """
+    Returns:
+        Lines anywhere in the solver's tree that hold one of the fix's distinctive lines.
+    """
+    patterns = sorted({line.strip() for line in added if len(line.strip()) >= rules.MIN_LINE})
     if not patterns:
         return ""
     wanted = [arg for line in patterns for arg in ("-e", line)]
     skipped = [f":(exclude,literal){path}" for path in plan.removed]
     try:
-        found: bytes = git(
-            repo, "grep", "-h", "-F", "-I", *wanted, plan.case.commit, "--", ".", *skipped
-        )
+        return git(repo, "grep", "-h", "-F", "-I", *wanted, plan.case.commit, "--", ".", *skipped)
     except SandboxError:
         return ""  # git grep exits 1 when nothing matches
-    return found.decode("utf-8", "replace")
