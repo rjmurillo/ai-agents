@@ -1,0 +1,135 @@
+{
+  "corpus_commit": "d41431afe620e04d49573efa36ae7400d6bd5944",
+  "canonical": [
+    {
+      "path": ".agents/governance/BCL-REVIEW-METHODOLOGY.md",
+      "blob": "3bb8a3bbefe3b75d90513460820c7dfc001eadce",
+      "fences": 0
+    },
+    {
+      "path": ".agents/governance/DOTNET-BCL-STANDARDS.md",
+      "blob": "4cecf2ffb9b8977c090709c264ebb328d5682a95",
+      "fences": 14
+    },
+    {
+      "path": ".project-toolkit/analysis/claude-pwsh-performance-strategic.md",
+      "blob": "e981484bae593a1408795c994b1730039351575e",
+      "fences": 1
+    },
+    {
+      "path": ".project-toolkit/security/code-quality-security.md",
+      "blob": "9755d4a4ffb33da0f8ea1f183a63cb3f20cacba7",
+      "fences": 2
+    },
+    {
+      "path": ".project-toolkit/security/secret-detection-patterns.md",
+      "blob": "dfe08e6e30456fcb3c26095918f785398f9997c5",
+      "fences": 1
+    },
+    {
+      "path": ".project-toolkit/security/security-best-practices.md",
+      "blob": "2ffee57b3a98383a726d7c9baea89722a42f75df",
+      "fences": 11
+    },
+    {
+      "path": ".serena/memories/design/coupling-types-intentional-coupling.md",
+      "blob": "6a3df6fedcf13ed3c20ec65beb6bf6c214dc5c03",
+      "fences": 4
+    },
+    {
+      "path": ".serena/memories/design/design-by-contract.md",
+      "blob": "959a818f029fd32f22edcf4daca8ab7a04c7468b",
+      "fences": 1
+    },
+    {
+      "path": ".serena/memories/knowledge/law-of-demeter.md",
+      "blob": "faee4671571527563e338190adf6e22e9a50aea5",
+      "fences": 1
+    },
+    {
+      "path": ".serena/memories/quality/performance-principles-detailed.md",
+      "blob": "9a84f1435d0a958554d9a7b5e32675aa24c38c8b",
+      "fences": 1
+    },
+    {
+      "path": "src/claude/skills/analyze/references/design-tell-dont-ask.md",
+      "blob": "bb2cd8cae19fa1dae5a1a3e6b1c599942e870f33",
+      "fences": 3
+    },
+    {
+      "path": "src/claude/skills/build/references/implementer-design-and-errors.md",
+      "blob": "199dec6ebf6af7d8b86e1359496b626c6665ac5d",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/code-qualities-assessment/references/calibration-examples.md",
+      "blob": "467751f1f7230dfb406e7f34bf43e04023187003",
+      "fences": 1
+    },
+    {
+      "path": "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md",
+      "blob": "cb3575857efcd2e7a50a729c38b3ddbde568dea4",
+      "fences": 6
+    },
+    {
+      "path": "src/claude/skills/cva-analysis/SKILL.md",
+      "blob": "04b944c04068e072e73a2e0e3e6d03699130bb88",
+      "fences": 0
+    },
+    {
+      "path": "src/claude/skills/golden-principles/references/design-dry-principle.md",
+      "blob": "86a5725bb08675fa7cf5786c5f4f5d54783603f2",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/golden-principles/references/design-programming-by-intention.md",
+      "blob": "0495771b27e95c2268666a1e4a3fa1afca43c101",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/golden-principles/references/design-separation-of-concerns.md",
+      "blob": "4f60e9acbe2179df97909c47e89b444faf96917a",
+      "fences": 1
+    },
+    {
+      "path": "src/claude/skills/golden-principles/references/design-solid-principles.md",
+      "blob": "1feec297ee81811f6a3247056c5741b08ed31165",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/observability/references/three-pillars-reference.md",
+      "blob": "8bdbff8ce96dcad98ccdbc3043e3f5b24d1ccb1b",
+      "fences": 1
+    },
+    {
+      "path": "src/claude/skills/security-scan/references/vulnerability-patterns.md",
+      "blob": "b05edacf01d8876cd5bed530af4493cc593ba929",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/style-enforcement/SKILL.md",
+      "blob": "438a1248b94f4401ebe89900b7b7e30d72e52f9b",
+      "fences": 1
+    },
+    {
+      "path": "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/integration-documentation.md",
+      "blob": "be33c0d58cd78d2118400ca1c550e71b1e310b84",
+      "fences": 0
+    },
+    {
+      "path": "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md",
+      "blob": "3f21f3028d2c259296326215d63ee6dc4d991103",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/threat-modeling/references/security-least-privilege.md",
+      "blob": "9abaf8f756bc720b7cb24e96f799a200e7344530",
+      "fences": 2
+    },
+    {
+      "path": "src/claude/skills/threat-modeling/references/security-owasp-top-10.md",
+      "blob": "d4be14c3dbf4b4903189575f454812a6d0c25730",
+      "fences": 2
+    }
+  ]
+}

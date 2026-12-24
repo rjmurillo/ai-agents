@@ -73,3 +73,78 @@ An iteration improves when the count of correct `dev` decisions rises. It also
 improves when that count holds and canonical findings fall. Work stops after two
 iterations in a row without improvement. The held-out split is scored for every
 iteration and is not used to choose one.
+
+## Result (2026-12-24)
+
+The method works. It has no measured payoff. T1 to T6 pass and T7 fails, so the
+decision rule says not to ship a release bundle. The full report is
+`results/report.json`.
+
+| Measure | `shipped` | `unmarked` | `proof` |
+| --- | ---: | ---: | ---: |
+| Invented names caught, held-out | 0 of 18 | 12 of 18 | 18 of 18 |
+| Valid names preserved, held-out | 18 of 18 | 5 of 18 | 18 of 18 |
+| Drift cases reported, held-out | 0 of 3 | 3 of 3 | 3 of 3 |
+| Package cases reported, held-out | 0 of 4 | 4 of 4 | 4 of 4 |
+| Correct decisions, dev | 18 of 43 | 25 of 43 | 43 of 43 |
+| Findings, canonical documents | 0 | 382 | 76 |
+| Findings, generated copies | 0 | 515 | 105 |
+
+One proof run over the canonical corpus took 0.89 seconds and 118,668 KiB peak
+RSS on a 48-core Linux host. Building the adapter is not in that figure. The scanner took 9.3 seconds and
+297,488 KiB on the same 27 documents, 8.7 seconds of it to index the repository.
+
+### Payoff (T7)
+
+No invented .NET name appeared in either document set.
+
+| Document set | Fences | Package names left | Example names left | Invented .NET names |
+| --- | ---: | ---: | ---: | ---: |
+| Frozen corpus, `9ab622853b` (2026-12-24) | 65 | 75 | 1 | 0 |
+| Before the repairs, `d41431afe6` (2026-11-25) | 65 | 24 | 46 | 0 |
+
+`labels.json` records the cause of each leftover name. The agent that ran the
+trial wrote the labels, not a second person. The older set also has 111 names
+behind a receiver that did not bind, out of 570. Those names are unjudged.
+
+### Markers
+
+22 of the 27 canonical documents carry an `external-sdk` marker. Proof would
+clear 10 of them. The other 12 mix .NET names with package SDK names, example
+names, or findings in another language, so a marker would stay.
+The `markers` object in the report lists each one.
+
+Drift stays visible under proof: all 6 drift cases are reported beside
+framework code. Under the shipped markers none is. At the corpus commit this
+repository tracked no C# source, so no C# example here could name a repository type.
+
+### Iterations
+
+| Iteration | Change | Dev correct | Canonical findings | Improved |
+| ---: | --- | ---: | ---: | --- |
+| 0 | Bind each name with Roslyn | 42 of 43 | 82 | Start |
+| 1 | An overload that cannot be chosen still proves the name exists | 43 of 43 | 79 | Yes |
+| 2 | Drop document-declared types and undeclared lowercase variables | 43 of 43 | 76 | Yes |
+| 3 | Parse broken fragments as script | 43 of 43 | 76 | No |
+| 4 | Add the SDK's implicit usings | 43 of 43 | 78 | No |
+
+Iterations 3 and 4 ended the climb and were removed. One more variant ran in the
+same batch as iteration 4: one finding per unproven `using`. It scored 30 of 43.
+
+## Limits
+
+- The author wrote the seeded pairs, so they measure detection, not how often
+  such errors occur. T7 measures that.
+- 65 fences is a small sample. By the rule of three, zero hits puts the 95% upper
+  bound near 4.6% of fences.
+- The trial covers C# only. Python and TypeScript have no evidence here.
+
+## Run it
+
+```bash
+uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json
+```
+
+It needs SDK 10.0.404 and reference pack 10.0.15 under `~/.dotnet`
+(`--dotnet-root` changes that), GNU time, and the corpus commits in local Git
+history. Exit 1 means a target missed, which is the recorded result.

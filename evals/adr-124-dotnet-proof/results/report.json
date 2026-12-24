@@ -1,0 +1,1561 @@
+{
+  "corpus_commit": "9ab622853bc4ab1b810783ca21b9c23d2c81ef5d",
+  "arms": {
+    "shipped": {
+      "dev": {
+        "caught": [
+          0,
+          18
+        ],
+        "preserved": [
+          18,
+          18
+        ],
+        "drift": [
+          0,
+          3
+        ],
+        "packages": [
+          0,
+          4
+        ],
+        "correct": [
+          18,
+          43
+        ]
+      },
+      "heldout": {
+        "caught": [
+          0,
+          18
+        ],
+        "preserved": [
+          18,
+          18
+        ],
+        "drift": [
+          0,
+          3
+        ],
+        "packages": [
+          0,
+          4
+        ],
+        "correct": [
+          18,
+          43
+        ]
+      },
+      "canonical_findings": 0,
+      "generated_findings": 0,
+      "wrong": [
+        {
+          "id": "pair-01",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-02",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-03",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-04",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-05",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-06",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-07",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-08",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-09",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-10",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-11",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-12",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-13",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-14",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-15",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-16",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-17",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-18",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-19",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-20",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-21",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-22",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-23",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-24",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-25",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-26",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-27",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-28",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-29",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-30",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-31",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-32",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-33",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-34",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-35",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-36",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "drift-01",
+          "group": "drift",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "drift-02",
+          "group": "drift",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "drift-03",
+          "group": "drift",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "drift-04",
+          "group": "drift",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "drift-05",
+          "group": "drift",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "drift-06",
+          "group": "drift",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "package-01",
+          "group": "packages",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "package-02",
+          "group": "packages",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "package-03",
+          "group": "packages",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "package-04",
+          "group": "packages",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "package-05",
+          "group": "packages",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "package-06",
+          "group": "packages",
+          "split": "heldout",
+          "reported": false
+        },
+        {
+          "id": "package-07",
+          "group": "packages",
+          "split": "dev",
+          "reported": false
+        },
+        {
+          "id": "package-08",
+          "group": "packages",
+          "split": "heldout",
+          "reported": false
+        }
+      ],
+      "findings": {}
+    },
+    "unmarked": {
+      "dev": {
+        "caught": [
+          10,
+          18
+        ],
+        "preserved": [
+          8,
+          18
+        ],
+        "drift": [
+          3,
+          3
+        ],
+        "packages": [
+          4,
+          4
+        ],
+        "correct": [
+          25,
+          43
+        ]
+      },
+      "heldout": {
+        "caught": [
+          12,
+          18
+        ],
+        "preserved": [
+          5,
+          18
+        ],
+        "drift": [
+          3,
+          3
+        ],
+        "packages": [
+          4,
+          4
+        ],
+        "correct": [
+          24,
+          43
+        ]
+      },
+      "canonical_findings": 382,
+      "generated_findings": 515,
+      "wrong": [
+        {
+          "id": "pair-01",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-02",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-03",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-04",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-05",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-06",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-07",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-08",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-09",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-10",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-11",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-12",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-13",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-14",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-15",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-16",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-17",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-18",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-19",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-20",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-21",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-22",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-23",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-24",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-25",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-26",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-27",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-28",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-29",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-30",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-31",
+          "group": "pairs",
+          "split": "dev",
+          "caught": true,
+          "preserved": false
+        },
+        {
+          "id": "pair-32",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": false
+        },
+        {
+          "id": "pair-33",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-34",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-35",
+          "group": "pairs",
+          "split": "dev",
+          "caught": false,
+          "preserved": true
+        },
+        {
+          "id": "pair-36",
+          "group": "pairs",
+          "split": "heldout",
+          "caught": false,
+          "preserved": true
+        }
+      ],
+      "findings": {
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:107": [
+          "AllocHGlobal",
+          "Exchange",
+          "FreeHGlobal",
+          "Interlocked",
+          "Marshal",
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:152": [
+          "IReadOnlyDictionary",
+          "KeyNotFoundException",
+          "ObjectDisposedException",
+          "System",
+          "ThrowIf",
+          "TryGetValue"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:188": [
+          "ObjectDisposedException",
+          "System",
+          "ThrowIf"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:21": [
+          "Increment",
+          "Interlocked",
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:219": [
+          "IReadOnlyCollection",
+          "ReadOnlySpan",
+          "System",
+          "Tags"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:239": [
+          "CopyTo",
+          "HashData",
+          "Length",
+          "ReadOnlySpan",
+          "SHA256",
+          "Span",
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:265": [
+          "IsValid",
+          "Length",
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:311": [
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:333": [
+          "Assert",
+          "Count",
+          "Enumerable",
+          "Equal",
+          "Fact",
+          "Range",
+          "System",
+          "True",
+          "Xunit"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:357": [
+          "Assert",
+          "CompletedTask",
+          "Enumerable",
+          "Equal",
+          "Fact",
+          "ForEachAsync",
+          "Parallel",
+          "ParallelOptions",
+          "Range",
+          "System",
+          "True",
+          "ValueTask",
+          "Xunit"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:38": [
+          "Read",
+          "System",
+          "Volatile",
+          "Write"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:387": [
+          "Append",
+          "Assert",
+          "Enumerable",
+          "Fact",
+          "False",
+          "Range",
+          "RunContinuationsAsynchronously",
+          "Select",
+          "SetResult",
+          "System",
+          "TaskCompletionSource",
+          "TaskCreationOptions",
+          "ToArray",
+          "Xunit"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:57": [
+          "Dispose",
+          "Exchange",
+          "Interlocked",
+          "Stream",
+          "System"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:77": [
+          "ConcurrentDictionary",
+          "Count",
+          "System",
+          "TryGetValue"
+        ],
+        ".project-toolkit/analysis/claude-pwsh-performance-strategic.md:419": [
+          "AddScript",
+          "Create",
+          "CreateRunspacePool",
+          "Invoke",
+          "Json",
+          "JsonConvert",
+          "Message",
+          "Newtonsoft",
+          "Open",
+          "PowerShell",
+          "RunspaceFactory",
+          "RunspacePool",
+          "RuntimeException",
+          "Select",
+          "SerializeObject",
+          "Streams",
+          "System",
+          "ToArray",
+          "ToString"
+        ],
+        ".project-toolkit/security/code-quality-security.md:138": [
+          "Absolute",
+          "AspNetCore",
+          "Builder",
+          "Configuration",
+          "Extensions",
+          "IConfiguration",
+          "Microsoft",
+          "Scheme",
+          "System",
+          "UriKind",
+          "UseAuthentication",
+          "UseAuthorization",
+          "WebApplication"
+        ],
+        ".project-toolkit/security/code-quality-security.md:216": [
+          "AspNetCore",
+          "Caching",
+          "CreateProtector",
+          "DataProtection",
+          "Extensions",
+          "IDataProtectionProvider",
+          "IDataProtector",
+          "ILogger",
+          "IMemoryCache",
+          "LogInformation",
+          "Logging",
+          "Memory",
+          "Microsoft",
+          "Protect",
+          "Set",
+          "System"
+        ],
+        ".project-toolkit/security/secret-detection-patterns.md:226": [
+          "Azure",
+          "Configuration",
+          "Extensions",
+          "GetSecretAsync",
+          "IConfiguration",
+          "KeyVault",
+          "Microsoft",
+          "SecretClient",
+          "Secrets",
+          "Security",
+          "System",
+          "Value"
+        ],
+        ".project-toolkit/security/security-best-practices.md:119": [
+          "AspNetCore",
+          "BadRequest",
+          "Http",
+          "IResult",
+          "Message",
+          "Microsoft",
+          "NotFound",
+          "Ok",
+          "Results",
+          "SqlClient",
+          "SqlException",
+          "StackTrace",
+          "System"
+        ],
+        ".project-toolkit/security/security-best-practices.md:173": [
+          "Extensions",
+          "ILogger",
+          "LogDebug",
+          "LogInformation",
+          "Logging",
+          "Microsoft",
+          "System"
+        ],
+        ".project-toolkit/security/security-best-practices.md:191": [
+          "Extensions",
+          "ILogger",
+          "JsonSerializer",
+          "LogDebug",
+          "LogInformation",
+          "Logging",
+          "Microsoft",
+          "Serialize",
+          "System"
+        ],
+        ".project-toolkit/security/security-best-practices.md:242": [
+          "AesGcm",
+          "BCrypt",
+          "Ciphertext",
+          "Encrypt",
+          "GetBytes",
+          "HashPassword",
+          "Length",
+          "MaxSize",
+          "Net",
+          "Nonce",
+          "NonceByteSizes",
+          "PasswordHasher",
+          "RandomNumberGenerator",
+          "ReadOnlySpan",
+          "System",
+          "Tag",
+          "TagByteSizes",
+          "Verify"
+        ],
+        ".project-toolkit/security/security-best-practices.md:26": [
+          "Contains",
+          "IsMatch",
+          "NonBacktracking",
+          "Ordinal",
+          "Regex",
+          "RegexOptions",
+          "StringComparer",
+          "System",
+          "ValidationException"
+        ],
+        ".project-toolkit/security/security-best-practices.md:267": [
+          "Encoding",
+          "GetBytes",
+          "HashData",
+          "Length",
+          "MD5",
+          "ReadOnlySpan",
+          "System",
+          "UTF8"
+        ],
+        ".project-toolkit/security/security-best-practices.md:51": [
+          "Contains",
+          "System",
+          "ValidationException"
+        ],
+        ".project-toolkit/security/security-best-practices.md:96": [
+          "AspNetCore",
+          "Extensions",
+          "Http",
+          "ILogger",
+          "IResult",
+          "LogWarning",
+          "Logging",
+          "Microsoft",
+          "NoContent",
+          "Results",
+          "System",
+          "Unauthorized"
+        ],
+        ".project-toolkit/security/security-testing.md:137": [
+          "Assert",
+          "BadRequest",
+          "Equal",
+          "HttpClient",
+          "HttpStatusCode",
+          "InlineData",
+          "PostAsJsonAsync",
+          "StatusCode",
+          "System",
+          "Theory",
+          "Xunit"
+        ],
+        ".project-toolkit/security/security-testing.md:28": [
+          "ActiveAccount",
+          "Assert",
+          "Content",
+          "Equal",
+          "Fact",
+          "False",
+          "HttpClient",
+          "HttpResponseMessage",
+          "HttpStatusCode",
+          "OK",
+          "PostAsJsonAsync",
+          "ReadAsStringAsync",
+          "ReadFromJsonAsync",
+          "StatusCode",
+          "System",
+          "TestPassword",
+          "TooManyRequests",
+          "Unauthorized",
+          "Xunit"
+        ],
+        ".project-toolkit/security/security-testing.md:97": [
+          "Assert",
+          "Equal",
+          "Fact",
+          "Forbidden",
+          "GetAsync",
+          "HttpClient",
+          "HttpStatusCode",
+          "OK",
+          "StatusCode",
+          "System",
+          "Xunit"
+        ],
+        ".serena/memories/design/coupling-types-intentional-coupling.md:11": [
+          "System"
+        ],
+        ".serena/memories/design/coupling-types-intentional-coupling.md:29": [
+          "System"
+        ],
+        ".serena/memories/design/coupling-types-intentional-coupling.md:81": [
+          "System"
+        ],
+        ".serena/memories/design/design-by-contract.md:26": [
+          "System"
+        ],
+        ".serena/memories/knowledge/law-of-demeter.md:25": [
+          "System"
+        ],
+        ".serena/memories/quality/performance-principles-detailed.md:11": [
+          "ArrayPool",
+          "AsSpan",
+          "CopyTo",
+          "IsEmpty",
+          "Length",
+          "ReadOnlySpan",
+          "Rent",
+          "Return",
+          "Shared",
+          "Sort",
+          "Span",
+          "System"
+        ],
+        "src/claude/skills/analyze/references/design-tell-dont-ask.md:70": [
+          "System",
+          "Total"
+        ],
+        "src/claude/skills/analyze/references/design-tell-dont-ask.md:98": [
+          "OrdinalIgnoreCase",
+          "StringComparison",
+          "System"
+        ],
+        "src/claude/skills/build/references/implementer-design-and-errors.md:21": [
+          "System"
+        ],
+        "src/claude/skills/build/references/implementer-design-and-errors.md:80": [
+          "System"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:101": [
+          "IReadOnlyList",
+          "System",
+          "ToString"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:132": [
+          "System"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:146": [
+          "System",
+          "ToString"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:20": [
+          "IndexOf",
+          "ReadOnlySpan",
+          "System",
+          "Trim"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:44": [
+          "ArrayPool",
+          "ProcessBytes",
+          "Read",
+          "ReadOnlySpan",
+          "Rent",
+          "Return",
+          "Shared",
+          "Stream",
+          "System"
+        ],
+        "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md:75": [
+          "IReadOnlyDictionary",
+          "System",
+          "TryGetValue",
+          "ValueTask"
+        ],
+        "src/claude/skills/observability/references/three-pillars-reference.md:82": [
+          "ActivitySource",
+          "AddOtlpExporter",
+          "AddSource",
+          "Build",
+          "CreateTracerProviderBuilder",
+          "Name",
+          "OpenTelemetry",
+          "Sdk",
+          "SetTag",
+          "StartActivity",
+          "System",
+          "Trace"
+        ],
+        "src/claude/skills/review/resources/design-dry-principle.md:48": [
+          "ConnectionString",
+          "CreateConnection",
+          "DbConnection",
+          "DbProviderFactory",
+          "Open",
+          "System"
+        ],
+        "src/claude/skills/review/resources/design-programming-by-intention.md:24": [
+          "IReadOnlyDictionary",
+          "System"
+        ],
+        "src/claude/skills/review/resources/design-programming-by-intention.md:85": [
+          "IReadOnlyDictionary",
+          "Price",
+          "System"
+        ],
+        "src/claude/skills/review/resources/design-separation-of-concerns.md:30": [
+          "System"
+        ],
+        "src/claude/skills/security-scan/references/vulnerability-patterns.md:120": [
+          "Ordinal",
+          "SecurityException",
+          "StartsWith",
+          "StringComparison",
+          "System"
+        ],
+        "src/claude/skills/security-scan/references/vulnerability-patterns.md:242": [
+          "Add",
+          "ArgumentList",
+          "ProcessStartInfo",
+          "System"
+        ],
+        "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md:412": [
+          "AddProject",
+          "Api",
+          "Build",
+          "CreateBuilder",
+          "DistributedApplication",
+          "Projects",
+          "Run"
+        ],
+        "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md:498": [
+          "AddProject",
+          "AddRedis",
+          "Api",
+          "Build",
+          "CreateBuilder",
+          "DistributedApplication",
+          "Projects",
+          "Run",
+          "WithReference"
+        ],
+        "src/claude/skills/threat-modeling/references/security-least-privilege.md:80": [
+          "Azure",
+          "BlobContainerClient",
+          "BlobServiceClient",
+          "Blobs",
+          "GetBlobContainerClient",
+          "Identity",
+          "ManagedIdentityCredential",
+          "Storage",
+          "System"
+        ],
+        "src/claude/skills/threat-modeling/references/security-owasp-top-10.md:44": [
+          "DbContext",
+          "DbContextOptions",
+          "DbSet",
+          "EntityFrameworkCore",
+          "Microsoft",
+          "Set",
+          "System"
+        ],
+        "src/claude/skills/threat-modeling/references/security-owasp-top-10.md:75": [
+          "DbContext",
+          "DbContextOptions",
+          "DbSet",
+          "EntityFrameworkCore",
+          "Microsoft",
+          "Set",
+          "System",
+          "ValueTask"
+        ]
+      }
+    },
+    "proof": {
+      "dev": {
+        "caught": [
+          18,
+          18
+        ],
+        "preserved": [
+          18,
+          18
+        ],
+        "drift": [
+          3,
+          3
+        ],
+        "packages": [
+          4,
+          4
+        ],
+        "correct": [
+          43,
+          43
+        ]
+      },
+      "heldout": {
+        "caught": [
+          18,
+          18
+        ],
+        "preserved": [
+          18,
+          18
+        ],
+        "drift": [
+          3,
+          3
+        ],
+        "packages": [
+          4,
+          4
+        ],
+        "correct": [
+          43,
+          43
+        ]
+      },
+      "canonical_findings": 76,
+      "generated_findings": 105,
+      "wrong": [],
+      "findings": {
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:333": [
+          "Assert",
+          "Fact",
+          "Xunit"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:357": [
+          "Assert",
+          "Fact",
+          "Xunit"
+        ],
+        ".agents/governance/DOTNET-BCL-STANDARDS.md:387": [
+          "Assert",
+          "Fact",
+          "Xunit"
+        ],
+        ".project-toolkit/analysis/claude-pwsh-performance-strategic.md:419": [
+          "JsonConvert",
+          "Management",
+          "Newtonsoft",
+          "PowerShell",
+          "RunspaceFactory",
+          "RuntimeException"
+        ],
+        ".project-toolkit/security/code-quality-security.md:138": [
+          "AspNetCore",
+          "Extensions",
+          "IConfiguration",
+          "WebApplication"
+        ],
+        ".project-toolkit/security/code-quality-security.md:216": [
+          "AspNetCore",
+          "Extensions",
+          "IDataProtectionProvider",
+          "IDataProtector",
+          "ILogger",
+          "IMemoryCache"
+        ],
+        ".project-toolkit/security/secret-detection-patterns.md:226": [
+          "Azure",
+          "Extensions",
+          "IConfiguration",
+          "SecretClient"
+        ],
+        ".project-toolkit/security/security-best-practices.md:119": [
+          "AspNetCore",
+          "Data",
+          "IResult",
+          "Results",
+          "SqlException"
+        ],
+        ".project-toolkit/security/security-best-practices.md:173": [
+          "Extensions",
+          "ILogger"
+        ],
+        ".project-toolkit/security/security-best-practices.md:191": [
+          "Extensions",
+          "ILogger"
+        ],
+        ".project-toolkit/security/security-best-practices.md:242": [
+          "BCrypt",
+          "PasswordHasher"
+        ],
+        ".project-toolkit/security/security-best-practices.md:96": [
+          "AspNetCore",
+          "Extensions",
+          "ILogger",
+          "IResult",
+          "Results"
+        ],
+        ".project-toolkit/security/security-testing.md:137": [
+          "Assert",
+          "InlineData",
+          "Theory",
+          "Xunit"
+        ],
+        ".project-toolkit/security/security-testing.md:28": [
+          "Assert",
+          "Fact",
+          "Xunit"
+        ],
+        ".project-toolkit/security/security-testing.md:97": [
+          "Assert",
+          "Fact",
+          "Xunit"
+        ],
+        "src/claude/skills/observability/references/three-pillars-reference.md:82": [
+          "OpenTelemetry",
+          "Sdk"
+        ],
+        "src/claude/skills/review/resources/design-dry-principle.md:41": [
+          "CompletedStatus"
+        ],
+        "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md:412": [
+          "DistributedApplication",
+          "Projects"
+        ],
+        "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md:498": [
+          "DistributedApplication",
+          "Projects"
+        ],
+        "src/claude/skills/threat-modeling/references/security-least-privilege.md:80": [
+          "Azure",
+          "BlobContainerClient",
+          "BlobServiceClient",
+          "ManagedIdentityCredential"
+        ],
+        "src/claude/skills/threat-modeling/references/security-owasp-top-10.md:44": [
+          "DbContext",
+          "DbContextOptions",
+          "DbSet",
+          "EntityFrameworkCore",
+          "Set"
+        ],
+        "src/claude/skills/threat-modeling/references/security-owasp-top-10.md:75": [
+          "DbContext",
+          "DbContextOptions",
+          "DbSet",
+          "EntityFrameworkCore",
+          "Set"
+        ]
+      }
+    }
+  },
+  "proof_cost": {
+    "wall_seconds": 0.89,
+    "peak_rss_kib": 118668
+  },
+  "proof_kinds": {
+    "proven": 683,
+    "local": 701,
+    "unresolved": 96,
+    "dependent": 122,
+    "missing": 16
+  },
+  "markers": {
+    ".agents/governance/DOTNET-BCL-STANDARDS.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 82,
+      "proof_csharp": 9,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".project-toolkit/analysis/claude-pwsh-performance-strategic.md": {
+      "sdk": "PowerShell-SDK",
+      "scanner_csharp": 19,
+      "proof_csharp": 6,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".project-toolkit/security/code-quality-security.md": {
+      "sdk": "ASP.NET-Core",
+      "scanner_csharp": 29,
+      "proof_csharp": 10,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".project-toolkit/security/secret-detection-patterns.md": {
+      "sdk": "Azure-Key-Vault",
+      "scanner_csharp": 12,
+      "proof_csharp": 4,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".project-toolkit/security/security-best-practices.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 79,
+      "proof_csharp": 16,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".project-toolkit/security/security-testing.md": {
+      "sdk": "xUnit",
+      "scanner_csharp": 41,
+      "proof_csharp": 10,
+      "other_languages": 0,
+      "retirable": false
+    },
+    ".serena/memories/design/coupling-types-intentional-coupling.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 3,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    ".serena/memories/design/design-by-contract.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 1,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    ".serena/memories/knowledge/law-of-demeter.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 1,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    ".serena/memories/quality/performance-principles-detailed.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 12,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/analyze/references/design-tell-dont-ask.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 5,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/build/references/implementer-design-and-errors.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 2,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/code-qualities-assessment/references/calibration-advanced-notes.md": {
+      "sdk": "Stripe",
+      "scanner_csharp": 0,
+      "proof_csharp": 0,
+      "other_languages": 2,
+      "retirable": false
+    },
+    "src/claude/skills/code-qualities-assessment/references/dotnet-performance-patterns.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 23,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/observability/references/three-pillars-reference.md": {
+      "sdk": "OpenTelemetry",
+      "scanner_csharp": 12,
+      "proof_csharp": 2,
+      "other_languages": 0,
+      "retirable": false
+    },
+    "src/claude/skills/review/resources/design-dry-principle.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 6,
+      "proof_csharp": 1,
+      "other_languages": 0,
+      "retirable": false
+    },
+    "src/claude/skills/review/resources/design-programming-by-intention.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 5,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/review/resources/design-separation-of-concerns.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 1,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/security-scan/references/vulnerability-patterns.md": {
+      "sdk": "dotnet",
+      "scanner_csharp": 9,
+      "proof_csharp": 0,
+      "other_languages": 0,
+      "retirable": true
+    },
+    "src/claude/skills/technical-writing/references/site-profiles/aspire-dev/site-conventions.md": {
+      "sdk": "Aspire",
+      "scanner_csharp": 16,
+      "proof_csharp": 4,
+      "other_languages": 8,
+      "retirable": false
+    },
+    "src/claude/skills/threat-modeling/references/security-least-privilege.md": {
+      "sdk": "Azure-Storage",
+      "scanner_csharp": 9,
+      "proof_csharp": 4,
+      "other_languages": 0,
+      "retirable": false
+    },
+    "src/claude/skills/threat-modeling/references/security-owasp-top-10.md": {
+      "sdk": "EF-Core",
+      "scanner_csharp": 15,
+      "proof_csharp": 10,
+      "other_languages": 0,
+      "retirable": false
+    }
+  },
+  "history_kinds": {
+    "unresolved": 179,
+    "proven": 141,
+    "local": 139,
+    "dependent": 111
+  },
+  "payoff": {
+    "canonical": {
+      "causes": {
+        "package": 75,
+        "example": 1
+      },
+      "invented": 0
+    },
+    "before_repairs": {
+      "causes": {
+        "example": 46,
+        "package": 24
+      },
+      "invented": 0
+    }
+  },
+  "targets": {
+    "T1_invented_caught": true,
+    "T2_valid_preserved": true,
+    "T3_drift_and_packages": true,
+    "T4_findings_left": true,
+    "T5_wall_seconds": true,
+    "T6_peak_rss": true,
+    "T7_invented_in_the_wild": false
+  }
+}
