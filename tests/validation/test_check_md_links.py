@@ -9,6 +9,7 @@ scope), the baseline ratchet, and the exit-code contract of ``main``.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -488,3 +489,18 @@ def test_markdownlint_already_flags_click_here_and_same_file_anchor(tmp_path: Pa
 
     assert "MD059" in output
     assert "MD051" in output
+
+
+_SKILL_REFERENCE_LINK = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
+_SHIPPED_SKILL_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
+
+
+@pytest.mark.parametrize("root", _SHIPPED_SKILL_ROOTS)
+def test_skill_bootstrap_reference_anchors_resolve_in_each_shipped_root(root: str) -> None:
+    # check_md_links scans only src/claude, so the generated copies need this.
+    skill_dir = REPO_ROOT / root / "skills" / "skill-bootstrap"
+    links = _SKILL_REFERENCE_LINK.findall((skill_dir / "SKILL.md").read_text(encoding="utf-8"))
+    assert links, "SKILL.md links no reference section"
+    for link, anchor in links:
+        anchors = anchors_in((skill_dir / link).read_text(encoding="utf-8"))
+        assert anchor in anchors, f"{root}: {link}#{anchor}"

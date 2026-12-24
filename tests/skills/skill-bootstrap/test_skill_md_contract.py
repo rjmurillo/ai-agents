@@ -18,8 +18,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _template_contract import assert_template_owned_contract
 
-from scripts.validation.md_anchors import anchors_in
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_REL = Path("skills") / "skill-bootstrap"
 SHIPPED_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
@@ -96,17 +94,7 @@ def test_reference_links_resolve(root: str) -> None:
         assert (_skill_dir(root) / link).is_file(), f"{root}: {link}"
 
 
-ANCHOR_LINK_RE = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
 GATES_REFERENCE = "references/review-and-report.md"
-
-
-@pytest.mark.parametrize("root", SHIPPED_ROOTS)
-def test_reference_link_anchors_resolve(root: str) -> None:
-    links = ANCHOR_LINK_RE.findall(_skill_md(root))
-    assert links, "SKILL.md links no reference section"
-    for link, anchor in links:
-        anchors = anchors_in((_skill_dir(root) / link).read_text(encoding="utf-8"))
-        assert anchor in anchors, f"{root}: {link}#{anchor}"
 
 
 SECTION_ANCHORS = (
