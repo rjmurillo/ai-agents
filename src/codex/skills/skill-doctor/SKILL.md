@@ -37,7 +37,7 @@ Forked from warpdotdev/common-skills (Warp team), MIT.
 Copyright (c) 2026 Denver Technologies, Inc. See `LICENSE`.
 Maintainers: read `references/upstream-sync.md` before reconciling upstream.
 
-Rationale: both workflows are read-only diagnostics that end in one report with a fix per finding.
+Rationale: ADR drift and session scoring are read-only diagnostics ending in one report with a fix per finding.
 
 Collection and rendering are local; scoring uses the active agent's model provider.
 Do not upload journals or excerpts to additional services. Share only artifacts the user explicitly authorizes.
@@ -226,15 +226,15 @@ Derive:
 
 ### Step 4: Draft skill edits
 
-Per `$SKILL_ROOT/references/skill-improvements.md`, propose project-skill improvements from `failed_conversations`, `Cut:` candidates included.
+Per `$SKILL_ROOT/references/skill-improvements.md`, propose project-skill improvements from `failed_conversations`, plus `Cut:` candidates from passing conversations.
 
-Every candidate keeps `status: "unevaluated"`. Static diagnosis cannot measure benefit.
-Do not start skillopt or skillforge, and do not edit installed skill files. Never edit the user's real skill files here. Drafts under `$REPORT_DIR/proposed/` are diagnosis output, not edits. The user chooses the next action from the report's handoff prompts.
-Skillopt evaluates only `skill` candidates with an existing target. `new-skill` routes through skillforge first; `tooling` goes to its named code owner; for both, the renderer writes routing notes in place of a skillopt run.
+Candidates keep `status: "unevaluated"`. Static diagnosis cannot measure benefit.
+Do not start skillopt or skillforge, and do not edit installed skill files. Never edit the user's real skill files. Drafts under `$REPORT_DIR/proposed/` are diagnosis output, not edits. The user chooses the next action from the report's handoff prompts.
+Skillopt evaluates only `skill` candidates with an existing target. `new-skill` routes through skillforge first; `tooling` goes to its named code owner; for both, the renderer writes routing notes instead of a skillopt run.
 
-1. Read the current skill file at its `inventory.json` `skills` entry `path`. Set `target` to that exact path and state its `sha256` in the suggestion's `change` text. When the name is in `skill_variants`, leave `target` empty, list every variant's `path` and `sha256` in `variants`, and draft no diff: the user selects the edit target. Never draft against a global-home copy while a repository copy exists.
+1. Read the skill file at its `inventory.json` `skills` entry `path`. Set `target` to that path and state its `sha256` in the suggestion's `change` text. When the name is in `skill_variants`, leave `target` empty, list every variant's `path` and `sha256` in `variants`, and draft no diff: the user selects the edit target. Never draft against a global-home copy while a repository copy exists.
 2. Write the full improved file to `$REPORT_DIR/proposed/<skill-name>/SKILL.md`, changing only what the evidence justifies. Improve what sessions exercised, e.g. a trigger description that failed to fire, a missing preflight check, a step found by trial and error.
-3. Diff with Python's `difflib.unified_diff`, reading both files as UTF-8, into the suggestion's `diff` field, which the report renders.
+3. Diff with `difflib.unified_diff`, reading both files as UTF-8, into the suggestion's `diff` field, which the report renders.
 
 For proposed-new, write the complete SKILL.md to `proposed/` and set `diff` to its full content as an addition.
 
