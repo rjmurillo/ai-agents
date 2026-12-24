@@ -1,0 +1,132 @@
+"""Tests for the vernacular gate's finding rules and suggestions (issue #8342)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from scripts.ci import vernacular_rules as rules
+from scripts.ci.vernacular_suggest import EM_DASH, EN_DASH, PLAIN_WORDS, suggest_line
+from tests.lib.expectations import expect, expect_equal
+
+BANNED = rules.load_banned_words()
+
+
+def _kinds(text: str, changed: set[int] | None = None) -> list[str]:
+    lines = changed if changed is not None else set(range(1, len(text.split("\n")) + 1))
+    return [tell.kind for tell in rules.find_tells(text, lines, BANNED)]
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("This is a crucial step.", "banned_word"),
+        ("These results underscore the need for care.", "banned_word"),
+        ("A fast, robust design wins.", "banned_word"),
+        ("The gap is not semantic understanding, it is time.", "contrast_framing"),
+        ("Want me to fix this?", "trailing_offer"),
+        (f"One thing {EM_DASH} then another.", "em_dash"),
+        (f"Pages 3{EN_DASH}4.", "en_dash"),
+        # A dash fails also inside quotes, because the character itself is banned.
+        (f'They wrote "one {EM_DASH} two" there.', "em_dash"),
+    ],
+)
+def test_a_tell_on_a_changed_line_is_reported(text: str, kind: str) -> None:
+    expect_equal(_kinds(text), [kind])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The leading underscore marks it private.",
+        "An underscore-prefixed name is private.",
+        'The paper reports "significant compatibility" here.',
+        "The paper reports \u201csignificant compatibility\u201d here.",
+        "Cut stock words: delve, harness, utilize, leverage as a verb.",
+        "| Era | foster, multifaceted, pivotal |",
+        "See decision-a-parsed-judge-passed-a-significant-mcnemar for it.",
+        "An architecturally significant requirement needs an ADR.",
+        "The effect is not statistically significant.",
+        "Report three significant figures.",
+        "Use Distractor-Robust Prompting here.",
+        "Run `robust` first.",
+        "However, the comprehensive list stays.",
+        "```text\nA crucial line of sample output.\n```",
+        "A plain line with nothing in it.",
+        "",
+    ],
+)
+def test_a_literal_use_is_not_reported(text: str) -> None:
+    expect_equal(_kinds(text), [])
+
+
+def test_only_changed_lines_are_reported() -> None:
+    text = "A crucial line.\nA pivotal line.\n"
+    expect_equal([t.line for t in rules.find_tells(text, {2}, BANNED)], [2])
+    expect_equal(_kinds(text, set()), [])
+
+
+def test_a_wrapped_tell_is_anchored_on_its_changed_line() -> None:
+    text = "The gap is not semantic understanding,\nit is time.\n"
+    (tell,) = rules.find_tells(text, {2}, BANNED)
+    expect_equal((tell.line, tell.anchor), (1, 2))
+
+
+def test_an_open_fence_reports_the_changed_lines_it_hides() -> None:
+    expect_equal(rules.unscanned_lines("```\ncode\nA crucial line.\n", {1, 2, 3}), (1, 2))
+    expect_equal(rules.unscanned_lines("plain\n", {1}), (None, 0))
+
+
+def test_a_rule_file_with_no_word_list_is_an_error(tmp_path: Path) -> None:
+    rule = tmp_path / "src/claude/rules/voice.md"
+    rule.parent.mkdir(parents=True)
+    rule.write_text("# Voice\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Banned Vocabulary"):
+        rules.load_banned_words(tmp_path)
+
+
+def test_every_plain_word_replaces_a_word_the_rule_bans() -> None:
+    expect_equal(set(PLAIN_WORDS) - BANNED, set())
+    expect_equal(set(PLAIN_WORDS.values()) & BANNED, set())
+
+
+def _suggest(line: str) -> str | None:
+    tells = rules.find_tells(line, {1}, BANNED)
+    expect(tells, f"no tell in {line!r}")
+    return suggest_line(line, [(tell.column, tell.match) for tell in tells])
+
+
+@pytest.mark.parametrize(
+    ("line", "want"),
+    [
+        ("This is a crucial step.", "This is an important step."),
+        ("An intricate plan.", "A complex plan."),
+        ("- Significant and PIVOTAL work", "- Major and IMPORTANT work"),
+        (f"One thing {EM_DASH} then another.", "One thing, then another."),
+        (f"One thing{EM_DASH}then another.", "One thing, then another."),
+        (f"- **Name** {EM_DASH} what it does", "- **Name**: what it does"),
+        (f"- `name` {EM_DASH} what it does", "- `name`: what it does"),
+        (f"# Title {EM_DASH} part", "# Title: part"),
+        (f"Pages 3{EN_DASH}4.", "Pages 3-4."),
+        (f"| a | {EM_DASH} | b |", "| a | - | b |"),
+        (f"{EM_DASH} an item", "- an item"),
+        (f"A crucial thing {EM_DASH} and a robust one.", "An important thing, and a reliable one."),
+    ],
+)
+def test_a_suggestion_rewrites_the_whole_line(line: str, want: str) -> None:
+    expect_equal(_suggest(line), want)
+
+
+def test_a_suggestion_clears_the_line_it_rewrites() -> None:
+    fixed = _suggest(f"A crucial thing {EM_DASH} and a robust one.") or ""
+    expect_equal(_kinds(fixed), [])
+
+
+@pytest.mark.parametrize("line", ["The security landscape moves.", "Want me to fix this?"])
+def test_a_tell_with_no_plain_word_has_no_suggestion(line: str) -> None:
+    expect_equal(_suggest(line), None)
+
+
+def test_a_mark_that_does_not_match_the_line_is_ignored() -> None:
+    expect_equal(suggest_line("plain text", [(1, "crucial")]), None)

@@ -48,3 +48,35 @@ tells that the engine misses.
 | None, base `73fb79823f` (2026-12-24) | dev | 74 | 74 | 0 | 0.000 |
 | None, base `73fb79823f` (2026-12-24) | heldout | 99 | 99 | 0 | 0.000 |
 | None, base `73fb79823f` (2026-12-24) | all | 173 | 173 | 0 | 0.000 |
+| This change (2026-12-24) | dev | 74 | 1 | 4 | 0.967 |
+| This change (2026-12-24) | heldout | 99 | 0 | 2 | 0.990 |
+| This change (2026-12-24) | all | 173 | 1 | 6 | 0.980 |
+
+`tests/eval/test_eval_vernacular_gate.py` fails when either split drops below its score.
+
+## Iterations
+
+Each row adds one rule to the row above it and scores the `dev` split (2026-12-24).
+`heldout` was scored once, after the last row.
+
+| # | Rule | Misses | False alarms | F1 |
+|---|---|---|---|---|
+| 1 | Report what `prose_lint.py` finds on a changed line | 0 | 38 | 0.796 |
+| 2 | Drop a word in a list of banned or single words | 0 | 25 | 0.855 |
+| 3 | Drop `underscore` when it names the character | 0 | 16 | 0.902 |
+| 4 | Drop a word or phrase in double quotes | 1 | 10 | 0.930 |
+| 5 | Drop a slug of four or more parts | 1 | 9 | 0.936 |
+| 6 | Drop a fixed term from architecture or statistics | 1 | 7 | 0.948 |
+| 7 | Drop a capitalized compound name (kept) | 1 | 4 | 0.967 |
+| 8 | Drop "when X is not Y, it is Z" | 1 | 4 | 0.967 |
+| 9 | Follow a quote that opens on an earlier line | 1 | 4 | 0.967 |
+
+Rows 8 and 9 brought no gain, so the work stopped at row 7 and neither rule is in the
+gate. A first version of row 8 read the whole sentence and scored 0.897 on a shorter rule set.
+
+## Replay
+
+The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 86,152 changed
+lines in 4,110 files and would have failed 2 merges. Both hits are literal uses: a quoted
+"significant", and a keyword line in a memory index. So on recent merges the gate is
+quiet, and its value is the older kind of change that `corpus.json` holds.

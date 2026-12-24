@@ -1101,6 +1101,20 @@ For PRs where the contextual section allowlist does not fit (e.g. a bold or bull
 4. When run in CI, the bypass also appends a structured record to `GITHUB_STEP_SUMMARY` (marker: `<!-- DESCRIPTION-VALIDATION-BYPASS -->`) so audit tooling can count usage without parsing logs
 5. Use this sparingly; prefer rewriting the description to use a contextual section
 
+#### Bypassing the Vernacular Gate
+
+The `Vernacular Gate` check scans the Markdown lines a PR changes, and the PR description, for AI vernacular and banned words. `Vernacular Suggestions` posts the findings as review suggestions. Run the same scan before you push:
+
+```bash
+python3 scripts/ci/vernacular_gate.py --base-ref origin/main
+```
+
+Rewrite the line, or put a literal use in backticks. When a finding is a false positive, ask a human maintainer for the `ci:skip-vernacular` label. Do not apply it yourself.
+
+1. A human maintainer MUST add the `ci:skip-vernacular` label (case-insensitive match)
+2. The check re-runs when the label is added or removed
+3. The scan still prints each finding, but it exits 0 and no suggestion is posted
+
 ### Spec Reference Best Practices
 
 For traceability and AI-assisted validation:
