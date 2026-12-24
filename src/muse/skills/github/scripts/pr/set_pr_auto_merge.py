@@ -39,16 +39,15 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from baseline_freshness import BaselineLookupError, auto_merge_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     error_and_exit,
     gh_graphql,
     resolve_repo_params,
 )
+from github_core.baseline_freshness import BaselineLookupError, auto_merge_baseline_reason
 from github_core.not_found import is_pr_not_found
 from github_core.output import add_output_format_arg, get_output_format
 from github_core.placeholder_identity import filter_coauthor_trailers
@@ -312,7 +311,8 @@ exit codes:
   0  success
   1  operation failed or invalid parameters
   2  config or usage error
-  3  external error (API failure, or the PR was not found)
+  3  external error (API failure, or the PR was not found), or auto-merge is
+     refused and stderr prints the merge_pr.py command to use instead
   4  auth error
 """
 
@@ -383,7 +383,8 @@ def _refuse_baseline_edit(repo_flag: str, pr_number: int, merge_method: str) -> 
         script = str(Path(__file__).resolve().parent / "merge_pr.py")
         target = ["--owner", owner, "--repo", repo, "--pull-request", str(pr_number)]
         command = shlex.join(["python3", script, *target, "--strategy", merge_method.lower()])
-        error_and_exit(f"Cannot enable auto-merge: {reason}:\n  {command}", 3)
+        pin = "Add --expected-head-sha with the head you reviewed"
+        error_and_exit(f"Cannot enable auto-merge: {reason}. {pin}:\n  {command}", 3)
 
 
 def _report_dry_run(args: argparse.Namespace, pr_data: dict[str, Any]) -> int:

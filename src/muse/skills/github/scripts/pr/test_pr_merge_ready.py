@@ -52,7 +52,6 @@ import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 logger = logging.getLogger(__name__)
@@ -71,12 +70,8 @@ _UTC = timezone.utc
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = str(Path(__file__).resolve().parent)
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from baseline_freshness import BaselineLookupError, stale_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,
@@ -85,6 +80,7 @@ from github_core.api import (
     resolve_repo_params,
     safe_log_str,
 )
+from github_core.baseline_freshness import BaselineLookupError, stale_baseline_reason
 from github_core.checks_rollup import (
     extract_workflow_run_number,
     fetch_ruleset_required_contexts,
@@ -1875,9 +1871,9 @@ def _check_nonrequired_dispositions(
 # Add a reason when the baseline is stale or unreadable, and say which it was.
 def _evaluate_baseline(
     pr_state: str, head_sha: str, target: tuple[str, int], reasons: list[str]
-) -> Literal["fresh", "stale", "unknown"]:
+) -> Literal["fresh", "skipped", "stale", "unknown"]:
     if pr_state != "OPEN":
-        return "fresh"
+        return "skipped"
     try:
         reason = stale_baseline_reason(*target, head_sha)
     except BaselineLookupError as exc:

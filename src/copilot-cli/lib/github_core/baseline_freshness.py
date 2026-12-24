@@ -8,29 +8,24 @@ baseline allows, and every later branch then fails a check it did not break
 refuses such a merge only when the repository requires up-to-date branches,
 which costs every PR a base merge. This guard costs one only to a PR that edits
 a baseline. It reads the GitHub API alone, so it needs no checkout and no
-knowledge of how any one ratchet counts.
+knowledge of how any one ratchet counts. For the same reason any edit counts, not
+only a lowering: a raise or a rewritten list was also measured on the old base.
 
 Known limits. The base can move in the seconds between this check and the merge
 call. A merge from the GitHub UI or a raw ``gh`` call, and auto-merge armed
 before a later push added the baseline edit, run none of these scripts. Pins
-kept in code, such as a count constant in a test helper, are not matched.
+kept in code, such as a count constant in a test helper, are not matched. In the
+reverse order, a PR that adds violations but edits no baseline passes here, so it
+can merge on old checks after another PR lowered the baseline.
 """
 
 from __future__ import annotations
 
 import re
-import sys
-from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from skill_bootstrap import ensure_plugin_paths
-
-ensure_plugin_paths(__file__)
-
-from github_core.api import gh_api_get, sanitize_failure_detail
+from .api import gh_api_get, sanitize_failure_detail
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -56,8 +51,8 @@ _NO_HEAD = "the PR head SHA is unknown"
 class BaselineLookupError(RuntimeError):
     """GitHub did not answer, so whether the merge is safe is unknown."""
 
-    def __init__(self, endpoint: str, detail: str) -> None:
-        super().__init__(sanitize_failure_detail(f"GET {endpoint}: {detail}"))
+    def __init__(self, subject: str, detail: str) -> None:
+        super().__init__(sanitize_failure_detail(f"{subject}: {detail}"))
 
 
 def _get(endpoint: str, kind: type[_T]) -> _T:
@@ -71,11 +66,18 @@ def _get(endpoint: str, kind: type[_T]) -> _T:
 def _pull(repo_flag: str, pr: int) -> tuple[str, int]:
     endpoint = f"repos/{repo_flag}/pulls/{pr}"
     data = _get(endpoint, dict)
-    ref = (data.get("base") or {}).get("ref")
+    base = data.get("base")
+    ref = base.get("ref") if isinstance(base, dict) else None
     changed = str(data.get("changed_files"))
-    if not ref or not changed.isdecimal():
+    if not ref or not isinstance(ref, str) or not changed.isdecimal():
         raise BaselineLookupError(endpoint, _MALFORMED)
     return ref, int(changed)
+
+
+# The PR author picks this name, so it could forge a line of output or carry a
+# terminal escape code.
+def _shown(path: str) -> str:
+    return sanitize_failure_detail("".join(c if c.isprintable() else " " for c in path))
 
 
 # Describe the baseline files the PR edits; empty when it edits none. A rename
@@ -88,19 +90,19 @@ def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str:
     for page in range(1, _FILES_MAX_PAGES + 1):
         endpoint = f"repos/{repo_flag}/pulls/{pr}/files?per_page={_PAGE_SIZE}&page={page}"
         items = _get(endpoint, list)
-        if not all(isinstance(item, dict) and item.get("filename") for item in items):
+        rows = [item for item in items if isinstance(item, dict) and item.get("filename")]
+        names = [row.get(key) or "" for row in rows for key in ("filename", "previous_filename")]
+        if len(rows) < len(items) or not all(isinstance(name, str) for name in names):
             raise BaselineLookupError(endpoint, _MALFORMED)
         entries += len(items)
-        paths += [item["filename"] for item in items]
-        paths += [item["previous_filename"] for item in items if item.get("previous_filename")]
+        paths += names
         if len(items) < _PAGE_SIZE:
             break
     found = sorted({path for path in paths if _BASELINE_FILE.search(path)})
     if found:
-        # The PR author picks these names, so one could forge a line of output.
-        names = ", ".join(sanitize_failure_detail(path) for path in found[:_FILES_NAMED])
+        shown = ", ".join(_shown(path) for path in found[:_FILES_NAMED])
         more = f" and {len(found) - _FILES_NAMED} more" if len(found) > _FILES_NAMED else ""
-        return f"edits baseline file(s) {names}{more}"
+        return f"edits baseline file(s) {shown}{more}"
     if entries < changed_files:
         return f"may edit a baseline file (GitHub listed {entries} of {changed_files} files)"
     return ""
@@ -137,7 +139,8 @@ def stale_baseline_reason(
         BaselineLookupError: GitHub cannot answer; treat that as a block.
     """
     if not head_sha:
-        raise BaselineLookupError(repo_flag, _NO_HEAD)
+        subject = f"{repo_flag}#{pr}"
+        raise BaselineLookupError(subject, _NO_HEAD)
     downstack = downstack or {}
     pulls = {number: _pull(repo_flag, number) for number in [*downstack, pr]}
     trunk = next(iter(pulls.values()))[0]

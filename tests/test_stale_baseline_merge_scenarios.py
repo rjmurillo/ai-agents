@@ -225,7 +225,7 @@ def _passthrough_git(gh: _GitHub):
     return run
 
 
-# Every case here leaves main red if the merge goes through.
+# Every case here must be refused: the merge could leave main red.
 
 
 def test_blocks_direct_merge_of_the_issue_case(repo, capsys):

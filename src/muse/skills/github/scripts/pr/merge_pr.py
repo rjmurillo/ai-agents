@@ -43,7 +43,9 @@ Baseline edits (issue #7896): a PR that edits a violation baseline file is
 refused with exit 100 while its head is behind the base, and always with
 ``--auto``, because its checks may not have measured the tree that would land. A
 stack must pass twice: each member against its own base, then as the one tree it
-lands, where the head must also hold the head of every unmerged downstack PR. An unreadable answer is exit 3. See baseline_freshness.py.
+lands, where the head must also hold the head of every unmerged downstack PR. An
+unreadable answer is exit 3, except inside a member's own readiness check, which
+reports exit 100 for every failure. See github_core/baseline_freshness.py.
 
 Exit codes follow ADR-035:
     0 - Success
@@ -64,26 +66,22 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, NoReturn
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = str(Path(__file__).resolve().parent)
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from baseline_freshness import (
-    BaselineLookupError,
-    auto_merge_baseline_reason,
-    stale_baseline_reason,
-)
 from github_core.api import (
     assert_gh_authenticated,
     resolve_repo_params,
     sanitize_failure_detail,
+)
+from github_core.baseline_freshness import (
+    BaselineLookupError,
+    auto_merge_baseline_reason,
+    stale_baseline_reason,
 )
 from github_core.not_found import is_pr_not_found
 from github_core.output import (
