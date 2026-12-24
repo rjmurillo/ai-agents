@@ -8,11 +8,19 @@ failing PR checks. Extracts relevant failure snippets with configurable context.
 Supports standalone mode (provide --pull-request), pipeline mode (provide
 --checks-input with JSON from get_pr_checks.py), and run mode (provide --run-id,
 optionally --job-id) for a run with no pull request, such as a red push on main.
+Run mode reads the latest attempt unless --attempt or --job-id names an earlier
+one. A rerun hides the failed jobs of the attempts before it.
 
 Each result carries ``LogScope``: ``job`` when the text belongs to that job only,
 ``run`` when only the log of the whole run was readable. A run-scope result for a
 known job also carries ``LogScopeReason``, the errors that forced the fallback.
 The reason also says when the run attempt is unknown and gh read the latest one.
+
+``gh run view`` starts every line with the job and step name. Each snippet of such
+a log names them once, in ``Job`` and ``Step``, and its lines carry neither. The
+variables that the runner prints under ``env:`` before a step are left out of every
+snippet, and the ``env:`` line gives their count. Line numbers still count the lines of
+the log as fetched.
 
 Exit codes follow ADR-035:
     0 - Success (logs retrieved, or no failing checks)
@@ -32,8 +40,11 @@ import re
 import subprocess
 import sys
 import unicodedata
-from typing import Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -293,6 +304,116 @@ def _failing_checks_from_payload(
     return failing_checks, merge_ref_unusable, merge_ref_warning, 0
 
 
+class _Origin(NamedTuple):
+    """Where a searched line came from in the fetched log."""
+
+    number: int
+    job: str = ""
+    step: str = ""
+
+    @property
+    def section(self) -> tuple[str, str]:
+        """Name the step that printed the line.
+
+        Returns:
+            The job and the step.
+        """
+        return self.job, self.step
+
+
+_GH_PREFIX = re.compile(r"([^\t]*)\t([^\t]*)\t")
+
+
+def _split_gh_prefix(content: str) -> Iterator[tuple[str, _Origin]]:
+    """Move the ``<job>\\t<step>\\t`` prefix of each ``gh run view`` line into its origin.
+
+    gh writes one prefix per newline. ``str.splitlines`` also breaks on other
+    characters, such as a form feed, so a piece after one of those has no prefix.
+    It belongs to the step of the line before it, and its tabs are log text.
+
+    Yields:
+        Each line without the prefix, and its origin.
+    """
+    job = step = ""
+    at_line_start = True
+    for number, raw in enumerate(content.splitlines(keepends=True), start=1):
+        text = raw.splitlines()[0]
+        prefix = _GH_PREFIX.match(text) if at_line_start else None
+        if prefix:
+            job, step = prefix.groups()
+            text = text[prefix.end() :]
+        yield text, _Origin(number, job, step)
+        at_line_start = raw.endswith("\n")
+
+
+# The runner opens a step with a ``Run`` group: the command, its shell or inputs,
+# then the environment. Every variable is ``  NAME: value``, and the later lines of
+# a multi-line value have no timestamp. A step's first line may start with a byte
+# order mark.
+_TIMESTAMP = r"\d{4}-\d\d-\d\dT[\d:.]+Z "
+_LINE_START = rf"^\ufeff?(?:{_TIMESTAMP})?"
+_GROUP_START = re.compile(_LINE_START + r"##\[group\]")
+_RUN_GROUP_START = re.compile(_LINE_START + r"##\[group\]Run ")
+_GROUP_END = re.compile(_LINE_START + r"##\[endgroup\]")
+_ENV_LINE = re.compile(rf"^\ufeff?{_TIMESTAMP}env:\s*$")
+_NOT_A_VARIABLE = re.compile(rf"^\ufeff?{_TIMESTAMP}(?!  [^\s:]+:(?: |$))")
+
+
+def _env_dumps(log_lines: list[str]) -> dict[int, int]:
+    """Find the ``env:`` dump at the end of each ``Run`` group.
+
+    A line of another shape after ``env:`` shows that the text is not a dump: it
+    is an echoed command, or the output of a tool that opened its own ``Run`` group
+    and may hold the failure. An ``env:`` line with no timestamp is part of a value. A group with no end marker gives nothing, because its
+    extent is unknown.
+
+    Returns:
+        The index of each ``env:`` line, mapped to that of its ``##[endgroup]``.
+    """
+    dumps: dict[int, int] = {}
+    in_run_group = False
+    env_start: int | None = None
+    for i, line in enumerate(log_lines):
+        if _GROUP_START.match(line):
+            in_run_group = bool(_RUN_GROUP_START.match(line))
+            env_start = None
+        elif not in_run_group:
+            continue
+        elif _GROUP_END.match(line):
+            if env_start is not None:
+                dumps[env_start] = i
+            in_run_group = False
+        elif _ENV_LINE.match(line):
+            env_start = i
+        elif _NOT_A_VARIABLE.match(line):
+            env_start = None
+    return dumps
+
+
+def _searchable_lines(content: str, source: str) -> tuple[list[str], list[_Origin]]:
+    """Return the log lines worth searching, and the origin of each.
+
+    Only the ``job`` source is free of the gh prefix, and a tab in it is log text.
+    The variables under ``env:`` go before the search, so ``OVERALL_STATUS: FAIL``
+    is no match and the dump uses one line of ``max_lines``, which gives the count.
+
+    Returns:
+        The kept lines and their origins, in log order.
+    """
+    if source == "job":
+        numbered = [(text, _Origin(n)) for n, text in enumerate(content.splitlines(), start=1)]
+    else:
+        numbered = list(_split_gh_prefix(content))
+    lines = [text for text, _ in numbered]
+    dumps = _env_dumps(lines)
+    left_out = {i for start, end in dumps.items() for i in range(start + 1, end)}
+    kept = [i for i in range(len(lines)) if i not in left_out]
+    texts = [
+        f"{lines[i]} [{dumps[i] - i - 1} lines left out]" if i in dumps else lines[i] for i in kept
+    ]
+    return texts, [numbered[i][1] for i in kept]
+
+
 def _rank_matches(log_lines: list[str]) -> list[int]:
     """Return failure-matching line indices, most authoritative first.
 
@@ -306,33 +427,50 @@ def _rank_matches(log_lines: list[str]) -> list[int]:
     )
 
 
+def _step_window(match: int, origins: Sequence[_Origin], context_lines: int) -> range:
+    """Find the lines around a match, up to the first line of another step.
+
+    Returns:
+        The line indices.
+    """
+    section = origins[match].section
+    start = end = match
+    while start > max(0, match - context_lines) and origins[start - 1].section == section:
+        start -= 1
+    last = min(len(origins) - 1, match + context_lines)
+    while end < last and origins[end + 1].section == section:
+        end += 1
+    return range(start, end + 1)
+
+
 def _claim_lines(
     ranked: list[int],
-    line_count: int,
+    origins: Sequence[_Origin],
     context_lines: int,
     max_lines: int,
 ) -> set[int]:
-    """Claim context windows around ranked matches until the budget fills."""
+    """Claim context windows around ranked matches until the budget fills.
+
+    A window stops at the step of its match. The next step may be another job's.
+    """
     claimed: set[int] = set()
     for i in ranked:
         if len(claimed) >= max_lines:
             break
         if i in claimed:
             continue
-        start = max(0, i - context_lines)
-        end = min(line_count - 1, i + context_lines)
-        fresh = [n for n in range(start, end + 1) if n not in claimed]
+        fresh = [n for n in _step_window(i, origins, context_lines) if n not in claimed]
         remaining = max_lines - len(claimed)
         claimed.update(fresh[:remaining])
     return claimed
 
 
-def _group_runs(sorted_lines: list[int]) -> list[tuple[int, int]]:
-    """Collapse a sorted line-index list into contiguous (start, end) runs."""
+def _group_runs(sorted_lines: list[int], origins: Sequence[_Origin]) -> list[tuple[int, int]]:
+    """Collapse a sorted line-index list into contiguous (start, end) runs of one step."""
     runs: list[tuple[int, int]] = []
     start = prev = sorted_lines[0]
     for n in sorted_lines[1:]:
-        if n == prev + 1:
+        if n == prev + 1 and origins[n].section == origins[prev].section:
             prev = n
             continue
         runs.append((start, prev))
@@ -346,17 +484,25 @@ def _run_has_authoritative(run: tuple[int, int], log_lines: list[str]) -> bool:
     return any(_AUTHORITATIVE_PATTERN.search(log_lines[n]) for n in range(start, end + 1))
 
 
-def _run_to_snippet(start: int, end: int, log_lines: list[str]) -> dict[str, object]:
+def _run_to_snippet(
+    start: int,
+    end: int,
+    log_lines: list[str],
+    origins: Sequence[_Origin],
+) -> dict[str, object]:
     """Build a snippet dict for a claimed run, keyed on its best match line."""
     matches = [n for n in range(start, end + 1) if _COMBINED_PATTERN.search(log_lines[n])]
     authoritative = [n for n in matches if _AUTHORITATIVE_PATTERN.search(log_lines[n])]
     rep = authoritative[0] if authoritative else (matches[0] if matches else start)
+    job, step = origins[rep].section
+    names = {"Job": job, "Step": step} if job or step else {}
     return {
-        "LineNumber": rep + 1,
+        **names,
+        "LineNumber": origins[rep].number,
         "MatchedLine": log_lines[rep].strip(),
         "Context": "\n".join(log_lines[start : end + 1]),
-        "StartLine": start + 1,
-        "EndLine": end + 1,
+        "StartLine": origins[start].number,
+        "EndLine": origins[end].number,
     }
 
 
@@ -364,6 +510,7 @@ def get_failure_snippets(
     log_lines: list[str],
     context_lines: int,
     max_lines: int,
+    origins: Sequence[_Origin] = (),
 ) -> list[dict[str, object]]:
     """Extract failure snippets, prioritizing authoritative verdicts.
 
@@ -374,14 +521,18 @@ def get_failure_snippets(
     later-in-log before earlier), claimed within budget, and overlapping
     windows merged, so the authoritative failure always lands in the snippet.
     Authoritative snippets are returned before weak ones.
+
+    ``origins`` gives the log line number, job, and step of each line. Without
+    it the lines are numbered from 1 and belong to one unnamed step.
     """
+    origins = origins or [_Origin(number) for number in range(1, len(log_lines) + 1)]
     ranked = _rank_matches(log_lines)
-    claimed = _claim_lines(ranked, len(log_lines), context_lines, max_lines)
+    claimed = _claim_lines(ranked, origins, context_lines, max_lines)
     if not claimed:
         return []
-    runs = _group_runs(sorted(claimed))
+    runs = _group_runs(sorted(claimed), origins)
     runs.sort(key=lambda r: (0 if _run_has_authoritative(r, log_lines) else 1, r[0]))
-    return [_run_to_snippet(start, end, log_lines) for start, end in runs]
+    return [_run_to_snippet(start, end, log_lines, origins) for start, end in runs]
 
 
 # Terminal escape sequences: CSI (colour), OSC (titles, links), then two-byte.
@@ -553,12 +704,43 @@ def _attach_failed_steps(
     return steps.get("RunAttempt")
 
 
+def _attach_tail(
+    check_result: _Json, log_lines: list[str], origins: Sequence[_Origin], tail_lines: int
+) -> None:
+    """Record the last lines of the log on a check result.
+
+    A whole-run log is cut to the lines of the job first, because it ends with its
+    last job, which need not be the one asked for. A check without a job
+    ID may not be a job; when the log has no line of it, it keeps the run's tail.
+    """
+    if check_result["LogScope"] == "run":
+        name = check_result["Name"]
+        job_lines = [
+            line for line, origin in zip(log_lines, origins, strict=True) if origin.job == name
+        ]
+        if "JobId" in check_result and not job_lines:
+            check_result["LogScopeReason"] = (
+                f"{check_result['LogScopeReason']}; "
+                f"the {check_result['LogSource']} log has no line of this job"
+            )
+        if "JobId" in check_result or job_lines:
+            log_lines = job_lines
+    check_result["Tail"] = "\n".join(log_lines[-tail_lines:])
+
+
+class LogExcerpt(NamedTuple):
+    """How much of each log to return. ``tail_lines`` of 0 returns no ``Tail``."""
+
+    max_lines: int
+    context_lines: int
+    tail_lines: int = 0
+
+
 def get_check_logs(
     owner: str,
     repo: str,
     failing_checks: list[dict[str, Any]],
-    max_lines: int,
-    context_lines: int,
+    excerpt: LogExcerpt,
 ) -> list[dict[str, object]]:
     """Fetch logs for all failing checks."""
     results: list[dict[str, object]] = []
@@ -612,11 +794,16 @@ def get_check_logs(
             check_result["LogScopeReason"] = scope_reason
 
         content = log_result["Content"]
-        log_lines = content.splitlines() if isinstance(content, str) else []
+        text = content if isinstance(content, str) else ""
+        log_lines, origins = _searchable_lines(text, str(log_result["Source"]))
 
-        snippets = get_failure_snippets(log_lines, context_lines, max_lines)
+        snippets = get_failure_snippets(
+            log_lines, excerpt.context_lines, excerpt.max_lines, origins
+        )
         check_result["Snippets"] = snippets
-        check_result["TotalLogLines"] = len(log_lines)
+        check_result["TotalLogLines"] = len(text.splitlines())
+        if excerpt.tail_lines:
+            _attach_tail(check_result, log_lines, origins, excerpt.tail_lines)
 
         results.append(check_result)
 
@@ -763,8 +950,27 @@ def _get_object(endpoint: str, what: str) -> _Json:
     raise _SourceError(message, 3, error_type)
 
 
-def _read_run_jobs(base: str, run_id: int) -> list[_Json]:
-    """Read every job of the latest attempt, across all pages.
+def _run_name(run_id: int, attempt: int | None) -> str:
+    """Name a run, or one attempt of it, for a message.
+
+    Returns:
+        A phrase that starts in lower case.
+    """
+    return f"attempt {attempt} of run {run_id}" if attempt else f"run {run_id}"
+
+
+def _run_endpoint(base: str, run_id: int, attempt: int | None) -> str:
+    """Build the endpoint of one run attempt.
+
+    Returns:
+        The path. Without ``attempt`` it answers for the latest attempt.
+    """
+    endpoint = f"{base}/runs/{run_id}"
+    return f"{endpoint}/attempts/{attempt}" if attempt else endpoint
+
+
+def _read_run_jobs(base: str, run_id: int, attempt: int | None) -> list[_Json]:
+    """Read every job of a run attempt, across all pages.
 
     Returns:
         The job objects.
@@ -772,12 +978,13 @@ def _read_run_jobs(base: str, run_id: int) -> list[_Json]:
     Raises:
         _SourceError: A page could not be read, so the list is incomplete.
     """
-    what = f"Jobs of run {run_id}"
+    endpoint = _run_endpoint(base, run_id, attempt)
+    what = f"Jobs of {_run_name(run_id, attempt)}"
     jobs: list[_Json] = []
     page = 1
     while True:
         query = f"per_page={_JOBS_PER_PAGE}&page={page}"
-        listing = _get_object(f"{base}/runs/{run_id}/jobs?{query}", what)
+        listing = _get_object(f"{endpoint}/jobs?{query}", what)
         if "jobs" not in listing:
             message = f"{what} read failed: response has no jobs list"
             raise _SourceError(message, 3, "ApiError")
@@ -805,28 +1012,41 @@ def _job_to_check(job: _Json) -> _Json:
     }
 
 
-def _payload_from_run(owner: str, repo: str, run_id: int, job_id: int) -> _Json:
+def _payload_from_run(
+    owner: str, repo: str, run_id: int, job_id: int, attempt: int | None = None
+) -> _Json:
     """Read a run's jobs, or one job of it, as a normalized checks payload.
 
+    Without ``attempt`` the run is read at the attempt of the job, or else at its
+    latest attempt.
+
     Returns:
-        The payload, plus the status and conclusion of the run.
+        The payload, plus the attempt, status, and conclusion of the run.
 
     Raises:
-        _SourceError: A read failed, or the job belongs to another run.
+        _SourceError: A read failed, or the job belongs to another run or attempt.
     """
     base = f"repos/{owner}/{repo}/actions"
-    run = _get_object(f"{base}/runs/{run_id}", f"Run {run_id}")
+    jobs: list[_Json] = []
     if job_id:
         job = _get_object(f"{base}/jobs/{job_id}", f"Job {job_id}")
-        job_run = job.get("run_id")
+        job_run, job_attempt = job.get("run_id"), job.get("run_attempt")
         if job_run != run_id:
             message = f"Job {job_id} belongs to run {job_run}, not run {run_id}"
             raise _SourceError(message, 1, "InvalidParams")
+        if attempt and job_attempt != attempt:
+            message = f"Job {job_id} belongs to attempt {job_attempt}, not attempt {attempt}"
+            raise _SourceError(message, 1, "InvalidParams")
+        attempt = job_attempt
         jobs = [job]
-    else:
-        jobs = _read_run_jobs(base, run_id)
+    run_name = _run_name(run_id, attempt)
+    run = _get_object(_run_endpoint(base, run_id, attempt), run_name[0].upper() + run_name[1:])
+    run_attempt = run.get("run_attempt") or attempt
+    # A rerun can start between the two reads, so the jobs come from this attempt.
+    jobs = jobs or _read_run_jobs(base, run_id, run_attempt)
     return {
         "Checks": [_job_to_check(job) for job in jobs],
+        "RunAttempt": run_attempt,
         "RunStatus": run.get("status"),
         "RunConclusion": run.get("conclusion"),
     }
@@ -843,12 +1063,14 @@ examples:
   %(prog)s --pull-request 123 --check-name "build" --max-lines 200
   %(prog)s --run-id 44220804544
   %(prog)s --run-id 44220804544 --job-id 132465798012
+  %(prog)s --run-id 44220804544 --attempt 1 --check-name "build" --tail-lines 500
 
 exit codes:
   0  success (logs retrieved, or no failing checks)
   1  invalid parameters
   2  config or usage error
-  3  external error (API failure; PR, run, or job not found; no run log readable)
+  3  external error (API failure; PR, run, attempt, or job not found;
+     no run log readable)
   4  auth error
 """
 
@@ -880,6 +1102,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Only read this job of --run-id. Accepts a job of an earlier attempt.",
     )
     parser.add_argument(
+        "--attempt",
+        type=int,
+        help=(
+            "Read this attempt of --run-id; 1 is the original run (default: the "
+            "attempt of --job-id, or else the latest)."
+        ),
+    )
+    parser.add_argument(
         "--checks-input",
         default="",
         help="JSON string from get_pr_checks.py output (pipeline mode). Use '-' for stdin.",
@@ -897,6 +1127,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Lines of context before/after failure markers (default: 30)",
     )
     parser.add_argument(
+        "--tail-lines",
+        type=int,
+        default=0,
+        help="Also return the last N lines of each log, in Tail (default: 0, no tail)",
+    )
+    parser.add_argument(
         "--check-name",
         action="append",
         default=[],
@@ -910,7 +1146,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _check_source(args: argparse.Namespace) -> None:
-    """Reject flags that name no single log source.
+    """Reject flags that are out of range or name no single log source.
 
     Raises:
         _SourceError: The message names the conflict.
@@ -918,8 +1154,14 @@ def _check_source(args: argparse.Namespace) -> None:
     problem = ""
     if args.run_id < 0 or args.job_id < 0:
         problem = "--run-id and --job-id must be positive"
+    elif args.attempt is not None and args.attempt < 1:
+        problem = "--attempt must be positive"
+    elif args.tail_lines < 0:
+        problem = "--tail-lines must not be negative"
     elif args.job_id and not args.run_id:
         problem = "--job-id requires --run-id"
+    elif args.attempt and not args.run_id:
+        problem = "--attempt requires --run-id"
     elif args.run_id and (args.pull_request or args.checks_input):
         problem = "--run-id cannot be combined with --pull-request or --checks-input"
     elif not (args.run_id or args.checks_input or args.pull_request > 0):
@@ -939,24 +1181,26 @@ def _source_fields(args: argparse.Namespace, pr_number: int, payload: _Json) -> 
     return {
         "PullRequest": None,
         "RunId": args.run_id,
+        "RunAttempt": payload.get("RunAttempt"),
         "RunStatus": payload.get("RunStatus"),
         "RunConclusion": payload.get("RunConclusion"),
     }
 
 
-def _no_failing_summary(source: _Json, check_names: list[str], job_id: int) -> str:
+def _no_failing_summary(source: _Json, args: argparse.Namespace) -> str:
     """Summarize an empty result without implying that an unfinished or red run passed.
 
     Returns:
         One sentence.
     """
-    if check_names:
-        return f"No failing checks among the named checks: {', '.join(check_names)}"
+    named = f"No failing checks among the named checks: {', '.join(args.check_name)}"
     if not source.get("RunId"):
-        return "No failing checks to analyze"
-    run = f"run {source['RunId']}"
-    if job_id:
-        return f"Job {job_id} of {run} has not failed"
+        return named if args.check_name else "No failing checks to analyze"
+    run = _run_name(source["RunId"], source["RunAttempt"])
+    if args.check_name:
+        return f"{named} ({run})"
+    if args.job_id:
+        return f"Job {args.job_id} of {run} has not failed"
     if source["RunStatus"] != "completed":
         return f"No failed job yet; {run} is {source['RunStatus']}"
     return f"No failed job in {run}; the run concluded {source['RunConclusion']}"
@@ -1027,8 +1271,19 @@ def _visible_controls(text: str) -> str:
     )
 
 
+def _snippet_text(snippet: _Json) -> str:
+    """Lay out one snippet for a terminal.
+
+    Returns:
+        The context, under the name of its step when the log gives one.
+    """
+    if "Step" not in snippet:
+        return str(snippet["Context"])
+    return f"--- {snippet['Job']} / {snippet['Step']} ---\n{snippet['Context']}"
+
+
 def _log_text(check_logs: list[_Json]) -> str:
-    """Lay out the failure snippets for a terminal, one block per check.
+    """Lay out the failure snippets and the tail for a terminal, one block per check.
 
     Returns:
         The text, with the reason in place of a log that could not be read.
@@ -1037,9 +1292,11 @@ def _log_text(check_logs: list[_Json]) -> str:
     for log in check_logs:
         scope = log.get("LogScope")
         lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
-        lines.extend(snippet["Context"] for snippet in log["Snippets"])
+        lines.extend(_snippet_text(snippet) for snippet in log["Snippets"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
+        if "Tail" in log:
+            lines.append(f"--- tail ---\n{log['Tail']}")
     return _visible_controls("\n".join(lines))
 
 
@@ -1056,7 +1313,8 @@ def _load_payload(
     """
     pr_number = args.pull_request
     if args.run_id:
-        return _payload_from_run(owner, repo, args.run_id, args.job_id), pr_number, 0
+        run = _payload_from_run(owner, repo, args.run_id, args.job_id, args.attempt)
+        return run, pr_number, 0
     if args.checks_input:
         return _payload_from_checks_input(args.checks_input, pr_number, fmt)
     payload, exit_code = _payload_from_pull_request(owner, repo, pr_number, fmt)
@@ -1135,10 +1393,11 @@ def main(argv: list[str] | None = None) -> int:
     source = _source_fields(args, pr_number, payload)
     header = {"Owner": owner, "Repo": repo, **source, "CheckNames": args.check_name}
     if not failing_checks:
-        summary = _no_failing_summary(source, args.check_name, args.job_id)
+        summary = _no_failing_summary(source, args)
         return _write_no_failing_output(header, summary, merge_ref_unusable, payload, fmt)
 
-    check_logs = get_check_logs(owner, repo, failing_checks, args.max_lines, args.context_lines)
+    excerpt = LogExcerpt(args.max_lines, args.context_lines, args.tail_lines)
+    check_logs = get_check_logs(owner, repo, failing_checks, excerpt)
     output = {**header, "FailingChecks": len(failing_checks), "CheckLogs": check_logs}
     if merge_ref_warning:
         output["MergeRefWarning"] = merge_ref_warning

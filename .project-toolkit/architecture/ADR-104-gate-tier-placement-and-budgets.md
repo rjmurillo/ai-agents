@@ -2,7 +2,7 @@
 # taste-lint: ignore file-size, ten numbered rules cited by number from the debate log and from tests; splitting renumbers them and the linter's suggested split into helpers, types, and constants has no meaning for a decision record.
 id: ADR-104
 status: accepted
-date: 2026-11-27
+date: 2026-12-24
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -27,10 +27,10 @@ diagnosis; six-seat debate log at
 empirical report at `.project-toolkit/analysis/host-contention-2026-11-26.md`):
 both `python-tests` and `zero-collection-tests` are removed from `lefthook.yml`
 `pre-push`. CI `.github/workflows/pytest.yml` runs `zero-collection-guard`
-(`:116-146`) and every pytest partition leg (`:318-380`) unconditionally on
+(`:116-146`) and every pytest partition leg (`:323-386`) unconditionally on
 `push` to `main`, `pull_request` to `main`, and `merge_group` to `main`, feeding
 required branch-protection check `Run Python Tests` (`test-result`,
-`:1048-1108`). Local on-demand execution (`uv run pytest`,
+`:983-1044`). Local on-demand execution (`uv run pytest`,
 `uv run python scripts/validation/git_hook_policy.py pytest`,
 `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`, and
 `uv run python scripts/validation/check_zero_collection_tests.py`) remains
@@ -38,6 +38,9 @@ intact, and `scripts/validation/checks_ci_parity.py`
 (`validate_unused_dependencies`) now passes `--isolated` to `uv run` so
 `pre_pr.py` never mutates a worktree `.venv` with the `eval` extra (`openai`).
 See `## Amendment 2026-11-26` and `## Amendment 2026-11-27` below.
+
+Amended 2026-12-24 (issue #7833): the hosted `testmon-seed` job is retired and
+on-demand `git_hook_policy.py pytest` stays. See `## Amendment 2026-12-24`.
 
 **Historical amendments (superseded for `pre-push` by 2026-11-26; kept for
 on-demand `git_hook_policy.py pytest` context):**
@@ -396,8 +399,8 @@ deferral remains forbidden.
 - **Current (2026-11-26 amendment):** `python-tests` and `zero-collection-tests`
   are removed from `lefthook.yml` `pre-push`, leaving CI
   `.github/workflows/pytest.yml` as the authoritative gate for both pytest
-  execution (`:318-380`) and `zero-collection-guard` (`:116-146`), aggregated by
-  required context `Run Python Tests` (`test-result`, `:1048-1108`).
+  execution (`:323-386`) and `zero-collection-guard` (`:116-146`), aggregated by
+  required context `Run Python Tests` (`test-result`, `:983-1044`).
 - **Current (2026-11-26 amendment):** `scripts/validation/checks_ci_parity.py`
   (`validate_unused_dependencies`) passes `--isolated` to
   `uv run --isolated --frozen --extra dev --extra eval python` (measured
@@ -414,7 +417,8 @@ deferral remains forbidden.
   `_testmon_stand_in`, `run_pytest`) remains available on demand (not wired into
   `lefthook.yml`), keeping `COVERAGE_CORE=ctrace`, `PYTEST_DIST_MODE=worksteal`
   (SPEC-6211), non-empty command-list refusal, `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`
-  opt-in, and CI's `testmon-seed` job. `.github/workflows/pytest.yml` keeps the
+  opt-in. CI's `testmon-seed` job was retired on 2026-12-24.
+  `.github/workflows/pytest.yml` keeps the
   Markdown roots its own tests read (rule 4).
 
 ### Measured in-hook, first real push of this branch
@@ -548,37 +552,19 @@ contention drove retirement of pre-push pytest altogether (see
 
 ### Historical On-Demand Testmon Design (2026-10-09 Seed & 2026-10-13 Step Bound)
 
-The following mechanisms were added for pre-push `python-tests` and remain
-active **only** for on-demand `git_hook_policy.py pytest` and CI's
-`testmon-seed` job (raw measurements in
+The following mechanisms were added for pre-push `python-tests`. The step
+budget stays active **only** for on-demand `git_hook_policy.py pytest`. The CI
+seed was retired on 2026-12-24 (raw measurements in
 `.project-toolkit/analysis/testmon-prepush-measurements.md`):
 
-- **CI seed & provenance (2026-10-09)**: `testmon-seed` (`.github/workflows/pytest.yml:989-1045`,
-  outside `test-result` `needs:`, 60m timeout exception in
-  `tests/workflows/test_pytest_job_timeout.py`, ~30 runner-minute estimate) runs
-  on `push` to `main` under a 3300s `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS` cap
-  with `COVERAGE_CORE=ctrace` and uploads `testmon-db-<sha256(uv.lock, pyproject.toml)>`
-  (7-day retention) only on exit 0. On-demand `git_hook_policy.py pytest`
-  fetches via read-only `gh api` under a 30s cap, validating event `push`,
-  branch `main`, repo `rjmurillo/ai-agents`, conclusion `success`, workflow
-  path, `git merge-base --is-ancestor` against `origin/main`, 256 MB zip cap,
-  single `.testmondata` member, SQLite magic bytes, and atomic staging via
-  `O_CREAT|O_EXCL|O_NOFOLLOW`. Any fetch failure falls back to collection.
-  Database portability across checkout paths is pinned by
-  `tests/validation/test_testmon_database_portable.py`; testmon conservatively
-  rejects mismatched Python/package versions.
-- **Seed trust**: anything that pushes to `main` can produce a seed, including
-  an administrator who bypasses review and any code that runs inside the
-  `testmon-seed` job. A poisoned database can suppress local selection, so an
-  on-demand run skips tests it should run; CI still runs them. It can also
-  exercise SQLite's parser, which has no code-execution path from a data file.
-  testmon reads it with SQLite queries and has no pickle, marshal, or exec path.
-  The worst case is a false local pass that CI catches.
+- **CI seed (2026-10-09 to 2026-12-24, retired)**: a `testmon-seed` job ran on
+  `push` to `main` and uploaded `.testmondata` on exit 0; the on-demand command
+  downloaded and checked it. The code is at `ae0544be06` (2026-12-24).
 - **Step budget & cold deferral (2026-10-13, issue #6200)**: On-demand default
   runs enforce a 180s selection budget (`780s` with
   `AI_AGENTS_PYTEST_FULL_SUITE_LOCALLY=1`; 150s inside containers) and defer to
   whole-suite collection (measured 20.5s across 49,808 tests in 2026-10-13)
-  when `.testmondata` is missing/interrupted and no seed is fetched. Overruns
+  when `.testmondata` is missing/interrupted. Overruns
   exit non-zero rather than silently deferring. (Historical note: `lefthook.yml`
   previously carried `timeout: 15m` on `python-tests` and `output: false`
   during the 2026-10-13 trial, later changed to `output:` (`- failure`) at
@@ -687,15 +673,15 @@ until a PR opens.
 CI backstop scope and pre-existing ADR-101 limits (stated plainly):
 
 - In `.github/workflows/pytest.yml` (`:28-37`, no path filter), both
-  `zero-collection-guard` (`:116-146`) and the 8-leg `test` matrix (`:318-380`,
+  `zero-collection-guard` (`:116-146`) and the 8-leg `test` matrix (`:323-386`,
   full partitions via `run_pytest_partition.py`, 4 pinned files in `split-1`)
   have no `needs:` and no job-level `if:`. `test-result` (`Run Python Tests`,
-  `:1048-1108`) is a required ruleset context (`ruleset_required_contexts.py:16`)
+  `:983-1044`) is a required ruleset context (`ruleset_required_contexts.py:16`)
   that fails closed unless all 7 upstream jobs (`test`, `coverage`,
   `zero-collection-guard`, `line-endings-guard`, `context-output-guard`,
   `count-ratchet-guard`, `mutation-harness-guard`) succeed.
 - `security` (`Python Security Checks`: `pip-audit` + ruff security rules,
-  `pytest.yml:1114-1118`) and `test-windows-pwsh` remain path-filtered via
+  `pytest.yml:1046-1050`) and `test-windows-pwsh` remain path-filtered via
   `check-paths` (`scripts/ci/path_policy.yml`) and sit outside `test-result`
   and `REQUIRED_CONTEXTS`.
 - Per ADR-101 (`:155,196-198`), local pre-push is P0 (actor-controlled, never a
@@ -752,7 +738,7 @@ CI backstop scope and pre-existing ADR-101 limits (stated plainly):
 ## Re-evaluation Triggers
 
 Revisit this record when any trigger fires. Owner: repository maintainer;
-mechanism: issue #5315 (or dedicated follow-up issue for `testmon-seed`).
+mechanism: issue #5315.
 
 - A real push measures pre-push above 300s after `python-tests` and
   `zero-collection-tests` are removed.
@@ -765,11 +751,9 @@ mechanism: issue #5315 (or dedicated follow-up issue for `testmon-seed`).
   required context or loses merge-queue execution (invalidating Rule 4).
 - A defect reaches `main` that a local pytest gate would have caught and CI
   missed.
-- **Time-boxed `testmon-seed` review (by 2026-12-26, 30 days post-merge):**
-  because local on-demand runs have no telemetry collector, open/review a
-  dedicated tracking issue by 2026-12-26 to retire CI's ~30-runner-minute
-  `testmon-seed` job and `git_hook_policy.py pytest` unless active on-demand
-  usage is confirmed.
+- A change must repair the local testmon path (`testmon_scoped_sync`,
+  `testmon_lane_db`, `pytest_deferral`) and nobody can name a use of it since
+  2026-12-24 other than measuring testmon itself. Remove that path instead.
 
 ## Impact on Dependent Components
 
@@ -778,11 +762,11 @@ mechanism: issue #5315 (or dedicated follow-up issue for `testmon-seed`).
 | `lefthook.yml` | Direct | `python-tests` and `zero-collection-tests` removed from `pre-push` (2026-11-26) | Low |
 | `scripts/validation/checks_ci_parity.py` | Direct | `validate_unused_dependencies` passes `--isolated` to `uv run` | Low |
 | `scripts/ci/lefthook_budget_model.py` | Direct | `zero-collection-tests` removed from `CONTAINER_UNCLAMPED_JOBS` (13 clamped, 14 unclamped = 27) | Low |
-| `scripts/validation/git_hook_policy.py` | Direct | Comments and diagnostic only; execution unchanged for on-demand `pytest` and CI `testmon-seed` | Low |
-| `.github/workflows/pytest.yml` | Direct | Unconditional `zero-collection-guard` (`:116-146`) and 8-leg `test` (`:318-380`) feed required `Run Python Tests` (`:1048-1108`) | Medium |
+| `scripts/validation/git_hook_policy.py` | Direct | 2026-11-26: comments and diagnostic only. 2026-12-24: seed download removed; `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS` builds a local database | Low |
+| `.github/workflows/pytest.yml` | Direct | Unconditional `zero-collection-guard` (`:116-146`) and 8-leg `test` (`:323-386`) feed required `Run Python Tests` (`:983-1044`) | Medium |
 | Pre-push & isolation test suite (`test_lefthook_integration.py`, `test_lefthook_prepush_fast_fail.py`, `test_zero_collection_guard_wiring.py`, `test_pre_pr_covers_pre_push_jobs.py`, `test_pre_pr_covers_workflow_validators.py`, `test_pre_push_headroom_wiring.py`, `test_validate_unused_dependencies_isolation.py`) | Direct | Pin absence of `python-tests`/`zero-collection-tests` from pre-push, preserve CI wiring proofs, and pin `--isolated` | Low |
 | `scripts/ci/path_policy.{py,yml}` | Direct | Gates `security` and `test-windows-pwsh` via `check-paths`; head-editable; owned by `/scripts/ci/` (`.github/CODEOWNERS:78`) | High |
-| `pytest-split` durations cache & `scripts/ci/run_pytest_partition.py` | Direct | Main-scope durations cache (`test_pytest_split_durations_save.py`); pytest-split assigns every collected test to one group so hostile/empty maps fail red or unbalance, never skip (`test_pytest_split_pool.py`, `test_pytest_split_hostile_durations.py`); blocking 480s leg gate in `coverage` catches slow legs; owned by `/scripts/ci/` | Medium |
+| `pytest-split` durations cache & `scripts/ci/run_pytest_partition.py` | Direct | Main-scope durations cache (`test_pytest_split_durations_save.py`); the split assigns every collected test to one group when all legs read the same map, so hostile/empty maps fail red or unbalance, never skip (`test_pytest_split_pool.py`, `test_pytest_split_hostile_durations.py`); `split_durations_map.py check` in `coverage` fails a run whose legs read different maps (corrected 2026-12-24, issue #7835); blocking 480s leg gate in `coverage` catches slow legs; owned by `/scripts/ci/` | Medium |
 | `tests/test_safe_push_pr_branch.py`, `tests/validation/test_pytest_parallelism_policy.py` | Direct | On-demand budget and worker-flag contracts for `git_hook_policy.py pytest` | Low |
 | ADR-090 | Indirect | 30-minute lease TTL calibrated for former 20-30m pre-push; pre-push no longer runs pytest | Low |
 | Contributor & agent docs (`CONTRIBUTING.md`, `.github/dependency-hygiene/policy.toml`, `tests/AGENTS.md`, `templates/rules/session-logs.md`, `templates/skills/ai-agents-config-catalog.SKILL.md.tmpl`, `docs/runbooks/local-hook-failure.md`, `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md`) | Indirect | Updated to reflect CI `Run Python Tests`, on-demand local pytest, and `--isolated` deptry | Low |
@@ -957,6 +941,45 @@ uv run --isolated --frozen --extra dev --extra eval \
 Every defect-class claim in rule 5 was probed against a throwaway tree, and the
 two that failed are recorded as failing rather than dropped quietly.
 
+## Amendment 2026-12-24: Retire The Hosted Testmon Seed
+
+Decided 2026-12-24 for issue #7833 under the owner's work order (not in the
+repository), which delegates unsettled choices. Measurements and options:
+`.project-toolkit/analysis/testmon-seed-review-2026-12-24.md`. The 2026-11-26
+trigger read: "retire CI's ~30-runner-minute `testmon-seed` job and
+`git_hook_policy.py pytest` unless active on-demand usage is confirmed." It
+applies to the seed and is overridden for the command, on this evidence:
+
+- **Seed**: 3 of the 30 newest `main` runs were red only because of it, at a
+  median 34.2 runner-minutes per push (`ae0544be06`, 2026-12-24). The newest
+  download on record on the owner's host is dated 2026-11-28.
+- **Command**: the full-suite opt-in had a use on 2026-12-18. Local selection
+  had one, on 2026-12-15, and it was a measurement of testmon.
+
+### Decision
+
+1. Remove the `testmon-seed` job, the download modules and their tests. This
+   supersedes the clause of Binding Change 3 (2026-11-26) that kept the job.
+2. Keep on-demand `git_hook_policy.py pytest` for the full-suite opt-in. Local
+   selection stays, at no CI cost, until its Re-evaluation Trigger fires.
+3. With no `.testmondata`, the default run still collects only. To build it or refresh its lane
+   copies, set `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>`. That replaces two variables only
+   the seed job set: `AI_AGENTS_TESTMON_NO_SEED` and `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS`.
+4. Every `pytest.yml` job obeys the 10 minute cap, with no exemption.
+
+Rejected, with reasons in the analysis file: fix each failing test,
+`continue-on-error`, a nightly seed, and removing the command too.
+
+### Consequences
+
+- The seed can no longer turn a run red when `Run Python Tests` is green, which narrows #7833's
+  criterion. Other jobs outside that gate still can, by design: `Test duration trend` (run
+  51476636820, 2026-12-24), `Python Security Checks` (run 51166131657, 2026-12-22), Windows tests.
+- A cold checkout loses download-and-select. The first build runs every test. A
+  managed container clamps it to 150 s, too short (whole-suite runs: 462 s, 575 s).
+- A test that fails only under tracing now shows up only in a local build.
+- Revert with `git revert`. The hosted database and the red runs both return.
+
 ## Related Decisions
 
 - ADR-086: Lefthook owns local hook orchestration; this record bounds pre-push.
@@ -973,5 +996,5 @@ two that failed are recorded as failing rather than dropped quietly.
 - `.project-toolkit/critique/ADR-104-prepush-pytest-removal-debate-log.md`: six-seat debate log for the 2026-11-26 amendment (prior debate log: `.project-toolkit/critique/ADR-104-debate-log.md`).
 - `.project-toolkit/analysis/testmon-prepush-measurements.md`: 2026-10-09/10-13 testmon measurements.
 - Issues #5315, #5317, #5318 (closed 2026-10-02), #4710, #5066, #5050 (retired by PR #6239), #6200, #7636.
-- `scripts/validation/testmon_seed.py`, `.github/workflows/pytest.yml` (`testmon-seed`, `zero-collection-guard`, `test`, `test-result`), `scripts/validation/checks_ci_parity.py` (`validate_unused_dependencies`).
+- `.github/workflows/pytest.yml` (`zero-collection-guard`, `test`, `test-result`), `scripts/validation/checks_ci_parity.py` (`validate_unused_dependencies`).
 - `.serena/memories/ci/ci-pre-push-wall-clock-is-python-tests.md` and `.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md` (MUST-14, MUST-16, MUST-19, MUST-21).

@@ -2859,3 +2859,170 @@ class TestOrphanEnforcesFailure:
         report = run_validation(tmp_path, "json", Counter())
         assert report.passed is True
         assert report.orphans == []
+
+
+# Blocking findings close the report (issue #7857).
+_HOOK_TAIL_LINES = 10
+_ORPHAN_COUNT = 50
+_REPAIR_COMMAND = "update_memory_index_tokens.py"
+
+
+@pytest.fixture
+def no_base_references(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "scripts.validation.memory_index._load_base_reference_counts",
+        lambda *_args: (Counter(), None),
+    )
+
+
+def _write_merge_duplicates(tmp_path: Path, duplicates: int) -> None:
+    """Write an index whose rows a union merge kept twice, plus orphan files."""
+    names = [f"shared-{number}" for number in range(duplicates)]
+    rows = [
+        f"|keywords {name}: [{name}]({name}.md) ({count})\n" for count in (1, 2) for name in names
+    ]
+    create_memory_structure(
+        tmp_path,
+        {
+            "memory-index.md": "[Section]\n" + "".join(rows),
+            **{f"{name}.md": "content" for name in names},
+            **{f"orphan-{number}.md": "content" for number in range(_ORPHAN_COUNT)},
+        },
+    )
+
+
+@pytest.mark.usefixtures("no_base_references")
+@pytest.mark.parametrize("orphan_policy", ["ratchet", "strict"])
+@pytest.mark.parametrize(("duplicates", "shown"), [(1, 1), (5, 5), (12, 5)])
+def test_duplicate_target_is_reported_after_advisories(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    duplicates: int,
+    shown: int,
+    orphan_policy: str,
+) -> None:
+    """A hook shows only the tail, so the tail must hold the P0 cause, not the orphans."""
+    _write_merge_duplicates(tmp_path, duplicates)
+
+    exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", orphan_policy])
+
+    lines = capsys.readouterr().out.splitlines()
+    tail = lines[-_HOOK_TAIL_LINES:]
+    blocking = lines[lines.index("Result: FAILED") :]
+    observed = {
+        "exit": exit_code,
+        "duplicates in tail": sum("P0 DUPLICATE" in line for line in tail),
+        "orphans in tail": sum("orphan-" in line for line in tail),
+        "orphans listed": sum("orphan-" in line for line in lines),
+        "orphans block": any(f"{_ORPHAN_COUNT} orphaned file(s)" in line for line in blocking),
+        "hint is last": _REPAIR_COMMAND in lines[-1],
+    }
+    expected = {
+        "exit": 1,
+        "duplicates in tail": shown,
+        "orphans in tail": 0,
+        "orphans listed": _ORPHAN_COUNT,
+        "orphans block": orphan_policy == "strict",
+        "hint is last": True,
+    }
+    if observed != expected:
+        pytest.fail(f"expected {expected}, got {observed}")
+
+
+@pytest.mark.usefixtures("no_base_references")
+def test_passing_run_prints_no_blocking_section(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_merge_duplicates(tmp_path, duplicates=0)
+
+    exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", "ratchet"])
+
+    out = capsys.readouterr().out
+    observed = (exit_code, "Blocking findings" in out, out.splitlines()[-1])
+    if observed != (0, False, "Result: PASSED"):
+        pytest.fail(f"a passing run must end at its result line, got {observed}")
+
+
+@pytest.mark.usefixtures("no_base_references")
+def test_blocking_section_names_every_failing_category(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each check that fails the report appears in the last section, P0 after P1."""
+    create_memory_structure(
+        tmp_path,
+        {
+            "memory-index.md": "[Section]\n|gone: [gone](gone.md) (1)\n",
+            "skills-test-index.md": (
+                "# Title\n"
+                "| Keywords | File |\n"
+                "|----------|------|\n"
+                "| alpha | missing-skill |\n"
+                "| alpha beta gamma | test-twin |\n"
+                "| alpha beta gamma | test-twin |\n"
+            ),
+            "test-twin.md": "content",
+            "Bad_Name.md": "content",
+            "broken.md": "---\ndescription: a (b): c\n---\n\ncontent\n",
+        },
+    )
+
+    exit_code = main(["--path", str(tmp_path), "--ci", "--orphan-policy", "strict"])
+
+    blocking = capsys.readouterr().out.partition("Blocking findings")[-1]
+    positions = [
+        blocking.find(text)
+        for text in (
+            "orphaned file(s)",
+            "Bad_Name.md",
+            "non-existent file: gone.md",
+            "Missing file: missing-skill.md",
+            "Low keyword uniqueness: missing-skill",
+            "Title detected",
+            "Duplicate entry: test-twin",
+            "Malformed YAML frontmatter: broken.md",
+        )
+    ]
+    if exit_code != 1 or -1 in positions or positions != sorted(positions):
+        pytest.fail(f"exit {exit_code}, positions {positions} in:\n{blocking}")
+    if _REPAIR_COMMAND in blocking:
+        pytest.fail("the merge hint must appear only for a duplicate target")
+
+
+@pytest.mark.usefixtures("no_base_references")
+@pytest.mark.parametrize("failing", ["skills-test-index", "test-index"])
+def test_failure_survives_two_indices_with_one_domain(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], failing: str
+) -> None:
+    """`x-index` and `skills-x-index` share a domain key, so one result replaces the other."""
+    table = "| Keywords | File |\n|----------|------|\n| a b c d e | test-skill |\n"
+    indices = {"skills-test-index": table, "test-index": table}
+    indices[failing] = "# Title\n" + table
+    create_memory_structure(
+        tmp_path,
+        {
+            "memory-index.md": (
+                "[Section]\n|one: [one](skills-test-index.md) (1)\n|two: [two](test-index.md) (1)\n"
+            ),
+            "test-skill.md": "content",
+            **{f"{name}.md": content for name, content in indices.items()},
+        },
+    )
+
+    exit_code = main(["--path", str(tmp_path), "--ci"])
+
+    blocking = capsys.readouterr().out.partition("Blocking findings")[-1]
+    if exit_code != 1 or f"- [P0] {failing}: Line 1: Title detected" not in blocking:
+        pytest.fail(f"exit {exit_code}, {failing} missing from: {blocking!r}")
+
+
+@pytest.mark.usefixtures("no_base_references")
+def test_markdown_report_names_duplicate_target(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_merge_duplicates(tmp_path, duplicates=1)
+
+    exit_code = main(["--path", str(tmp_path), "--format", "markdown", "--ci"])
+
+    tail = capsys.readouterr().out.splitlines()[-_HOOK_TAIL_LINES:]
+    if exit_code != 1 or not any("P0 DUPLICATE" in line for line in tail):
+        pytest.fail(f"exit {exit_code}, no duplicate target in: {tail}")

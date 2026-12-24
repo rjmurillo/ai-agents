@@ -17,10 +17,10 @@ artifact named by :func:`artifact_name`. The next main run lists the workflow's
 main push runs, takes the newest one before itself, and downloads that run's
 record through the GitHub REST API with the workflow token (``actions: read``).
 
-"Previous" ignores run status. A main run stays ``in_progress`` until the
-testmon-seed job ends, about 30 minutes, long after the gate jobs uploaded the
-record (about 10 minutes). Filtering to completed runs would skip the run right
-before this one whenever pushes land closer than that, and compare an older
+"Previous" ignores run status. A main run stays ``in_progress`` until its last
+job ends, after the gate jobs uploaded the record (about 10 minutes). Filtering
+to completed runs would skip the run right before this one whenever pushes land
+closer than that, and compare an older
 run. An artifact is downloadable as soon as its job uploads it, so the lookup
 reads the in-progress run's record. If the record is not uploaded yet, the
 lookup polls for up to ``WAIT_CAP_SECONDS`` and then fails closed.

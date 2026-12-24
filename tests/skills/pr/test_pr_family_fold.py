@@ -44,10 +44,11 @@ def _verify(condition: _Value, message: str = "requirement failed") -> None:
 
 
 _ROOT = Path(__file__).resolve().parents[3]
-_DESCRIPTION_CAP = 200
+# The one over-cap text the owner approved on 2026-12-24 (the general cap is 200).
+_DESCRIPTION_CAP = 216
 # The Copilot listing cost of one entry is 93 plus the name plus the
-# description. At the 200-character description cap, `pr` costs 295.
-_LISTING_CAP = 295
+# description. At its 216-character description, `pr` costs 311.
+_LISTING_CAP = 311
 _LISTING_OVERHEAD = 93
 _DRIVER_BYTE_CAP = 12 * 1024
 _TEMPLATE = _ROOT / "templates" / "skills" / "pr.SKILL.md.tmpl"
@@ -289,3 +290,44 @@ def test_eval_cases_moved_under_pr_with_prefixed_names() -> None:
     for case in cases:
         prompt = read_text(case / "prompt.md")
         _verify(f'name: "pr.{case.name}"' in prompt, f"{case.name} prompt name not repointed")
+
+
+# Hermes ships the merge-resolver skill and no agent. Copilot CLI ships the
+# agent and no skill. One shared line has to serve both (issue #7936).
+_SHIPPED = _ROOT / "src"
+_PLUGIN_ROOTS = tuple(root.parent for root in _RENDERED_ROOTS if root.is_relative_to(_SHIPPED))
+
+
+def _names_agent_and_skill(text: str) -> bool:
+    return "Conflicts alone: the `merge-resolver` agent or skill." in " ".join(text.split())
+
+
+def _merge_resolver_targets(plugin: Path) -> set[str]:
+    targets = set()
+    if any((plugin / "agents").glob("merge-resolver.*")):
+        targets.add("agent")
+    if (plugin / "skills" / "merge-resolver" / "SKILL.md").is_file():
+        targets.add("skill")
+    return targets
+
+
+def test_every_shipped_pr_skill_is_in_the_plugin_roots() -> None:
+    on_disk = {path.parents[2] for path in _SHIPPED.rglob("skills/pr/SKILL.md")}
+    _verify(on_disk == set(_PLUGIN_ROOTS), f"unlisted or missing: {on_disk ^ set(_PLUGIN_ROOTS)}")
+
+
+@pytest.mark.parametrize("plugin", _PLUGIN_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
+def test_conflicts_alone_reaches_merge_resolver_on_every_host(plugin: Path) -> None:
+    text = read_text(plugin / "skills" / "pr" / "SKILL.md")
+    _verify(_names_agent_and_skill(text), f"{plugin}: conflicts-alone line lost a target")
+    _verify(_merge_resolver_targets(plugin), f"{plugin} ships no merge-resolver target")
+
+
+def test_hermes_ships_merge_resolver_as_a_skill_only() -> None:
+    targets = _merge_resolver_targets(_ROOT / "src/hermes/project-toolkit-delivery")
+    _verify(targets == {"skill"}, f"Hermes ships {targets}")
+
+
+def test_conflicts_alone_matcher_rejects_the_agent_only_line() -> None:
+    line = "Conflicts alone: the `merge-resolver` agent. Your own branch history:"
+    _verify(not _names_agent_and_skill(line))
