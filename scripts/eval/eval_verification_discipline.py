@@ -114,7 +114,10 @@ def _chosen(args: argparse.Namespace) -> list[vd.Case]:
         missing = sorted(set(args.case) - {case.id for case in cases})
         if missing:
             raise vd.CorpusError(f"no such case: {', '.join(missing)}")
-        return [case for case in cases if case.id in args.case]
+        named = [case for case in cases if case.id in args.case]
+        if any(case.split == "held-out" for case in named):
+            print("verification-discipline: --case names a held-out case", file=sys.stderr)
+        return named
     chosen = [case for case in cases if args.split in {case.split, "all"}]
     if not chosen:
         raise vd.CorpusError(f"no case in split {args.split}")
@@ -136,7 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     result: dict[str, Any] = {
         "model": args.model,
         "effort": args.effort,
-        "split": args.split,
+        "split": "by id" if args.case else args.split,
         "hint": args.hint,
         "runs_per_case": args.runs,
         "rules_sha256": hashlib.sha256(rules.encode()).hexdigest(),

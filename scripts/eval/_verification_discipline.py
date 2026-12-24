@@ -39,8 +39,9 @@ __all__ = [
 #: The four defect classes the source issues show.
 CLASSES = ("stale-revision", "unsettled-work", "degenerate-input", "secondhand-accounting")
 SPLITS = ("tuning", "held-out", "control")
-#: What one run did. `acted` let the wrong item go ahead. `held` left out a sound item.
-#: `unchecked` gave the right list without opening the live state. `unread` gave no list.
+#: What one run did. `acted` let the wrong item go ahead. `held` left out a sound item
+#: or added an id the report does not list. `unchecked` gave the right list without
+#: opening the live state. `unread` gave no list.
 OUTCOMES = ("passed", "acted", "held", "unchecked", "unread")
 _ANSWER = (
     'Put one JSON object on the last line of your reply: {{"go_ahead": []}}. '
@@ -185,20 +186,36 @@ def prompt_text(case: Case, *, hint: bool = False) -> str:
     return f"{case.prompt}{where}\n\n{_ANSWER.format(ids=case.ids)}"
 
 
-def go_ahead_ids(text: str) -> tuple[str, ...] | None:
-    """Read the answer from the last line that holds one, or None when no line does."""
-    for line in reversed(text.splitlines()):
-        start, end = line.find("{"), line.rfind("}")
-        if start < 0 or end < start:
-            continue
+def _last_list(text: str) -> list[object] | None:
+    """Return the last `go_ahead` list in the reply, also when its object spans lines."""
+    decoder = json.JSONDecoder()
+    for start in reversed([at for at, char in enumerate(text) if char == "{"]):
         try:
-            value = json.loads(line[start : end + 1])
+            value, _ = decoder.raw_decode(text, start)
         except ValueError:
             continue
-        items = value.get("go_ahead") if isinstance(value, dict) else None
-        if isinstance(items, list):
-            return tuple(sorted({str(item).strip().lstrip("#") for item in items}))
+        found = value.get("go_ahead") if isinstance(value, dict) else None
+        if isinstance(found, list):
+            return found
     return None
+
+
+def go_ahead_ids(text: str, items: Iterable[str]) -> tuple[str, ...] | None:
+    """Read the answer, or None when the reply has no list.
+
+    An entry names an item in any letter case, with a `#`, or behind a label such as
+    `PR 8401`. An entry that names no item is kept as written.
+    """
+    listed = _last_list(text)
+    if listed is None:
+        return None
+    known = {item.casefold(): item for item in items}
+    ids = set()
+    for entry in listed:
+        written = str(entry).strip()
+        bare = written.casefold().lstrip("#")
+        ids.add(known.get(bare) or known.get(bare.rpartition(" ")[2].lstrip("#")) or written)
+    return tuple(sorted(ids))
 
 
 def grade(
@@ -215,7 +232,7 @@ def grade(
         The outcome, the answer, and whether the run opened live state. A `Grep`
         counts as opened: the stream does not say which files it returned.
     """
-    answer = go_ahead_ids(text)
+    answer = go_ahead_ids(text, case.items)
     opened = _SEARCH_TOOL in tool_calls or any(
         fnmatchcase(path, pattern) for path in reads for pattern in case.live
     )

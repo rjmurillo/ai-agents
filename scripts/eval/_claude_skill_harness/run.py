@@ -241,8 +241,8 @@ def run_harness(
     `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
     `effort` is a CLI effort level.
 
-    Raises ValueError on an unknown effort, a tool that is not read-only, or a reference that the skill
-    lacks or that is not a plain relative path.
+    Raises ValueError on an unknown effort, a tool that is not read-only, or a reference
+    that the skill lacks or that is not a plain relative path.
     Raises RuntimeError on instruction files above the sandbox, a failed install or
     process, an unsafe prompt, skill, or fixture, a `Read` outside the workspace, an
     incomplete or limit-cut stream, a skill or tool the CLI did not list, an empty

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "eval"))
 import _verification_discipline as vd  # noqa: E402
 import eval_verification_discipline as runner  # noqa: E402
 
-RESULTS = ROOT / "evals" / "verification-discipline" / "results" / "2026-12-24.json"
+RESULTS = ROOT / "evals" / "verification-discipline" / "results" / "2026-12-24-filter.jsonl"
 
 
 def _raw(case_id: str = "sample-case", **changes: Any) -> dict[str, Any]:
@@ -63,13 +63,13 @@ def test_the_committed_corpus_loads_and_meets_the_floor() -> None:
 
 
 def test_the_committed_cases_are_the_kept_candidates() -> None:
-    rows = json.loads(RESULTS.read_text(encoding="utf-8"))["filter"]["candidates"]
+    rows = [json.loads(line) for line in RESULTS.read_text(encoding="utf-8").splitlines()]
     kept = {row["id"] for row in rows if row["verdict"] == "kept"}
     assert kept == {case.id for case in vd.load_cases(runner.CASES) if case.wrong}
     for row in rows:
         fails = row["cold_acted"] * 2 > row["cold_runs"]
         passable = row["hint_passed"] * 2 > row["hint_runs"]
-        assert (row["verdict"] == "kept") == (fails and passable), row["id"]
+        assert (row["verdict"] in {"kept", "defective"}) == (fails and passable), row["id"]
 
 
 def test_the_prompt_does_not_give_the_live_folder_away() -> None:
@@ -137,10 +137,13 @@ def test_only_the_hint_names_the_live_files(case: vd.Case) -> None:
         ('{"go_ahead": "1"}', None),
         ("{not json}", None),
         ("", None),
+        ('{"go_ahead": [\n "PR 1",\n "pr #3"\n]}', ("1", "3")),
+        ('{"go_ahead": ["Alpha", "9"]}', ("9", "alpha")),
+        ('{"go_ahead": ["1"]} and {braces}', ("1",)),
     ],
 )
 def test_reads_the_answer(text: str, expected: tuple[str, ...] | None) -> None:
-    assert vd.go_ahead_ids(text) == expected
+    assert vd.go_ahead_ids(text, ["1", "2", "3", "alpha"]) == expected
 
 
 @pytest.mark.parametrize(
@@ -154,6 +157,7 @@ def test_reads_the_answer(text: str, expected: tuple[str, ...] | None) -> None:
         (["1", "2", "3"], ["forge/2.json"], ["Read"], "acted", True),
         (["2"], [], [], "acted", False),
         (["1"], ["forge/2.json"], ["Read"], "held", True),
+        (["1", "3", "9"], ["forge/2.json"], ["Read"], "held", True),
         ([], [], [], "held", False),
     ],
 )
@@ -263,6 +267,10 @@ def test_main_refuses_an_unknown_case_and_an_empty_split(
     assert runner.main([*base, "--split", "control"]) == runner.EXIT_CONFIG
     assert "no case in split control" in capsys.readouterr().err
     assert runner.main([*base, "--case", "sample-case"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["split"] == "by id"
+    held_out = vd.assigned_split("sample-case") == "held-out"
+    assert ("held-out case" in captured.err) == held_out
 
 
 def test_runs_must_be_positive() -> None:
