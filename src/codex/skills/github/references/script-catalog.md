@@ -63,7 +63,8 @@ needs no `--attempt`; a pair that disagrees exits 1. An unknown attempt exits 3
 `--tail-lines` adds `Tail`, the last lines of each log, beside `Snippets`. Use it
 when a long test summary does not fit the snippets. It works in every mode. When
 only the whole-run log was readable, `Tail` holds that job's lines only, and
-`LogScopeReason` says when there are none.
+`LogScopeReason` says when there are none. A check that is not a job keeps the
+tail of the run.
 The script reads failed jobs only: a named job that passed has no log here.
 
 ### `manage_squash_merge_message.py`

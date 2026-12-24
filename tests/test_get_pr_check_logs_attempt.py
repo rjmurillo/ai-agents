@@ -190,6 +190,19 @@ def test_tail_works_without_a_run_id(capsys) -> None:
     expect_equal(_first_log(out)["Tail"], "b")
 
 
+@pytest.mark.parametrize(
+    ("name", "tail"),
+    [("lint", "lint\ts\t##[error]a"), ("status context", "lint\ts\t##[error]a\npytest\ts\tc")],
+)
+def test_run_scope_tail_of_a_check_without_a_job_id(capsys, name: str, tail: str) -> None:
+    url = "https://github.com/o/r/actions/runs/111"
+    check = {"Name": name, "IsFailing": True, "DetailsUrl": url}
+    checks = json.dumps({"Success": True, "Data": {"Number": 7, "Checks": [check]}})
+    gh = _FakeGh(run_failed=_gh("lint\ts\t##[error]a\npytest\ts\tc\n"))
+    _, out = _main(capsys, ["--checks-input", checks, "--tail-lines", "5"], gh=gh)
+    expect_equal(_first_log(out)["Tail"], tail)
+
+
 def test_human_output_prints_the_snippets_then_the_tail(capsys) -> None:
     gh = _FakeGh(job=_gh("##[error]x\ny\nz\x9b2J\n"))
     text = _human_output(capsys, "lint", gh, ["--context-lines", "0", "--tail-lines", "1"])
