@@ -1415,7 +1415,11 @@ _DUPLICATE_TARGET_HINT = (
 
 
 def _capped(label: str, items: list[str]) -> list[str]:
-    """Label the first few items and count the rest, so one check cannot fill the tail."""
+    """Label the first few items and count the rest, so one check cannot fill the tail.
+
+    Returns:
+        One bullet per shown item, then one that counts the hidden items.
+    """
     shown = [f"  - {label}{item}" for item in items[:_BLOCKING_ITEMS_SHOWN]]
     hidden = len(items) - len(shown)
     if hidden:
@@ -1429,6 +1433,9 @@ def format_blocking_findings(report: ValidationReport, orphan_policy: OrphanPoli
     Hook runners show only the tail of a job's output, so this section goes after
     every advisory (issue #7857). Orphans get one count line because a strict run
     can list hundreds of them.
+
+    Returns:
+        The section's lines, or no lines when the report passed.
     """
     if report.passed:
         return []
