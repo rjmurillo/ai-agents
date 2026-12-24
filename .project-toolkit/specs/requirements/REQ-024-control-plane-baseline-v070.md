@@ -115,11 +115,11 @@ as the corpus and its history grow, because nobody has one place to check
   2026-08-19): the section "The same work runs twice in one hook" is now
   stale.
   `scripts/validation/pre_pr_sequence.py:341-347` sets `ci_owned_by` for Count Ratchets. It was `already_run_by="count-ratchets"` until 2026-11-27, when the pre-push `count-ratchets` job was removed.
-  The `FAST_STAGE_RAN_ENV` skip sits at `scripts/validation/pre_pr_sequence.py:901-912`.
+  The `FAST_STAGE_RAN_ENV` skip sits at `scripts/validation/pre_pr_sequence.py:905-916`.
   `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:203-210` defines `FAST_STAGE_DUPLICATES`.
+  `tests/validation/test_pre_pr_sequence_registry.py:204-211` defines `FAST_STAGE_DUPLICATES`.
   The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition.
-  `tests/validation/test_pre_pr_sequence_registry.py:305-331` defines `TestFastStageDeferral`.
+  `tests/validation/test_pre_pr_sequence_registry.py:306-332` defines `TestFastStageDeferral`.
   These cites stop the duplicate run this memory describes. Relevance: this was the evidentiary basis for a fourth PR
   ("delete duplicate gate execution") in this cohort's original seed plan;
   the mechanism it targeted is already fixed. Decision: propose-amend. The
