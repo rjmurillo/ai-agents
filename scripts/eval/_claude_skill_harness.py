@@ -55,18 +55,25 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
+from _skill_read_guard import (
+    READ_TOOL,
+    FileRead,
+    child_reads,
+    frontmatter_error,
+    opened_reference,
+    refuse_unsafe_files,
+    refuse_unsafe_inputs,
+)
 
 __all__ = [
     "FileRead",
     "HarnessReply",
     "ambient_instruction_paths",
     "build_argv",
-    "file_reads",
     "frontmatter_error",
     "harness_prompt",
     "run_harness",
@@ -77,35 +84,11 @@ __all__ = [
 #: the user turn, so it is refused before a process starts.
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
-#: The one tool the skill-read arm grants.
-READ_TOOL = "Read"
-#: The only frontmatter keys a skill-read target may carry. Anything else, such
-#: as `allowed-tools` or `hooks`, could widen what the child may do.
-_INERT_FRONTMATTER = frozenset(
-    "name version description license metadata argument-hint user-invocable".split()
-)
-#: One `@` file mention, read both as a bare word and as a quoted path. Only a
-#: character measured to stop the expansion may stand before a skipped `@`.
-_MENTION_RE = re.compile(r"""(?<![A-Za-z0-9_"`\[(^,>:])@(?=(\S*))(?=(?:"([^"]*)|'([^'\n]*))?)""")
-#: What the CLI trims from a mention: quotes, any whitespace, a byte order mark.
-_MENTION_EDGE_RE = re.compile(r"""^[\s\ufeff"']+|[\s\ufeff"']+$""")
-#: A value the CLI fills into a skill body. PowerShell's `$env:` is not one.
-_PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
-
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
 # Claude Code 2.1.91 added disableSkillShellExecution.
 _MIN_SAFE_VERSION = (2, 1, 91)
 _VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+) \(Claude Code\)$")
-
-
-@dataclass(frozen=True, slots=True)
-class FileRead:
-    """One `Read` call: its workspace-relative path, and whether the text came back."""
-
-    #: None when the path is outside the workspace.
-    path: str | None
-    returned: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,17 +171,7 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
 
     def _install(workspace: Path) -> None:
         target = workspace / ".claude" / "skills" / skill_name
-        # copytree follows links, so one that leaves the skill would copy a host file in.
-        if any(not path.resolve().is_relative_to(source) for path in source.rglob("*")):
-            raise RuntimeError(
-                f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: a link leaves it"
-            )
-        # `Read` loads one of these from a folder it opens, along with its `@` imports.
-        if any(path.name.casefold() in _INSTRUCTION_NAMES for path in source.rglob("*")):
-            raise RuntimeError(
-                f"{PROVIDER_LABEL} harness refused skill {skill_name!r}: it holds "
-                "an instruction file"
-            )
+        refuse_unsafe_files(source, skill_name)
         try:
             shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
         except (OSError, shutil.Error) as exc:
@@ -213,9 +186,6 @@ def _installer(skill_dir: Path, skill_name: str) -> Callable[[Path], None]:
 #: Files the CLI reads from a working directory's ancestors. One of them above
 #: the sandbox would load into both arms, so the control would not be empty.
 _AMBIENT_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".claude/CLAUDE.md")
-#: Names a skill may not hold, because the CLI would load them as instructions.
-#: Lowercase, since a case-insensitive disk loads `claude.md` too.
-_INSTRUCTION_NAMES = frozenset({"claude.md", "claude.local.md", "agents.md", ".claude"})
 
 
 def ambient_instruction_paths(start: Path) -> list[Path]:
@@ -259,129 +229,6 @@ def _stream_extras(stdout: str) -> tuple[list[str] | None, bool]:
     return skills, usage_present
 
 
-def _content_blocks(stdout: str) -> list[dict[str, Any]]:
-    """Return every content block of every message in the stream, in order."""
-    blocks: list[dict[str, Any]] = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        message = event.get("message") if isinstance(event, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if isinstance(content, list):
-            blocks.extend(block for block in content if isinstance(block, dict))
-    return blocks
-
-
-def _stream_workspace(stdout: str) -> str | None:
-    """Return the working directory `system/init` reported, or None without one."""
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict) and event.get("subtype") == "init":
-            cwd = event.get("cwd")
-            return cwd if isinstance(cwd, str) and cwd else None
-    return None
-
-
-def file_reads(stdout: str) -> tuple[FileRead, ...]:
-    """Return every `Read` call in the stream, with whether its text came back.
-
-    The call alone is not proof: a denied or missing read also leaves a
-    `tool_use` block. Only a matching `tool_result` with no error shows the text
-    arrived. `path` is relative to the workspace, or None for a path outside
-    it, so this record names no host path. The response text is not filtered.
-    """
-    workspace = _stream_workspace(stdout)
-    blocks = _content_blocks(stdout)
-    returned = {
-        block.get("tool_use_id")
-        for block in blocks
-        if block.get("type") == "tool_result" and block.get("is_error") is not True
-    }
-    reads: list[FileRead] = []
-    for block in blocks:
-        if block.get("type") != "tool_use" or block.get("name") != READ_TOOL:
-            continue
-        call_input = block.get("input")
-        path = call_input.get("file_path") if isinstance(call_input, dict) else None
-        relative: str | None = None
-        if workspace is not None and isinstance(path, str) and not path.startswith("~"):
-            root = Path(workspace).resolve()
-            target = (root / path).resolve()
-            if target.is_relative_to(root):
-                relative = target.relative_to(root).as_posix()
-        reads.append(FileRead(relative, block.get("id") in returned))
-    return tuple(reads)
-
-
-def frontmatter_error(skill_dir: Path) -> str | None:
-    """Return why the skill-read arm refuses this skill's frontmatter, or None."""
-    import yaml  # only this arm needs it, so the other arms run without PyYAML
-
-    parts = re.split(
-        r"^---\s*$", (skill_dir / "SKILL.md").read_text(encoding="utf-8"), maxsplit=2, flags=re.M
-    )
-    try:
-        fields = yaml.safe_load(parts[1]) if len(parts) == 3 and not parts[0].strip() else None
-    except (yaml.YAMLError, ValueError):  # ValueError: a scalar such as 2026-13-01
-        fields = None
-    if isinstance(fields, dict) and set(fields) <= _INERT_FRONTMATTER:
-        return None
-    return (
-        f"skill {skill_dir.name} has frontmatter the skill-read arm does not allow; "
-        f"only {', '.join(sorted(_INERT_FRONTMATTER))} may appear"
-    )
-
-
-def _mentions_outside_file(text: str) -> bool:
-    """Return whether an `@` mention names a home, absolute, or parent-relative path.
-
-    Measured 2026-12-24 on claude 2.1.357, 4 of 4 runs: the CLI expands a mention
-    at the start of a line or after a space, code fences and longer backtick spans
-    included. It does not expand one after a letter, quote, bracket, or backtick.
-    In 4 of 4 more runs it trimmed a double-quoted path and read it across lines.
-    """
-    paths = [
-        _MENTION_EDGE_RE.sub("", part) for match in _MENTION_RE.findall(text) for part in match
-    ]
-    return any(
-        path.startswith(("~", "/", "\\"))
-        or re.match(r"[A-Za-z]:[\\/]", path) is not None
-        or ".." in re.split(r"[\\/]", path)
-        for path in paths
-    )
-
-
-def _refuse_outside_mentions(prompt: str, skill_dir: Path | None) -> None:
-    """Refuse a prompt or skill whose `@` mention names a file outside the workspace.
-
-    Measured 2026-12-24 on claude 2.1.357: `--print` expands a mention in the
-    prompt and in a skill body, plain or quoted, from anywhere on the host, even
-    with `--tools ""`. No tool event records it, so the check runs before launch.
-    A mention inside a file that `Read` returned was not expanded in 3 of 3 runs,
-    so reference files are not scanned. A placeholder counts as an outside path,
-    because the CLI fills it before it expands mentions. For the same reason a skill
-    with a placeholder refuses any prompt that holds an `@`: shell-style splitting
-    can strip the quote that kept it from expanding.
-    """
-    texts = [prompt]
-    filled = False
-    if skill_dir is not None:
-        body = (skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
-        rendered, count = _PLACEHOLDER_RE.subn("/../ ", body)
-        texts.append(rendered)
-        filled = count > 0 and "@" in prompt
-    if filled or any(map(_mentions_outside_file, texts)):
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} harness refused a prompt or skill that mentions a file "
-            "outside the workspace"
-        )
-
-
 def run_harness(
     text: str,
     *,
@@ -406,13 +253,7 @@ def run_harness(
     if skill_dir is not None and not (skill_dir / "SKILL.md").is_file():
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
     prompt = harness_prompt(text, skill_name)
-    if reference is not None and (skill_dir is None or not (skill_dir / reference).is_file()):
-        raise ValueError(f"skill directory has no reference: {reference}")
-    if reference is not None and skill_dir is not None:
-        error = frontmatter_error(skill_dir)
-        if error is not None:
-            raise RuntimeError(error)
-    _refuse_outside_mentions(prompt, skill_dir)
+    refuse_unsafe_inputs(prompt, skill_dir, reference)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
         raise RuntimeError(
@@ -431,7 +272,7 @@ def run_harness(
         env = provider._build_env(Path(profile), credential, inherit=False)
         _require_safe_skill_settings(executable, env)
         completed = run_cli(
-            build_argv(executable, model, READ_TOOL if reference is not None else ""),
+            build_argv(executable, model, READ_TOOL if reference else ""),
             prompt,
             provider_label=PROVIDER_LABEL,
             env=env,
@@ -456,11 +297,7 @@ def run_harness(
         raise RuntimeError(
             f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
         )
-    reads = file_reads(completed.stdout) if reference is not None else ()
-    if any(read.returned and read.path is None for read in reads):
-        raise RuntimeError(
-            f"{PROVIDER_LABEL} harness run read a file outside its workspace; response redacted"
-        )
+    reads = child_reads(completed.stdout, reference)
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(
@@ -472,8 +309,6 @@ def run_harness(
         tool_calls=facts.tool_calls,
         invocation=None if skill_name is None else f"/{skill_name}",
         credential_step=credential.step,
-        reference_read=None
-        if reference is None
-        else FileRead(f".claude/skills/{skill_name}/{reference}", True) in reads,
+        reference_read=opened_reference(reads, skill_name, reference),
         file_reads=reads,
     )

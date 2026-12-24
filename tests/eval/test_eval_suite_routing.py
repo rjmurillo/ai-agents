@@ -793,8 +793,8 @@ class _FakeCompleted:
 
 
 # The real child prints a human table to stdout at
-# `scripts/eval/eval-rule-activation.py:3486` and reports the saved JSON path at
-# `scripts/eval/eval-rule-activation.py:3837-3839`. Keep the stub faithful to both.
+# `scripts/eval/eval-rule-activation.py:3484` and reports the saved JSON path at
+# `scripts/eval/eval-rule-activation.py:3835-3837`. Keep the stub faithful to both.
 _CHILD_STDOUT = "universal  activation 4.2  citation 3.9\n\nWrote results: /tmp/x.json\n"
 
 

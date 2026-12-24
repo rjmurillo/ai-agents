@@ -18,10 +18,15 @@ import pytest
 
 from tests.eval import _skill_case_tree_test_support as support
 from tests.eval.test_eval_rule_activation import eval_mod
+from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_SCENARIOS = support.scenario_file("spec")
 HARNESS = sys.modules["_claude_skill_harness"]
+run_selected, harness_target = eval_mod._process_selected_scenario, eval_mod._harness_target
+
+
+Calls = list[dict[str, Any]]
 
 
 def _args(**overrides: Any) -> argparse.Namespace:
@@ -61,12 +66,12 @@ class _FakeReply:
         self.invocation = invocation
         self.credential_step = "env"
         self.reference_read = True
-        self.file_reads = (HARNESS.FileRead("a.md", True),)
+        self.file_reads = (HARNESS.FileRead("a.md", returned=True),)
 
 
 @pytest.fixture
-def harness_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    calls: list[dict[str, Any]] = []
+def harness_calls(monkeypatch: pytest.MonkeyPatch) -> Calls:
+    calls: Calls = []
 
     def fake_run(text: str, **kwargs: Any) -> Any:
         calls.append({"text": text, **kwargs})
@@ -200,24 +205,24 @@ class TestDryRunPlan:
 class TestHarnessTarget:
     def test_skill_target_yields_dir_and_frontmatter_name(self) -> None:
         skill = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
-        fields = eval_mod._harness_target(skill, eval_mod.parse_rule(skill))
+        fields = harness_target(skill, eval_mod.parse_rule(skill))
         assert fields == {"harness_skill_dir": str(skill.parent), "harness_skill_name": "spec"}
 
     def test_rule_target_is_refused(self, capsys: pytest.CaptureFixture[str]) -> None:
         rule = REPO_ROOT / ".claude" / "rules" / "voice.md"
-        assert eval_mod._harness_target(rule, eval_mod.parse_rule(rule)) == 2
+        assert harness_target(rule, eval_mod.parse_rule(rule)) == 2
         assert "needs a skill_path target" in capsys.readouterr().err
 
     def test_reference_target_is_refused(self, capsys: pytest.CaptureFixture[str]) -> None:
         skill = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
         reference = skill.parent / "references" / "step-0-5-memory-gate.md"
-        assert eval_mod._harness_target(skill, eval_mod.parse_rule(skill), reference) == 2
+        assert harness_target(skill, eval_mod.parse_rule(skill), reference) == 2
         assert "no reference_path" in capsys.readouterr().err
 
     def test_quoted_frontmatter_name_is_accepted(self, tmp_path: Path) -> None:
         skill = tmp_path / "x" / "SKILL.md"
         rule = {"frontmatter": 'name: "demo"', "description": "", "body": ""}
-        fields = eval_mod._harness_target(skill, rule)
+        fields = harness_target(skill, rule)
         assert fields == {"harness_skill_dir": str(skill.parent), "harness_skill_name": "demo"}
 
     def test_a_name_that_is_not_a_slash_command_is_refused(
@@ -225,20 +230,18 @@ class TestHarnessTarget:
     ) -> None:
         skill = tmp_path / "x" / "SKILL.md"
         rule = {"frontmatter": "name: Bad Name", "description": "", "body": ""}
-        assert eval_mod._harness_target(skill, rule) == 2
+        assert harness_target(skill, rule) == 2
         assert "not a slash command name" in capsys.readouterr().err
 
 
 class TestSelectedRun:
-    def test_pairs_each_repeat_and_keeps_whole_responses(
-        self, harness_calls: list[dict[str, Any]]
-    ) -> None:
+    def test_pairs_each_repeat_and_keeps_whole_responses(self, harness_calls: Calls) -> None:
         loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
         args = _args(repeats=3, arms=["harness-baseline", "skill-routed"])
 
-        rule_id, result, n_calls = eval_mod._process_selected_scenario("", data, paths, args)
+        rule_id, result, n_calls = run_selected("", data, paths, args)
 
         assert rule_id == "spec"
         assert n_calls == 12
@@ -266,7 +269,7 @@ class TestSelectedRun:
 
     def test_a_failed_cell_marks_the_run_incomplete_and_exits_external(
         self,
-        harness_calls: list[dict[str, Any]],
+        harness_calls: Calls,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
@@ -317,9 +320,7 @@ class TestSelectedRun:
         assert not isinstance(loaded, int)
         data, paths = loaded
 
-        _, result, n_calls = eval_mod._process_selected_scenario(
-            "", data, paths, _args(arms=["baseline", "full"])
-        )
+        _, result, n_calls = run_selected("", data, paths, _args(arms=["baseline", "full"]))
 
         assert n_calls == 4
         assert sent[0] == ""
@@ -370,14 +371,14 @@ class TestReviewFixes:
         )
 
     def test_harness_arms_read_the_cli_overrides(
-        self, harness_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+        self, harness_calls: Calls, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("CLAUDE_CLI_BIN", "/opt/claude/bin/claude")
         monkeypatch.setenv("CLAUDE_CLI_TIMEOUT", "1800")
         loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
-        eval_mod._process_selected_scenario("", data, paths, _args(arms=["harness-baseline"]))
+        run_selected("", data, paths, _args(arms=["harness-baseline"]))
         assert harness_calls[0]["executable"] == "/opt/claude/bin/claude"
         assert harness_calls[0]["timeout"] == 1800.0
 
@@ -394,13 +395,11 @@ class TestReviewFixes:
         loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
-        eval_mod._process_selected_scenario(
-            "", data, paths, _args(arms=["baseline"], repeats=3, seed=42)
-        )
+        run_selected("", data, paths, _args(arms=["baseline"], repeats=3, seed=42))
         assert seeds == [42, 44, 46]
 
     def test_missing_harness_usage_publishes_no_token_count(
-        self, monkeypatch: pytest.MonkeyPatch, harness_calls: list[dict[str, Any]]
+        self, monkeypatch: pytest.MonkeyPatch, harness_calls: Calls
     ) -> None:
         def no_usage(text: str, **kwargs: Any) -> Any:
             return _FakeReply("a", None, usage=False)
@@ -409,72 +408,51 @@ class TestReviewFixes:
         loaded = eval_mod._load_scenarios_file(str(SPEC_SCENARIOS))
         assert not isinstance(loaded, int)
         data, paths = loaded
-        _, result, _ = eval_mod._process_selected_scenario(
-            "", data, paths, _args(arms=["harness-baseline"])
-        )
+        _, result, _ = run_selected("", data, paths, _args(arms=["harness-baseline"]))
         cell = result["repeats"][0]["mechanisms"]["harness-baseline"]
         assert "output_tokens" not in cell
         assert cell["harness"]["input_tokens_total"] is None
 
 
-class TestSkillReadArm:
-    """The arm that lets the model open the reference it is filed under (issue #7927)."""
+# The skill-read arm lets the model open the reference it is filed under (issue #7927).
+READ_SKILL = REPO_ROOT / ".claude" / "skills" / "autoplan" / "SKILL.md"
+READ_REFERENCE = READ_SKILL.parent / "references" / "decision-procedure.md"
+READ_ARMS = ["harness-baseline", "skill-read"]
 
-    SKILL = REPO_ROOT / ".claude" / "skills" / "autoplan" / "SKILL.md"
-    REFERENCE = SKILL.parent / "references" / "decision-procedure.md"
 
-    def test_a_skill_that_grants_tools_is_refused_before_any_call(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        skill = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
-        reference = skill.parent / "references" / "step-0-5-memory-gate.md"
-        rule = eval_mod.parse_rule(skill)
-        assert eval_mod._harness_target(skill, rule, reference, "skill-read") == 2
-        assert "does not allow" in capsys.readouterr().err
+def test_skill_read_refuses_a_skill_that_grants_tools(capsys: pytest.CaptureFixture[str]) -> None:
+    skill = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
+    reference = skill.parent / "references" / "step-0-5-memory-gate.md"
+    expect_equal(harness_target(skill, eval_mod.parse_rule(skill), reference, "skill-read"), 2)
+    expect("does not allow" in capsys.readouterr().err, "the refusal gave no reason")
 
-    def test_target_carries_the_reference_path_inside_the_skill(self) -> None:
-        rule = eval_mod.parse_rule(self.SKILL)
-        fields = eval_mod._harness_target(self.SKILL, rule, self.REFERENCE, "skill-read")
-        assert fields["harness_reference"] == "references/decision-procedure.md"
-        assert fields["harness_skill_name"] == "autoplan"
 
-    def test_a_target_with_no_reference_is_refused(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        rule = eval_mod.parse_rule(self.SKILL)
-        assert eval_mod._harness_target(self.SKILL, rule, None, "skill-read") == 2
-        assert "skill-read needs a skill_path target with a reference_path" in (
-            capsys.readouterr().err
-        )
+def test_skill_read_needs_a_reference(capsys: pytest.CaptureFixture[str]) -> None:
+    rule = eval_mod.parse_rule(READ_SKILL)
+    expect_equal(harness_target(READ_SKILL, rule, None, "skill-read"), 2)
+    reason = "skill-read needs a skill_path target with a reference_path"
+    expect(reason in capsys.readouterr().err, "the refusal gave no reason")
 
-    def test_both_installed_arms_cannot_share_one_target(
-        self, harness_calls: list[dict[str, Any]]
-    ) -> None:
-        # skill-routed refuses a reference target and skill-read needs one.
-        data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
-        for reference in (None, self.REFERENCE):
-            args = _args(arms=["skill-routed", "skill-read"])
-            paths = (self.SKILL, reference)
-            assert eval_mod._process_selected_scenario("", data, paths, args) == 2
-        assert harness_calls == []
 
-    def test_run_passes_the_reference_and_records_the_read(
-        self, harness_calls: list[dict[str, Any]]
-    ) -> None:
-        data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
-        args = _args(arms=["harness-baseline", "skill-read"])
-        _, result, _ = eval_mod._process_selected_scenario(
-            "", data, (self.SKILL, self.REFERENCE), args
-        )
-        assert [c["reference"] for c in harness_calls] == [
-            None,
-            "references/decision-procedure.md",
-        ]
-        cells = result["repeats"][0]["mechanisms"]
-        assert cells["skill-read"]["harness"]["reference_read"] is True
-        assert cells["skill-read"]["harness"]["file_reads"] == [{"path": "a.md", "returned": True}]
-        assert "reference_read" not in cells["harness-baseline"]["harness"]
-        assert result["skill_revision_by_arm"] == {
-            "harness-baseline": None,
-            "skill-read": "working-tree",
-        }
+def test_both_installed_arms_cannot_share_one_target(harness_calls: Calls) -> None:
+    # skill-routed refuses a reference target and skill-read needs one.
+    data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+    args = _args(arms=["skill-routed", "skill-read"])
+    codes = [run_selected("", data, (READ_SKILL, ref), args) for ref in (None, READ_REFERENCE)]
+    expect_equal((codes, harness_calls), ([2, 2], []))
+
+
+def test_skill_read_passes_the_reference_and_records_the_read(harness_calls: Calls) -> None:
+    data = json.loads(SPEC_SCENARIOS.read_text(encoding="utf-8"))
+    paths = (READ_SKILL, READ_REFERENCE)
+    _, result, _ = run_selected("", data, paths, _args(arms=READ_ARMS))
+    references = [call["reference"] for call in harness_calls]
+    expect_equal(references, [None, "references/decision-procedure.md"])
+    cells = result["repeats"][0]["mechanisms"]
+    baseline, read = (cells[arm]["harness"] for arm in READ_ARMS)
+    recorded = {"reference_read": True, "file_reads": [{"path": "a.md", "returned": True}]}
+    expect_equal({key: read[key] for key in recorded}, recorded)
+    expect(not recorded.keys() & baseline.keys(), "the baseline claims a read")
+    expect_equal(
+        result["skill_revision_by_arm"], dict(zip(READ_ARMS, (None, "working-tree"), strict=True))
+    )
