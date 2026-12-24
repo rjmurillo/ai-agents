@@ -256,18 +256,17 @@ def _read(path: Path) -> str:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
 
 
-_RENDER_ERRORS = (
-    agent_templates.TemplateGrammarError,
-    agent_templates.MissingPartialError,
-    agent_templates.PartialNewlineError,
-    agent_templates.UnresolvedTagError,
-)
+def _read_shared(path: Path) -> str:
+    try:
+        return str(agent_templates.read_shared_source(path))
+    except (*agent_templates.RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"cannot render {path}: {exc}") from exc
 
 
 def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) -> str:
     try:
         return str(agent_templates.render_claude(tmpl, partials, table or {}))
-    except (*_RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
+    except (*agent_templates.RENDER_ERRORS, agent_capabilities.CapabilityError) as exc:
         raise ConfigError(f"cannot render {tmpl}: {exc}") from exc
 
 
@@ -349,7 +348,7 @@ def collect_divergence(repo_root: Path) -> tuple[dict[Key, str], list[Finding]]:
         found.update(
             _compare_stem(
                 stem,
-                _read(shared),
+                _read_shared(shared),
                 claude_tmpl,
                 copilot_tmpl,
                 agents / "partials",

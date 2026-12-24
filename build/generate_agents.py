@@ -39,6 +39,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR))
 sys.path.insert(0, str(_SCRIPT_DIR / "scripts"))
 
+from agent_templates import RENDER_ERRORS, read_shared_source  # noqa: E402
 from agent_tree_copy import uses_agent_tree_copy  # noqa: E402
 from drift_allowlist import (  # noqa: E402
     AllowedDivergence,
@@ -394,7 +395,13 @@ def generate_agents(
         except ValueError:
             source_unit = None
 
-        content = shared_file.read_text(encoding="utf-8")
+        try:
+            content = read_shared_source(shared_file)
+        except RENDER_ERRORS as exc:
+            # Return now: validate mode reports differences only, so a counted
+            # error would pass the check.
+            print(f"  Error: {exc}", file=sys.stderr)
+            return 2
         parsed = read_yaml_frontmatter(content)
         if not parsed:
             print(f"  Error: Failed to parse frontmatter for {agent_name}", file=sys.stderr)

@@ -39,6 +39,7 @@ from typing import Any, cast
 import _eval_api_adapter as api_adapter
 import _plan_runner as plan_runner
 import _scoring_engine
+from _agent_source import read_agent_source
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -445,7 +446,7 @@ def _read_agent_prompt(agent: str) -> tuple[str, str]:
     path = _assert_under_repo_root(REPO_ROOT / rel)
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found at {path} (looked for {agent}.shared.md)")
-    return _strip_frontmatter(path.read_text(encoding="utf-8")), rel
+    return _strip_frontmatter(read_agent_source(path)), rel
 
 
 def _read_skill_prompt(agent: str, skill_rel: str | None) -> tuple[str, str]:
@@ -792,7 +793,7 @@ def _run_live(
     """Execute the live run loop. Returns exit code."""
     try:
         agent_prompt, agent_prompt_ref = _read_agent_prompt(args.agent)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 
@@ -1310,7 +1311,7 @@ def _run_pilot(
             if "skill" in plan.variants
             else (None, None)
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 

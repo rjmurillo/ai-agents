@@ -73,6 +73,7 @@ if str(_BUILD_SCRIPTS) not in sys.path:
 
 # The renderer's own include parser, so the gate resolves exactly the partials
 # the build expands (canonical-source-mirror rank 1: shared implementation).
+from agent_templates import RENDER_ERRORS, read_shared_source  # noqa: E402
 from instruction_budget_globs import (  # noqa: E402
     UnsupportedApplyToError,
     load_unique_frontmatter,
@@ -137,17 +138,14 @@ NAME_RE = re.compile(r"^[a-z0-9-]{1,64}$")
 MIN_COPIED_RUN = 3
 MIN_COPIED_CHARS = 120
 
-# Skill templates render `{{> slug}}` from this directory. Agent nodes are
-# `*.shared.md` bodies, which `build/generate_agents.py` reads unexpanded, so
-# no agent node can include a partial and the agent tree needs no entry.
+# Skill templates render `{{> slug}}` from this directory. The agent tree needs no
+# entry: `collect_nodes` expands an agent node's `*.shared.md` partials into its body.
 PARTIAL_DIRS: tuple[tuple[str, str], ...] = (("templates/skills/", "templates/skills/partials"),)
 
-# `build/generate_agents.py` reads `templates/agents/*.shared.md` without
-# mustache expansion, so a shared body cannot include a partial and the four
-# approved residue copies named in the security-review reference carry the
-# text verbatim. Partial-derived text is not compared against these files;
-# the owner file's own text still is.
-_RAW_AGENT_BODY = re.compile(r"^templates/agents/[^/]+\.shared\.md$")
+# The four approved residue copies named in the security-review reference are
+# shared agent bodies that carry a skill partial's text verbatim. Partial-derived
+# text is not compared against these files; the owner file's own text still is.
+_SHARED_AGENT_BODY = re.compile(r"^templates/agents/[^/]+\.shared\.md$")
 
 
 class TreeError(Exception):
@@ -382,6 +380,14 @@ def collect_nodes(repo_root: Path) -> tuple[list[Node], list[str]]:
     for path in _candidate_files(repo_root):
         rel = path.relative_to(repo_root).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
+        if "{{>" in text and _SHARED_AGENT_BODY.match(rel):
+            # Compare what the agent ships: policy pasted into an included
+            # partial is still a copy of the owner's text.
+            try:
+                text = read_shared_source(path)
+            except RENDER_ERRORS as exc:
+                defects.append(f"{rel}: partials cannot be expanded: {exc}")
+                continue
         try:
             front = _frontmatter(text)
         except (UnsupportedApplyToError, yaml.YAMLError) as exc:
@@ -578,9 +584,9 @@ def check_graph(nodes: list[Node], owners: dict[str, Node]) -> list[str]:
             if not node.canonical:
                 continue
             for source, text in policy[name]:
-                # A raw agent body cannot include a partial, so its verbatim
-                # copy is approved residue; the owner file is still compared.
-                if source != owner.path and _RAW_AGENT_BODY.match(node.path):
+                # A shared agent body may carry the verbatim copy as approved
+                # residue; the owner file is still compared.
+                if source != owner.path and _SHARED_AGENT_BODY.match(node.path):
                     continue
                 if not _shared_run(node.body, text):
                     continue

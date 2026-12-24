@@ -158,7 +158,12 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
 
 ### Add a New Agent
 
-1. Create `templates/agents/{name}.shared.md`
+1. Create `templates/agents/{name}.shared.md`. Put the body in
+   `templates/agents/partials/{name}-body.mustache`, and include it from the
+   shared file and both `.tmpl` files with `{{> {name}-body}}` on its own line,
+   after the closing `---`. Do not paste the body into the shared file: the
+   structural debt ratchet counts the second copy as new debt, and a branch
+   cannot raise that ceiling
 2. Define frontmatter with platform-specific tools (use toolset references to reduce duplication):
 
    ```yaml
