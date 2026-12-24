@@ -8,8 +8,10 @@ checkout or home directory is mounted. The model gateway is reached through
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -58,6 +60,33 @@ def blob_id(repo: Path, sha: str, path: str) -> str | None:
     """The blob at ``sha:path``, or None when the commit has no such file."""
     listed = git_text(repo, "ls-tree", "-z", sha, "--", path).split("\0")[0]
     return listed.split()[2] if listed else None
+
+
+def tree_blobs(repo: Path, sha: str) -> dict[str, str]:
+    """Every regular file of a commit, mapped to its blob id. Symlinks are left out."""
+    out = {}
+    for entry in git_text(repo, "ls-tree", "-r", "-z", sha).split("\0"):
+        head, _, path = entry.partition("\t")
+        if head.startswith("100"):
+            out[path] = head.split()[2]
+    return out
+
+
+def regular_files(root: Path) -> dict[str, Path]:
+    """Every regular file under ``root``. No symlink is followed, and no ``.git`` is read."""
+    out = {}
+    for folder, names, files in os.walk(root, followlinks=False):
+        names[:] = [name for name in names if name not in (".git", "__pycache__")]
+        for name in files:
+            path = Path(folder, name)
+            if name != ".git" and stat.S_ISREG(path.lstat().st_mode):
+                out[path.relative_to(root).as_posix()] = path
+    return out
+
+
+def blob_hash(path: Path) -> str:
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def export_tree(repo: Path, sha: str, destination: Path) -> None:

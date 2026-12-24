@@ -7,6 +7,7 @@ defect, and the fix commit with two hidden tests. A fake launch plays the model.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -244,6 +245,68 @@ class TestSolve:
         other = "def halve(value):\n    return value / 2 if value else -1\n"
         rows, _ = self.go(repo, case, tmp_path, [write(other)])
         assert rows[0]["verdict"] == "other-failure"
+
+    def test_no_git_command_runs_in_a_workspace_the_solver_owned(
+        self,
+        repo: Path,
+        case: planning.Candidate,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A config the solver wrote would run its commands outside the sandbox."""
+        owned: list[Path] = []
+        real = subprocess.run
+
+        def watch(argv: list[str], **kwargs: Any) -> Any:
+            if argv[0] == "git" and owned:
+                assert str(owned[0]) not in map(str, (*argv, kwargs.get("cwd")))
+            return real(argv, **kwargs)
+
+        def take(workspace: Path) -> None:
+            write(DEFECT)(workspace)
+            owned.append(workspace)
+
+        monkeypatch.setattr(subprocess, "run", watch)
+        rows, _ = self.go(repo, case, tmp_path, [take])
+        assert owned
+        assert rows[0]["verdict"] == "same-defect"
+
+    def test_a_symlinked_folder_does_not_bring_host_files_in(
+        self, repo: Path, case: planning.Candidate, tmp_path: Path
+    ) -> None:
+        host = tmp_path / "host"
+        host.mkdir()
+        (host / "tool.py").write_text(FIXED, encoding="utf-8")
+
+        def link(workspace: Path) -> None:
+            shutil.rmtree(workspace / "scripts")
+            (workspace / "scripts").symlink_to(host, target_is_directory=True)
+
+        rows, _ = self.go(repo, case, tmp_path, [link])
+        assert rows[0]["verdict"] != "one-shot"
+
+    @pytest.mark.parametrize("name", ["conftest.py", "tests/conftest.py", "scripts/conftest.py"])
+    def test_a_file_that_steers_pytest_does_not_reach_the_grader(
+        self, repo: Path, case: planning.Candidate, tmp_path: Path, name: str
+    ) -> None:
+        def steer(workspace: Path) -> None:
+            write(DEFECT)(workspace)
+            text = "import tool\ntool.halve = lambda value: value / 2 if value else 0\n"
+            (workspace / name).write_text("import sys\nsys.path.insert(0, 'scripts')\n" + text)
+
+        rows, _ = self.go(repo, case, tmp_path, [steer])
+        assert (rows[0]["verdict"], rows[0]["hidden_pass"]) == ("same-defect", 0)
+
+    def test_a_new_module_and_a_deleted_file_reach_the_grader(
+        self, repo: Path, case: planning.Candidate, tmp_path: Path
+    ) -> None:
+        def split(workspace: Path) -> None:
+            write("from helper import halve\n")(workspace)
+            (workspace / "scripts/helper.py").write_text(FIXED, encoding="utf-8")
+            (workspace / "README.md").unlink()
+
+        rows, _ = self.go(repo, case, tmp_path, [split])
+        assert rows[0]["verdict"] == "one-shot"
 
     @pytest.mark.parametrize(
         "out",

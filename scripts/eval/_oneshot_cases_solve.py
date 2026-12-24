@@ -121,10 +121,13 @@ def grade_workspace(
 ) -> dict[str, Any]:
     """Grade the workspace. A miss is graded twice, so a slow machine cannot fail a model."""
     started = time.monotonic()
-    outcomes = grade(solver.repo, solver.venv, plan, scratch, workspace)
-    if any(outcomes.get(key) != core.PASS for key in row["hidden"]):
-        again = grade(solver.repo, solver.venv, plan, scratch, workspace)
-        outcomes = again | {key: v for key, v in outcomes.items() if v == core.PASS}
+    try:
+        outcomes = grade(solver.repo, solver.venv, plan, scratch, workspace)
+        if any(outcomes.get(key) != core.PASS for key in row["hidden"]):
+            again = grade(solver.repo, solver.venv, plan, scratch, workspace)
+            outcomes = again | {key: v for key, v in outcomes.items() if v == core.PASS}
+    except OSError as exc:  # for example, a file where the tree needs a directory
+        return {"error": f"the workspace cannot be graded: {type(exc).__name__}"}
     seconds = round(time.monotonic() - started, 1)
     if not outcomes:
         return {"error": "the grader produced no results", "grade_seconds": seconds}

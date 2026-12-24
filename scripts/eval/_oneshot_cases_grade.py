@@ -18,11 +18,13 @@ import _oneshot_cases_core as core
 from _oneshot_cases_plan import Plan, is_source
 from _oneshot_sandbox import (
     Sandbox,
+    blob_hash,
     borrow_history,
     changed_paths,
     export_tree,
-    git_text,
     put_file,
+    regular_files,
+    tree_blobs,
 )
 
 #: A case whose tests need longer costs more to grade than it is worth.
@@ -71,25 +73,43 @@ def run_tests(
     return read_junit(out / "junit.xml")
 
 
-def copy_solution(plan: Plan, workspace: Path, tree: Path) -> None:
-    """Move the solver's source into the grading tree. Its edits under ``tests/`` are ignored."""
-    listed = git_text(workspace, "diff", "--name-only", "-z", "--no-renames", "HEAD")
-    listed += git_text(workspace, "ls-files", "-z", "-o", "--exclude-standard")
-    edited = {path for path in listed.split("\0") if path and not path.startswith("tests/")}
-    for path in sorted(edited | set(plan.removed)):
-        copy_file(workspace / path, tree / path)
+#: Files that steer Python or pytest instead of the change under test.
+HARNESS_FILES = frozenset(
+    ("conftest.py", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
+    + ("pytest.py", "sitecustomize.py", "usercustomize.py")
+)
+
+
+def copy_solution(repo: Path, plan: Plan, workspace: Path, tree: Path) -> None:
+    """Move the solver's source into the grading tree.
+
+    The solver owned the workspace, its ``.git`` included. So no git command runs
+    there: a planted config would execute outside the sandbox. The edits come
+    from a comparison with the trusted repository, and no symlink is followed.
+    Edits under ``tests/`` and to files that steer pytest are ignored, unless the
+    case itself asks for that file.
+    """
+    asked = set(plan.removed)
+    before = tree_blobs(repo, plan.case.commit)
+    after = regular_files(workspace)
+    for path in sorted({*before, *after, *asked}):
+        if path not in asked and (path.startswith("tests/") or Path(path).name in HARNESS_FILES):
+            continue
+        mine = after.get(path)
+        if path in asked or mine is None or blob_hash(mine) != before.get(path):
+            replace_file(mine, tree / path)
     for main, copies in plan.source.items():
         for path in copies:
-            copy_file(workspace / main, tree / path)
+            replace_file(after.get(main), tree / path)
 
 
-def copy_file(source: Path, target: Path) -> None:
-    """Copy a regular file. A missing file or a symlink removes the target."""
-    if source.is_symlink() or not source.is_file():
+def replace_file(source: Path | None, target: Path) -> None:
+    """Copy a regular file over the target. No source removes the target."""
+    if source is None or target.is_symlink():
         target.unlink(missing_ok=True)
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, target)
+    if source is not None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
 
 
 def grade(repo: Path, venv: Path, plan: Plan, scratch: Path, state: Path | str) -> dict[str, str]:
@@ -102,7 +122,7 @@ def grade(repo: Path, venv: Path, plan: Plan, scratch: Path, state: Path | str) 
     for path in plan.overlay:
         put_file(repo, case.fix, path, tree)
     if isinstance(state, Path):
-        copy_solution(plan, state, tree)
+        copy_solution(repo, plan, state, tree)
     elif state == "gold":
         for path in changed_paths(repo, case.commit, case.fix, deleted=True):
             if is_source(path):
