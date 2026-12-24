@@ -27,9 +27,15 @@ also counts as seen, so the workflow never has to commit to this file.
 
 ```bash
 python3 scripts/eval/model_watch.py auto-runs                      # list corpora and their state
-python3 scripts/eval/model_watch.py auto-runs off adr-review-catch-rate
 python3 scripts/eval/model_watch.py check --out-dir .project-toolkit/scratch/model-watch        # detect and plan, no model call
 python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-dir .project-toolkit/scratch/model-watch
+```
+
+To opt a corpus out of later checks, and to opt it back in:
+
+```bash
+python3 scripts/eval/model_watch.py auto-runs off adr-review-catch-rate
+python3 scripts/eval/model_watch.py auto-runs on adr-review-catch-rate
 ```
 
 `check --model` re-runs a named id even when it is known or already has an
@@ -64,7 +70,10 @@ handled because the claim exists. Its entry gets `issue: "claimed"` and an
 `issue_error`, shown in report.md. The claim gets a notice that the run
 finished and must not be re-run, because the result is in the job summary and
 the artifact. The artifact keeps the rendered report in `issue-<model>.md` and
-the notice in `issue-<model>-notice.md`. The job exits 3 at the end.
+the notice in `issue-<model>-notice.md`. The job exits 3 at the end. If the
+notice edit fails too, the claim still reads "in progress" although the paid
+run finished. The entry's `issue_error` then says `notice failed`. Read report.md
+before you re-run that model, or you pay twice.
 
 A claim whose run died stays "in progress". Closing or editing it does not let
 a later run retry the model, because handled state counts open and closed
