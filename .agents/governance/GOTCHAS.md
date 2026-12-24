@@ -653,7 +653,7 @@ Reproduce and fix offline rather than pushing to find out:
 
 ```bash
 python3 .claude/skills/github/scripts/pr/get_pr_context.py --pull-request "$PR" \
-  --output-format json | jq -r .Data.body > body.md
+  --output-format json | jq -er .Data.body > body.md &&
 HAS_SPECS=true PR_BODY="$(cat body.md)" python3 scripts/ci/spec_coverage_verdict.py; echo "exit $?"
 ```
 
@@ -741,7 +741,7 @@ Confirm before re-diagnosing anything:
 
 ```bash
 grep -aoE "🥊 [a-z0-9-]+ \([0-9.]+ seconds\)" push.log | sort -u
-python3 .github/scripts/test_rate_limit.py  # read the graphql row
+python3 .github/scripts/test_rate_limit.py  # read the graphql row and any REFUSED row
 ```
 
 One failed gate named `plugin-load-e2e` plus a remaining count near zero is the

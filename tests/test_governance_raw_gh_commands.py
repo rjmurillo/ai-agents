@@ -1,10 +1,12 @@
-"""Governance docs must not hand an agent a raw ``gh`` command to run.
+"""Governance docs must not require an agent to run a raw ``gh`` command.
 
 ``AGENTS.md`` lists raw ``gh`` under Never. Step 0 of
 ``SECURITY-REVIEW-PROTOCOL.md`` is a MUST step and showed a raw ``gh api``
-block, so following the protocol broke the rule (issue #7894). A fenced block
-is the text an agent copies and runs, so this scan covers fenced lines only.
-Prose may still name a ``gh`` command to describe a past failure.
+block, so following the protocol broke the rule (issue #7894).
+
+The scan covers the two places that hand an agent a command: a fenced block,
+and a line that says MUST and names the command in a code span. Other prose is
+not scanned, so a pass does not prove that no sentence suggests raw ``gh``.
 """
 
 from __future__ import annotations
@@ -19,26 +21,36 @@ GOVERNANCE_DIR = REPO_ROOT / ".agents" / "governance"
 PROTOCOL = GOVERNANCE_DIR / "SECURITY-REVIEW-PROTOCOL.md"
 PRESTEP = "src/claude/skills/review/scripts/codeql_prestep.py"
 
-_FENCE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
-# ``gh`` in command position: line start, or after a shell operator, a
-# substitution, an assignment prefix, or a prompt marker. ``gh auth`` is exempt:
-# it reads the local credential, calls no repository API, and has no skill script.
-_RAW_GH = re.compile(r"(?:^|[|;&(`]|\$ )\s*(?:[A-Za-z_]\w*=\S*\s+)*gh\s+(?!auth\b)[a-z]")
+_QUOTE = re.compile(r"^\s*(?:>\s?)+")
+_FENCE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?(`{3,}(?=[^`]*$)|~{3,})(.*)$")
+# ``gh auth token`` is exempt: it reads the local credential, calls no
+# repository API, and has no skill script.
+_GH = r"gh\s+(?!auth\s+token\b)[a-z-]"
+# Command position: line start, or after a shell operator, a substitution, or a
+# prompt, with any keywords, wrappers, and assignments in between.
+_RAW_GH = re.compile(
+    r"(?:^|[|;&(`]|\$ |> )\s*"
+    r"(?:(?:if|while|until|then|do|else|!|time|sudo|env|xargs|exec|timeout\s+\S+)\s+"
+    r"|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|\S*)\s+)*" + _GH
+)
+_REQUIRED_GH = re.compile(r"\bMUST\b(?! NOT)(?=.*`" + _GH + r")|`" + _GH + r".*\bMUST\b(?! NOT)")
 
 
 def raw_gh_lines(markdown: str) -> list[int]:
-    """Return the 1-based numbers of fenced lines that run ``gh`` directly."""
+    """Return the 1-based numbers of lines that tell an agent to run raw ``gh``."""
     hits: list[int] = []
     opener = ""
-    for number, line in enumerate(markdown.splitlines(), 1):
+    for number, raw_line in enumerate(markdown.splitlines(), 1):
+        line = _QUOTE.sub("", raw_line)
         fence = _FENCE.match(line)
         if fence and not opener:
             opener = fence.group(1)
-            continue
-        if fence and fence.group(1).startswith(opener) and not fence.group(2).strip():
+        elif fence and fence.group(1).startswith(opener) and not fence.group(2).strip():
             opener = ""
-            continue
-        if opener and _RAW_GH.search(line):
+        elif opener:
+            if not line.lstrip().startswith("#") and _RAW_GH.search(line):
+                hits.append(number)
+        elif _REQUIRED_GH.search(line):
             hits.append(number)
     return hits
 
@@ -49,9 +61,18 @@ def raw_gh_lines(markdown: str) -> list[int]:
         "gh api repos/o/r/code-scanning/alerts \\",
         "  gh pr view 1 --json body",
         "$ gh run list",
+        "PS> gh pr list",
         "GH_TOKEN=x gh issue list",
+        'BODY="a b" gh pr create',
         "body=$(gh pr view 1)",
         "true && gh pr merge 1",
+        "if gh pr view 1; then",
+        "for n in 1 2; do gh pr view $n; done",
+        "! gh pr view 1",
+        "xargs gh pr view",
+        "timeout 30 gh api x",
+        "gh -R o/r pr view 1",
+        "gh auth login",
     ],
 )
 def test_scan_finds_a_fenced_raw_command(command: str) -> None:
@@ -59,30 +80,50 @@ def test_scan_finds_a_fenced_raw_command(command: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "line",
+    [
+        "| MUST run `gh act` locally | AGENTS.md | transcript |",
+        "- [ ] Run `gh act` locally before pushing (MUST)",
+    ],
+)
+def test_scan_finds_a_required_raw_command_in_prose(line: str) -> None:
+    assert raw_gh_lines(line) == [1]
+
+
+@pytest.mark.parametrize(
     "markdown",
     [
         "",
         "Prose may name `gh api` or say gh pr view.\n",
+        "MUST NOT run `gh pr create`.\n",
+        "MUST NOT use raw `gh` commands when a skill exists.\n",
         "```bash\npython3 .claude/skills/github/scripts/pr/get_pr_context.py\n```\n",
-        "```bash\n# the script calls gh api for you\n```\n",
+        "```bash\n# (gh api) runs inside the script\n```\n",
         "```text\nhigh pr count\n```\n",
         '```bash\nCOPILOT_GITHUB_TOKEN="$(gh auth token)" git push\n```\n',
         "```bash\ntrue\n```\ngh pr view 1\n",
+        "``` x ``` is a code span\ngh pr view 1\n",
     ],
 )
-def test_scan_ignores_text_that_runs_no_raw_command(markdown: str) -> None:
+def test_scan_ignores_text_that_requires_no_raw_command(markdown: str) -> None:
     assert raw_gh_lines(markdown) == []
 
 
-def test_a_shorter_fence_does_not_close_a_longer_one() -> None:
-    assert raw_gh_lines("````md\n```bash\n```\ngh pr view 1\n````\n") == [4]
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        ("````md\n```bash\n```\ngh pr view 1\n````\n", [4]),
+        ("~~~bash\ntrue\ngh pr view 1\n", [3]),
+        ("> ```bash\n> gh pr view 1\n> ```\n", [2]),
+        ("- ```bash\n  gh pr view 1\n  ```\n", [2]),
+    ],
+    ids=["shorter-inner-fence", "unclosed", "blockquote", "list-item"],
+)
+def test_scan_tracks_fence_shapes(markdown: str, expected: list[int]) -> None:
+    assert raw_gh_lines(markdown) == expected
 
 
-def test_an_unclosed_fence_is_scanned_to_the_end() -> None:
-    assert raw_gh_lines("~~~bash\ntrue\ngh pr view 1\n") == [3]
-
-
-def test_no_governance_doc_shows_a_raw_gh_command() -> None:
+def test_no_governance_doc_requires_a_raw_gh_command() -> None:
     docs = sorted(GOVERNANCE_DIR.rglob("*.md"))
     assert PROTOCOL in docs, "the scan must reach the protocol it guards"
 
@@ -95,9 +136,11 @@ def test_no_governance_doc_shows_a_raw_gh_command() -> None:
     assert hits == [], "use a github skill script instead of raw gh"
 
 
-def test_protocol_step_0_names_the_supported_reader() -> None:
+def test_protocol_step_0_allows_only_the_prestep() -> None:
     text = PROTOCOL.read_text(encoding="utf-8")
     step_0 = text.split("### Step 0:", 1)[1].split("\n### ", 1)[0]
 
     assert PRESTEP in step_0
     assert (REPO_ROOT / PRESTEP).is_file()
+    assert "`not read`" in step_0, "a missing result must never read as clean"
+    assert "code-scanning/alerts" not in step_0

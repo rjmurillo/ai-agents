@@ -29,13 +29,11 @@ When external reviewers (Gemini Code Assist, human reviewers) identify vulnerabi
 
 **BEFORE manual code review**, security agent MUST check the CodeQL results. In `/review`, the security axis reads them through the pre-step `src/claude/skills/review/scripts/codeql_prestep.py` (ADR-041 amendment 2026-11-09). It prints one JSON outcome: `CURRENT`, `CLEAN`, `FINDINGS`, `STALE`, `NOT ANALYZED`, or `SKIPPED`. `STALE`, `NOT ANALYZED`, and `SKIPPED` are never clean.
 
-The pre-step is the only supported path, and `/review` is its only caller. The security agent has no shell and never runs it:
+The pre-step is the only supported path, and `/review` is its only caller. `/review` attaches the `alerts` to the security agent's input for `CURRENT` and `FINDINGS` only. For every outcome it prints a `CodeQL:` status line, and that line is the record.
 
-- `CURRENT` or `FINDINGS`: `/review` attaches the `alerts` to the security agent's input.
-- Any other outcome: nothing is attached. The `CodeQL:` status line that `/review` prints is the record.
-- No `/review` run for this change: report the CodeQL status as `not read` under **Validation Status**, never as clean. The calling session then runs `/review`.
+When the input has no CodeQL results, the security agent reports the CodeQL status as `not read` under **Validation Status**, never as clean. If no `/review` ran on this change, the calling session runs it.
 
-Do not query the alerts endpoint by hand. That skips the scanner-input guard and the origin filter that the pre-step applies.
+Do not run a shell command against the alerts endpoint. Any other read, an MCP tool included, skips the scanner-input guard and the origin filter that the pre-step applies, so it never replaces the pre-step result.
 
 **Why**: Prevents missing vulnerabilities that automated tools already detected. The agent's value is interpretation, not detection.
 
