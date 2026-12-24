@@ -13,6 +13,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
 
+import _dotnet_proof_arms as arms  # noqa: E402
 import eval_dotnet_declaration_proof as proof  # noqa: E402
 
 DOC = "a\n```csharp\nusing System;\nMath.Abs(1);\n```\n```python\nx\n```\n"
@@ -23,16 +24,16 @@ def row(name: str, kind: str) -> dict[str, Any]:
 
 
 def test_csharp_fences_keeps_only_csharp_and_its_opening_line() -> None:
-    assert proof.csharp_fences(DOC) == {2: "using System;\nMath.Abs(1);"}
+    assert arms.csharp_fences(DOC) == {2: "using System;\nMath.Abs(1);"}
 
 
 def test_csharp_fences_ignores_an_unclosed_fence() -> None:
-    assert proof.csharp_fences("```cs\nMath.Abs(1);\n") == {}
+    assert arms.csharp_fences("```cs\nMath.Abs(1);\n") == {}
 
 
 def test_edit_fence_changes_one_name_and_no_line_number() -> None:
     edited = proof.edit_fence(DOC, 2, "Math.Abs", "Math.Absolute")
-    assert proof.csharp_fences(edited) == {2: "using System;\nMath.Absolute(1);"}
+    assert arms.csharp_fences(edited) == {2: "using System;\nMath.Absolute(1);"}
     assert len(edited.splitlines()) == len(DOC.splitlines())
 
 
@@ -51,11 +52,11 @@ def test_unproven_names_reports_missing_members_and_unknown_types_only() -> None
         row("Message", "dependent"),
         row("Math", "proven"),
     ]
-    assert proof.unproven_names(rows, {"Order"}) == {"Absolute", "SqlException"}
+    assert arms.unproven_names(rows, {"Order"}) == {"Absolute", "SqlException"}
 
 
 def test_a_missing_member_stays_a_finding_when_the_document_declares_that_name() -> None:
-    assert proof.unproven_names([row("Order", "missing")], {"Order"}) == {"Order"}
+    assert arms.unproven_names([row("Order", "missing")], {"Order"}) == {"Order"}
 
 
 CASES = {
@@ -107,6 +108,13 @@ def test_score_cases_penalizes_silence_and_noise() -> None:
     noisy = proof.score_cases(lambda d: {f"{k}:2": {"Abs"} for k in d}, {"d.md": DOC}, CASES)
     assert proof.tally(noisy, "dev")["preserved"] == [0, 1]
     assert proof.tally(noisy, "heldout") == {"correct": [0, 0]}
+
+
+def test_dump_rows_keeps_the_data_and_one_record_per_line() -> None:
+    value = {"a": [{"x": 1, "y": "z"}, {"x": 2, "y": "w"}], "b": {}, "c": [1, 2], "d": [[], [3]]}
+    text = proof.dump_rows(value)
+    assert json.loads(text) == value
+    assert '    {"x": 1, "y": "z"},\n' in text
 
 
 def test_count_payoff_groups_causes_and_counts_inventions() -> None:
@@ -209,16 +217,16 @@ def test_scanner_arm_refuses_a_document_outside_the_scan_folder(path: str) -> No
 
 def test_tree_digest_changes_with_content_and_with_a_name(tmp_path: Path) -> None:
     (tmp_path / "a.dll").write_bytes(b"1")
-    first = proof.tree_digest(tmp_path)
+    first = arms.tree_digest(tmp_path)
     (tmp_path / "a.dll").write_bytes(b"2")
-    second = proof.tree_digest(tmp_path)
+    second = arms.tree_digest(tmp_path)
     (tmp_path / "a.dll").rename(tmp_path / "b.dll")
-    assert len({first, second, proof.tree_digest(tmp_path)}) == 3
+    assert len({first, second, arms.tree_digest(tmp_path)}) == 3
 
 
 def fake_sdk(root: Path) -> Path:
-    roslyn = root / "sdk" / proof.SDK_VERSION / "Roslyn" / "bincore"
-    pack = root / "packs" / "Microsoft.NETCore.App.Ref" / proof.PACK_VERSION / "ref" / "net10.0"
+    roslyn = root / "sdk" / arms.SDK_VERSION / "Roslyn" / "bincore"
+    pack = root / "packs" / "Microsoft.NETCore.App.Ref" / arms.PACK_VERSION / "ref" / "net10.0"
     for folder in (roslyn, pack):
         folder.mkdir(parents=True)
     for name in ("csc.dll", "Microsoft.CodeAnalysis.dll", "Microsoft.CodeAnalysis.CSharp.dll"):
@@ -238,7 +246,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch, reply: Any) -> list[list[str]]:
             return subprocess.CompletedProcess(command, 0, reply(json.loads(kwargs["input"])), "")
         return subprocess.CompletedProcess(command, 0, "", "")
 
-    monkeypatch.setattr(proof.subprocess, "run", run)
+    monkeypatch.setattr(arms.subprocess, "run", run)
     return calls
 
 
@@ -253,7 +261,7 @@ def test_proof_arm_binds_with_pinned_inputs_and_records_cost(
     assert arm({"d.md": DOC}, ("System",)) == {"d.md:2": {"Absolute"}}
     assert arm.peak_rss_kib == 2048
     assert calls[-1][-1] == "System"
-    assert proof.PACK_VERSION in calls[-1][-2]
+    assert arms.PACK_VERSION in calls[-1][-2]
 
 
 def test_proof_arm_refuses_partial_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
