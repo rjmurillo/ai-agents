@@ -163,7 +163,6 @@ def cmd_check(
         clock=clock,
         notes=(note,) if note else (),
     )
-    opts.out_dir.mkdir(parents=True, exist_ok=True)
     report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
     print(render_report(report), end="")
     if _credential_deferred(report):

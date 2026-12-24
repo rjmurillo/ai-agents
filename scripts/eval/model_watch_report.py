@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, Required, TypedDict
 
-from model_watch_registry import parse_json
+from model_watch_registry import EXIT_CONFIG, WatchError, parse_json
 from model_watch_values import NOT_RECORDED, tail_text
 
 if TYPE_CHECKING:
@@ -197,12 +197,34 @@ def render_report(report: Report) -> str:
     return "\n".join(head) + "\n" + "\n\n".join(sections) + ("\n" if sections else "")
 
 
+def make_out_dir(out_dir: Path) -> None:
+    """Create the output directory.
+
+    Raises:
+        WatchError: The path exists as a file or cannot be created (exit code 2).
+    """
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        msg = f"cannot use --out-dir {out_dir}: {exc}"
+        raise WatchError(msg, EXIT_CONFIG) from exc
+
+
 def write_outputs(report: Report, out_dir: Path, environ: Mapping[str, str]) -> None:
-    """Write report.json and report.md, and append the report to the job summary."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    """Write report.json and report.md, and append the report to the job summary.
+
+    Raises:
+        WatchError: report.json or report.md cannot be written (exit code 2).
+    """
     markdown = render_report(report)
-    (out_dir / "report.md").write_text(markdown, encoding="utf-8")
+    try:
+        make_out_dir(out_dir)
+        payload = json.dumps(report, indent=2) + "\n"
+        (out_dir / "report.json").write_text(payload, encoding="utf-8")
+        (out_dir / "report.md").write_text(markdown, encoding="utf-8")
+    except OSError as exc:
+        msg = f"cannot write the report to {out_dir}: {exc}"
+        raise WatchError(msg, EXIT_CONFIG) from exc
     if summary := environ.get(SUMMARY_ENV):
         try:
             with Path(summary).open("a", encoding="utf-8") as handle:

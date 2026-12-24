@@ -98,10 +98,15 @@ def fetch_url(
         The response body, at most one byte past the cap so the caller can see it overflow.
 
     Raises:
-        WatchError: The URL is not https, the server answers other than 200, or the read
-            passes `CATALOG_DEADLINE_S` (exit code 3).
+        WatchError: The URL is not https or does not parse, the server answers other than
+            200, or the read passes `CATALOG_DEADLINE_S` (exit code 3).
     """
-    parts = urllib.parse.urlsplit(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        msg = f"catalog URL does not parse: {url}: {exc}"
+        raise WatchError(msg, EXIT_EXTERNAL) from exc
     if parts.scheme != "https" or not parts.hostname:
         msg = f"catalog URL must be https: {url}"
         raise WatchError(msg, EXIT_EXTERNAL)
@@ -112,7 +117,7 @@ def fetch_url(
     # timeout, not by the deadline. The deadline bounds the body read loop, where
     # each read gets a socket timeout that never outlasts the time left.
     deadline = clock() + CATALOG_DEADLINE_S
-    conn = connect(parts.hostname, parts.port, timeout=CATALOG_TIMEOUT_S)
+    conn = connect(parts.hostname, port, timeout=CATALOG_TIMEOUT_S)
     try:
         conn.request(
             "GET", target, headers={"User-Agent": "model-watch", "Accept": "application/json"}

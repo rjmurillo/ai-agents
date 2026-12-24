@@ -186,11 +186,16 @@ def run_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) 
         The results JSON the runner wrote.
 
     Raises:
-        CorpusError: The run exited non-zero or wrote no readable results.
+        CorpusError: The old result could not be removed, or the run exited non-zero or
+            wrote no readable results.
     """
     _require_plain_id(model)
     out = opts.out_dir / f"{corpus.id}--{model}.json"
-    out.unlink(missing_ok=True)
+    try:
+        out.unlink(missing_ok=True)
+    except OSError as exc:
+        msg = f"cannot remove the old result {out.name}: {exc}"
+        raise CorpusError(msg) from exc
     extra = ["--output", str(out), *(corpus.smoke_args if opts.smoke else ())]
     result = run_cmd(_runner_argv(corpus, model, extra), LIVE_TIMEOUT_S)
     if result.returncode != 0:

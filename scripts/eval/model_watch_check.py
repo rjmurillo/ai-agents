@@ -35,6 +35,7 @@ from model_watch_report import (
     ModelEntry,
     ProviderCount,
     Report,
+    make_out_dir,
     progress_line,
     run_url,
     write_outputs,
@@ -228,9 +229,10 @@ def check(
     `opts.forced` names model ids to re-run even when they are known or
     already have a watch issue, such as a model first seen while live re-runs
     were off. The catalog is not read for them, they are not capped, and no
-    second issue is filed. Any error, before or inside the model loop, is
-    written to the report's `error` field and the report files are written
-    before it propagates.
+    second issue is filed. An unusable output directory stops the pass first,
+    with exit code 2 and no report. Any later error, before or inside the
+    model loop, is written to the report's `error` field and the report files
+    are written before it propagates.
 
     Returns:
         The report, and whether any corpus FAILED.
@@ -246,6 +248,7 @@ def check(
         report["run_url"] = link
     if opts.notes:
         report["notes"] = list(opts.notes)
+    make_out_dir(opts.out_dir)
     tools.gate.start()
     try:
         _run_models(registry, opts, tools, report)
