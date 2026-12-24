@@ -253,6 +253,23 @@ class TestSummarizeSection:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "sections",
+    [[], [Section(heading="preamble", level=0, content="", slug="preamble")]],
+)
+def test_index_without_sections_stays_empty(sections: list[Section]) -> None:
+    """Issue #7878: an instruction that points at no section would be noise."""
+    assert not build_index(sections, ".d")
+
+
+def test_documented_format_shows_the_generated_first_line() -> None:
+    """The skill's Output Index Format must match what the script writes."""
+    section = Section(heading="API", level=2, content="Calls.", slug="api")
+    first_line = build_index([section], ".d").splitlines()[0]
+    skill = (SCRIPTS_DIR.parent / "SKILL.md").read_text(encoding="utf-8")
+    assert first_line in skill.splitlines()
+
+
 class TestBuildIndex:
     def test_produces_pipe_delimited_format(self):
         sections = [
@@ -264,10 +281,18 @@ class TestBuildIndex:
             ),
             Section(heading="Testing", level=2, content="80% coverage required.", slug="testing"),
         ]
-        index = build_index(sections, ".details")
-        assert "[Architecture]" in index
-        assert "|Layered design. (see: .details/architecture.md)" in index
-        assert "[Testing]" in index
+        instruction = (
+            "IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning "
+            "for any task these sections cover."
+        )
+        expected = (
+            instruction,
+            "[Architecture]",
+            "|Layered design. (see: .details/architecture.md)",
+            "[Testing]",
+            "|80% coverage required. (see: .details/testing.md)",
+        )
+        assert build_index(sections, ".details") == "\n".join(expected)
 
     def test_skips_empty_preamble(self):
         sections = [
@@ -284,34 +309,6 @@ class TestBuildIndex:
         ]
         index = build_index(sections, ".d")
         assert "[Overview]" in index
-
-    def test_index_opens_with_the_retrieval_instruction(self):
-        """Issue #7878: the pointers alone do not make every model open the files."""
-        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
-
-        lines = build_index(sections, ".d").split("\n")
-
-        assert lines == [
-            "IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning "
-            "for any task these sections cover.",
-            "[API]",
-            "|Calls. (see: .d/api.md)",
-        ]
-
-    def test_documented_format_shows_the_generated_first_line(self):
-        """The skill's Output Index Format must match what the script writes."""
-        sections = [Section(heading="API", level=2, content="Calls.", slug="api")]
-        skill = (SCRIPTS_DIR.parent / "SKILL.md").read_text(encoding="utf-8")
-
-        assert build_index(sections, ".d").split("\n")[0] in skill.split("\n")
-
-    @pytest.mark.parametrize(
-        "sections",
-        [[], [Section(heading="preamble", level=0, content="", slug="preamble")]],
-    )
-    def test_index_without_sections_stays_empty(self, sections):
-        """An instruction that points at no section would be noise."""
-        assert build_index(sections, ".d") == ""
 
     def test_duplicate_slugs_use_unique_detail_references(self):
         sections = [
