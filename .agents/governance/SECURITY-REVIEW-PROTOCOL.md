@@ -27,13 +27,9 @@ When external reviewers (Gemini Code Assist, human reviewers) identify vulnerabi
 
 ### Step 0: Check CodeQL Alerts FIRST (Required)
 
-**BEFORE manual code review**, security agent MUST fetch CodeQL alerts. In `/review`, the security axis reads CodeQL results through the pre-step `src/claude/skills/review/scripts/codeql_prestep.py` (ADR-041 amendment 2026-11-09). It prints one JSON outcome: `CURRENT`, `CLEAN`, `FINDINGS`, `STALE`, `NOT ANALYZED`, or `SKIPPED`. `STALE`, `NOT ANALYZED`, and `SKIPPED` are never clean.
+**BEFORE manual code review**, security agent MUST check the CodeQL results. In `/review`, the security axis reads them through the pre-step `src/claude/skills/review/scripts/codeql_prestep.py` (ADR-041 amendment 2026-11-09). It prints one JSON outcome: `CURRENT`, `CLEAN`, `FINDINGS`, `STALE`, `NOT ANALYZED`, or `SKIPPED`. `STALE`, `NOT ANALYZED`, and `SKIPPED` are never clean.
 
-```bash
-# Direct read through the GitHub API
-gh api repos/{owner}/{repo}/code-scanning/alerts \
-  --jq '.[] | select(.state=="open")'
-```
+The pre-step is the only supported path. The security agent has no shell, so it reads the `alerts` that `/review` attaches to its input. When the input carries no CodeQL results, report the CodeQL status as `not read` under **Validation Status**, never as clean. The calling session then runs `/review` on the branch to get them. Do not query the alerts endpoint by hand: that skips the scanner-input guard and the origin filter that the pre-step applies.
 
 **Why**: Prevents missing vulnerabilities that automated tools already detected. The agent's value is interpretation, not detection.
 
