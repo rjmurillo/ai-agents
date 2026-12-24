@@ -60,7 +60,7 @@ def _counts(finding: Finding) -> tuple[float, float, float]:
 
 
 def _copy(call: list[JsonObject], source: str, stamp: str | None = None) -> list[JsonObject]:
-    """The records a resumed session writes for a call that session ``source`` made."""
+    # The records a resumed session writes for a call that session ``source`` made.
     copied: list[JsonObject] = [
         {**record, "forkedFrom": {"sessionId": source, "messageUuid": "x"}} for record in call
     ]
