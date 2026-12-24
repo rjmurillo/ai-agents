@@ -111,30 +111,21 @@ BLOCKERS = {
 }
 
 
-def _blocked(output: str, failed: str = FAILED, worked: str = WORKED) -> list[bool]:
-    events = [_shell(failed, f"Exit code 1\n{output}", ok=False), _shell(worked)]
-    return [candidate.blocked for candidate in workaround_candidates(events)]
-
-
 @pytest.mark.parametrize("output", BLOCKERS.values(), ids=BLOCKERS.keys())
-def test_an_error_that_names_an_outside_blocker_is_marked(output: str) -> None:
-    require_equal(_blocked(output), [True])
-
-
-def test_an_argument_error_is_listed_but_not_marked() -> None:
-    require_equal(_blocked("error: unrecognized arguments: --base-ref"), [False])
-
-
-def test_a_check_that_could_not_start_is_marked() -> None:
-    missing = "/usr/bin/python3: No module named pytest"
+def test_a_check_that_could_not_start_is_a_candidate(output: str) -> None:
     failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
-    require_equal(_blocked(missing, failed, worked), [True])
+    require_equal(_seen(output, failed, worked), 1)
+
+
+def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
+    failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
+    require_equal(_seen("error: the run stopped early", failed, worked), 0)
 
 
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     output = "E   ModuleNotFoundError: No module named 'yaml'\n=== 1 failed, 3 passed in 1s ==="
-    require_equal(_blocked(output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py"), [])
+    require_equal(_seen(output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py"), 0)
 
 
 def test_a_safety_denial_that_mentions_a_blocker_is_not_a_candidate() -> None:
-    require_equal(_blocked("The safety check denied this command: Permission denied"), [])
+    require_equal(_seen("The safety check denied this command: Permission denied"), 0)

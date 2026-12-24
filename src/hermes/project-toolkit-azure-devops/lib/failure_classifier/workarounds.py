@@ -203,8 +203,6 @@ class WorkaroundCandidate(NamedTuple):
     ``succeeded`` holds those intervening calls, not the retry.
     ``seen`` is how many failures with the same error collapsed into this one.
     ``first_index`` is the transcript position of the first failure.
-    ``blocked`` is true when the error names an outside blocker, such as a
-    missing module or a held lock. Those are the candidates the Stop hook counts.
     """
 
     tool: str
@@ -214,7 +212,6 @@ class WorkaroundCandidate(NamedTuple):
     kind: str
     seen: int = 1
     first_index: int = 0
-    blocked: bool = False
 
 
 def _tokens(text: str) -> frozenset[str]:
@@ -422,7 +419,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = existing._replace(seen=existing.seen + 1)
+            grouped[key] = _with_count(existing, existing.seen + 1)
             continue
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
@@ -432,9 +429,20 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             kind=kind,
             seen=1,
             first_index=index,
-            blocked=names_a_blocker(event.error),
         )
     return list(grouped.values())
+
+
+def _with_count(candidate: WorkaroundCandidate, count: int) -> WorkaroundCandidate:
+    return WorkaroundCandidate(
+        tool=candidate.tool,
+        failed=candidate.failed,
+        error=candidate.error,
+        succeeded=candidate.succeeded,
+        kind=candidate.kind,
+        seen=count,
+        first_index=candidate.first_index,
+    )
 
 
 UNMARKED_MAX = 20

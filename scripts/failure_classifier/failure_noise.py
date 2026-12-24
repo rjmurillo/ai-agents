@@ -14,12 +14,10 @@ tool that a later call got past. Most failed calls in a session are not that.
 - a safety check denied the command, or the harness could not run that check.
 
 Each pattern was seen in local transcripts, on 2026-11-28 or 2026-12-23. A miss
-here leaves a noisy lead in the report; a wrong match drops a real one. The
-labels behind the 2026-12-23 patterns are in
-``.project-toolkit/analysis/issue-7950-keep-rate-report.md``.
+here leaves a noisy lead in the report; a wrong match drops a real one.
 
 ``names_a_blocker`` answers the opposite question: which failures say outright
-that the environment stood in the way. The Stop hook counts only those.
+that the environment stood in the way. Those are leads even from a check command.
 
 Stdlib only, plus ``command_shape``.
 """
