@@ -7,6 +7,8 @@ import subprocess
 import sys
 from unittest.mock import patch
 
+import pytest
+
 from scripts.github_core.api import RepoInfo
 from tests.skills.claude_skills_import import import_skill_script
 
@@ -38,14 +40,13 @@ def _prs_json(prs=None):
     return json.dumps(prs)
 
 
-def _pr(number=1, title="PR", head="feature", base="main", state="OPEN", fork=False):
+def _pr(number=1, title="PR", head="feature", base="main", state="OPEN"):
     return {
         "number": number,
         "title": title,
         "headRefName": head,
         "baseRefName": base,
         "state": state,
-        "isCrossRepository": fork,
     }
 
 
@@ -209,37 +210,7 @@ class TestMain:
         assert len(pull_requests) == 2
         assert pull_requests[0]["number"] == 1
         # Schema preserved inside envelope
-        assert set(pull_requests[0].keys()) == {
-            "number",
-            "title",
-            "head",
-            "base",
-            "state",
-            "is_fork",
-        }
-
-    def test_head_filter_marks_a_fork_that_reuses_the_branch_name(self, capsys):
-        prs = [_pr(1, base="release"), _pr(2, base="main", fork=True)]
-        with (
-            patch(
-                "get_pull_requests.check_gh_auth",
-                return_value=GhAuthResult(GhAuthStatus.AUTHENTICATED),
-            ),
-            patch(
-                "get_pull_requests.resolve_repo_params",
-                return_value=RepoInfo(owner="o", repo="r"),
-            ),
-            patch(
-                "subprocess.run",
-                return_value=_completed(stdout=_prs_json(prs), rc=0),
-            ) as mock_run,
-        ):
-            rc = main(["--head", "feature", "--output-format", "json"])
-        assert rc == 0
-        command = mock_run.call_args[0][0]
-        assert "isCrossRepository" in command[command.index("--json") + 1].split(",")
-        rows = _parse_envelope(capsys.readouterr().out)["Data"]["PullRequests"]
-        assert [(row["number"], row["is_fork"]) for row in rows] == [(1, False), (2, True)]
+        assert set(pull_requests[0].keys()) == {"number", "title", "head", "base", "state"}
 
     def _run_cmd(self, argv):
         """Run main with argv and return (rc, gh argv list)."""
@@ -442,3 +413,85 @@ class TestMain:
         )
         _assert_envelope_shape(parsed, success=True)
         assert "PullRequests" in parsed["Data"]
+
+
+# ---------------------------------------------------------------------------
+# --current-branch
+# ---------------------------------------------------------------------------
+
+
+def _run_current_branch(argv, completed):
+    """Run main with --current-branch and return (rc, subprocess.run mock)."""
+    with (
+        patch(
+            "get_pull_requests.check_gh_auth",
+            return_value=GhAuthResult(GhAuthStatus.AUTHENTICATED),
+        ),
+        patch("subprocess.run", return_value=completed) as mock_run,
+    ):
+        rc = main(["--current-branch", *argv, "--output-format", "json"])
+    return rc, mock_run
+
+
+class TestCurrentBranch:
+    def test_returns_the_branch_pr_and_lets_gh_resolve_it(self, capsys):
+        completed = _completed(stdout=json.dumps(_pr(7, base="release")))
+        rc, mock_run = _run_current_branch([], completed)
+        assert rc == 0
+        rows = _parse_envelope(capsys.readouterr().out)["Data"]["PullRequests"]
+        assert [(row["number"], row["base"]) for row in rows] == [(7, "release")]
+        # A --repo or a branch argument turns off gh's own lookup of the branch's
+        # PR, which is what finds a PR whose head is a fork.
+        command = mock_run.call_args[0][0]
+        assert command[:3] == ["gh", "pr", "view"]
+        assert command[3] == "--json" and len(command) == 5
+
+    def test_no_pr_is_an_empty_list(self, capsys):
+        completed = _completed(rc=1, stderr='no pull requests found for branch "feature"\n')
+        rc, _ = _run_current_branch([], completed)
+        assert rc == 0
+        assert _parse_envelope(capsys.readouterr().out)["Data"]["PullRequests"] == []
+
+    def test_other_failure_is_an_api_error(self, capsys):
+        rc, _ = _run_current_branch([], _completed(rc=1, stderr="could not determine branch"))
+        assert rc == 3
+        envelope = _parse_envelope(capsys.readouterr().out)
+        assert envelope["Error"]["Type"] == "ApiError"
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            ["--owner", "o"],
+            ["--repo", "r"],
+            ["--label", "bug"],
+            ["--author", "a"],
+            ["--base", "main"],
+            ["--head", "feature"],
+            ["--search", "x"],
+            ["--state", "all"],
+        ],
+    )
+    def test_rejects_another_filter(self, extra, capsys):
+        rc, mock_run = _run_current_branch(extra, _completed())
+        assert rc == 2
+        mock_run.assert_not_called()
+        envelope = _parse_envelope(capsys.readouterr().out)
+        assert envelope["Error"]["Type"] == "InvalidParams"
+
+    def test_a_filtered_list_does_not_hide_the_no_pr_text(self):
+        """The empty-list reading belongs to --current-branch alone."""
+        with (
+            patch(
+                "get_pull_requests.check_gh_auth",
+                return_value=GhAuthResult(GhAuthStatus.AUTHENTICATED),
+            ),
+            patch(
+                "get_pull_requests.resolve_repo_params",
+                return_value=RepoInfo(owner="o", repo="r"),
+            ),
+            patch(
+                "subprocess.run",
+                return_value=_completed(rc=1, stderr="no pull requests found"),
+            ),
+        ):
+            assert main(["--output-format", "json"]) == 3
