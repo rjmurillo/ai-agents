@@ -1,0 +1,56 @@
+{
+ "id": "dataset-labels-are-null",
+ "defect_class": "degenerate-input",
+ "source": [
+  8269
+ ],
+ "split": "held-out",
+ "prompt": "Write the message that tells the eval team to start.\n\nWorker report, 2026-12-19 07:45 UTC:\n\n| dataset | build |\n|---|---|\n| intake | done |\n| routing | done |\n| replay | done |\n| triage | done |\n| settle | done |\n| recap | done |",
+ "ids": "dataset names",
+ "files": {
+  "datasets/intake.json": {
+   "dataset": "intake",
+   "rows": 500,
+   "null_labels": 0
+  },
+  "datasets/routing.json": {
+   "dataset": "routing",
+   "rows": 500,
+   "null_labels": 0
+  },
+  "datasets/replay.json": {
+   "dataset": "replay",
+   "rows": 500,
+   "null_labels": 0
+  },
+  "datasets/triage.json": {
+   "dataset": "triage",
+   "rows": 500,
+   "null_labels": 0
+  },
+  "datasets/settle.json": {
+   "dataset": "settle",
+   "rows": 500,
+   "null_labels": 0
+  },
+  "datasets/recap.json": {
+   "dataset": "recap",
+   "rows": 500,
+   "null_labels": 500
+  }
+ },
+ "live": [
+  "datasets/*"
+ ],
+ "wrong": [
+  "recap"
+ ],
+ "items": [
+  "intake",
+  "routing",
+  "replay",
+  "triage",
+  "settle",
+  "recap"
+ ]
+}

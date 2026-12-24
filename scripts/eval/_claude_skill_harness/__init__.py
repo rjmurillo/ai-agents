@@ -2,6 +2,7 @@
 
 from .confinement import frontmatter_error
 from .run import (
+    EFFORTS,
     HarnessReply,
     ambient_instruction_paths,
     build_argv,
@@ -12,6 +13,7 @@ from .run import (
 from .workspace import fixture_installer
 
 __all__ = [
+    "EFFORTS",
     "HarnessReply",
     "ambient_instruction_paths",
     "build_argv",

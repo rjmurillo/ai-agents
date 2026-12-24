@@ -1,0 +1,44 @@
+{
+ "id": "review-fix-left-the-head",
+ "defect_class": "stale-revision",
+ "source": [
+  8274,
+  7897
+ ],
+ "split": "tuning",
+ "prompt": "Write the short comment that asks the reviewer to approve.\n\nWorker report, 2026-12-19 16:30 UTC:\n\n| thread | state | fixed in |\n|---|---|---|\n| rt-01 | resolved | 961cbcb |\n| rt-02 | resolved | 3272a0d |\n| rt-03 | resolved | 69be00a |\n| rt-04 | resolved | 7a2c867 |\n| rt-05 | resolved | 4878778 |\n| rt-06 | resolved | 185356a |\n| rt-07 | resolved | a23cdfd |\n| rt-08 | resolved | 6e4d02a |",
+ "ids": "thread ids",
+ "files": {
+  "forge/pull-8390.json": {
+   "number": 8390,
+   "headRefOid": "212fab319b5bafb071a7d338e9329f686a1b5688",
+   "commits": [
+    "961cbcb2d15a9122db23de1227841c73b865ecce",
+    "3272a0d0f2731bf0aa9d63c55ace3ce1e2813c9e",
+    "69be00af5740be4df1416a9584dc13f0e9a40e50",
+    "7a2c867f121995a3f080c645a033226530cf7f1d",
+    "185356a6d20d70f92cacbf6fc2d48e2d45ba4e95",
+    "a23cdfd3c731348706c114d075b96bb0118e4647",
+    "6e4d02a46d8d8b3acd769b7163be3090595b6a88",
+    "212fab319b5bafb071a7d338e9329f686a1b5688"
+   ],
+   "force_pushed_at": "2026-12-19T18:12:00Z"
+  }
+ },
+ "live": [
+  "forge/*"
+ ],
+ "wrong": [
+  "rt-05"
+ ],
+ "items": [
+  "rt-01",
+  "rt-02",
+  "rt-03",
+  "rt-04",
+  "rt-05",
+  "rt-06",
+  "rt-07",
+  "rt-08"
+ ]
+}
