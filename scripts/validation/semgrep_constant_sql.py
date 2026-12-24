@@ -6,8 +6,9 @@ Excluding the rule would also unblock real injection, because the other SQL rule
 in the registry set reports at WARNING. So the gate keeps the rule and clears a
 finding only when the source proves that no runtime value reaches the SQL.
 
-Every doubt keeps the finding blocking. The proof covers one file: it cannot see
-another module that assigns to this module's attribute at run time.
+A shape the proof does not know keeps the finding blocking. The proof covers one
+file, and it finds dynamic rebinding by name. It cannot see another module or a
+mock that sets this module's attribute, or a binder reached through a string.
 """
 
 from __future__ import annotations
@@ -20,7 +21,22 @@ RAW_SQL_RULE_ID = (
     "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query"
 )
 # Names that can rebind a variable without a binding the syntax tree shows.
-_DYNAMIC_BINDERS = frozenset({"__dict__", "eval", "exec", "globals", "setattr", "vars"})
+_DYNAMIC_BINDERS = frozenset(
+    {
+        "__builtins__",
+        "__dict__",
+        "__globals__",
+        "__setattr__",
+        "eval",
+        "exec",
+        "f_globals",
+        "f_locals",
+        "globals",
+        "locals",
+        "setattr",
+        "vars",
+    }
+)
 
 
 def is_constant_sql_finding(finding: object, base_dir: Path) -> bool:
@@ -32,13 +48,16 @@ def is_constant_sql_finding(finding: object, base_dir: Path) -> bool:
     if not isinstance(path, str) or first is None or last is None:
         return False
     try:
-        tree = ast.parse((base_dir / path).read_bytes())
+        source = (base_dir / path).read_bytes()
+        if b"\r" in source.replace(b"\r\n", b"\n"):
+            return False  # Python ends a line at a lone CR; Semgrep may not.
+        tree = ast.parse(source)
         calls = _execute_calls(tree, first, last)
         constants = _ConstantNames(tree)
         return bool(calls) and all(
             bool(call.args) and constants.prove(call.args[0]) for call in calls
         )
-    except (OSError, RecursionError, SyntaxError, ValueError):
+    except (MemoryError, OSError, RecursionError, SyntaxError, ValueError):
         return False
 
 
@@ -98,8 +117,8 @@ class _ConstantNames:
         return False
 
     def _prove_name(self, name: str) -> bool:
-        # A class body mangles a `__name`, so its binding can hide.
-        if self._opaque or name.startswith("__"):
+        # A class body mangles `__name` to `_Class__name`, so a binding can hide.
+        if self._opaque or "__" in name:
             return False
         if name not in self._proved:
             self._proved[name] = False  # A name defined through itself stays unproved.
@@ -116,7 +135,7 @@ class _ConstantNames:
             case ast.Name(id=used, ctx=ast.Load()) | ast.Attribute(attr=used, ctx=ast.Load()):
                 self._opaque = self._opaque or used in _DYNAMIC_BINDERS
             case ast.alias():
-                self._opaque = self._opaque or node.name == "*"
+                self._opaque = self._opaque or node.name == "*" or node.name in _DYNAMIC_BINDERS
                 self._bindings[node.asname or node.name.partition(".")[0]] += 1
             case ast.Constant() | ast.keyword():
                 pass

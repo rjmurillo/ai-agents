@@ -104,6 +104,13 @@ def test_runtime_sql_keeps_blocking(tmp_path: Path, body: str) -> None:
         "del TABLE",
         "module.TABLE = name",
         "globals()['TABLE'] = name",
+        "locals()['TABLE'] = name",
+        "locals().update(names)",
+        "f.__globals__['TABLE'] = name",
+        "sys._getframe().f_globals['TABLE'] = name",
+        "module.__setattr__('TABLE', name)",
+        "from builtins import setattr as bind\nbind(module, 'TABLE', name)",
+        "def f(c, TABLE='rows'): pass",
         "exec(name)",
         "setattr(module, 'TABLE', name)",
         "module.__dict__['TABLE'] = name",
@@ -120,6 +127,8 @@ def test_any_other_binding_of_the_name_keeps_blocking(tmp_path: Path, binding: s
         "TABLE = TABLE + 'x'\n",
         "",
         "__TABLE = 'a'\nTABLE = __TABLE\n",
+        "_A__T = 'a'\nTABLE = _A__T\n"
+        "class A:\n    def f(self, v):\n        global __T\n        __T = v\n",
     ],
 )
 def test_unresolvable_names_keep_blocking(tmp_path: Path, header: str) -> None:
@@ -145,11 +154,22 @@ def test_other_rules_and_malformed_findings_keep_blocking(
     assert not is_constant_sql_finding(_finding(target, 4, 4, **changes), tmp_path)
 
 
-@pytest.mark.parametrize("source", [b"def broken(:\n", b"\xff\xfe\n", b"x = 1\0\n"])
+@pytest.mark.parametrize(
+    "source", [b"def broken(:\n", b"\xff\xfe\n", b"x = 1\0\n", b"-" * 100_000 + b"1\n"]
+)
 def test_unparseable_source_keeps_blocking(tmp_path: Path, source: bytes) -> None:
     target = tmp_path / "source.py"
     target.write_bytes(source)
     assert not is_constant_sql_finding(_finding(target, 1, 1), tmp_path)
+
+
+def test_lone_carriage_return_keeps_blocking(tmp_path: Path) -> None:
+    """Python counts a lone CR as a line end, so a decoy call could take the finding's line."""
+    target = tmp_path / "source.py"
+    target.write_bytes(b"#\rc.execute('a')\nc.execute(f'{name}')\n")
+    assert not is_constant_sql_finding(_finding(target, 2, 2), tmp_path)
+    target.write_bytes(b"T = 'a'\r\nc.execute(f'{T}')\r\n")
+    assert is_constant_sql_finding(_finding(target, 2, 2), tmp_path)
 
 
 @pytest.mark.parametrize(
