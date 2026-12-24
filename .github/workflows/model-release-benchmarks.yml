@@ -20,15 +20,18 @@
 # hand with `check --model <id> --live`. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
 # run, baseline) files nothing, so the next daily run retries it for free. A
-# --smoke run files nothing. A DEFERRED model (cap, race, or time) is never
-# filed.
+# --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
+# credential) is never filed.
 #
 # Spend: live re-runs are off by default. They run only when the repository
 # variable MODEL_WATCH_LIVE is "true" and a model credential is configured
 # (secret ANTHROPIC_API_KEY, or the transport that the repository variable
 # MODEL_WATCH_EVAL_PROVIDER names). Without MODEL_WATCH_LIVE each corpus
-# reports NOT RUN. With it but with no credential, the runner fails and the
-# corpus reports FAILED, which turns this job red.
+# reports NOT RUN. With it but with no credential on the default
+# transport, a model is DEFERRED ("live run needs ANTHROPIC_API_KEY"), nothing
+# is filed, the job stays green, and the job prints a ::warning annotation that
+# names the missing secret. FAILED, which turns this job red, is for a forced
+# run, a smoke run, or another transport.
 #
 # Budget: a live run evaluates at most one new model per run, oldest release
 # first. The live slot goes to the first model that reaches a live run, so a

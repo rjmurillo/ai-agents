@@ -55,7 +55,8 @@ class CheckOptions(NamedTuple):
     None to go ahead, or the reason to defer the model: `RACED_REASON` when
     another run filed it since the pass began, `TIME_REASON` when the job
     clock leaves too little time for a live run.
-    `transport` is the run's canonical transport name.
+    `transport` is the run's canonical transport name. `clock` times each live
+    row for `elapsed_s`.
     """
 
     catalog: str
@@ -67,6 +68,7 @@ class CheckOptions(NamedTuple):
     live: bool = False
     smoke: bool = False
     forced: tuple[str, ...] = ()
+    clock: Callable[[], float] = time.monotonic
 
 
 def live_budget_s(corpora: Sequence[Corpus]) -> int:
@@ -236,13 +238,16 @@ def _run_live(
         "baseline_transport": baseline_transport(baseline) or NOT_RECORDED,
         "transport": opts.transport,
     }
-    started = time.monotonic()
+    started = opts.clock()
+    new: JsonValue = None
+    error: str | None = None
     try:
         new = run_corpus(corpus, model, opts, run_cmd)
     except CorpusError as exc:
-        failed = row_head(corpus, "FAILED") | {"reason": exc.reason} | seen
-        return failed | {"elapsed_s": round(time.monotonic() - started)}
-    elapsed = {"elapsed_s": round(time.monotonic() - started)}
+        error = exc.reason
+    elapsed = {"elapsed_s": round(opts.clock() - started)}
+    if error is not None:
+        return row_head(corpus, "FAILED") | {"reason": error} | seen | elapsed
     return _judge_live(corpus, opts, baseline, new) | seen | elapsed
 
 

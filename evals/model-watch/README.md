@@ -74,7 +74,7 @@ still exits 1, and the issue body opens with "One or more corpora FAILED. Fix
 the cause, then re-run with `python3 scripts/eval/model_watch.py check --model
 <id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
 files nothing, so the next run retries it for free. A model with a DEFERRED row
-from the cap, the race, or the time check is not filed.
+from the cap, the race, the time check, or the missing credential is not filed.
 
 Detected models are evaluated oldest release first (unknown dates last). With
 live re-runs on, a model takes the single live slot only when it reaches a live
@@ -143,8 +143,15 @@ installed, so only the default Anthropic transport (stdlib `urllib`, read from
 `anthropic` package, the OpenAI-compatible providers need `openai`, and the
 `*-cli` providers need a signed-in CLI (`_providers.py`). Add a setup step
 before using one of those. Without `MODEL_WATCH_LIVE` each corpus reports NOT RUN.
-With it but with no credential, the runner fails and the corpus reports
-FAILED.
+With it but with no credential on the default transport, a non-forced,
+non-smoke model is DEFERRED ("live run needs ANTHROPIC_API_KEY"), nothing is
+filed, and the job stays green. The job prints one `::warning
+title=model-watch::` annotation so a maintainer sees the missing secret on the
+run page, and each DEFERRED row names it. The key counts as present when
+`ANTHROPIC_API_KEY` is set or the repository root `.env` holds it, as the
+transport reads it. A forced `--model` run, a `--smoke` run, or another
+transport has no such check, so a missing credential there makes the runner
+fail and the corpus reports FAILED.
 
 A live result is comparable to its baseline only on the same transport. The
 code-review baseline records `claude-cli`. The adr-review baseline records no

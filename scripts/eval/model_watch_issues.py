@@ -31,7 +31,7 @@ class GitHubIssues:
         """Bind the command runner, an optional `owner/name`, and the workflow run URL."""
         self._run = run_cmd
         self._run_url = run_url
-        self._link = f"Workflow run: {run_url}\n" if run_url else ""
+        self._link = run_link(run_url)
         self._repo = ["--repo", repo] if repo else []
 
     def _gh(self, *args: str) -> str:
@@ -182,12 +182,21 @@ def rerun_command(model_id: str) -> str:
     return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
 
 
+def run_link(run_url: str) -> str:
+    """Name the workflow run in an issue body.
+
+    Returns:
+        The "Workflow run" line with its newline, or "" when there is no URL.
+    """
+    return f"Workflow run: {run_url}\n" if run_url else ""
+
+
 def _issue_body(model: ModelEntry, checked_at: str, run_url: str) -> str:
     banner = ""
     if any(row["status"] == "FAILED" for row in model["corpora"]):
         command = rerun_command(model["model"])
         banner = f"One or more corpora FAILED. Fix the cause, then re-run with `{command}`.\n\n"
-    link = f"Workflow run: {run_url}\n" if run_url else ""
+    link = run_link(run_url)
     return (
         f"{banner}{render_model(model)}\n\n"
         f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n{link}"

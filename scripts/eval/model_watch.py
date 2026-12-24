@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING
 
 from model_watch_catalog import Fetch, fetch_url
 from model_watch_check import Tools, check
-from model_watch_corpus import CheckOptions, live_budget_s
+from model_watch_corpus import CREDENTIAL_REASON, CheckOptions, live_budget_s
 from model_watch_gate import GateConfig, LiveGate
 from model_watch_issues import GitHubIssues
 from model_watch_registry import (
@@ -60,27 +60,38 @@ from model_watch_registry import (
 )
 from model_watch_report import render_report, run_url
 from model_watch_run import redacting, run_command
-from model_watch_transport import DEFAULT_TRANSPORT, run_transport
+from model_watch_transport import DEFAULT_TRANSPORT, has_api_key, run_transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from model_watch_report import Report
     from model_watch_values import RunCmd
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 
 LIVE_ENV = "MODEL_WATCH_LIVE"
-KEY_ENV = "ANTHROPIC_API_KEY"
+CREDENTIAL_WARNING = (
+    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY; new models were deferred"
+)
 
 
 def _keyless(environ: Mapping[str, str]) -> bool:
     """Say whether the default Anthropic transport would run with no API key.
 
     Returns:
-        True when the transport is the default one and `ANTHROPIC_API_KEY` is empty.
+        True when the transport is the default one and no API key is found.
     """
-    return run_transport(environ) == DEFAULT_TRANSPORT and not environ.get(KEY_ENV, "").strip()
+    return run_transport(environ) == DEFAULT_TRANSPORT and not has_api_key(environ)
+
+
+def _credential_deferred(report: Report) -> bool:
+    return any(
+        row.get("reason") == CREDENTIAL_REASON
+        for model in report["new_models"]
+        for row in model["corpora"]
+    )
 
 
 def cmd_check(
@@ -126,10 +137,13 @@ def cmd_check(
         live=live,
         smoke=args.smoke,
         forced=forced,
+        clock=clock,
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
     report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
     print(render_report(report), end="")
+    if _credential_deferred(report):
+        print(CREDENTIAL_WARNING)
     code = EXIT_FAILED if failed else EXIT_OK
     if any("issue_error" in model for model in report["new_models"]):
         code = EXIT_EXTERNAL

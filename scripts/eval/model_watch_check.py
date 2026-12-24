@@ -16,8 +16,9 @@ live run (dry run, baseline, or fetch, all free) is not filed, so the next run
 retries it; it also leaves the live slot to the next target. A model with a
 claim keeps its issue even when a row FAILED, so a model gets at most one
 automatic paid attempt; its issue says how to re-run it by hand, and the job
-exits 1. Any error, in or before the model loop, still writes the report files
-with an `error` field, and edits each unfinished claim to a stop notice.
+exits 1. A model with no API key on the default transport is DEFERRED
+before its claim and not filed. Any error, in or before the model loop, still
+writes the report files with an `error` field, and edits each unfinished claim to a stop notice.
 """
 
 from __future__ import annotations

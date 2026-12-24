@@ -8,12 +8,14 @@ Exit codes (AGENTS.md): this module has no entry point; `model_watch.py` owns th
 
 from __future__ import annotations
 
+import importlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from model_watch_values import NOT_RECORDED
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from model_watch_registry import JsonValue
 
@@ -24,6 +26,15 @@ DEFAULT_TRANSPORT_NAMES = frozenset(
     {"", "anthropic", "anthropic-http", "anthropic-urllib", "claude-api"}
 )
 TRANSPORT_CHARS = 64
+#: The transport's own dotenv parser, reused so both read a value the same way. Loaded by name
+#: because the module is private to scripts/eval.
+_parse_dotenv: Callable[[str, tuple[str, ...]], dict[str, str]] = importlib.import_module(
+    "_cli_credentials"
+).parse_dotenv
+KEY_NAME = "ANTHROPIC_API_KEY"
+#: The only `.env` the default transport reads: the repository root's, per `load_api_key` in
+#: scripts/eval/_anthropic_api.py. A test pins `has_api_key` to that function.
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 def canonical_transport(name: str) -> str:
@@ -58,3 +69,27 @@ def baseline_transport(baseline: JsonValue) -> str | None:
             return canonical_transport(provider)
         case _:
             return None
+
+
+def has_api_key(environ: Mapping[str, str], env_file: Path | None = None) -> bool:
+    """Say whether the default transport would find an API key.
+
+    Mirrors `load_api_key` in scripts/eval/_anthropic_api.py: a non-empty
+    `ANTHROPIC_API_KEY` in the environment, else a non-empty value in the
+    repository root's `.env`, which is skipped when it is a symlink or absent.
+    Stricter than the original: an unreadable `.env` counts as no key, so the
+    gate defers instead of raising.
+
+    Returns:
+        True when a key is found.
+    """
+    return bool(environ.get(KEY_NAME, "").strip()) or _dotenv_has_key(env_file or ENV_FILE)
+
+
+def _dotenv_has_key(path: Path) -> bool:
+    if path.is_symlink() or not path.exists():
+        return False
+    try:
+        return KEY_NAME in _parse_dotenv(path.read_text(encoding="utf-8"), (KEY_NAME,))
+    except (OSError, UnicodeDecodeError):
+        return False

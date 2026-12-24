@@ -6,11 +6,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.eval.model_watch_fakes import FakeClock
 from tests.eval.model_watch_helpers import (
     STUB_KEY,
     Canned,
+    StubRun,
     catalog,
     corpus_entry,
+    is_live,
     mwrep,
     read_markdown,
     read_report,
@@ -23,7 +26,10 @@ from tests.eval.model_watch_recorders import LiveBoom, RecordingRun
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
+
+    from model_watch_values import RunResult
 
 OLD = "claude-opus-5-6"
 ONE = catalog(**{OLD: "2026-12-21"})
@@ -112,3 +118,33 @@ def test_a_failing_summary_append_does_not_replace_the_original_exception(
     with pytest.raises(RuntimeError, match="kaboom"):
         run_main(tmp_path, registry_dict(), ONE, *LIVE, run=run)
     expect("job summary append failed" in capsys.readouterr().err, "the failure is logged")
+
+
+class TickingRun(StubRun):
+    """Advance a fake clock by `step` seconds on each live run."""
+
+    def __init__(self, canned: Canned, clock: FakeClock, step: int) -> None:
+        """Bind the canned answers, the clock, and the seconds one live run takes."""
+        super().__init__(canned)
+        self._clock = clock
+        self._step = step
+
+    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
+        """Answer like StubRun; a live run first moves the clock.
+
+        Returns:
+            The StubRun result.
+        """
+        if is_live(list(argv)):
+            self._clock.advance(self._step)
+        return super().__call__(argv, timeout_s)
+
+
+@pytest.mark.parametrize(("canned", "status"), [(Canned(), "RAN"), (Canned(live_rc=2), "FAILED")])
+def test_elapsed_comes_from_the_injected_clock(tmp_path: Path, canned: Canned, status: str) -> None:
+    write_baseline(tmp_path)
+    clock = FakeClock()
+    run = TickingRun(canned, clock, 42)
+    run_main(tmp_path, registry_dict(), ONE, "--live", run=run, clock=clock)
+    row = rows_of(tmp_path)[0]
+    expect_equal((row["status"], row["elapsed_s"]), (status, 42))
