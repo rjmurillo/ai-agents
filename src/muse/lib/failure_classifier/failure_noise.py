@@ -106,7 +106,7 @@ _ENV_PROGRAM = (
     + r"(?: -[^'\u2019\n]*)?(?:\\r)?['\u2019]?: "
 )
 # Node names a local file by path. A path inside an installed package is a broken install.
-_LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\])?node_modules[/\\])(?:[./\\]|[a-z]:[/\\])"
+_LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\:])?node_modules[/\\])(?:[./\\]|[a-z]:)"
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
 # A bare name in Python can be either one, so it is not dropped here. Its only dots
 # are in a version (``python3.12``), because ``r2.diff`` is a file.

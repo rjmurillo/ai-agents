@@ -138,6 +138,8 @@ BLOCKERS = {
         "in _execute_child\n[Errno 2] No such file or directory: 'python3.12'"
     ),
     "broken install, Node on Windows": "Error: Cannot find module 'C:\\r\\node_modules\\a\\i.js'",
+    "broken install, Node on a drive": "Error: Cannot find module 'C:node_modules\\a\\i.js'",
+    "missing built-in module, Node": "Error: Cannot find module 'node:sqlite'",
     "missing scoped module, Node": "Error: Cannot find module '@scope/pkg'",
     "missing program, BusyBox sh": "sh: pytest: not found",
     "missing package": "error: jq is not installed",
@@ -188,6 +190,8 @@ def test_a_check_that_failed_for_another_reason_is_not_a_candidate() -> None:
         "Error: Cannot find module './my_node_modules/gone.js'",
         "Error: Cannot find module 'C:\\work\\scripts\\build.js'",
         "Error: Cannot find module 'C:/work/scripts/build.js'",
+        "Error: Cannot find module 'C:work\\scripts\\build.js'",
+        "Error: Cannot find module 'C:build.js'",
         "Error: Cannot find module '.\\gone.js'",
         "error: Failed to spawn: `.\\pytest.exe`",
         "error: Failed to spawn: `C:\\work\\pytest.exe`",
