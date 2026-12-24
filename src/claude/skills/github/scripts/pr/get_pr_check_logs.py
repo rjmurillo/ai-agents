@@ -38,8 +38,11 @@ import re
 import subprocess
 import sys
 import unicodedata
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -308,33 +311,37 @@ class _Origin(NamedTuple):
 
     @property
     def section(self) -> tuple[str, str]:
-        """The job and step that printed the line."""
+        """Name the step that printed the line.
+
+        Returns:
+            The job and the step.
+        """
         return self.job, self.step
 
 
-def _split_gh_prefix(content: str) -> tuple[list[str], list[_Origin]]:
+_GH_PREFIX = re.compile(r"([^\t]*)\t([^\t]*)\t")
+
+
+def _split_gh_prefix(content: str) -> Iterator[tuple[str, _Origin]]:
     """Move the ``<job>\\t<step>\\t`` prefix of each ``gh run view`` line into its origin.
 
     gh writes one prefix per newline. ``str.splitlines`` also breaks on other
     characters, such as a form feed, so a piece after one of those has no prefix.
     It belongs to the step of the line before it, and its tabs are log text.
 
-    Returns:
-        The lines without the prefix, and the origin of each.
+    Yields:
+        Each line without the prefix, and its origin.
     """
-    texts: list[str] = []
-    origins: list[_Origin] = []
     job = step = ""
     at_line_start = True
     for number, raw in enumerate(content.splitlines(keepends=True), start=1):
         text = raw.splitlines()[0]
-        parts = text.split("\t", 2)
-        if at_line_start and len(parts) == 3:
-            job, step, text = parts
-        texts.append(text)
-        origins.append(_Origin(number, job, step))
+        prefix = _GH_PREFIX.match(text) if at_line_start else None
+        if prefix:
+            job, step = prefix.groups()
+            text = text[prefix.end() :]
+        yield text, _Origin(number, job, step)
         at_line_start = raw.endswith("\n")
-    return texts, origins
 
 
 # The runner opens a step with a ``Run`` group: the command, its shell or inputs,
@@ -381,7 +388,7 @@ def _env_dumps(log_lines: list[str]) -> dict[int, int]:
     return dumps
 
 
-def _searchable_lines(content: str, source: object) -> tuple[list[str], list[_Origin]]:
+def _searchable_lines(content: str, source: str) -> tuple[list[str], list[_Origin]]:
     """Return the log lines worth searching, and the origin of each.
 
     Only the ``job`` source is free of the gh prefix, and a tab in it is log text.
@@ -392,16 +399,17 @@ def _searchable_lines(content: str, source: object) -> tuple[list[str], list[_Or
         The kept lines and their origins, in log order.
     """
     if source == "job":
-        lines = content.splitlines()
-        origins = [_Origin(number) for number in range(1, len(lines) + 1)]
+        numbered = [(text, _Origin(n)) for n, text in enumerate(content.splitlines(), start=1)]
     else:
-        lines, origins = _split_gh_prefix(content)
-    left_out: set[int] = set()
-    for start, end in _env_dumps(lines).items():
-        lines[start] += f" [{end - start - 1} lines left out]"
-        left_out.update(range(start + 1, end))
+        numbered = list(_split_gh_prefix(content))
+    lines = [text for text, _ in numbered]
+    dumps = _env_dumps(lines)
+    left_out = {i for start, end in dumps.items() for i in range(start + 1, end)}
     kept = [i for i in range(len(lines)) if i not in left_out]
-    return [lines[i] for i in kept], [origins[i] for i in kept]
+    texts = [
+        f"{lines[i]} [{dumps[i] - i - 1} lines left out]" if i in dumps else lines[i] for i in kept
+    ]
+    return texts, [numbered[i][1] for i in kept]
 
 
 def _rank_matches(log_lines: list[str]) -> list[int]:
@@ -417,8 +425,12 @@ def _rank_matches(log_lines: list[str]) -> list[int]:
     )
 
 
-def _step_window(match: int, origins: list[_Origin], context_lines: int) -> range:
-    """Return the lines around a match, up to the first line of another step."""
+def _step_window(match: int, origins: Sequence[_Origin], context_lines: int) -> range:
+    """Find the lines around a match, up to the first line of another step.
+
+    Returns:
+        The line indices.
+    """
     section = origins[match].section
     start = end = match
     while start > max(0, match - context_lines) and origins[start - 1].section == section:
@@ -431,7 +443,7 @@ def _step_window(match: int, origins: list[_Origin], context_lines: int) -> rang
 
 def _claim_lines(
     ranked: list[int],
-    origins: list[_Origin],
+    origins: Sequence[_Origin],
     context_lines: int,
     max_lines: int,
 ) -> set[int]:
@@ -451,7 +463,7 @@ def _claim_lines(
     return claimed
 
 
-def _group_runs(sorted_lines: list[int], origins: list[_Origin]) -> list[tuple[int, int]]:
+def _group_runs(sorted_lines: list[int], origins: Sequence[_Origin]) -> list[tuple[int, int]]:
     """Collapse a sorted line-index list into contiguous (start, end) runs of one step."""
     runs: list[tuple[int, int]] = []
     start = prev = sorted_lines[0]
@@ -474,7 +486,7 @@ def _run_to_snippet(
     start: int,
     end: int,
     log_lines: list[str],
-    origins: list[_Origin],
+    origins: Sequence[_Origin],
 ) -> dict[str, object]:
     """Build a snippet dict for a claimed run, keyed on its best match line."""
     matches = [n for n in range(start, end + 1) if _COMBINED_PATTERN.search(log_lines[n])]
@@ -496,7 +508,7 @@ def get_failure_snippets(
     log_lines: list[str],
     context_lines: int,
     max_lines: int,
-    origins: list[_Origin] | None = None,
+    origins: Sequence[_Origin] = (),
 ) -> list[dict[str, object]]:
     """Extract failure snippets, prioritizing authoritative verdicts.
 
@@ -511,8 +523,7 @@ def get_failure_snippets(
     ``origins`` gives the log line number, job, and step of each line. Without
     it the lines are numbered from 1 and belong to one unnamed step.
     """
-    if origins is None:
-        origins = [_Origin(number) for number in range(1, len(log_lines) + 1)]
+    origins = origins or [_Origin(number) for number in range(1, len(log_lines) + 1)]
     ranked = _rank_matches(log_lines)
     claimed = _claim_lines(ranked, origins, context_lines, max_lines)
     if not claimed:
@@ -751,7 +762,7 @@ def get_check_logs(
 
         content = log_result["Content"]
         text = content if isinstance(content, str) else ""
-        log_lines, origins = _searchable_lines(text, log_result["Source"])
+        log_lines, origins = _searchable_lines(text, str(log_result["Source"]))
 
         snippets = get_failure_snippets(log_lines, context_lines, max_lines, origins)
         check_result["Snippets"] = snippets
@@ -1166,6 +1177,17 @@ def _visible_controls(text: str) -> str:
     )
 
 
+def _snippet_text(snippet: _Json) -> str:
+    """Lay out one snippet for a terminal.
+
+    Returns:
+        The context, under the name of its step when the log gives one.
+    """
+    if "Step" not in snippet:
+        return str(snippet["Context"])
+    return f"--- {snippet['Job']} / {snippet['Step']} ---\n{snippet['Context']}"
+
+
 def _log_text(check_logs: list[_Json]) -> str:
     """Lay out the failure snippets for a terminal, one block per check.
 
@@ -1176,10 +1198,7 @@ def _log_text(check_logs: list[_Json]) -> str:
     for log in check_logs:
         scope = log.get("LogScope")
         lines.append(f"\n=== {log['Name']}{f' ({scope} log)' if scope else ''} ===")
-        for snippet in log["Snippets"]:
-            if "Step" in snippet:
-                lines.append(f"--- {snippet['Job']} / {snippet['Step']} ---")
-            lines.append(snippet["Context"])
+        lines.extend(_snippet_text(snippet) for snippet in log["Snippets"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
     return _visible_controls("\n".join(lines))

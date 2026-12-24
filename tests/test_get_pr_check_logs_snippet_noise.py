@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import patch
 
 import pytest
 
+from scripts.github_core.api import RepoInfo
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
 
 _mod = import_skill_script(".claude/skills/github/scripts/pr/get_pr_check_logs.py")
@@ -52,40 +55,40 @@ def _logs(lines: list[str], source: str, max_lines: int = 160, context_lines: in
 @pytest.mark.parametrize("source", ["job-failed", "run-failed", "run-full"])
 def test_gh_prefix_is_named_once_on_the_snippet(source: str) -> None:
     [snippet] = _logs(_prefixed(_STEP), source)["Snippets"]
-    assert (snippet["Job"], snippet["Step"]) == ("Validate PR", "Enforce")
-    assert "\t" not in snippet["Context"]
-    assert snippet["MatchedLine"] == f"{_T}##[error]PR validation failed: FAIL"
+    expect_equal((snippet["Job"], snippet["Step"]), ("Validate PR", "Enforce"))
+    expect("\t" not in snippet["Context"], "a context line still has the prefix")
+    expect_equal(snippet["MatchedLine"], f"{_T}##[error]PR validation failed: FAIL")
 
 
 def test_job_log_names_no_step_and_keeps_its_tabs() -> None:
     [snippet] = _logs([f"{_T}ERROR:\tcolumn\tvalue"], "job")["Snippets"]
-    assert snippet["Context"] == f"{_T}ERROR:\tcolumn\tvalue"
-    assert "Job" not in snippet
-    assert "Step" not in snippet
+    expect_equal(snippet["Context"], f"{_T}ERROR:\tcolumn\tvalue")
+    expect("Job" not in snippet, "Job is set")
+    expect("Step" not in snippet, "Step is set")
 
 
 def test_tabs_after_the_prefix_are_log_text() -> None:
     [snippet] = _logs(_prefixed([f"{_T}ERROR:\tcolumn\tvalue"]), "run-failed")["Snippets"]
-    assert snippet["Context"] == f"{_T}ERROR:\tcolumn\tvalue"
+    expect_equal(snippet["Context"], f"{_T}ERROR:\tcolumn\tvalue")
 
 
 def test_text_after_a_form_feed_keeps_its_tabs_and_step() -> None:
     [snippet] = _logs(_prefixed([f"{_T}page\x0cERROR:\ta\tb"]), "run-failed")["Snippets"]
-    assert snippet["Context"] == f"{_T}page\nERROR:\ta\tb"
-    assert (snippet["Job"], snippet["LineNumber"]) == ("Validate PR", 2)
+    expect_equal(snippet["Context"], f"{_T}page\nERROR:\ta\tb")
+    expect_equal((snippet["Job"], snippet["LineNumber"]), ("Validate PR", 2))
 
 
 def test_line_without_a_prefix_is_kept_whole() -> None:
     [snippet] = _logs(["ERROR: no prefix here"], "run-failed")["Snippets"]
-    assert snippet["Context"] == "ERROR: no prefix here"
-    assert "Step" not in snippet
+    expect_equal(snippet["Context"], "ERROR: no prefix here")
+    expect("Step" not in snippet, "Step is set")
 
 
 def test_context_stops_at_a_step_that_did_not_fail() -> None:
     lines = _prefixed([f"{_T}ERROR: one"], "build", "Compile")
     lines += _prefixed([f"{_T}all good"], "lint", "Ruff")
     [snippet] = _logs(lines, "run-failed")["Snippets"]
-    assert (snippet["Job"], snippet["Context"]) == ("build", f"{_T}ERROR: one")
+    expect_equal((snippet["Job"], snippet["Context"]), ("build", f"{_T}ERROR: one"))
 
 
 def test_context_does_not_jump_to_a_later_step_of_the_same_name() -> None:
@@ -93,50 +96,53 @@ def test_context_does_not_jump_to_a_later_step_of_the_same_name() -> None:
     lines += _prefixed([f"{_T}ok"], step="Setup")
     lines += _prefixed([f"{_T}all good"], step="Run make")
     [snippet] = _logs(lines, "run-failed")["Snippets"]
-    assert snippet["Context"] == f"{_T}ERROR: one"
+    expect_equal(snippet["Context"], f"{_T}ERROR: one")
 
 
 def test_snippet_does_not_cross_into_another_job() -> None:
     lines = _prefixed([f"{_T}ERROR: one"], "build", "Compile")
     lines += _prefixed([f"{_T}ERROR: two"], "lint", "Ruff")
     snippets = _logs(lines, "run-failed")["Snippets"]
-    assert [(s["Job"], s["Step"], s["Context"]) for s in snippets] == [
-        ("build", "Compile", f"{_T}ERROR: one"),
-        ("lint", "Ruff", f"{_T}ERROR: two"),
-    ]
+    expect_equal(
+        [(s["Job"], s["Step"], s["Context"]) for s in snippets],
+        [
+            ("build", "Compile", f"{_T}ERROR: one"),
+            ("lint", "Ruff", f"{_T}ERROR: two"),
+        ],
+    )
 
 
 @pytest.mark.parametrize("source", ["job", "run-failed"])
 def test_env_dump_is_left_out_and_line_numbers_match_the_log(source: str) -> None:
     result = _logs(_STEP if source == "job" else _prefixed(_STEP), source)
     [snippet] = result["Snippets"]
-    assert snippet["Context"].split("\n") == _KEPT
-    assert (snippet["StartLine"], snippet["LineNumber"], snippet["EndLine"]) == (1, 8, 9)
-    assert result["TotalLogLines"] == 9
+    expect_equal(snippet["Context"].split("\n"), _KEPT)
+    expect_equal((snippet["StartLine"], snippet["LineNumber"], snippet["EndLine"]), (1, 8, 9))
+    expect_equal(result["TotalLogLines"], 9)
 
 
 def test_multi_line_env_value_is_part_of_the_dump() -> None:
     lines = [*_STEP[:5], "second line of the value", *_STEP[5:]]
     [snippet] = _logs(lines, "job")["Snippets"]
     marker = f"{_T}env: [3 lines left out]"
-    assert snippet["Context"].split("\n") == [*_STEP[:3], marker, *_STEP[6:]]
+    expect_equal(snippet["Context"].split("\n"), [*_STEP[:3], marker, *_STEP[6:]])
 
 
 def test_env_text_inside_a_value_does_not_restart_the_dump() -> None:
     lines = [*_STEP[:6], f"{_T}  YAML: a: 1", "env:", "  B: 2", *_STEP[6:]]
     [snippet] = _logs(lines, "job")["Snippets"]
     marker = f"{_T}env: [5 lines left out]"
-    assert snippet["Context"].split("\n") == [*_STEP[:3], marker, *_STEP[6:]]
+    expect_equal(snippet["Context"].split("\n"), [*_STEP[:3], marker, *_STEP[6:]])
 
 
 def test_failure_word_in_the_env_dump_is_no_match() -> None:
-    assert _logs(_STEP[:7], "job")["Snippets"] == []
+    expect_equal(_logs(_STEP[:7], "job")["Snippets"], [])
 
 
 def test_env_dump_uses_one_line_of_the_budget() -> None:
     snippets = _logs(_STEP, "job", max_lines=4, context_lines=3)["Snippets"]
     kept = "\n".join(s["Context"] for s in snippets).split("\n")
-    assert kept == [_MARKER, *_STEP[6:]]
+    expect_equal(kept, [_MARKER, *_STEP[6:]])
 
 
 @pytest.mark.parametrize(
@@ -168,12 +174,29 @@ def test_env_dump_uses_one_line_of_the_budget() -> None:
 )
 def test_env_text_that_is_no_dump_is_kept(lines: list[str]) -> None:
     [snippet] = _logs(lines, "job")["Snippets"]
-    assert snippet["Context"].split("\n") == lines
+    expect_equal(snippet["Context"].split("\n"), lines)
 
 
-def test_human_text_names_the_step_once_per_snippet() -> None:
-    result = _logs(_prefixed(_STEP), "run-failed")
-    text = _mod._log_text([result])
-    assert text.count("Validate PR / Enforce") == 1
-    assert "--- Validate PR / Enforce ---\n" in text
-    assert " / " not in _mod._log_text([_logs([f"{_T}ERROR: x"], "job")])
+def _human_text(capsys, lines: list[str], source: str) -> str:
+    log = {"Success": True, "Content": "\n".join(lines), "Source": source, "Scope": "job"}
+    checks = {"Success": True, "Number": 1, "Checks": [{**_CHECK, "Conclusion": "FAILURE"}]}
+    with (
+        patch.object(_mod, "assert_gh_authenticated"),
+        patch.object(_mod, "resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
+        patch.object(_mod, "get_failed_steps", return_value={"Steps": []}),
+        patch.object(_mod, "fetch_workflow_run_logs", return_value=log),
+    ):
+        _mod.main(["--checks-input", json.dumps(checks), "--output-format", "human"])
+    return capsys.readouterr().out
+
+
+def test_human_text_names_the_step_once_per_snippet(capsys) -> None:
+    text = _human_text(capsys, _prefixed(_STEP), "run-failed")
+    expect_equal(text.count("--- Validate PR / Enforce ---\n"), 1)
+    expect_equal(text.count("Enforce"), 1)
+
+
+def test_human_text_of_a_job_log_has_no_step_heading(capsys) -> None:
+    text = _human_text(capsys, [f"{_T}ERROR: x"], "job")
+    expect(f"\n{_T}ERROR: x" in text, "the log line is missing")
+    expect("---" not in text, "a step heading is shown")
