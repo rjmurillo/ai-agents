@@ -1,14 +1,32 @@
 """An eval prompt holds the agent body, never a partial tag (issue #8117)."""
 
 import importlib
+import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
+EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
+
+
+def load_runner(stem: str) -> ModuleType:
+    """Load a runner whose file name has hyphens. Call it with ``EVAL_DIR`` on ``sys.path``."""
+    name = f"partials_{stem.replace('-', '_')}"
+    spec = importlib.util.spec_from_file_location(name, EVAL_DIR / f"{stem}.py")
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load {stem}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 _SAVED_PATH = list(sys.path)
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
+sys.path.insert(0, str(EVAL_DIR))
 try:
+    RUNNERS = [load_runner(stem) for stem in ("variance-control", "eval-agent-vs-baseline")]
     source = importlib.import_module("scripts.utils.agent_source")
     ROLES = importlib.import_module("_adr_catch_rate_core").ROLES
 finally:
@@ -44,6 +62,19 @@ def test_a_verbatim_body_needs_no_renderer(tmp_path: Path, monkeypatch: pytest.M
     prompt = source.read_agent_source(add_agent(tmp_path, body))
     if prompt != FRONT + body:
         pytest.fail(f"a verbatim body changed: {prompt!r}")
+
+
+@pytest.mark.parametrize("runner", RUNNERS, ids=lambda module: module.__name__)
+def test_each_runner_sends_the_expanded_body(
+    runner: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agents = tmp_path / "templates" / "agents"
+    agents.mkdir(parents=True)
+    add_agent(agents, "{{> widget-body}}\n")
+    monkeypatch.setattr(runner, "REPO_ROOT", tmp_path)
+    prompt = str(vars(runner)["_read_agent_prompt"]("widget"))
+    if "Compare each row." not in prompt or "{{" in prompt:
+        pytest.fail(f"the runner sends an unexpanded prompt: {prompt!r}")
 
 
 def test_a_missing_renderer_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

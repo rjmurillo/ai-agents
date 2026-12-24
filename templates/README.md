@@ -163,7 +163,9 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
    `.tmpl` files, write the closing `---`, the `# {Name} Agent` heading, and then
    `{{> {name}-body}}` on its own line. Do not paste the body into the shared
    file: the structural debt ratchet counts the second copy as new debt, and a
-   branch cannot raise that ceiling
+   branch cannot raise that ceiling. `scripts/eval/eval-prompt-change.py` does not
+   expand partials, so give its `--prompt` the generated file, for example
+   `src/vs-code-agents/{name}.agent.md`
 2. Define frontmatter with platform-specific tools (use toolset references to reduce duplication):
 
    ```yaml

@@ -11,16 +11,17 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "build"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "build" / "scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "validation"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
-
-import check_agent_source_parity as parity
-import check_capability_graph as graph
-import check_nl_structural_debt as debt
-import generate_agents
-import skill_template_grammar as grammar
+_ROOT = Path(__file__).resolve().parents[2]
+_SAVED_PATH = list(sys.path)
+sys.path[:0] = [str(_ROOT / d) for d in ("scripts/validation", "build/scripts", "build")]
+try:
+    import check_agent_source_parity as parity
+    import check_capability_graph as graph
+    import check_nl_structural_debt as debt
+    import generate_agents
+    import skill_template_grammar as grammar
+finally:
+    sys.path[:] = _SAVED_PATH
 
 from tests.validation.test_nl_structural_debt_base_ref import repo
 
