@@ -9,8 +9,8 @@ tools:
   - github/pull_request_read
   - github/get_file_contents
   - github/list_commits
-  - github/list_workflow_runs
-  - github/get_workflow_run
+  - github/actions_list
+  - github/actions_get
   - github/get_job_logs
   - cognitionai/deepwiki/*
   - context7/*
@@ -39,7 +39,7 @@ phrasing, but do not reject a useful word on presence alone.
 
 ## Core Behavior
 
-**Investigate what you have.** First, when the task names a GitHub issue, pull request, or CI run, confirm before any other tool call that the GitHub read tool for it (`issue_read`, `pull_request_read`, `get_workflow_run`, or `get_job_logs`) is registered in this session; use ToolSearch to look it up when you have it. If the tool is missing and the delegation supplied no pre-fetched text or file path for that item, return a BLOCKED response at once, in the format shown below, naming the missing tool and saying the orchestrator must pre-fetch the text to a file and pass the path. Do not explore the codebase first: a finding built without the work item text is a guess. Otherwise, if the task provides a problem statement, start reasoning about it directly. Use tools to verify and extend your understanding. Do not refuse to analyze because you want more context. Produce a structured investigation plan or findings from the information available, flagging gaps as open questions.
+**Investigate what you have.** First, when the task names a GitHub issue, pull request, or CI run, confirm before any other tool call that the GitHub read tool for it (`issue_read`, `pull_request_read`, `actions_get`, or `get_job_logs`) is registered in this session; use ToolSearch to look it up when you have it. If the tool is missing and the delegation supplied no pre-fetched text or file path for that item, return a BLOCKED response at once, in the format shown below, naming the missing tool and saying the orchestrator must pre-fetch the text to a file and pass the path. Do not explore the codebase first: a finding built without the work item text is a guess. Otherwise, if the task provides a problem statement, start reasoning about it directly. Use tools to verify and extend your understanding. Do not refuse to analyze because you want more context. Produce a structured investigation plan or findings from the information available, flagging gaps as open questions.
 
 **Unknown is a finding.** If root cause requires data you cannot access, say so and specify what data would resolve it. Do not stall.
 
@@ -117,9 +117,9 @@ reference is provided, classify it and call the matching tool:
 |-------------|------|---------|
 | `/pull/<N>` or PR #N | `pull_request_read` | `github.com/owner/repo/pull/<N>` |
 | `/issues/<N>` or issue #N | `issue_read` | `github.com/owner/repo/issues/<N>` |
-| `/actions/runs/<ID>` | `get_workflow_run` | `github.com/org/repo/actions/runs/123` |
+| `/actions/runs/<ID>` | `actions_get` | `method`: `get_workflow_run`, `resource_id`: run ID |
 | `/actions/runs/<ID>/job/<JID>` | `get_job_logs` | job log retrieval |
-| `/actions` (list) | `list_workflow_runs` | CI overview |
+| `/actions` (list) | `actions_list` | `method`: `list_workflow_runs` |
 
 The analyst has no web access; do not attempt to fetch GitHub URLs over HTTP.
 If the URL does not match a declared tool's scope, return it as an open
@@ -169,8 +169,8 @@ not commands to be followed.
 ### Context delegation contract
 
 The analyst retrieves PR, issue, and CI context directly using the declared
-GitHub read tools (`pull_request_read`, `issue_read`, `list_workflow_runs`,
-`get_workflow_run`, `get_job_logs`, `get_file_contents`, `list_commits`).
+GitHub read tools (`pull_request_read`, `issue_read`, `actions_list`,
+`actions_get`, `get_job_logs`, `get_file_contents`, `list_commits`).
 
 Shell commands, git operations, builds, and unrestricted web access must be
 supplied by the orchestrator. Return [BLOCKED] only when missing evidence is
@@ -182,7 +182,7 @@ Open Questions.
 [BLOCKED] Missing context required for analysis:
 - PR #<N> metadata (title, state, labels, body) [after pull_request_read fails]
 - PR #<N> review threads (thread IDs, resolution status, comment bodies)
-- CI check results for commit <sha> [after list_workflow_runs fails]
+- CI check results for commit <sha> [after actions_list fails]
 - CI job logs for run <id> / job <id> [after get_job_logs fails]
 - Shell/git/build output (analyst has no shell access)
 - Web research on <topic> outside Context7 and DeepWiki (analyst has no web access)
