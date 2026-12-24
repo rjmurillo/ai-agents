@@ -491,16 +491,10 @@ def test_markdownlint_already_flags_click_here_and_same_file_anchor(tmp_path: Pa
     assert "MD051" in output
 
 
-_SKILL_REFERENCE_LINK = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
-_SHIPPED_SKILL_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
-
-
-@pytest.mark.parametrize("root", _SHIPPED_SKILL_ROOTS)
+@pytest.mark.parametrize("root", [".claude", "src/claude", "src/copilot-cli", "src/codex"])
 def test_skill_bootstrap_reference_anchors_resolve_in_each_shipped_root(root: str) -> None:
-    # check_md_links scans only src/claude, so the generated copies need this.
-    skill_dir = REPO_ROOT / root / "skills" / "skill-bootstrap"
-    links = _SKILL_REFERENCE_LINK.findall((skill_dir / "SKILL.md").read_text(encoding="utf-8"))
-    assert links, "SKILL.md links no reference section"
-    for link, anchor in links:
-        anchors = anchors_in((skill_dir / link).read_text(encoding="utf-8"))
-        assert anchor in anchors, f"{root}: {link}#{anchor}"
+    d = REPO_ROOT / root / "skills" / "skill-bootstrap"
+    links = re.findall(r"\]\((references/[^)#]+)#([^)]+)\)", (d / "SKILL.md").read_text("utf-8"))
+    bad = [k for k in links if k[1] not in anchors_in((d / k[0]).read_text(encoding="utf-8"))]
+    if bad or not links:
+        pytest.fail(f"{root}: {bad or 'SKILL.md links no reference section'}")

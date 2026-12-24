@@ -14,7 +14,7 @@ import pytest
 from tests.require_support import require as verify
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_skill_md_contract import _skill_dir, _skill_md, locator_calls
+from test_skill_md_contract import SHIPPED_ROOTS, _skill_dir, _skill_md, locator_calls
 
 BUNDLED_SCRIPTS = (
     "scripts/bootstrap_boundary.py",
@@ -106,3 +106,60 @@ def test_skill_md_defines_both_tool_forms_and_both_modes() -> None:
 
     for term in ("**scaffold**", "**instrument**", "`workflow` (default)", "`knowledge`"):
         assert term in text, term
+
+
+REPORT_REFERENCE = "references/review-and-report.md"
+CHECKLIST_ITEMS = 11
+SECTION_ANCHORS = (
+    ("## Process", "process-flow"),
+    ("### Phase 2:", "anti-patterns"),
+    ("### Phase 6:", "verification-checklist"),
+    ("### Phase 6:", "bootstrap-report"),
+    ("## Limits", "skill-limits"),
+    ("## Anti-Patterns", "anti-patterns"),
+    ("## Extension Points", "extension-points"),
+    ("## Verification", "verification-checklist"),
+)
+DELIVERY_RULES = (
+    "Route each failed item as that section says",
+    "Never deliver a run with a failed item as accepted",
+    "`NOT RUN` and `not accepted` in the Limits row",
+)
+CHECKLIST_ROUTES = (
+    "fix the draft",
+    "Rerun nothing",
+    "never takes this route",
+    "rerun every later phase through Phase 6",
+    "Keep the Phase 1 boundary snapshot",
+    "deliver the run as not accepted",
+    "report's Limits row",
+)
+
+
+def _section(text: str, heading: str) -> str:
+    # The text under heading, up to the next heading of the same or a higher level.
+    depth = len(heading.split(" ", 1)[0])
+    body = text.split(f"\n{heading}", 1)[1]
+    return re.split(rf"\n#{{1,{depth}}} ", body, maxsplit=1)[0]
+
+
+@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+def test_skill_md_points_at_each_report_reference_section(root: str) -> None:
+    text = _skill_md(root)
+    for heading, anchor in SECTION_ANCHORS:
+        verify(f"({REPORT_REFERENCE}#{anchor})" in _section(text, heading), f"{root}: {heading}")
+    verify("Limits row" in _section(text, "### Phase 2:"), f"{root}: Phase 2 fallback")
+
+
+@pytest.mark.parametrize("root", SHIPPED_ROOTS)
+def test_delivery_requires_the_verification_checklist(root: str) -> None:
+    delivery = _section(_skill_md(root), "### Phase 6:")
+    link = f"({REPORT_REFERENCE}#verification-checklist)"
+    verify(delivery.index(link) < delivery.index("Deliver the report"), f"{root}: order")
+    for rule in DELIVERY_RULES:
+        verify(rule in delivery, f"{root}: {rule}")
+    reference = (_skill_dir(root) / REPORT_REFERENCE).read_text(encoding="utf-8")
+    checklist = _section(reference, "## Verification checklist")
+    verify(checklist.count("- [ ]") >= CHECKLIST_ITEMS, f"{root}: checklist items")
+    for route in CHECKLIST_ROUTES:
+        verify(route in checklist, f"{root}: {route}")

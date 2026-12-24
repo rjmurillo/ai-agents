@@ -94,57 +94,6 @@ def test_reference_links_resolve(root: str) -> None:
         assert (_skill_dir(root) / link).is_file(), f"{root}: {link}"
 
 
-GATES_REFERENCE = "references/review-and-report.md"
-
-
-SECTION_ANCHORS = (
-    ("## Process", "process-flow"),
-    ("### Phase 2:", "anti-patterns"),
-    ("### Phase 6:", "verification-checklist"),
-    ("### Phase 6:", "bootstrap-report"),
-    ("## Limits", "skill-limits"),
-    ("## Anti-Patterns", "anti-patterns"),
-    ("## Extension Points", "extension-points"),
-    ("## Verification", "verification-checklist"),
-)
-
-
-def _section(text: str, heading: str) -> str:
-    """Return the text under ``heading`` up to the next heading of the same or a higher level."""
-    depth = len(heading.split(" ", 1)[0])
-    body = text.split(f"\n{heading}", 1)[1]
-    return re.split(rf"\n#{{1,{depth}}} ", body, maxsplit=1)[0]
-
-
-@pytest.mark.parametrize("root", SHIPPED_ROOTS)
-def test_skill_md_points_at_each_gates_section(root: str) -> None:
-    text = _skill_md(root)
-    for heading, anchor in SECTION_ANCHORS:
-        assert f"({GATES_REFERENCE}#{anchor})" in _section(text, heading), f"{root}: {heading}"
-    assert "Limits row" in _section(text, "### Phase 2:")
-
-
-@pytest.mark.parametrize("root", SHIPPED_ROOTS)
-def test_delivery_requires_the_verification_checklist(root: str) -> None:
-    delivery = _section(_skill_md(root), "### Phase 6:")
-    link = f"({GATES_REFERENCE}#verification-checklist)"
-    assert delivery.index(link) < delivery.index("Deliver the report")
-    assert "Route each failed item as that section says" in delivery
-    assert "Never deliver a run with a failed item as accepted" in delivery
-    assert "`NOT RUN`" in delivery
-    reference = (_skill_dir(root) / GATES_REFERENCE).read_text(encoding="utf-8")
-    checklist = _section(reference, "## Verification checklist")
-    assert checklist.count("- [ ]") >= 11
-    assert "fix the draft" in checklist
-    assert "rerun every later phase through Phase 6" in checklist
-    assert "deliver the run as not accepted" in checklist
-    assert "Rerun nothing" in checklist
-    assert "report's Limits row" in checklist
-    assert "Keep the Phase 1 boundary snapshot" in checklist
-    assert "`not accepted` in the Limits row" in delivery
-    assert "never takes this route" in checklist
-
-
 def locator_calls(text: str) -> set[tuple[str, str]]:
     """Return ``(script name, first argument)`` for every ADR-121 locator in ``text``."""
     calls: set[tuple[str, str]] = set()
