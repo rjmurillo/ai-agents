@@ -1,20 +1,20 @@
 # Gate latency: pre-push (markdown)
 
-- Commit: `922d9455c82656a0eb3bcf5a4c670ef60225d8d7`
-- Captured at: `2026-12-24T01:20:27.381331+00:00`
+- Commit: `40352c48c91c1497670dbf139f67d3d0225e243d`
+- Captured at: `2026-12-24T13:02:03.795317+00:00`
 - Repetitions: 5
 - Stdin ref line supplied: True
 - Hook args: ['origin', 'https://github.com/rjmurillo/ai-agents.git']
 - Forced (glob filtering bypassed): False
 - Host: Linux-7.0.0-48-generic-x86_64-with-glibc2.43, 48 CPUs, Python 3.14.10
-- Load average: 4.17, 7.30, 7.02 (1/5/15 min); 0.09 per CPU. A loaded machine measures slower for reasons other than the gate itself (ci-scripts.md MUST-16).
+- Load average: 28.75, 16.68, 16.86 (1/5/15 min); 0.60 per CPU. A loaded machine measures slower for reasons other than the gate itself (ci-scripts.md MUST-16).
 
 These figures describe one machine on one date. Per-job scheduling is not inferred from the per-repetition table below; read `lefthook.yml` for that (ci-scripts.md MUST-17).
 
 ## Measurement command
 
 ```
-scripts/metrics/gate_latency.py --hook pre-push --change-class markdown --repetitions 1 --hook-arg origin --hook-arg https://github.com/rjmurillo/ai-agents.git --stdin-ref-line refs/heads/w8/base-markdown-set9b 922d9455c82656a0eb3bcf5a4c670ef60225d8d7 refs/heads/w8/base-markdown-set9b 0000000000000000000000000000000000000000 --json <scratch>/<run>.json --markdown <scratch>/<run>.md (one call per run; 5 calls merged)
+scripts/metrics/gate_latency.py --hook pre-push --change-class markdown --repetitions 1 --hook-arg origin --hook-arg https://github.com/rjmurillo/ai-agents.git --stdin-ref-line refs/heads/w8/base-markdown-set10 40352c48c91c1497670dbf139f67d3d0225e243d refs/heads/w8/base-markdown-set10 0000000000000000000000000000000000000000 --json <scratch>/<run>.json --markdown <scratch>/<run>.md (one call per run; 5 calls merged)
 ```
 
 ## Change class
@@ -37,37 +37,37 @@ A `group (N)` row is lefthook's own total for a group, which is the sum of its m
 
 | scope | kind | n | worst observed of n runs | p50 | min |
 |---|---|---|---|---|---|
-| __hook__ | hook wall clock | 5 | 174.176 | 161.401 | 159.534 |
-| additions-advisory | job | 5 | 0.230 | 0.220 | 0.210 |
-| bot-cascade-advisory | job | 5 | 0.690 | 0.620 | 0.610 |
-| branch-config-prune-report | job | 5 | 0.260 | 0.260 | 0.250 |
-| branch-context-policy | job | 5 | 0.260 | 0.200 | 0.200 |
-| dash-prohibition | job | 5 | 0.790 | 0.720 | 0.690 |
-| group (4) | group total (sum) | 5 | 0.480 | 0.460 | 0.450 |
-| group (5) | group total (sum) | 5 | 27.910 | 26.040 | 25.940 |
-| group (7) | group total (sum) | 5 | 160.340 | 148.870 | 147.180 |
-| import-boundaries | job | 5 | 0.490 | 0.460 | 0.450 |
-| mutation-safety | job | 5 | 0.090 | 0.080 | 0.080 |
-| path-normalization | job | 5 | 5.240 | 5.170 | 5.070 |
-| placeholder-identity | job | 5 | 0.270 | 0.260 | 0.250 |
-| planning-artifacts | job | 5 | 0.120 | 0.090 | 0.080 |
-| pre-pr-validation | job | 5 | 152.110 | 140.990 | 139.220 |
-| push-ref-staleness | job | 5 | 0.480 | 0.390 | 0.380 |
-| python-unreachable-statements | job | 5 | 20.220 | 18.560 | 18.450 |
-| python-unused-arguments | job | 5 | 0.900 | 0.870 | 0.860 |
+| __hook__ | hook wall clock | 5 | 193.354 | 171.788 | 166.479 |
+| additions-advisory | job | 5 | 0.230 | 0.200 | 0.190 |
+| bot-cascade-advisory | job | 5 | 1.470 | 0.740 | 0.590 |
+| branch-config-prune-report | job | 5 | 0.280 | 0.260 | 0.240 |
+| branch-context-policy | job | 5 | 0.270 | 0.230 | 0.210 |
+| dash-prohibition | job | 5 | 2.100 | 0.770 | 0.670 |
+| group (4) | group total (sum) | 5 | 0.510 | 0.470 | 0.460 |
+| group (5) | group total (sum) | 5 | 30.000 | 26.750 | 26.320 |
+| group (7) | group total (sum) | 5 | 180.960 | 159.190 | 153.980 |
+| import-boundaries | job | 5 | 0.550 | 0.510 | 0.470 |
+| mutation-safety | job | 5 | 0.080 | 0.080 | 0.080 |
+| path-normalization | job | 5 | 5.750 | 5.250 | 5.210 |
+| placeholder-identity | job | 5 | 0.300 | 0.260 | 0.260 |
+| planning-artifacts | job | 5 | 0.120 | 0.070 | 0.070 |
+| pre-pr-validation | job | 5 | 170.880 | 150.630 | 145.570 |
+| push-ref-staleness | job | 5 | 0.740 | 0.440 | 0.380 |
+| python-unreachable-statements | job | 5 | 20.290 | 19.140 | 18.790 |
+| python-unused-arguments | job | 5 | 1.000 | 0.900 | 0.840 |
 | repair-packed-refs | job | 5 | 0.070 | 0.070 | 0.070 |
-| repo-health | job | 5 | 0.080 | 0.070 | 0.060 |
-| security-scan | job | 5 | 0.600 | 0.560 | 0.540 |
-| security-suppression-policy | job | 5 | 0.210 | 0.200 | 0.200 |
-| worktree-gc-report | job | 5 | 7.150 | 6.860 | 6.710 |
+| repo-health | job | 5 | 0.070 | 0.060 | 0.060 |
+| security-scan | job | 5 | 0.610 | 0.550 | 0.550 |
+| security-suppression-policy | job | 5 | 0.220 | 0.200 | 0.200 |
+| worktree-gc-report | job | 5 | 8.120 | 7.360 | 7.220 |
 
 ## Per-repetition runs
 
 | repetition | exit_code | status | wall_clock_seconds | lefthook_reported_seconds | jobs_parsed | tree_mutated | unknown_status_count | load_before | load_after |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 0 | complete | 159.811 | 159.650 | 22 | False | 0 | 12.15 | 4.17 |
-| 1 | 0 | complete | 174.176 | 174.010 | 22 | False | 0 | 11.11 | 5.86 |
-| 2 | 0 | complete | 161.401 | 161.220 | 22 | False | 0 | 11.40 | 5.96 |
-| 3 | 0 | complete | 162.293 | 162.130 | 22 | False | 0 | 9.48 | 9.81 |
-| 4 | 0 | complete | 159.534 | 159.380 | 22 | False | 0 | 9.31 | 3.51 |
+| 0 | 0 | complete | 178.111 | 177.950 | 22 | False | 0 | 8.49 | 28.75 |
+| 1 | 0 | complete | 167.999 | 167.840 | 22 | False | 0 | 15.88 | 12.83 |
+| 2 | 0 | complete | 166.479 | 166.320 | 22 | False | 0 | 15.70 | 19.66 |
+| 3 | 0 | complete | 171.788 | 171.620 | 22 | False | 0 | 14.59 | 7.08 |
+| 4 | 0 | complete | 193.354 | 193.190 | 22 | False | 0 | 15.87 | 9.06 |
 

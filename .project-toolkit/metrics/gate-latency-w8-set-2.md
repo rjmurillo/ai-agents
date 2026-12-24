@@ -507,3 +507,13 @@ time of another run.
 - **A third stop ends the attempt.** The workstream then reports that the
   set cannot be made on this host while that session runs, and it starts no
   further run without a new entry here.
+
+**Note, 2026-12-24, after the runs of set 10.** The registration above says
+that the tables of set 9 stay in `gate-latency-w8-results.md` until the
+records of set 10 replace them. The commit that adds this note replaced
+them. The session ended at 14:34 UTC on 2026-12-24 with no third stop.
+`gate-latency-w8-results.md` gives the two stops, the three discarded
+pairs and the moves of `origin/main`. Its last move in the session went to
+`408fc3c7ef` (2026-12-24), and the range `ebaf4a80d7..408fc3c7ef` holds a
+sixth commit of 2026-12-24 under the paths of the void rule,
+`1e51b5ec4b`. Neither arm holds it.
