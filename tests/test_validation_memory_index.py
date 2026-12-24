@@ -2306,6 +2306,9 @@ class TestMain:
         assert not any("orphan-" in line for line in tail)
         assert sum("orphan-" in line for line in lines) == 50
         assert "update_memory_index_tokens.py" in tail[-1]
+        blocking = lines[lines.index("Result: FAILED") :]
+        orphans_block = any("50 orphaned file(s)" in line for line in blocking)
+        assert orphans_block is (orphan_policy == "strict")
 
     def test_passing_run_prints_no_blocking_section(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -2328,8 +2331,14 @@ class TestMain:
             {
                 "memory-index.md": "[Section]\n|gone: [gone](gone.md) (1)\n",
                 "skills-test-index.md": (
-                    "| Keywords | File |\n|----------|------|\n| alpha | missing-skill |\n"
+                    "# Title\n"
+                    "| Keywords | File |\n"
+                    "|----------|------|\n"
+                    "| alpha | missing-skill |\n"
+                    "| alpha beta gamma | test-twin |\n"
+                    "| alpha beta gamma | test-twin |\n"
                 ),
+                "test-twin.md": "content",
                 "Bad_Name.md": "content",
                 "broken.md": "---\ndescription: a (b): c\n---\n\ncontent\n",
             },
@@ -2346,11 +2355,39 @@ class TestMain:
                 "Bad_Name.md",
                 "non-existent file: gone.md",
                 "Missing file: missing-skill.md",
+                "Low keyword uniqueness: missing-skill",
+                "Title detected",
+                "Duplicate entry: test-twin",
                 "Malformed YAML frontmatter: broken.md",
             )
         ]
         assert positions == sorted(positions)
         assert "update_memory_index_tokens.py" not in blocking
+
+    def test_failure_survives_two_indices_with_one_domain(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """`x-index` and `skills-x-index` share a domain key, so one result replaces the other."""
+        table = "| Keywords | File |\n|----------|------|\n| a b c d e | test-skill |\n"
+        create_memory_structure(
+            tmp_path,
+            {
+                "memory-index.md": (
+                    "[Section]\n"
+                    "|one: [one](skills-test-index.md) (1)\n"
+                    "|two: [two](test-index.md) (1)\n"
+                ),
+                "skills-test-index.md": table,
+                "test-index.md": "# Title\n" + table,
+                "test-skill.md": "content",
+            },
+        )
+
+        exit_code = main(["--path", str(tmp_path), "--ci"])
+
+        assert exit_code == 1
+        blocking = capsys.readouterr().out.split("Blocking findings", 1)[1]
+        assert "test-index: Line 1: Title detected" in blocking
 
     def test_markdown_report_names_duplicate_target(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

@@ -185,6 +185,7 @@ class ValidationReport:
     timestamp: str = ""
     memory_path: str = ""
     domain_results: dict[str, DomainResult] = field(default_factory=dict)
+    domain_failures: list[str] = field(default_factory=list)
     memory_index_result: MemoryIndexRefResult | None = None
     naming_convention: NamingConventionResult | None = None
     frontmatter_validity: FrontmatterResult | None = None
@@ -1309,15 +1310,16 @@ def run_validation(
         else:
             report.summary.failed_domains += 1
             report.passed = False
+            p0_issues = [
+                *file_result.issues,
+                *keyword_result.issues,
+                *format_result.issues,
+                *duplicate_result.issues,
+            ]
+            report.domain_failures.extend(f"{index.name}: {issue}" for issue in p0_issues)
             if output_format == "console":
                 print("  Status: FAIL")
-                for issue in file_result.issues:
-                    print(f"    - [P0] {issue}")
-                for issue in keyword_result.issues:
-                    print(f"    - [P0] {issue}")
-                for issue in format_result.issues:
-                    print(f"    - [P0] {issue}")
-                for issue in duplicate_result.issues:
+                for issue in p0_issues:
                     print(f"    - [P0] {issue}")
 
         if output_format == "console":
@@ -1407,7 +1409,8 @@ _BLOCKING_ITEMS_SHOWN = 5
 _DUPLICATE_TARGET_HINT = (
     "Hint: a merge often keeps both copies of a changed row. Run "
     "`uv run python scripts/update_memory_index_tokens.py` to recount and drop "
-    "identical rows. If a target still repeats, keep one row for it."
+    "identical rows. If a target still repeats, merge its rows into one and keep "
+    "every other link."
 )
 
 
@@ -1432,17 +1435,6 @@ def format_blocking_findings(report: ValidationReport, orphan_policy: OrphanPoli
 
     index_issues = report.memory_index_result.issues if report.memory_index_result else []
     duplicates = [i for i in index_issues if i.startswith(_DUPLICATE_TARGET_PREFIX)]
-    domain_issues = [
-        f"{domain}: {issue}"
-        for domain, result in report.domain_results.items()
-        for check in (
-            result.file_references,
-            result.keyword_density,
-            result.index_format,
-            result.duplicate_entries,
-        )
-        for issue in check.issues
-    ]
 
     lines = ["Blocking findings (most severe last):"]
     if report.orphans and orphan_policy == "strict":
@@ -1450,7 +1442,7 @@ def format_blocking_findings(report: ValidationReport, orphan_policy: OrphanPoli
     if report.naming_convention:
         lines.extend(_capped("[P1] ", report.naming_convention.issues))
     lines.extend(_capped("", [i for i in index_issues if i not in duplicates]))
-    lines.extend(_capped("[P0] ", domain_issues))
+    lines.extend(_capped("[P0] ", report.domain_failures))
     if report.frontmatter_validity:
         lines.extend(_capped("[P0] ", report.frontmatter_validity.issues))
     lines.extend(_capped("", duplicates))
