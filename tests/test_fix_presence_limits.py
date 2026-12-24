@@ -177,6 +177,7 @@ def test_the_diff_settings_of_the_user_do_not_count(
     for name, value in settings.items():
         repo.git("config", name, value)
     monkeypatch.setenv("GIT_LITERAL_PATHSPECS", "1")
+    monkeypatch.setenv("GIT_ICASE_PATHSPECS", "1")
     _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
 
 

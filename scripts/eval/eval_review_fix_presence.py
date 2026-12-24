@@ -157,6 +157,9 @@ def load_build_report(plugin: Path) -> BuildReport:
     sys.path.insert(0, str(scripts))
     try:
         module = importlib.import_module(CHECKER)
+    except ImportError as exc:
+        message = f"no usable checker under {scripts}: {exc}"
+        raise EvalError(message, EXIT_CORPUS) from exc
     finally:
         sys.path.remove(str(scripts))
         for name in names:

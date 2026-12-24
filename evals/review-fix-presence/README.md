@@ -39,7 +39,7 @@ All rows score the same 162 cases (2026-12-23). F1 is for all cases.
 | 2 | At most 15% of the new token pairs are in the file | 43 | 0.430 |
 | 3 | Rule 2, and no other file gained 25% of the new pairs | 7 | 0.762 |
 | 4 | Rule 2, and no other file gained 8% of the new token triples (kept) | 3 | 0.842 |
-| 5 | Rule 4 with other thresholds, or runs of four tokens | 2 to 7 | at most 0.842 |
+| 5 | Rule 4 with other thresholds, or runs of four tokens, before the two-triple minimum below | 2 to 7 | at most 0.842 |
 | 6 | Rule 4 with a minimum change size, or with merge commits judged | 1 to 3 | at most 0.842 |
 
 Iterations 5 and 6 brought no gain, so the work stopped at rule 4.
@@ -76,8 +76,9 @@ Later changes came from review, not from the score, and left it at 0.842 (2026-1
   F1 is 0.800 for all cases and 0.762 for tuning (2026-12-23).
 - No `absent` case is a fix that only removed lines. The share of removed runs that must
   return (50%) is a judgment, not a measured threshold.
-- The counts of the 312 pull requests and of the 915 edits come from one-time scripts
-  that are not in the repository. The runner here reproduces only the scores.
+- The counts of the 312 pull requests and of the 915 edits, and the iteration rows other
+  than rule 4, come from one-time scripts and edits that are not in the repository. The
+  runner here reproduces only the scores of the base and of this change.
 - Both sets were sampled toward hard cases, such as fixes with no surviving line. The
   precision here is not the rate in daily use. The 312 pull requests hold 1,696 references
   to a commit in the head (2026-12-23). The rule compared 1,208, flagged 20, and answered

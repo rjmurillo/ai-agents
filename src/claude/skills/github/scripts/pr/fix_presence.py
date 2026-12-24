@@ -106,8 +106,12 @@ _MAX_FILE_BYTES = 1024 * 1024
 _FILES_PER_DIFF = 50
 _NOT_IN_CLONE = "blob-not-in-clone"
 # In a partial clone, git would fetch each missing object over the network. Git reads
-# the first variable since version 2.45. The second one would disable ":(literal)".
-_GIT_ENV = {"GIT_NO_LAZY_FETCH": "1", "GIT_LITERAL_PATHSPECS": "0"}
+# the first variable since version 2.45. The other two would break ":(literal)".
+_GIT_ENV = {
+    "GIT_NO_LAZY_FETCH": "1",
+    "GIT_LITERAL_PATHSPECS": "0",
+    "GIT_ICASE_PATHSPECS": "0",
+}
 
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 

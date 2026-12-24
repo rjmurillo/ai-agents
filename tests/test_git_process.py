@@ -38,7 +38,7 @@ def test_a_git_that_hangs_is_stopped() -> None:
 @_NEEDS_SHELL
 def test_a_git_that_closes_its_output_and_hangs_is_stopped(tmp_path: Path) -> None:
     stand_in = tmp_path / "git"
-    stand_in.write_text(f"#!/bin/sh\nexec >&- 2>&-\nexec sleep {_NAP_SECONDS}\n")
+    stand_in.write_text(f"#!/bin/sh\nexec >&- 2>&-\nexec sleep {_NAP_SECONDS}\n", encoding="utf-8")
     stand_in.chmod(0o755)
     env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
     started = time.monotonic()

@@ -65,6 +65,11 @@ def history(tmp_path: Path) -> tuple[Path, str, str]:
 def main_in(history: tuple[Path, str, str], tmp_path: Path) -> Callable[..., int]:
     repo, fix, reverted = history
     _write(tmp_path / "good.json", [_case(head=reverted, sha=fix)])
+    marker = repo / runner.PLUGIN / "marker"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("no checker here", encoding="utf-8")
+    _commit(repo, "one plain line\n")
+    _git(repo, "tag", "no-checker")
     for part in ("lib", runner._SCRIPTS):
         shutil.copytree(runner.ROOT / runner.PLUGIN / part, repo / runner.PLUGIN / part)
     return lambda *args: runner.main(["--no-fetch", "--repo", str(repo), *args])
@@ -200,6 +205,7 @@ def test_only_missing_heads_are_fetched_in_batches(history: tuple[Path, str, str
         ("none.json", [], 2),
         ("good.json", ["--ref=--output=x"], 2),
         ("good.json", ["--ref", "no-such-ref"], 3),
+        ("good.json", ["--ref", "no-checker"], 2),
     ],
 )
 def test_main_exit_codes(
