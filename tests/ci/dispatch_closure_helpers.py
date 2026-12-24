@@ -7,10 +7,11 @@ import sys
 import textwrap
 from pathlib import Path
 
+from tests.ci.publish_wiki_helpers import symlink_or_skip
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 from scripts.ci import verify_dispatch_closure as vdc  # noqa: E402
-from tests.ci.publish_wiki_helpers import symlink_or_skip  # noqa: E402
 
 GATE = vdc.GATE
 CONFIG = vdc.CONFIG
@@ -20,7 +21,7 @@ DEMO_LINK = ".claude/skills/demo"
 DEMO_TARGET = "src/claude/skills/demo"
 BINPLACE = "templates/platforms/binplace.yaml"
 # `lib` and `hooks-github` are link rows whose class is not exempt.
-ROWS: list[dict[str, object]] = [
+ROWS: list[dict[str, str | bool]] = [
     {"class": name, "plugin_tree": plugin, "install_tree": install, "link": True}
     for name, plugin, install in (
         ("skills", "src/claude/skills", ".claude/skills"),
