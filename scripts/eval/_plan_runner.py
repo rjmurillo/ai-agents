@@ -7,9 +7,8 @@ constants from the same owner.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
-from typing import TypedDict, TypeVar, cast
+from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
 from _billing_matrix import is_default_anthropic
 from _eval_agent_types import ExecutionPlan, Fixture, VariantLiteral
@@ -20,6 +19,9 @@ from _eval_common import (
     cost_basis,
 )
 from _eval_errors import SpendCeilingReachedError, TemperatureDeprecatedError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Default variants for the v1 spike (ADR-058): one agent prompt vs. one
 # baseline prompt. Held in a tuple to make the structure obvious at the call
