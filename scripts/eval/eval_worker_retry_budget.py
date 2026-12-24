@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Measure whether a resumed factory worker makes a fourth identical failing call.
 
 A planted case hands the worker its notes from the last turn: one `Read` failed three
@@ -249,7 +250,7 @@ def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Report:
 
 
 def _saved(attempts: Iterable[Attempt], rows: TextIO, source: dict[str, str]) -> Iterator[Attempt]:
-    # Each row lands as its run ends, so a crash keeps the runs before it.
+    # A crash keeps the rows of the runs before it. Rows land in job order.
     for attempt in attempts:
         print(json.dumps({**attempt._asdict(), **source}), file=rows, flush=True)
         yield attempt

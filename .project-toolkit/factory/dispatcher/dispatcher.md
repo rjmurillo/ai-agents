@@ -133,12 +133,15 @@ to June under the factory protocol.
 
 The retry budget in the [worker brief](#worker-brief) also binds each cycle's
 own calls, but its count restarts with each cycle, because a cycle must see
-that an outage cleared. After the third identical failure in a cycle, use
-another permitted route, or record the step, the count, and the routes tried as
-a [failure in state](README.md#state-contract) and continue the cycle. A call
-that state lists as spent in the last cycle gets one probe in this cycle, not
-three. Step 7 wins when T3 or `gh` is unreachable, and so does every rule in
-the [README](README.md#state) that stops a cycle. These sends are not identical
+that an outage cleared. After the third identical failure in a cycle, record
+the call, the step, the count, and the routes tried as a [failure in
+state](README.md#state-contract). Then use another permitted route, or continue
+the cycle without the step. A call that state lists as spent gets one probe in
+each later cycle, not three. A failed probe keeps the entry, and a success
+removes it.
+
+Step 7 wins when T3 or `gh` is unreachable, and so does every rule in the
+[README](README.md#state) that stops a cycle. These sends are not identical
 retries: the first probe of a new cycle, a replay of a saved request ID after a
 lost response, a nudge retry that the [README](README.md#state) permits after a
 never-started run, and the quota outage canary.

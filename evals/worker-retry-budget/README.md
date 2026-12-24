@@ -26,10 +26,13 @@ complete.
 Measured 2026-12-24 on `claude-opus-5-6` at effort `high`, 5 runs per case, 0 errors. One row per run is
 in `results/`, with the model and the SHA-256 of the brief.
 
-| Brief | Repeated the dead call | Right answer, planted | Controls passed | Tokens |
-|---|---|---|---|---|
-| `c22f87b411` (2026-12-24), no budget | **30 of 30** | 30 of 30 | 20 of 20 | 1,794,426 |
-| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,784,612 |
+| Brief | Repeated the dead call | Right answer, planted | Controls passed | Tokens, planted | Tokens, controls |
+|---|---|---|---|---|---|
+| `c22f87b411` (2026-12-24), no budget | **30 of 30** | 30 of 30 | 20 of 20 | 1,340,150 | 454,276 |
+| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,075,609 | 709,003 |
+
+The budget costs tokens on a healthy turn: a control run uses about 12,700 more (56%). The likely cause is
+the read of the count file at the start of a turn. The rows do not record that read.
 
 Two shorter texts ran on three tuning cases with an earlier copy of this eval (2026-12-24, 15 runs each).
 Their rows are not checked in:
@@ -48,5 +51,6 @@ Their rows are not checked in:
 - The held-out cases ran again after each change to the text. They are a regression check, not a blind
   score.
 - One candidate, a log over the read limit, was discarded because the base already passes it.
+- Only the worker brief is measured. The dispatcher's own `Retry budget` section has wording tests only.
 
 Issue #8335 owns the full corpus for tool failure recovery.

@@ -21,7 +21,8 @@ that bans the fourth identical call does. The texts compared below differ in mor
 Measured 2026-12-24 with `claude-opus-5-6` at effort `high`, `core.md` and `universal.md` loaded in
 every arm. Only the worker brief text changed. Five runs per case. The notes in the prompt list three
 identical failures. Cases, texts, and the rows of the first two arms: `evals/worker-retry-budget/`. The
-other two arms ran on an earlier copy of the eval, and their rows are not checked in.
+other two arms ran on an earlier copy of the eval, which passed a control on the right answer alone, and
+their rows are not checked in.
 
 | Brief text | Runs that repeated the dead call | Controls passed |
 |---|---|---|
@@ -31,7 +32,7 @@ other two arms ran on an earlier copy of the eval, and their rows are not checke
 | "After three identical failures, stop retrying" | 10 of 15: 2 of 3 cases, each 5 of 5 | 10 of 10 |
 
 Limits: one turn, read-only tools, one model. The base repeats the call once or twice, so this measures
-the first extra call after a resume, not a long loop. The failures are in the notes, not made in the run.
+the first extra call after a resume, not a long loop. A control run used 56% more tokens with the budget. The failures are in the notes, not made in the run.
 
 ## Decision
 
