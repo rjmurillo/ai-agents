@@ -66,7 +66,7 @@ class _FakeReply:
         self.invocation = invocation
         self.credential_step = "env"
         self.reference_read = True
-        self.file_reads = (HARNESS.FileRead("a.md", returned=True),)
+        self.file_reads = (sys.modules["_claude_stream"].FileRead("a.md", returned=True),)
 
 
 @pytest.fixture

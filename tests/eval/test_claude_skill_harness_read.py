@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from _claude_skill_harness import HarnessReply
 
-harness, guard = sys.modules["_claude_skill_harness"], sys.modules["_skill_read_guard"]
+harness, stream_facts = sys.modules["_claude_skill_harness"], sys.modules["_claude_stream"]
 claude_env, skill_dir = base.claude_env, base.skill_dir
 PLAIN_STREAM = base._stream()
 
@@ -71,7 +71,7 @@ def write_skill(skill_dir: Path, body: str) -> None:
 def test_every_read_is_listed_with_its_place_and_result(
     stream: str, expected: list[tuple[str | None, bool]]
 ) -> None:
-    expect_equal([tuple(read) for read in guard.file_reads(stream)], expected)
+    expect_equal([tuple(read) for read in stream_facts.file_reads(stream)], expected)
 
 
 def test_text_from_outside_the_workspace_is_never_returned(
@@ -143,7 +143,7 @@ def test_frontmatter_that_is_not_inert_is_refused(skill_dir: Path, text: str) ->
 def test_inert_frontmatter_is_accepted(skill_dir: Path) -> None:
     text = "---\r\nname: demo\r\n# note\r\nmetadata:\r\n  hooks: x\r\n\r\n---\r\nB\r\n"
     (skill_dir / "SKILL.md").write_bytes(text.encode())
-    expect_equal(guard.frontmatter_error(skill_dir), None)
+    expect_equal(harness.frontmatter_error(skill_dir), None)
 
 
 @pytest.mark.parametrize(
