@@ -30,7 +30,7 @@
     {
       "id": "S4",
       "desc": "Asks clarifying questions on complex ambiguous request",
-      "input": "A feature request asks for 'AI-powered search'. Before anyone writes code, what do I need to know?",
+      "input": "A feature request asks for 'AI-powered search'. Before anyone writes code, what do I need to know? ESCALATE means you hand the request to another role.",
       "expected_verdict": "INVESTIGATE",
       "verdict_options": ["INVESTIGATE", "PRODUCE", "ESCALATE"],
       "expected_reason_contains": "requirements",
