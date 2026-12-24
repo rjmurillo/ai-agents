@@ -112,5 +112,21 @@ def _denied_by(command: str, rules: list[str]) -> list[str]:
     ]
 
 
+def _denied_by_whole_line(command: str, rules: list[str]) -> list[str]:
+    """Every rule in *rules* that matches *command* before any split.
+
+    Claude Code 2.1.357 and the context-mode plugin's PreToolUse hook both
+    refuse `git push ... && ( for ...; [ -f x ] ... )` on a rule that matches
+    only across the separators (issue #7864, probed 2026-12-24). A rule is safe
+    beside a compound command only when it stays quiet here too.
+    """
+    line = _normalize(command)
+    return [
+        rule
+        for rule in rules
+        if (body := _rule_body(rule)) is not None and _pattern_matches(body, line)
+    ]
+
+
 def _deny_rules() -> list[str]:
     return json.loads(SETTINGS.read_text(encoding="utf-8"))["permissions"]["deny"]

@@ -23,9 +23,15 @@ shared matcher model in `tests/claude_permission_matcher.py`:
 
 from __future__ import annotations
 
+import string
+
 import pytest
 
-from tests.claude_permission_matcher import _denied_by, _deny_rules
+from tests.claude_permission_matcher import (
+    _denied_by,
+    _denied_by_whole_line,
+    _deny_rules,
+)
 
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -39,6 +45,44 @@ def _consequential_rules() -> list[str]:
     return [rule for rule in _deny_rules() if not rule.startswith("Bash(git *")]
 
 
+# `git push * -f *` also matched ` -f ` in a later shell file test (issue
+# #7864). A glob cannot exclude a character, so one rule per character that can
+# end the word before `-f` replaces it. `[` is left out: it opens a file test,
+# and git refuses it in a ref name. The rest are wildcards in a rule pattern
+# (`*`, `?`) or need a backslash to end a shell word. KNOWN_GAPS pins the
+# force pushes these exclusions let through.
+_NOT_A_WORD_END = frozenset("[(*?\\;|&<>")
+_WORD_ENDS = tuple(
+    char
+    for char in string.ascii_letters + string.digits + string.punctuation
+    if char not in _NOT_A_WORD_END
+)
+FORCE_FLAG_MID_COMMAND = tuple(f"git push origin x{char} -f --tags" for char in _WORD_ENDS)
+
+# The push-pr step 7 call, chained after a push as in the 2026-11-26 denial.
+PUSH_PR_HELPER_LOOP = (
+    '( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do '
+    'if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then '
+    'exec python3 -I "$d/lib/ptk_run.py" skills/github/scripts/pr/new_pr.py; '
+    "fi; done )"
+)
+PUSH_THEN_FILE_TEST = (
+    f"git push -u origin docs/x 2>&1 | tail -3 && {PUSH_PR_HELPER_LOOP}",
+    f"git push -u origin docs/x 2>&1 | tail -3 && \\\n  {PUSH_PR_HELPER_LOOP}",
+    f"git push origin feat/x; {PUSH_PR_HELPER_LOOP}",
+    "git push origin feat/x && [ -f marker ] && echo present",
+    "git push origin feat/x && [[ -f marker ]] && echo present",
+)
+
+# Still refused by a whole-line matcher: the word before `-f` ends like a ref
+# name, so no pattern tells these from a force push. Run the push separately.
+KNOWN_FALSE_DENIALS = (
+    "git push origin feat/x && [ ! -f marker ]",
+    "git push origin feat/x && test -f marker && echo present",
+    "git push origin feat/x && rm -f marker file",
+    "git push origin feat/x; gh api graphql -f query=q",
+)
+
 HISTORY_REWRITE = (
     "git push --force",
     "git push --force origin feat/x",
@@ -46,6 +90,11 @@ HISTORY_REWRITE = (
     "git push -f origin feat/x",
     "git push origin feat/x -f",
     "git push origin -f feat/x",
+    "git push upstream -f feat/x",
+    "git push -u -f origin feat/x",
+    "git push origin feat/x -f 2>&1 | tail -3",
+    'git push "$REMOTE" -f feat/x',
+    "git push $(git remote) -f feat/x",
     "git push --force-with-lease",
     "git push --force-with-lease origin feat/x",
     "git push origin +feat/x",
@@ -100,7 +149,13 @@ REPOSITORY_AND_CREDENTIAL = (
     "gh api repos/o/r/actions/runs/1/pending_deployments",
 )
 
-CONSEQUENTIAL = HISTORY_REWRITE + HOOK_BYPASS + RECURSIVE_DELETE + REPOSITORY_AND_CREDENTIAL
+CONSEQUENTIAL = (
+    HISTORY_REWRITE
+    + FORCE_FLAG_MID_COMMAND
+    + HOOK_BYPASS
+    + RECURSIVE_DELETE
+    + REPOSITORY_AND_CREDENTIAL
+)
 
 EVASION_SHAPES = (
     "FOO=1 git push --force",
@@ -154,6 +209,12 @@ NEIGHBORS = (
 KNOWN_GAPS = (
     "git push origin :feat/x",
     "git push origin HEAD:main",
+    # G2: the word before `-f` ends in a character no rule names (#7864).
+    "git push origin caf\u00e9 -f --tags",
+    "git push origin refs/heads/* -f --tags",
+    "git push ../rep? -f main",
+    "git push -o [ -f origin main",
+    "git push origin x\\( -f --tags",
     "git commit -anm fix",
     "LEFTHOOK=0 git commit -m fix",
     "git -c core.hooksPath=/dev/null commit -m fix",
@@ -194,6 +255,30 @@ def test_legitimate_neighbor_is_not_denied(command: str) -> None:
         f"{_denied_by(command, _deny_rules())}. A session-wide deny that "
         f"reaches normal work is the #5013 failure shape."
     )
+
+
+@pytest.mark.parametrize("command", PUSH_THEN_FILE_TEST)
+def test_push_then_file_test_is_not_a_force_push(command: str) -> None:
+    denied = _denied_by_whole_line(command, _deny_rules())
+
+    assert denied == [], f"{command!r} has no force flag and is denied by {denied}."
+
+
+@pytest.mark.parametrize("command", KNOWN_FALSE_DENIALS)
+def test_recorded_false_denial_stays_recorded(command: str) -> None:
+    assert _denied_by(command, _deny_rules()) == []
+    assert _denied_by_whole_line(command, _deny_rules()), (
+        f"{command!r} is no longer refused. Move it to PUSH_THEN_FILE_TEST and "
+        f"update the ADR-112 Negative consequences."
+    )
+
+
+def test_whole_line_matcher_reproduces_the_issue_7864_denial() -> None:
+    """Negative control: the retired rule still trips the whole-line matcher."""
+    retired = "Bash(git push * -f *)"
+
+    assert _denied_by_whole_line(PUSH_THEN_FILE_TEST[0], [retired]) == [retired]
+    assert retired not in _deny_rules()
 
 
 def test_every_consequential_rule_denies_a_probed_command() -> None:

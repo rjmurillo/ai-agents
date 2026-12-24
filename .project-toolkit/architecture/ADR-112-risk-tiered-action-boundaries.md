@@ -207,7 +207,10 @@ nothing pins it.
   `git -c core.hooksPath=...`, `find -delete`, `rm` with extra or reordered
 flags (`rm -rfv`, `rm -vrf`, `rm build -rf`), and a forced ref update through
   `gh api ... -X PATCH -F force=true`, and a lease pinned to a ref but not a
-  SHA (`--force-with-lease=<ref>`). The server ruleset covers `main`; other
+  SHA (`--force-with-lease=<ref>`), and `git push` with `-f` before its last
+  argument when the word before `-f` ends in a non-ASCII character, `[`, `*`,
+  `?`, or a backslash-escaped shell character (#7864 split that rule by the
+  preceding character). The server ruleset covers `main`; other
   branches rely on CI detection. `gh auth token` stays allowed because the
   pre-push recipe in `.agents/governance/GOTCHAS.md` provisions the Copilot
   token with it. The test matcher does not model `$(...)` nesting, which the
@@ -278,6 +281,8 @@ they deny legitimate work.
 - A human must run denied commands. That is the intended approval path.
 - A commit message passed with `-m` that contains `--no-verify` or ` -n `
   followed by a space is denied. Use `-F` or a heredoc.
+- A matcher that reads the whole line still denies a push chained to
+  `test -f`, `[ ! -f`, `rm -f`, or `gh api -f` (#7864). Run the push alone.
 - Raw `gh api -X DELETE` is denied even for label or reaction removal. Use
   the github skill scripts, which run through a subprocess the deny list does
   not see.

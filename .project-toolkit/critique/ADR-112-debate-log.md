@@ -167,3 +167,28 @@ Devin and CodeRabbit reviewed PR #5986. The author disposed of each thread.
 |---|---|
 | Round 1 seats | Unchanged; no re-vote |
 | Author | Both findings addressed |
+
+## Round 5 Summary: split of the `git push * -f *` rule (#7864)
+
+Reviewed 2026-12-24: the staged change on base `ae0544be06` (2026-12-23). The
+architect and critic seats ran as separate agents. Neither saw the other's
+report. Both voted BLOCK on the first draft; the author then changed it.
+
+### Key Issues Addressed
+
+| Finding | Seat | Disposition |
+|---|---|---|
+| An escaped-asterisk rule still refuses the issue's `&& \` line-break form, because the context-mode plugin reads the backslash as text | Architect P0, critic low | Fixed: rule removed, multi-line form pinned in `PUSH_THEN_FILE_TEST` |
+| Force pushes after a word ending in `[`, `*`, `?`, or an escaped shell character pass | Both | Recorded in G2 and pinned in `KNOWN_GAPS` |
+| A push chained to `test -f`, `[ ! -f`, `rm -f`, or `gh api -f` is still refused on the whole line | Both | Recorded under Negative and pinned in `KNOWN_FALSE_DENIALS` |
+| The test comment said `(` cannot end an unquoted word | Critic | Fixed: an escaped `(` can |
+| The per-character corpus shares the rule set's exclusion list | Critic | Fixed: excluded characters have explicit cases in `KNOWN_GAPS` |
+| A double space before `-f` passes | Critic | Not reproduced: Claude Code 2.1.357 and the plugin (2.2.24) both deny it |
+
+### Agent Positions
+
+| Agent | Position |
+|---|---|
+| Architect | BLOCK on the draft; no re-vote |
+| Critic | BLOCK on the draft; no re-vote |
+| Author | Each finding is fixed, recorded, or answered with a probe |
