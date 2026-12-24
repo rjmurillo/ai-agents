@@ -171,8 +171,10 @@ the repository, which turns fast checks into slow ones and can block pushes. A
 worktree under `/tmp` holds the only copy of its unpushed commits until a push
 lands, so a temp-filesystem reclaim or a full temp filesystem destroys them.
 
+`{get_pr_context}` is the `get_pr_context` command from config that Step 1 ran, because Step 0 checked that one.
+
 ```bash
-branch=$( context=$( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_context.py --pull-request {number} --output-format json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) \
+branch=$( context=$( {get_pr_context} ) \
   && printf '%s' "$context" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["Data"]["head_branch"])') \
   && git worktree add "../wt-pr-{number}" "$branch"
 ```
