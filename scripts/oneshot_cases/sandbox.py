@@ -8,7 +8,6 @@ checkout or home directory is mounted. The model gateway is reached through
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import stat
@@ -89,15 +88,6 @@ def blob_id(repo: Path, sha: str, path: str) -> str | None:
     return head.rsplit(" ", 1)[1] if head else None
 
 
-def tree_blobs(repo: Path, sha: str) -> dict[str, str]:
-    """
-    Returns:
-        The blob id of every regular file of a commit. Symlinks are left out.
-    """
-    entries = (entry.partition("\t") for entry in git(repo, "ls-tree", "-r", "-z", sha).split("\0"))
-    return {path: head.rsplit(" ", 1)[1] for head, _, path in entries if head.startswith("100")}
-
-
 def regular_files(root: Path) -> dict[str, Path]:
     """No symlink is followed, and no ``.git`` is read.
 
@@ -112,15 +102,6 @@ def regular_files(root: Path) -> dict[str, Path]:
         for name, path in named.items()
         if SKIPPED_FOLDERS.isdisjoint(name.parts)
     }
-
-
-def blob_hash(path: Path) -> str:
-    """
-    Returns:
-        The id git gives the content of a file.
-    """
-    data = path.read_bytes()
-    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
 def unpack(repo: Path, sha: str, paths: Sequence[str], destination: Path) -> None:
@@ -138,11 +119,26 @@ def export_tree(repo: Path, sha: str, destination: Path) -> None:
     unpack(repo, sha, (), destination)
 
 
+def inside(tree: Path, path: str) -> Path:
+    """
+    Returns:
+        The place of a path in a tree.
+
+    Raises:
+        SandboxError: A symlink of the tree leads the path out of it.
+    """
+    target = tree / path
+    if not target.parent.resolve().is_relative_to(tree.resolve()):
+        detail = f"{path} leaves the tree through a symlink"
+        raise SandboxError(detail)
+    return target
+
+
 def put_files(repo: Path, sha: str, paths: Sequence[str], tree: Path) -> None:
     """Make each path in the tree match ``sha``: write the file, or remove it."""
     present = [path for path in paths if blob_id(repo, sha, path) is not None]
     for path in paths:
-        (tree / path).unlink(missing_ok=True)
+        inside(tree, path).unlink(missing_ok=True)
     if present:
         unpack(repo, sha, [f":(literal){path}" for path in present], tree)
 

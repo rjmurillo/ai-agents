@@ -204,7 +204,7 @@ def test_a_symlinked_folder_does_not_bring_host_files_in(bench: Bench, tmp_path:
     ],
 )
 def test_only_the_change_itself_reaches_the_grader(path: str, *, expected: bool) -> None:
-    before = {"README.md": "1", "scripts/tool.py": "2", "tests/test_tool.py": "3"}
+    before = ["README.md", "scripts/tool.py", "tests/test_tool.py"]
     expect_equal(grade.is_solution(path, before), expected)
 
 
@@ -249,7 +249,28 @@ def test_a_cold_solver_loads_no_project_settings_and_can_write_anywhere() -> Non
     expect_equal(told, ("bypassPermissions", "", solve.EFFORT))
 
 
-def test_a_report_with_a_document_type_has_no_results(tmp_path: Path) -> None:
-    report = tmp_path / "junit.xml"
-    report.write_text('<!DOCTYPE x [<!ENTITY a "b">]><testsuite/>', encoding="utf-8")
-    expect_equal(grade.read_junit(report), {})
+CASE = '<testsuite><testcase classname="a" name="b"/></testsuite>'
+
+
+@pytest.mark.parametrize(
+    "report",
+    [f'<!DOCTYPE x [<!ENTITY a "b">]>{CASE}'.encode(), b"\xff\xfe", b"<testsuite>", b""],
+)
+def test_a_report_that_cannot_be_trusted_has_no_results(tmp_path: Path, report: bytes) -> None:
+    (tmp_path / "junit.xml").write_bytes(report)
+    expect_equal(grade.read_junit(tmp_path / "junit.xml"), {})
+
+
+def test_only_a_regular_report_of_a_sane_size_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real, link = tmp_path / "junit.xml", tmp_path / "link.xml"
+    real.write_text(CASE, encoding="utf-8")
+    expect_equal(grade.read_junit(real), {"a::b": rules.PASSED})
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("this platform cannot create a symlink")
+    expect_equal(grade.read_junit(link), {})
+    monkeypatch.setattr(grade, "MAX_REPORT_BYTES", 1)
+    expect_equal(grade.read_junit(real), {})

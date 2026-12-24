@@ -84,6 +84,24 @@ def test_put_files_writes_an_old_version_and_removes_an_added_file(
     expect_equal(held, {"a[1].py": "old\n", "a1.py": "newer\n"})
 
 
+def test_a_path_that_leaves_the_tree_through_a_symlink_is_refused(
+    repo: Path, tmp_path: Path
+) -> None:
+    sha = commit(repo, {"out/a.py": "1\n"}, "one")
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "a.py").write_text("mine", encoding="utf-8")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    try:
+        (tree / "out").symlink_to(host, target_is_directory=True)
+    except OSError:
+        pytest.skip("this platform cannot create a symlink")
+    with pytest.raises(sandbox.SandboxError, match="leaves the tree"):
+        sandbox.put_files(repo, sha, ["out/a.py"], tree)
+    expect_equal((host / "a.py").read_text("utf-8"), "mine")
+
+
 def test_fresh_history_holds_one_commit_and_no_real_object(repo: Path, tmp_path: Path) -> None:
     base = commit(repo, {"a.py": "1\n"}, "one")
     secret = commit(repo, {"a.py": "the merged fix\n"}, "fix")
@@ -102,11 +120,6 @@ def test_borrowed_history_resolves_head_without_changes(repo: Path, tmp_path: Pa
     expect_equal(sandbox.borrow_history(repo, sha, tree), repo / ".git")
     expect_equal(sandbox.git(tree, "rev-parse", "HEAD").strip(), sha)
     expect_equal(sandbox.git(tree, "diff", "--name-only"), "")
-
-
-def test_a_file_has_the_id_git_gives_it(repo: Path) -> None:
-    sha = commit(repo, {"a.py": "text\n"}, "one")
-    expect_equal(sandbox.tree_blobs(repo, sha), {"a.py": sandbox.blob_hash(repo / "a.py")})
 
 
 def test_bytes_cross_both_hops(upstream: int, tmp_path: Path) -> None:

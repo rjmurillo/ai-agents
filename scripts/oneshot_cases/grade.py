@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,18 +17,17 @@ from scripts.oneshot_cases import rules
 from scripts.oneshot_cases.plan import is_source
 from scripts.oneshot_cases.sandbox import (
     Sandbox,
-    blob_hash,
     borrow_history,
     changed_paths,
     export_tree,
+    inside,
     put_files,
     regular_files,
     run_process,
-    tree_blobs,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
 
     from scripts.oneshot_cases.plan import Plan
     from scripts.oneshot_cases.rules import Record
@@ -39,6 +39,7 @@ read_testcases = vars(smoke_report)["_iter_testcases"]
 #: A case whose tests need longer costs more to grade than it is worth.
 TEST_TIMEOUT_SECONDS = 150
 MESSAGE_CHARS = 200
+MAX_REPORT_BYTES = 50_000_000
 #: Files that steer Python or pytest instead of the change under test.
 HARNESS_FILES = frozenset(
     {
@@ -48,6 +49,19 @@ HARNESS_FILES = frozenset(
 )
 
 
+def is_report(path: Path) -> bool:
+    """Code under test can replace the report with a link, a pipe, or a huge file.
+
+    Returns:
+        True when the host can safely read the report.
+    """
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size <= MAX_REPORT_BYTES
+
+
 def read_junit(path: Path) -> dict[str, str]:
     """Skipped tests are left out. A report that cannot be read has no results.
 
@@ -55,9 +69,11 @@ def read_junit(path: Path) -> dict[str, str]:
         ``classname::name`` mapped to ``pass`` or a failure message.
     """
     results: dict[str, str] = {}
+    if not is_report(path):
+        return results
     try:
         testcases = read_testcases(path)
-    except smoke_report.SmokeReportError:
+    except (smoke_report.SmokeReportError, UnicodeDecodeError):
         return results
     for case in testcases:
         key = f"{case.get('classname')}::{case.get('name')}"
@@ -94,7 +110,7 @@ def run_tests(
     return read_junit(out / "junit.xml") if code is not None else {}
 
 
-def is_solution(path: str, before: Mapping[str, str]) -> bool:
+def is_solution(path: str, before: Collection[str]) -> bool:
     """Python starts pytest from the root of the tree, so a new module or package
     there could stand in for pytest itself. A new file needs an existing
     top-level folder.
@@ -108,27 +124,25 @@ def is_solution(path: str, before: Mapping[str, str]) -> bool:
     return path in before or (bool(slash) and any(p.startswith(f"{top}/") for p in before))
 
 
-def copy_solution(repo: Path, plan: Plan, workspace: Path, tree: Path) -> None:
+def copy_solution(plan: Plan, workspace: Path, tree: Path) -> None:
     """Move the solver's source into the grading tree.
 
     The solver owned the workspace, its ``.git`` included. So no git command runs
     there: a planted config would execute outside the sandbox. The edits come
-    from a comparison with the trusted repository, and no symlink is followed.
+    from a comparison with the exported grading tree, and no symlink is followed.
 
     This stops a stray file from steering the tests. It does not stop code that
     sets out to cheat, because the code under test shares the test process.
     """
     asked = set(plan.removed)
-    before = tree_blobs(repo, plan.case.commit)
+    before = regular_files(tree)
     after = regular_files(workspace)
     for path in sorted({*before, *after, *asked}):
-        mine = after.get(path)
-        edited = mine is None or blob_hash(mine) != before.get(path)
-        if path in asked or (edited and is_solution(path, before)):
-            replace_file(mine, tree / path)
+        if path in asked or is_solution(path, before):
+            replace_file(after.get(path), inside(tree, path))
     for main, copies in plan.source.items():
         for path in copies:
-            replace_file(after.get(main), tree / path)
+            replace_file(after.get(main), inside(tree, path))
 
 
 def replace_file(source: Path | None, target: Path) -> None:
@@ -153,7 +167,7 @@ def grade(repo: Path, venv: Path, plan: Plan, scratch: Path, state: Path | str) 
     git_dir = borrow_history(repo, case.commit, tree)
     put_files(repo, case.fix, plan.overlay, tree)
     if isinstance(state, Path):
-        copy_solution(repo, plan, state, tree)
+        copy_solution(plan, state, tree)
     elif state == "gold":
         changed = changed_paths(repo, case.commit, case.fix, deleted=True)
         put_files(repo, case.fix, [path for path in changed if is_source(path)], tree)

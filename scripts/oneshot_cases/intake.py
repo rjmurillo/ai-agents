@@ -8,7 +8,6 @@ Admitted rows hold review text and stay outside the repository.
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +29,7 @@ gap = import_module("_third_party_gap_build")
 git_run = import_module("build_third_party_gap_corpus").git_run
 feedback = import_module("build_review_feedback_corpus")
 runtime_output = import_module("_runtime_output")
+claude_env = import_module("_durable_process").claude_env
 claude_argv = import_module("_control_ablation_claude").claude_argv
 DEFECT_CLASSES = frozenset(import_module("_code_review_catch_rate_score").DEFECT_CLASSES)
 
@@ -127,7 +127,8 @@ def label_batch(
         LabelError: The call failed, or its answer cannot be used.
     """
     items = [{**{key: row[key] for key in TEXT_KEYS}, "reply": row["first_reply"]} for row in batch]
-    listed = json.dumps(items, ensure_ascii=False)
+    # The CLI reads a file that a prompt names after an at sign. Review text is untrusted.
+    listed = json.dumps(items, ensure_ascii=False).replace("@", "\\u0040")
     prompt = f"{BRIEF.read_text(encoding='utf-8')}\n\nInput:\n{listed}"
     if len(prompt.encode()) > MAX_PROMPT_BYTES:
         detail = f"the batch from {batch[0]['id']} is too long for one call"
@@ -136,7 +137,9 @@ def label_batch(
         model, prompt, tools="", allowed_tools=None, extra_args=("--setting-sources", "")
     )
     with tempfile.TemporaryDirectory() as empty:
-        _, stdout, _, detail = launch(argv, Path(empty), os.environ, timeout=LABEL_TIMEOUT_SECONDS)
+        _, stdout, _, detail = launch(
+            argv, Path(empty), claude_env(), timeout=LABEL_TIMEOUT_SECONDS
+        )
     if detail:
         raise LabelError(detail)
     return parse_labels(stdout, batch)

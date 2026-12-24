@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 SHA = "a" * 40
 PR = 8000
 PRIVATE = "private words"
+MENTION = "see @/etc/hostname"
 SECURITY = {"id": "R1", "defect_class": "security"}
 
 
@@ -102,8 +103,9 @@ def test_the_labeling_model_gets_the_text_and_no_tools() -> None:
         seen.extend(argv)
         return 0, answer(SECURITY), "", ""
 
-    intake.label_batch(admitted(), "m", launch)
-    expect(any(PRIVATE in part for part in seen), "the prompt lacks the finding")
+    intake.label_batch(admitted(f"{PRIVATE}, {MENTION}"), "m", launch)
+    prompt = next(part for part in seen if PRIVATE in part)
+    expect("@" not in prompt, "review text can name a local file for the CLI to read")
     expect_equal(seen[seen.index("--tools") + 1], "")
 
 
