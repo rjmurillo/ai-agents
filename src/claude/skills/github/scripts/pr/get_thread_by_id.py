@@ -29,6 +29,7 @@ from github_core.api import (
     gh_graphql,
     resolve_repo_params,
 )
+from github_core.output import add_output_format_arg, get_output_format
 
 _QUERY = """\
 query($threadId: ID!) {
@@ -84,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="GraphQL node ID of the review thread (PRRT_...)",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -144,7 +146,18 @@ def main(argv: list[str] | None = None) -> int:
         "comments": comments,
     }
 
-    print(json.dumps(output, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(output, indent=2))
+    else:
+        # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
+        state = "resolved" if output["is_resolved"] else "unresolved"
+        print(
+            f"Thread {output['thread_id']} on {output['path']}:{output['line']}: "
+            f"{state}, {output['comment_count']} comment(s)"
+        )
     return 0
 
 

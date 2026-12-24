@@ -128,7 +128,7 @@ from scripts.validation.evidence import (
     CheckOutcome,
 )
 from scripts.validation.object_id import ZERO_SHA_LENGTHS, is_full_object_id
-from scripts.validation.semgrep_findings import findings_are_advisory
+from scripts.validation.semgrep_constant_sql import report_is_nonblocking
 from scripts.validation.session_scope import (
     added_session_paths_in_index,
     session_change_scope,
@@ -5375,8 +5375,8 @@ def _verify_semgrep_targets(
         return _semgrep_target_failure(result, "Semgrep JSON lacks an error manifest")
     if any(not _is_tolerated_semgrep_parse_error(error, expected, repo_root) for error in errors):
         return _semgrep_target_failure(result, "Semgrep reported scan errors")
-    # --severity ERROR drops HIGH and CRITICAL. Clear only advisory finding exits.
-    if result.returncode == 1 and findings_are_advisory(payload):
+    # --severity ERROR drops HIGH and CRITICAL. Clear only nonblocking finding exits.
+    if result.returncode == 1 and report_is_nonblocking(payload, repo_root):
         result.returncode = 0
     return result
 
