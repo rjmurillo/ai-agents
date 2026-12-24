@@ -12,7 +12,11 @@ EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 
 
 def load_runner(stem: str) -> ModuleType:
-    """Load a runner whose file name has hyphens. Call it with ``EVAL_DIR`` on ``sys.path``."""
+    """Load a runner whose file name has hyphens. Call it with ``EVAL_DIR`` on ``sys.path``.
+
+    Returns:
+        The loaded module.
+    """
     name = f"partials_{stem.replace('-', '_')}"
     spec = importlib.util.spec_from_file_location(name, EVAL_DIR / f"{stem}.py")
     if spec is None or spec.loader is None:

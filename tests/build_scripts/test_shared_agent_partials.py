@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.validation.test_nl_structural_debt_base_ref import repo
+
 _ROOT = Path(__file__).resolve().parents[2]
 _SAVED_PATH = list(sys.path)
 sys.path[:0] = [str(_ROOT / d) for d in ("scripts/validation", "build/scripts", "build")]
@@ -23,7 +25,6 @@ try:
 finally:
     sys.path[:] = _SAVED_PATH
 
-from tests.validation.test_nl_structural_debt_base_ref import repo
 
 __all__ = ["repo"]
 
