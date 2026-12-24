@@ -140,9 +140,14 @@ Dissent: the independent thinker marked Path Dependence as Fail until the scope 
 facts changed. Both changed as asked. The seats did not vote again on the final text.
 Every other seat passed all four strategic checks.
 
-### Figure change after round 3
+### Changes after round 3
 
-The harness changed how it writes fence locations in the report, so the trial ran again on 2026-12-24.
-Every count and verdict stayed the same. The cost cells now match the committed report:
-0.83 s and 118,576 KiB, where the reviewed text said 0.81 s and 116,364 KiB. Both limits still hold,
-so the decision did not change and no seat voted again.
+A review on 2026-12-24 compared the record with issue #8244 and asked for more detail. The trial ran again.
+Every score, finding count, and target result stayed the same, so the decision did not change.
+No seat voted again on these additions:
+
+- Occurrence counts now sit beside finding counts, because the issue asked for occurrences.
+- The kept markers are split by cause, and the four marked documents without C# are named.
+- The harness now measures the scanner's cost: 3.03 s and 303,688 KiB. The reviewed text quoted a one-off
+  run on a busy host at 9.3 s and 297,488 KiB. The proof now shows 0.76 s and 118,968 KiB.
+- The Hosts row says that no host is supported today.

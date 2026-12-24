@@ -76,11 +76,14 @@ The trial ran on 65 C# fences in 27 canonical documents at `9ab622853b` (2026-12
 | Valid names preserved, held-out | 18 of 18 | 5 of 18 | 18 of 18 | at least 97% |
 | Drift and package cases reported, held-out | 0 of 7 | 7 of 7 | 7 of 7 | all |
 | Findings left, canonical documents | 0 | 382 | 76 | at most 191 |
-| Wall time | not measured | 9.3 s | 0.83 s | at most 10 s |
-| Peak RSS | not measured | 297,488 KiB | 118,576 KiB | at most 331,036 KiB |
+| Occurrences of those names, canonical documents | 0 | 597 | 114 | none declared |
+| Occurrences of those names, generated copies | 0 | 770 | 120 | none declared |
+| Wall time | same scan | 3.03 s | 0.76 s | at most 10 s |
+| Peak RSS | same scan | 303,688 KiB | 118,968 KiB | at most 331,036 KiB |
 | Invented names the proof found in real documents | not measured | not measured | 0 | at least 1 |
 
-The scanner time includes 8.7 seconds that index the repository. The proof time leaves out the adapter build.
+A finding is one name in one fence. An occurrence is one use of that name in the fence.
+The scanner time includes 2.69 seconds that index the repository. The proof time leaves out the adapter build.
 
 The last row failed. It covers the current corpus and the 65 fences from before the D24 repairs, at
 `d41431afe6` (2026-11-25). Every leftover name was a package SDK or a name the example made up.
@@ -95,8 +98,9 @@ kept out of the bundle, so the bundle would have caught neither.
 The declared rule for this result says "Do not ship a release bundle." Rejecting the ADR goes one step further.
 The agent and the panel took that step because no scheduled event would change the evidence.
 
-Proof would clear 10 of the 22 marked C# documents. The other 12 would keep a marker for package names,
-example names, or another language. At `9ab622853b` (2026-12-24) this repository tracked no C# source,
+Proof would clear 10 of the 22 marked C# documents. Of the other 12, 10 keep package names, 1 keeps an
+example name, and 1 keeps findings in another language. 9 of those 10 mix framework and package names.
+Four more marked documents hold no C# and name package SDKs, so .NET proof cannot clear them. At `9ab622853b` (2026-12-24) this repository tracked no C# source,
 so a C# marker hid no drift in repository C# types.
 
 ### What would reopen it
@@ -113,7 +117,7 @@ It must also settle what Round 2 found missing:
 | --- | --- |
 | Trust root | The scanner release carries the bundle digest. A pin, bundle, or scanner from the checkout under review never counts. |
 | Provisioning | An explicit command in the installed plugin fetches the bundle by digest. A scan never downloads. |
-| Hosts | Each supported operating system passes the trial before the bundle ships there. This trial ran on Linux only. |
+| Hosts | No host is supported today. Linux, Windows, and macOS each pass the trial before the bundle ships there. This trial ran on Linux only. |
 | Rollout and rollback | It starts as a report beside the scanner. Removing the pin restores the scanner's verdict. |
 | Missing bundle | The scan reports `proof_unavailable`, and `/build`, `/test`, and `/review` use the scanner's verdict. |
 | Incomplete proof | With a valid bundle, a timeout, crash, or partial output is inconclusive and exits 1 in all three. A pull request must not be able to switch the proof off. |

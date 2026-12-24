@@ -31,10 +31,12 @@ The draft proposes a design. This ledger records claims about the current tree a
 | Targets landed before the adapter. | behavior | `git show --stat 777e89842b` | Adds `README.md`, `cases.json`, and `corpus.json` only. |
 | 27 canonical documents hold 65 C# fences at `9ab622853b`. | count | Sum `fences` in `evals/adr-124-dotnet-proof/corpus.json` | 27 and 65. |
 | Every score, finding count, wall time, and peak RSS for the proof arm. | count | `uv run python scripts/eval/eval_dotnet_declaration_proof.py --output report.json` | Exit 1. T1 to T6 met, T7 missed. Values match `results/report.json`. |
-| The scanner took 9.3 seconds and 297,488 KiB on the 27 documents. | count | One run of phases 1 to 3 with `doc_globs` set to the corpus, at `9ab622853b` | 8.70 + 0.19 + 0.38 seconds, 297,488 KiB. |
+| The scanner took 3.03 seconds and 303,688 KiB on the 27 documents. | count | `scanner_cost` in `results/report.json`, measured by the same command | 2.69 seconds of it indexed the repository. |
+| Occurrences are 597 and 114 in canonical documents, 770 and 120 in copies. | count | `canonical_occurrences` and `generated_occurrences` in `results/report.json` | Match. |
 | No invented .NET name in either document set. | absence | `payoff` in `results/report.json`, causes in `labels.json` | 0 of 76 and 0 of 70 leftover names. |
 | 122 of 1,618 current and 111 of 570 older names had no bound receiver. | count | `proof_kinds` and `history_kinds` in `results/report.json` | dependent 122, sum 1,618. dependent 111, sum 570. |
 | Two invented package names existed before the repairs. | behavior | `git grep -nE 'LogInfo\(\|DoesNotThrow' d41431afe6`, then the XML documentation of Microsoft.Extensions.Logging 10.0.9 and xunit.assert 2.9.3 | `security-best-practices.md` line 156 and `DOTNET-BCL-STANDARDS.md` line 266 at that commit. Neither member is documented. |
-| Proof would clear 10 of 22 marked documents. | count | `markers` in `results/report.json` | 10 retirable, 12 not. |
+| Proof would clear 10 of 22 marked documents. | count | `markers` in `results/report.json` | 10 retirable, 12 not. `marker_summary` splits the 12 into 10, 1, and 1, and counts 9 mixed. |
+| Four more marked source documents hold no C#. | count | `git grep -n "doc-accuracy: external-sdk" 9ab622853b`, less the corpus, copies, tests, evals, and marker syntax examples | PyYAML, python-frontmatter, Stripe, and NextAuth. |
 | This repository tracked no C# source at `9ab622853b`. | absence | `git ls-tree -r --name-only 9ab622853b`, filtered on `.cs`, `.csx`, and `.csproj` | No rows. |
 | Round 2 returned six Block votes on 2026-12-19. | quote | Issue #7501 disposition comment and the body of #8244 | Both state it. |
