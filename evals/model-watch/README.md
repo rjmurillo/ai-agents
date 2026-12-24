@@ -231,7 +231,9 @@ a failed write leaves the registry as it was.
   the 2026-11-25 decision removed all `agent-*` jobs. Re-enabling live CI is an
   owner decision, tracked in #8388.
 - **Issues only on the default branch.** The workflow passes `--file-issues-ref`
-  with `refs/heads/<default branch>`. A run on any other ref is report only: it
+  with `refs/heads/<default branch>`, and a `schedule` event counts as that ref
+  because GitHub runs schedules on the default branch. A run on any other ref is
+  report only: it
   files nothing and its report says that issues were not filed and names both
   refs. A plan-only issue from a feature branch would mark the
   model handled, so the default branch would skip it and never report its

@@ -62,3 +62,20 @@ def test_without_the_ref_option_issues_are_filed_as_before(tmp_path: Path) -> No
     run = RecordingRun(environ={"GITHUB_REF": "refs/heads/feat/x"})
     expect_equal(run_main(tmp_path, registry_dict(), ONE, "--file-issues", run=run), 0)
     expect_equal(len(gh_writes(run)), 1)
+
+
+def test_a_schedule_event_files_even_without_a_matching_ref(tmp_path: Path) -> None:
+    """GitHub runs a schedule on the default branch, so the event alone allows filing."""
+    write_baseline(tmp_path)
+    run = RecordingRun(environ={"GITHUB_EVENT_NAME": "schedule", "GITHUB_REF": ""})
+    expect_equal(run_main(tmp_path, registry_dict(), ONE, *ARGV, run=run), 0)
+    expect_equal(len(gh_writes(run)), 1)
+    expect("notes" not in read_report(tmp_path), "a schedule run needs no note")
+
+
+def test_a_dispatch_on_another_ref_stays_report_only(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    environ = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/topic"}
+    run = RecordingRun(environ=environ)
+    expect_equal(run_main(tmp_path, registry_dict(), ONE, *ARGV, run=run), 0)
+    expect_equal(gh_writes(run), [])

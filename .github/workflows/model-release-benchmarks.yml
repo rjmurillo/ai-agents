@@ -20,8 +20,8 @@
 # hand with `check --model <id> --live`. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
 # run, baseline) files nothing, so the next daily run retries it for free. A
-# --smoke run files nothing. A DEFERRED model (cap, race, or time) is never
-# filed.
+# --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
+# credential) is never filed.
 #
 # Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
 # passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
@@ -53,7 +53,8 @@
 #
 # Issues are filed only on the default branch: the run passes
 # --file-issues-ref with refs/heads/<default branch>, and model_watch.py files
-# issues only when GITHUB_REF equals it. A dispatch from a feature branch is
+# issues only when GITHUB_REF equals it or the event is a schedule (GitHub runs
+# schedules on the default branch). A dispatch from a feature branch is
 # report-only and its report says so, so a plan-only issue there cannot make
 # the default branch skip the model.
 #

@@ -12,9 +12,8 @@ MAX_LIVE_MODELS_PER_RUN model per run: the live slot goes to the first model
 that reaches a live run, so a model failing its free steps does not use it.
 Both caps take the oldest release first; the rest report DEFERRED and the next
 run picks them up.
-`MODEL_WATCH_LIVE=true` in the environment has the same effect as `--live`,
-so a CI repository variable can opt in to spend. Without either, the re-run
-is reported as NOT RUN, never as a result.
+`MODEL_WATCH_LIVE=true` has the same effect as `--live` on a by-hand run; the
+workflow sets neither (#8388). Without either, the re-run reports NOT RUN.
 
 The catalog is third-party data. A model id must match a strict pattern before
 it reaches an argv, and nothing runs through a shell. A catalog that cannot be
@@ -93,14 +92,15 @@ def _keyless(environ: Mapping[str, str]) -> bool:
 def _issue_note(args: argparse.Namespace, environ: Mapping[str, str]) -> str:
     """Explain why this run files no watch issues.
 
-    `--file-issues-ref REF` files only when `GITHUB_REF` equals REF, so a run
-    from another branch is report-only.
+    `--file-issues-ref REF` files only when `GITHUB_REF` equals REF or the run is
+    a schedule (GitHub runs those on the default branch), else report-only.
 
     Returns:
         The note for the report, or "" when the run may file issues.
     """
     target, ref = args.file_issues_ref, environ.get(REF_ENV, "")
-    if not args.file_issues or target is None or ref == target:
+    scheduled = environ.get("GITHUB_EVENT_NAME") == "schedule"
+    if not args.file_issues or target is None or ref == target or scheduled:
         return ""
     where = md_code(ref) or "an unknown ref"
     return f"issues not filed: this run is on {where}, not {md_code(target)}"
