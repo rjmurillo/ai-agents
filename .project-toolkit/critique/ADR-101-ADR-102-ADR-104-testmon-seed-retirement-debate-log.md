@@ -30,7 +30,7 @@ Related work: issue #7833 (this review), #7799 (the 2 s assert), #8352 (the `Ind
 - A new Re-evaluation Trigger names the event that removes local testmon.
 - Consequences states the unmet part of #7833's second criterion and the container clamp. The runtime messages state the clamp too.
 - The cause claim, the contradiction, the nightly option, the search scope, the revert path, line 746 and the SPEC-5232 row are fixed.
-- Not adopted: an upper bound on the build budget. The seat found that it bypasses no gate, and the caller sets it for a local run only.
+- Not adopted in round 1, adopted later (see After round 2): an upper bound on the build budget. The seat found that it bypasses no gate, and the caller sets it for a local run only.
 
 ## Round 2
 
@@ -57,6 +57,10 @@ that can fail alone. The ADR now names more of them and says it narrows the seco
 criterion of issue #7833 to the seed. The architect and correctness reviews then
 asked for two facts: the amendment supersedes a clause of Binding Change 3, and a
 build over an existing database refreshes its lane copies. No decision changed.
+
+A later review fix added the upper bound that round 1 did not adopt.
+`_testmon_build_budget` in `scripts/validation/git_hook_policy.py` accepts whole
+seconds from 1 to 86400 (one day). No decision changed.
 
 ## Strategic checks
 
