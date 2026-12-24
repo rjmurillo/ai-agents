@@ -103,7 +103,7 @@ uv run python .claude/skills/github/scripts/pr/get_pr_context.py --pull-request 
 
 **Required versus optional checks.** Only checks the base-branch ruleset requires block a merge. Pass `--required-only` and read `Data.RequiredState` to wait on those alone. An optional check, a job waiting on an environment approval, or a review bot that has not posted never holds a merge. See [`required-vs-optional-checks.md`](../../src/claude/skills/github/references/required-vs-optional-checks.md).
 
-**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only.
+**Failed logs without a PR.** `get_pr_check_logs.py --run-id <id>` returns the failed job logs of any workflow run, such as a red push run on `main`. Add `--job-id` or `--check-name` for one job. Each result has `LogScope`: `job` for that job's own text, `run` for the whole run. `LogScopeReason` says why a job's log could not be read, or that the run attempt is unknown and the text is from the latest attempt. `get_workflow_run.py` returns job and step names only. A snippet of a `gh run view` log names its `Job` and `Step` once. No snippet holds the `env:` dump of a step.
 
 In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run with a bare Python interpreter, not `uv run`. `uv run` resolves the whole project environment and times out with no network.
 
