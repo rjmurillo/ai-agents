@@ -80,6 +80,15 @@ def test_without_an_attempt_the_latest_one_is_read(capsys) -> None:
     )
 
 
+def test_run_payload_without_an_attempt_keeps_the_named_one(capsys) -> None:
+    first_read = iter([({"status": "completed", "conclusion": "failure"}, "")])
+    flags = [*_RUN, "--attempt", "1"]
+    _, out = _main(
+        capsys, flags, lambda endpoint: next(first_read, None) or _rerun_actions(endpoint)
+    )
+    expect_equal((out["Data"]["RunAttempt"], _names(out)), (1, ["lint", "pytest"]))
+
+
 def test_rerun_between_the_two_reads_does_not_mix_attempts(capsys) -> None:
     first_read = iter([({"status": "completed", "conclusion": "failure", "run_attempt": 1}, "")])
     _, out = _main(
@@ -170,7 +179,7 @@ def test_empty_run_scope_tail_says_why(capsys) -> None:
     _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh("pytest\ts\tc\n")))
     log = _first_log(out)
     expect_equal(log["Tail"], "")
-    expect(log["LogScopeReason"].endswith("the log of the run has no line of this job"), log)
+    expect(log["LogScopeReason"].endswith("the run-failed log has no line of this job"), log)
 
 
 def test_tail_works_without_a_run_id(capsys) -> None:

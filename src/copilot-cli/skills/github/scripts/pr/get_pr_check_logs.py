@@ -643,7 +643,7 @@ def get_check_logs(
                 log_lines = _job_lines(log_lines, str(check_result["Name"]))
                 if not log_lines:
                     check_result["LogScopeReason"] = (
-                        f"{scope_reason}; the log of the run has no line of this job"
+                        f"{scope_reason}; the {log_result['Source']} log has no line of this job"
                     )
             check_result["Tail"] = "\n".join(log_lines[-excerpt.tail_lines :])
 
@@ -883,7 +883,7 @@ def _payload_from_run(
         jobs = [job]
     run_name = _run_name(run_id, attempt)
     run = _get_object(_run_endpoint(base, run_id, attempt), run_name[0].upper() + run_name[1:])
-    run_attempt = run.get("run_attempt")
+    run_attempt = run.get("run_attempt") or attempt
     # A rerun can start between the two reads, so the jobs come from this attempt.
     jobs = jobs or _read_run_jobs(base, run_id, run_attempt)
     return {
