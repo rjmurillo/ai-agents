@@ -116,7 +116,7 @@ def test_a_failed_lookup_stops_the_leg_so_a_rerun_repairs_it(
         raise error
 
     monkeypatch.setattr(mod, "resolve_key", fail)
-    expect_equal(mod.main(["resolve"]), EXIT_EXTERNAL)
+    expect(mod.main(["resolve"]) == EXIT_EXTERNAL, "a failed lookup did not exit 3")
     expect(not actions_env.exists(), "a failed lookup wrote a step output")
     (line,) = capsys.readouterr().out.splitlines()
     expect(line.startswith("::error title=pytest-split::"), line)
@@ -127,7 +127,7 @@ def test_missing_environment_is_a_config_error(
     actions_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("GITHUB_RUN_ID")
-    expect_equal(mod.main(["resolve"]), EXIT_CONFIG)
+    expect(mod.main(["resolve"]) == EXIT_CONFIG, "a config error did not exit 2")
     expect(not actions_env.exists(), "a config error wrote a step output")
 
 
