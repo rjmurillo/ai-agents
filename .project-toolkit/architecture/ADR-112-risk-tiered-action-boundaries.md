@@ -207,7 +207,10 @@ nothing pins it.
   `git -c core.hooksPath=...`, `find -delete`, `rm` with extra or reordered
 flags (`rm -rfv`, `rm -vrf`, `rm build -rf`), and a forced ref update through
   `gh api ... -X PATCH -F force=true`, and a lease pinned to a ref but not a
-  SHA (`--force-with-lease=<ref>`). The server ruleset covers `main`; other
+  SHA (`--force-with-lease=<ref>`), `git push -uf` (combined flags), and
+  `git push <word> -f <operand>` when `<word>` ends in a non-ASCII character,
+  `[`, `*`, `?`, or a backslash-escaped shell character (#7864 split that rule
+  by preceding character; the list is `_WORD_ENDS` in the test). The server ruleset covers `main`; other
   branches rely on CI detection. `gh auth token` stays allowed because the
   pre-push recipe in `.agents/governance/GOTCHAS.md` provisions the Copilot
   token with it. The test matcher does not model `$(...)` nesting, which the
@@ -258,12 +261,16 @@ flags (`rm -rfv`, `rm -vrf`, `rm build -rf`), and a forced ref update through
 | `permissions.ask` for the consequential tier | Does not hold in `bypassPermissions` mode |
 | Deny all `git push` and `gh pr merge` | Blocks the `AGENTS.md` End gate and this repository's automation |
 | A new rule file for the tier contract | Adds an always-loaded policy layer; the epic asks for subtraction |
+| Keep `git push * -f *` and always push alone (#7864) | Refuses a push chained to the helper loop that the skills themselves ship, and names it a force push |
+| Change `[ -f` in the helper loop (#7864) | 692 tracked files carry the loop at `ae0544be06` (2026-12-23), and an ad hoc `[ -f` still trips the rule |
+| An escaped-asterisk rule for the G2 gap (#7864) | The context-mode plugin reads the backslash as text and refuses the loop after a `&& \` line break |
 
 ### Trade-offs
 
 Deny rules are cheap and certain for the spellings they name, and blind to
 the rest. The ADR names the blind spots instead of widening the rules until
-they deny legitimate work.
+they deny legitimate work. #7864 replaced one `git push` rule with 85, because
+a pattern cannot exclude a character. Collapse them if patterns gain exclusion.
 
 ## Consequences
 
@@ -278,6 +285,10 @@ they deny legitimate work.
 - A human must run denied commands. That is the intended approval path.
 - A commit message passed with `-m` that contains `--no-verify` or ` -n `
   followed by a space is denied. Use `-F` or a heredoc.
+- A deny rule can match across separators. The context-mode plugin does this
+  for every command, and Claude Code 2.1.357 for some subshell loops (probed
+  2026-12-24). A push is then refused when a later ` -f ` follows an ordinary
+  word: `test -f`, `[ ! -f`, `rm -f`, `gh api -f` (#7864). Run the push alone.
 - Raw `gh api -X DELETE` is denied even for label or reaction removal. Use
   the github skill scripts, which run through a subprocess the deny list does
   not see.

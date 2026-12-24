@@ -45,6 +45,7 @@ def _stream(
             "type": "system",
             "subtype": "init",
             "claude_code_version": "2.1.307",
+            "cwd": "/sandbox/ws",
             "skills": list(skills),
         },
         {"type": "assistant", "message": {"model": model, "content": content}},

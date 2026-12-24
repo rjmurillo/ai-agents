@@ -197,7 +197,7 @@ class TestRunBuildScriptGate:
     def test_warns_on_fetch_failure_and_proceeds(
         self, tmp_path: Path, monkeypatch: Any, capsys: Any
     ) -> None:
-        """Should emit warning on fetch failure but proceed with validation."""
+        """A failure that is not a timeout warns and proceeds. A timeout blocks (issue #7863)."""
         monkeypatch.delenv("CI", raising=False)
         monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
@@ -212,7 +212,7 @@ class TestRunBuildScriptGate:
             ),
             patch(
                 "scripts.validation.checks_common._refresh_remote_base",
-                return_value="timeout after 15s",
+                return_value="network unreachable",
             ),
             patch(
                 "scripts.validation.checks_common._run_subprocess",
@@ -224,7 +224,7 @@ class TestRunBuildScriptGate:
             captured = capsys.readouterr()
             assert "[WARN]" in captured.err
             assert "could not refresh origin/main" in captured.err
-            assert "timeout after 15s" in captured.err
+            assert "network unreachable" in captured.err
 
     def test_does_not_fetch_for_non_origin_ref(self, tmp_path: Path, monkeypatch: Any) -> None:
         """Should not fetch when base_ref is not origin/<branch>."""
