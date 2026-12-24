@@ -112,6 +112,7 @@ def test_the_prompt_does_not_give_the_live_folder_away() -> None:
         ({"wrong": ["1", "2"]}, "wrong must hold"),
         ({"files": {"../out": "x"}}, "leaves the workspace"),
         ({"files": {"/etc/x": "x"}}, "leaves the workspace"),
+        ({"files": {"//etc/x": "x"}}, "leaves the workspace"),
         ({"files": {".claude/settings.json": "{}"}}, "load as instructions"),
         ({"files": {"docs/CLAUDE.md": "x"}}, "load as instructions"),
         ({"files": {"CLAUDE.local.md": "x"}}, "load as instructions"),

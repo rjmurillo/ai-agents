@@ -155,7 +155,7 @@ def _problems(raw: RawCase, stem: str) -> list[str]:
     numbered = all(isinstance(number, int) for number in raw["source"])
     text_ids = all(isinstance(item, str) for item in raw["items"])
     one_wrong = len(raw["wrong"]) <= 1 and set(raw["wrong"]) < set(raw["items"])
-    inside = all(name.parts and not {"/", ".."} & set(name.parts) for name in names)
+    outside = any(name.is_absolute() or ".." in name.parts or not name.parts for name in names)
     loads = any(_INSTRUCTIONS & set(str(name).casefold().split("/")) for name in names)
     checks = (
         (raw["id"] == stem and _ID_RE.fullmatch(stem), "id must be kebab-case and the file name"),
@@ -165,7 +165,7 @@ def _problems(raw: RawCase, stem: str) -> list[str]:
         (text_ids, "items must be strings"),
         (one_wrong, "wrong must hold at most one of the items"),
         (all(map(_writable, raw["files"].values())), "$hex must hold hex digits"),
-        (inside, "a file path leaves the workspace"),
+        (not outside, "a file path leaves the workspace"),
         (not loads, "a file would load as instructions"),
         (raw["live"] and not unmatched, "every live pattern must match a file"),
     )
