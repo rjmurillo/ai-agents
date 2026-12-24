@@ -1,7 +1,8 @@
 # Scans the prose a pull request changes for AI vernacular and banned words (issue #8342).
 #
-# This run executes pull request code, so it holds a read-only token. It uploads its
-# findings, and vernacular-suggestions.yml posts them from the default branch.
+# This run executes pull request code, so it holds a read-only token. When it
+# fails, vernacular-suggestions.yml scans the commit again from the default branch and posts
+# suggestions.
 #
 # The ci:skip-vernacular label bypasses the check. The labeled and unlabeled events
 # re-run it, so adding or removing the label changes the result. scripts/ci/vernacular_gate.py
@@ -44,13 +45,4 @@ jobs:
           persist-credentials: false
 
       - name: Scan changed prose
-        run: python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH" --output-dir artifacts/vernacular
-
-      - name: Upload findings
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vernacular-findings
-          path: artifacts/vernacular
-          if-no-files-found: warn
-          retention-days: 7
+        run: python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH"

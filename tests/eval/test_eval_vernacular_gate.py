@@ -25,7 +25,7 @@ def _case(**changes: Any) -> dict[str, Any]:
 
 
 def _write(path: Path, cases: list[dict[str, Any]]) -> str:
-    path.write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    path.write_text("".join(json.dumps(case) + "\n" for case in cases), encoding="utf-8")
     return str(path)
 
 
@@ -40,7 +40,7 @@ def test_score_counts_hits_misses_and_false_alarms() -> None:
 def test_a_checkout_with_no_gate_misses_every_tell(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    corpus = _write(tmp_path / "c.json", [_case()])
+    corpus = _write(tmp_path / "c.jsonl", [_case()])
     expect_equal(runner.main(["--corpus", corpus, "--root", str(tmp_path)]), 0)
     out = capsys.readouterr().out
     expect("gate: none" in out and "misses=1 false_alarms=0 f1=0.000" in out, out)
@@ -61,10 +61,10 @@ def test_the_gate_holds_its_recorded_score() -> None:
     ids=["empty", "split", "repeat", "fields"],
 )
 def test_a_bad_corpus_exits_2(tmp_path: Path, cases: list[dict[str, Any]]) -> None:
-    expect_equal(runner.main(["--corpus", _write(tmp_path / "c.json", cases)]), 2)
+    expect_equal(runner.main(["--corpus", _write(tmp_path / "c.jsonl", cases)]), 2)
 
 
 def test_show_lists_wrong_answers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    corpus = _write(tmp_path / "c.json", [_case()])
+    corpus = _write(tmp_path / "c.jsonl", [_case()])
     runner.main(["--corpus", corpus, "--root", str(tmp_path), "--show", "dev"])
     expect("c1: missed banned_word at line 1" in capsys.readouterr().out, "no miss listed")

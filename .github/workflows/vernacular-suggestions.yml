@@ -1,9 +1,9 @@
 # Posts the findings of a failed Vernacular Gate run as review suggestions (issue #8342).
 #
 # SECURITY NOTE: workflow_run runs this file from the default branch with a write token.
-# It checks out the default branch only and never runs pull request code. The findings
-# artifact is untrusted data. scripts/ci/vernacular_post.py finds the pull request through
-# the event and the API, and posts only findings that the pull request diff confirms.
+# It checks out the default branch only and never runs pull request code, and it takes no
+# output from the failed run. scripts/ci/vernacular_post.py fetches the pull request commit
+# as git objects, reads it as text, and scans it with the default branch's rules.
 
 name: Vernacular Suggestions
 
@@ -26,7 +26,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
       pull-requests: write
     steps:
       - name: Harden Runner
@@ -37,17 +36,9 @@ jobs:
       - name: Check out the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The scan diffs the pull request head against its merge base.
+          fetch-depth: 0
           persist-credentials: false
-
-      # A gate run that failed before it wrote findings has no artifact. The poster says so.
-      - name: Download findings
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: vernacular-findings
-          path: artifacts/vernacular
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
 
       - name: Post suggestions
         env:
@@ -56,5 +47,4 @@ jobs:
           python3 .github/scripts/run_with_retry.py --
           python3 scripts/ci/vernacular_post.py
           --event "$GITHUB_EVENT_PATH"
-          --findings-dir artifacts/vernacular
           --repository "$GITHUB_REPOSITORY"

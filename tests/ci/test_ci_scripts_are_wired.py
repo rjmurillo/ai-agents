@@ -88,6 +88,15 @@ _NOT_WORKFLOW_INVOKED: dict[str, str] = {
         "Library imported by anti_slop_ratchet.py, which pytest.yml and the "
         "merge-tree gate invoke. Counts JS/TS anti-slop rule findings."
     ),
+    "vernacular_rules.py": (
+        "Library imported by vernacular_gate.py and vernacular_post.py, which the "
+        "two vernacular workflows invoke. Holds the scanner adapter and the "
+        "literal-use filters."
+    ),
+    "vernacular_suggest.py": (
+        "Library imported by vernacular_gate.py, which vernacular-gate.yml invokes. "
+        "Builds the replacement line for a finding."
+    ),
     "sarif_rules.py": (
         "Library imported by check_codeql_sarif.py, which codeql-analysis.yml "
         "invokes. Holds SARIF rule and level resolution. Covered by "

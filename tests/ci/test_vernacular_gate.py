@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from scripts.ci import vernacular_gate as gate
+from scripts.ci.vernacular_rules import load_banned_words
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.review.codeql_repo_fixture import git as _git
 
@@ -63,13 +64,6 @@ def _run_event(repo: Path, *args: str, **changes: Any) -> int:
     return gate.main(["--repo-root", str(repo), "--event", _event(repo, **changes), *args])
 
 
-def _saved(directory: Path) -> list[dict[str, Any]]:
-    findings: list[dict[str, Any]] = json.loads((directory / gate.FINDINGS_FILE).read_text())[
-        "findings"
-    ]
-    return findings
-
-
 def test_a_banned_word_on_a_changed_line_fails(
     repo: Path, change: Change, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -116,22 +110,19 @@ def test_an_open_fence_is_named_with_the_lines_it_hides(
     expect("1 changed line(s) after it went unscanned" in capsys.readouterr().out, "no notice")
 
 
-def test_findings_are_written_for_the_poster(repo: Path, change: Change, tmp_path: Path) -> None:
+def test_a_finding_carries_its_line_and_suggestion(repo: Path, change: Change) -> None:
     change({"new.md": "A pivotal line.\n"})
-    expect_equal(_run(repo, "--output-dir", str(tmp_path / "out")), 1)
-    (found,) = _saved(tmp_path / "out")
+    report = gate.Report()
+    gate.scan_diff(repo, "origin/main", "HEAD", load_banned_words(), report)
+    (found,) = report.findings
     expect_equal(
-        (found["path"], found["anchor"], found["text"], found["suggestion"]),
+        (found.path, found.anchor, found.text, found.suggestion),
         ("new.md", 1, "A pivotal line.", "An important line."),
     )
 
 
-def test_the_pull_request_body_is_scanned_but_not_posted(
-    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    out = str(tmp_path / "out")
-    expect_equal(_run_event(repo, "--output-dir", out, body="Fine.\r\nA robust fix."), 1)
-    expect_equal(_saved(tmp_path / "out"), [])
+def test_the_pull_request_body_is_scanned(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    expect_equal(_run_event(repo, body="Fine.\r\nA robust fix."), 1)
     expect("::error::pull request body line 2%3A" in capsys.readouterr().out, "no annotation")
 
 
@@ -141,14 +132,12 @@ def test_a_bot_body_is_not_scanned(repo: Path) -> None:
 
 @pytest.mark.parametrize("label", ["ci:skip-vernacular", "CI:Skip-Vernacular"])
 def test_the_label_bypasses_but_still_reports(
-    repo: Path, change: Change, tmp_path: Path, capsys: pytest.CaptureFixture[str], label: str
+    repo: Path, change: Change, capsys: pytest.CaptureFixture[str], label: str
 ) -> None:
     change({"new.md": "A pivotal line.\n"})
-    out = tmp_path / "out"
-    expect_equal(_run_event(repo, "--output-dir", str(out), labels=[{"name": label}]), 0)
+    expect_equal(_run_event(repo, labels=[{"name": label}]), 0)
     text = capsys.readouterr().out
     expect("BYPASSED" in text and "1 finding(s)" in text and "::notice" in text, text)
-    expect_equal(_saved(out), [])
 
 
 def test_another_label_does_not_bypass(repo: Path, change: Change) -> None:
@@ -179,7 +168,7 @@ def test_scanned_text_cannot_start_a_workflow_command(
 
 
 def test_a_missing_base_ref_exits_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    expect_equal(gate.main(["--repo-root", str(repo), "--base-ref", "origin/none"]), 2)
+    expect(gate.main(["--repo-root", str(repo), "--base-ref", "origin/none"]) == 2, "not 2")
     expect("git diff failed" in capsys.readouterr().err, "no error text")
 
 

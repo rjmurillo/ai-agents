@@ -2,9 +2,9 @@
 """Fail a pull request whose changed prose carries AI vernacular or banned words.
 
 Issue #8342. The gate reads the Markdown lines a pull request adds or edits, and
-the pull request body in CI. ``vernacular_rules.py`` picks the findings. With
-``--output-dir`` it writes ``findings.json``, which the ``Vernacular Suggestions``
-workflow posts as review suggestions.
+the pull request body in CI. ``vernacular_rules.py`` picks the findings.
+When this check fails, the ``Vernacular Suggestions`` workflow scans the same commit and
+posts review suggestions.
 
 Generated copies are out of scope: the fix belongs in the source, which is scanned.
 ``evals/`` and ``tests/`` hold sample text. The scanner reads no code comments.
@@ -39,7 +39,6 @@ from scripts.ci.vernacular_rules import (  # noqa: E402
 from scripts.ci.vernacular_suggest import suggest_line  # noqa: E402
 
 BYPASS_LABEL = "ci:skip-vernacular"
-FINDINGS_FILE = "findings.json"
 BODY = "pull request body"
 SUFFIXES = (".md", ".tmpl", ".mustache")
 
@@ -209,14 +208,6 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
         )
 
 
-def write_findings(report: Report, output_dir: Path, *, bypassed: bool) -> None:
-    """Write the findings a review comment can carry. A bypassed run posts none."""
-    posted = [] if bypassed else [asdict(f) for f in report.findings if f.path != BODY]
-    output_dir.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps({"findings": posted}, indent=2)
-    (output_dir / FINDINGS_FILE).write_text(payload + "\n", encoding="utf-8")
-
-
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
     parser = argparse.ArgumentParser(description="Scan changed prose for AI vernacular")
@@ -224,7 +215,6 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--base-ref", help="Scan HEAD against this ref")
     source.add_argument("--event", type=Path, help="GitHub pull_request event file")
     parser.add_argument("--head-ref", default="HEAD", help="Ref to scan with --base-ref")
-    parser.add_argument("--output-dir", type=Path, help=f"Directory for {FINDINGS_FILE}")
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
 
@@ -242,8 +232,6 @@ def main(argv: list[str] | None = None) -> int:
                 every_line = set(range(1, len(source_lines(body)) + 1))
                 scan_text(BODY, body, every_line, banned, report)
         scan_diff(args.repo_root, base, head, banned, report)
-        if args.output_dir:
-            write_findings(report, args.output_dir, bypassed=bypassed)
     except (GateError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2

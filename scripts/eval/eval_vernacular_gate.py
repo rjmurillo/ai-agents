@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-CORPUS = ROOT / "evals" / "vernacular-gate" / "corpus.json"
+CORPUS = ROOT / "evals" / "vernacular-gate" / "corpus.jsonl"
 GATE = Path("scripts") / "ci" / "vernacular_gate.py"
 SPLITS = ("dev", "heldout")
 
@@ -33,7 +33,8 @@ Finder = Callable[[str, set[int]], list[tuple[int, str]]]
 
 def load_corpus(path: Path) -> list[dict[str, Any]]:
     """Return the cases, or raise ``ValueError`` naming the first bad one."""
-    cases: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))["cases"]
+    lines = path.read_text(encoding="utf-8").split("\n")
+    cases: list[dict[str, Any]] = [json.loads(line) for line in lines if line]
     if not cases:
         raise ValueError(f"{path} holds no cases")
     for case in cases:

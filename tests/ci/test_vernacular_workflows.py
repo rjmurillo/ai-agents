@@ -42,13 +42,12 @@ def test_the_poster_follows_the_gate_by_name() -> None:
 def test_the_poster_never_checks_out_pull_request_code() -> None:
     steps = _load(POSTER)["jobs"]["suggest"]["steps"]
     checkouts = [step for step in steps if "actions/checkout@" in step.get("uses", "")]
-    expect_equal([step["with"] for step in checkouts], [{"persist-credentials": False}])
+    inputs = [step["with"] for step in checkouts]
+    expect_equal(inputs, [{"fetch-depth": 0, "persist-credentials": False}])
 
 
-def test_both_workflows_use_the_same_artifact() -> None:
-    def artifact(path: Path, action: str) -> tuple[str, str]:
-        (job,) = _load(path)["jobs"].values()
-        (step,) = [s for s in job["steps"] if action in s.get("uses", "")]
-        return step["with"]["name"], step["with"]["path"]
-
-    expect_equal(artifact(GATE, "upload-artifact"), artifact(POSTER, "download-artifact"))
+def test_the_poster_takes_nothing_from_the_failed_run() -> None:
+    text = POSTER.read_text(encoding="utf-8")
+    expect("download-artifact" not in text and "run-id" not in text, "the poster reads the run")
+    permissions = _load(POSTER)["jobs"]["suggest"]["permissions"]
+    expect_equal(permissions, {"contents": "read", "pull-requests": "write"})
