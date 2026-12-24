@@ -25,7 +25,7 @@ The agent checks which transport works, picks the script that fits, runs it, and
 
 ## What you get
 
-Every script prints one JSON envelope (ADR-051):
+Most scripts print one JSON envelope (ADR-103):
 
 ```json
 {
@@ -37,6 +37,8 @@ Every script prints one JSON envelope (ADR-051):
 ```
 
 On failure, `Success` is `false` and `Error` carries `Message`, `Code`, and `Type`.
+
+Many `pr/` scripts print a flat object instead, and the key case differs from script to script. The skill's `references/output-shapes.md` lists where the payload sits and which keys it has for each `pr/` script.
 
 Exit codes follow ADR-035:
 

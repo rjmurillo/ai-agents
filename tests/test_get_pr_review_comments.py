@@ -226,6 +226,16 @@ class TestMain:
         assert output["Comments"][0]["Author"] == ""
         assert output["Comments"][0]["AuthorType"] == ""
 
+    def test_human_comment_is_listed_and_counted(self, capsys):
+        review = _review_comment(100, "human", "Please fix this")
+
+        rc = _run_main(["--pull-request", "42"], review=[review])
+
+        assert rc == 0
+        output = json.loads(capsys.readouterr().out)
+        assert output["AuthorSummary"] == [{"Author": "human", "Count": 1}]
+        assert "LifecycleState" not in output["Comments"][0]
+
     def test_issue_comment_with_null_user_uses_empty_author(self, capsys):
         issue = _issue_comment(200, "unused", "Deleted account comment")
         issue["user"] = None

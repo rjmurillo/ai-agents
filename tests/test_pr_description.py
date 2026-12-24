@@ -899,3 +899,22 @@ class TestWarningSuppressionFromReferenceSection:
         issues = validate_pr_description(pr_files, mentioned, all_mentioned_files=all_mentioned)
         warnings = [i for i in issues if i.severity == "WARNING"]
         assert len(warnings) == 1
+
+
+class TestSkillScriptMain:
+    """`main` prints one flat JSON object on stdout; the summary goes to stderr."""
+
+    def test_main_prints_one_json_object(self, capsys):
+        from tests.skills.claude_skills_import import import_skill_script
+
+        script = import_skill_script(
+            ".claude/skills/github/scripts/pr/validate_pr_description.py",
+            module_name="_main_validate_pr_description",
+        )
+
+        code = script.main(["--title", "feat: X", "--body", "Closes #123"])
+
+        captured = capsys.readouterr()
+        assert code == 0
+        assert json.loads(captured.out)["Success"] is True
+        assert "PR Description Validation Results" in captured.err

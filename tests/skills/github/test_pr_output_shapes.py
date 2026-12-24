@@ -1,0 +1,369 @@
+"""Pin the JSON shape of each github `pr/` script to its documented row (issue #7860).
+
+The scripts print different shapes, so callers read `references/output-shapes.md`
+before they parse. These tests fail when a script and its row disagree.
+
+Each entry in `SHAPE_NODES` names one existing test that drives the script to a
+successful result with `gh` mocked and the payload builder real. One child pytest
+run replays those tests with `pr_output_shape_recorder` loaded, which records the
+JSON each script prints. If you rename a test listed here, change its entry.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from tests.skills.github.pr_output_shape_recorder import OUTPUT_DIR_VARIABLE
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SKILL = REPO_ROOT / "src" / "claude" / "skills" / "github"
+SCRIPTS = SKILL / "scripts" / "pr"
+REFERENCE = SKILL / "references" / "output-shapes.md"
+ENVELOPE_KEYS = ["Success", "Data", "Error", "Metadata"]
+CHILD_TIMEOUT_SECONDS = 100
+
+SHAPE_NODES = {
+    "add_pr_review_thread_reply.py": (
+        "tests/test_add_pr_review_thread_reply_partial_failure.py"
+        "::TestSuccessReportsBothFields::test_reply_without_resolve"
+    ),
+    "audit_closing_claims.py": (
+        "tests/test_github_pr_diagnostics.py"
+        "::TestAuditClosingClaimsExitCodes::test_audited_fleet_exits_0_and_lists_each_claim"
+    ),
+    "check_pr_live_state.py": (
+        "tests/test_check_pr_live_state.py::TestMain::test_open_pr_not_superseded_exits_0"
+    ),
+    "check_pr_round_cap.py": (
+        "tests/skills/pr/babysit/test_check_pr_round_cap.py"
+        "::TestMain::test_first_round_acts_and_exits_zero"
+    ),
+    "check_review_thread_resolution_shas.py": (
+        "tests/test_check_review_thread_resolution_shas_report.py"
+        "::test_main_warns_on_nesting_fallback"
+    ),
+    "check_suppressed_review_findings.py": (
+        "tests/test_check_suppressed_review_findings.py::test_main_exits_zero_and_emits_raw_json"
+    ),
+    "close_pr.py": (
+        "tests/test_close_pr_dry_run.py::TestDryRun::test_default_run_has_no_dry_run_key"
+    ),
+    "detect_copilot_followup_pr.py": (
+        "tests/test_detect_copilot_followup_pr.py::TestMain::test_no_followups_found"
+    ),
+    "detect_stale_bot_review.py": (
+        "tests/test_detect_stale_bot_review_ci_state.py"
+        "::TestCiVerdictThroughMain::test_stranded_required_check_reports_not_passing"
+    ),
+    "detect_stale_pr_comments.py": (
+        "tests/test_detect_stale_pr_comments.py::TestMainSuccess::test_success_outputs_json"
+    ),
+    "dismiss_code_scanning_alert.py": (
+        "tests/skills/github/test_dismiss_code_scanning_alert.py"
+        "::TestDismissCodeScanningAlert::test_retry_with_identical_audit_record_is_a_noop"
+    ),
+    "dismiss_pr_review.py": (
+        "tests/skills/github/test_dismiss_pr_review.py"
+        "::TestDismissPrReview::test_happy_path_dismisses"
+    ),
+    "edit_pr_body.py": (
+        "tests/skills/github/test_edit_pr_body_preflight.py::test_edit_body_preflight[valid]"
+    ),
+    "edit_pr_title.py": (
+        "tests/skills/github/test_edit_pr_title.py::TestMain::test_happy_path_updates"
+    ),
+    "get_pr_check_logs.py": (
+        "tests/test_get_pr_check_logs_run_mode.py"
+        "::test_every_gh_view_reads_the_attempt_the_job_belongs_to[checks]"
+    ),
+    "get_pr_checks.py": (
+        "tests/test_get_pr_checks.py"
+        "::TestSupersededCheckRuns::test_failed_required_check_required_only_includes_failed_list"
+    ),
+    "get_pr_code_scanning_alerts.py": (
+        "tests/skills/github/test_get_pr_code_scanning_alerts_cli.py"
+        "::TestCli::test_current_outcome_is_json_on_stdout_with_exit_zero"
+    ),
+    "get_pr_comments_by_reviewer.py": (
+        "tests/test_get_pr_comments_by_reviewer.py::TestMain::test_groups_by_reviewer"
+    ),
+    "get_pr_context.py": "tests/test_get_pr_context.py::TestMainSuccess::test_basic_output",
+    "get_pr_review_comments.py": (
+        "tests/test_get_pr_review_comments.py::TestMain::test_human_comment_is_listed_and_counted"
+    ),
+    "get_pr_review_threads.py": (
+        "tests/test_get_pr_review_threads.py"
+        "::TestMain::test_pagination_cap_emits_warning_and_marks_truncated"
+    ),
+    "get_pr_reviewers.py": (
+        "tests/test_get_pr_reviewers.py::TestMain::test_live_cli_shaped_actors_keep_database_ids"
+    ),
+    "get_pr_reviews.py": "tests/test_get_pr_reviews.py::TestMain::test_returns_reviews_envelope",
+    "get_pull_requests.py": "tests/test_get_pull_requests.py::TestMain::test_success_open_prs",
+    "get_thread_by_id.py": "tests/test_get_thread_by_id.py::TestMain::test_success",
+    "get_thread_conversation_history.py": (
+        "tests/test_get_thread_conversation_history.py::TestMain::test_successful_thread_fetch"
+    ),
+    "get_unaddressed_comments.py": (
+        "tests/test_get_unaddressed_comments.py::TestMain::test_bot_comment_new_state"
+    ),
+    "get_unresolved_review_threads.py": (
+        "tests/skills/github/test_wait_for_unresolved_zero_conformance.py"
+        "::test_wrapper_reads_underlying_output_conformance[nodes1-True-expected1]"
+    ),
+    "merge_pr.py": (
+        "tests/test_merge_pr.py"
+        "::TestExpectedHeadSha::test_match_is_case_insensitive_and_pins_expected_sha"
+    ),
+    "new_pr_review_comment.py": (
+        "tests/test_new_pr_review_comment_idempotency.py"
+        "::TestIdempotentPost::test_non_duplicate_is_posted"
+    ),
+    "post_pr_comment_reply.py": (
+        "tests/test_post_pr_comment_reply.py::TestMain::test_review_comment_reply_success"
+    ),
+    "pr_evidence_rules.py": (
+        "tests/test_pr_evidence_rules.py::test_cli_prints_json_and_defaults_to_origin"
+    ),
+    "reopen_pr.py": "tests/test_reopen_pr.py::TestReopen::test_closed_pr_is_reopened",
+    "rerun_failed_jobs.py": (
+        "tests/test_rerun_failed_jobs.py"
+        "::TestPullRequestRerun::test_mixed_failed_and_in_progress_reports_skipped"
+    ),
+    "resolve_pr_review_thread.py": (
+        "tests/test_resolve_pr_review_thread.py::TestMain::test_all_threads_resolved_successfully"
+    ),
+    "run_completion_gate.py": (
+        "tests/skills/github/test_run_completion_gate.py"
+        "::TestImportResolutionOrderAndShadows::test_verified_shadow_appears_in_the_trust_report"
+    ),
+    "set_pr_auto_merge.py": "tests/test_set_pr_auto_merge.py::TestMain::test_enable_success",
+    "set_pr_ready.py": "tests/test_set_pr_ready.py::TestExitCodeContract::test_exit_0_on_success",
+    "test_pr_merge_ready.py": "tests/test_test_pr_merge_ready.py::TestMain::test_ready_returns_0",
+    "test_pr_merged.py": "tests/test_test_pr_merged.py::TestMain::test_pr_not_merged_returns_0",
+    "triage_red_check.py": (
+        "tests/skills/github/test_triage_red_check.py"
+        "::TestUnknown::test_incomplete_pagination_is_unknown_even_with_green_row_visible"
+    ),
+    "unresolve_pr_review_thread.py": (
+        "tests/test_unresolve_pr_review_thread.py::TestMain::test_all_threads_none_resolved"
+    ),
+    "update_pr_branch.py": (
+        "tests/test_update_pr_branch.py"
+        "::TestUpdateRequested::test_update_without_wait_returns_old_head_and_message"
+    ),
+    "validate_pr_description.py": (
+        "tests/test_pr_description.py::TestSkillScriptMain::test_main_prints_one_json_object"
+    ),
+    "wait_for_unresolved_zero.py": (
+        "tests/skills/github/test_wait_for_unresolved_zero.py"
+        "::CoverageCompleterTests::test_main_returns_zero_when_settled"
+    ),
+    "why_pr_blocked.py": (
+        "tests/skills/github/test_why_pr_blocked.py::TestMain::test_no_blocker_exits_0"
+    ),
+}
+
+# Lists that hold GitHub's own records. The script does not choose their keys.
+RAW_LISTS = {"get_pr_context.py": {"status_checks", "reviews"}}
+
+TEXT_ONLY = {"invoke_pr_comment_processing.py", "new_pr.py", "prepare_pr_body.py"}
+
+# Scripts that predate the rule "envelope, snake_case". Never add a name here.
+LEGACY_SHAPES = {
+    "audit_closing_claims.py",
+    "check_review_thread_resolution_shas.py",
+    "check_suppressed_review_findings.py",
+    "close_pr.py",
+    "detect_copilot_followup_pr.py",
+    "detect_stale_pr_comments.py",
+    "dismiss_pr_review.py",
+    "edit_pr_body.py",
+    "edit_pr_title.py",
+    "get_pr_check_logs.py",
+    "get_pr_checks.py",
+    "get_pr_comments_by_reviewer.py",
+    "get_pr_review_comments.py",
+    "get_pr_review_threads.py",
+    "get_pr_reviewers.py",
+    "get_pull_requests.py",
+    "get_thread_by_id.py",
+    "get_thread_conversation_history.py",
+    "get_unaddressed_comments.py",
+    "get_unresolved_review_threads.py",
+    "post_pr_comment_reply.py",
+    "pr_evidence_rules.py",
+    "run_completion_gate.py",
+    "set_pr_auto_merge.py",
+    "test_pr_merge_ready.py",
+    "test_pr_merged.py",
+    "triage_red_check.py",
+    "unresolve_pr_review_thread.py",
+    "validate_pr_description.py",
+    "wait_for_unresolved_zero.py",
+    "why_pr_blocked.py",
+}
+
+
+@dataclass(frozen=True)
+class Shape:
+    """Where the payload sits, its keys, and the keys of each list entry."""
+
+    payload: str
+    keys: list[str]
+    items: dict[str, list[str]]
+
+
+def _code_spans(cell: str) -> list[str]:
+    return re.findall(r"`([^`]+)`", cell)
+
+
+def _parse_items(cell: str) -> dict[str, list[str]]:
+    """Read each "`list[]`: `key`, ..." part; other parts are notes for people."""
+    parts = (re.match(r"\s*`(\w+)\[\]`:(.*)", part) for part in cell.split(";"))
+    return {part[1]: _code_spans(part[2]) for part in parts if part}
+
+
+def _table_rows(text: str) -> dict[str, tuple[Shape, str]]:
+    """Return each documented script with its shape and its key-case label."""
+    rows = {}
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 5 or not cells[0].endswith(".py`"):
+            continue
+        script, payload, case, keys, items = cells
+        name = _code_spans(script)[0]
+        assert name not in rows, f"{name} has two rows"
+        rows[name] = (Shape(_code_spans(payload)[0], _code_spans(keys), _parse_items(items)), case)
+    return rows
+
+
+def _shape_of(document: dict[str, Any], raw_lists: Collection[str] = ()) -> Shape:
+    is_envelope = list(document) == ENVELOPE_KEYS
+    body = document["Data"] if is_envelope else document
+    items = {
+        key: list(value[0])
+        for key, value in body.items()
+        if key not in raw_lists and isinstance(value, list) and value and isinstance(value[0], dict)
+    }
+    return Shape(".Data" if is_envelope else ".", list(body), items)
+
+
+def _key_case(key: str) -> str:
+    if re.fullmatch(r"[a-z0-9_]+", key):
+        return "snake_case"
+    if re.fullmatch(r"[A-Z][A-Za-z0-9]*", key):
+        return "PascalCase"
+    return "camelCase"
+
+
+@pytest.fixture(scope="module")
+def documented() -> dict[str, tuple[Shape, str]]:
+    return _table_rows(REFERENCE.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def printed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Shape]:
+    """Replay the listed tests once and return the shape each script printed."""
+    output = tmp_path_factory.mktemp("pr-output-shapes")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "COV_"))}
+    env[OUTPUT_DIR_VARIABLE] = str(output)
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist"]
+    command += ["-p", "tests.skills.github.pr_output_shape_recorder"]
+    result = subprocess.run(
+        [*command, *sorted(set(SHAPE_NODES.values()))],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=CHILD_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
+
+    shapes = {}
+    for path in output.glob("*.jsonl"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            record = json.loads(line)
+            script = record["script"]
+            if SHAPE_NODES.get(script) == record["node"]:
+                shapes[script] = _shape_of(record["document"], RAW_LISTS.get(script, ()))
+    return shapes
+
+
+def test_every_cli_script_is_classified(documented: dict[str, tuple[Shape, str]]) -> None:
+    """A new `pr/` script needs a row and a test node, or a TEXT_ONLY entry."""
+    scripts = {
+        path.name
+        for path in SCRIPTS.glob("*.py")
+        if 'if __name__ == "__main__":' in path.read_text(encoding="utf-8")
+    }
+    assert set(documented) == scripts - TEXT_ONLY
+    assert set(SHAPE_NODES) == scripts - TEXT_ONLY
+    text = REFERENCE.read_text(encoding="utf-8")
+    assert all(f"`{name}`" in text for name in TEXT_ONLY)
+
+
+@pytest.mark.parametrize("script", sorted(SHAPE_NODES))
+def test_printed_shape_matches_the_documented_row(
+    script: str, documented: dict[str, tuple[Shape, str]], printed: dict[str, Shape]
+) -> None:
+    assert script in printed, f"{SHAPE_NODES[script]} printed no JSON from {script}"
+    assert printed[script] == documented[script][0]
+
+
+@pytest.mark.parametrize("script", sorted(SHAPE_NODES))
+def test_documented_key_case_is_the_most_common_one(
+    script: str, documented: dict[str, tuple[Shape, str]]
+) -> None:
+    shape, label = documented[script]
+    cases = [_key_case(key) for key in shape.keys]
+    assert label == max(sorted(set(cases)), key=cases.count)
+
+
+def test_only_legacy_scripts_leave_the_envelope_or_snake_case(
+    documented: dict[str, tuple[Shape, str]],
+) -> None:
+    nonstandard = {
+        name
+        for name, (shape, _) in documented.items()
+        if shape.payload != ".Data" or any(_key_case(key) != "snake_case" for key in shape.keys)
+    }
+    assert nonstandard <= LEGACY_SHAPES
+
+
+def test_shape_comparison_sees_a_renamed_key_and_a_dropped_envelope() -> None:
+    """Negative control: the comparison must notice the two drifts callers hit."""
+    data = {"count": 1, "threads": [{"thread_id": "T1"}]}
+    envelope = {"Success": True, "Data": data, "Error": None, "Metadata": {}}
+    expected = Shape(".Data", ["count", "threads"], {"threads": ["thread_id"]})
+
+    assert _shape_of(envelope) == expected
+    assert _shape_of(data) != expected
+    renamed = {**envelope, "Data": {"count": 1, "threads": [{"id": "T1"}]}}
+    assert _shape_of(renamed) != expected
+
+
+def test_table_parser_reads_a_row_without_list_items() -> None:
+    row = "| `a.py` | `.` | snake_case | `success`, `number` | none |"
+
+    assert _table_rows(row) == {"a.py": (Shape(".", ["success", "number"], {}), "snake_case")}
+
+
+def test_item_parser_skips_notes_for_people() -> None:
+    cell = "`rows[]`: `id`, `path`; `--all` adds `state`; raw records in `logs[]`"
+
+    assert _parse_items(cell) == {"rows": ["id", "path"]}

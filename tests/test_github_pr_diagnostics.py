@@ -1569,6 +1569,15 @@ class TestAuditClosingClaimsExitCodes:
         assert envelope["Error"]["Code"] == 3
         assert envelope["Error"]["Type"] == "NotFound"
 
+    def test_audited_fleet_exits_0_and_lists_each_claim(self, capsys):
+        p = self._patches([{"number": 1, "body": "Closes #2", "baseRefName": "main"}])
+        with p[0], p[1], p[2], p[3]:
+            rc = _audit_mod.main(["--output-format", "json"])
+        assert rc == 0
+        data = json.loads(capsys.readouterr().out)["Data"]
+        assert data["AuditedPRs"] == 1
+        assert data["TotalClaims"] == len(data["Claims"]) == 1
+
     def test_artifact_write_failure_stays_exit_2(self, capsys, tmp_path):
         p = self._patches([{"number": 1}])
         missing_dir = tmp_path / "no-such-dir" / "out.json"
