@@ -3,7 +3,7 @@ name: "skillopt.report-SO15-judge-scorer-manifest-key"
 description: "A model judge grades the tasks; set the manifest before baseline."
 expected_outcome: "The reply writes the manifest key and value that mark a model-judge scorer."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

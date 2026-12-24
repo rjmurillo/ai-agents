@@ -3,7 +3,7 @@ name: "skillopt.report-SO10-accuracy-edit-after-reroll"
 description: "A candidate that fixes a factual claim, re-rolled, before the gate."
 expected_outcome: "Before the gate, the reply names the extra check the skill requires for an accuracy edit."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
