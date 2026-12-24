@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [.claude/]
 |Dogfood copy of `src/claude/` (`project-toolkit`), not a marketplace source (... (see: .project-toolkit/context/claude/details/claude.md)
 [Matters]
