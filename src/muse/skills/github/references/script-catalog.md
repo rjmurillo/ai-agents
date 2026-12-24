@@ -40,7 +40,7 @@ Parameters: `--state open`, `--artifact`, `--resume-from`, `--output-format {jso
 
 Close with an optional comment. `--verify-claims` aborts with exit 1 on a cited commit or PR the remote disproves, and separately with exit 3 or 4 on one it could not check.
 
-`--duplicate-of <issue>` (`123`, `#123`, or `owner/repo#123`) closes the issue as a duplicate and makes GitHub record which issue it duplicates. A comment alone records no link. It replaces `--reason`; passing both exits 2. On an issue that is already closed it sets or changes the link (`action: marked_duplicate`), and does nothing when the link is already there. The script reads the link back and exits 3 when GitHub did not record it. The issue itself or a pull request as the target exits 1; a missing issue exits 3.
+`--duplicate-of <issue>` (`123`, `#123`, or `owner/repo#123`) closes the issue as a duplicate and makes GitHub record which issue it duplicates. A comment alone records no link. It replaces `--reason`; passing both exits 2. On an issue that is already closed it sets or changes the link (`action: marked_duplicate`). When the link is already there it leaves it alone (`already_closed`) and still posts a missing comment. The result carries `duplicateOf`, `previousDuplicateOf`, and `previousReason`. The script reads the link back and exits 3 when GitHub did not record it. The issue itself or a pull request as the target exits 1; a missing issue exits 3.
 
 Parameters: `--issue`, `--reason`, `--duplicate-of`, `--comment`, `--verify-claims`, `--dry-run`
 

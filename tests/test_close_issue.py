@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size -- 1,598 lines before issue 8277; a split is a separate change
 """Tests for close_issue.py skill script (issue #2380)."""
 
 from __future__ import annotations
@@ -1604,26 +1605,31 @@ class FakeGitHub:
     state and not a call order.
     """
 
-    def __init__(self, state="OPEN", link="", comments=(), fault=""):
-        self.state = state
-        self.link = link
-        self.comments = list(comments)
-        self.fault = fault
-        self.issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7"}
+    def __init__(self, state="OPEN", link="", comments=(), fault="", reason=None):
+        self._state = state
+        self._reason = reason or ("DUPLICATE" if link else None)
+        self._link = link
+        self._comments = list(comments)
+        self._fault = fault
+        self._issue_ids = {"o/r#50": "ID50", "o/r#40": "ID40", "x/y#7": "ID7"}
         if fault == "source is a pull request":
-            del self.issue_ids["o/r#50"]
+            del self._issue_ids["o/r#50"]
+
+    def snapshot(self):
+        """Return the state, the canonical issue, and the comments of o/r#50."""
+        return self._state, self._link, self._comments
 
     def run(self, argv, **kwargs):
         if argv[1:3] == ["issue", "view"]:
-            return self._reply({"state": self.state})
+            return self._reply({"state": self._state})
         if argv[1:3] == ["issue", "close"]:
-            self.state = "CLOSED"
+            self._state = "CLOSED"
             return self._reply({})
         if argv[2] == "graphql":
             return self._graphql(dict(arg.split("=", 1) for arg in argv if "=" in arg))
         if "POST" in argv:
-            self.comments.append(json.loads(kwargs["input"])["body"])
-        return self._reply([[{"body": body} for body in self.comments]])
+            self._comments.append(json.loads(kwargs["input"])["body"])
+        return self._reply([[{"body": body} for body in self._comments]])
 
     @staticmethod
     def _reply(payload):
@@ -1631,42 +1637,43 @@ class FakeGitHub:
 
     def _graphql(self, fields):
         step = "close" if "closeIssue" in fields["query"] else "read"
-        if self.fault == f"{step} times out":
+        if self._fault == f"{step} times out":
             raise subprocess.TimeoutExpired(cmd=["gh"], timeout=30)
-        if self.fault.startswith(f"{step}: "):
-            return _completed(stderr=self.fault, rc=1)
+        if self._fault.startswith(f"{step}: "):
+            return _completed(stderr=self._fault, rc=1)
         return self._close(fields) if step == "close" else self._read(fields)
 
     def _read(self, fields):
         # GitHub ignores case in owner and repository names.
         label = f"{fields['owner']}/{fields['repo']}#{fields['number']}".lower()
         label = label.replace("old/r#", "o/r#")
-        node = {"__typename": "Issue", "id": self.issue_ids.get(label), "parent": None}
+        node = {"__typename": "Issue", "id": self._issue_ids.get(label), "parent": None}
         if label == "o/r#60" and "issueOrPullRequest" in fields["query"]:
             node = {"__typename": "PullRequest"}
-        elif label not in self.issue_ids:
+        elif label not in self._issue_ids:
             return _completed(stderr="gh: Could not resolve to an Issue", rc=1)
-        repository = {"issue": {**node, **self._link()}, "issueOrPullRequest": node}
-        if self.fault == "read is empty":
+        repository = {"issue": {**node, **self._recorded()}, "issueOrPullRequest": node}
+        if self._fault == "read is empty":
             repository = None
         return self._reply({"data": {"repository": repository}})
 
     def _close(self, fields):
-        by_id = {node_id: label for label, node_id in self.issue_ids.items()}
+        by_id = {node_id: label for label, node_id in self._issue_ids.items()}
         if by_id[fields["issue"]] == "o/r#50" and "stateReason: DUPLICATE" in fields["query"]:
-            self.state = "CLOSED"
-            self.link = "" if self.fault == "link is dropped" else by_id[fields["duplicateOf"]]
+            self._state = "CLOSED"
+            self._reason = "NOT_PLANNED" if self._fault == "reason is dropped" else "DUPLICATE"
+            self._link = "" if self._fault == "link is dropped" else by_id[fields["duplicateOf"]]
         return self._reply(
-            {"data": {"closeIssue": {"issue": {"state": self.state, **self._link()}}}}
+            {"data": {"closeIssue": {"issue": {"state": self._state, **self._recorded()}}}}
         )
 
-    def _link(self):
-        name, _, number = self.link.partition("#")
+    def _recorded(self):
+        name, _, number = self._link.partition("#")
         if not name:
-            return {"duplicateOf": None}
-        node_id = self.issue_ids[self.link]
-        repository = {"nameWithOwner": name}
-        return {"duplicateOf": {"id": node_id, "number": int(number), "repository": repository}}
+            return {"stateReason": self._reason, "duplicateOf": None}
+        node_id = self._issue_ids[self._link]
+        canonical = {"id": node_id, "number": int(number), "repository": {"nameWithOwner": name}}
+        return {"stateReason": self._reason, "duplicateOf": canonical}
 
 
 class Outcome(NamedTuple):
@@ -1748,7 +1755,14 @@ class TestDuplicateOf:
                 Outcome(0, "would_mark_duplicate", "CLOSED", "", []),
                 id="dry-run-closed",
             ),
+            pytest.param(
+                {"state": "CLOSED", "link": "o/r#40", "reason": "COMPLETED"},
+                ["40"],
+                _MARKED._replace(result="marked_duplicate"),
+                id="closed-with-link-but-other-reason",
+            ),
             pytest.param({}, ["50"], _REFUSED, id="itself"),
+            pytest.param({}, ["old/r#50"], _REFUSED, id="itself-by-old-name"),
             pytest.param({}, ["60"], _REFUSED, id="pull-request-target"),
             pytest.param({}, ["0"], _REFUSED, id="zero"),
             pytest.param({}, [""], _REFUSED, id="blank"),
@@ -1781,16 +1795,22 @@ class TestDuplicateOf:
                 _API_ERROR._replace(state="CLOSED"),
                 id="link-not-recorded",
             ),
+            pytest.param(
+                {"fault": "reason is dropped"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED", link="o/r#40"),
+                id="reason-not-recorded",
+            ),
         ],
     )
     def test_outcome(self, capsys, github, argv, expected):
         fake = FakeGitHub(**github)
         code, envelope = self._run(fake, capsys, "--duplicate-of", *argv)
         result = envelope["Data"].get("action") or envelope["Error"]["Type"]
-        assert Outcome(code, result, fake.state, fake.link, fake.comments) == expected
+        assert Outcome(code, result, *fake.snapshot()) == expected
 
     def test_envelope_names_the_new_and_the_old_link(self, capsys):
-        fake = FakeGitHub(state="CLOSED", link="x/y#7")
+        fake = FakeGitHub(state="CLOSED", link="x/y#7", reason="NOT_PLANNED")
         _, envelope = self._run(fake, capsys, "--duplicate-of", "40")
         assert envelope["Data"] == {
             "issue": 50,
@@ -1800,9 +1820,18 @@ class TestDuplicateOf:
             "reason": "duplicate",
             "duplicateOf": "o/r#40",
             "previousDuplicateOf": "x/y#7",
+            "previousReason": "not planned",
             "commented": False,
             "action": "marked_duplicate",
         }
+
+    def test_timeout_message_leaves_out_the_query(self, capsys):
+        fake = FakeGitHub(fault="close times out")
+        _, envelope = self._run(fake, capsys, "--duplicate-of", "40")
+        assert envelope["Error"]["Message"] == (
+            "Failed to close issue #50: gh timed out after 30s, so the result is unknown; "
+            "it is safe to rerun"
+        )
 
     @pytest.mark.parametrize("comments", [[], ["note"]])
     def test_dry_run_reports_the_link_and_a_missing_comment(self, capsys, comments):
@@ -1817,7 +1846,7 @@ class TestDuplicateOf:
             code, _ = self._run(
                 fake, capsys, "--duplicate-of", "40", "--verify-claims", "--comment", "PR #1024"
             )
-        assert (code, fake.state, fake.link) == (1, "OPEN", "")
+        assert (code, *fake.snapshot()) == (1, "OPEN", "", [])
 
     def test_plain_close_reports_no_duplicate_fields(self, capsys):
         fake = FakeGitHub()

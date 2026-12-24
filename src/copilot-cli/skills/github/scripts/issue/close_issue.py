@@ -688,9 +688,9 @@ def _write_verification_error(
 
 
 # Native "duplicate of" link (issue #8277). It needs the GraphQL closeIssue
-# mutation: gh 2.80.0 and older reject "gh issue close --duplicate-of", and
-# newer versions skip a closed issue.
-_DUPLICATE_OF = "duplicateOf { id number repository { nameWithOwner } }"
+# mutation: gh 2.80.0 rejects "gh issue close --duplicate-of", and gh 2.108.0
+# skips a closed issue.
+_DUPLICATE_OF = "stateReason duplicateOf { id number repository { nameWithOwner } }"
 
 _SOURCE_QUERY = f"""
 query($owner: String!, $repo: String!, $number: Int!) {{
@@ -710,28 +710,49 @@ mutation($issue: ID!, $duplicateOf: ID!) {{
 
 
 class DuplicatePlan(NamedTuple):
-    """The issue to mark, the canonical issue, and the link GitHub holds now."""
+    """The issue to mark, the canonical issue, and what GitHub holds now."""
 
     source_id: str
     target: Target
     current: str
+    current_reason: str
     already_marked: bool
 
 
-def _recorded_link(issue: dict) -> tuple[str, str]:
-    """Read the canonical issue GitHub recorded.
-
-    Compare the node id, not the label: an old name of a renamed repository
-    still resolves to the same issue.
+def _recorded_link(issue: dict) -> str:
+    """Name the canonical issue GitHub recorded.
 
     Returns:
-        The node id and ``owner/repo#N``, or two empty strings without a link.
+        ``owner/repo#N``, or "" when the issue has no duplicate link.
     """
     canonical = issue.get("duplicateOf")
     if not canonical:
-        return "", ""
-    label = f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
-    return canonical["id"], label
+        return ""
+    return f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
+
+
+def _is_duplicate_of(issue: dict, node_id: str) -> bool:
+    """Check the close reason and the link that GitHub recorded.
+
+    It compares node ids and not names, because the old name of a renamed
+    repository still resolves to the same issue.
+
+    Returns:
+        True when both say the issue duplicates ``node_id``.
+    """
+    canonical = issue.get("duplicateOf") or {}
+    return issue.get("stateReason") == "DUPLICATE" and canonical.get("id") == node_id
+
+
+def _failure_text(exc: Exception) -> str:
+    """Describe a failed GraphQL call without the query text a timeout carries.
+
+    Returns:
+        One line for the error envelope.
+    """
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"gh timed out after {exc.timeout}s, so the result is unknown; it is safe to rerun"
+    return str(exc)
 
 
 def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> DuplicatePlan:
@@ -746,9 +767,6 @@ def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> 
     """
     target = parse_target(duplicate_of, owner, repo)
     source_label = f"{owner}/{repo}#{issue}"
-    if target.key == source_label.lower():
-        message = "An issue cannot be a duplicate of itself"
-        raise UsageError(message)
     data = query_or_not_found(
         _SOURCE_QUERY, {"owner": owner, "repo": repo, "number": issue}, source_label
     )
@@ -757,8 +775,16 @@ def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> 
         message = f"GitHub returned no data for {source_label}"
         raise RuntimeError(message)
     target = resolve_target(target)
-    current_id, current = _recorded_link(source)
-    return DuplicatePlan(source["id"], target, current, current_id == target.node_id)
+    if target.node_id == source["id"]:
+        message = "An issue cannot be a duplicate of itself"
+        raise UsageError(message)
+    return DuplicatePlan(
+        source_id=source["id"],
+        target=target,
+        current=_recorded_link(source),
+        current_reason=(source.get("stateReason") or "").replace("_", " ").lower(),
+        already_marked=_is_duplicate_of(source, target.node_id),
+    )
 
 
 def _plan_duplicate(args: argparse.Namespace, owner: str, repo: str, fmt: str) -> DuplicatePlan:
@@ -786,7 +812,7 @@ def _plan_duplicate(args: argparse.Namespace, owner: str, repo: str, fmt: str) -
         raise SystemExit(1) from exc
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         not_found = isinstance(exc, IssueNotFoundError)
-        message = str(exc) if not_found else f"Failed to read the issues for --duplicate-of: {exc}"
+        message = str(exc) if not_found else f"Failed to read the issues: {_failure_text(exc)}"
         code = _write_subprocess_error(message, issue, fmt, not_found=not_found)
         raise SystemExit(code) from exc
 
@@ -801,14 +827,14 @@ def _close_as_duplicate(plan: DuplicatePlan) -> str:
     try:
         data = gh_graphql(_CLOSE_AS_DUPLICATE, variables)
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
-        return str(exc)
+        return _failure_text(exc)
     issue = (data.get("closeIssue") or {}).get("issue") or {}
-    recorded_id, recorded = _recorded_link(issue)
-    if issue.get("state") == "CLOSED" and recorded_id == plan.target.node_id:
+    if issue.get("state") == "CLOSED" and _is_duplicate_of(issue, plan.target.node_id):
         return ""
     return (
         f"GitHub did not record the duplicate link to {plan.target.label} "
-        f"(state {issue.get('state')}, duplicateOf {recorded or 'none'})"
+        f"(state {issue.get('state')}, reason {issue.get('stateReason')}, "
+        f"duplicateOf {_recorded_link(issue) or 'none'})"
     )
 
 
@@ -826,6 +852,7 @@ def _reason_data(
         "reason": "duplicate",
         "duplicateOf": duplicate.target.label,
         "previousDuplicateOf": duplicate.current or None,
+        "previousReason": duplicate.current_reason or None,
     }
 
 
@@ -919,8 +946,8 @@ def main(argv: list[str] | None = None) -> int:
     if state == "closed" and (duplicate is None or duplicate.already_marked):
         return _report_already_closed(args, owner, repo, body, duplicate)
 
-    # Only a closed issue that gets a new duplicate link can already hold the
-    # closing comment.
+    # A closed issue that gets a new duplicate link often has the closing
+    # comment already, so look before posting it again.
     needs_comment = bool(body and body.strip()) and not (
         state == "closed" and _comment_exists(owner, repo, issue, body, fmt)
     )
@@ -968,7 +995,11 @@ def main(argv: list[str] | None = None) -> int:
     write_skill_output(
         data,
         output_format=fmt,
-        human_summary=f"Closed issue #{issue} as '{data['reason']}'",
+        human_summary=(
+            f"Marked closed issue #{issue} as '{data['reason']}'"
+            if state == "closed"
+            else f"Closed issue #{issue} as '{data['reason']}'"
+        ),
         status="PASS",
         script_name="close_issue.py",
     )
