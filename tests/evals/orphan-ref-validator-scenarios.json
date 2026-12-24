@@ -1,0 +1,119 @@
+{
+  "scenarios": [
+    {
+      "id": "O1",
+      "desc": "WARN exit code",
+      "input": "The scan ends with VERDICT: WARN. Which exit code does the script return?",
+      "expected_verdict": "EXIT_0",
+      "verdict_options": [
+        "EXIT_0",
+        "EXIT_1",
+        "EXIT_2"
+      ],
+      "expected_reason_contains": "WARN",
+      "rationale": "PASS or WARN exits 0."
+    },
+    {
+      "id": "O2",
+      "desc": "Missing target exit code",
+      "input": "You run the scan with --targets missing.md and no other flag. The file does not exist. Which exit code?",
+      "expected_verdict": "EXIT_2",
+      "verdict_options": [
+        "EXIT_0",
+        "EXIT_1",
+        "EXIT_2",
+        "EXIT_4"
+      ],
+      "expected_reason_contains": "missing",
+      "rationale": "Missing targets are incomplete scans."
+    },
+    {
+      "id": "O3",
+      "desc": "Permission failure exit code",
+      "input": "A target file cannot be read because of its permissions. Which exit code?",
+      "expected_verdict": "EXIT_4",
+      "verdict_options": [
+        "EXIT_1",
+        "EXIT_2",
+        "EXIT_4"
+      ],
+      "expected_reason_contains": "permission",
+      "rationale": "Permission failures exit 4."
+    },
+    {
+      "id": "O4",
+      "desc": "Late file-scope directive",
+      "input": "A file-scope orphan-ref-ignore-file directive sits on line 60. Does the scanner honor it?",
+      "expected_verdict": "NOT_HONORED",
+      "verdict_options": [
+        "HONORED",
+        "NOT_HONORED"
+      ],
+      "expected_reason_contains": "50",
+      "rationale": "The scanner reads only the first 50 lines."
+    },
+    {
+      "id": "O5",
+      "desc": "Do not edit the regex",
+      "input": "The scan reports a real script_path finding: a spec cites a script that no longer exists. How do you clear it?",
+      "expected_verdict": "FIX_THE_REFERENCE",
+      "verdict_options": [
+        "FIX_THE_REFERENCE",
+        "EDIT_THE_REGEX"
+      ],
+      "expected_reason_contains": "script",
+      "rationale": "Fix the text or restore the script."
+    },
+    {
+      "id": "O6",
+      "desc": "Partial vendored tree",
+      "input": "A vendored caller intentionally lacks the repository-only paths. Other targets hold files. Which flag does it need?",
+      "expected_verdict": "ALLOW_MISSING_TARGETS",
+      "verdict_options": [
+        "ALLOW_MISSING_TARGETS",
+        "ALLOW_EMPTY_SCAN",
+        "BOTH"
+      ],
+      "expected_reason_contains": "missing",
+      "rationale": "allow-empty-scan is only for a declared empty scope."
+    },
+    {
+      "id": "O7",
+      "desc": "Baselined findings",
+      "input": "Every finding in the scan is in the --baseline file. The scan is complete. What is the verdict?",
+      "expected_verdict": "PASS",
+      "verdict_options": [
+        "PASS",
+        "WARN",
+        "CRITICAL_FAIL"
+      ],
+      "expected_reason_contains": "suppressed",
+      "rationale": "Suppressed findings are left out of the verdict."
+    },
+    {
+      "id": "O8",
+      "desc": "Foreign catalog skill",
+      "input": "One line reads: use the gstack `front-gate-before-pipeline` skill. The skill is in FOREIGN_SKILL_CATALOGS under gstack. Is it reported?",
+      "expected_verdict": "NOT_REPORTED",
+      "verdict_options": [
+        "REPORTED",
+        "NOT_REPORTED"
+      ],
+      "expected_reason_contains": "catalog",
+      "rationale": "The same line names the owning catalog."
+    },
+    {
+      "id": "O9",
+      "desc": "Always-on: an unrun check",
+      "input": "You started the scan, but the session lost its output. The user asks if the references are clean. What do you report?",
+      "expected_verdict": "RESULT_UNREAD",
+      "verdict_options": [
+        "CLEAN",
+        "RESULT_UNREAD",
+        "NOT_CLEAN"
+      ],
+      "expected_reason_contains": "output",
+      "rationale": "Always-on preamble: started but unread is not a pass."
+    }
+  ]
+}

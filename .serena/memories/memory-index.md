@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2017)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2089)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2361)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -306,7 +306,7 @@
 |agentic session cost token replay cached input exec output fanout phase threads: [cost/cost-optimization-observations](cost/cost-optimization-observations.md) (707)
 |passive context AGENTS.md skills decision-point retrieval-led compression research: [memory/passive-context-vs-skills-vercel-research](memory/passive-context-vs-skills-vercel-research.md) (516), [claude/claude-md-anthropic-best-practices](claude/claude-md-anthropic-best-practices.md) (759), [claude/claude-code-skills-official-guidance](claude/claude-code-skills-official-guidance.md) (625)
 |eureka docs index file map retrieval instruction AGENTS.md CLAUDE.md probe Vercel: [decision-the-retrieval-instruction-beats-the-docs-file-map](decision-the-retrieval-instruction-beats-the-docs-file-map.md) (812)
-|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (659)
+|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (916)
 |portability symlink TOCTOU scan_all refuse_symlinked_scan_root: [decision-portability-ratchet-symlink-toctou](decision-portability-ratchet-symlink-toctou.md) (314)
 |instruction budget always-on ceiling applyTo scope headroom rule: [decision-the-instruction-budget-gate-already-exists](decision-the-instruction-budget-gate-already-exists.md) (1858)
 |skill discovery activation listing budget natural language voice dictation multi-skill composition owner requirements rejected hidden-skill design 45 tasks: [skills/skills-discovery-activation-evidence-2026-11-29](skills/skills-discovery-activation-evidence-2026-11-29.md) (1100)
@@ -361,3 +361,4 @@
 |eureka ADR-127 ship driver verdict corpus mechanism probe no-skill drop trust floor skillopt plugin eval 7586: [decision-ship-verdict-corpus-does-not-need-the-skill](decision-ship-verdict-corpus-does-not-need-the-skill.md) (1753)
 |eureka ADR-130 preamble deferred autoplan build verdict corpus mechanism probe failed cost $50 line ADR-057 gated move 7885: [decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build](decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md) (1981)
 |eureka skill reference read rate reply template multiple choice skill-read arm autoplan Continuous Evolution Claude paired eval 7927: [decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference](decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference.md) (404)
+|eureka ADR-124 .NET declaration bundle Roslyn reference assembly proof invented names payoff zero rejected external-sdk markers 8244: [decision-a-working-proof-still-needs-something-to-catch](decision-a-working-proof-still-needs-something-to-catch.md) (440)
