@@ -326,3 +326,21 @@ class TestResetGhBaseCache:
         assert first is None
         assert second == "origin/main"
         assert mock_probe.call_count == 2, "the reset must force a fresh gh query"
+
+
+def test_a_remembered_refresh_retry_is_asked_again_after_reset() -> None:
+    """A slow remote in one run must not decide the next run (issue #7863)."""
+    answers = [(-1, "", "Command timed out after 15s"), (0, "slow", ""), (0, "fresh", "")]
+
+    def run(_command: list[str], **_kwargs: int | None) -> tuple[int, str, str]:
+        return answers.pop(0)
+
+    def refresh() -> str:
+        return checks_common.run_with_timeout_retry(run, ["git", "fetch"], "origin/main")[1]
+
+    seen = [refresh(), refresh()]
+    _reset_gh_base_cache()
+    seen.append(refresh())
+
+    if seen != ["slow", "slow", "fresh"]:
+        pytest.fail(f"the reset must clear the remembered retry, got {seen}")
