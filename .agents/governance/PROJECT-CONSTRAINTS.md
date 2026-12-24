@@ -82,7 +82,7 @@ When making decisions about:
 | MUST put complex logic in Python modules | ADR-006, ADR-042 | Code review |
 | MUST have pytest tests for modules (80%+ coverage) | ADR-006 | Targeted pytest coverage run; code review |
 | MUST add new AI-powered workflows to monitoring list | workflow-coalescing | Code review, manual validation |
-| MUST run `gh act` locally before pushing workflow changes | AGENTS.md | `gh act` output in transcript |
+| MUST test workflow changes locally with `.claude/skills/github/scripts/test_workflow_locally.py` before pushing | AGENTS.md (no raw gh), #7894 | Script output in transcript |
 **Reference**: [ADR-006-thin-workflows-testable-modules.md](../../.project-toolkit/architecture/ADR-006-thin-workflows-testable-modules.md)
 
 **Rationale Summary**: GitHub Actions workflows cannot be tested locally. The feedback loop (edit -> push -> wait -> check) is slow. Extracting logic to modules enables fast local testing with pytest.
@@ -234,7 +234,7 @@ Use this checklist during session start:
 - [ ] For GitHub operations: Verify skill exists before writing code
 - [ ] For new scripts: Verify Python (no .sh files per ADR-042)
 - [ ] For workflow changes: Verify logic in modules, not YAML; actions are SHA-pinned, not version tags
-- [ ] For workflow changes: Run `gh act` locally before pushing (MUST)
+- [ ] For workflow changes: Run `.claude/skills/github/scripts/test_workflow_locally.py` before pushing (MUST, #7894)
 - [ ] For tool fields in frontmatter: Verify block-style arrays (not inline `['tool1', 'tool2']`)
 - [ ] Before commit: Verify atomic commit rule (single logical change)
 
