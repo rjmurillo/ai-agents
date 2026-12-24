@@ -56,9 +56,10 @@ every surface in this file and the ones it leaves out. Each row names the
 surface path, its authority, its generator, the gate that validates it, and a
 relation: `generated`, `binplaced`, `mirrored`, `translated`, or `independent`.
 `build/scripts/check_surface_parity.py` reads it, and
-`uv run python build/scripts/build_all.py --check` runs the same checks. A new output path in `binplace.yaml`, a platform YAML, or
-`OWNED_PREFIXES` with no row fails as `UNMANIFESTED`; a tracked file under
-`src/`, `.claude/`, or `.github/` that no row owns fails as `UNCLASSIFIED`.
+`uv run python build/scripts/build_all.py --check` runs the same checks. A new
+output path in `binplace.yaml`, a platform YAML, or `OWNED_PREFIXES` with no row
+fails as `UNMANIFESTED`; a tracked file under `src/`, `.claude/`, or `.github/`
+that no row owns fails as `UNCLASSIFIED`.
 
 ADR-109 B1 moved `.claude/agents/<name>.md`, `.github/agents/<name>.agent.md`, and `src/claude/agents/<stem>.md` into generated output via the agent_templates.py and binplace_manifest.py generators above. ADR-109 B2 moved every `.claude/rules/<name>.md` file (28) the same way via rule_templates.py; `testing.md` is template-owned too, its GitHub Actions example written with the `\{{` escape. ADR-109 B3 gave skills the same two-hop shape: `skill_templates.compile_all` renders `src/claude/skills/<name>/SKILL.md`, and the binplace step copies it onto `.claude/skills/<name>/SKILL.md`. ADR-109 B4 moved the 16-file hooks class (14 executables, `hooks.json`, `dispatch_groups.json`) plus `.claude/settings.json` into generated output via hook_templates.py: `src/claude/hooks/` and `src/claude/hooks/hooks.json` render for the first time, `.github/hooks/*.json` is binplaced for the first time, and `.claude/settings.json` renders directly from `templates/hooks/settings.tmpl` with no plugin-tree hop, since it ships in no plugin.
 
