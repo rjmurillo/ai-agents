@@ -8,25 +8,25 @@ import pytest
 
 from tests.eval.model_watch_helpers import (
     ISSUE_URL,
-    LiveBoom,
-    RecordingRun,
     catalog,
     corpus_entry,
     is_live,
-    mwr,
     mwrep,
+    mwv,
     read_report,
     registry_dict,
     run_main,
     write_baseline,
 )
+from tests.eval.model_watch_recorders import LiveBoom, RecordingRun
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import JsonObject, RunResult
+    from model_watch_registry import JsonObject
+    from model_watch_values import RunResult
 
 OLD = "claude-opus-5-6"
 ONE = catalog(**{OLD: "2026-12-21"})
@@ -102,7 +102,7 @@ def test_a_secret_in_an_exception_never_reaches_a_report_or_the_stop_notice(
 def test_md_code_keeps_one_line_and_a_bounded_length() -> None:
     expect_equal(mwrep.md_code("a\nb ```c"), "`a b '''c`")
     expect("\n" not in mwrep.md_code("x\r\ny\n\nz"), "newlines collapse")
-    expect_equal(len(mwrep.md_code("x" * 5000)), mwr.TAIL_CHARS + 2)
+    expect_equal(len(mwrep.md_code("x" * 5000)), mwv.TAIL_CHARS + 2)
 
 
 def test_a_failed_final_edit_still_leaves_a_stop_notice(tmp_path: Path) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from typing import TYPE_CHECKING
 
@@ -14,9 +13,8 @@ from tests.eval.model_watch_helpers import (
     catalog,
     corpus_entry,
     mw,
-    mwc,
-    mwr,
     mwrep,
+    mwv,
     read_markdown,
     read_report,
     registry_dict,
@@ -31,16 +29,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import RunResult
+    from model_watch_values import RunResult
 
 NEW = catalog(**{"claude-opus-5-6": "2026-12-21"})
 TITLE = "Model release benchmarks: claude-opus-5-6"
 RACED = "another run filed this model"
-HOSTILE = "a | b @octocat `x`"
-ESCAPED = "a \\| b @octocat 'x'"
 PLAN_CAP_REASON = "plan cap of 5 models per run; the next run picks it up"
-DIFFERS = "transport differs from baseline: delta is not a model-only change"
-NOISE = "Each live row is one run with no noise floor."
 NAN_TEXT = '{"aggregate": {"caught": {"rate": NaN}}}'
 
 
@@ -56,7 +50,7 @@ class RacingGate(StubRun):
         seen = sum(1 for call in self.calls if call[:3] == ["gh", "issue", "list"])
         result = super().__call__(argv, timeout_s)
         if list(argv)[:3] == ["gh", "issue", "list"] and seen >= 1:
-            return mwr.RunResult(0, json.dumps([{"title": TITLE}]), "")
+            return mwv.RunResult(0, json.dumps([{"title": TITLE}]), "")
         return result
 
 
@@ -103,12 +97,12 @@ def test_forced_model_skips_the_live_gate(tmp_path: Path) -> None:
 def test_metric_at_rejects_what_is_not_a_finite_number(
     value: float | str | list[int] | None,
 ) -> None:
-    expect(mwr.metric_at({"a": {"b": value}}, "a.b") is None, f"{value!r} is not a metric")
+    expect(mwv.metric_at({"a": {"b": value}}, "a.b") is None, f"{value!r} is not a metric")
 
 
 @pytest.mark.parametrize(("value", "want"), [(0, 0), (3, 3), (0.5, 0.5), (-2.5, -2.5)])
 def test_metric_at_keeps_finite_numbers(value: float, want: float) -> None:
-    expect_equal(mwr.metric_at({"a": {"b": value}}, "a.b"), want)
+    expect_equal(mwv.metric_at({"a": {"b": value}}, "a.b"), want)
 
 
 def test_nan_in_the_baseline_is_failed_not_a_crash(tmp_path: Path) -> None:
@@ -139,68 +133,6 @@ def test_a_non_finite_error_count_is_failed(tmp_path: Path) -> None:
     expect_equal(
         (row["status"], row["reason"]), ("FAILED", "no error_paths resolve in the new result")
     )
-
-
-def test_default_transport_names_mirror_the_providers_module() -> None:
-    providers = importlib.import_module("_providers")
-    expect_equal(set(mwc.DEFAULT_TRANSPORT_NAMES), set(providers.DEFAULT_ANTHROPIC_NAMES))
-
-
-@pytest.mark.parametrize(
-    ("baseline", "env", "note"),
-    [
-        ("claude-cli", "", DIFFERS),
-        (None, "", "baseline transport not recorded"),
-        ("claude-cli", "bedrock", DIFFERS),
-    ],
-)
-def test_a_transport_mismatch_is_named_on_the_row(
-    tmp_path: Path, baseline: str | None, env: str, note: str
-) -> None:
-    write_baseline(tmp_path, provider=baseline)
-    run = StubRun(environ={"EVAL_PROVIDER": env})
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", run=run), 0)
-    row = rows_of(tmp_path)[0]
-    expect_equal(row["baseline_transport"], baseline or "not recorded")
-    expect_equal(row["transport"], env or "anthropic")
-    cells = [line for line in read_markdown(tmp_path).splitlines() if line.startswith("| `alpha`")]
-    expect(cells[0].endswith(f"{note}` |"), f"detail ends with the note: {cells[0]}")
-
-
-@pytest.mark.parametrize(
-    ("baseline", "env"),
-    [("anthropic-http", ""), ("claude-cli", "claude-cli"), ("Claude-API", "anthropic")],
-)
-def test_matching_transports_carry_no_warning(tmp_path: Path, baseline: str, env: str) -> None:
-    write_baseline(tmp_path, provider=baseline)
-    run = StubRun(environ={"EVAL_PROVIDER": env})
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", run=run), 0)
-    markdown = read_markdown(tmp_path)
-    expect("transport: baseline" in markdown, "both transports are shown")
-    expect(DIFFERS not in markdown and "not recorded" not in markdown, "no warning")
-
-
-def test_live_sections_end_with_the_noise_floor_line(tmp_path: Path) -> None:
-    write_baseline(tmp_path)
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--live", run=StubRun()), 0)
-    section = read_markdown(tmp_path).split("## claude-opus-5-6")[1].strip()
-    expect(section.endswith(NOISE), "the model section ends with the noise floor line")
-
-
-def test_md_code_neutralizes_backticks_pipes_and_mentions() -> None:
-    expect_equal(mwrep.md_code(HOSTILE), f"`{ESCAPED}`")
-    expect_equal(mwrep.md_code(""), "")
-
-
-def test_child_text_is_escaped_in_the_report_and_the_issue_body(tmp_path: Path) -> None:
-    write_baseline(tmp_path)
-    run = StubRun(Canned(live_rc=2, live_err=HOSTILE))
-    argv = ("--live", "--file-issues")
-    expect_equal(run_main(tmp_path, registry_dict(), NEW, *argv, run=run), 1)
-    body = (tmp_path / "out" / "issue-claude-opus-5-6.md").read_text(encoding="utf-8")
-    for text in (read_markdown(tmp_path), body):
-        expect(f"`live run exit 2: {ESCAPED}" in text, f"escaped inside a code span: {text[-300:]}")
-        expect("`x`" not in text, "no raw backtick span survives")
 
 
 def test_report_json_counts_catalog_ids_per_provider(tmp_path: Path) -> None:

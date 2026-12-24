@@ -21,16 +21,15 @@ from model_watch_registry import (
     Corpus,
     CorpusError,
     JsonValue,
-    RunCmd,
     WatchError,
-    metric_at,
     parse_json,
-    tail_text,
 )
 from model_watch_report import NOT_RECORDED, CorpusRow, MetricDiff
+from model_watch_transport import baseline_transport
+from model_watch_values import RunCmd, metric_at, tail_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
 DRY_RUN_TIMEOUT_S = 600
@@ -43,13 +42,6 @@ JOB_BUDGET_S = 360 * 60
 #: Job time kept free of live work: runner start, checkout, setup-python, the final
 #: `gh issue edit`, and the artifact upload all sit outside the run clock.
 JOB_RESERVE_S = 15 * 60
-DEFAULT_TRANSPORT = "anthropic"
-#: The names that select the built-in urllib Anthropic transport. A test keeps this equal to
-#: DEFAULT_ANTHROPIC_NAMES in scripts/eval/_providers.py.
-DEFAULT_TRANSPORT_NAMES = frozenset(
-    {"", "anthropic", "anthropic-http", "anthropic-urllib", "claude-api"}
-)
-TRANSPORT_CHARS = 64
 
 
 class CheckOptions(NamedTuple):
@@ -84,40 +76,6 @@ def live_budget_s(corpora: Sequence[Corpus]) -> int:
     enrolled = [corpus for corpus in corpora if corpus.auto_run]
     fetches = sum(1 for corpus in enrolled if corpus.prepare_fetch)
     return len(enrolled) * (LIVE_TIMEOUT_S + DRY_RUN_TIMEOUT_S) + fetches * FETCH_TIMEOUT_S
-
-
-def canonical_transport(name: str) -> str:
-    """Name a transport the same way for every spelling of the default.
-
-    Returns:
-        "anthropic" for the default transport, else the lowercase name.
-    """
-    lowered = name.strip().lower()[:TRANSPORT_CHARS]
-    return DEFAULT_TRANSPORT if lowered in DEFAULT_TRANSPORT_NAMES else lowered
-
-
-def run_transport(environ: Mapping[str, str]) -> str:
-    """Read the run's transport from `EVAL_PROVIDER`, empty meaning the default.
-
-    Returns:
-        The canonical transport name.
-    """
-    return canonical_transport(environ.get("EVAL_PROVIDER", ""))
-
-
-def baseline_transport(baseline: JsonValue) -> str | None:
-    """Read the transport a saved baseline records in `meta.provider`.
-
-    Returns:
-        The canonical transport name, or None when the baseline records none.
-    """
-    meta = baseline.get("meta") if isinstance(baseline, dict) else None
-    provider = meta.get("provider") if isinstance(meta, dict) else None
-    match provider:
-        case str() if provider.strip() and provider != NOT_RECORDED:
-            return canonical_transport(provider)
-        case _:
-            return None
 
 
 def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:

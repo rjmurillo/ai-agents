@@ -19,13 +19,13 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from model_watch_registry import RunResult
+from model_watch_values import RunResult
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from types import ModuleType
 
-    from model_watch_registry import RunCmd
+    from model_watch_values import RunCmd
 
 SECRET_NAME_RE = re.compile(r"TOKEN|KEY|SECRET|PASSWORD", re.IGNORECASE)
 MIN_SECRET_LEN = 8

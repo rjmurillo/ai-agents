@@ -13,12 +13,13 @@ Exit codes (AGENTS.md): 0 ok, 2 config (the registry is invalid).
 from __future__ import annotations
 
 import json
-import math
 import re
 import sys
-from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple, TypeAlias
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -30,7 +31,6 @@ REFSPEC_RE = re.compile(r"^refs/pull/\d{1,7}/head$", re.ASCII)
 RUNNER_RE = re.compile(r"^scripts/eval/[A-Za-z0-9_-]+\.py$", re.ASCII)
 METRIC_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$", re.ASCII)
 CORPUS_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$", re.ASCII)
-TAIL_CHARS = 400
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 JsonObject: TypeAlias = "dict[str, JsonValue]"
@@ -262,47 +262,6 @@ def load_registry(path: Path) -> Registry:
         raise WatchError(msg, EXIT_CONFIG)
     known = _optional_str_list(raw, "known_models", "registry", MODEL_ID_RE)
     return Registry(path, catalog_url, providers, frozenset(known), corpora, raw)
-
-
-def metric_at(data: JsonValue, path: str) -> float | None:
-    """Read the number at a dotted JSON path.
-
-    Returns:
-        The number, or None when a step is missing or the leaf is not a finite number.
-    """
-    node = data
-    for key in path.split("."):
-        if not isinstance(node, dict) or key not in node:
-            return None
-        node = node[key]
-    match node:
-        case bool():
-            return None
-        case int() | float() if math.isfinite(node):
-            return float(node)
-        case _:
-            return None
-
-
-class RunResult(NamedTuple):
-    """Exit code and captured output of one command."""
-
-    returncode: int
-    stdout: str
-    stderr: str
-
-
-#: `run_cmd(argv, timeout_s)` runs one fixed argv with no shell. Tests inject a stub.
-RunCmd = Callable[[Sequence[str], int], RunResult]
-
-
-def tail_text(text: str) -> str:
-    """Collapse whitespace and keep the last `TAIL_CHARS` characters.
-
-    Returns:
-        The tail, safe to put in a one-line report cell.
-    """
-    return " ".join(text.split())[-TAIL_CHARS:]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -10,15 +10,13 @@ import pytest
 from tests.eval.model_watch_helpers import (
     ISSUE_URL,
     Canned,
-    LiveBoom,
-    RecordingRun,
     StubRun,
     catalog,
     corpus_entry,
     is_live,
     mw,
-    mwr,
-    mwrep,
+    mwi,
+    mwv,
     read_markdown,
     read_report,
     registry_dict,
@@ -27,13 +25,15 @@ from tests.eval.model_watch_helpers import (
     write_baseline,
     write_registry,
 )
+from tests.eval.model_watch_recorders import LiveBoom, RecordingRun
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import JsonObject, RunResult
+    from model_watch_registry import JsonObject
+    from model_watch_values import RunResult
 
 OLD = "claude-opus-5-6"
 NEW_ID = "claude-sonnet-5-6"
@@ -63,7 +63,7 @@ class DryFailsFor(StubRun):
         command = list(argv)
         if "--dry-run" in command and self.model in command:
             self._log.append((command, timeout_s))
-            return mwr.RunResult(2, "", "ERROR: corpus ref missing")
+            return mwv.RunResult(2, "", "ERROR: corpus ref missing")
         return super().__call__(argv, timeout_s)
 
 
@@ -147,7 +147,7 @@ class GhFailsOnCreate(StubRun):
         command = list(argv)
         if command[:3] == ["gh", "issue", "create"]:
             self._log.append((command, timeout_s))
-            return mwr.RunResult(1, "", "HTTP 502")
+            return mwv.RunResult(1, "", "HTTP 502")
         return super().__call__(argv, timeout_s)
 
 
@@ -220,7 +220,7 @@ def test_an_oserror_while_finalizing_is_claimed(
         msg = "disk full"
         raise OSError(msg)
 
-    monkeypatch.setattr(mwrep.GitHubIssues, "finalize", boom)
+    monkeypatch.setattr(mwi.GitHubIssues, "finalize", boom)
     write_baseline(tmp_path)
     expect_equal(run_main(tmp_path, registry_dict(), ONE, *LIVE, run=StubRun()), 3)
     model = read_report(tmp_path)["new_models"][0]
@@ -238,7 +238,7 @@ class NoUrl(StubRun):
         """
         if list(argv)[:3] == ["gh", "issue", "create"]:
             self._log.append((list(argv), timeout_s))
-            return mwr.RunResult(0, "", "")
+            return mwv.RunResult(0, "", "")
         return super().__call__(argv, timeout_s)
 
 
@@ -268,7 +268,7 @@ class AlphaDryFails(StubRun):
         command = list(argv)
         if "--dry-run" in command and any("eval_alpha" in part for part in command):
             self._log.append((command, timeout_s))
-            return mwr.RunResult(2, "", "ERROR: corpus ref missing")
+            return mwv.RunResult(2, "", "ERROR: corpus ref missing")
         return super().__call__(argv, timeout_s)
 
 

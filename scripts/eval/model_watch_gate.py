@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from model_watch_report import GitHubIssues
+    from model_watch_issues import GitHubIssues
 
 
 class GateConfig(NamedTuple):

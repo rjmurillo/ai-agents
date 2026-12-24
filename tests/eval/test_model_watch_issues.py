@@ -13,9 +13,9 @@ from tests.eval.model_watch_helpers import (
     StubRun,
     catalog,
     corpus_entry,
-    mwr,
     mwrep,
     mwrun,
+    mwv,
     read_markdown,
     read_report,
     registry_dict,
@@ -29,7 +29,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import JsonObject, RunResult
+    from model_watch_registry import JsonObject
+    from model_watch_values import RunResult
 
 NEW = catalog(**{"claude-opus-5-6": "2026-12-21"})
 TWO_NEW = catalog(**{"claude-haiku-5-6": "2026-12-01", "claude-sonnet-5-6": "2026-12-21"})
@@ -61,7 +62,7 @@ class RacingRun(StubRun):
         seen = sum(1 for call in self.calls if call[:3] == ["gh", "issue", "list"])
         result = super().__call__(argv, timeout_s)
         if list(argv)[:3] == ["gh", "issue", "list"] and seen >= 1:
-            return mwr.RunResult(0, json.dumps([{"title": f"{TITLE}claude-opus-5-6"}]), "")
+            return mwv.RunResult(0, json.dumps([{"title": f"{TITLE}claude-opus-5-6"}]), "")
         return result
 
 
@@ -77,7 +78,7 @@ class CreateFailsForSonnet(StubRun):
         command = list(argv)
         result = super().__call__(argv, timeout_s)
         if command[:3] == ["gh", "issue", "create"] and "claude-sonnet-5-6" in " ".join(command):
-            return mwr.RunResult(1, "", "HTTP 500")
+            return mwv.RunResult(1, "", "HTTP 500")
         return result
 
 

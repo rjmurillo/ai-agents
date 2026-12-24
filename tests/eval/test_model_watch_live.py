@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -17,8 +16,8 @@ from tests.eval.model_watch_helpers import (
     catalog,
     corpus_entry,
     mw,
-    mwc,
     mwr,
+    mwv,
     read_markdown,
     read_report,
     registry_dict,
@@ -31,7 +30,6 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from model_watch_registry import Corpus, JsonObject
 
-WORKFLOW = REPO / ".github" / "workflows" / "model-release-benchmarks.yml"
 README = REPO / "evals" / "model-watch" / "README.md"
 ONE = catalog(**{"claude-opus-5-6": "2026-12-21"})
 ERRORS = ["aggregate.errors"]
@@ -84,74 +82,6 @@ def test_forced_models_are_not_capped(tmp_path: Path) -> None:
     expect_equal([rows_of(tmp_path, i)[0]["status"] for i in range(2)], ["RAN", "RAN"])
 
 
-def budget_s() -> int:
-    fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
-    live_and_dry = len(SHIPPED) * (mwc.LIVE_TIMEOUT_S + mwc.DRY_RUN_TIMEOUT_S)
-    return live_and_dry + fetches * mwc.FETCH_TIMEOUT_S
-
-
-def test_live_budget_fits_the_job_timeout() -> None:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    found = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", text, re.MULTILINE)
-    if found is None:
-        pytest.fail("no timeout-minutes in the workflow")
-    job_s = int(found.group(1)) * 60
-    expect(budget_s() < job_s, f"one live model needs {budget_s()}s, the job allows {job_s}s")
-
-
-def test_plan_budget_fits_the_job_timeout() -> None:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    found = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", text, re.MULTILINE)
-    if found is None:
-        pytest.fail("no timeout-minutes in the workflow")
-    fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
-    planned = mw.MAX_PLANNED_MODELS_PER_RUN * len(SHIPPED) * mwc.DRY_RUN_TIMEOUT_S
-    need = planned + fetches * mwc.FETCH_TIMEOUT_S
-    expect(need < int(found.group(1)) * 60, f"a capped planning run needs {need}s")
-
-
-def test_job_budget_constant_matches_the_workflow_timeout() -> None:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    found = re.search(r"^\s*timeout-minutes:\s*(\d+)\s*$", text, re.MULTILINE)
-    if found is None:
-        pytest.fail("no timeout-minutes in the workflow")
-    expect_equal(mwc.JOB_BUDGET_S, int(found.group(1)) * 60)
-    expect_equal(mwc.JOB_RESERVE_S, 15 * 60)
-    expect(
-        mwc.live_budget_s(SHIPPED) + mwc.JOB_RESERVE_S < mwc.JOB_BUDGET_S,
-        "one live model plus the reserve fits the job timeout",
-    )
-
-
-def plan_budget_s() -> int:
-    fetches = sum(1 for corpus in SHIPPED if corpus.prepare_fetch)
-    planned = mw.MAX_PLANNED_MODELS_PER_RUN * len(SHIPPED) * mwc.DRY_RUN_TIMEOUT_S
-    return planned + fetches * mwc.FETCH_TIMEOUT_S
-
-
-@pytest.mark.parametrize("path", [README, WORKFLOW], ids=["readme", "workflow"])
-def test_prose_states_the_planning_sum_and_the_reserve(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    planning = re.search(r"[Pp]lanning[\s#]+takes[\s#]+at[\s#]+most[\s#]+(\d+)[\s#]+min", text)
-    reserve = re.search(r"reserve[\s#]+of[\s#]+(\d+)[\s#]+min", text)
-    if planning is None or reserve is None:
-        pytest.fail(f"{path.name} does not state the planning sum and the reserve")
-    expect_equal(int(planning.group(1)), plan_budget_s() // 60)
-    expect_equal(int(reserve.group(1)), mwc.JOB_RESERVE_S // 60)
-
-
-def test_runtime_live_budget_matches_the_prose_budget() -> None:
-    expect_equal(mwc.live_budget_s(SHIPPED), budget_s())
-
-
-@pytest.mark.parametrize("path", [README, WORKFLOW], ids=["readme", "workflow"])
-def test_budget_prose_states_the_computed_minutes(path: Path) -> None:
-    found = re.search(r"costs at most (\d+) min", path.read_text(encoding="utf-8"))
-    if found is None:
-        pytest.fail(f"{path.name} does not state the budget")
-    expect_equal(int(found.group(1)), budget_s() // 60)
-
-
 @pytest.mark.parametrize(
     "live_json",
     ['{"aggregate": {}}', '{"aggregate": {"caught": {"rate": true}}}', "[]"],
@@ -179,7 +109,7 @@ def test_run_command_puts_the_timeout_message_last() -> None:
     result = mw.run_command([sys.executable, "-c", "import time; time.sleep(5)"], 1)
     expect_equal(result.returncode, -1)
     expect(result.stderr.endswith("timed out after 1s"), f"stderr ends {result.stderr[-40:]!r}")
-    expect(mwr.tail_text(result.stderr * 100).endswith("timed out after 1s"), "tail keeps it")
+    expect(mwv.tail_text(result.stderr * 100).endswith("timed out after 1s"), "tail keeps it")
 
 
 def test_run_command_missing_binary_returns_minus_one() -> None:

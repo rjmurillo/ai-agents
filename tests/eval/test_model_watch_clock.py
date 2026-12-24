@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import RunResult
+    from model_watch_values import RunResult
 
 TWO = catalog(**{"claude-opus-5-6": "2026-12-20", "claude-sonnet-5-6": "2026-12-21"})
 LIVE = ("--live", "--file-issues")

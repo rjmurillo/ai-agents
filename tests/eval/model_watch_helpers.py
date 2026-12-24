@@ -17,8 +17,9 @@ from typing import TYPE_CHECKING, NamedTuple
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from model_watch_registry import JsonObject, JsonValue, RunResult
+    from model_watch_registry import JsonObject, JsonValue
     from model_watch_report import CorpusRow, Report
+    from model_watch_values import RunResult
 
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / "scripts" / "eval"
@@ -29,11 +30,15 @@ if str(EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(EVAL_DIR))
 
 mw = importlib.import_module("model_watch")
+mwv = importlib.import_module("model_watch_values")
 mwr = importlib.import_module("model_watch_registry")
 mwrep = importlib.import_module("model_watch_report")
 mwrun = importlib.import_module("model_watch_run")
 mwcat = importlib.import_module("model_watch_catalog")
 mwc = importlib.import_module("model_watch_corpus")
+mwck = importlib.import_module("model_watch_check")
+mwi = importlib.import_module("model_watch_issues")
+mwt = importlib.import_module("model_watch_transport")
 
 
 def catalog(**models: str) -> JsonObject:
@@ -161,14 +166,14 @@ class StubRun:
         self._log.append((command, timeout_s))
         canned = self.canned
         if command[0] == "git":
-            return mwr.RunResult(canned.fetch_rc, "", canned.fetch_err)
+            return mwv.RunResult(canned.fetch_rc, "", canned.fetch_err)
         if command[0] == "gh":
             out = canned.gh_list if command[1:3] == ["issue", "list"] else ""
             if command[1:3] == ["issue", "create"]:
                 out = ISSUE_URL + "\n"
-            return mwr.RunResult(canned.gh_rc, out, canned.gh_err)
+            return mwv.RunResult(canned.gh_rc, out, canned.gh_err)
         if "--dry-run" in command:
-            return mwr.RunResult(canned.dry_rc, canned.dry_out, canned.dry_err)
+            return mwv.RunResult(canned.dry_rc, canned.dry_out, canned.dry_err)
         out_path = Path(command[command.index("--output") + 1])
         if canned.live_rc == 0 and canned.live_json is not None:
             out_path.write_text(canned.live_json, encoding="utf-8")
@@ -176,7 +181,7 @@ class StubRun:
             out_path.write_text(
                 json.dumps({"aggregate": {"caught": {"rate": canned.live_rate}}}), encoding="utf-8"
             )
-        return mwr.RunResult(canned.live_rc, "", canned.live_err)
+        return mwv.RunResult(canned.live_rc, "", canned.live_err)
 
 
 def is_live(call: list[str]) -> bool:
@@ -254,54 +259,3 @@ def rows_of(tmp_path: Path, index: int = 0) -> list[CorpusRow]:
         The rows, one per enrolled corpus.
     """
     return read_report(tmp_path)["new_models"][index]["corpora"]
-
-
-class RecordingRun(StubRun):
-    """Keep what each issue body file held at the moment of the gh call, and fail on request."""
-
-    def __init__(
-        self,
-        canned: Canned = DEFAULT_ANSWERS,
-        *,
-        fail: str = "",
-        environ: dict[str, str] | None = None,
-    ) -> None:
-        """Bind the canned answers and the gh subcommand (`create` or `edit`) to fail."""
-        super().__init__(canned, environ)
-        self.fail = fail
-        self.bodies: list[tuple[str, str]] = []
-
-    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
-        """Answer like StubRun, recording bodies and failing the chosen subcommand.
-
-        Returns:
-            The StubRun result, or a failed result for the chosen subcommand.
-        """
-        command = list(argv)
-        if command[:2] == ["gh", "issue"] and command[2] in {"create", "edit"}:
-            body = Path(command[command.index("--body-file") + 1]).read_text(encoding="utf-8")
-            self.bodies.append((command[2], body))
-            if command[2] == self.fail:
-                self._log.append((command, timeout_s))
-                return mwr.RunResult(1, "", "HTTP 500")
-        return super().__call__(argv, timeout_s)
-
-
-class LiveBoom(RecordingRun):
-    """The live run raises something that is not a WatchError."""
-
-    message = "kaboom"
-
-    def __call__(self, argv: Sequence[str], timeout_s: int) -> RunResult:
-        """Answer like RecordingRun, except the live run raises.
-
-        Returns:
-            The RecordingRun result.
-
-        Raises:
-            RuntimeError: On the live run.
-        """
-        if is_live(list(argv)):
-            self._log.append((list(argv), timeout_s))
-            raise RuntimeError(self.message)
-        return super().__call__(argv, timeout_s)
