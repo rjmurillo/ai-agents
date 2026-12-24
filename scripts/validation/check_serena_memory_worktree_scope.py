@@ -43,6 +43,15 @@ exactly the symptom issue #5061 described. The check never inspects its own
 worktree's untracked memory files: those are ordinary in-progress work, not
 evidence of a misdirected write.
 
+Mutation scratch worktrees are skipped and counted, not scanned (issue #7810).
+The mutation harness owns them and deletes them, and their index and tree are
+in flux during a run, so their untracked files say nothing about where Serena
+wrote. One of them once produced 1083 false findings.
+
+BOUNDED OUTPUT. The text report names a few worktrees and a few paths in each,
+then exact remainders, so this advisory cannot bury a blocking gate's message in
+the same log. ``--json`` lists every finding.
+
 ADVISORY, NOT BLOCKING, when wired into the pre-PR sequence.
 ``check_tmp_worktrees.validate_tmp_worktrees`` states the reasoning this
 module follows verbatim: "The subject is machine state, not repository
@@ -69,7 +78,7 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict
 from pathlib import Path
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -86,9 +95,19 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 
 from checks_common import _run_subprocess  # noqa: E402
 
+from scripts.testing.mutation_workspace_git import (  # noqa: E402
+    LEGACY_SCRATCH_DIRECTORY,
+    SCRATCH_DIRECTORY_SUFFIX,
+)
+
 # The typed contract, package path (see hygiene_outcome for why).
 from scripts.validation.evidence import CheckOutcome  # noqa: E402
 from scripts.validation.hygiene_outcome import hygiene_outcome  # noqa: E402
+from scripts.validation.serena_scope_report import (  # noqa: E402
+    ScopeReport,
+    StrayMemoryFinding,
+    format_report,
+)
 
 _VALIDATOR = "validate_serena_memory_worktree_scope"
 _SCOPE = "untracked Serena memory files in sibling worktrees"
@@ -100,36 +119,6 @@ _SCOPE = "untracked Serena memory files in sibling worktrees"
 _MEMORY_PATH_PREFIX = ".serena/memories/"
 _MEMORY_FILE_SUFFIX = ".md"
 _GIT_TIMEOUT_SECONDS = 10
-
-ISSUE_CITATION = "issue #5061 (Serena write_memory can land in the wrong git worktree)"
-
-
-@dataclass(frozen=True, slots=True)
-class StrayMemoryFinding:
-    """One untracked memory file found in a worktree other than the caller's."""
-
-    worktree: str
-    relpath: str
-
-
-@dataclass
-class ScopeReport:
-    """What one scan found. ``other_worktrees_examined`` distinguishes a clean
-    run (checked N sibling worktrees, found nothing) from a single-worktree
-    repository (nothing to check at all).
-    """
-
-    current_worktree: str
-    other_worktrees_examined: int = 0
-    findings: list[StrayMemoryFinding] = field(default_factory=list)
-    worktree_listing_failed: bool = False
-    stale_worktree_entries: int = 0
-    unreadable_worktrees: int = 0
-
-    @property
-    def has_findings(self) -> bool:
-        """True when at least one sibling worktree carries a stray memory file."""
-        return bool(self.findings)
 
 
 def parse_stray_memory_files(porcelain: str) -> list[str]:
@@ -320,6 +309,18 @@ def _stray_files_in(worktree_path: str) -> tuple[list[str], bool]:
     return parse_stray_memory_files(stdout), False
 
 
+def _is_mutation_scratch(worktree_path: str) -> bool:
+    """True when the mutation harness created this worktree.
+
+    The harness puts each run directly under a scratch root, so only the parent
+    directory is read. A contributor worktree that merely has a similar name is
+    still scanned.
+    """
+    parent = Path(worktree_path).parent
+    legacy = LEGACY_SCRATCH_DIRECTORY.parts
+    return parent.name.endswith(SCRATCH_DIRECTORY_SUFFIX) or parent.parts[-len(legacy) :] == legacy
+
+
 def build_scope_report(repo_root: Path) -> ScopeReport:
     """Scan every other worktree of ``repo_root``'s repository for stray memory files."""
     current = str(repo_root.resolve())
@@ -338,6 +339,10 @@ def build_scope_report(repo_root: Path) -> ScopeReport:
             report.stale_worktree_entries += 1
             continue
 
+        if _is_mutation_scratch(worktree):
+            report.mutation_scratch_worktrees += 1
+            continue
+
         stray, unreadable = _stray_files_in(worktree)
         if unreadable:
             # Counted as unreadable, NOT as examined. Collapsing the two would
@@ -352,44 +357,6 @@ def build_scope_report(repo_root: Path) -> ScopeReport:
             report.findings.append(StrayMemoryFinding(worktree=worktree, relpath=relpath))
 
     return report
-
-
-def format_report(report: ScopeReport) -> str:
-    """Render the human-readable report. Always names the examined count."""
-    lines: list[str] = []
-
-    if report.worktree_listing_failed:
-        return "serena-memory-worktree-scope: git worktree list failed; nothing was examined"
-
-    for finding in report.findings:
-        lines.append(f"  {finding.worktree}: {finding.relpath}")
-
-    if report.findings:
-        lines.insert(
-            0,
-            f"serena-memory-worktree-scope: {len(report.findings)} untracked memory "
-            f"file(s) found in a sibling worktree, against {ISSUE_CITATION}:",
-        )
-        lines.append(
-            "  Likely cause: Serena's MCP server resolved its project root to that "
-            "worktree when this session's write_memory call landed there instead of "
-            f"here ({report.current_worktree}). Verify by hand: move the file into "
-            "the worktree that should own it, or delete it if it duplicates a memory "
-            "already written correctly."
-        )
-
-    if report.unreadable_worktrees:
-        lines.append(
-            f"serena-memory-worktree-scope: {report.unreadable_worktrees} sibling "
-            "worktree(s) could not be read and were skipped."
-        )
-
-    lines.append(
-        f"serena-memory-worktree-scope: {len(report.findings)} finding(s) across "
-        f"{report.other_worktrees_examined} sibling worktree(s) examined "
-        f"({report.stale_worktree_entries} stale entr(y/ies) skipped)."
-    )
-    return "\n".join(lines)
 
 
 def validate_serena_memory_worktree_scope(repo_root: Path) -> CheckOutcome:
