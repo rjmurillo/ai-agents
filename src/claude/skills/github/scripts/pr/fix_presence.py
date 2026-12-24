@@ -208,6 +208,8 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
 # tree and --text is fixed, because the head's .gitattributes can change what git skips.
 def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iterator[str]:
     options = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--text", "-U0")
+    # Without deletions: a name can also match a directory that it replaced.
+    kept = "--diff-filter=d"
     before, after = _files_at(clone, sha), _files_at(clone, head_sha)
     names = [
         f":(top,literal){name}"
@@ -218,7 +220,9 @@ def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iter
     ]
     for start in range(0, len(names), _FILES_PER_DIFF):
         batch = names[start : start + _FILES_PER_DIFF]
-        yield from _added_text_by_file(_run(clone, "diff", *options, sha, head_sha, "--", *batch))
+        yield from _added_text_by_file(
+            _run(clone, "diff", kept, *options, sha, head_sha, "--", *batch)
+        )
 
 
 # One file gained enough of the fix's new text, also when it was reworded there.

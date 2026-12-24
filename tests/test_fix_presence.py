@@ -15,7 +15,7 @@ from tests.fix_presence_support import FILLER as _FILLER
 from tests.fix_presence_support import FIXED as _FIXED
 from tests.fix_presence_support import PATH as _PATH
 from tests.fix_presence_support import Repo, fix_presence, make_repo
-from tests.lib.expectations import expect_equal
+from tests.lib.expectations import expect, expect_equal
 
 repo = pytest.fixture(make_repo, name="repo")
 
@@ -333,6 +333,29 @@ def test_another_file_over_the_size_limit_is_not_searched(
     _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
     monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
     _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
+
+
+# The name of a small file can match a directory of big files that it replaced.
+def test_a_directory_that_became_a_file_is_not_read(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
+    fix = repo.commit({"doc.md": _FIXED[:500], "lib/big.txt": "filler\n" * 200})
+    repo.commit({"doc.md": None, "lib/big.txt": None})
+    (repo.root / "lib").rmdir()
+    repo.commit({"lib": "one small file\n"})
+    outputs: list[str] = []
+    run_git = fix_presence.run_git
+
+    def recording_git(path: str, *args: str, timeout: float) -> tuple[int, str, str]:
+        result = run_git(path, *args, timeout=timeout)
+        outputs.append(result[1] if args[0] == "diff" else "")
+        return result
+
+    monkeypatch.setattr(fix_presence, "run_git", recording_git)
+    _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
+    expect("one small file" in outputs[-1], "the new file was not read")
+    expect("filler" not in outputs[-1], "the old directory was read")
 
 
 def test_attributes_do_not_hide_a_move(repo: Repo) -> None:
