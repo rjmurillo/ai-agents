@@ -90,6 +90,7 @@ from checks_ci_parity import (
     validate_unused_dependencies,
 )
 from checks_common import (
+    BaseRefreshTimeoutError,
     MissingScriptSkip,
     _gh_base_ref,
     _reset_gh_base_cache,
@@ -276,6 +277,10 @@ def run_validation(
             outcome = CheckOutcome.skipped(
                 name, reason=REASON_SCRIPT_ABSENT, detail=f"Skipped: {exc}"
             )
+        except BaseRefreshTimeoutError as exc:
+            # Issue #7863: a slow remote is not a defect in the diff. BLOCKED still
+            # stops the push, with exit 3 instead of 1.
+            outcome = CheckOutcome.blocked(name, reason=REASON_TIMEOUT, detail=str(exc))
         except Exception as exc:
             waiting = isinstance(exc, PoolTimeoutError)
             # FAIL rather than UNKNOWN: this preserves the pre-#5635 exit behavior

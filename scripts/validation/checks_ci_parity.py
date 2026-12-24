@@ -39,6 +39,7 @@ from checks_common import (  # noqa: E402
     _refresh_remote_base,
     _resolve_default_base_ref,
     _run_subprocess,
+    run_with_timeout_retry,
 )
 
 _REPORT_LINES = 40
@@ -80,7 +81,7 @@ def _run_workflow_validator(
 class BaseRefUnavailable(Exception):  # noqa: N818 - names the missing input, not an error class
     """The base ref a diff gate needs could not be resolved or refreshed.
 
-    ``pre_pr.run_validation`` records any exception a gate raises as a FAIL, so
+    ``pre_pr.run_validation`` records this exception as a FAIL, so
     this fails the gate instead of skipping it (issue #6506).
     """
 
@@ -125,9 +126,10 @@ def _stale_against_remote(base_ref: str, repo_root: Path) -> str:
     unverified base is not a fresh base.
     """
     branch = base_ref.removeprefix("origin/")
-    remote_code, remote_out, remote_err = _run_subprocess(
+    remote_code, remote_out, remote_err = run_with_timeout_retry(
+        _run_subprocess,
         ["git", "-C", str(repo_root), "ls-remote", "origin", f"refs/heads/{branch}"],
-        timeout=15,
+        base_ref,
     )
     remote_sha = str(remote_out).split()[0] if str(remote_out).split() else ""
     if remote_code != 0 or not remote_sha:
@@ -148,7 +150,8 @@ def require_base_ref(repo_root: Path, label: str) -> str:
 
     A gate that diffs against a missing or stale base judges the wrong file set
     and can read clean while the required check fails. So an unresolved base ref
-    and a failed refresh are both failures, not skips or warnings.
+    and a failed refresh are both failures, not skips or warnings. A refresh that
+    times out twice is BLOCKED instead: ``BaseRefreshTimeoutError`` (issue #7863).
 
     The remote HEAD symref is normalized to ``origin/<branch>`` first, so the
     no-open-PR case is fetched like any other. A base that is not an

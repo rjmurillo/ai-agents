@@ -260,7 +260,7 @@ The worst state that blocked the gate picks the code
 | 0 | Nothing blocked | All gates passed or were licensed by the policy |
 | 1 | FAIL or UNKNOWN | Fix the violation, or read the gate's output |
 | 2 | Config error | Bad repository root, or a SKIP the policy refused |
-| 3 | BLOCKED | Install or authenticate the dependency the reason names |
+| 3 | BLOCKED | Install or authenticate the dependency the reason names; for reason `timeout`, re-run when the remote or the host is less busy |
 
 ## Machine-readable summary
 
