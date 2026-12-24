@@ -5,8 +5,7 @@ A branch that moves lines in a file breaks each ``path:line`` citation that
 points into that file, on lines the branch never touched. A repository can hold
 a checker for this at ``scripts/validation/citation_reverse_pass.py``. When only
 a pre-push hook runs that checker, the failure lands after the review marker,
-and the fix makes the marker stale (issue #7880). This step runs the same
-checker first.
+and the fix makes the marker stale. This step runs the same checker first.
 
 The checker comes from the base branch, never from the branch under review. The
 step reads ``scripts/`` at the base commit with ``git archive``, writes its Python

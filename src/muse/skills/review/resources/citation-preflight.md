@@ -36,3 +36,8 @@ verdict.
 The checker is code, and it comes from `refs/remotes/origin/<base>`, never from the branch
 under review. So the base branch must be one you trust to run. A branch that changes the
 checker is judged here by the base version, and its own version can still fail at push.
+
+This covers the checker, not this script. The command above finds the script as every
+plugin command does: in an installed plugin first, then in `.claude` of the checkout. That
+last copy belongs to the branch. Do not run `/review` in a checkout whose code you would
+not run.
