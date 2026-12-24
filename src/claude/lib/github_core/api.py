@@ -12,9 +12,8 @@ public import surface ``from .api import ...`` stays stable
   ``DEFAULT_RATE_THRESHOLDS``,
   ``check_workflow_rate_limit``.
 
-Defined here: ``wait_for_pr_event`` waits on ``gh event listen`` between polls
-and sleeps when event streams are unavailable, and ``parse_target`` and
-``resolve_target`` turn an issue reference into a ``Target``.
+Defined here: ``wait_for_pr_event`` waits on ``gh event listen``, or sleeps without
+event streams. ``parse_target`` and ``resolve_target`` look up an issue reference.
 """
 
 from __future__ import annotations
