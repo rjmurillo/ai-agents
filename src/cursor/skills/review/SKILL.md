@@ -195,9 +195,8 @@ Writes: `review-marker`. Next: `/ship`.
 On a **PASS** final verdict (or a WARN where every WARN was acknowledged), write a
 SHA-bound marker so `/ship` can prove the shipped code was reviewed at its current
 state without re-running the review. Skip this on `CRITICAL_FAIL`, a Stage-1
-short-circuit, `UNKNOWN`, an in-session review, a path 2 axis whose `--isolation` check
-did not exit `0`, or an unacknowledged WARN: none
-may leave a marker.
+short-circuit, `UNKNOWN`, a step 1a exit 2, an in-session review, a path 2 axis whose `--isolation` check
+did not exit `0`, or an unacknowledged WARN.
 
 The marker is an empty commit on top of the reviewed tip. Write the marker only as
 `resources/marker-and-no-task.md` says, and never add a row for an axis that did

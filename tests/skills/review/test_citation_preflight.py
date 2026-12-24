@@ -221,6 +221,12 @@ class TestSkillWiring:
         clause = self.STEP.split(f"**Exit {code}**")[1].split("**Exit")[0]
         assert effect in clause
 
+    def test_a_check_that_did_not_run_leaves_no_marker(self):
+        # An acknowledged WARN outranks UNKNOWN in the merge, so UNKNOWN alone is not enough.
+        section = TEMPLATE.split("\n## Write the SHA-bound PASS marker\n")[1].split("\n## ")[0]
+        skip_list = section.split("Skip this on")[1].split("\n\n")[0]
+        assert "a step 1a exit 2" in skip_list
+
     def test_the_rendered_skill_and_the_marker_checklist_carry_it(self):
         assert self.STEP in (REVIEW / "SKILL.md").read_text(encoding="utf-8")
         checklist = (REVIEW / "resources" / "marker-and-no-task.md").read_text(encoding="utf-8")
