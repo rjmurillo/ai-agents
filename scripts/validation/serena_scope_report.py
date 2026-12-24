@@ -3,7 +3,8 @@
 ``check_serena_memory_worktree_scope`` scans; this module holds what a scan
 found and renders it. The text names a few worktrees and a few paths in each,
 then exact remainders, so the advisory cannot bury a blocking gate's message in
-the same log (issue #7810).
+the same log (issue #7810). It also decides which worktrees belong to the
+mutation harness and are counted rather than scanned.
 """
 
 from __future__ import annotations
@@ -11,9 +12,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from itertools import groupby
 from operator import attrgetter
+from pathlib import Path
 
-_MAX_NAMED_WORKTREES = 5
-_MAX_NAMED_PATHS = 3
+from scripts.testing.mutation_workspace_git import (
+    LEGACY_SCRATCH_DIRECTORY,
+    SCRATCH_DIRECTORY_SUFFIX,
+)
+
+MAX_NAMED_WORKTREES = 5
+MAX_NAMED_PATHS = 3
 
 ISSUE_CITATION = "issue #5061 (Serena write_memory can land in the wrong git worktree)"
 
@@ -47,23 +54,41 @@ class ScopeReport:
         return bool(self.findings)
 
 
+def is_mutation_scratch(worktree_path: str) -> bool:
+    """Tell whether the mutation harness created this worktree.
+
+    The harness puts each run directly under a scratch root, so only the parent
+    directory is read. A contributor worktree that merely has a similar name is
+    still scanned.
+
+    Returns:
+        True when the parent directory is a scratch root, current or legacy.
+    """
+    parent = Path(worktree_path).parent
+    legacy = LEGACY_SCRATCH_DIRECTORY.parts
+    return parent.name.endswith(SCRATCH_DIRECTORY_SUFFIX) or parent.parts[-len(legacy) :] == legacy
+
+
 def _finding_lines(findings: list[StrayMemoryFinding]) -> list[str]:
     """Return one line per named worktree, then one line for the rest.
 
     ``build_scope_report`` appends each worktree's findings together, so
     adjacent grouping is complete.
+
+    Returns:
+        The indented finding lines, at most ``MAX_NAMED_WORKTREES`` plus one.
     """
     groups = [
         (worktree, [finding.relpath for finding in group])
         for worktree, group in groupby(findings, key=attrgetter("worktree"))
     ]
     lines: list[str] = []
-    for worktree, paths in groups[:_MAX_NAMED_WORKTREES]:
-        named = ", ".join(paths[:_MAX_NAMED_PATHS])
-        hidden = len(paths) - _MAX_NAMED_PATHS
+    for worktree, paths in groups[:MAX_NAMED_WORKTREES]:
+        named = ", ".join(paths[:MAX_NAMED_PATHS])
+        hidden = len(paths) - MAX_NAMED_PATHS
         lines.append(f"  {worktree}: {named}" + (f", ... and {hidden} more" if hidden > 0 else ""))
 
-    rest = groups[_MAX_NAMED_WORKTREES:]
+    rest = groups[MAX_NAMED_WORKTREES:]
     if rest:
         files = sum(len(paths) for _, paths in rest)
         lines.append(f"  ... and {len(rest)} more worktree(s) with {files} file(s)")

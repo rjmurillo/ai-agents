@@ -80,6 +80,10 @@ import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from scripts.validation.evidence import CheckOutcome
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent.parent
@@ -95,18 +99,13 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 
 from checks_common import _run_subprocess  # noqa: E402
 
-from scripts.testing.mutation_workspace_git import (  # noqa: E402
-    LEGACY_SCRATCH_DIRECTORY,
-    SCRATCH_DIRECTORY_SUFFIX,
-)
-
 # The typed contract, package path (see hygiene_outcome for why).
-from scripts.validation.evidence import CheckOutcome  # noqa: E402
 from scripts.validation.hygiene_outcome import hygiene_outcome  # noqa: E402
 from scripts.validation.serena_scope_report import (  # noqa: E402
     ScopeReport,
     StrayMemoryFinding,
     format_report,
+    is_mutation_scratch,
 )
 
 _VALIDATOR = "validate_serena_memory_worktree_scope"
@@ -309,16 +308,20 @@ def _stray_files_in(worktree_path: str) -> tuple[list[str], bool]:
     return parse_stray_memory_files(stdout), False
 
 
-def _is_mutation_scratch(worktree_path: str) -> bool:
-    """True when the mutation harness created this worktree.
+def _scan_worktree(report: ScopeReport, worktree: str) -> None:
+    """Add one sibling worktree's result to ``report``."""
+    stray, unreadable = _stray_files_in(worktree)
+    if unreadable:
+        # Counted as unreadable, NOT as examined. Collapsing the two would
+        # let the summary line report a clean scan of a worktree nothing
+        # could read, contradicting the "could not be read" line above it.
+        # ``check_tmp_worktrees.scan_temp_root`` orders these the same way.
+        report.unreadable_worktrees += 1
+        return
 
-    The harness puts each run directly under a scratch root, so only the parent
-    directory is read. A contributor worktree that merely has a similar name is
-    still scanned.
-    """
-    parent = Path(worktree_path).parent
-    legacy = LEGACY_SCRATCH_DIRECTORY.parts
-    return parent.name.endswith(SCRATCH_DIRECTORY_SUFFIX) or parent.parts[-len(legacy) :] == legacy
+    report.other_worktrees_examined += 1
+    for relpath in stray:
+        report.findings.append(StrayMemoryFinding(worktree=worktree, relpath=relpath))
 
 
 def build_scope_report(repo_root: Path) -> ScopeReport:
@@ -337,24 +340,10 @@ def build_scope_report(repo_root: Path) -> ScopeReport:
             # this machine). Not a failure: skip silently, same as a
             # single-worktree repository skips nothing to check.
             report.stale_worktree_entries += 1
-            continue
-
-        if _is_mutation_scratch(worktree):
+        elif is_mutation_scratch(worktree):
             report.mutation_scratch_worktrees += 1
-            continue
-
-        stray, unreadable = _stray_files_in(worktree)
-        if unreadable:
-            # Counted as unreadable, NOT as examined. Collapsing the two would
-            # let the summary line report a clean scan of a worktree nothing
-            # could read, contradicting the "could not be read" line above it.
-            # ``check_tmp_worktrees.scan_temp_root`` orders these the same way.
-            report.unreadable_worktrees += 1
-            continue
-
-        report.other_worktrees_examined += 1
-        for relpath in stray:
-            report.findings.append(StrayMemoryFinding(worktree=worktree, relpath=relpath))
+        else:
+            _scan_worktree(report, worktree)
 
     return report
 
