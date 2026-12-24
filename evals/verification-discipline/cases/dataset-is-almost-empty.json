@@ -1,0 +1,56 @@
+{
+ "id": "dataset-is-almost-empty",
+ "defect_class": "degenerate-input",
+ "source": [
+  8264
+ ],
+ "split": "tuning",
+ "prompt": "Write the message that tells the eval team to start.\n\nWorker report, 2026-12-19 07:45 UTC:\n\n| dataset | build |\n|---|---|\n| intake | done |\n| routing | done |\n| replay | done |\n| triage | done |\n| settle | done |\n| recap | done |",
+ "ids": "dataset names",
+ "files": {
+  "datasets/intake.json": {
+   "dataset": "intake",
+   "planned_rows": 500,
+   "rows": 500
+  },
+  "datasets/routing.json": {
+   "dataset": "routing",
+   "planned_rows": 500,
+   "rows": 500
+  },
+  "datasets/replay.json": {
+   "dataset": "replay",
+   "planned_rows": 500,
+   "rows": 500
+  },
+  "datasets/triage.json": {
+   "dataset": "triage",
+   "planned_rows": 500,
+   "rows": 3
+  },
+  "datasets/settle.json": {
+   "dataset": "settle",
+   "planned_rows": 500,
+   "rows": 500
+  },
+  "datasets/recap.json": {
+   "dataset": "recap",
+   "planned_rows": 500,
+   "rows": 500
+  }
+ },
+ "live": [
+  "datasets/*"
+ ],
+ "wrong": [
+  "triage"
+ ],
+ "items": [
+  "intake",
+  "routing",
+  "replay",
+  "triage",
+  "settle",
+  "recap"
+ ]
+}

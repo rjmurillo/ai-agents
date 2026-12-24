@@ -129,7 +129,7 @@ def _run(mod, argv, stub):
     with (
         patch("set_issue_relationship.assert_gh_authenticated"),
         patch("set_issue_relationship.resolve_repo_params", return_value=_mock_repo()),
-        patch("get_issue_relationships.gh_graphql", side_effect=stub),
+        patch("github_core.api.gh_graphql", side_effect=stub),
         patch("set_issue_relationship.gh_graphql", side_effect=stub),
     ):
         return mod.main(argv)
@@ -699,6 +699,7 @@ class TestSetIssueRelationshipTargets:
         result = _out(capsys)
         assert result["Error"]["Type"] == "InvalidParams"
         assert "pull request" in result["Error"]["Message"]
+        assert "closing keyword" in result["Error"]["Message"]
 
     def test_missing_target_not_found(self, _import_module, capsys):
         mod = _import_module

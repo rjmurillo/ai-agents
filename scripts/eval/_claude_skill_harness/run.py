@@ -84,6 +84,9 @@ _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 #: one to approve a call, so no shell, write, or network tool is offered.
 _READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
 
+#: Levels `claude --effort` takes. The CLI only warns on another value, so it is refused here.
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 
 
@@ -150,13 +153,27 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
     )
 
 
-def build_argv(executable: str, model: str, tools: str = "", *, fixture: bool = False) -> list[str]:
+def build_argv(
+    executable: str,
+    model: str,
+    tools: str = "",
+    *,
+    fixture: bool = False,
+    effort: str | None = None,
+) -> list[str]:
     """Build the shell-free argv. Every arm of one comparison passes the same `tools`.
 
     Tools or a `fixture` add the read block, which `run_harness` pairs with a CLI
-    version check. This function checks no version.
+    version check. This function checks no version. Without `effort` the CLI picks
+    its own default level.
+
+    Raises:
+        ValueError: `effort` is not a level the CLI takes, or a tool is not read-only.
     """
     _requested_tools(tools)
+    if effort is not None and effort not in EFFORTS:
+        message = f"harness effort must be one of {', '.join(EFFORTS)}; got {effort!r}"
+        raise ValueError(message)
     return [
         executable,
         "--print",
@@ -175,6 +192,7 @@ def build_argv(executable: str, model: str, tools: str = "", *, fixture: bool = 
         "--tools",
         tools,
         "--no-session-persistence",
+        *(("--effort", effort) if effort else ()),
     ]
 
 
@@ -213,6 +231,7 @@ def run_harness(
     tools: str = "",
     prepare: Callable[[Path], None] | None = None,
     reference: str | None = None,
+    effort: str | None = None,
 ) -> HarnessReply:
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
 
@@ -220,9 +239,10 @@ def run_harness(
     fixture files in the workspace, and raises only OSError or RuntimeError;
     `fixture_installer` builds one from a directory.
     `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
+    `effort` is a CLI effort level.
 
-    Raises ValueError on a tool that is not read-only, or a reference that the skill
-    lacks or that is not a plain relative path.
+    Raises ValueError on an unknown effort, a tool that is not read-only, or a reference
+    that the skill lacks or that is not a plain relative path.
     Raises RuntimeError on instruction files above the sandbox, a failed install or
     process, an unsafe prompt, skill, or fixture, a `Read` outside the workspace, an
     incomplete or limit-cut stream, a skill or tool the CLI did not list, an empty
@@ -253,7 +273,7 @@ def run_harness(
         policy = confinement.policy(confined=bool(requested) or fixture)
         workspace.require_version(executable, env, policy.minimum)
         stdout = workspace.run_claude(
-            build_argv(executable, model, ",".join(requested), fixture=fixture),
+            build_argv(executable, model, ",".join(requested), fixture=fixture, effort=effort),
             prompt,
             env=env,
             timeout=timeout,
