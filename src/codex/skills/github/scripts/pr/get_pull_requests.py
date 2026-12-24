@@ -214,8 +214,9 @@ def main(argv: list[str] | None = None) -> int:
 
     no_pr = args.current_branch and _NO_PR_SIGNAL in result.stderr.lower()
     if result.returncode != 0 and not no_pr:
+        action = "find the branch's PR" if args.current_branch else "list PRs"
         write_skill_error(
-            f"Failed to list PRs: {result.stderr or result.stdout}",
+            f"Failed to {action}: {result.stderr or result.stdout}",
             3,
             error_type="ApiError",
             output_format=fmt,

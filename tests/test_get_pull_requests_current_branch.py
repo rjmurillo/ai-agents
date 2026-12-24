@@ -55,6 +55,7 @@ class TestCurrentBranch:
         assert rc == 3
         envelope = _parse_envelope(capsys.readouterr().out)
         assert envelope["Error"]["Type"] == "ApiError"
+        assert "could not determine branch" in envelope["Error"]["Message"]
 
     @pytest.mark.parametrize(
         "extra",
