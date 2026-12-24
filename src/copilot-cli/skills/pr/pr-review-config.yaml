@@ -123,7 +123,7 @@ transport_preflight:
     - "cluster_threads, wait_for_settled_zero, and the completion gate are local logic over fetched data. Fetch threads with pull_request_read method get_review_comments, run the same procedure by hand, and record in the verdict that it was derived rather than scripted."
     - "resolve_review_thread resolves one thread per call. There is no --all equivalent, so resolve explicitly and count what you resolved."
     - "A transport failure is an unknown, never a verdict. Never emit a PASS or a '0 unresolved' result from a call that failed; report the PR as unreviewed with the transport as the reason."
-    - "Step 3 (--parallel) shells out to `gh pr view` for head.ref. That call fails in gh_unusable mode like every other, so read head.ref from pull_request_read method get instead and pass it to the same `git worktree add`. Git itself needs no GitHub access, so only the lookup changes."
+    - "Step 3 (--parallel) reads the head branch with the `get_pr_context` command. That call fails in gh_unusable mode like every other, so read head.ref from pull_request_read method get instead and pass it to the same `git worktree add`. Git itself needs no GitHub access, so only the lookup changes."
 
 check_failure_actions:
   - check_type: "Session validation"

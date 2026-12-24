@@ -883,7 +883,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
         _root_only(validate_effective_context_ratchet),
     ),
     # Fails when a shipped SKILL.md tells an agent to run raw gh pr, gh issue,
-    # or gh api. Issue #7865: seven skills did, against the AGENTS.md Never list.
+    # or gh api. Issue #7865: shipped skills did, against the AGENTS.md Never list.
     _Gate("Skill Raw gh Instructions", _root_only(validate_skill_raw_gh)),
 )
 
