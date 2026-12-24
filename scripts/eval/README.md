@@ -992,7 +992,10 @@ model no way to open one. `skill-read` installs and invokes the skill the same
 way, grants the `Read` tool and nothing else, and needs a target with both
 `skill_path` and `reference_path`. Each cell records `harness.reference_read`:
 true only when the stream holds a `Read` of that file and its result came back
-without an error. A run that never opens the reference is scored and reads
+without an error. `harness.file_reads` lists every `Read` with its
+workspace-relative path. The arm refuses a skill whose frontmatter grants tools
+or hooks, and a run that got text from outside the workspace errors instead of
+being judged or saved. A run that never opens the reference is scored and reads
 false, since a skill that fails to send the model there is a finding. Compare
 `skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
 tool, so that pair differs by more than the skill.

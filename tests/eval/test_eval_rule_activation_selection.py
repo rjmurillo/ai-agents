@@ -61,6 +61,7 @@ class _FakeReply:
         self.invocation = invocation
         self.credential_step = "env"
         self.reference_read = True
+        self.file_reads = (HARNESS.FileRead("a.md", True),)
 
 
 @pytest.fixture
@@ -462,6 +463,7 @@ class TestSkillReadArm:
         ]
         cells = result["repeats"][0]["mechanisms"]
         assert cells["skill-read"]["harness"]["reference_read"] is True
+        assert cells["skill-read"]["harness"]["file_reads"] == [{"path": "a.md", "returned": True}]
         assert "reference_read" not in cells["harness-baseline"]["harness"]
         assert result["skill_revision_by_arm"] == {
             "harness-baseline": None,

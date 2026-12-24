@@ -67,6 +67,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import asdict
 from operator import itemgetter
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
@@ -1462,6 +1463,7 @@ def _call_harness_arm(
     }
     if mechanism == SKILL_READ:
         facts["reference_read"] = reply.reference_read
+        facts["file_reads"] = [asdict(read) for read in reply.file_reads]
     return reply.text, facts
 
 

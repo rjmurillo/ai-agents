@@ -37,8 +37,10 @@ hooks and skill shell expansion before loading the project skill.
 
 With `reference`, for the skill-read arm (issue #7927), the only tool is
 `Read`, so the model can open the skill's own reference files. The reply then
-records whether a successful `Read` of that reference is in the stream. A run
-that never opens it is a result, not an error.
+records every `Read` and whether one returned that reference. A run that never
+opens it is a result, not an error. A skill that grants tools in its
+frontmatter is refused, and a run that got text from outside the workspace
+raises, so its response is never judged or saved.
 """
 
 from __future__ import annotations
@@ -57,11 +59,12 @@ from _claude_stream import parse_stream
 from _cli_transport import run_cli, validate_timeout
 
 __all__ = [
+    "FileRead",
     "HarnessReply",
     "ambient_instruction_paths",
     "build_argv",
+    "file_reads",
     "harness_prompt",
-    "reference_was_read",
     "run_harness",
     "skill_name_error",
 ]
@@ -72,12 +75,23 @@ _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 #: The one tool the skill-read arm grants.
 READ_TOOL = "Read"
+#: Frontmatter that can grant a tool or run code when the skill loads.
+_TOOL_GRANT_RE = re.compile(r"^\s*(allowed-tools|hooks|permissions)\s*:", re.MULTILINE)
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
 # Claude Code 2.1.91 added disableSkillShellExecution.
 _MIN_SAFE_VERSION = (2, 1, 91)
 _VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+) \(Claude Code\)$")
+
+
+@dataclass(frozen=True, slots=True)
+class FileRead:
+    """One `Read` call: its workspace-relative path, and whether the text came back."""
+
+    #: None when the path is outside the workspace.
+    path: str | None
+    returned: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +109,7 @@ class HarnessReply:
     credential_step: str | None = None
     #: None when the run named no reference to look for.
     reference_read: bool | None = None
+    file_reads: tuple[FileRead, ...] = ()
 
 
 def skill_name_error(name: str) -> str | None:
@@ -231,27 +246,59 @@ def _content_blocks(stdout: str) -> list[dict[str, Any]]:
     return blocks
 
 
-def reference_was_read(stdout: str, skill_name: str, reference: str) -> bool:
-    """Return whether a `Read` of the installed reference came back without an error.
+def _stream_workspace(stdout: str) -> str | None:
+    """Return the working directory `system/init` reported, or None without one."""
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("subtype") == "init":
+            cwd = event.get("cwd")
+            return cwd if isinstance(cwd, str) and cwd else None
+    return None
+
+
+def file_reads(stdout: str) -> tuple[FileRead, ...]:
+    """Return every `Read` call in the stream, with whether its text came back.
 
     The call alone is not proof: a denied or missing read also leaves a
-    `tool_use` block. Only a matching `tool_result` shows the text arrived.
+    `tool_use` block. Only a matching `tool_result` with no error shows the text
+    arrived. `path` is relative to the workspace, or None for a path outside
+    it, so no host path reaches a saved record.
     """
-    suffix = f"/.claude/skills/{skill_name}/{reference}"
+    workspace = _stream_workspace(stdout)
     blocks = _content_blocks(stdout)
-    calls: set[str] = set()
+    returned = {
+        block.get("tool_use_id")
+        for block in blocks
+        if block.get("type") == "tool_result" and block.get("is_error") is not True
+    }
+    reads: list[FileRead] = []
     for block in blocks:
+        if block.get("type") != "tool_use" or block.get("name") != READ_TOOL:
+            continue
         call_input = block.get("input")
         path = call_input.get("file_path") if isinstance(call_input, dict) else None
-        if block.get("type") == "tool_use" and block.get("name") == READ_TOOL:
-            if isinstance(path, str) and f"/{path}".endswith(suffix):
-                calls.add(str(block.get("id")))
-    return any(
-        block.get("type") == "tool_result"
-        and block.get("tool_use_id") in calls
-        and block.get("is_error") is not True
-        for block in blocks
-    )
+        relative: str | None = None
+        if workspace is not None and isinstance(path, str):
+            root = Path(workspace).resolve()
+            target = (root / path).resolve()
+            if target.is_relative_to(root):
+                relative = target.relative_to(root).as_posix()
+        reads.append(FileRead(relative, block.get("id") in returned))
+    return tuple(reads)
+
+
+def _refuse_tool_grants(skill_dir: Path) -> None:
+    """Refuse a skill whose frontmatter grants tools, since a grant could widen `Read`."""
+    text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    frontmatter = text.split("\n---", 1)[0]
+    if _TOOL_GRANT_RE.search(frontmatter):
+        raise RuntimeError(
+            f"skill directory grants tools or hooks in its frontmatter: {skill_dir.name}; "
+            "the skill-read arm allows only Read inside its workspace"
+        )
 
 
 def run_harness(
@@ -279,6 +326,8 @@ def run_harness(
         raise ValueError(f"skill directory has no SKILL.md: {skill_dir}")
     if reference is not None and (skill_dir is None or not (skill_dir / reference).is_file()):
         raise ValueError(f"skill directory has no reference: {reference}")
+    if reference is not None and skill_dir is not None:
+        _refuse_tool_grants(skill_dir)
     prompt = harness_prompt(text, skill_name)
     ambient = ambient_instruction_paths(Path(tempfile.gettempdir()))
     if ambient:
@@ -323,6 +372,11 @@ def run_harness(
         raise RuntimeError(
             f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
         )
+    reads = file_reads(completed.stdout) if reference is not None else ()
+    if any(read.returned and read.path is None for read in reads):
+        raise RuntimeError(
+            f"{PROVIDER_LABEL} harness run read a file outside its workspace; response redacted"
+        )
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(
@@ -335,6 +389,7 @@ def run_harness(
         invocation=None if skill_name is None else f"/{skill_name}",
         credential_step=credential.step,
         reference_read=None
-        if skill_name is None or reference is None
-        else reference_was_read(completed.stdout, skill_name, reference),
+        if reference is None
+        else FileRead(f".claude/skills/{skill_name}/{reference}", True) in reads,
+        file_reads=reads,
     )

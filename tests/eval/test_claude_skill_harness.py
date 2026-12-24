@@ -45,6 +45,7 @@ def _stream(
             "type": "system",
             "subtype": "init",
             "claude_code_version": "2.1.307",
+            "cwd": "/tmp/ws",
             "skills": list(skills),
         },
         {"type": "assistant", "message": {"model": model, "content": content}},
@@ -480,24 +481,57 @@ class TestReferenceRead:
     """The skill-read arm grants `Read` and proves the reference arrived (issue #7927)."""
 
     @pytest.mark.parametrize("path", [_INSTALLED_REF, f".claude/skills/demo/{_REF}"])
-    def test_a_successful_read_of_the_reference_counts(self, path: str) -> None:
-        assert harness.reference_was_read(_read_stream(path), "demo", _REF) is True
+    def test_a_returned_read_is_recorded_relative_to_the_workspace(self, path: str) -> None:
+        expect_equal(
+            harness.file_reads(_read_stream(path)),
+            (harness.FileRead(f".claude/skills/demo/{_REF}", True),),
+        )
 
     @pytest.mark.parametrize(
-        "stream",
+        ("stream", "expected"),
         [
-            pytest.param(_stream(), id="no read"),
-            pytest.param(_read_stream(error=True), id="denied or missing"),
-            pytest.param(_read_stream(answered=False), id="call with no result"),
-            pytest.param(_read_stream("/tmp/ws/.claude/skills/demo/SKILL.md"), id="other file"),
-            pytest.param(_read_stream(f"/tmp/ws/.claude/skills/x/{_REF}"), id="other skill"),
-            pytest.param(_read_stream(None), id="no path"),
-            pytest.param(_read_stream(name="Grep"), id="other tool"),
-            pytest.param("not json\n[]\n" + _stream(), id="noise lines"),
+            pytest.param(_stream(), [], id="no read"),
+            pytest.param(_read_stream(name="Grep"), [], id="other tool"),
+            pytest.param("not json\n[]\n" + _stream(), [], id="noise lines"),
+            pytest.param(_read_stream("a.md", error=True), [("a.md", False)], id="failed"),
+            pytest.param(_read_stream("a.md", answered=False), [("a.md", False)], id="no result"),
+            pytest.param(_read_stream("/etc/passwd"), [(None, True)], id="outside"),
+            pytest.param(_read_stream("../ws2/a.md"), [(None, True)], id="traversal"),
+            pytest.param(_read_stream(None), [(None, True)], id="no path"),
+            pytest.param(
+                _read_stream("a.md").replace('"cwd"', '"x"'), [(None, True)], id="no workspace"
+            ),
         ],
     )
-    def test_anything_else_does_not_count(self, stream: str) -> None:
-        assert harness.reference_was_read(stream, "demo", _REF) is False
+    def test_other_streams(self, stream: str, expected: list[tuple[str | None, bool]]) -> None:
+        assert [(read.path, read.returned) for read in harness.file_reads(stream)] == expected
+
+    def test_text_from_outside_the_workspace_is_never_returned(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path
+    ) -> None:
+        install_runner(claude_env, Recorder(stdout=_read_stream("/etc/passwd")))
+        with pytest.raises(RuntimeError, match="outside its workspace"):
+            harness.run_harness(
+                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+            )
+
+    def test_a_denied_outside_read_is_recorded_not_raised(
+        self, claude_env: pytest.MonkeyPatch, skill_dir: Path
+    ) -> None:
+        install_runner(claude_env, Recorder(stdout=_read_stream("/etc/passwd", error=True)))
+        reply = harness.run_harness(
+            "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+        )
+        assert reply.reference_read is False
+        assert reply.file_reads == (harness.FileRead(None, False),)
+
+    @pytest.mark.parametrize("key", ["allowed-tools: Read", "hooks:", "permissions:"])
+    def test_a_skill_that_grants_tools_is_refused(self, skill_dir: Path, key: str) -> None:
+        (skill_dir / "SKILL.md").write_text(f"---\nname: demo\n{key}\n---\nB\n", encoding="utf-8")
+        with pytest.raises(RuntimeError, match="grants tools or hooks"):
+            harness.run_harness(
+                "x", model=MODEL, skill_dir=skill_dir, skill_name="demo", reference=_REF
+            )
 
     def test_run_grants_only_read_and_reports_it(
         self, claude_env: pytest.MonkeyPatch, skill_dir: Path
