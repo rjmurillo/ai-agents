@@ -59,7 +59,7 @@ jobs:
               - 'build/drift_allowlist.py'
               - '.agents/governance/drift-allowlist.json'
               - 'build/generate_agents_common.py'
-              - 'build/*.py'
+              - 'build/generate_agent_catalog.py'
               - 'build/scripts/**'
               - 'scripts/validation/**'
               - '.claude/**'
