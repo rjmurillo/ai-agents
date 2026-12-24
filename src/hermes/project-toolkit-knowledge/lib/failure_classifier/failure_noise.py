@@ -95,7 +95,7 @@ _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.
 _MISSING_PATH = re.compile(
-    r"(?mi)^(?!(?:/usr/bin/)?env: ).*(?:No such file or directory|cannot access)"
+    r"(?mi)^(?!(?:/\S*/)?env: ).*(?:No such file or directory|cannot access)"
 )
 _CUT_INLINE_TRACEBACK = re.compile(r'File "<(?:string|stdin)>"')
 _SAFETY_MARKERS: tuple[str, ...] = (
@@ -125,7 +125,7 @@ def is_workaround_noise(command: str, error: str) -> bool:
 _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
-    r"|^(?:/usr/bin/)?env: ['\u2018]|\bbad interpreter: No such file\b"
+    r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"
