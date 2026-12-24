@@ -7,8 +7,8 @@ block, so following the protocol broke the rule (issue #7894).
 The scan covers the two places that hand an agent a command: a fenced block,
 and a line that says MUST and names the command in a code span. Other prose is
 not scanned, so a pass does not prove that no sentence suggests raw ``gh``.
-``scripts/detect_skill_violation.py`` differs: it warns once per file, on any
-mention, and never fails.
+``scripts/detect_skill_violation.py`` differs: it matches a fixed list of ``gh``
+subcommands anywhere in a file, reports one per file, and exits 0 on a finding.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ _GH = r"gh\s+(?!auth\s+token\b)[a-z-]"
 _RAW_GH = re.compile(
     r"(?:^|[|;&(`]|\$ |> )\s*"
     r"(?:(?:if|while|until|then|do|else|!|time|sudo|env|xargs|exec|timeout\s+\S+)\s+"
-    r"|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|(?:[^\s\"']\S*)?)\s+)*" + _GH
+    r"|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|[^\s\"'])*\s+)*" + _GH
 )
 _REQUIRED_GH = re.compile(r"\bMUST\b(?! NOT)(?=.*`" + _GH + r")|`" + _GH + r".*\bMUST\b(?! NOT)")
 
@@ -67,6 +67,7 @@ def raw_gh_lines(markdown: str) -> list[int]:
         "PS> gh pr list",
         "GH_TOKEN=x gh issue list",
         'BODY="a b" gh pr create',
+        'PATH="$HOME/bin":$PATH gh pr view 1',
         "body=$(gh pr view 1)",
         "true && gh pr merge 1",
         "if gh pr view 1; then",
@@ -153,5 +154,5 @@ def test_protocol_step_0_allows_only_the_prestep() -> None:
 
     assert PRESTEP in step_0
     assert (REPO_ROOT / PRESTEP).is_file()
-    assert "`not read`" in step_0, "a missing result must never read as clean"
+    assert "`not read` never means clean" in step_0
     assert "code-scanning/alerts" not in step_0
