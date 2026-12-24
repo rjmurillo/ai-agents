@@ -4,8 +4,8 @@ A description may hold at most `description_cap.max_chars` chars. Descriptions
 that were over the cap when it landed are grandfathered by fingerprint: an
 over-cap description passes only while its text is unchanged. A new skill, or an
 edit to a grandfathered description, must land within the cap. Each root also
-has a ceiling on its count of over-cap descriptions. Nothing adds to the
-grandfather map; `--tighten` removes spent entries and lowers the ceilings.
+has a ceiling on its count of over-cap descriptions. Only the owner approves a new
+grandfather entry; `--tighten` removes spent entries and lowers the ceilings.
 """
 
 from __future__ import annotations

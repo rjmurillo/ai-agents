@@ -1,25 +1,27 @@
 {
-  "_comment": "Local engineering ratchets on shipped skill roots (issues #5762, PR #7871). max_total_chars caps aggregate description characters. max_listing_chars caps ListingChars (the sum of 93 + len(name) + len(description) per skill, where 93 is the Copilot CLI per-entry markup cost for project entries). When establishing or replenishing either local ceiling, reserve 200 characters above the measured value in each root (issue #7832). Description edits may use this reserve. If the listing reserve would cross an enforced host budget, recover listing space before resetting the ceiling. description_cap is the per-skill hard cap: a description over max_chars passes only while its fingerprint matches its grandfathered entry, so a new or edited description must land within the cap. max_over_cap_descriptions is the per-root ceiling on over-cap descriptions. Nothing adds a grandfather entry or raises that ceiling; after cuts, run the script with --tighten to drop spent entries and lower the ceilings. claude_code_listing is the measured Claude Code budget for one root at its own entry cost (entry_overhead_chars + len(name) + len(description)); the root may use listing_cap_chars minus other_listing_chars minus margin_chars. With enforce false it reports and does not fail. Ratchet rule: lower a value in the same PR as each cut; raise one only with a reviewed reason. host_budgets records each published or observed host listing budget with its state and source; every entry feeds the fit report. An entry with gate_roots also gates those roots, the trees that host loads as its shipped listing: the run fails when ListingChars is over chars, when a skill does not keep a full entry under the name-order fit model, or when a skill has no parseable description, and a max_listing_chars above chars is a config error. The gate reads chars, not max_listing_chars, so max_listing_chars stays the tighter ratchet under it. The Copilot CLI 15,000 value is INFERRED, not measured: no probe read the cap, so the real cap or fill order may differ (ADR-131 Amendment 2026-12-14). Only a MEASURED or INFERRED entry may gate; the DISPUTED 30,000 entry reports only. Never change chars, state, or gate_roots to pass. Enforced by .github/workflows/skill-passive-compliance.yml and the pre-PR gate Skill Description Budget. The PR #8106 fold replaced the staged pr manifest with the six-member pr skill and set the ceilings to the measured values.",
+  "_comment": "Local engineering ratchets on shipped skill roots (issues #5762, PR #7871). max_total_chars caps aggregate description characters. max_listing_chars caps ListingChars (the sum of 93 + len(name) + len(description) per skill, where 93 is the Copilot CLI per-entry markup cost for project entries). When establishing or replenishing either local ceiling, reserve 200 characters above the measured value in each root (issue #7832). Description edits may use this reserve. If the listing reserve would cross an enforced host budget, recover listing space before resetting the ceiling. description_cap is the per-skill hard cap: a description over max_chars passes only while its fingerprint matches its grandfathered entry, so a new or edited description must land within the cap. max_over_cap_descriptions is the per-root ceiling on over-cap descriptions. Only the owner approves a new grandfather entry, for one exact text, with the ceiling raised by one per root that ships it. The one entry is pr (2026-12-24): its six folded jobs plus failed checks do not fit in 200 characters without losing a trigger, see evals/reports/pr-event-routing-2026-12-24.md. After cuts, run the script with --tighten to drop spent entries and lower the ceilings. claude_code_listing is the measured Claude Code budget for one root at its own entry cost (entry_overhead_chars + len(name) + len(description)); the root may use listing_cap_chars minus other_listing_chars minus margin_chars. With enforce false it reports and does not fail. Ratchet rule: lower a value in the same PR as each cut; raise one only with a reviewed reason. host_budgets records each published or observed host listing budget with its state and source; every entry feeds the fit report. An entry with gate_roots also gates those roots, the trees that host loads as its shipped listing: the run fails when ListingChars is over chars, when a skill does not keep a full entry under the name-order fit model, or when a skill has no parseable description, and a max_listing_chars above chars is a config error. The gate reads chars, not max_listing_chars, so max_listing_chars stays the tighter ratchet under it. The Copilot CLI 15,000 value is INFERRED, not measured: no probe read the cap, so the real cap or fill order may differ (ADR-131 Amendment 2026-12-14). Only a MEASURED or INFERRED entry may gate; the DISPUTED 30,000 entry reports only. Never change chars, state, or gate_roots to pass. Enforced by .github/workflows/skill-passive-compliance.yml and the pre-PR gate Skill Description Budget. The PR #8106 fold replaced the staged pr manifest with the six-member pr skill and set the ceilings to the measured values.",
   "roots": {
     ".claude/skills": {
       "max_total_chars": 11376,
       "max_listing_chars": 20365,
-      "max_over_cap_descriptions": 0
+      "max_over_cap_descriptions": 1
     },
     "src/claude/skills": {
       "max_total_chars": 8226,
       "max_listing_chars": 15169,
-      "max_over_cap_descriptions": 0
+      "max_over_cap_descriptions": 1
     },
     "src/copilot-cli/skills": {
       "max_total_chars": 8033,
       "max_listing_chars": 14869,
-      "max_over_cap_descriptions": 0
+      "max_over_cap_descriptions": 1
     }
   },
   "description_cap": {
     "max_chars": 200,
-    "grandfathered": {}
+    "grandfathered": {
+      "pr": "19bc18ece7b7775d"
+    }
   },
   "claude_code_listing": {
     "root": "src/claude/skills",

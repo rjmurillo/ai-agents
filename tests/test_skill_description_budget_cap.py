@@ -488,3 +488,16 @@ def test_live_tree_passes_the_cap():
     ]
 
     assert all(result.passed for result in results)
+
+
+def test_live_budget_excepts_only_the_approved_pr_text() -> None:
+    """The owner approved one over-cap text on 2026-12-24; another skill or text must fail."""
+    cap = cap_check.parse_description_cap(
+        json.loads(_LIVE_BUDGET.read_text(encoding="utf-8"))["description_cap"]
+    )
+    template = (_REPO / "templates/skills/pr.SKILL.md.tmpl").read_text(encoding="utf-8")
+    line = next(row for row in template.splitlines() if row.startswith("description: "))
+    description = json.loads(line.removeprefix("description: "))
+
+    assert cap.max_chars == _CAP
+    assert cap.grandfathered == {"pr": cap_check.fingerprint(description)}
