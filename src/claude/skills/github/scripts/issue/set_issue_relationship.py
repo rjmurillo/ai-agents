@@ -138,7 +138,7 @@ def resolve_target(target: Target) -> Target:
     if node["__typename"] != "Issue":
         raise UsageError(
             f"{target.label} is a pull request, and this link takes issues only. "
-            "Link a PR with a closing keyword in its body instead."
+            "To link a PR to an issue, put a closing keyword in the PR body."
         )
     parent = node.get("parent")
     parent_label = f"{parent['repository']['nameWithOwner']}#{parent['number']}" if parent else ""

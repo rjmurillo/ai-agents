@@ -639,9 +639,7 @@ class TestMain:
                 ],
             ) as mock_run,
         ):
-            with pytest.raises(SystemExit) as exc:
-                main(["--issue", "14", "--comment", "note"])
-            assert exc.value.code == 3
+            assert main(["--issue", "14", "--comment", "note"]) == 3
         # State check, close, and comment POST ran.
         assert mock_run.call_count == 3
         env = _envelope(capsys)
@@ -666,9 +664,7 @@ class TestMain:
                 ],
             ),
         ):
-            with pytest.raises(SystemExit) as exc:
-                main(["--issue", "14", "--comment", "note"])
-            assert exc.value.code == 4
+            assert main(["--issue", "14", "--comment", "note"]) == 4
         env = _envelope(capsys)
         assert env["Success"] is False
         assert env["Error"]["Code"] == 4
@@ -1627,6 +1623,8 @@ class FakeGitHub:
             return self._reply({})
         if argv[2] == "graphql":
             return self._graphql(dict(arg.split("=", 1) for arg in argv if "=" in arg))
+        if "POST" in argv and self._fault.startswith("comment: "):
+            return _completed(stderr=self._fault, rc=1)
         if "POST" in argv:
             self._comments.append(json.loads(kwargs["input"])["body"])
         return self._reply([[{"body": body} for body in self._comments]])
@@ -1660,7 +1658,7 @@ class FakeGitHub:
     def _close(self, fields):
         by_id = {node_id: label for label, node_id in self._issue_ids.items()}
         if by_id[fields["issue"]] == "o/r#50" and "stateReason: DUPLICATE" in fields["query"]:
-            self._state = "CLOSED"
+            self._state = "OPEN" if self._fault == "issue stays open" else "CLOSED"
             self._reason = "NOT_PLANNED" if self._fault == "reason is dropped" else "DUPLICATE"
             self._link = "" if self._fault == "link is dropped" else by_id[fields["duplicateOf"]]
         return self._reply(
@@ -1743,6 +1741,13 @@ class TestDuplicateOf:
                 _MARKED._replace(result="already_closed"),
                 id="closed-with-same-link",
             ),
+            # The rerun after a failed comment posts only the comment.
+            pytest.param(
+                {"state": "CLOSED", "link": "o/r#40", "fault": "close times out"},
+                ["40", *_NOTE],
+                _MARKED._replace(result="already_closed", comments=["note"]),
+                id="closed-with-same-link-posts-missing-comment",
+            ),
             pytest.param(
                 {},
                 ["40", *_NOTE, "--dry-run"],
@@ -1801,6 +1806,18 @@ class TestDuplicateOf:
                 _API_ERROR._replace(state="CLOSED", link="o/r#40"),
                 id="reason-not-recorded",
             ),
+            pytest.param(
+                {"fault": "issue stays open"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(link="o/r#40"),
+                id="close-not-recorded",
+            ),
+            pytest.param(
+                {"fault": "comment: rejected"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED", link="o/r#40"),
+                id="comment-fails-after-the-mark",
+            ),
         ],
     )
     def test_outcome(self, capsys, github, argv, expected):
@@ -1825,13 +1842,37 @@ class TestDuplicateOf:
             "action": "marked_duplicate",
         }
 
-    def test_timeout_message_leaves_out_the_query(self, capsys):
-        fake = FakeGitHub(fault="close times out")
-        _, envelope = self._run(fake, capsys, "--duplicate-of", "40")
-        assert envelope["Error"]["Message"] == (
-            "Failed to close issue #50: gh timed out after 30s, so the result is unknown; "
-            "it is safe to rerun"
-        )
+    @pytest.mark.parametrize(
+        ("github", "message"),
+        [
+            # It leaves out the query text that the timeout carries.
+            (
+                {"fault": "close times out"},
+                (
+                    "Failed to mark o/r#50 as a duplicate of o/r#40: gh timed out after 30s, "
+                    "so the result is unknown; it is safe to rerun"
+                ),
+            ),
+            # The link landed, and only this message still knows the old values.
+            (
+                {"state": "CLOSED", "link": "x/y#7", "fault": "comment: rejected"},
+                (
+                    "Marked as a duplicate of o/r#40 (previousReason duplicate, "
+                    "previousDuplicateOf x/y#7). Failed to post closing comment: comment: rejected"
+                ),
+            ),
+            (
+                {"fault": "comment: rejected"},
+                (
+                    "Marked as a duplicate of o/r#40 (previousReason none, "
+                    "previousDuplicateOf none). Failed to post closing comment: comment: rejected"
+                ),
+            ),
+        ],
+    )
+    def test_error_says_what_failed_and_what_landed(self, capsys, github, message):
+        _, envelope = self._run(FakeGitHub(**github), capsys, "--duplicate-of", "40", *_NOTE)
+        assert envelope["Error"]["Message"] == message
 
     @pytest.mark.parametrize("comments", [[], ["note"]])
     def test_dry_run_reports_the_link_and_a_missing_comment(self, capsys, comments):

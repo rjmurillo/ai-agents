@@ -534,8 +534,12 @@ def _get_issue_state(owner: str, repo: str, issue: int, fmt: str) -> str:
     return "" if state is None else str(state).lower()
 
 
-def _post_comment(owner: str, repo: str, issue: int, body: str, fmt: str) -> None:
-    """Post a closing comment via gh api. Exits with code 3 on failure."""
+def _post_comment(owner: str, repo: str, issue: int, body: str) -> str:
+    """Post a closing comment via gh api.
+
+    Returns:
+        The error text, or "" on success.
+    """
     payload = json.dumps({"body": body})
     result = subprocess.run(
         [
@@ -554,14 +558,9 @@ def _post_comment(owner: str, repo: str, issue: int, body: str, fmt: str) -> Non
         timeout=30,
         check=False,
     )
-    if result.returncode != 0:
-        error_str = result.stderr.strip() or result.stdout.strip()
-        code = _write_subprocess_error(
-            f"Failed to post closing comment: {error_str}",
-            issue,
-            fmt,
-        )
-        raise SystemExit(code)
+    if result.returncode == 0:
+        return ""
+    return f"Failed to post closing comment: {result.stderr.strip() or result.stdout.strip()}"
 
 
 def _comment_bodies(payload: object) -> list[str]:
@@ -856,6 +855,50 @@ def _reason_data(
     }
 
 
+def _landed_text(duplicate: DuplicatePlan | None) -> str:
+    """Name a recorded duplicate link and what it replaced.
+
+    A rerun sees the new link, so this is the only report of the old values
+    when the comment fails.
+
+    Returns:
+        One sentence with a trailing space, or "" without a plan.
+    """
+    if duplicate is None:
+        return ""
+    return (
+        f"Marked as a duplicate of {duplicate.target.label} "
+        f"(previousReason {duplicate.current_reason or 'none'}, "
+        f"previousDuplicateOf {duplicate.current or 'none'}). "
+    )
+
+
+def _close_and_comment(
+    args: argparse.Namespace,
+    owner: str,
+    repo: str,
+    comment: str,
+    duplicate: DuplicatePlan | None,
+) -> str:
+    """Close or mark the issue, then post ``comment`` unless it is empty.
+
+    Returns:
+        The error text, or "" on success.
+    """
+    issue: int = args.issue
+    if duplicate:
+        attempt = f"mark {owner}/{repo}#{issue} as a duplicate of {duplicate.target.label}"
+        error_str = _close_as_duplicate(duplicate)
+    else:
+        attempt = f"close issue #{issue}"
+        error_str = _close_issue(owner, repo, issue, args.reason)
+    if error_str:
+        return f"Failed to {attempt}: {error_str}"
+    if comment:
+        error_str = _post_comment(owner, repo, issue, comment)
+    return f"{_landed_text(duplicate)}{error_str}" if error_str else ""
+
+
 def _report_already_closed(
     args: argparse.Namespace,
     owner: str,
@@ -874,7 +917,9 @@ def _report_already_closed(
         if not comment_already_present and args.dry_run:
             would_comment = True
         elif not comment_already_present:
-            _post_comment(owner, repo, issue, body, fmt)
+            error_str = _post_comment(owner, repo, issue, body)
+            if error_str:
+                return _write_subprocess_error(error_str, issue, fmt)
             commented = True
     data = {
         "issue": issue,
@@ -909,8 +954,8 @@ def _report_dry_run_close(
     duplicate: DuplicatePlan | None,
 ) -> int:
     """Report the close that would happen; nothing is closed or commented."""
-    remark = state == "closed"
-    verb = "mark" if remark else "close"
+    already_closed = state == "closed"
+    verb = "mark" if already_closed else "close"
     write_skill_output(
         {
             "issue": args.issue,
@@ -921,7 +966,7 @@ def _report_dry_run_close(
             "commented": False,
             "wouldComment": would_comment,
             "dryRun": True,
-            "action": "would_mark_duplicate" if remark else "would_close",
+            "action": "would_mark_duplicate" if already_closed else "would_close",
         },
         output_format=get_output_format(args.output_format),
         human_summary=f"Dry run: would {verb} issue #{args.issue}; nothing changed",
@@ -968,20 +1013,9 @@ def main(argv: list[str] | None = None) -> int:
             args, owner, repo, state, would_comment=needs_comment, duplicate=duplicate
         )
 
-    if duplicate:
-        error_str = _close_as_duplicate(duplicate)
-    else:
-        error_str = _close_issue(owner, repo, issue, args.reason)
+    error_str = _close_and_comment(args, owner, repo, body if needs_comment else "", duplicate)
     if error_str:
-        code = _write_subprocess_error(
-            f"Failed to close issue #{issue}: {error_str}",
-            issue,
-            fmt,
-        )
-        return code
-
-    if needs_comment:
-        _post_comment(owner, repo, issue, body, fmt)
+        return _write_subprocess_error(error_str, issue, fmt)
 
     data = {
         "issue": issue,
