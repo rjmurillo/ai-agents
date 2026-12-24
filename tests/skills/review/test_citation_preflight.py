@@ -162,7 +162,9 @@ class TestNoResult:
 
     def test_outside_a_repository_exits_2(self, tmp_path, capsys):
         assert preflight.main(["--base-branch", "main", "--repo-root", str(tmp_path)]) == 2
-        assert last_line(capsys).startswith("Citation preflight: NOT RUN")
+        result = last_line(capsys)
+        assert result.startswith("Citation preflight: NOT RUN")
+        assert "fatal: not a git repository" in result
 
     def test_a_crash_is_not_a_finding(self, tmp_path, capsys):
         repo = make_repo(tmp_path, "raise ValueError('boom')\n")
@@ -188,8 +190,16 @@ class TestNoResult:
         assert preflight.main(["--base-branch", "main", "--repo-root", str(repo)]) == 2
         assert last_line(capsys).startswith("Citation preflight: NOT RUN (FileNotFoundError")
 
-    def test_output_the_console_cannot_encode_is_not_stale(self, tmp_path):
-        repo = make_repo(tmp_path, "print('caf\\u00e9')\n")
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ("print('caf\\u00e9')\n", "UnicodeEncodeError"),
+            ("raise SystemExit('caf\\u00e9')\n", "the checker exited 1: caf\\xe9)"),
+        ],
+        ids=["output", "reason"],
+    )
+    def test_text_the_console_cannot_encode_is_not_stale(self, tmp_path, body, reason):
+        repo = make_repo(tmp_path, body)
         done = subprocess.run(
             [sys.executable, preflight.__file__, "--base-branch", "main"],
             cwd=repo,
@@ -199,7 +209,7 @@ class TestNoResult:
             check=False,
         )
         assert done.returncode == 2
-        assert "Citation preflight: NOT RUN (UnicodeEncodeError" in done.stdout
+        assert f"Citation preflight: NOT RUN ({reason}" in done.stdout
 
     def test_a_checker_that_hangs_exits_2(self, tmp_path, capsys, monkeypatch):
         repo = make_repo(tmp_path, "import time\ntime.sleep(60)\n")

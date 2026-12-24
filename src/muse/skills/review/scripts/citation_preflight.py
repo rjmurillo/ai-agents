@@ -192,7 +192,7 @@ def preflight(start: Path, base_branch: str) -> int:
     try:
         top = _git(start, "rev-parse", "--show-toplevel")
         if top.returncode != 0:
-            raise NotRunError(f"{start} is not in a git work tree")
+            raise NotRunError(f"no git work tree at {start}: {_git_error(top)}")
         root = Path(top.stdout.decode("utf-8", errors="surrogateescape").rstrip("\r\n"))
         base_sha = resolve_base(root, base_branch)
         if not base_has_checker(root, base_sha):
@@ -202,11 +202,11 @@ def preflight(start: Path, base_branch: str) -> int:
             copy_base_scripts(root, base_sha, Path(scratch))
             code, output = run_checker(root, base_sha, Path(scratch))
         print(output, end="" if output.endswith("\n") else "\n")
-    except NotRunError as exc:
-        print(f"Citation preflight: NOT RUN ({exc})")
-        return 2
     except Exception as exc:  # An uncaught fault exits 1, which reads as STALE.
-        print(f"Citation preflight: NOT RUN ({type(exc).__name__}: {ascii(str(exc))})")
+        reason = str(exc) if isinstance(exc, NotRunError) else f"{type(exc).__name__}: {exc}"
+        # One line of ASCII, so this print cannot fault and exit 1 itself.
+        reason = _tail(reason).encode("ascii", "backslashreplace").decode("ascii")
+        print(f"Citation preflight: NOT RUN ({reason})")
         return 2
     print("Citation preflight: STALE" if code else "Citation preflight: CLEAN")
     return code
