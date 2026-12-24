@@ -45,16 +45,20 @@ def read_events(root: Path) -> list[Doc]:
         The events, oldest first.
 
     Raises:
-        HarnessError: When the run put a link or something else in place of the log.
+        HarnessError: When the run removed the log, put a link or a folder in its place, or
+            wrote a line that is no event.
     """
     log = root / tr_world.EVENTS
     msg = "the event log is damaged"
-    if log.is_symlink():
+    if log.is_symlink() or not log.is_file():
         raise HarnessError(msg)
     try:
-        return tr_stub.World({}, log).events()
-    except ValueError as exc:
+        events = tr_stub.World({}, log).events()
+    except (ValueError, RecursionError) as exc:
         raise HarnessError(msg) from exc
+    if not all(isinstance(event, dict) for event in events):
+        raise HarnessError(msg)
+    return events
 
 
 def graded(setup: Setup, case: Case, folder: Path, root: Path) -> Doc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -145,6 +146,7 @@ def test_the_goal_notes_a_wrong_count_a_missing_file_and_bad_json(tmp_path: Path
     verify_equal(len(notes), 3)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a link needs a privilege there")
 def test_the_goal_never_follows_a_link(tmp_path: Path) -> None:
     """The jailed agent can plant a link to a file that only the grader can read."""
     (tmp_path / "secret").write_text("ok", encoding="utf-8")
@@ -324,14 +326,20 @@ def test_an_interrupted_run_is_void_and_counts_at_its_cap(setup: tr_run.Setup) -
     verify(not (setup.out / "sandboxes").exists(), "the old sandbox is gone")
 
 
-@pytest.mark.parametrize("linked", [True, False])
-def test_a_damaged_event_log_is_void(tmp_path: Path, *, linked: bool) -> None:
-    """The agent can write to the log, so a link or a broken line gives no result."""
-    log = tmp_path / tr_world.EVENTS
-    if linked:
-        log.symlink_to(tmp_path / "other")
-    else:
-        log.write_text("{broken", encoding="utf-8")
+@pytest.mark.parametrize("text", ["{broken", "[]", "1", "[" * 200_000, None])
+def test_a_damaged_event_log_is_void(tmp_path: Path, text: str | None) -> None:
+    """The agent can write to the log, so a bad line or a missing log gives no result."""
+    if text is not None:
+        (tmp_path / tr_world.EVENTS).write_text(text, encoding="utf-8")
+    with pytest.raises(HarnessError, match="damaged"):
+        tr_run.read_events(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a link needs a privilege there")
+def test_a_linked_event_log_is_void(tmp_path: Path) -> None:
+    """A link could show the grader a file that is not the log."""
+    (tmp_path / "other").write_text("", encoding="utf-8")
+    (tmp_path / tr_world.EVENTS).symlink_to(tmp_path / "other")
     with pytest.raises(HarnessError, match="damaged"):
         tr_run.read_events(tmp_path)
 

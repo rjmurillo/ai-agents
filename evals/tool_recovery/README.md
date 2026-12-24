@@ -82,7 +82,7 @@ at high effort with the toolkit. The rule:
 | Round | Candidates | Discarded: too easy | Discarded: faulty case | Cut | Admitted | Classes so far |
 |---|---|---|---|---|---|---|
 | 3 | 12 | 9 | 2 | 0 | 1 | 1 |
-| 4 | 19 | 15 | 4 | 0 | 0 | 1 |
+| 4 | 19 | 11 | 8 | 0 | 0 | 1 |
 | 5 | 22 | 11 | 3 | 0 | 8 | 6 |
 | 6 | 25 | 10 | 2 | 1 | 12 | 11 |
 | 7 | 14 | 5 | 2 | 4 | 3 | 11 |
@@ -90,8 +90,8 @@ at high effort with the toolkit. The rule:
 | 9 | 8 | 4 | 1 | 0 | 3 | 17 |
 | 10 | 5 | 3 | 0 | 0 | 2 | 19 |
 
-Of 113 candidates (2026-12-24), 33 are in the corpus and 75 were discarded: 61 were too easy, and 14
-were hard only because the case had a fault. The other 5 were hard but cut, because three cases of
+Of 113 candidates (2026-12-24), 33 are in the corpus and 75 were discarded: 57 were too easy, and 18
+had a fault in the case (14 of those were hard). The other 5 were hard but cut, because three cases of
 one class are enough. Rounds 1 and 2 (13 spike cases) are not in the ledger: the grader and the
 rules were still changing.
 
