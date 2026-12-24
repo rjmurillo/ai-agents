@@ -92,7 +92,7 @@ matches no other category.
 | `roadmap-or-spec-docs` | a whole `roadmap/`, `planning/`, or `specs/` path segment | `roadmap` | |
 | `docs-and-instructions` | `*.md` | | `doc-accuracy` |
 | `legal-notices` | a whole basename of `LICENSE`, `NOTICE`, `COPYING`, or `THIRD-PARTY-NOTICES`, bare or with a `.md` or `.txt` suffix, at any depth | | |
-| `sol-loop-run-logs` | a file directly under `.project-toolkit/metrics/sol-loop/` with the name the sol-loop skill writes: `<timestamp>-<branch>-r<round>-<status>.json`, or that name with a `-<n>` suffix | | |
+| `sol-loop-run-logs` | a file directly under `metrics/sol-loop/` in the default artifact root, with the name the sol-loop skill writes: `<timestamp>-<branch>-r<round>-<status>.json`, or that name with a `-<n>` suffix | | |
 | `executable-code` | a source file in a supported language | `code-quality` | `code-qualities-assessment`, `taste-lints`, each only where its own scanner reads the file |
 | `toolkit-governance` | a file at least one golden-principle rule can fire on: `.sh` or `.bash` anywhere (GP-001), `SKILL.md` under `.claude/skills/` (GP-003), `.md` under `.claude/agents/` except `CLAUDE.md` (GP-004), or `.yml`/`.yaml` under `.github/workflows/` (GP-005, GP-006) | | `golden-principles` |
 
