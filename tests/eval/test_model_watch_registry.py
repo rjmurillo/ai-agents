@@ -141,3 +141,20 @@ def test_shipped_error_paths_resolve_in_each_saved_baseline() -> None:
                 mwv.metric_at(baseline, path) == 0,
                 f"{corpus.id}: {path} is a count in the baseline",
             )
+
+
+def test_shipped_adr_corpus_checks_errors_in_both_arms_it_runs() -> None:
+    reg = mwr.load_registry(REPO / mwr.DEFAULT_REGISTRY)
+    adr = next(corpus for corpus in reg.corpora if corpus.id == "adr-review-catch-rate")
+    roles = ("analyst", "architect", "critic", "high-level-advisor", "independent-thinker")
+    roles += ("security",)
+    wanted = {f"table.{arm}.{role}.errors" for arm in ("assisted", "unassisted") for role in roles}
+    expect(wanted <= set(adr.error_paths), f"missing: {sorted(wanted - set(adr.error_paths))}")
+
+
+def test_shipped_heldout_corpus_matches_its_baseline_settings() -> None:
+    reg = mwr.load_registry(REPO / mwr.DEFAULT_REGISTRY)
+    heldout = next(c for c in reg.corpora if c.id == "third-party-review-gap-heldout")
+    args = list(heldout.args)
+    expect(args[args.index("--trials") + 1] == "2", f"trials: {args}")
+    expect(args[args.index("--prompt-ref") + 1] == "c98e82b21", f"prompt ref: {args}")
