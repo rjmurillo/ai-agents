@@ -52,19 +52,14 @@ Enforce epistemic humility before changing existing systems. Understand original
 
 ```text
 1. Identify Structure       What exists? Where is it defined?
-       |
        v
 2. Git Archaeology          git log, git blame to find origin commit
-       |
        v
 3. PR/ADR Search            Find the PR or ADR with original rationale
-       |
        v
 4. Dependency Analysis      What references or depends on this?
-       |
        v
 5. Generate Report          Fill the investigation template
-       |
        v
 6. Decision                 REMOVE | MODIFY | PRESERVE | REPLACE
 ```
@@ -77,7 +72,7 @@ Enforce epistemic humility before changing existing systems. Understand original
 
 **Checker.** Confirm the origin with a second probe that lacks the first one's blind spot, then run `git show <sha>` on the candidate. It passes when both probes name the same commit and its diff adds the target as new text, not as a rename, mirror copy, or template move. When they disagree, probe the older candidate. Stop after three rounds and report every candidate with its evidence.
 
-**Step 3: PR/ADR Search.** Find the originating PR with the `github` skill: `get_pull_requests.py --state all --search '<sha or literal>'` (the SHA if the literal holds a quote or shell character). Check `${AWESOME_AI_ARCHITECTURE_DIR:-.project-toolkit/architecture}` for related ADRs. Look for comments explaining intent.
+**Step 3: PR/ADR Search.** Find the originating PR with the `github` skill: `get_pull_requests.py --state all --search '<sha or literal>'` (the SHA if the literal holds a quote or shell character). Check `${AWESOME_AI_ARCHITECTURE_DIR:-.project-toolkit/architecture}` for related ADRs (default `.project-toolkit/architecture`). Look for comments explaining intent.
 
 **Step 4: Dependency Analysis.** Use `grep` to find all references. Map upstream and downstream dependencies. Identify what breaks if the structure is removed.
 
