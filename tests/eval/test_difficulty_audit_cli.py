@@ -160,10 +160,12 @@ def test_an_output_inside_the_repository_is_refused(tmp_path: Path) -> None:
     expect(not (repo / "evals" / "x").exists(), "nothing is written")
 
 
-def test_a_malformed_model_name_never_reaches_an_issue(tmp_path: Path) -> None:
+@pytest.mark.parametrize("field", ["modelOverride", "judgeModel", "claudeVersion", "startedAt"])
+def test_malformed_host_text_never_reaches_a_report(tmp_path: Path, field: str) -> None:
     repo = make_repo(tmp_path / "repo")
     result = host_result({"alpha/S1": [host_run()]})
-    result["suite"]["modelOverride"] = "opus @someone"
+    holder = result["suite"] if field in result["suite"] else result
+    holder[field] = "@org/team"
     runs = write_result(tmp_path / "a1", "skills", result)
     gh = FakeGh()
     argv = report_argv(repo, runs, tmp_path / "r", "--file-issue")

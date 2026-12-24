@@ -19,6 +19,7 @@ import json
 from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
+from convert_agent_scenarios import PROTECTED_CASES
 from skill_cases import CaseTreeError, parse_frontmatter
 
 if TYPE_CHECKING:
@@ -206,7 +207,12 @@ def read_cases(root: Path) -> dict[str, list[CaseInfo]]:
             prompts = sorted(
                 p for p in folder.glob("*/prompt.md") if not p.with_name("case.yaml").exists()
             )
-            cases = [read_case(p, name, security=tier) for p in prompts]
+            cases = [
+                read_case(
+                    p, name, security=tier or f"{folder.name}/{p.parent.name}" in PROTECTED_CASES
+                )
+                for p in prompts
+            ]
             if cases:
                 corpora[name] = cases
                 found += len(cases)

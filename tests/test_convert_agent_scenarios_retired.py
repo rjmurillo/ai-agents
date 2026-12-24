@@ -69,10 +69,11 @@ def test_a_bad_retired_file_fails_closed_and_writes_nothing(
     _expect_absent(out)
 
 
-def test_a_security_case_never_retires(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("agent", "case"), [("security", "S1"), ("code-reviewer", "CR2")])
+def test_a_security_case_never_retires(tmp_path: Path, agent: str, case: str) -> None:
     repo = make_repo(tmp_path)
-    write_source(repo, "security-scenarios.json", [row("S1"), row("S2")])
-    retire(repo, json.dumps({"retired": [{"case": "security/verdict-S1"}]}))
+    write_source(repo, f"{agent}-scenarios.json", [row(case), row("X2")])
+    retire(repo, json.dumps({"retired": [{"case": f"{agent}/verdict-{case}"}]}))
     _, _, failures = conv.convert_all(repo)
     _expect(len(failures), 1, "failures")
-    _expect_in("a security case never retires: security/verdict-S1", failures[0], "failure")
+    _expect_in(f"never retires: {agent}/verdict-{case}", failures[0], "failure")

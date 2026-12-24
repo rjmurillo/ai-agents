@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -55,7 +56,6 @@ from difficulty_audit_run import (
     load_skills_runner,
     run_cold,
 )
-from model_watch_registry import MODEL_ID_RE
 from model_watch_run import run_command
 
 if TYPE_CHECKING:
@@ -68,6 +68,7 @@ EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG = 0, 1, 2
 REPO = Path(__file__).resolve().parents[2]
 AUDIT_DIR = "evals/difficulty-audit"
 JUDGE_MODEL = "claude-sonnet-5-5"
+PLAIN_RE = re.compile(r"[a-z0-9][a-z0-9.:+-]{0,63}", re.ASCII)
 GIT_TIMEOUT_S = 30
 
 
@@ -236,17 +237,19 @@ def build_report(args: argparse.Namespace) -> Report:
     _check_changes(args, active, {"/".join(key) for key in runs})
     rows = audit(corpora, runs)
     model = _one({(r.get("suite") or {}).get("modelOverride") for r in results}, "model")
-    if not MODEL_ID_RE.fullmatch(model):
-        msg = f"the runs name a malformed model: {model!r}"
+    judge = _one({(r.get("suite") or {}).get("judgeModel") for r in results}, "judge model")
+    versions = sorted({str(r.get("claudeVersion")) for r in results})
+    started = min(str(r.get("startedAt")) for r in results)
+    # This text reaches a committed report and an issue, so it must look like what it claims to be.
+    if bad := [v for v in (model, judge, *versions, started.lower()) if not PLAIN_RE.fullmatch(v)]:
+        msg = f"the runs hold a malformed model, version, or date: {bad}"
         raise AuditError(msg)
     report = Report(
         schema=1,
         model=model,
-        judge_model=_one(
-            {(r.get("suite") or {}).get("judgeModel") for r in results}, "judge model"
-        ),
-        claude_version=", ".join(sorted({str(r.get("claudeVersion")) for r in results})),
-        started_at=min(str(r.get("startedAt")) for r in results),
+        judge_model=judge,
+        claude_version=", ".join(versions),
+        started_at=started,
         commit=args.commit or _head(args.root),
         threshold=THRESHOLD,
         cost_usd=round(_cost(results), 2),

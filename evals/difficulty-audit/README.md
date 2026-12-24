@@ -32,7 +32,7 @@ The report plans each case of such a corpus that passed on the first try.
 | Action | When |
 |---|---|
 | keep | A repeat cold run failed, or the case is a guard, a negative control that a model alone passes by design (`forbid-route:` or `gate:skip-rule-not-applicable` tag) |
-| harden | Fewer than 3 cold runs, or the corpus is on the security tier, or it is the only case for its gate, or the corpus would drop below 8 cases (the least the rewrite evidence gate accepts). Add a harder variant from a real failure, or a negative control |
+| harden | Fewer than 3 cold runs, or it is a security case (the security tier, or `PROTECTED_CASES` in `convert_agent_scenarios.py`), or it is the only case for its gate, or the corpus would drop below 8 cases (the least the rewrite evidence gate accepts). Add a harder variant from a real failure, or a negative control |
 | retire | Passed 3 of 3 cold runs, and no limit above applies |
 
 The plan is advice for a reviewer. The script does not edit or delete a case.

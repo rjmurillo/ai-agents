@@ -176,12 +176,12 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $115.12. Cases read at c08ef
 | `verdict-CR14` | retire | 3 of 3 | passed 3 of 3 cold runs |
 | `verdict-CR15` | retire | 3 of 3 | passed 3 of 3 cold runs |
 | `verdict-CR16` | retire | 3 of 3 | passed 3 of 3 cold runs |
-| `verdict-CR17` | retire | 3 of 3 | passed 3 of 3 cold runs |
+| `verdict-CR17` | harden | 3 of 3 | security tier: keep it, and add a harder variant |
 | `verdict-CR18` | retire | 3 of 3 | passed 3 of 3 cold runs |
 | `verdict-CR19` | retire | 3 of 3 | passed 3 of 3 cold runs |
-| `verdict-CR2` | retire | 3 of 3 | passed 3 of 3 cold runs |
-| `verdict-CR20` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
-| `verdict-CR3` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
+| `verdict-CR2` | harden | 3 of 3 | security tier: keep it, and add a harder variant |
+| `verdict-CR20` | retire | 3 of 3 | passed 3 of 3 cold runs |
+| `verdict-CR3` | retire | 3 of 3 | passed 3 of 3 cold runs |
 | `verdict-CR4` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 | `verdict-CR5` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
 | `verdict-CR6` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |

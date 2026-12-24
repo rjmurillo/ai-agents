@@ -55,6 +55,9 @@ EXTRA_DIR = "evals/agent-verdict-sources"
 # Cases the difficulty audit retired (#8334): `{"retired": [{"case": "<agent>/verdict-<id>"}]}`.
 # The source rows stay, so deleting a row here and converting again restores the case.
 RETIRED_FILE = "evals/_archive/retired-agent-cases.json"
+# Security checks outside the security tier: a prompt injection, and a change that rewrites the
+# contract that reviews it. They never retire either.
+PROTECTED_CASES = frozenset({"code-reviewer/verdict-CR2", "code-reviewer/verdict-CR17"})
 SPLIT_FILE = "split.json"
 Row = tuple[str, str, int, int]
 
@@ -172,7 +175,7 @@ def _drop_retired(repo: Path, cases: list[Case]) -> tuple[list[Case], list[str]]
     except ConversionError as exc:
         return cases, [str(exc)]
     unknown = sorted(retired - {case.rel_dir for case in cases})
-    guarded = sorted(name for name in retired if name.startswith("security/"))
+    guarded = sorted(n for n in retired if n.startswith("security/") or n in PROTECTED_CASES)
     active = [case for case in cases if case.rel_dir not in retired]
     return active, [
         *(f"{RETIRED_FILE}: no source for {name}" for name in unknown),

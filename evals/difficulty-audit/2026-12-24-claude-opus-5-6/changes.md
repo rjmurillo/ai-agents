@@ -1,7 +1,7 @@
 # What this audit changed
 
 `before/report.md` scores the cases at c08efeca6d (2026-12-24). `report.md`
-scores them after the changes below. Six cases that merged to `main` during
+scores them after the changes below. Nine cases that merged to `main` during
 the work are in the second report only.
 
 ## 18 retired agent cases
@@ -104,7 +104,8 @@ The moved worktree case expected `--extra dev` in the repair command, as the ski
 says. That is out of date: a plain `uv sync` installs the `dev` group, so the cold
 replies were correct.
 
-`CR27` also failed 3 of 3 runs with the agent. The staged agent run does not carry
-the review contract (`technical-review.md`), and the replies say so. The agent then
-uses its short fallback rules. Until the stage carries that file, a
-`code-reviewer` case cannot test the contract.
+`CR27` also failed 3 of 3 runs with the agent. The stage holds the review contract
+(`skills/review/resources/technical-review.md`), but the agent did not find it. It
+searched its working directory, and the plugin root is elsewhere. The agent then
+used its short fallback rules. Until that lookup works, a `code-reviewer` case
+cannot test the contract.
