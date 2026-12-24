@@ -256,6 +256,8 @@ When no agent runner is available, freeze the cases anyway and report
 `capability: NOT RUN (no runner)` with the frozen file. The next run scores
 them.
 
+Then follow the [context-optimizer then skillopt](review-and-report.md#context-optimizer-then-skillopt) order.
+
 ## Past-bug replay
 
 After the ordinary capability comparison, run [past-bug replay](replay-eval.md)

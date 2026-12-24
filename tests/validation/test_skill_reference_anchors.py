@@ -13,7 +13,15 @@ import pytest
 from scripts.validation.md_anchors import anchors_in
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SHIPPED_ROOTS = (".claude", "src/claude", "src/copilot-cli", "src/codex")
+SHIPPED_ROOTS = (
+    ".claude",
+    "src/claude",
+    "src/copilot-cli",
+    "src/codex",
+    "src/cursor",
+    "src/muse",
+    "src/hermes/project-toolkit-authoring",
+)
 SECTION_LINK = re.compile(r"\]\((references/[^)#\s]+)#([^)\s]+)\)")
 
 
