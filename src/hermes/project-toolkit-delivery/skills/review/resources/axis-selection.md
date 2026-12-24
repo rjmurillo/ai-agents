@@ -77,7 +77,8 @@ warrants.
 ## Risk categories
 
 Additive: one change can match several categories, and every matched category
-contributes its axes.
+contributes its axes. A `sol-loop-run-logs` path is the one exception: it
+matches no other category.
 
 | Category | Matches | Canonical axes | Local axes |
 |----------|---------|----------------|------------|
@@ -91,6 +92,7 @@ contributes its axes.
 | `roadmap-or-spec-docs` | a whole `roadmap/`, `planning/`, or `specs/` path segment | `roadmap` | |
 | `docs-and-instructions` | `*.md` | | `doc-accuracy` |
 | `legal-notices` | a whole basename of `LICENSE`, `NOTICE`, `COPYING`, or `THIRD-PARTY-NOTICES`, bare or with a `.md` or `.txt` suffix, at any depth | | |
+| `sol-loop-run-logs` | a file directly under `.project-toolkit/metrics/sol-loop/` with the name the sol-loop skill writes: `<timestamp>-<branch>-r<round>-<status>.json`, or that name with a `-<n>` suffix | | |
 | `executable-code` | a source file in a supported language | `code-quality` | `code-qualities-assessment`, `taste-lints`, each only where its own scanner reads the file |
 | `toolkit-governance` | a file at least one golden-principle rule can fire on: `.sh` or `.bash` anywhere (GP-001), `SKILL.md` under `.claude/skills/` (GP-003), `.md` under `.claude/agents/` except `CLAUDE.md` (GP-004), or `.yml`/`.yaml` under `.github/workflows/` (GP-005, GP-006) | | `golden-principles` |
 
@@ -109,6 +111,14 @@ matches `docs-and-instructions` and adds `doc-accuracy`. Beside other files a
 legal file adds nothing to their selection.
 A path like `LICENSE-extra.bin` or `licenses/MIT` matches no whole basename
 above and still fails closed.
+
+`sol-loop-run-logs` claims no axis either. The sol-loop skill commits one run
+file per round, and that record failed every such branch closed (issue #8125).
+A run file adds nothing to a risk-mode selection. Its filename carries the
+branch name, so a word such as `security` there routes no axis, and it does not
+count as prose beside code. `--deep` and fail-closed runs still count it. Any
+other file in that directory, and a run file under a custom
+`AI_AGENTS_ARTIFACT_ROOT`, still fails closed.
 
 ## Doc-accuracy for prose beside code
 
