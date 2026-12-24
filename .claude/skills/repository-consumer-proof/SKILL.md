@@ -66,7 +66,7 @@ It reads [the binplace manifest](../../../templates/platforms/binplace.yaml) and
 Each match lists `upstream` rows that write the plugin-side copy, so a linked file resolves to its canonical source.
 Exit 1 means no row covers the path.
 A `metadata.distribution: repo-local` skill skips the plugin hop, so the `skills` row's link does not apply to it.
-It does not say whether the installed bytes are stale; use `uv run python build/scripts/build_all.py --check` for that.
+It does not say whether the installed bytes are stale; use `build_all.py --check` for that.
 Do not repair a mirror or edit canonical input merely to match a stale output.
 
 If diagnosis is requested, report the discriminating result without changing code.
