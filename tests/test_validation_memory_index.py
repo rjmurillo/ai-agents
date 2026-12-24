@@ -2364,11 +2364,13 @@ class TestMain:
         assert positions == sorted(positions)
         assert "update_memory_index_tokens.py" not in blocking
 
+    @pytest.mark.parametrize("failing", ["skills-test-index", "test-index"])
     def test_failure_survives_two_indices_with_one_domain(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], failing: str
     ) -> None:
         """`x-index` and `skills-x-index` share a domain key, so one result replaces the other."""
         table = "| Keywords | File |\n|----------|------|\n| a b c d e | test-skill |\n"
+        failing_table = "# Title\n" + table
         create_memory_structure(
             tmp_path,
             {
@@ -2377,8 +2379,8 @@ class TestMain:
                     "|one: [one](skills-test-index.md) (1)\n"
                     "|two: [two](test-index.md) (1)\n"
                 ),
-                "skills-test-index.md": table,
-                "test-index.md": "# Title\n" + table,
+                "skills-test-index.md": failing_table if failing == "skills-test-index" else table,
+                "test-index.md": failing_table if failing == "test-index" else table,
                 "test-skill.md": "content",
             },
         )
@@ -2387,7 +2389,7 @@ class TestMain:
 
         assert exit_code == 1
         blocking = capsys.readouterr().out.split("Blocking findings", 1)[1]
-        assert "test-index: Line 1: Title detected" in blocking
+        assert f"- [P0] {failing}: Line 1: Title detected" in blocking
 
     def test_markdown_report_names_duplicate_target(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
