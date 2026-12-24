@@ -22,11 +22,25 @@ Answers recorded from the owner's choices on 2026-12-23:
 - Open question 3: the channel is L2 (agent `description:` lines) together with L1 (skill `description:` lines). L3 (a hook hint) was offered and not chosen.
 - Corpus for L1 and L2 text: both corpora. Real prompts from the hub log, split into development and held-out sets, measure model-started starts. The existing routing corpus (`evals/reports/description-trim-routing-round2-2026-12-10/`) measures skill choice. The finish-the-draft and SWE-bench tasks stay untouched held-out tests (REQ-9). No description is tuned on the finish-the-draft prompt.
 
-Open for the owner: acceptance criterion 7 already has a reading. In the 2026-12-07 probe, a forced `build` used 245,696 median tokens per task against 55,158 to 73,880 for the base arm, with the same resolved count on 5 tasks (`evals/reports/skill-activation-diagnosis-h1-2026-12-07/report.md`). That ratio is above the provisional 1.25 bound. The probe had a harness fault: no agent could reach the test container. The owner decides whether that probe binds criterion 7 or a clean probe reruns first.
+Acceptance criterion 7 already had a reading. In the 2026-12-07 probe, a forced `build` used 245,696 median tokens per task against 55,158 to 73,880 for the base arm, with the same resolved count on 5 tasks (`evals/reports/skill-activation-diagnosis-h1-2026-12-07/report.md`). That ratio is above the provisional 1.25 bound. The probe had a harness fault: no agent could reach the test container. The owner was asked whether that probe binds criterion 7, and answered no on 2026-12-24 (see below).
 
 Measurement fault found on 2026-12-23: `_project_self_hosts_plugin` in `src/claude/hooks/invoke_dispatch_claude.py` returns true in any clone of this repository, so every plugin hook exits at once in finish-the-draft. A hook-carried lever cannot show in that eval until the workspace or the guard changes. L1 and L2 do not depend on hooks.
 
-Measured on 2026-12-24, after these decisions: activation is not zero on every plain prompt. On typed PR prompts, 28 of 35 started an acceptable skill with the current descriptions. The finish-the-draft prompt started 0 of 6, and its core sentence alone started 6 of 6. Non-PR skills have no fair result yet. See `evals/reports/skill-activation-baseline-2026-12-24/report.md`. The owner has not yet said whether this changes the L1 and L2 plan.
+Measured on 2026-12-24, after these decisions: activation is not zero on every plain prompt. On typed PR prompts, 28 of 35 started an acceptable skill with the current descriptions. The finish-the-draft prompt started 0 of 6, and its core sentence alone started 6 of 6. Non-PR skills have no fair result yet. See `evals/reports/skill-activation-baseline-2026-12-24/report.md`. The owner then narrowed the plan (see Owner decisions, 2026-12-24).
+
+### Owner decisions, 2026-12-24
+
+The owner answered three questions with "1 yes 2 yes 3 no".
+
+| Question as asked | Answer | What it settles |
+|---|---|---|
+| "Replace the broad description rewrite with a narrower plan?" | yes | Build sample projects that hold what non-PR prompts ask for, then measure those skills. Test one change to the `pr` description for detailed requests. No broad L1 or L2 rewrite. |
+| "May `pr`, `ship` and `github` keep starting on their own when the prompt asks to push, merge or post?" | yes | SkillDecision (REQ-5) for `pr`, `ship`, and `github`: fire, when the prompt asks for that side effect. Evidence: 28 of 35 typed PR prompts started an acceptable skill (`85fe09e327`, 2026-12-23). A prompt that does not ask to push, merge, or post is not covered. |
+| "Does the December 7 probe trigger the stop rule on cost?" | no | The 2026-12-07 probe does not bind acceptance criterion 7. REQ-4 still applies: a clean forced-fire probe runs before a lever ships. |
+
+Not answered by these: Open question 2, which asks about `build`, `test`, and `analyze`.
+
+`main` changed the `pr` description on 2026-12-24 (#8424, `3c7e3eeb90`) to name failed checks and new comments. The PR baseline must be rerun on that text before another `pr` change is designed.
 
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
