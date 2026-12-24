@@ -60,6 +60,7 @@ from checks_portability import (
     validate_agent_template_drift,
     validate_plugin_root_interpreter,
     validate_projection_invariants,
+    validate_skill_raw_gh,
 )
 from checks_ratchet import validate_count_ratchets
 from checks_spec import (
@@ -67,7 +68,6 @@ from checks_spec import (
     validate_retired_ownership_claims,
     validate_rule_activation_coverage,
     validate_skill_memory_references,
-    validate_skill_raw_gh,
     validate_skill_skip_clauses,
     validate_traceability,
 )

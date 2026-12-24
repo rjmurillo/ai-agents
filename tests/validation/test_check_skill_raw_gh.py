@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from scripts.validation import check_skill_raw_gh as gate
-from scripts.validation import checks_spec, pre_pr_sequence
+from scripts.validation import checks_portability, pre_pr_sequence
 from scripts.validation.pre_pr import MissingScriptSkip
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -160,14 +160,15 @@ def test_undecodable_skill_is_a_config_error(tmp_path: Path) -> None:
 def test_wrapper_maps_exit_codes(
     monkeypatch: pytest.MonkeyPatch, exit_code: int, expected: bool
 ) -> None:
-    monkeypatch.setattr(checks_spec, "_run_subprocess", lambda *_a, **_k: (exit_code, "out", ""))
+    result = (exit_code, "out", "")
+    monkeypatch.setattr(checks_portability, "_run_subprocess", lambda *_a, **_k: result)
 
-    assert checks_spec.validate_skill_raw_gh(REPO_ROOT) is expected
+    assert checks_portability.validate_skill_raw_gh(REPO_ROOT) is expected
 
 
 def test_wrapper_skips_when_the_script_is_absent(tmp_path: Path) -> None:
     with pytest.raises(MissingScriptSkip):
-        checks_spec.validate_skill_raw_gh(tmp_path)
+        checks_portability.validate_skill_raw_gh(tmp_path)
 
 
 def test_the_pre_pr_sequence_holds_the_gate() -> None:

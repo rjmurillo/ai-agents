@@ -322,3 +322,11 @@ def validate_projection_invariants(repo_root: Path) -> bool:
     return _run_portability_validator(
         repo_root, "scripts/validation/check_projection_invariants.py"
     )
+
+
+def validate_skill_raw_gh(repo_root: Path) -> bool:
+    """Fail when a shipped SKILL.md tells an agent to run raw ``gh`` (issue #7865).
+
+    Exit 1 (a finding or a stale allowlist entry) and exit 2 (config) both fail.
+    """
+    return _run_portability_validator(repo_root, "scripts/validation/check_skill_raw_gh.py")
