@@ -125,5 +125,5 @@ jobs:
             ${{ runner.temp }}/model-watch/report.json
             ${{ runner.temp }}/model-watch/report.md
             ${{ runner.temp }}/model-watch/issue-*.md
-          retention-days: 14
+          retention-days: 7
           if-no-files-found: ignore
