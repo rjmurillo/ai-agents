@@ -46,23 +46,34 @@ def fixture_installer(fixture_dir: Path) -> Callable[[Path], None]:
 
 
 def _install_fixture(prepare: Callable[[Path], None], workspace: Path) -> None:
-    """Run the hook, then refuse project settings and a link that leaves the workspace.
-
-    A `.claude` link would send the skill copy outside. A file link would let an
-    `@path` in a skill body read its target in a run without the read block.
+    """Run the hook, then refuse project settings and an unsafe link.
 
     Raises:
-        RuntimeError: the hook left one of the two in the workspace.
+        RuntimeError: the hook left project settings in the workspace.
     """
     prepare(workspace)
     if any((workspace / name).exists() for name in _PROJECT_SETTINGS):
         message = f"{PROVIDER_LABEL} harness fixture carries project settings"
         raise RuntimeError(message)
+    _refuse_outside_links(workspace)
+
+
+def _refuse_outside_links(workspace: Path) -> None:
+    """Refuse a link whose target is not in the workspace.
+
+    A `.claude` link would send the skill copy outside. A file link would let an
+    `@path` in a skill body read its target in a run without the read block. A
+    broken link would score a skill or fixture that lacks one of its files.
+
+    Raises:
+        RuntimeError: a link leaves the workspace or has no target.
+    """
     root = workspace.resolve()
     for path in workspace.rglob("*"):
-        if path.is_symlink() and not path.resolve().is_relative_to(root):
+        inside = path.exists() and path.resolve().is_relative_to(root)
+        if path.is_symlink() and not inside:
             name = path.relative_to(workspace)
-            message = f"{PROVIDER_LABEL} harness fixture links outside the workspace: {name}"
+            message = f"{PROVIDER_LABEL} harness link has no target in the workspace: {name}"
             raise RuntimeError(message)
 
 
@@ -75,8 +86,9 @@ def workspace_filler(
 ) -> Callable[[Path], None]:
     """Build the hook that puts the fixture files, then a copy of the skill, in a workspace.
 
-    `keep_links` copies a link in the skill as a link. A run with tools needs it:
-    a followed link would become a workspace file, which the read block allows.
+    `keep_links` copies a link in the skill as a link, so one that leaves the
+    skill stops the run. A run with tools needs it: a followed link would become
+    a workspace file, which the read block allows.
 
     Returns:
         The hook. It raises RuntimeError on an unsafe fixture and on a filesystem
@@ -100,6 +112,7 @@ def workspace_filler(
         except (OSError, shutil.Error) as exc:
             message = f"{PROVIDER_LABEL} harness could not {step}: {type(exc).__name__}"
             raise RuntimeError(message) from None
+        _refuse_outside_links(workspace)
 
     return _fill
 

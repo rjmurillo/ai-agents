@@ -162,6 +162,8 @@ def _facts(collector: _Collector) -> StreamFacts:
             cli_version=collector.version,
             tool_calls=tuple(collector.tools),
             tool_errors=collector.tool_errors,
+            skills=collector.skills,
+            tools_offered=collector.tools_offered,
             failure="no result event in stream",
         )
     raw_usage = result.get("usage")

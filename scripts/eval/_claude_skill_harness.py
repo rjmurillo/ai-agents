@@ -79,10 +79,11 @@ _READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
 
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 _READ_ONLY_SETTINGS = '{"disableAllHooks":true,"disableSkillShellExecution":true}'
-#: Settings for a run with tools. The read block beats a grant in a skill or agent.
+#: Settings for a run with tools: the same, plus a read block that beats a grant
+#: in a skill or agent.
 _CONFINED_SETTINGS = (
-    '{"disableAllHooks":true,"disableSkillShellExecution":true,'
-    '"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
+    _READ_ONLY_SETTINGS.removesuffix("}")
+    + ',"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
 )
 # Claude Code 2.1.91 added disableSkillShellExecution.
 _MIN_SAFE_VERSION = (2, 1, 91)
@@ -256,8 +257,8 @@ def run_harness(
             f"{PROVIDER_LABEL} did not list the installed skill {skill_name!r}, "
             "so the turn did not load it"
         )
-    if not set(requested) <= set(facts.tools_offered):
-        message = f"{PROVIDER_LABEL} did not offer every requested tool: {tools}"
+    if missing := sorted(set(requested) - set(facts.tools_offered)):
+        message = f"{PROVIDER_LABEL} did not offer every requested tool: no {', '.join(missing)}"
         raise RuntimeError(message)
     if not facts.final_text.strip():
         raise RuntimeError(f"{PROVIDER_LABEL} harness run returned no answer text")
