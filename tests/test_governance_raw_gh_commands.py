@@ -7,11 +7,14 @@ block, so following the protocol broke the rule (issue #7894).
 The scan covers the two places that hand an agent a command: a fenced block,
 and a line that says MUST and names the command in a code span. Other prose is
 not scanned, so a pass does not prove that no sentence suggests raw ``gh``.
+``scripts/detect_skill_violation.py`` differs: it warns once per file, on any
+mention, and never fails.
 """
 
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -31,7 +34,7 @@ _GH = r"gh\s+(?!auth\s+token\b)[a-z-]"
 _RAW_GH = re.compile(
     r"(?:^|[|;&(`]|\$ |> )\s*"
     r"(?:(?:if|while|until|then|do|else|!|time|sudo|env|xargs|exec|timeout\s+\S+)\s+"
-    r"|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|\S*)\s+)*" + _GH
+    r"|[A-Za-z_]\w*=(?:\"[^\"]*\"|'[^']*'|(?:[^\s\"']\S*)?)\s+)*" + _GH
 )
 _REQUIRED_GH = re.compile(r"\bMUST\b(?! NOT)(?=.*`" + _GH + r")|`" + _GH + r".*\bMUST\b(?! NOT)")
 
@@ -121,6 +124,14 @@ def test_scan_ignores_text_that_requires_no_raw_command(markdown: str) -> None:
 )
 def test_scan_tracks_fence_shapes(markdown: str, expected: list[int]) -> None:
     assert raw_gh_lines(markdown) == expected
+
+
+def test_scan_stays_fast_on_a_line_of_quoted_assignments() -> None:
+    line = 'A="x" ' * 200 + "true"
+    started = time.perf_counter()
+
+    assert raw_gh_lines(f"```bash\n{line}\n```\n") == []
+    assert time.perf_counter() - started < 5
 
 
 def test_no_governance_doc_requires_a_raw_gh_command() -> None:
