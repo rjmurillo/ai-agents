@@ -20,11 +20,11 @@ from scripts.factory.loop_gate import blocked_by_count, failure_rate, gate_path,
 from scripts.factory.loop_judge import (
     JUDGE_SOURCE,
     is_judge_body,
-    measured_cost_section,
     parse_judge_body,
 )
 from scripts.factory.loop_ledger import open_ledger, utc_now
 from scripts.factory.loop_shipped import ShippedState, is_shipped, shipped_state
+from src.claude.skills.friction.scripts import friction_schema as schema
 
 if TYPE_CHECKING:
     import argparse
@@ -45,15 +45,11 @@ STATUSES = (
     "below_threshold",
     "ready",
 )
-UNMEASURED_COST_RE = re.compile(r"^- cost: unmeasured[ \t\r]*$", re.MULTILINE)
-MAX_COUNT = 10**9
-MAX_COST_VALUE = 10**12
 ROUND_DIGITS = 4
 COUNT_KEYS = ("tokens", "retries")
 MAX_PROBLEM_TEXT = 40
 
 KEY_RE = re.compile(r"<!--\s*friction-key:\s*(\S+)\s*-->")
-FENCE_RE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)
 _SEP = r"\**\s*:\s*\**\s*"
 _COUNT = r"(\d[\d,.]*)(?!\w)"
 PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -67,14 +63,14 @@ PROSE_PATTERNS: dict[str, re.Pattern[str]] = {
     "friction_class": re.compile(rf"friction class{_SEP}(.+)", re.IGNORECASE),
 }
 
-_COST_VALUE: JsonObject = {"type": "number", "minimum": 0, "maximum": MAX_COST_VALUE}
+_COST_VALUE: JsonObject = {"type": "number", "minimum": 0, "maximum": schema.MAX_COST_VALUE}
 FINDING_SCHEMA: JsonObject = {
     "type": "object",
     "properties": {
         "friction_class": {"type": "string"},
         "metric": {"type": "string"},
-        "failed_runs": {"type": "integer", "minimum": 0, "maximum": MAX_COUNT},
-        "total_runs": {"type": "integer", "minimum": 0, "maximum": MAX_COUNT},
+        "failed_runs": {"type": "integer", "minimum": 0, "maximum": schema.MAX_COUNT},
+        "total_runs": {"type": "integer", "minimum": 0, "maximum": schema.MAX_COUNT},
         "cost": {
             "type": "object",
             "properties": {key: dict(_COST_VALUE) for key in COST_KEYS},
@@ -137,7 +133,7 @@ def _finding(source: str, problems: list[str], data: FindingData) -> ParsedFindi
 
 
 def _parse_fenced(body: str) -> ParsedFinding | None:
-    match = FENCE_RE.search(body)
+    match = schema.FINDING_FENCE.search(body)
     if match is None:
         return None
     try:
@@ -238,7 +234,7 @@ def parse_finding(body: str | None, judge: JudgeFormat) -> ParsedFinding:
         A judge issue keeps notes about unknown cost units in ``problems`` and stays usable.
     """
     text = body or ""
-    outside = FENCE_RE.sub("", text)
+    outside = schema.FINDING_FENCE.sub("", text)
     fallback = _parse_judge(outside, judge) if is_judge_body(outside) else _parse_prose(outside)
     fenced = _parse_fenced(text)
     if fenced is None or not fenced.problems:
@@ -317,9 +313,8 @@ def issue_status(issue: Issue, finding: ParsedFinding, config: Config) -> str:
         return "attempted"
     if blocked_by_count(issue) > 0:
         return "blocked"
-    if config["state_labels"]["unmeasured"] in labels or UNMEASURED_COST_RE.search(
-        measured_cost_section(issue.get("body") or "")
-    ):
+    cost = schema.sections(issue.get("body") or "").get(schema.COST_SECTION, schema.NO_SECTION)
+    if config["state_labels"]["unmeasured"] in labels or schema.is_unmeasured(cost):
         return "unmeasured"
     return classify_finding(finding, config)
 

@@ -99,6 +99,26 @@ def test_labels_are_applied_after_creation_by_the_script_that_creates_them(body:
     expect_equal(label[label.index("--labels") + 1 :][:1], ["friction"])
 
 
+def _label_batches(run: RecordingRunner) -> list[list[str]]:
+    calls = [call for call in run.calls if "--labels" in call]
+    known = {"friction", "friction:unmeasured"}
+    return [[arg for arg in call if arg in known] for call in calls]
+
+
+def test_the_queue_label_goes_last_in_its_own_call(body: Path) -> None:
+    run = RecordingRunner({"new_issue.py": _ok({"number": 42}), "set_issue_labels.py": _ok({})})
+    _new_issue(_github(run), body, ["friction", "friction:unmeasured"])
+    expect_equal(_label_batches(run), [["friction:unmeasured"], ["friction"]])
+
+
+def test_a_failed_state_label_keeps_the_issue_out_of_the_queue(body: Path) -> None:
+    failed: tuple[int, Envelope] = (3, {"Success": False, "Error": "api down"})
+    run = RecordingRunner({"new_issue.py": _ok({"number": 42}), "set_issue_labels.py": failed})
+    with pytest.raises(LabelError):
+        _new_issue(_github(run), body, ["friction", "friction:unmeasured"])
+    expect_equal(_label_batches(run), [["friction:unmeasured"]])
+
+
 def test_the_client_milestone_goes_to_the_create_call(body: Path) -> None:
     run = RecordingRunner({"new_issue.py": _ok({"number": 7})})
     _new_issue(GitHub("o", "r", cast("Runner", run), milestone="-roadmap"), body, [])
