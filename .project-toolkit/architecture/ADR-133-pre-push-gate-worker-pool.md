@@ -40,6 +40,13 @@ set 9 and a fourth comparison of one process against workers. It changes no
 Decision item. Its review is in
 `.project-toolkit/critique/ADR-133-debate-log-6.md`.
 
+On 2026-12-24 the full text of the amendments of 2026-12-21 and 2026-12-23
+moved, unchanged, to
+`.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`,
+because this record passed its 500-line cap. A short form of each stays here.
+The review of the move is in
+`.project-toolkit/critique/ADR-133-debate-log-7.md`.
+
 ## Context
 
 The pre-push hook runs `scripts/validation/pre_pr.py` as the job
@@ -277,129 +284,26 @@ the code, not from a timing.
 
 ## Amendment 2026-12-21, void timing sets and runs with the CPUs limited
 
-A review of the change that adds the pool asked for two facts that the text
-above leaves out. Neither changes a Decision item.
-
-**The void timing sets.** The Context cites the two comparisons in which the
-pool gave the serial verdict. It does not say how often the pool code changed
-after a measurement. Sets 1 to 7 of the paired method are void, and on
-2026-12-21 no other set exists. Each time, a commit changed
-`scripts/validation/` after the measured commit, which is the rule of the
-method for void numbers:
-
-| Set | What the later commit changed | Commit |
-|---|---|---|
-| 1 | A pool that could not start a worker ended `pre_pr.py` with a traceback | `74b16b56e9` (2026-12-15) |
-| 2 | A type suppression in the fetch lock and a worker test with no assertion raised two ratchet counts | `7c4e633dfa` (2026-12-16) |
-| 3 | Unbounded waits and output retention in the runner, with the refactor `0f61ca1104` (2026-12-17) | `1708f33c3e` (2026-12-17) |
-| 4 | Stale policy settings, lost results after a timeout, and incomplete child discovery | `44e9394c7f` (2026-12-17) |
-| 5 | Worker startup, environment inheritance, cleanup, timeout reporting, and compact output | `4a568af221` (2026-12-17) |
-| 6 | Worker termination, the handling of a first submission that fails, and stderr capture | `272784b0b2` (2026-12-17) |
-| 7 | Gate results after a lost worker or a spent pool deadline | `35c6cb33ce` (2026-12-18) |
-
-The sources are `.project-toolkit/metrics/gate-latency-w8-set-2.md` for sets 1
-to 6 and `.project-toolkit/metrics/gate-latency-w8-results.md` for set 7. The
-dates are those of the source files; `7c4e633dfa` is 2026-12-17 in UTC.
-
-The changes after sets 1 and 3 to 7 fixed defects in the pool or in the runner
-that reads it, and the change after set 2 followed two count checks that
-failed. All 7 sets ran while the pool was still changing, and a later change
-under `scripts/validation/` made each one void. That shows the cost of change
-while the code was built. It gives no rate for later code, and this record
-does not show that the code is settled. At `28c13069fa` (2026-12-23 UTC), 14
-commits of type `fix` on the first-parent line of the branch changed
-`scripts/validation/` after `35c6cb33ce` (2026-12-18). The tracked tree holds
-no timing set after set 7, so none of them made a set void. Three of them,
-`744d98be12` (2026-12-20 UTC), `84762e298d` (2026-12-21 UTC) and `28c13069fa`
-(2026-12-23 UTC), each changed a pool module and name a review round of the
-change in the commit message.
-
-The two rows of the Context table describe `bd57d1fac5` and `aed1e67cad`, not
-the head of the branch. `bd57d1fac5` is the commit that set 7 measured, so for
-the paired method that row is as void as set 7: its times are true for that
-commit and are no result of the code that ships. Later commits of the branch
-changed `scripts/validation/` after `aed1e67cad` too, and this record holds no
-comparison of one process against workers at a later commit.
-
-**Runs with the CPUs limited.** "No run exists on a host with fewer than 8
-CPUs" is a statement about a host, and no such host ran the job. Two runs of
-the job at `84762e298d` (2026-12-21 UTC) on the 48-CPU host, with the CPUs
-limited to 4 and to 2 by affinity, took 64.6 s and 108.8 s and exit 0
-(`.project-toolkit/metrics/gate-latency-w8-proofs.md`). Each is one run, and
-each started above 16.0, the start limit of the paired method: at 1-minute
-loads of 33.12 and 24.08. The 3 FAIL rows of each run are advisory.
-The run with 2 CPUs started when the run with 4 CPUs ended. Each run is one
-sample of the cost of fewer workers against the 210 s deadline of Decision
-item 4. One sample sets no upper limit on that cost. The two runs do not show
-the memory, the disk, or the CPU speed of a small host. With one CPU no pool
-opens, so no pool deadline applies.
+The full text of this amendment moved on 2026-12-24, unchanged, to
+`.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`,
+so that this record stays under its 500-line cap. In short: sets 1 to 7 of the
+paired method are void, each through a later commit under
+`scripts/validation/`, and the amendment lists those commits. At `28c13069fa`
+(2026-12-23 UTC) it counts 14 `fix` commits under that path after set 7, and
+it says that this record does not show that the code is settled. Two runs with
+the CPUs limited to 4 and to 2 took 64.6 s and 108.8 s. Each is one run that
+started above the start limit of the method. It changes no Decision item.
 
 ## Amendment 2026-12-23, timing set 8
 
 Set 8 is void since 2026-12-23. The amendment of 2026-12-24 below says why
-and gives set 9. The text of this section stays as written on 2026-12-23.
-
-The amendment of 2026-12-21 says that the tracked tree holds no timing set
-after set 7, and that this record holds no comparison of one process against
-workers at a commit later than `aed1e67cad`. Both were true when written. Set
-8 and one more comparison now exist. Neither changes a Decision item. On
-2026-12-23 set 8 and that comparison meet none of the six re-evaluation
-triggers.
-
-**Set 8.** The paired method ran again on 2026-12-23 UTC. Arm B is
-`676452d9b4` (2026-12-23), the branch with the pool. Arm A, the serial arm,
-is `16a0f69152` (2026-12-23), the `origin/main` commit that arm B contains.
-Over 20 warm Python pairs on 2026-12-23 the p95 of the hook was 179.5 s in
-arm A and 63.3 s in arm B, against the 120 s goal of the workstream. The
-method gives a p95 for that sample alone. The longest arm B run of any sample
-of the set took 90.3 s on 2026-12-23, in the warm workflows sample. All 36
-arm B runs of the set on 2026-12-23, 33 scored and 3 not scored, exited 0
-with 8 workers and an empty `gates_run_in_caller`: no gate that the pool was
-offered ran in the caller (`PoolUse.summary` in
-`scripts/validation/pre_pr_jobs.py` builds that list from the offered gates).
-The pool was offered 132 of the 138 gate rows in each of those runs
-(`.project-toolkit/metrics/gate-latency-w8/worker-pool-set8.json`). That
-record holds two counts and an empty list for each run, and so no gate name.
-The runner offers the pool no row that it skips before the pool opens
-(`started_gates` in the same module). The comparison below, at the same
-commit on 2026-12-23, holds 6 such rows of its 138: 4 with the reason
-`policy.already_run` and 2 with `policy.ci_owned`
-(`.project-toolkit/metrics/gate-latency-w8/pre-pr-one-process-against-workers.json`,
-which names them). That 6 is also 138 less 132. The times are in
-`.project-toolkit/metrics/gate-latency-w8-results.md`. They describe one host
-with 48 CPUs on one day.
-
-The 14 `fix` commits that the amendment of 2026-12-21 counts at `28c13069fa`
-(2026-12-23 UTC) are ancestors of `676452d9b4` (2026-12-23), so set 8 measured
-them. The commit that adds this amendment follows `676452d9b4` and changes no
-path of the method's list: `lefthook.yml`, `pyproject.toml`, `uv.lock`,
-`scripts/validation` and `scripts/metrics`. The results file holds the
-command that checks the branch at any later head. A later change under those
-paths, outside a merge of `origin/main`, makes set 8 void, as a change under
-`scripts/validation/` did for sets 1 to 7. One standing set does not show
-that the code is settled.
-
-**A third comparison.** One run per mode at `676452d9b4` on 2026-12-23 UTC
-took 165.9 s in one process and 30.8 s with 8 workers, at 1-minute loads of
-7.33 and 2.20. Both runs gave the same 138 gate rows in the same order on
-2026-12-23, with the same state, reason and finding count in each row
-(`.project-toolkit/metrics/gate-latency-w8-proofs.md`). Like the two rows of
-the Context table, it is one run per mode and not a controlled comparison.
-The load was higher at the start of the one-process run. The count of two
-comparisons in the Context, in the first Positive line and in the Rationale
-row for the serial runner is that of 2026-12-20. With this one there are
-three on 2026-12-23, and it is the only one at the commit that set 8
-measured. The record of the first Context row moved to
-`.project-toolkit/metrics/gate-latency-w8/pre-pr-one-process-against-workers-bd57d1fac5.json`,
-and the proofs file keeps its figures in one paragraph.
-
-**The share of the job.** The Context reads "80% or more" from the stage
-record of set 7 (2026-12-18). The stage record now holds set 8 (2026-12-23).
-There the job is 80%, 80% and 82% of the summed job p50 values of arm A in
-the Python, Markdown and workflows samples, as whole percents. The Markdown
-share is 138.7 s of 173.9 s. That is 79.8% to one decimal place, so under
-80%. The Context sentence holds for set 7 and for two of the three samples
-of set 8. The job is the largest stage of arm A in all three.
+and gives set 9. The full text of this amendment moved on 2026-12-24 to the
+same file, as written on 2026-12-23. In short: set 8 measured arm B
+`676452d9b4` (2026-12-23) at a warm Python p95 of 63.3 s against 179.5 s in
+arm A. A third comparison at that commit gave the same 138 gate rows in one
+process and with 8 workers. The amendment says that a later change under the
+paths of the method's list, outside a merge of `origin/main`, makes set 8
+void. It changes no Decision item.
 
 ## Amendment 2026-12-24, timing set 9
 
@@ -488,7 +392,8 @@ third moved to
 There the job is 80%, 80% and 82% of the summed job p50 values of arm A in
 the Python, Markdown and workflows samples, as whole percents. The Markdown
 share is 141.0 s of 176.7 s. That is 79.8% to one decimal place, so under
-80%. The amendment of 2026-12-23 gives the same 79.8% for set 8. The job is
+80%. The full text of the amendment of 2026-12-23 gives the same 79.8% for
+set 8. The job is
 the largest stage of arm A in all three.
 
 ## Consequences
@@ -497,7 +402,8 @@ the largest stage of arm A in all three.
 
 - The pre-push job runs the same gates in less time on a host with free CPUs:
   27.2 s and 33.0 s against 139.8 s and 223.5 s in the two comparisons above.
-  The amendment of 2026-12-21 says which commits those describe.
+  The full text of the amendment of 2026-12-21 says which commits those
+  describe.
 - A lost worker and a refused start each have a tested outcome and a note on
   standard error. A stalled gate fails with a timeout row, and the standard
   error of its worker is replayed when there is any.
@@ -506,8 +412,8 @@ the largest stage of arm A in all three.
 ### Negative
 
 - More code to keep correct: process lifetime, signals, and `/proc` reads.
-  The amendment of 2026-12-21 lists the commits that followed each timing set
-  and the count of later fixes. The amendment of 2026-12-24 adds four fixes
+  The full text of the amendment of 2026-12-21 lists the commits that followed
+  each timing set and the count of later fixes. The amendment of 2026-12-24 adds four fixes
   that followed set 8; they are not among that count.
 - A pooled run fails when its workers pass 210 s, where a serial run would
   go on for as long as Lefthook allows.
@@ -516,7 +422,7 @@ the largest stage of arm A in all three.
 - macOS and Windows contributors keep the serial time.
 - No run exists on a host with fewer than 8 CPUs. There the runner starts
   fewer workers, and the gain is unknown. The amendment of 2026-12-21 gives
-  two runs with the CPUs limited on the large host.
+  two runs with the CPUs limited on the large host, each one sample.
 - The invariant in Decision item 2 rests on a test with a stated gap and on a
   written record, not on an operating system boundary. A gate that writes
   through a script the test cannot see would race with no failing test.
