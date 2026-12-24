@@ -116,9 +116,10 @@ def retried_snapshot() -> Retried:
 
     A worker starts empty. With these results a gate in a worker raises
     :class:`BaseRefreshTimeoutError` for a command that timed out in the caller, as
-    a gate in a serial run does. One difference stays: a timeout that a worker meets
-    after the pool started is remembered in that worker only, so another worker can
-    ask the remote once more, where a serial run would not.
+    a gate in a serial run does. One difference stays: a timeout first met after the
+    pool started is remembered only in the process that met it. That is a worker, or
+    the caller when it runs a gate whose worker gave no result. Another process can
+    then ask the remote once more, where a serial run would not.
 
     Returns:
         The command and result of each remembered retry, as a tuple that pickles.

@@ -26,7 +26,7 @@ true live here:
   difference stays: when the caller's query fails and a later one in a worker succeeds, each such
   worker prints the note, where the serial run prints it once. Each worker also adopts the results
   of the refreshes that the caller retried (``base_refresh.retried_snapshot``), so it does not ask
-  the remote again after a timeout.
+  the remote again after a timeout that the caller met before the pool opened.
 
 The pool puts one shared write in turn: several gates run ``git fetch`` on the base ref
 (``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller and each worker the
