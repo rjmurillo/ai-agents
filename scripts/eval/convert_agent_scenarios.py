@@ -52,6 +52,9 @@ ARCHIVE_DIR = "evals/_archive/agent-scenarios-v1"
 # Cases authored after the v1 archive froze. One `<agent>.json` per agent, same row format as the
 # archive. The converter reads them, so `--check` still owns every file under `evals/agents/`.
 EXTRA_DIR = "evals/agent-verdict-sources"
+# Cases the difficulty audit retired (#8334): `{"retired": [{"case": "<agent>/verdict-<id>"}]}`.
+# The source rows stay, so deleting a row here and converting again restores the case.
+RETIRED_FILE = "evals/_archive/retired-agent-cases.json"
 SPLIT_FILE = "split.json"
 Row = tuple[str, str, int, int]
 
@@ -139,11 +142,44 @@ def extra_sources(repo: Path) -> dict[Path, str]:
     return {path: path.stem for path in sorted(directory.glob("*.json"))}
 
 
+def retired_cases(repo: Path) -> set[str]:
+    """Read the retired case directories, each as `<agent>/verdict-<id>`.
+
+    Returns:
+        The names, empty when the file is absent.
+
+    Raises:
+        ConversionError: The file is unreadable or has another shape.
+    """
+    path = repo / RETIRED_FILE
+    if not path.is_file():
+        return set()
+    try:
+        return {str(row["case"]) for row in json.loads(path.read_text(encoding="utf-8"))["retired"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ConversionError(f"{RETIRED_FILE}: cannot read: {exc!r}") from exc
+
+
+def _drop_retired(repo: Path, cases: list[Case]) -> tuple[list[Case], list[str]]:
+    """Leave out the retired cases. A retired name with no source row is a failure.
+
+    Returns:
+        The active cases and the failure lines.
+    """
+    try:
+        retired = retired_cases(repo)
+    except ConversionError as exc:
+        return cases, [str(exc)]
+    unknown = sorted(retired - {case.rel_dir for case in cases})
+    active = [case for case in cases if case.rel_dir not in retired]
+    return active, [f"{RETIRED_FILE}: no source for {name}" for name in unknown]
+
+
 def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
     """Convert every mapped file, the archived sources first, then the post-archive sources.
 
     Returns:
-        Cases, one table row per file, and failure lines.
+        Active cases, one table row per file (retired cases still count there), and failure lines.
     """
     cases: list[Case] = []
     rows: list[Row] = []
@@ -172,7 +208,8 @@ def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
             cases.append(case)
             converted += 1
         rows.append((name, agent, len(scenarios), converted))
-    return cases, rows, failures
+    active, problems = _drop_retired(repo, cases)
+    return active, rows, failures + problems
 
 
 def reconcile(rows: list[Row]) -> str:

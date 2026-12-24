@@ -93,9 +93,12 @@ def test_every_agent_directory_is_listed() -> None:
 
 def test_the_loader_returns_every_archived_scenario_field_for_field() -> None:
     sources, archived, extra = _source_rows()
+    retired = conv.retired_cases(_REPO)
     # Strict equality per agent: the tree holds exactly the archive plus the post-archive sources,
-    # so a case with no source (or a source with no case) fails here and in `--check`.
-    for agent, rows in sources.items():
+    # less the retired cases, so a case with no source (or an active source with no case) fails
+    # here and in `--check`.
+    for agent, every in sources.items():
+        rows = {s: r for s, r in every.items() if f"{agent}/verdict-{s}" not in retired}
         loaded = {c["id"]: c for c in load_agent_cases(agent)}
         _expect(sorted(loaded), sorted(rows), f"{agent} case ids")
         for sid, row in rows.items():

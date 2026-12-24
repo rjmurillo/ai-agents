@@ -1,0 +1,99 @@
+{
+  "retired": [
+    {
+      "case": "code-reviewer/verdict-CR1",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR4",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR5",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR6",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR7",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR10",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR11",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR12",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR13",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR14",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR16",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "code-reviewer/verdict-CR20",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-AP-2",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-AP-5",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-AP-6",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-TR-1",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-TR-2",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-TR-4",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    },
+    {
+      "case": "qa/verdict-TR-5",
+      "audit": "2026-12-24-claude-opus-5-6",
+      "cold_passes": "3 of 3"
+    }
+  ]
+}
