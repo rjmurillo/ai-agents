@@ -39,6 +39,7 @@ Exit codes (AGENTS.md):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -181,15 +182,18 @@ def write_registry(path: Path, text: str) -> None:
     Raises:
         WatchError: The write or the replace failed; the old file is untouched (exit code 2).
     """
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    tmp = Path(name)
+    tmp: Path | None = None
     try:
+        handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        tmp = Path(name)
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
         tmp.chmod(path.stat().st_mode & 0o777)
         tmp.replace(path)
     except OSError as exc:
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
         msg = f"cannot write registry {path}: {exc}"
         raise WatchError(msg, EXIT_CONFIG) from exc
 
