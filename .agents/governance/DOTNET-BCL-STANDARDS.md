@@ -1,6 +1,6 @@
 # .NET BCL-Grade Code Standards
 
-<!-- doc-accuracy: external-sdk dotnet -- C# examples use the .NET base class library and xUnit, not this repository; ADR-124 tracks declaration proof -->
+<!-- doc-accuracy: external-sdk dotnet -- C# examples use the .NET base class library and xUnit, not this repository -->
 
 > **Status**: Canonical Source of Truth
 > **Last Updated**: 2026-02-21
