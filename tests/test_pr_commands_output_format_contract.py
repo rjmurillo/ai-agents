@@ -28,6 +28,8 @@ _HELPER_MODULES = frozenset(
         "code_scanning_scope.py",
         "code_scanning_transport.py",
         "commit_ancestry.py",
+        "fix_presence.py",
+        "git_process.py",
         "pr_comment_dedupe.py",
         "pr_comment_lookup.py",
         "pr_context_helpers.py",

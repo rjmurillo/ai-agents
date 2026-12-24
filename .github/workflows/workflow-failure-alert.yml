@@ -23,6 +23,7 @@ on:
       - "Agent-Skill Discriminator Check"
       - "CodeQL Analysis"
       - "Enforcement Closure"
+      - "Model Release Benchmarks"
       - "npm Publish"
       - "PR Maintenance"
       - "Workflow Coalescing Metrics"
