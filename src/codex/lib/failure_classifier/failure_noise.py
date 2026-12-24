@@ -83,15 +83,20 @@ def is_self_inflicted(command: str, error: str) -> bool:
 
 _TAIL_MAX_CHARS = 4_000
 _ANSI = re.compile(r"\x1b\[[\d;]*m")
+# ``Step 1 failed`` and ``stage 2/3 failed`` name one step. ``1 failed`` is a count of tests.
+# A Git hook pads its line with many dots. ``Connecting... Failed`` is one step as well.
+_FAILED_COUNT = (
+    r"(?:(?<![A-Za-z] )|(?<=[Tt]est )|(?<=[Tt]ests ))(?<![#/.-])\b[1-9]\d* failed\b(?! to\b)"
+)
 # A test runner, linter, compiler, or Git hook that ran and reported a failure.
 _VERDICT = re.compile(
     r"(?m)\[FAIL\]|^[ \t]*FAIL\b|^(?:FAILED|ERROR) \S+::|\bFailed![ \t]+- Failed:"
-    r"|\b[1-9]\d* failed\b(?! to\b)|\bfailed: tests?\b"
+    r"|" + _FAILED_COUNT + r"|\bfailed: tests?\b"
     r"|^FAILED \((?:failures|errors)=|\b\d+ passed\b[^\n]{0,80}\b[1-9]\d* errors?\b"
     r"|^\S{0,3} ?fail [1-9]\d*[ \t]*$|^Found [1-9]\d* errors?\b"
     r"|^[ \t]*(?:E[ \t]+)?AssertionError\b"
     r"|: error [A-Z]{2,6}\d{2,6}: "
-    r"|\.{3}[ \t]*Failed[ \t]*$|\bpre-(?:commit|push)\b[^\n]{0,40}\bFAILED\b"
+    r"|\.{4}[ \t]*Failed[ \t]*$|\bpre-(?:commit|push)\b[^\n]{0,40}\bFAILED\b"
 )
 _HELP_FLAG = re.compile(r"\s(?:--help|-h)(?![\w-])")
 _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")

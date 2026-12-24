@@ -209,6 +209,39 @@ def test_a_check_with_a_wrong_path_is_not_a_candidate(output: str) -> None:
     _assert_candidates(0, output, failed, worked)
 
 
+@pytest.mark.parametrize(
+    "step", ["Step 1", "step 12", "Step #3", "stage 2/3", "deploy v1.2", "job build-4"]
+)
+def test_a_numbered_step_that_failed_is_not_a_test_verdict(step: str) -> None:
+    failed, worked = "python3 -m pytest tests/test_a.py", "uv run python -m pytest tests/test_a.py"
+    _assert_candidates(1, f"{step} failed: Permission denied", failed, worked)
+    _assert_candidates(1, f"error: {step} failed: the server refused it")
+
+
+def test_a_progress_line_that_failed_is_not_a_hook_verdict() -> None:
+    _assert_candidates(1, "error: the server refused it\nConnecting... Failed")
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "1 failed in 0.31s",
+        "=== 12 failed, 52 passed in 5.37s ===",
+        "Tests:       1 failed, 3 passed, 4 total",
+        "Tests: 1 failed, 3 passed",
+        " Test Files  1 failed (1)",
+        "      Tests  1 failed | 3 passed (4)",
+        "Tests 1 failed",
+        "test result: FAILED. 3 passed; 1 failed; 0 ignored",
+        "  2 failed\n    [chromium] a.spec.ts",
+        "Summary (3 passed, 1 failed)",
+    ],
+)
+def test_a_count_of_failed_tests_is_a_verdict(summary: str) -> None:
+    output = f"error: Permission denied\n{summary}"
+    _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
+
+
 def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     output = "E   ModuleNotFoundError: No module named 'yaml'\n=== 1 failed, 3 passed in 1s ==="
     _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
