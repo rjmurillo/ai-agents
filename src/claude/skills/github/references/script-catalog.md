@@ -62,7 +62,8 @@ needs no `--attempt`; a pair that disagrees exits 1. An unknown attempt exits 3
 (`Error.Type` `NotFound`). `RunAttempt` in the output names the attempt read.
 `--tail-lines` adds `Tail`, the last lines of each log, beside `Snippets`. Use it
 when a long test summary does not fit the snippets. It works in every mode. When
-only the whole-run log was readable, `Tail` still holds that job's lines only.
+only the whole-run log was readable, `Tail` holds that job's lines only, and
+`LogScopeReason` says when there are none.
 The script reads failed jobs only: a named job that passed has no log here.
 
 ### `manage_squash_merge_message.py`
@@ -194,7 +195,8 @@ shows. `waiting_on_environment_approval` is the boolean agents branch on.
 Approving stays a human action in the GitHub UI.
 
 It returns no log text. For the failed log of a run, use
-`get_pr_check_logs.py --run-id <id>`. This script reads the latest attempt only.
+`get_pr_check_logs.py --run-id <id>`. `get_workflow_run.py` reads the latest
+attempt only.
 
 Parameters: `--run-id` (required), `--owner`, `--repo`.
 

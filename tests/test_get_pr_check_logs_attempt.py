@@ -75,13 +75,17 @@ def test_without_an_attempt_the_latest_one_is_read(capsys) -> None:
     rc, out = _main(capsys, _RUN, _rerun_actions)
     data = out["Data"]
     expect_equal((rc, data["FailingChecks"], data["RunAttempt"]), (0, 0, 2))
-    expect_equal(data["Message"], "No failed job in run 111; the run concluded success")
+    expect_equal(
+        data["Message"], "No failed job in attempt 2 of run 111; the run concluded success"
+    )
 
 
-def test_message_names_the_attempt_that_has_no_failed_job(capsys) -> None:
-    _, out = _main(capsys, [*_RUN, "--attempt", "2"], _rerun_actions)
-    message = "No failed job in attempt 2 of run 111; the run concluded success"
-    expect_equal(out["Data"]["Message"], message)
+def test_rerun_between_the_two_reads_does_not_mix_attempts(capsys) -> None:
+    first_read = iter([({"status": "completed", "conclusion": "failure", "run_attempt": 1}, "")])
+    _, out = _main(
+        capsys, _RUN, lambda endpoint: next(first_read, None) or _rerun_actions(endpoint)
+    )
+    expect_equal((out["Data"]["RunAttempt"], _names(out)), (1, ["lint", "pytest"]))
 
 
 def test_named_job_that_passed_says_which_attempt_was_read(capsys) -> None:
@@ -159,6 +163,14 @@ def test_run_scope_tail_holds_only_the_named_job(capsys) -> None:
     _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh(whole_run)))
     log = _first_log(out)
     expect_equal((log["LogScope"], log["Tail"]), ("run", "lint\ts\t##[error]a"))
+
+
+def test_empty_run_scope_tail_says_why(capsys) -> None:
+    flags = [*_RUN, "--attempt", "1", "--check-name", "lint", "--tail-lines", "5"]
+    _, out = _main(capsys, flags, _rerun_actions, _FakeGh(run_failed=_gh("pytest\ts\tc\n")))
+    log = _first_log(out)
+    expect_equal(log["Tail"], "")
+    expect(log["LogScopeReason"].endswith("the log of the run has no line of this job"), log)
 
 
 def test_tail_works_without_a_run_id(capsys) -> None:

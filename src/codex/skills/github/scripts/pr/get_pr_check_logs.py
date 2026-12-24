@@ -641,6 +641,10 @@ def get_check_logs(
         if excerpt.tail_lines:
             if job_id and log_result["Scope"] == "run":
                 log_lines = _job_lines(log_lines, str(check_result["Name"]))
+                if not log_lines:
+                    check_result["LogScopeReason"] = (
+                        f"{scope_reason}; the log of the run has no line of this job"
+                    )
             check_result["Tail"] = "\n".join(log_lines[-excerpt.tail_lines :])
 
         results.append(check_result)
@@ -788,10 +792,27 @@ def _get_object(endpoint: str, what: str) -> _Json:
     raise _SourceError(message, 3, error_type)
 
 
-def _read_run_jobs(run_endpoint: str, run_name: str) -> list[_Json]:
-    """Read every job under a run or run attempt endpoint, across all pages.
+def _run_name(run_id: int, attempt: int | None) -> str:
+    """Name a run, or one attempt of it, for a message.
 
-    A run endpoint lists the jobs of its latest attempt.
+    Returns:
+        A phrase that starts in lower case.
+    """
+    return f"attempt {attempt} of run {run_id}" if attempt else f"run {run_id}"
+
+
+def _run_endpoint(base: str, run_id: int, attempt: int | None) -> str:
+    """Build the endpoint of one run attempt.
+
+    Returns:
+        The path. Without ``attempt`` it answers for the latest attempt.
+    """
+    endpoint = f"{base}/runs/{run_id}"
+    return f"{endpoint}/attempts/{attempt}" if attempt else endpoint
+
+
+def _read_run_jobs(base: str, run_id: int, attempt: int | None) -> list[_Json]:
+    """Read every job of a run attempt, across all pages.
 
     Returns:
         The job objects.
@@ -799,12 +820,13 @@ def _read_run_jobs(run_endpoint: str, run_name: str) -> list[_Json]:
     Raises:
         _SourceError: A page could not be read, so the list is incomplete.
     """
-    what = f"Jobs of {run_name}"
+    endpoint = _run_endpoint(base, run_id, attempt)
+    what = f"Jobs of {_run_name(run_id, attempt)}"
     jobs: list[_Json] = []
     page = 1
     while True:
         query = f"per_page={_JOBS_PER_PAGE}&page={page}"
-        listing = _get_object(f"{run_endpoint}/jobs?{query}", what)
+        listing = _get_object(f"{endpoint}/jobs?{query}", what)
         if "jobs" not in listing:
             message = f"{what} read failed: response has no jobs list"
             raise _SourceError(message, 3, "ApiError")
@@ -830,15 +852,6 @@ def _job_to_check(job: _Json) -> _Json:
         "DetailsUrl": job.get("html_url") or "",
         "RunAttempt": job.get("run_attempt"),
     }
-
-
-def _run_name(run_id: int, attempt: int | None) -> str:
-    """Name a run, or one attempt of it, for a message.
-
-    Returns:
-        A phrase that starts in lower case.
-    """
-    return f"attempt {attempt} of run {run_id}" if attempt else f"run {run_id}"
 
 
 def _payload_from_run(
@@ -869,13 +882,13 @@ def _payload_from_run(
         attempt = job_attempt
         jobs = [job]
     run_name = _run_name(run_id, attempt)
-    run_endpoint = f"{base}/runs/{run_id}"
-    if attempt:
-        run_endpoint += f"/attempts/{attempt}"
-    run = _get_object(run_endpoint, run_name[0].upper() + run_name[1:])
+    run = _get_object(_run_endpoint(base, run_id, attempt), run_name[0].upper() + run_name[1:])
+    run_attempt = run.get("run_attempt")
+    # A rerun can start between the two reads, so the jobs come from this attempt.
+    jobs = jobs or _read_run_jobs(base, run_id, run_attempt)
     return {
-        "Checks": [_job_to_check(job) for job in jobs or _read_run_jobs(run_endpoint, run_name)],
-        "RunAttempt": run.get("run_attempt"),
+        "Checks": [_job_to_check(job) for job in jobs],
+        "RunAttempt": run_attempt,
         "RunStatus": run.get("status"),
         "RunConclusion": run.get("conclusion"),
     }
@@ -1022,14 +1035,12 @@ def _no_failing_summary(source: _Json, args: argparse.Namespace) -> str:
     Returns:
         One sentence.
     """
-    if args.check_name:
-        named = f"No failing checks among the named checks: {', '.join(args.check_name)}"
-        if not source.get("RunId"):
-            return named
-        return f"{named} ({_run_name(source['RunId'], source['RunAttempt'])})"
+    named = f"No failing checks among the named checks: {', '.join(args.check_name)}"
     if not source.get("RunId"):
-        return "No failing checks to analyze"
-    run = _run_name(source["RunId"], args.attempt)
+        return named if args.check_name else "No failing checks to analyze"
+    run = _run_name(source["RunId"], source["RunAttempt"])
+    if args.check_name:
+        return f"{named} ({run})"
     if args.job_id:
         return f"Job {args.job_id} of {run} has not failed"
     if source["RunStatus"] != "completed":
