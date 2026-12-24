@@ -187,14 +187,38 @@ def test_a_name_reaches_git_unchanged(
 
 def test_a_partial_clone_fetches_nothing(repo: Repo, tmp_path: Path) -> None:
     fix = repo.commit({_PATH: _FIXED})
-    repo.commit({_PATH: _BUGGY})
+    head = repo.commit({_PATH: _BUGGY})
     repo.git("config", "uploadpack.allowFilter", "true")
+    repo.git("config", "uploadpack.allowAnySHA1InWant", "true")
     clone = tmp_path / "partial"
     repo.git("clone", "-q", "--filter=blob:none", repo.root.as_uri(), str(clone))
     packs = sorted(clone.glob(".git/objects/pack/*"))
-    check = fix_presence.presence_checker(repo.head, str(clone))
+    check = fix_presence.presence_checker(head, str(clone))
     expect_equal(check(fix, _PATH), ("unknown", "blob-not-in-clone"))
+    later = repo.commit({_PATH: _FIXED})
+    comments = {"nodes": [{"body": f"Fixed in {later}."}]}
+    thread = {"id": "T", "isResolved": True, "path": _PATH, "comments": comments}
+    fixes = fix_presence.summarize_thread_fixes([thread], head, str(clone))
+    expect_equal(fixes["UnknownReasons"], {"missing-object": 1})
     expect_equal(sorted(clone.glob(".git/objects/pack/*")), packs)
+
+
+# Each level names the one below ten times, so nine small trees list a billion paths.
+def test_a_tree_that_repeats_itself_is_not_listed(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fix = repo.commit({_PATH: _FIXED})
+    level = repo.git("rev-parse", "HEAD:src")
+    raw = repo.root / "tree.raw"
+    for _ in range(9):
+        entries = (b"40000 d%d\0" % number + bytes.fromhex(level) for number in range(10))
+        raw.write_bytes(b"".join(entries))
+        level = repo.git("hash-object", "-w", "-t", "tree", str(raw))
+    head = repo.git("commit-tree", level, "-p", fix, "-m", "bomb")
+    monkeypatch.setattr(sys.modules["commit_ancestry"], "_MAX_OUTPUT_BYTES", 1_000_000)
+    verdict, detail = fix_presence.presence_checker(head, str(repo.root))(fix, _PATH)
+    expect_equal(verdict, "unknown")
+    expect_equal(detail, "git-error: git ls-tree printed more than 1000000 bytes")
 
 
 # The search of each file's text counts against the budget, not only the git calls.

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -32,14 +31,6 @@ build_report = _mod.build_report
 main = _mod.main
 
 
-def _completed_process(
-    argv: list[str], returncode: int, *, stdout: str = "", stderr: str = ""
-) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.CompletedProcess(
-        argv, returncode, stdout=stdout.encode(), stderr=stderr.encode()
-    )
-
-
 def _check_ancestor_run(
     *,
     verify_rc: int,
@@ -47,21 +38,19 @@ def _check_ancestor_run(
     merge_base_rc: int | None = None,
     disambiguate_stdout: str = "",
 ):
-    def _run(argv, **kwargs):
-        command = [str(part) for part in argv]
-        assert command[:3] == ["git", "-C", "."]
-        git_args = command[3:]
-        if git_args[:2] == ["rev-parse", "--verify"]:
-            return _completed_process(command, verify_rc, stdout=verify_stdout)
-        if git_args[:2] == ["merge-base", "--is-ancestor"]:
+    def _run(repo_path, *git_args):
+        assert repo_path == "."
+        if git_args[:2] == ("rev-parse", "--verify"):
+            return verify_rc, verify_stdout, ""
+        if git_args[:2] == ("merge-base", "--is-ancestor"):
             assert merge_base_rc is not None
-            return _completed_process(command, merge_base_rc)
-        if git_args[:1] == ["rev-parse"] and any(
+            return merge_base_rc, "", ""
+        if git_args[:1] == ("rev-parse",) and any(
             arg.startswith("--disambiguate=") for arg in git_args[1:]
         ):
-            return _completed_process(command, 0, stdout=disambiguate_stdout)
-        assert git_args[:1] == ["for-each-ref"], f"unexpected subprocess call: {command}"
-        return _completed_process(command, 0)
+            return 0, disambiguate_stdout, ""
+        assert git_args[:1] == ("for-each-ref",), f"unexpected git call: {git_args}"
+        return 0, "", ""
 
     return _run
 
@@ -322,7 +311,7 @@ def test_incomplete_comment_pagination_fails_closed() -> None:
 
 def test_check_ancestor_classifies_git_exit_codes() -> None:
     with patch(
-        "subprocess.run",
+        "commit_ancestry.run_git",
         side_effect=_check_ancestor_run(
             verify_rc=0,
             verify_stdout="abc1234\n",
@@ -331,7 +320,7 @@ def test_check_ancestor_classifies_git_exit_codes() -> None:
     ):
         assert check_ancestor("abc1234", "b" * 40, ".") == (True, "reachable", "")
     with patch(
-        "subprocess.run",
+        "commit_ancestry.run_git",
         side_effect=_check_ancestor_run(
             verify_rc=0,
             verify_stdout="abc1234\n",
@@ -340,7 +329,7 @@ def test_check_ancestor_classifies_git_exit_codes() -> None:
     ):
         assert check_ancestor("abc1234", "b" * 40, ".") == (False, "unreachable", "")
     with patch(
-        "subprocess.run",
+        "commit_ancestry.run_git",
         side_effect=_check_ancestor_run(
             verify_rc=1,
             disambiguate_stdout="abc1234\ndef5678\n",
@@ -348,7 +337,7 @@ def test_check_ancestor_classifies_git_exit_codes() -> None:
     ):
         assert check_ancestor("abc1234", "b" * 40, ".")[:2] == (False, "ambiguous")
     with patch(
-        "subprocess.run",
+        "commit_ancestry.run_git",
         side_effect=_check_ancestor_run(
             verify_rc=1,
             disambiguate_stdout="",

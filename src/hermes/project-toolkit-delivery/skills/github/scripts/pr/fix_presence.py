@@ -98,8 +98,7 @@ _REMOVED_LINES_RETURNED = "removed-lines-returned"
 _NOTHING_DISTINCT = "no-new-text-to-compare"
 
 # The callers stop a reader after 120 seconds or more, and this check is advisory. No
-# git call of a comparison outlives the budget. An ancestor lookup that started inside
-# it keeps the time limit of commit_ancestry.py.
+# git call that this module makes outlives the budget.
 _BUDGET_SECONDS = 30
 _OUT_OF_TIME = "time-budget-spent"
 _MAX_FILE_BYTES = 1024 * 1024
@@ -125,6 +124,14 @@ class _Clone(NamedTuple):
             raise _CannotCompareError(_OUT_OF_TIME)
         return left
 
+    # In a partial clone, git would fetch each missing object over the network.
+    def git(self, *args: str) -> tuple[int, str, str]:
+        env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+        result = run_git(self.path, *args, timeout=self.seconds_left(), env=env)
+        if result[0] != 0:
+            self.seconds_left()  # A timeout means that the budget is spent.
+        return result
+
 
 def _open_clone(path: str) -> _Clone:
     return _Clone(path, time.monotonic() + _BUDGET_SECONDS)
@@ -137,12 +144,9 @@ class _CannotCompareError(Exception):
         super().__init__(detail)
 
 
-# In a partial clone, git would fetch each missing blob over the network, one by one.
 def _run(clone: _Clone, *args: str) -> str:
-    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
-    returncode, stdout, stderr = run_git(clone.path, *args, timeout=clone.seconds_left(), env=env)
+    returncode, stdout, stderr = clone.git(*args)
     if returncode != 0:
-        clone.seconds_left()  # A timeout means that the budget is spent.
         raise _CannotCompareError(git_error(stderr))
     return stdout
 
@@ -357,9 +361,10 @@ def _newest_comment_shas(thread: Record) -> list[str]:
 
 
 def _judge(clone: _Clone, sha: str, head_sha: str, path: str | None) -> Verdict:
-    if time.monotonic() >= clone.deadline:
-        return UNKNOWN, _OUT_OF_TIME
-    reachable, status, detail = check_ancestor(sha, head_sha, clone.path)
+    try:
+        reachable, status, detail = check_ancestor(sha, head_sha, clone.path, clone.git)
+    except _CannotCompareError as exc:
+        return UNKNOWN, str(exc)
     if reachable:
         return _check(clone, sha, head_sha, path)
     return UNKNOWN, detail or status

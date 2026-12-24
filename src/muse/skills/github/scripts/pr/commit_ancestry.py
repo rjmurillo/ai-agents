@@ -7,15 +7,52 @@ commit's change still stands at the head is the job of fix_presence.py.
 
 from __future__ import annotations
 
+import functools
+import os
 import re
 import subprocess
-from typing import TYPE_CHECKING
+import tempfile
+import time
+from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+    # run_git for one repository: git arguments in, (returncode, stdout, stderr) out.
+    Git = Callable[..., tuple[int, str, str]]
 
 _GIT_TIMEOUT_SECONDS = 30
+# A tree can name one subtree many times, so a small push can list a billion paths.
+_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
+_POLL_SECONDS = 0.05
 _HEX_SHA = re.compile(r"[0-9a-fA-F]{4,40}")
+
+
+# Python encodes an argument for the locale, but git stores names as bytes, mostly UTF-8.
+# Windows passes text to a process, so an argument stays as it is there.
+def _encode(arg: str) -> str | bytes:
+    if arg.isascii() or os.name == "nt":
+        return arg
+    return arg.encode("utf-8", errors="surrogateescape")
+
+
+# Wait for the end. Returns why the process was stopped, or "" when it was not.
+def _stop_at_limit(process: subprocess.Popen[bytes], output: IO[bytes], timeout: float) -> str:
+    deadline = time.monotonic() + timeout
+    reason = ""
+    while not reason:
+        try:
+            process.wait(min(_POLL_SECONDS, timeout))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                reason = f"timed out after {timeout:.0f}s"
+        if os.fstat(output.fileno()).st_size > _MAX_OUTPUT_BYTES:
+            reason = f"printed more than {_MAX_OUTPUT_BYTES} bytes"
+        if process.returncode is not None:
+            return reason
+    process.kill()
+    process.wait()
+    return reason
 
 
 def run_git(
@@ -24,26 +61,27 @@ def run_git(
     timeout: float = _GIT_TIMEOUT_SECONDS,
     env: Mapping[str, str] | None = None,
 ) -> tuple[int, str, str]:
-    """Run git; a timeout or a git that cannot start returns rc -1 and the reason.
+    """Run git with a limit on its time and on the size of its output.
 
-    The output is decoded here, not by subprocess, whose text mode turns a carriage
-    return into a newline. ``surrogateescape`` keeps a file name that is not UTF-8
-    exact, so it still names the same file when it goes back to git.
+    Returns:
+        (returncode, stdout, stderr). A git that cannot start, or that reached a
+        limit, gives rc -1 and the reason as stderr. The output is not decoded in
+        text mode, which turns a carriage return into a newline. ``surrogateescape``
+        keeps a file name that is not UTF-8 exact, so it can go back to git.
     """
-    try:
-        result = subprocess.run(
-            ["git", "-C", repo_path, *args],
-            capture_output=True,
-            check=False,
-            timeout=timeout,
-            env=env,
-        )
-    except subprocess.TimeoutExpired:
-        return -1, "", f"git {args[0]} timed out after {timeout:.0f}s"
-    except OSError as exc:
-        return -1, "", f"git could not run: {exc}"
-    stdout = result.stdout.decode("utf-8", errors="surrogateescape")
-    return result.returncode, stdout, result.stderr.decode("utf-8", errors="replace")
+    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+        try:
+            command = ["git", "-C", repo_path, *map(_encode, args)]
+            process = subprocess.Popen(command, stdout=output, stderr=errors, env=env)
+        except (OSError, ValueError) as exc:
+            return -1, "", f"git could not run: {exc}"
+        reason = _stop_at_limit(process, output, timeout)
+        if reason:
+            return -1, "", f"git {args[0]} {reason}"
+        output.seek(0)
+        errors.seek(0)
+        stdout = output.read().decode("utf-8", errors="surrogateescape")
+        return process.returncode, stdout, errors.read().decode("utf-8", errors="replace")
 
 
 def git_error(stderr: str) -> str:
@@ -51,8 +89,8 @@ def git_error(stderr: str) -> str:
     return f"git-error: {lines[0]}" if lines else "git-error"
 
 
-def _classify_unresolved(sha: str, repo_path: str) -> tuple[bool, str, str]:
-    returncode, stdout, stderr = run_git(repo_path, "rev-parse", f"--disambiguate={sha}")
+def _classify_unresolved(sha: str, git: Git) -> tuple[bool, str, str]:
+    returncode, stdout, stderr = git("rev-parse", f"--disambiguate={sha}")
     if returncode != 0:
         return False, "invalid", git_error(stderr)
     candidates = [line for line in stdout.splitlines() if line.strip()]
@@ -63,7 +101,7 @@ def _classify_unresolved(sha: str, repo_path: str) -> tuple[bool, str, str]:
     return False, "invalid", "missing-object"
 
 
-def _shadowing_ref(sha: str, repo_path: str) -> tuple[bool, str]:
+def _shadowing_ref(sha: str, git: Git) -> tuple[bool, str]:
     """Return (shadowed, git stderr): whether a ref is named like ``sha``.
 
     ``git rev-parse`` tries a ref of that name before an object-name prefix, so
@@ -90,13 +128,15 @@ def _shadowing_ref(sha: str, repo_path: str) -> tuple[bool, str]:
             f"refs/remotes/{sha}/HEAD",
         )
     }
-    returncode, stdout, stderr = run_git(repo_path, "for-each-ref", "--format=%(refname)")
+    returncode, stdout, stderr = git("for-each-ref", "--format=%(refname)")
     if returncode != 0:
         return False, stderr or f"git for-each-ref exited {returncode}"
     return any(line.strip().casefold() in exact for line in stdout.splitlines()), ""
 
 
-def check_ancestor(sha: str, head_sha: str, repo_path: str) -> tuple[bool, str, str]:
+def check_ancestor(
+    sha: str, head_sha: str, repo_path: str, git: Git | None = None
+) -> tuple[bool, str, str]:
     """Classify a SHA as (reachable, status, detail).
 
     status is reachable, unreachable, ambiguous, or invalid; the gate fails on
@@ -111,29 +151,28 @@ def check_ancestor(sha: str, head_sha: str, repo_path: str) -> tuple[bool, str, 
     ``$GIT_DIR`` (``$GIT_DIR/ABC1234``) before it tries an object. A lowercase
     name is never a root ref, so the first dwim entry cannot shadow it. The
     remaining ref dwim entries are checked by ``_shadowing_ref``, casefolded.
+
+    ``git`` replaces ``run_git`` for a caller with its own limits.
     """
     if not _HEX_SHA.fullmatch(sha):
         return False, "invalid", "not-a-sha"
     sha = sha.lower()
+    git = git or functools.partial(run_git, repo_path)
     # rev-parse --verify --quiet exits 1 when the name does not resolve to a
     # commit; any other nonzero exit is git itself failing.
-    returncode, stdout, stderr = run_git(
-        repo_path, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"
-    )
+    returncode, stdout, stderr = git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
     if returncode == 1:
-        return _classify_unresolved(sha, repo_path)
+        return _classify_unresolved(sha, git)
     if returncode != 0:
         return False, "invalid", git_error(stderr)
 
-    shadowed, probe_error = _shadowing_ref(sha, repo_path)
+    shadowed, probe_error = _shadowing_ref(sha, git)
     if probe_error:
         return False, "invalid", git_error(probe_error)
     if shadowed:
         return False, "invalid", "ref-name-collision"
 
-    returncode, _, stderr = run_git(
-        repo_path, "merge-base", "--is-ancestor", stdout.strip(), head_sha
-    )
+    returncode, _, stderr = git("merge-base", "--is-ancestor", stdout.strip(), head_sha)
     if returncode == 0:
         return True, "reachable", ""
     if returncode == 1:

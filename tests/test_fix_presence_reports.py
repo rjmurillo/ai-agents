@@ -282,10 +282,10 @@ def test_commit_outside_the_head_is_unknown(repo: Repo) -> None:
 def test_the_summary_stops_at_the_time_budget(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fix_presence, "_BUDGET_SECONDS", 0)
     fix = _reverted(repo)
-    with patch.object(fix_presence, "check_ancestor") as check_ancestor:
+    with patch.object(fix_presence, "run_git") as run_git:
         fixes = fix_presence.summarize_thread_fixes([_thread(fix)], repo.head, str(repo.root))
     expect_equal(fixes["UnknownReasons"], {"time-budget-spent": 1})
-    expect_equal(check_ancestor.call_count, 0)
+    expect_equal(run_git.call_count, 0)
 
 
 def test_skipped_threads_report_not_checked(repo: Repo) -> None:

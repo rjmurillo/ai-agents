@@ -10,10 +10,13 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal
 
 _SCRIPTS_DIR = (
     Path(__file__).resolve().parents[1] / ".claude" / "skills" / "github" / "scripts" / "pr"
@@ -259,7 +262,7 @@ class TestShaShape:
         ],
     )
     def test_non_hex_input_never_reaches_git(self, value: str) -> None:
-        with patch("subprocess.run", side_effect=AssertionError("git must not run")):
+        with patch("subprocess.Popen", side_effect=AssertionError("git must not run")):
             assert commit_ancestry.check_ancestor(value, "b" * 40, ".") == (
                 False,
                 "invalid",
@@ -296,3 +299,38 @@ class TestProbeFailure:
 
         assert result[:2] == (False, "invalid")
         assert result[2].startswith("git-error: ")
+
+
+_NAP_SECONDS = 5
+_NAP = ("-c", f"alias.nap=!sleep {_NAP_SECONDS}", "nap")
+
+
+# A hung child of git must not hold the caller either.
+@pytest.mark.skipif(sys.platform == "win32", reason="needs sleep")
+def test_a_git_that_hangs_is_stopped(repo) -> None:
+    started = time.monotonic()
+    returncode, stdout, reason = commit_ancestry.run_git(str(repo[0]), *_NAP, timeout=0.2)
+    expect_equal((returncode, stdout), (-1, ""))
+    expect("timed out" in reason, reason)
+    expect(time.monotonic() - started < _NAP_SECONDS, "the call waited for the child")
+
+
+def test_a_git_that_prints_too_much_is_stopped(repo, monkeypatch) -> None:
+    monkeypatch.setattr(commit_ancestry, "_MAX_OUTPUT_BYTES", 10)
+    returncode, stdout, reason = commit_ancestry.run_git(str(repo[0]), "rev-parse", "HEAD")
+    expect_equal((returncode, stdout), (-1, ""))
+    expect_equal(reason, "git rev-parse printed more than 10 bytes")
+
+
+# The locale's encoding can lack a character of a file name, or give it other bytes.
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows passes text to a process")
+def test_a_file_name_reaches_git_as_utf_8() -> None:
+    with patch("subprocess.Popen", side_effect=OSError) as start:
+        commit_ancestry.run_git(".", "ls-tree", "HEAD", "r\u00e9sum\u00e9", "raw\udcff")
+    expect_equal(start.call_args.args[0][-2:], [b"r\xc3\xa9sum\xc3\xa9", b"raw\xff"])
+
+
+def test_an_argument_that_cannot_be_passed_is_an_error() -> None:
+    returncode, _, reason = commit_ancestry.run_git(".", "ls-tree", "a\0b")
+    expect_equal(returncode, -1)
+    expect(reason.startswith("git could not run"), reason)

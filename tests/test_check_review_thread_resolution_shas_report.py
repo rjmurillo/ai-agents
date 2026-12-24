@@ -8,7 +8,6 @@ ancestry cache.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -57,26 +56,12 @@ def _report(*threads: dict[str, Any], complete: bool = True, result=(True, "reac
     return report, ancestor
 
 
-def _git_stub(*results: subprocess.CompletedProcess[bytes] | BaseException):
-    calls: list[dict[str, Any]] = []
-    queue = list(results)
-
-    def _run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
-        calls.append({"argv": argv, **kwargs})
-        result = queue.pop(0)
-        if isinstance(result, BaseException):
-            raise result
-        return result
-
-    return _run, calls
+def _git_stub(*results: tuple[int, str, str]):
+    return patch.object(commit_ancestry, "run_git", side_effect=results)
 
 
-def _done(
-    returncode: int, stdout: str = "", stderr: str = ""
-) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.CompletedProcess(
-        [], returncode, stdout=stdout.encode(), stderr=stderr.encode()
-    )
+def _done(returncode: int, stdout: str = "", stderr: str = "") -> tuple[int, str, str]:
+    return returncode, stdout, stderr
 
 
 def test_parsed_comment_reports_parsed_text_mode() -> None:
@@ -218,23 +203,19 @@ def test_partial_comment_fetch_with_complete_pages_fails() -> None:
 
 def test_check_ancestor_reports_missing_object() -> None:
     # 6195-A5
-    run, calls = _git_stub(_done(1), _done(0, stdout=""))
-    with patch("subprocess.run", side_effect=run):
+    with _git_stub(_done(1), _done(0, stdout="")):
         assert _mod.check_ancestor("abc1234", _HEAD, ".") == (False, "invalid", "missing-object")
-    assert all(call["timeout"] == commit_ancestry._GIT_TIMEOUT_SECONDS for call in calls)
 
 
 def test_check_ancestor_reports_non_commit_object() -> None:
     # 6195-A5
-    run, _ = _git_stub(_done(1), _done(0, stdout="abc1234ffff\n"))
-    with patch("subprocess.run", side_effect=run):
+    with _git_stub(_done(1), _done(0, stdout="abc1234ffff\n")):
         assert _mod.check_ancestor("abc1234", _HEAD, ".") == (False, "invalid", "not-a-commit")
 
 
 def test_check_ancestor_reports_ambiguous_count() -> None:
     # 6195-A5
-    run, _ = _git_stub(_done(1), _done(0, stdout="abc1234a\nabc1234b\n"))
-    with patch("subprocess.run", side_effect=run):
+    with _git_stub(_done(1), _done(0, stdout="abc1234a\nabc1234b\n")):
         reachable, status, detail = _mod.check_ancestor("abc1234", _HEAD, ".")
     assert (reachable, status) == (False, "ambiguous")
     assert detail.startswith("2 ")
@@ -255,26 +236,20 @@ def test_check_ancestor_reports_ambiguous_count() -> None:
     ids=["verify", "disambiguate", "merge-base", "ref-probe"],
 )
 def test_check_ancestor_names_git_errors(
-    results: tuple[subprocess.CompletedProcess[bytes]],
+    results: tuple[tuple[int, str, str], ...],
 ) -> None:
     # 6195-A5: a git failure is invalid (gate blocks) and carries git's message.
-    run, _ = _git_stub(*results)
-    with patch("subprocess.run", side_effect=run):
+    with _git_stub(*results):
         reachable, status, detail = _mod.check_ancestor("abc1234", _HEAD, ".")
     assert (reachable, status) == (False, "invalid")
     assert detail.startswith("git-error: fatal: ")
     assert "\n" not in detail
 
 
-@pytest.mark.parametrize(
-    "error",
-    [subprocess.TimeoutExpired(["git"], 30), FileNotFoundError("git")],
-    ids=["timeout", "no-git"],
-)
-def test_check_ancestor_survives_git_that_cannot_run(error: BaseException) -> None:
-    # 6195-A5: a hung or missing git is a named git error, not a crash.
-    run, _ = _git_stub(error)
-    with patch("subprocess.run", side_effect=run):
+def test_check_ancestor_survives_git_that_cannot_run() -> None:
+    # 6195-A5: a missing git is a named git error, not a crash. The limits of a git
+    # that hangs or prints too much are tested in test_commit_ancestry.py.
+    with patch("subprocess.Popen", side_effect=FileNotFoundError("git")):
         reachable, status, detail = _mod.check_ancestor("abc1234", _HEAD, ".")
     assert (reachable, status) == (False, "invalid")
-    assert detail.startswith("git-error: ")
+    assert detail.startswith("git-error: git could not run")
