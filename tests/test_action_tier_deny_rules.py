@@ -26,7 +26,6 @@ shared matcher model in `tests/claude_permission_matcher.py`:
 from __future__ import annotations
 
 import string
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -36,9 +35,6 @@ from tests.claude_permission_matcher import (
     _deny_rules,
 )
 from tests.push_chain_commands import KNOWN_FALSE_DENIALS, PUSH_THEN_FILE_TEST
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 _SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -280,20 +276,11 @@ def test_recorded_gap_stays_recorded(command: str) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("matcher", "command", "rule"),
-    [
-        pytest.param(_denied_by, "git push origin :feat/x", "Bash(git push * :*)", id="closed-gap"),
-        pytest.param(
-            _denied_by_whole_line,
-            PUSH_THEN_FILE_TEST[0],
-            "Bash(git push * -f *)",
-            id="retired-rule-7864",
-        ),
-    ],
-)
-def test_matcher_fires_on_a_rule_the_settings_lack(
-    matcher: Callable[[str, list[str]], list[str]], command: str, rule: str
-) -> None:
+def test_matchers_fire_on_rules_the_settings_lack() -> None:
     """Negative control for the absence tests above."""
-    assert matcher(command, [rule]) == [rule]
+    closed_gap = "Bash(git push * :*)"
+    retired = "Bash(git push * -f *)"
+    fired = _denied_by("git push origin :feat/x", [closed_gap])
+    fired += _denied_by_whole_line(PUSH_THEN_FILE_TEST[0], [retired])
+
+    assert fired == [closed_gap, retired]
