@@ -105,9 +105,11 @@ def display(text: str) -> str:
 
 
 def run_process(
-    command: Sequence[str], cwd: Path, timeout: float
+    command: Sequence[str], cwd: Path, timeout: float, env: Mapping[str, str] | None = None
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``command`` in ``cwd`` without a shell and capture its output as bytes.
+
+    ``env`` replaces the environment. The default passes on the caller's.
 
     Returns:
         The completed process, whatever its exit code.
@@ -117,7 +119,9 @@ def run_process(
             start raises another ``OSError``, so callers catch ``OSError`` only.
     """
     try:
-        return subprocess.run(command, cwd=cwd, capture_output=True, timeout=timeout, check=False)
+        return subprocess.run(
+            command, cwd=cwd, env=env, capture_output=True, timeout=timeout, check=False
+        )
     except subprocess.TimeoutExpired as exc:
         reason = f"{Path(command[0]).name} did not finish in {timeout} seconds"
         raise TimeoutError(reason) from exc

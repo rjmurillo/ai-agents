@@ -37,7 +37,7 @@ You get a findings table with one row per axis, a final verdict line, and an opt
 | Findings table | Columns: Axis, Verdict, Selection, Emoji, Summary. Skipped axes show their reason. |
 | Final verdict | `PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`, merged from all axes. |
 | Correctness row | An always-on `correctness` row from the code-review pass. |
-| Citation preflight line | The result of the check that runs before the axes, printed under the table. |
+| Citation preflight line | The result of the check that runs before the axes, printed under the table. Hermes has no such line. |
 | CodeQL status line | Printed under the table when the `security` axis ran. |
 | Flagged notes | After round 1 only: findings that do not count toward the verdict. |
 | Marker commit | An empty commit on top of the reviewed tip, written only on a PASS, or a WARN where every WARN was acknowledged. Never written when the citation preflight did not run. |
@@ -55,7 +55,7 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 
 ### Stages
 
-Before Stage 1, `citation_preflight.py` looks for `path:line` citations in other files that your diff made stale. A stale citation ends the review with `CRITICAL_FAIL` before any axis runs, so commit the fix and run `review` again. If the check cannot run, `review` tries it once more, then adds `UNKNOWN` to the verdict and writes no marker. A repository whose base branch has no `scripts/validation/citation_reverse_pass.py` passes this step.
+Before Stage 1, `citation_preflight.py` looks for `path:line` citations in other files that your diff made stale. A stale citation ends the review with `CRITICAL_FAIL` before any axis runs, so commit the fix and run `review` again. If the check cannot run, `review` tries it once more, then adds `UNKNOWN` to the verdict and writes no marker. A repository whose base branch has no `scripts/validation/citation_reverse_pass.py` passes this step. Hermes does not ship the script, so `review` there runs no citation check, and pre-push can still find a stale citation after the marker.
 
 1. Stage 1 is the `spec-compliance` gate. A Stage-1 `CRITICAL_FAIL` stops the review. Every other axis shows `SKIPPED`. A Stage-1 `UNKNOWN` (no spec found) does not stop it.
 2. Stage 2 runs the axes that `select_axes.py` picks from the changed paths and diff effects. `analyst` always runs. Callers can pin more axes.

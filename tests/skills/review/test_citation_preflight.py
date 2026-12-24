@@ -88,10 +88,10 @@ def answer_git(monkeypatch: pytest.MonkeyPatch, subcommand: str, **result: int |
     """Give one git subcommand a fixed result, and run every other command."""
     real = preflight.run_process
 
-    def fake(command, cwd, timeout):
+    def fake(command, cwd, timeout, env=None):
         if command[:2] == ["git", subcommand]:
             return SimpleNamespace(**{"returncode": 0, "stdout": b"", "stderr": b"", **result})
-        return real(command, cwd, timeout)
+        return real(command, cwd, timeout, env)
 
     monkeypatch.setattr(preflight, "run_process", fake)
 
@@ -106,6 +106,19 @@ def test_a_shifted_citation_exits_1_and_names_the_citing_line(tmp_path, capsys):
     out = lines(capsys)
     expect(any("docs/guide.md:1" in line and "src/config.py:12" in line for line in out), str(out))
     expect_equal(out[-1], "Citation preflight: STALE")
+
+
+def test_inherited_git_variables_do_not_select_another_repository(tmp_path, capsys, monkeypatch):
+    for name in ("stale", "clean"):
+        (tmp_path / name).mkdir()
+    stale, clean = (make_repo(tmp_path / name, "real") for name in ("stale", "clean"))
+    shift_the_cited_lines(stale)
+    commit(stale, "shift the cited lines")
+    monkeypatch.setenv("GIT_DIR", str(clean / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(clean))
+
+    expect_equal(run(stale), 1)
+    expect_equal(lines(capsys)[-1], "Citation preflight: STALE")
 
 
 def test_a_change_below_the_cited_line_exits_0(tmp_path, capsys):

@@ -6,14 +6,13 @@ the whole review runs again. This step finds those citations first.
 
 ## Command
 
-Run `citation_preflight.py` from the `scripts` directory of the loaded skill
-(`${CLAUDE_SKILL_DIR}/scripts` when the harness sets it), else beside `taste_lints.py`
-(the "Path resolution" section). An install that ships no such file skips this step.
-
 ```bash
-python3 <citation_preflight.py> --base-branch "$BASE_BRANCH"
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/review/scripts/citation_preflight.py --base-branch "$BASE_BRANCH"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
+- When no plugin root holds the script, run `citation_preflight.py` from the `scripts`
+  directory of the loaded skill with the same argument. A script you cannot find is an
+  exit 2, not a reason to skip the step.
 - Commit first. The checker reads commits, not uncommitted edits.
 - Allow the command 10 minutes. It takes seconds on a branch close to its base, and
   minutes on a branch far from it.

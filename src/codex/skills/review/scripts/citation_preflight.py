@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import os
 import sys
 import tarfile
 import tempfile
@@ -71,13 +72,25 @@ def tail(text: str) -> str:
     return "; ".join(text.strip().splitlines()[-3:]) or "no output"
 
 
+def child_env() -> dict[str, str]:
+    """Copy the environment without the caller's ``GIT_*`` variables.
+
+    An inherited ``GIT_DIR`` or ``GIT_WORK_TREE`` makes git read another repository,
+    whose clean result would hide a stale citation in this one.
+
+    Returns:
+        The environment for git and for the checker.
+    """
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+
+
 def git(root: Path, *args: str) -> bytes:
     """Run git in ``root``, and stop the preflight when it fails.
 
     Returns:
         Its stdout.
     """
-    done = run_process(["git", *args], root, GIT_TIMEOUT_SECONDS)
+    done = run_process(["git", *args], root, GIT_TIMEOUT_SECONDS, child_env())
     if done.returncode != 0:
         not_run(f"git {args[0]} failed: {tail(done.stderr.decode('utf-8', errors='replace'))}")
     return done.stdout
@@ -94,7 +107,7 @@ def resolve_base(root: Path, base_branch: str) -> str:
     """
     ref = f"refs/remotes/origin/{base_branch.removeprefix('origin/')}"
     command = ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
-    probe = run_process(command, root, GIT_TIMEOUT_SECONDS)
+    probe = run_process(command, root, GIT_TIMEOUT_SECONDS, child_env())
     if probe.returncode != 0:
         not_run(f"{ref} does not resolve; fetch it")
     return probe.stdout.decode("ascii").strip()
@@ -127,7 +140,7 @@ def run_checker(root: Path, base_sha: str, tree: Path) -> int:
     """
     argv = [sys.executable, "-I", "-X", "utf8", str(tree / CHECKER)]
     argv += ["--repo-root", str(root), "--base", base_sha]
-    done = run_process(argv, root, CHECKER_TIMEOUT_SECONDS)
+    done = run_process(argv, root, CHECKER_TIMEOUT_SECONDS, child_env())
     output = done.stdout.decode("utf-8", errors="replace")
     if done.returncode and not (done.returncode == 1 and FINDINGS_TEXT in output):
         error = done.stderr.decode("utf-8", errors="replace") or output
