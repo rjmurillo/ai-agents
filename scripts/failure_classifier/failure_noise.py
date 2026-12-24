@@ -107,7 +107,7 @@ _SAFETY_MARKERS: tuple[str, ...] = (
 
 
 def _scan_text(error: str) -> str:
-    """The start and the end of ``error`` without color codes: a summary comes last."""
+    # A test summary comes last, so a long output keeps its start and its end.
     if len(error) > SCAN_MAX_CHARS + _TAIL_MAX_CHARS:
         error = f"{error[:SCAN_MAX_CHARS]}\n{error[-_TAIL_MAX_CHARS:]}"
     return _ANSI.sub("", error)
@@ -135,10 +135,12 @@ _BLOCKER = re.compile(
     r"No module named|ModuleNotFoundError|\bpackages? (?:is|are) missing\b"
     r"|\bcommand not found\b|\bnot installed\b|\bnot found\. Install\b"
     r"|^(?:/\S*/)?env: [^\n]*(?:No such file|can't execute)|\bbad interpreter: No such file\b"
-    # A path after "module" or "spawn" is a wrong path. A Bash builtin under sh is a wrong shell.
+    # A path in place of a bare name is a wrong path. A Bash builtin under sh is a wrong shell.
     r"|\bcannot find (?:module|package) '[^'./\n][^'\n]*'|\bfailed to spawn: `[^`/\n]+`"
-    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:line )?\d+: (?!(?:declare|local|shopt|source|typeset|\[\[):)"
-    r"[^\s:/]+: not found$"
+    r"|\bNo such file or directory: '[\w-]+'|\bexecutable file not found in\b"
+    r"|\bspawn [\w-]+ ENOENT\b"
+    r"|^(?:/\S*/)?(?:da|ba)?sh: (?:(?:line )?\d+: )?"
+    r"(?!(?:declare|local|shopt|source|typeset|\[\[):)[^\s:/]+: not found$"
     r"|\.lock['\"]?: File exists|\bcould not (?:get|acquire)\b[^\n]{0,40}\block\b"
     r"|\bdatabase is locked\b|\bexecutables? already exist"
     r"|\bpermission denied\b|\bread-only file ?system\b|\boperation not permitted\b"

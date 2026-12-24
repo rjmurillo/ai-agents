@@ -34,12 +34,13 @@ On the fresh candidates the change keeps 43 real workarounds, loses 8, and gains
 
 The last row is the strictest one: the finder was not tuned on any candidate in it.
 
-The fresh comparison was planned after round 2 was scored. It was not part of the registered protocol. After it was scored, review moved the new noise rules out of `is_self_inflicted`, added missing-program wordings (`env`, `sh`, uv, Node), added errored-run verdicts, and made the scan read the end of a long output. The finder listed the same 216 candidates before and after (2026-12-23).
+The fresh comparison was planned after round 2 was scored. It was not part of the registered protocol. After it was scored, review moved the new noise rules out of `is_self_inflicted`, added missing-program wordings (`env`, `sh`, uv, Node), added errored-run verdicts, and made the scan read the end of a long output. All sources together, the finder listed 216 candidates before those changes and 217 after (2026-12-23). The extra one is real and comes from a round 1 source, so the table does not change.
 
 ## Limits
 
 - One judge model, Claude Sonnet, made every label. It saw no filter, score, or gate. No second labeler checked it.
 - The judge is not fully consistent. It labeled the zsh `path` slip KEEP in round 1 and DROP in round 2.
+- The judge saw the 8 calls after each failure. A success can come later than that, and `main` looks further ahead than this change. Without the leads whose success the judge could not see, the fresh numbers are 50 of 130 (38.5%) on `main` and 64 of 124 (51.6%) here (2026-12-23).
 - The labels are not committed, because each one describes a private transcript.
 - A pytest collection error that names a missing module counts as a blocker. The labels hold two such cases, one real and one not, so no rule was added.
 - All sessions belong to one operator.
