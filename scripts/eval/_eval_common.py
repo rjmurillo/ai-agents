@@ -407,7 +407,7 @@ def read_agent_source(path: Path) -> str:
         The text with its partials expanded.
 
     Raises:
-        ValueError: a partial cannot be expanded.
+        ValueError: a partial cannot be expanded, or the renderer cannot be loaded.
     """
     text = path.read_text(encoding="utf-8")
     if re.search(r"\{\{\s*>", text) is None:
@@ -415,7 +415,11 @@ def read_agent_source(path: Path) -> str:
     build_scripts = str(Path(__file__).resolve().parents[2] / "build" / "scripts")
     if build_scripts not in sys.path:
         sys.path.insert(0, build_scripts)
-    grammar = importlib.import_module("skill_template_grammar")
+    try:
+        grammar = importlib.import_module("skill_template_grammar")
+    except ImportError as exc:
+        problem = f"cannot load the partial renderer for {path}: {exc}. Run with `uv run python`."
+        raise ValueError(problem) from exc
     try:
         expanded: str = grammar.read_shared_source(path)
     except grammar.RENDER_ERRORS as exc:

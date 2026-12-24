@@ -42,6 +42,13 @@ def test_a_verbatim_body_needs_no_renderer(tmp_path: Path, monkeypatch: pytest.M
         pytest.fail(f"a verbatim body changed: {prompt!r}")
 
 
+def test_a_missing_renderer_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A runner maps ``ValueError`` to exit 2. An ``ImportError`` would be a traceback."""
+    monkeypatch.setitem(sys.modules, "skill_template_grammar", None)
+    with pytest.raises(ValueError, match="cannot load the partial renderer"):
+        common.read_agent_source(add_agent(tmp_path, "{{> widget-body}}\n"))
+
+
 @pytest.mark.parametrize(
     "agent",
     sorted(
