@@ -132,6 +132,14 @@ def test_a_verdict_that_mentions_a_blocker_is_not_a_candidate() -> None:
     _assert_candidates(0, output, "pytest tests/test_a.py", "uv run pytest tests/test_a.py")
 
 
+@pytest.mark.parametrize("summary", ["FAILED (errors=1)", "=== 3 passed, 1 error in 2.10s ==="])
+def test_a_suite_that_ran_and_hit_a_blocker_is_not_a_candidate(summary: str) -> None:
+    output = f"PermissionError: [Errno 13] Permission denied: 'a'\n{summary}"
+    _assert_candidates(
+        0, output, "python3 -m pytest tests/test_a.py", "python3 -m pytest tests/test_a.py -v"
+    )
+
+
 def test_a_blocker_counts_even_when_an_inline_program_hit_it() -> None:
     output = "File \"<string>\", line 1\nModuleNotFoundError: No module named 'yaml'"
     failed, worked = (

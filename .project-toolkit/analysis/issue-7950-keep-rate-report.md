@@ -34,7 +34,7 @@ On the fresh candidates the change keeps 43 real workarounds, loses 8, and gains
 
 The last row is the strictest one: the finder was not tuned on any candidate in it.
 
-The fresh comparison was planned after round 2 was scored. It was not part of the registered protocol. After it was scored, review moved the new noise rules out of `is_self_inflicted` and widened the missing-interpreter pattern. The finder listed the same 216 candidates before and after (2026-12-23).
+The fresh comparison was planned after round 2 was scored. It was not part of the registered protocol. After it was scored, review moved the new noise rules out of `is_self_inflicted`, widened the missing-interpreter pattern, and added two errored-run verdicts. The finder listed the same 216 candidates before and after (2026-12-23).
 
 ## Limits
 

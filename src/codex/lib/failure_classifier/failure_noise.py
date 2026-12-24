@@ -85,6 +85,7 @@ _ANSI = re.compile(r"\x1b\[[\d;]*m")
 _VERDICT = re.compile(
     r"(?m)\[FAIL\]|^[ \t]*FAIL\b|^FAILED \S+::|\bFailed![ \t]+- Failed:"
     r"|\b[1-9]\d* failed\b(?! to\b)|\bfailed: tests?\b"
+    r"|^FAILED \((?:failures|errors)=|\b\d+ passed\b[^\n]{0,80}\b[1-9]\d* errors?\b"
     r"|^\S{0,3} ?fail [1-9]\d*[ \t]*$|^Found [1-9]\d* errors?\b"
     r"|^[ \t]*(?:E[ \t]+)?AssertionError\b"
     r"|: error [A-Z]{2,6}\d{2,6}: "
