@@ -14,9 +14,9 @@ Returns the standardized skill output envelope (ADR-056) with PR metadata
 under Data.PullRequests for downstream processing.
 
 --current-branch returns the one PR of the checked-out branch, or an empty list.
-Use it instead of --head with the branch name: --head matches the name alone, so
-a fork that reuses the name matches too. gh resolves the branch's own PR, and
-finds it when the head is a fork.
+Use it instead of --head with the branch name: --head compares the name alone,
+so it also returns a fork's PR that reuses the name. gh resolves the branch's own
+PR, and finds it when the head is a fork.
 
 Exit codes follow ADR-035:
     0 - Success
