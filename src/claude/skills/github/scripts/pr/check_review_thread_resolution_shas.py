@@ -387,7 +387,7 @@ def build_report(
     fetched_pages_complete = thread_pages_complete and all(
         _thread_comments_complete(t) for t in threads
     )
-    cited: list[tuple[dict[str, Any], dict[str, Any], str, str]] = []
+    cited: list[tuple[Record, Record, str, str]] = []
     raw_scan_comments: list[dict[str, Any]] = []
     # One git lookup per SHA for the whole run, however many threads cite it.
     ancestry: dict[str, tuple[bool, str, str]] = {}
