@@ -7,6 +7,7 @@ module tripled `test_windows_path_filter_repo.py`'s run time.
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -76,9 +77,21 @@ def test_the_pruned_walk_keeps_every_node_that_can_name_a_file() -> None:
     assert not [n for n in walked if isinstance(n, ast.Name)]
 
 
-def test_names_reads_imports_literals_and_joined_runs_in_one_walk() -> None:
+def test_names_reads_imports_literals_and_joined_runs_in_one_walk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    walks: list[ast.AST] = []
+    original = wpf._walk
+
+    def counting(tree: ast.AST) -> Iterable[ast.AST]:
+        walks.append(tree)
+        return original(tree)
+
+    monkeypatch.setattr(wpf, "_walk", counting)
+
     modules, literals = wpf._names(ast.parse(_EVERY_NESTING))
 
+    assert len(walks) == 1
     assert modules == {"top.level", "pkg", "pkg.one", "pkg.two", "inner", "inner.three"}
     assert {"sub/script.py", "script.py", "case.py", "spec.py", "returns.py"} <= literals
 
