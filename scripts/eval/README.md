@@ -31,7 +31,20 @@ python3 scripts/eval/eval-skill-overlap.py \
 
 # Validate real Claude and Copilot CLI parity fixtures without model calls:
 uv run python scripts/eval/eval_runtime_parity.py --dry-run
+
+# Pilot: run the first 2 agent-vs-baseline fixtures live, once per variant,
+# and print each response with its grade. Writes nothing under runs/ or
+# reports/, so the pilot never counts toward the corpus results:
+python3 scripts/eval/eval-agent-vs-baseline.py --agent security \
+  --fixtures evals/security-spike/fixtures --pilot 2
 ```
+
+`--dry-run` makes no model calls. `--pilot N` (N from 1 to 4) makes real
+calls on the first N fixtures in file-name order, with one run per
+(fixture, variant) unless `--n-runs` is given. It refuses `--resume` and
+`--run-id` (exit 2). It stops with exit 4 at the first authentication failure
+and exits 3 when any other call errors. Add `--dry-run` to print the pilot's
+call count and cost first.
 
 ## Providers: the harness x billing matrix
 
