@@ -319,6 +319,39 @@ def test_human_summary_counts_run_scope_results(capsys) -> None:
     expect("=== j (run log) ===\nboom failure" in out, out)
 
 
+def _human_output(capsys, name: str, gh: _FakeGh) -> str:
+    actions = _FakeActions([{**_JOBS[1], "name": name}])
+    with (
+        patch("get_pr_check_logs_run_mode_copy.assert_gh_authenticated"),
+        patch(
+            "get_pr_check_logs_run_mode_copy.resolve_repo_params",
+            return_value=RepoInfo(owner="o", repo="r"),
+        ),
+        patch("get_pr_check_logs_run_mode_copy.gh_api_get", side_effect=actions),
+        patch("get_pr_check_logs_run_mode_copy.get_failed_steps", return_value={"Steps": []}),
+        patch("get_pr_check_logs_run_mode_copy.subprocess.run", side_effect=gh),
+    ):
+        _mod.main(["--run-id", "111", "--output-format", "human"])
+    return capsys.readouterr().out
+
+
+def test_nested_escapes_in_a_log_or_name_cannot_reach_the_terminal(capsys) -> None:
+    nested = "\x1b\x1b[0m]52;c;AAAA\x07"
+    log = _gh(f"##[error]boom {nested}\u202e\r\x9b2J")
+    out = _human_output(capsys, f"job{nested}", _FakeGh(job=log))
+    _, _, body = out.partition("\x1b[0m\n")
+    expect("boom" in body, out)
+    expect("]52;c;AAAA" in body, out)
+    expect(not set("\x1b\x07\r\x9b\u202e") & set(body), repr(body))
+
+
+def test_escapes_in_a_read_error_cannot_reach_the_terminal(capsys) -> None:
+    refused = _gh(stderr="bad \x1b]52;c;AAAA\x07", rc=1)
+    out = _human_output(capsys, "job", _FakeGh(refused, refused, refused, refused))
+    expect("\\u001b]52;c;AAAA\\u0007" in out, repr(out))
+    expect("\x07" not in out, repr(out))
+
+
 def test_job_of_another_run_exits_1(capsys) -> None:
     actions = _FakeActions([_job(9, "x", "failure", run_id=8)])
     rc, out = _main(capsys, ["--run-id", "111", "--job-id", "9"], actions)

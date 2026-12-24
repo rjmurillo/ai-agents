@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -991,6 +992,23 @@ def _check_log_summary(check_logs: list[_Json]) -> str:
     return summary
 
 
+def _visible_controls(text: str) -> str:
+    """Make terminal control and format characters visible, except newline and tab.
+
+    CI logs hold text that a pull request controls. Stripping escapes once is not
+    enough for a terminal, because a nested escape can form a new one.
+
+    Returns:
+        The text with each such character as a ``\\uXXXX`` escape.
+    """
+    return "".join(
+        char
+        if char in "\n\t" or unicodedata.category(char) not in {"Cc", "Cf"}
+        else f"\\u{ord(char):04x}"
+        for char in text
+    )
+
+
 def _log_text(check_logs: list[_Json]) -> str:
     """Lay out the failure snippets for a terminal, one block per check.
 
@@ -1004,7 +1022,7 @@ def _log_text(check_logs: list[_Json]) -> str:
         lines.extend(snippet["Context"] for snippet in log["Snippets"])
         if not log["Snippets"]:
             lines.append(log.get("Error") or log.get("Note") or "No failure text in the log")
-    return "\n".join(lines)
+    return _visible_controls("\n".join(lines))
 
 
 def _load_payload(
@@ -1038,7 +1056,7 @@ def _write_check_logs(output: _Json, fmt: str) -> int:
     # The caller asked for this run's logs, so reading none of them is a failure.
     if run_id and all(log["LogSource"] == "error" for log in check_logs):
         write_skill_error(
-            f"No log could be read for run {run_id}: {check_logs[0]['Error']}",
+            _visible_controls(f"No log could be read for run {run_id}: {check_logs[0]['Error']}"),
             3,
             error_type="ApiError",
             output_format=fmt,
