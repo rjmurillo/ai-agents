@@ -185,7 +185,8 @@ def run(args: argparse.Namespace, owner: str, repo: str) -> dict[str, Any]:
     if any(t.key == source_label.lower() for t in targets):
         raise UsageError("An issue cannot be linked to itself")
     current = fetch_relationships(owner, repo, args.issue)
-    resolved = [resolve_target(t) for t in targets]
+    hint = "To link a PR to an issue, put a closing keyword in the PR body."
+    resolved = [resolve_target(t, pull_request_hint=hint) for t in targets]
     # Plan every target before the first mutation, so a conflict on a later
     # target stops the run with nothing changed.
     plans = [(t, plan_action(args, t, current, source_label)) for t in resolved]

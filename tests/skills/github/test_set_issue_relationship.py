@@ -699,6 +699,7 @@ class TestSetIssueRelationshipTargets:
         result = _out(capsys)
         assert result["Error"]["Type"] == "InvalidParams"
         assert "pull request" in result["Error"]["Message"]
+        assert "closing keyword" in result["Error"]["Message"]
 
     def test_missing_target_not_found(self, _import_module, capsys):
         mod = _import_module

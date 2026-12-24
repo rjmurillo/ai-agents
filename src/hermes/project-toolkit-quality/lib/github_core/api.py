@@ -13,7 +13,8 @@ public import surface ``from .api import ...`` stays stable
   ``check_workflow_rate_limit``.
 
 Defined here: ``wait_for_pr_event`` waits on ``gh event listen`` between polls
-and sleeps when event streams are unavailable (end of this module).
+and sleeps when event streams are unavailable, and ``parse_target`` and
+``resolve_target`` turn an issue reference into a ``Target``.
 """
 
 from __future__ import annotations
@@ -2059,8 +2060,13 @@ def parse_target(text: str, owner: str, repo: str) -> Target:
     return Target(match["owner"] or owner, match["repo"] or repo, int(match["number"]))
 
 
-def resolve_target(target: Target) -> Target:
+def resolve_target(target: Target, pull_request_hint: str = "") -> Target:
     """Look up the target's node id and parent; reject pull requests.
+
+    Args:
+        target: The issue reference to look up.
+        pull_request_hint: What the caller tells the user to do instead when
+            the number is a pull request.
 
     Returns:
         The target with ``node_id`` and ``parent`` filled in.
@@ -2081,11 +2087,8 @@ def resolve_target(target: Target) -> Target:
         parent = node.get("parent")
         label = f"{parent['repository']['nameWithOwner']}#{parent['number']}" if parent else ""
         return target._replace(node_id=node["id"], parent=label)
-    message = (
-        f"{target.label} is a pull request, and this link takes issues only. "
-        "To link a PR to an issue, put a closing keyword in the PR body."
-    )
-    raise UsageError(message)
+    message = f"{target.label} is a pull request, and the target must be an issue"
+    raise UsageError(f"{message}. {pull_request_hint}" if pull_request_hint else message)
 
 
 def comment_bodies(payload: object) -> list[str]:

@@ -1633,6 +1633,10 @@ class FakeGitHub:
             return _completed(stderr=self._fault, rc=1)
         if "POST" in argv:
             self._comments.append(json.loads(kwargs["input"])["body"])
+        elif self._fault == "comment read times out":
+            raise subprocess.TimeoutExpired(cmd=argv, timeout=30)
+        elif self._fault.startswith("comment read: "):
+            return _completed(stderr=self._fault, rc=1)
         return self._reply([[{"body": body} for body in self._comments]])
 
     @staticmethod
@@ -1843,6 +1847,19 @@ class TestDuplicateOf:
                 _API_ERROR._replace(state="CLOSED", link="o/r#40"),
                 id="comment-fails-on-an-already-marked-issue",
             ),
+            # Without the read, a rerun could post the comment twice.
+            pytest.param(
+                {"state": "CLOSED", "fault": "comment read: rejected"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED"),
+                id="comment-read-fails-before-the-mark",
+            ),
+            pytest.param(
+                {"state": "CLOSED", "fault": "comment read times out"},
+                ["40", *_NOTE],
+                _API_ERROR._replace(state="CLOSED"),
+                id="comment-read-times-out-before-the-mark",
+            ),
             pytest.param(
                 {"fault": "close: rejected"}, [_AUTH_NAME], _API_ERROR, id="close-fails-auth-name"
             ),
@@ -1921,6 +1938,11 @@ class TestDuplicateOf:
         _, envelope = self._run(fake, capsys, "--duplicate-of", "40", *_NOTE, "--dry-run")
         reported = {key: envelope["Data"][key] for key in ("duplicateOf", "wouldComment")}
         assert reported == {"duplicateOf": "o/r#40", "wouldComment": not comments}
+
+    def test_pull_request_target_gets_no_linking_advice(self, capsys):
+        _, envelope = self._run(FakeGitHub(), capsys, "--duplicate-of", "60")
+        message = "o/r#60 is a pull request, and the target must be an issue"
+        assert envelope["Error"]["Message"] == message
 
     def test_bad_claim_blocks_the_close(self, capsys):
         fake = FakeGitHub()

@@ -580,20 +580,24 @@ def _post_comment(owner: str, repo: str, issue: int, body: str) -> str:
 
 
 def _comment_exists(owner: str, repo: str, issue: int, body: str, fmt: str) -> bool:
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            f"repos/{owner}/{repo}/issues/{issue}/comments?per_page=100",
-            "--paginate",
-            "--slurp",
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "gh",
+                "api",
+                f"repos/{owner}/{repo}/issues/{issue}/comments?per_page=100",
+                "--paginate",
+                "--slurp",
+            ],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        message = f"Failed to inspect issue #{issue} comments: {_failure_text(exc)}"
+        raise SystemExit(_write_subprocess_error(message, issue, fmt)) from exc
     if result.returncode != 0:
         error_str = result.stderr.strip() or result.stdout.strip()
         code = _write_subprocess_error(
