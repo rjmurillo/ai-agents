@@ -6,7 +6,8 @@ template, so ``.coderabbit.config.ts`` excludes the copies from review.
 
 CodeRabbit matches ``path_filters`` with Minimatch, where ``*`` stays inside one
 path segment. ``PurePosixPath.full_match`` has the same segment rule;
-``fnmatch`` does not, and would hide a glob that is too broad.
+``fnmatch`` does not, and would hide a glob that is too broad. CodeRabbit ignores
+case, so the matcher here does too.
 Source: https://docs.coderabbit.ai/pr-reviews/which-files
 """
 
@@ -35,14 +36,17 @@ def _path_filters(source: Path) -> list[str]:
     return _STRING_RE.findall(_COMMENT_RE.sub("", match["body"]))
 
 
+def _matches(path: str, glob: str) -> bool:
+    return PurePosixPath(path).full_match(glob, case_sensitive=False)
+
+
 def _is_reviewed(path: str, filters: list[str]) -> bool:
     """Apply CodeRabbit's rule: match an include if any exist, and no exclude."""
     excludes = [item[1:] for item in filters if item.startswith("!")]
     includes = [item for item in filters if not item.startswith("!")]
-    candidate = PurePosixPath(path)
-    if any(candidate.full_match(glob) for glob in excludes):
+    if any(_matches(path, glob) for glob in excludes):
         return False
-    return not includes or any(candidate.full_match(glob) for glob in includes)
+    return not includes or any(_matches(path, glob) for glob in includes)
 
 
 def _tracked_files() -> list[str]:
@@ -150,6 +154,7 @@ def test_bot_configuration_doc_lists_the_same_filters(filters: list[str]) -> Non
         ("src/claude/skills/memory/references/gate.md", ["!src/*/skills/*/SKILL.md"], True),
         ("src/hermes/pack/skills/memory/SKILL.md", ["!src/*/skills/*/SKILL.md"], True),
         ("src/claude/skills/memory/references/gate.md", ["!src/*/skills/**"], False),
+        ("src/claude/skills/memory/Bin/tool.py", ["!**/bin/**"], False),
         ("docs/a.md", ["src/**"], False),
         ("src/a.py", ["src/**", "!src/a.py"], False),
         ("docs/a.md", [], True),

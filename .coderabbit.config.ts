@@ -16,9 +16,9 @@
 //
 // Noise tuning comes from Issue #326: fewer than 20 comments per PR,
 // high-confidence findings only. path_filters below is the full list of files
-// this repository skips on top of CodeRabbit's defaults. It covers session and
-// analysis artifacts, Serena memories, and generated SKILL.md copies. Other
-// generated plugin files under src/ are still reviewed.
+// this repository skips on top of CodeRabbit's defaults: session and analysis
+// artifacts, Serena memories, *.generated.* files, bin/ and obj/ folders, and
+// generated SKILL.md copies. Other generated files under src/ are still reviewed.
 
 import { defineConfig } from "@coderabbitai/config";
 
@@ -227,8 +227,8 @@ export default defineConfig({
     // Exclusions only: one include pattern would turn this into an allowlist.
     // The SKILL.md entries are copies that build_all.py renders from
     // templates/skills/, which stays reviewed. `build_all.py --check` fails on
-    // a copy that drifts. Keep them on SKILL.md: references/ and scripts/ under
-    // src/claude/skills/ are hand-edited sources (issue #7854).
+    // a copy that drifts. Do not widen them to skills/**: src/claude/skills/ also
+    // holds hand-edited sources, such as references/ (issue #7854).
     path_filters: [
       "!.project-toolkit/sessions/**",
       "!.project-toolkit/analysis/**",
