@@ -690,7 +690,7 @@ def _write_verification_error(
 # Native "duplicate of" link (issue #8277). It needs the GraphQL closeIssue
 # mutation: gh 2.80.0 and older reject "gh issue close --duplicate-of", and
 # newer versions skip a closed issue.
-_DUPLICATE_OF = "duplicateOf { number repository { nameWithOwner } }"
+_DUPLICATE_OF = "duplicateOf { id number repository { nameWithOwner } }"
 
 _SOURCE_QUERY = f"""
 query($owner: String!, $repo: String!, $number: Int!) {{
@@ -715,23 +715,23 @@ class DuplicatePlan(NamedTuple):
     source_id: str
     target: Target
     current: str
-
-    @property
-    def already_marked(self) -> bool:
-        """True when GitHub already records this link."""
-        return self.current.lower() == self.target.key
+    already_marked: bool
 
 
-def _recorded_link(issue: dict) -> str:
+def _recorded_link(issue: dict) -> tuple[str, str]:
     """Read the canonical issue GitHub recorded.
 
+    Compare the node id, not the label: an old name of a renamed repository
+    still resolves to the same issue.
+
     Returns:
-        ``owner/repo#N``, or "" when the issue has no duplicate link.
+        The node id and ``owner/repo#N``, or two empty strings without a link.
     """
     canonical = issue.get("duplicateOf")
     if not canonical:
-        return ""
-    return f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
+        return "", ""
+    label = f"{canonical['repository']['nameWithOwner']}#{canonical['number']}"
+    return canonical["id"], label
 
 
 def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> DuplicatePlan:
@@ -756,7 +756,9 @@ def _resolve_duplicate(owner: str, repo: str, issue: int, duplicate_of: str) -> 
     if not source:
         message = f"GitHub returned no data for {source_label}"
         raise RuntimeError(message)
-    return DuplicatePlan(source["id"], resolve_target(target), _recorded_link(source))
+    target = resolve_target(target)
+    current_id, current = _recorded_link(source)
+    return DuplicatePlan(source["id"], target, current, current_id == target.node_id)
 
 
 def _plan_duplicate(args: argparse.Namespace, owner: str, repo: str, fmt: str) -> DuplicatePlan:
@@ -801,8 +803,8 @@ def _close_as_duplicate(plan: DuplicatePlan) -> str:
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
         return str(exc)
     issue = (data.get("closeIssue") or {}).get("issue") or {}
-    recorded = _recorded_link(issue)
-    if issue.get("state") == "CLOSED" and recorded.lower() == plan.target.key:
+    recorded_id, recorded = _recorded_link(issue)
+    if issue.get("state") == "CLOSED" and recorded_id == plan.target.node_id:
         return ""
     return (
         f"GitHub did not record the duplicate link to {plan.target.label} "

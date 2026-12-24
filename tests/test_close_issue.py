@@ -1598,6 +1598,8 @@ class TestDryRun:
 class FakeGitHub:
     """Holds issues o/r#50, o/r#40 and x/y#7, and pull request o/r#60.
 
+    The repository o/r was renamed from old/r, and the old name still resolves.
+
     It answers ``gh`` calls by their arguments, so a test checks the recorded
     state and not a call order.
     """
@@ -1638,6 +1640,7 @@ class FakeGitHub:
     def _read(self, fields):
         # GitHub ignores case in owner and repository names.
         label = f"{fields['owner']}/{fields['repo']}#{fields['number']}".lower()
+        label = label.replace("old/r#", "o/r#")
         node = {"__typename": "Issue", "id": self.issue_ids.get(label), "parent": None}
         if label == "o/r#60" and "issueOrPullRequest" in fields["query"]:
             node = {"__typename": "PullRequest"}
@@ -1659,8 +1662,11 @@ class FakeGitHub:
 
     def _link(self):
         name, _, number = self.link.partition("#")
-        canonical = {"number": int(number), "repository": {"nameWithOwner": name}} if name else None
-        return {"duplicateOf": canonical}
+        if not name:
+            return {"duplicateOf": None}
+        node_id = self.issue_ids[self.link]
+        repository = {"nameWithOwner": name}
+        return {"duplicateOf": {"id": node_id, "number": int(number), "repository": repository}}
 
 
 class Outcome(NamedTuple):
@@ -1701,6 +1707,7 @@ class TestDuplicateOf:
             pytest.param({}, ["40"], _MARKED, id="open"),
             pytest.param({}, ["#40"], _MARKED, id="hash-number"),
             pytest.param({}, ["O/R#40"], _MARKED, id="other-case"),
+            pytest.param({}, ["old/r#40"], _MARKED, id="renamed-repo"),
             pytest.param({}, ["x/y#7"], _MARKED._replace(link="x/y#7"), id="other-repo"),
             pytest.param({}, ["40", *_NOTE], _MARKED._replace(comments=["note"]), id="comment"),
             # Issue #7905 was closed as not planned, with no link recorded.
