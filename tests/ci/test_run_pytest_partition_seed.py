@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
 import pytest
 
 from scripts.ci import run_pytest_partition as mod
 from tests.ci.run_pytest_partition_helpers import capture_runner
-from tests.lib.expectations import expect_equal
 
 
 def _restore(root: Path, payload: bytes) -> Path:
@@ -74,18 +72,19 @@ class TestSeedLegDurations:
         assert not (tmp_path / mod.LEG_DURATIONS_DIR).exists()
 
 
-@pytest.mark.parametrize("restored", [b'{"a::t": 1.0}', None])
+@pytest.mark.parametrize(
+    ("restored", "expected"), [('{"a::t": 1.0}', "eaef75a88270\n"), (None, "missing\n")]
+)
 def test_a_split_leg_reports_the_map_it_partitioned_from(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, restored: bytes | None
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, restored: str | None, expected: str
 ) -> None:
     """The coverage job compares these files across legs (issue #7835)."""
     capture_runner(monkeypatch)
     monkeypatch.setattr(mod, "_PROJECT_ROOT", tmp_path)
-    expected = "missing"
     if restored is not None:
         (tmp_path / mod.DURATIONS_RESTORE_PATH).parent.mkdir()
-        (tmp_path / mod.DURATIONS_RESTORE_PATH).write_bytes(restored)
-        expected = hashlib.sha256(restored).hexdigest()[:12]
+        (tmp_path / mod.DURATIONS_RESTORE_PATH).write_text(restored, encoding="utf-8")
     mod.main(["--partition", "split-4"])
     report = tmp_path / mod.LEG_DURATIONS_DIR / mod.leg_digest_name("split-4")
-    expect_equal(report.read_text(encoding="utf-8"), f"{expected}\n")
+    if (reported := report.read_text(encoding="utf-8")) != expected:
+        pytest.fail(f"split-4 reported {reported!r}")
