@@ -14,7 +14,7 @@ Claims in the "Amended 2026-12-24 (issue #8284)" text on the Application B dispa
 | No root, closure path, or import root of the gate lies in either tree | absence | live probe with the verifier's own functions on the work tree | VERIFIED: 18 roots, 70 closure paths, 9 import roots; 0 overlap with each of the six exempt trees |
 | `test_the_live_closure_stays_clear_of_every_exempt_install_tree` pins six trees | behavior | negative control: add `"lib"` to the frozenset, run `pytest T`, restore | VERIFIED: 2 failed, 34 passed; both failures are this test |
 | `test_an_agent_link_under_an_import_root` kills the import-root condition for both new trees | behavior | negative control: loop over `()` in place of `roots` in `is_exempt`, run `pytest T`, restore | VERIFIED: 7 failed, 29 passed; both parameters of this test fail |
-| Rollback: remove the two classes and every new agent link fails again | behavior | run the new tests against the unchanged module | VERIFIED: 3 failed, 33 passed; `test_new_agent_links_exit_zero` fails |
+| Rollback: remove the two classes and every new agent link fails again | behavior | negative control: remove both classes from the frozenset, run `pytest T`, restore | VERIFIED: 5 failed, 31 passed; `test_new_agent_links_exit_zero` fails |
 | `.github/CODEOWNERS` has a `/templates/agents/` entry | path | read line 41 | VERIFIED |
 | `build_all.py --check` passes on this tree | behavior | `uv run python build/scripts/build_all.py --check` | VERIFIED: exit 0. That it fails a drifted agent copy is stated behavior of the check, not re-run here |
 | The file stays inside the lifecycle size cap | count | `wc -l` on the ADR | VERIFIED: 499 lines, 2026-12-24 |
