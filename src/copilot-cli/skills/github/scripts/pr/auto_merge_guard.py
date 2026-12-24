@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
@@ -272,10 +272,10 @@ def guard_auto_merge_before_final_thread_resolution(
 # a baseline. It reads the GitHub API alone, so it needs no checkout and no
 # knowledge of how any one ratchet counts.
 #
-# It does not see a merge these scripts do not make: the base moving in the
-# seconds between this check and the merge call, or auto-merge armed in the
-# GitHub UI or before a later push added the baseline edit. Pins kept in code,
-# such as a count constant in a test helper, are not matched either.
+# Known limits. The base can move in the seconds between this check and the merge
+# call. Auto-merge armed in the GitHub UI, or armed before a later push added the
+# baseline edit, runs none of these scripts. Pins kept in code, such as a count
+# constant in a test helper, are not matched.
 #
 # ``x_count_baseline.txt``, ``portability_baseline.json``, ``.jscpd-baseline.json``.
 # The suffix list keeps code such as ``baseline_helpers.py`` out.
@@ -357,30 +357,45 @@ def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str | None:
     return None
 
 
+def _missing_from_head(
+    repo_flag: str, trunk: str, head_sha: str, downstack: Mapping[int, str]
+) -> list[str]:
+    """Name each line of history the merge lands that ``head_sha`` lacks."""
+    bases = {trunk: trunk, **{sha: f"PR #{number}" for number, sha in downstack.items()}}
+    missing = []
+    for ref, name in bases.items():
+        behind = _behind_by(repo_flag, ref, head_sha)
+        if behind:
+            missing.append(f"{behind} commit(s) behind {name}")
+    return missing
+
+
 def stale_baseline_reason(
-    repo_flag: str, pr: int, head_sha: str, downstack: Sequence[int] = ()
+    repo_flag: str, pr: int, head_sha: str, downstack: Mapping[int, str] | None = None
 ) -> str | None:
     """Say why merging ``head_sha`` now could land a wrong baseline, or None.
 
-    ``downstack`` names the unmerged PRs a stack merge lands with ``pr``, bottom
-    first. They land as one tree, so the head is compared with the base of the
-    bottom one: the baseline edit can sit in one member while another is behind.
+    ``downstack`` maps each unmerged PR that a stack merge lands with ``pr`` to
+    its pinned head, bottom first. They land as one tree, so ``head_sha`` was
+    measured on that tree only if it holds the base of the bottom PR and every
+    pinned head. The baseline edit can sit in any member.
 
     Raises BaselineLookupError when GitHub cannot answer; treat that as a block.
     """
+    downstack = downstack or {}
     landing = [*downstack, pr]
     pulls = {number: _pull(repo_flag, number) for number in landing}
-    base = pulls[landing[0]][0]
-    behind = _behind_by(repo_flag, base, head_sha)
-    if behind == 0:
+    missing = _missing_from_head(repo_flag, pulls[landing[0]][0], head_sha, downstack)
+    if not missing:
         return None
     for number in landing:
         edit = _baseline_edit(repo_flag, number, pulls[number][1])
         if edit is not None:
+            remedy = "Update each PR of the stack from the bottom up" if downstack else "Update it"
             return (
-                f"PR #{number} {edit} and the head to merge is {behind} commit(s) behind "
-                f"{base}, so its checks may not have measured the tree that would land. "
-                f"Update the branch from {base}, wait for checks, then merge"
+                f"PR #{number} {edit}, and PR #{pr} is {' and '.join(missing)}, so its checks "
+                f"may not have measured the tree that would land. {remedy}, wait for checks, "
+                "then merge"
             )
     return None
 

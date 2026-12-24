@@ -324,6 +324,7 @@ class _StackGitHub(_GitHub):
 
     def __init__(self, repo: Path, bottom: str, top: str):
         super().__init__(repo, top)
+        self.unreadable = ""
         self.members = {self._BOTTOM: ("main", bottom), _PR: ("bottom", top)}
 
     def __call__(self, cmd, **kwargs):
@@ -337,6 +338,8 @@ class _StackGitHub(_GitHub):
             )
             return subprocess.CompletedProcess([], 1, stdout="", stderr=error)
         endpoint = next((part for part in argv if part.startswith("repos/")), "")
+        if self.unreadable and endpoint.endswith(self.unreadable):
+            return subprocess.CompletedProcess([], 1, stdout="", stderr="HTTP 502")
         if "-X" in argv:
             self.merged = True
             return self._ok({"status": "merged", "details": {"message": "merged", "uuid": "u"}})
@@ -377,6 +380,37 @@ class TestStackLandsAsOneTree:
         code, body = _run_merge(gh, capsys)
         assert (code, gh.merged) == (100, False)
         assert "1 commit(s) behind main" in body["Error"]["Message"]
+
+    def test_push_to_a_lower_member_after_the_top_branched_is_blocked(self, repo, capsys):
+        """Bottom lowers the baseline late; the top, cut earlier, adds a violation."""
+        _git(repo, "checkout", "-q", "-b", "bottom")
+        _commit(repo, "app.py", "x = 1\n")
+        _git(repo, "checkout", "-q", "-b", "top")
+        top = _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
+        _git(repo, "checkout", "-q", "bottom")
+        bottom = _commit(repo, _COUNT_BASELINE, "218\n")
+        gh = _StackGitHub(repo, bottom, top)
+        code, body = _run_merge(gh, capsys)
+        assert (code, gh.merged) == (100, False)
+        assert "1 commit(s) behind PR #7761" in body["Error"]["Message"]
+
+    def test_unreadable_stack_member_is_blocked(self, repo, capsys):
+        """The target answers, then the lookup of the member below it fails."""
+        gh = _stack(repo, main_moves=False)
+        gh.unreadable = f"/pulls/{_StackGitHub._BOTTOM}"
+        code, _ = _run_merge(gh, capsys)
+        assert (code, gh.merged) == (3, False)
+
+    def test_behind_stack_without_a_baseline_edit_merges(self, repo, capsys):
+        _git(repo, "checkout", "-q", "-b", "bottom")
+        bottom = _commit(repo, "app.py", "x = 1\n")
+        _git(repo, "checkout", "-q", "-b", "top")
+        top = _commit(repo, "more.py", "y = 1\n")
+        _git(repo, "checkout", "-q", "main")
+        _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
+        gh = _StackGitHub(repo, bottom, top)
+        code, _ = _run_merge(gh, capsys)
+        assert (code, gh.merged) == (0, True)
 
     def test_fresh_stack_merges(self, repo, capsys):
         gh = _stack(repo, main_moves=False)

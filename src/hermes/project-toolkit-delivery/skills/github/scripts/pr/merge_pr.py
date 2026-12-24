@@ -41,8 +41,9 @@ to a terminal status. ``--auto`` never takes this path.
 
 Baseline edits (issue #7896): a PR that edits a violation baseline file is
 refused with exit 100 while its head is behind the base, and always with
-``--auto``, because its checks did not measure the tree that would land. An
-unreadable answer is exit 3. See auto_merge_guard.py.
+``--auto``, because its checks may not have measured the tree that would land. A
+stack is judged as the one tree it lands: the head must also hold the head of
+every unmerged downstack PR. An unreadable answer is exit 3. See auto_merge_guard.py.
 
 Exit codes follow ADR-035:
     0 - Success
@@ -827,10 +828,10 @@ def _member_not_ready_reason(member: int, repo_flag: str, pinned_head: str) -> s
     return f"readiness check could not run (exit {result.returncode}): {detail}"
 
 
-def _stale_stack_baseline(ctx: _MergeContext, downstack: list[int]) -> list[str]:
+def _stale_stack_baseline(ctx: _MergeContext, pins: dict[int, str]) -> list[str]:
     """Return the reason the whole landing set could install a wrong baseline."""
     try:
-        reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha, downstack)
+        reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha, pins)
     except BaselineLookupError as exc:
         raise _MergeFailureError(
             f"could not check the stack for a stale baseline: {exc}; no merge attempted",
@@ -857,7 +858,7 @@ def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
             failures.append(f"#{member} ({reason})")
     if not failures and pins:
         # Each member passed against its own base; the stack lands as one tree.
-        failures += _stale_stack_baseline(ctx, list(pins))
+        failures += _stale_stack_baseline(ctx, pins)
     if failures:
         raise _MergeFailureError(
             f"merging PR #{ctx.pr} would also merge PRs that are not "
