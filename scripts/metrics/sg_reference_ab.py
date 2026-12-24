@@ -417,7 +417,7 @@ def _report_total_failure(rows: Sequence[RunResult]) -> None:
 def repo_root_for(module_file: Path) -> Path | None:
     """Repository root for the ``.env`` lookup, or None for a symlinked module.
 
-    Mirrors ``scripts/eval/_anthropic_api.py:59-74``: a symlinked module path
+    Mirrors ``scripts/eval/_anthropic_api.py:56-71``: a symlinked module path
     would move ``parents[2]`` and let a planted ``.env`` supply credentials, and
     ``resolve()`` would hide the symlink, so the check runs first.
     """

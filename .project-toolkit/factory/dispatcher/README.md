@@ -21,14 +21,14 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | Active workers | At most 6 |
 | New launches per cycle | At most 2 |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, `blocked:human` label, an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an abandoned issue whose body did not change since the abandon, an issue with a verified merge in the T3 state record |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
 
 ## State contract
 
-The state record holds four things:
+The state record holds five things:
 
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
@@ -48,6 +48,7 @@ The state record holds four things:
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh` or `t3`), the time, and the error line.
+5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 
 The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).
 
@@ -293,6 +294,7 @@ Record shape (`factory-dispatcher-state/v1`):
   "quota_outage": null,
   "dispatch_cycles": [],
   "quota_reports": [],
+  "blocked_human_reports": [],
   "merge_train": {"waiting": [], "active": null},
   "tier_b_incidents": {},
   "tier_a_promotions": {},
@@ -313,8 +315,8 @@ Record shape (`factory-dispatcher-state/v1`):
   owns it until T3 confirms the run has ended. `finished_at` records the
   final ledger write for verification.
 - Older records with no `pending_launch` have no outstanding reservation.
-- Older records with no `quota_outage`, `dispatch_cycles`, or `quota_reports`
-  start with no outage, dispatch history, or pending report.
+- Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
+  `blocked_human_reports` start with no outage, history, or pending report.
 - `written_at` is the runner's own write time. The lost-update check uses the
   confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
@@ -487,6 +489,10 @@ and PR or evidence link. Dispatch event lines cover the following:
   Include the hard-block proof in the report to June.
 - The provider enters or leaves quota outage mode. Report once per transition,
   with the T3 evidence link and transition ID.
+- A queue issue carries a valid `blocked:human` label under the [protocol rule](../protocol.md#the-blockedhuman-label)
+  and has no `blocked_human_reports` entry, or its `last_reported_at` is 24 hours old.
+  First check the task thread for a completed final message with that issue's line, newer than any
+  `last_reported_at`. If one exists, record its time and send nothing. The next ledger write sets the times.
 
 Record the compact receipt required by the director charter in the task
 thread after every cycle, including observations, trials, and live dispatch

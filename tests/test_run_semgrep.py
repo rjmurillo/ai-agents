@@ -75,6 +75,34 @@ class TestRunSemgrepTimeout:
             assert scanner.run() == 3
 
 
+@pytest.mark.parametrize(
+    ("severity", "dry_run", "expected"),
+    [
+        ("ERROR", False, 1),
+        ("HIGH", False, 1),
+        ("CRITICAL", False, 1),
+        ("MEDIUM", False, 0),
+        ("CRITICAL", True, 0),
+    ],
+)
+def test_run_maps_reported_severity_to_exit_status(
+    scanner: SemgrepScanner, severity: str, expected: int, *, dry_run: bool
+) -> None:
+    scanner.dry_run = dry_run
+    payload = {"results": [{"extra": {"severity": severity}}]}
+    with (
+        patch.object(scanner, "_check_semgrep_installed", return_value=True),
+        patch.object(scanner, "_get_changed_files", return_value=[Path("/repo/a.py")]),
+        patch(
+            "scripts.security.run_semgrep.subprocess.run",
+            return_value=_completed(0, stdout=json.dumps(payload)),
+        ),
+    ):
+        outcome = scanner.run()
+    if outcome != expected:
+        pytest.fail(f"{severity} finding gave exit {outcome}, expected {expected}")
+
+
 class TestRunSemgrepHappyPath:
     """Positive: findings are parsed from semgrep JSON output."""
 

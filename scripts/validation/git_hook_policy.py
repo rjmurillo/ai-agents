@@ -128,6 +128,7 @@ from scripts.validation.evidence import (
     CheckOutcome,
 )
 from scripts.validation.object_id import ZERO_SHA_LENGTHS, is_full_object_id
+from scripts.validation.semgrep_findings import findings_are_advisory
 from scripts.validation.session_scope import (
     added_session_paths_in_index,
     session_change_scope,
@@ -230,8 +231,7 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
 )
 ADR_ID_RE = re.compile(r"ADR-\d+", re.IGNORECASE)
 FRONTMATTER_FIELD_RE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
-# `type: ignore` is excluded because this gate owns security suppressions.
-# Issue #4039 tracks separate enforcement for typing suppressions.
+# This gate owns security suppressions. Issue #4039 tracks typing suppressions.
 SECURITY_SUPPRESSION_RE = re.compile(
     r"(?:#|//|/\*)\s*"
     r"(?:"
@@ -5311,8 +5311,6 @@ def _semgrep_command(
         "--config",
         config,
         "--error",
-        "--severity",
-        "ERROR",
         "--disable-nosem",
         "--no-git-ignore",
         "--x-ignore-semgrepignore-files",
@@ -5377,6 +5375,9 @@ def _verify_semgrep_targets(
         return _semgrep_target_failure(result, "Semgrep JSON lacks an error manifest")
     if any(not _is_tolerated_semgrep_parse_error(error, expected, repo_root) for error in errors):
         return _semgrep_target_failure(result, "Semgrep reported scan errors")
+    # --severity ERROR drops HIGH and CRITICAL. Clear only advisory finding exits.
+    if result.returncode == 1 and findings_are_advisory(payload):
+        result.returncode = 0
     return result
 
 
@@ -6642,14 +6643,13 @@ def _semgrep_target_failure(
 
 
 def run_semgrep(repo_root: Path) -> int:
+    # Use the manual scanner's unfiltered default to include HIGH and CRITICAL.
     result = _run_command(
         [
             sys.executable,
             "scripts/security/run_semgrep.py",
             "--config",
             "auto",
-            "--severity",
-            "error",
         ],
         repo_root,
         timeout_seconds=SEMGREP_TIMEOUT_SECONDS,

@@ -1,7 +1,7 @@
 ---
 id: ADR-054
 status: accepted
-date: 2026-07-20
+date: 2026-12-20
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -11,11 +11,29 @@ implemented: true
 
 # ADR-054: Local Security Scanning
 
-**Status**: Accepted (amended 2026-05-02, 2026-09-29)
+**Status**: Accepted (amended 2026-05-02, 2026-09-29, 2026-12-20)
 **Date**: 2026-02-19
-**Revised**: 2026-09-29
+**Revised**: 2026-12-20
 **Deciders**: Security Agent, DevOps Agent
 **Context**: Pre-push security scanning to complement CI-based CodeQL
+
+---
+
+## Amendment 2026-12-20: evaluate blocking severity from scan results
+
+In local fixture scans, Semgrep 1.171.0 and 1.189.0 both return `HIGH` and
+`CRITICAL` findings without a filter. On both versions, `--severity ERROR`
+drops those findings.
+The pre-push hook scans without a severity filter. After verifying the scan
+report, it clears Semgrep's finding exit only when all findings carry known
+advisory severities. This keeps `ERROR`, `HIGH`, and `CRITICAL` blocking and
+preserves a nonzero exit for unrecognized findings.
+
+The paired eval checks `ERROR`, `HIGH`, `CRITICAL`, `WARNING`, `INFO`, and
+a clean target. The sampled registry contained no `HIGH` or `CRITICAL` rules.
+See the [claims ledger](../critique/ADR-054-claims-ledger.md) for the live scan.
+
+Refs: issue #7723.
 
 ---
 
@@ -88,8 +106,8 @@ alternative considered, not a fallback.
 
 **Scope**: Changed files only (consistent with existing pre-push patterns).
 
-**Threshold**: Select Semgrep `ERROR` severity only. An `ERROR` finding blocks
-the push. Lower severities are not selected by this local command.
+**Threshold**: Semgrep `ERROR`, `HIGH`, and `CRITICAL` findings block the push.
+Known lower severities are advisory.
 
 **Local bypasses**: Git `--no-verify`, Lefthook disable and configuration
 override mechanisms, and direct hook edits technically exist. Repository policy
@@ -110,8 +128,9 @@ The script:
 
 1. Resolves each pushed ref update and its changed paths
 2. Filters to supported extensions: `.py`, `.ps1`, `.psm1`, `.js`, `.ts`, `.yaml`, `.yml`
-3. Runs `semgrep scan --config auto --severity ERROR --json` on matched files
-4. Blocks on ERROR findings and scanner execution failures
+3. Runs `semgrep scan --config auto --error --json` on matched files
+4. Verifies target coverage and scanner errors, then checks finding severities
+   to decide whether to block
 5. Rejects inline Semgrep suppressions
 
 ### Installation
@@ -181,9 +200,9 @@ environment. A missing executable is an environment failure, not a silent skip.
 ### Exit Code Handling
 
 Per ADR-035:
-- Exit 0: No findings
-- Exit 1: Findings found (blocking)
-- Exit 2: Configuration error (blocking)
+- Exit 0: Successful scan with no blocking findings
+- Exit 1: Blocking or unrecognized findings
+- Exit 2: Configuration or scan report error (blocking)
 - Exit 3: External tool error (blocking)
 
 ### Integration with ADR-041
@@ -219,4 +238,7 @@ fix or security-owner policy decision, not a justification-based bypass.
 ---
 
 **Supersedes**: None (extends ADR-041)
-**Amended by**: [Amendment 2026-09-29](#amendment-2026-09-29-the-900-second-budget-is-a-per-job-kill-ceiling); [Amendment 2026-05-02](#amendment-2026-05-02-cwe-22-scope-narrowing-for-the-security-scan-skill)
+**Amended by**:
+[2026-12-20](#amendment-2026-12-20-evaluate-blocking-severity-from-scan-results),
+[2026-09-29](#amendment-2026-09-29-the-900-second-budget-is-a-per-job-kill-ceiling),
+[2026-05-02](#amendment-2026-05-02-cwe-22-scope-narrowing-for-the-security-scan-skill)
