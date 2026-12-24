@@ -238,16 +238,24 @@ def test_recover_clears_a_marker_after_a_commit_adds_a_symlink(
     assert not scratch.exists()
 
 
-def test_recover_reads_a_target_name_as_a_literal_path(tmp_path: Path) -> None:
+@pytest.mark.skipif(os.name == "nt", reason="Windows forbids a colon in a file name")
+@pytest.mark.parametrize(("name", "lookalike"), [("t[1].py", "t1.py"), (":/t.py", "t.py")])
+def test_recover_reads_a_target_name_as_a_literal_path(
+    tmp_path: Path, name: str, lookalike: str
+) -> None:
     repo, _target = _create_repository(tmp_path / "repo")
-    bracketed, sibling = repo / "t[1].py", repo / "t1.py"
-    for path in (bracketed, sibling):
+    named, other = repo / name, repo / lookalike
+    named.parent.mkdir(exist_ok=True)
+    for path in (named, other):
         path.write_text("VALUE = 1\n", encoding="utf-8")
     _commit(repo, ".")
-    scratch, marker = _stale_run(repo, bracketed, "literal")
-    bracketed.write_text("VALUE = 2\n", encoding="utf-8")
+    scratch, marker = _stale_run(repo, named, "literal")
+    payload = json.loads(marker.read_text(encoding="utf-8"))
+    payload["targets"][0]["path"] = name
+    marker.write_text(json.dumps(payload), encoding="utf-8")
+    named.write_text("VALUE = 2\n", encoding="utf-8")
     _commit(repo, ".")
-    sibling.write_text("VALUE = 9\n", encoding="utf-8")
+    other.write_text("VALUE = 9\n", encoding="utf-8")
 
     assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
 
