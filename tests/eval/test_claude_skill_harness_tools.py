@@ -8,6 +8,7 @@ settings and checks that keep a read-only tool inside the workspace.
 from __future__ import annotations
 
 import json
+import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -21,7 +22,7 @@ from tests.lib.expectations import expect_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
-harness = shared.harness
+harness = sys.modules["_claude_skill_harness"]
 claude_env = shared.claude_env
 skill_dir = shared.skill_dir
 
