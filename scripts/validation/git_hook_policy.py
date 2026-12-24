@@ -8384,10 +8384,13 @@ def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
 
     Zero in a managed container, where the process ceiling leaves no room, and
     in CI, where one runner runs one job. Otherwise the part of the lefthook
-    cap that the budget and the margin do not use.
+    cap that the budget and the margin do not use. No hook runs a database build,
+    so the cap does not bound it and it waits as long as a selection does.
     """
     if budget < suite_budget or _in_ci():
         return 0.0
+    if _testmon_build_budget() is not None:
+        suite_budget = PRE_PUSH_SELECTION_TIMEOUT_SECONDS
     return max(0.0, PYTHON_TESTS_JOB_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
 
 
@@ -8554,7 +8557,18 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
     but not the way through. A dependency-file change makes testmon select
     every test, and the opt-in does not refresh the database, so the message
     names the variable that rebuilds it.
+
+    A killed build leaves a database that testmon reads as finished, so later runs
+    select every test it did not record. Nothing is skipped, but they overrun too.
     """
+    if outcome.timed_out and _testmon_build_budget() is not None:
+        print(
+            f"ERROR: the .testmondata build did not finish in {budget:g}s, so the database is "
+            f"partial. Run it again with a larger {TESTMON_BUILD_BUDGET_ENV}. A managed "
+            "container clamps it to 150s, too short for a cold build.",
+            file=sys.stderr,
+        )
+        return
     if not outcome.timed_out or suite_budget != PRE_PUSH_SELECTION_TIMEOUT_SECONDS:
         return
     print(

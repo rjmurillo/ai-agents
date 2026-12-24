@@ -259,6 +259,20 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
     assert "uv.lock" in err
 
 
+def test_a_build_that_spends_its_budget_says_the_database_is_partial(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _cold(monkeypatch, tmp_path)
+    monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, "1")
+    monkeypatch.setattr(git_hook_policy, "_run_command", _timing_out(1))
+    monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
+    assert git_hook_policy.run_pytest(tmp_path) != 0
+    err = capsys.readouterr().err
+    assert "build did not finish in 1s" in err
+    assert "partial" in err
+    assert git_hook_policy.TESTMON_BUILD_BUDGET_ENV in err
+
+
 def test_a_plain_test_failure_is_not_blamed_on_the_budget(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -127,6 +127,16 @@ def test_pytest_takes_a_slot_before_its_budget_starts(
     assert events[0][1] == "pytest"
 
 
+def test_a_database_build_waits_as_long_as_a_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The 900 s cap minus a 3300 s budget is negative, which would mean no wait (#7833)."""
+    monkeypatch.setattr(policy, "_in_ci", lambda: False)
+    selection = policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    expected = policy._pytest_headroom_wait_seconds(selection, selection)
+    monkeypatch.setenv(policy.TESTMON_BUILD_BUDGET_ENV, "3300")
+    assert policy._pytest_headroom_wait_seconds(3300, 3300) == expected > 0
+    assert policy._pytest_headroom_wait_seconds(3300, 150) == 0
+
+
 def test_pytest_wait_budget_fits_the_job_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CI", raising=False)
     selection = policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS

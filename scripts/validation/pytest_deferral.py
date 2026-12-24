@@ -70,5 +70,6 @@ def deferral_notice(
         ".github/workflows/pytest.yml runs every pytest leg in full.\n"
         f"  Set {full_suite_env}=1 to run the whole suite here (ADR-104).\n"
         f"  Set {build_budget_env}=<seconds> to run it and build the database that "
-        "later runs select from."
+        "later runs select from.\n"
+        "  A managed container clamps both to 150s, too short for a cold build."
     )

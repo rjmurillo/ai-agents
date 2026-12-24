@@ -82,6 +82,7 @@ def test_the_notice_names_the_count_the_ci_run_and_the_opt_in() -> None:
     assert "every push" not in notice
     assert "THE_OPT_IN=1" in notice
     assert "THE_BUILD=<seconds>" in notice
+    assert "container clamps both to 150s" in notice
     assert "seed" not in notice
 
 
