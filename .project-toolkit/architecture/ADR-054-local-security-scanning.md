@@ -57,7 +57,7 @@ traversal) create significant overhead". The proof keeps that early feedback for
 all SQL it cannot prove constant. The impact is under Limits, and the
 alternatives are below.
 
-A paired eval on 2026-12-23 scored the gate decision on 36 files with Semgrep
+A paired eval on 2026-12-24 scored the gate decision on 36 files with Semgrep
 1.189.0 and `--config auto`. Thirteen hold constant SQL that the rule flags, 21
 hold injection or unproved SQL, and two are clean controls. Fifteen cases were
 added after the first candidate, so the set is not held out. Six of them come
@@ -66,9 +66,9 @@ from the second panel review.
 | Gate | Correct |
 |---|---:|
 | Base `ae0544be06` (2026-12-23) | 23/36 |
-| Rule excluded for files without a SQLAlchemy import, `48972f1caf` (2026-12-23) | 16/36 |
+| Rule excluded for files without a SQLAlchemy import, `d68cecd488` (2026-12-24) | 16/36 |
 | Before the second panel review, `22f89010a8` (2026-12-23) | 32/36 |
-| This amendment, `48972f1caf` (2026-12-23) | 36/36 |
+| This amendment, `d68cecd488` (2026-12-24) | 36/36 |
 
 Alternatives rejected:
 
@@ -82,7 +82,7 @@ Alternatives rejected:
   suppressions, and an annotation proves nothing about the SQL.
 - **Document the literal-SQL pattern only.** Each false positive still costs a
   push attempt and a rewrite of safe code. The chosen proof costs one module of
-  285 lines (`48972f1caf`, 2026-12-23), which can clear injection if it is wrong.
+  296 lines (`d68cecd488`, 2026-12-24), which can clear injection if it is wrong.
   The closed shape list and the block on every unknown shape limit that cost.
 
 Limits:
@@ -107,8 +107,8 @@ Limits:
 - The remote Semgrep check has its own policy and does not change.
 
 To roll back, pass `lambda _finding: None` to `findings_are_nonblocking` in
-`scripts/validation/git_hook_policy.py`, and remove the unused `prove_constant`
-line and its two imports. The rule then blocks every match.
+`scripts/validation/semgrep_constant_sql.py`, and remove the unused `partial`
+import. The rule then blocks every match.
 
 Refs: issue #7876.
 
