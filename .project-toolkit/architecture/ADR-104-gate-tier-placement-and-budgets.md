@@ -958,13 +958,13 @@ applies to the seed and is overridden for the command, on this evidence:
 
 ### Decision
 
-1. Remove the `testmon-seed` job, the download modules and their tests.
+1. Remove the `testmon-seed` job, the download modules and their tests. This
+   supersedes the clause of Binding Change 3 (2026-11-26) that kept the job.
 2. Keep on-demand `git_hook_policy.py pytest` for the full-suite opt-in. Local
    selection stays, at no CI cost, until its Re-evaluation Trigger fires.
-3. With no `.testmondata`, the default run still collects only.
-   `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>` builds or refreshes it
-   locally. It replaces `AI_AGENTS_TESTMON_NO_SEED` and
-   `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS`, which only the seed job set.
+3. With no `.testmondata`, the default run still collects only. To build it or refresh its lane
+   copies, set `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS=<seconds>`. That replaces two variables only
+   the seed job set: `AI_AGENTS_TESTMON_NO_SEED` and `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS`.
 4. Every `pytest.yml` job obeys the 10 minute cap, with no exemption.
 
 Rejected, with reasons in the analysis file: fix each failing test,
@@ -973,8 +973,8 @@ Rejected, with reasons in the analysis file: fix each failing test,
 ### Consequences
 
 - The seed can no longer turn a run red when `Run Python Tests` is green, which narrows #7833's
-  criterion. `Test duration trend` (run 51476636820, 2026-12-24), `Python Security Checks` (run
-  51166131657, 2026-12-22) and the Windows path tests still can: each reports a real defect.
+  criterion. Other jobs outside that gate still can, by design: `Test duration trend` (run
+  51476636820, 2026-12-24), `Python Security Checks` (run 51166131657, 2026-12-22), Windows tests.
 - A cold checkout loses download-and-select. The first build runs every test. A
   managed container clamps it to 150 s, too short (whole-suite runs: 462 s, 575 s).
 - A test that fails only under tracing now shows up only in a local build.

@@ -53,8 +53,10 @@ use evidence and the options moved, unchanged in substance, to
 decision, the override, the reasons and the consequences. No decision changed.
 
 A later spec review found that the Consequences named one job outside `test-result`
-that can fail alone. The ADR now names all three and says it narrows the second
-criterion of issue #7833 to the seed. No decision changed.
+that can fail alone. The ADR now names more of them and says it narrows the second
+criterion of issue #7833 to the seed. The architect and correctness reviews then
+asked for two facts: the amendment supersedes a clause of Binding Change 3, and a
+build over an existing database refreshes its lane copies. No decision changed.
 
 ## Strategic checks
 
