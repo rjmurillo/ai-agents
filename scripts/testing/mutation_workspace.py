@@ -180,7 +180,7 @@ def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[T
 
 def _head_object(repo_root: Path, path: str) -> str | None:
     """Return the object id ``HEAD`` records for ``path``, or None when ``HEAD`` lacks it."""
-    entry = _run_git(repo_root, "ls-tree", "HEAD", "--", path)
+    entry = _run_git(repo_root, "--literal-pathspecs", "ls-tree", "HEAD", "--", path)
     if entry.returncode != 0:
         raise MutationWorkspaceError(
             f"cannot read mutation target from HEAD {path}: {entry.stderr.strip()}"
@@ -188,14 +188,48 @@ def _head_object(repo_root: Path, path: str) -> str | None:
     return entry.stdout.split()[2] if entry.stdout.strip() else None
 
 
-def _target_matches_head(repo_root: Path, path: str) -> bool:
+def _exists_at(repo_root: Path, path: str) -> bool:
+    """Return True when ``path`` itself exists, not a file reached through a symlinked parent."""
+    parents = (repo_root / parent for parent in Path(path).parents)
+    return os.path.lexists(repo_root / path) and not any(p.is_symlink() for p in parents)
+
+
+def _holds_object(repo_root: Path, path: str, head_object: str, *, exact_bytes: bool) -> bool:
+    """Return True when the file or symlink at ``path`` holds the content of ``head_object``."""
+    target = repo_root / path
+    if target.is_symlink():
+        link = _require_git_stdout(
+            repo_root,
+            "cat-file",
+            "blob",
+            head_object,
+            error=f"cannot read mutation target from HEAD {path}",
+        )
+        return os.readlink(target) == link
+    if not target.is_file():
+        return False
+    active_object = _require_git_stdout(
+        repo_root,
+        "hash-object",
+        *(("--no-filters",) if exact_bytes else ()),
+        "--",
+        path,
+        error=f"cannot hash active mutation target {path}",
+    )
+    return active_object == head_object
+
+
+def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
     """Return True when the index and the working tree both hold the ``HEAD`` state of ``path``.
 
     ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
-    skip-worktree, so the content is hashed too. A path that is absent everywhere matches.
+    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
+    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
+    A path that is absent everywhere matches.
     """
     status = _run_git(
         repo_root,
+        "--literal-pathspecs",
         "status",
         "--porcelain=v1",
         "--untracked-files=no",
@@ -209,18 +243,10 @@ def _target_matches_head(repo_root: Path, path: str) -> bool:
     if status.stdout:
         return False
     head_object = _head_object(repo_root, path)
-    if not os.path.lexists(repo_root / path):
-        return head_object is None
-    if head_object is None or not (repo_root / path).is_file():
-        return False
-    active_object = _require_git_stdout(
-        repo_root,
-        "hash-object",
-        "--",
-        path,
-        error=f"cannot hash active mutation target {path}",
-    )
-    return active_object == head_object
+    exists = _exists_at(repo_root, path)
+    if head_object is None or not exists:
+        return head_object is None and not exists
+    return _holds_object(repo_root, path, head_object, exact_bytes=exact_bytes)
 
 
 def _require_targets_match_head(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
@@ -299,13 +325,14 @@ def _require_targets_recoverable(repo_root: Path, targets: Sequence[TargetSnapsh
     uncommitted = [
         f"{path} [{state}]"
         for path, state in _validate_active_targets(repo_root, targets)
-        if state != "UNCHANGED" and not _target_matches_head(repo_root, path)
+        if state != "UNCHANGED" and not _target_matches_head(repo_root, path, exact_bytes=True)
     ]
     if uncommitted:
         raise MutationWorkspaceError(
             f"mutation targets differ from both the marker and HEAD: {', '.join(uncommitted)}. "
             "The difference may be a leftover mutant. Inspect it with "
-            "`git diff HEAD -- <path>`, commit or restore the path, then rerun recover."
+            "`git status -- <path>` and `git diff HEAD -- <path>`, commit or restore the "
+            "path, then rerun recover. See docs/runbooks/local-hook-failure.md."
         )
 
 

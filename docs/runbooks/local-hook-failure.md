@@ -262,10 +262,25 @@ uv run --frozen python -m scripts.testing.mutation_workspace recover
 `recover` clears a marker when each target matches the marker or matches
 `HEAD`, so a commit or a rebase that changed a target does not block it. It
 refuses a target with an uncommitted change, because that change may be a
-leftover mutant. Inspect the change with `git diff HEAD -- <path>`. Commit the
-change if it is yours, or restore the path if it is a mutant. Then run
-`recover` again. If the diff is empty, `git ls-files -v -- <path>` shows a
-lowercase letter or `S` when an index flag hides the change from Git.
+leftover mutant. Inspect the change:
+
+```bash
+git status -- <path>
+git diff HEAD -- <path>
+git ls-files -v -- <path>
+```
+
+Commit the change if it is yours. If it is a mutant, restore the path with
+`git restore --staged --worktree -- <path>`. Then run `recover` again.
+
+Two cases print an empty diff:
+
+- `git ls-files -v` shows a lowercase letter or `S`: an index flag hides the
+  change. Clear it with
+  `git update-index --no-assume-unchanged -- <path>` and
+  `git update-index --no-skip-worktree -- <path>`, then inspect again.
+- It shows `H` and `git status` is clean: only the line endings or a clean
+  filter differ. Move the file aside, then restore the path.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).

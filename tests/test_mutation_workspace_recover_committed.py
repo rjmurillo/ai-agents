@@ -105,6 +105,18 @@ def _edit_hidden_from_status(repo: Path, target: Path) -> None:
     target.write_text("VALUE = 3\n", encoding="utf-8")
 
 
+def _edit_line_endings_only(repo: Path, target: Path) -> None:
+    (repo / ".git" / "info" / "attributes").write_text("* text=auto eol=lf\n", encoding="utf-8")
+    target.write_bytes(b"VALUE = 2\r\n")
+    subprocess.run(["git", "add", "target.py"], cwd=repo, check=True, capture_output=True)
+    assert not subprocess.check_output(["git", "status", "--porcelain"], cwd=repo)
+
+
+def _edit_index_only(repo: Path, target: Path) -> None:
+    _edit_staged(repo, target)
+    target.write_text("VALUE = 2\n", encoding="utf-8")
+
+
 def _delete_unstaged(repo: Path, target: Path) -> None:
     target.unlink()
 
@@ -120,6 +132,8 @@ def _delete_hidden_from_status(repo: Path, target: Path) -> None:
         (_edit_unstaged, "MODIFIED"),
         (_edit_staged, "MODIFIED"),
         (_edit_hidden_from_status, "MODIFIED"),
+        (_edit_line_endings_only, "MODIFIED"),
+        (_edit_index_only, "MODIFIED"),
         (_delete_unstaged, "MISSING"),
         (_delete_hidden_from_status, "MISSING"),
     ],
@@ -186,5 +200,79 @@ def test_recover_refuses_a_committed_target_while_the_process_runs(
     assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_BLOCKED
 
     assert "still running" in capsys.readouterr().err
+    assert marker.exists()
+    assert scratch.exists()
+
+
+def _replace_file_with_symlink(repo: Path, target: Path) -> None:
+    target.unlink()
+    target.symlink_to("other.py")
+
+
+def _replace_parent_with_symlink(repo: Path, target: Path) -> None:
+    target.parent.rename(repo / "moved")
+    target.parent.symlink_to("moved")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need a privilege on Windows")
+@pytest.mark.parametrize("replace", [_replace_file_with_symlink, _replace_parent_with_symlink])
+def test_recover_clears_a_marker_after_a_commit_adds_a_symlink(
+    tmp_path: Path, replace: Callable[[Path, Path], None]
+) -> None:
+    repo, root_target = _create_repository(tmp_path / "repo")
+    target = repo / "package" / "target.py"
+    target.parent.mkdir()
+    root_target.rename(target)
+    (repo / "package" / "other.py").write_text("OTHER = 1\n", encoding="utf-8")
+    _commit(repo, ".")
+    scratch, marker = _stale_run(repo, target, "symlink")
+    payload = json.loads(marker.read_text(encoding="utf-8"))
+    payload["targets"] = [{"path": "package/target.py", "sha256": "0" * 64}]
+    marker.write_text(json.dumps(payload), encoding="utf-8")
+    replace(repo, target)
+    _commit(repo, ".")
+
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
+
+    assert not marker.exists()
+    assert not scratch.exists()
+
+
+def test_recover_reads_a_target_name_as_a_literal_path(tmp_path: Path) -> None:
+    repo, _target = _create_repository(tmp_path / "repo")
+    bracketed, sibling = repo / "t[1].py", repo / "t1.py"
+    for path in (bracketed, sibling):
+        path.write_text("VALUE = 1\n", encoding="utf-8")
+    _commit(repo, ".")
+    scratch, marker = _stale_run(repo, bracketed, "literal")
+    bracketed.write_text("VALUE = 2\n", encoding="utf-8")
+    _commit(repo, ".")
+    sibling.write_text("VALUE = 9\n", encoding="utf-8")
+
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_OK
+
+    assert not marker.exists()
+    assert not scratch.exists()
+
+
+def test_recover_keeps_the_marker_when_git_cannot_read_head(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target = _create_repository(tmp_path / "repo")
+    scratch, marker = _stale_run(repo, target, "unreadable")
+    target.unlink()
+    _commit(repo, "target.py")
+    run_git = mutation_workspace_git.run_git
+
+    def fail_ls_tree(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        if "ls-tree" in args:
+            return subprocess.CompletedProcess(args, 128, "", "injected ls-tree failure")
+        return run_git(root, *args)
+
+    monkeypatch.setattr(mutation_workspace, "_run_git", fail_ls_tree)
+
+    assert mutation_workspace.main(["recover", "--repo-root", str(repo)]) == EXIT_BLOCKED
+
+    assert "injected ls-tree failure" in capsys.readouterr().err
     assert marker.exists()
     assert scratch.exists()
