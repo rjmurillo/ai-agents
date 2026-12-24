@@ -21,8 +21,13 @@ BOOM = "boom happened"
 
 
 def _call(use_id: str, stamp: str, error: str | None = BOOM) -> list[JsonObject]:
-    call = {"type": "tool_use", "id": use_id, "name": "Read", "input": {"file_path": "x"}}
-    result = {
+    call: JsonObject = {
+        "type": "tool_use",
+        "id": use_id,
+        "name": "Read",
+        "input": {"file_path": "x"},
+    }
+    result: JsonObject = {
         "type": "tool_result",
         "tool_use_id": use_id,
         "is_error": error is not None,
