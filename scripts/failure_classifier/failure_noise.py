@@ -99,7 +99,12 @@ _USAGE_LINE = re.compile(r"(?mi)^[ \t]*usage:")
 _NOT_A_SCRIPT = r"(?!\S*(?:" + "|".join(map(re.escape, _PROBE_SUFFIXES)) + r")\b)"
 # A bare name that the system tried to run. A name with a separator or a drive is a path.
 _PROGRAM = _NOT_A_SCRIPT + r"[^\s'\"`\u2018\u2019/\\:]+"
-_ENV_PROGRAM = r"(?:/\S*/)?env: (?:can't execute )?['\u2018]?" + _PROGRAM + r"['\u2019]?: "
+# ``env`` shows a shebang whole: ``'python3 -u'``, or ``'python3\r'`` in a CRLF script.
+_ENV_PROGRAM = (
+    r"(?:/\S*/)?env: (?:can't execute )?['\u2018]?"
+    + _PROGRAM
+    + r"(?: -[^'\u2019\n]*)?(?:\\r)?['\u2019]?: "
+)
 # Node names a local file by path. A path inside an installed package is a broken install.
 _LOCAL_MODULE = r"(?!(?:[^'\n]*[/\\])?node_modules[/\\])(?:[./\\]|[a-z]:[/\\])"
 # ``env: 'node': No such file or directory`` is a missing program, not a missing path.

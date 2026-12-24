@@ -125,6 +125,8 @@ BLOCKERS = {
     "missing interpreter, macOS env": "env: node: No such file or directory",
     "missing interpreter, BusyBox env": "env: can't execute 'node': No such file or directory",
     "missing interpreter, other env path": "/bin/env: 'node': No such file or directory",
+    "missing interpreter, CRLF script": "env: \u2018python3\\r\u2019: No such file or directory",
+    "missing interpreter, shebang flag": "env: 'python3 -u': No such file or directory",
     "broken install, Node": "Error: Cannot find module '/r/node_modules/a/index.js'",
     "missing module, Node": "Error: Cannot find module 'vitest'",
     "missing program, uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file",
@@ -223,6 +225,11 @@ def test_a_verdict_after_a_long_output_still_counts() -> None:
 
 def test_a_missing_versioned_program_counts_for_a_command_that_is_not_a_check() -> None:
     _assert_candidates(1, "error: x\n[Errno 2] No such file or directory: 'python3.12'")
+
+
+@pytest.mark.parametrize("program", ["node", "python3\\r", "python3 -u"])
+def test_a_missing_interpreter_counts_for_a_command_that_is_not_a_check(program: str) -> None:
+    _assert_candidates(1, f"error: x\n/usr/bin/env: '{program}': No such file or directory")
 
 
 def test_a_uv_spawn_failure_counts_for_a_command_that_is_not_a_check() -> None:
