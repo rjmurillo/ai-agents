@@ -298,11 +298,11 @@ def tool_failure_findings(
     result inside the window. Every assistant record in the file feeds the pairing;
     only results inside the window can emit a failure.
 
-    A failed call counts once, for the session that made it: a record a resumed
+    A failed call counts once, for the session that recorded its result: a record a resumed
     session copied from an earlier one emits no failure and makes no run. When the
     earlier session's file is gone, its failures are not counted.
 
-    A finding's run rate is the sessions that made the failing call over the
+    A finding's run rate is the sessions that recorded the failing result over the
     sessions that had records of their own in the window.
 
     Returns:

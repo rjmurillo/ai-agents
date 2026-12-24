@@ -173,7 +173,7 @@ def read_transcripts(
 
     Returns:
         The findings, the state, the transcript files found, and the number of
-        sessions that had records in the window.
+        sessions that had records of their own in the window.
     """
     settings = config["sources"]["transcripts"]
     limits = config["thresholds"]
