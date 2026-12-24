@@ -17,7 +17,7 @@ Rules and the repeat on each model release: `evals/difficulty-audit/README.md`.
 
 Exit codes (AGENTS.md):
     0 - ok, including "a corpus is saturated"
-    1 - incomplete: a cold pass stopped early, or an active case has no first-try score
+    1 - incomplete: a selected case got no score, or an active case has no first-try score
     2 - config: bad argument, or a result, report, or case tree that cannot be used
     3 - external: a GitHub call failed
 """
@@ -78,7 +78,11 @@ def _report_rows(path: Path) -> list[CorpusRow]:
     """
     rows = cast("dict[str, list[CorpusRow]]", load_result(path)).get("corpora")
     keys = CorpusRow.__required_keys__
-    if not (isinstance(rows, list) and all(isinstance(r, dict) and keys <= r.keys() for r in rows)):
+    if not (
+        rows
+        and isinstance(rows, list)
+        and all(isinstance(r, dict) and keys <= r.keys() for r in rows)
+    ):
         msg = f"{path} is not an audit report"
         raise AuditError(msg)
     return rows
@@ -151,7 +155,7 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
 
 
 def _one(values: set[str | None], what: str) -> str:
-    if len(values) != 1:
+    if len(values) != 1 or None in values:
         msg = f"the runs do not share one {what}: {sorted(map(str, values))}"
         raise AuditError(msg)
     return str(values.pop())
@@ -179,6 +183,9 @@ def _load_runs(directories: Sequence[Path]) -> list[tuple[str, HostResult]]:
     Raises:
         AuditError: A directory holds no result, so its cases would silently go missing.
     """
+    if len({d.resolve() for d in directories}) != len(directories):
+        msg = "a run directory is given twice; its runs would count twice"
+        raise AuditError(msg)
     loaded = []
     for directory in directories:
         paths = [(tree, directory / tree / "result.json") for tree in TREES]
@@ -190,13 +197,13 @@ def _load_runs(directories: Sequence[Path]) -> list[tuple[str, HostResult]]:
     return loaded
 
 
-def _check_changes(args: argparse.Namespace, active: set[str]) -> None:
-    """Refuse a retired case that is still active, or a hardened case that is not.
+def _check_changes(args: argparse.Namespace, active: set[str], ran: set[str]) -> None:
+    """Refuse a retired case that is active or never ran, or a hardened case that is not active.
 
     Raises:
         AuditError: A name does not match the case trees, so the counts would be wrong.
     """
-    wrong = sorted({*args.retired} & active) + sorted({*args.hardened} - active)
+    wrong = sorted({*args.retired} - (ran - active)) + sorted({*args.hardened} - active)
     if wrong:
         msg = f"--retired or --hardened does not match the case trees: {', '.join(wrong)}"
         raise AuditError(msg)
@@ -215,7 +222,8 @@ def build_report(args: argparse.Namespace) -> Report:
         for key, items in read_runs(result, tree).items():
             runs.setdefault(key, []).extend(items)
     corpora = read_cases(args.root)
-    _check_changes(args, {f"{c.corpus}/{c.case}" for cases in corpora.values() for c in cases})
+    active = {f"{c.corpus}/{c.case}" for cases in corpora.values() for c in cases}
+    _check_changes(args, active, {"/".join(key) for key in runs})
     rows = audit(corpora, runs)
     report = Report(
         schema=1,
@@ -234,10 +242,10 @@ def build_report(args: argparse.Namespace) -> Report:
         retired=sorted(set(args.retired)),
         hardened=sorted(set(args.hardened)),
     )
-    gaps = [str(r.get("partialReason")) for r in results if r.get("partial")]
+    # A later run can fill the gaps of a pass that stopped early, so missing scores decide.
     if missing := sum(row["not_run"] + row["errored"] for row in rows):
-        gaps.append(f"{missing} active cases have no first-try score")
-    report["incomplete"] = gaps
+        early = [str(r.get("partialReason")) for r in results if r.get("partial")]
+        report["incomplete"] = [*early, f"{missing} active cases have no first-try score"]
     return report
 
 

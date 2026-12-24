@@ -27,7 +27,7 @@ graders pass.
 
 ## What happens to a saturated corpus
 
-The report plans each case that passed on the first try.
+The report plans each case of such a corpus that passed on the first try.
 
 | Action | When |
 |---|---|
@@ -69,6 +69,10 @@ python3 scripts/eval/difficulty_audit.py report $A/first $A/confirm \
     --out evals/difficulty-audit/<date>-<id> \
     --previous evals/difficulty-audit/<last>/report.json --file-issue
 ```
+
+Do not mix runs from before and after an edit of a case. The report finds a
+case by its name, so an old pass would count for the new text. Give an edited
+case a new name, or leave its old runs out.
 
 `--file-issue` files one issue, labeled `eval-difficulty-audit`, that lists the
 corpora that crossed the line since `--previous`. Without `--previous`, every

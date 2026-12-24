@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Run eval cases cold for `difficulty_audit.py` (issue #8334): the case and an empty plugin.
 
 The pass goes through `evals/skills/run.py`, which owns the host command line, the cost ceiling,
@@ -16,10 +17,10 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol, cast
 from difficulty_audit_core import TREES, AuditError, HostResult, read_runs
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-    from difficulty_audit_core import CaseInfo
+    from difficulty_audit_core import CaseInfo, Run
 
 MANIFEST = {"name": "cold", "version": "0.0.0", "description": "Empty: the model runs alone."}
 CONCURRENCY = 8
@@ -102,7 +103,8 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     does not decide success. A usable, complete result file does.
 
     Returns:
-        "" when every case has a scored run, else the reason the pass is incomplete.
+        "" when the pass finished and every case has a scored run. Else the reason, and the name of
+        each case without a score, so they can run again with `--only`.
     """
     argv = ["--out", str(plan.out), "--max-cost-usd", f"{plan.max_cost_usd:.2f}"]
     argv += ["--judge-model", plan.judge_model, "--stage", "0", "--kind", "baseline"]
@@ -110,18 +112,25 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     argv += ["--", "--ablation", "none", "--runs", str(plan.runs)]
     argv += ["--concurrency", str(CONCURRENCY), "--model", plan.model]
     code, timed_out = runner.run_pass(argv, build=cold_builder(cases, plan.tree), ledger=ledger)
-    if timed_out or code == runner.EXIT_CONFIG:
-        return timed_out or "the runner refused the pass; its reason is on stderr"
-    result = load_result(plan.out / "result.json")
-    if result.get("partial"):
-        return f"partial result: {result.get('partialReason')}"
-    runs = read_runs(result, plan.tree)
+    reason = timed_out or ""
+    if code == runner.EXIT_CONFIG:
+        reason = "the runner refused the pass; its reason is on stderr"
+    runs: Mapping[tuple[str, str], list[Run]] = {}
+    if not reason:
+        try:
+            result = load_result(plan.out / "result.json")
+            runs = read_runs(result, plan.tree)
+            reason = f"partial result: {result['partialReason']}" if result.get("partial") else ""
+        except AuditError as exc:
+            reason = str(exc)
     empty = [
         f"{c.corpus}/{c.case}"
         for c in cases
         if all(r.passed is None for r in runs.get((c.corpus, c.case)) or [])
     ]
-    return f"no score for {len(empty)} cases: {', '.join(empty[:5])}" if empty else ""
+    if empty:
+        reason += f"{'; ' if reason else ''}no score for {len(empty)} cases: {', '.join(empty)}"
+    return reason
 
 
 def load_result(path: Path) -> HostResult:

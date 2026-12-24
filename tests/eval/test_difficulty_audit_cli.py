@@ -42,7 +42,7 @@ def runner_for(repo: Path, runner: FakeRunner | None = None) -> FakeRunner:
 def saturated_run(tmp_path: Path, repeats: int = 1) -> tuple[Path, Path]:
     repo = make_repo(tmp_path / "repo")
     runs = [host_run(at=f"2026-12-24T0{i}:00:00Z") for i in range(repeats)]
-    result = host_result({f"alpha/S{i}": runs for i in range(1, 5)})
+    result = host_result({f"alpha/S{i}": runs for i in range(5)})
     done = write_result(tmp_path / "a1", "skills", result)
     failed = host_result({"beta/S1": [host_run(passed=False)]})
     write_result(tmp_path / "a1", "agents", failed)
@@ -96,6 +96,7 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
         FakeRunner(partial=True),
         FakeRunner(code=2),
         FakeRunner(error="no credit"),
+        FakeRunner(silent=True),
     ],
 )
 def test_an_incomplete_pass_exits_one(
@@ -103,7 +104,10 @@ def test_an_incomplete_pass_exits_one(
 ) -> None:
     repo = make_repo(tmp_path / "repo")
     expect_equal(da.main(run_argv(repo, tmp_path / "o"), runner=runner_for(repo, bad)), 1)
-    expect("INCOMPLETE" in capsys.readouterr().err, "the reason is on stderr")
+    err = capsys.readouterr().err
+    expect("INCOMPLETE: skills" in err, "the reason is on stderr")
+    expect("INCOMPLETE: agents" in err, "the second tree still runs")
+    expect(bad.partial or "skills/alpha/S4" in err, "each case without a score is named")
 
 
 def test_an_unknown_corpus_is_a_config_error(
@@ -203,7 +207,9 @@ def test_one_run_directory_without_a_result_is_a_config_error(
     expect("typo" in capsys.readouterr().err, "the error names the directory")
 
 
-@pytest.mark.parametrize("body", ["{}", '{"corpora": {}}', '{"corpora": [{"corpus": "a"}]}'])
+@pytest.mark.parametrize(
+    "body", ["{}", '{"corpora": []}', '{"corpora": {}}', '{"corpora": [{"corpus": "a"}]}']
+)
 def test_a_previous_file_that_is_not_a_report_is_a_config_error(tmp_path: Path, body: str) -> None:
     repo, runs = saturated_run(tmp_path)
     (tmp_path / "x.json").write_text(body, encoding="utf-8")
@@ -213,12 +219,32 @@ def test_a_previous_file_that_is_not_a_report_is_a_config_error(tmp_path: Path, 
     expect_equal(gh.calls, [])
 
 
-@pytest.mark.parametrize("change", [("--retired", "alpha/S1"), ("--hardened", "alpha/S9")])
+@pytest.mark.parametrize(
+    "change", [("--retired", "alpha/S1"), ("--retired", "alpha/S9"), ("--hardened", "alpha/S9")]
+)
 def test_a_change_that_does_not_match_the_trees_is_a_config_error(
     tmp_path: Path, change: tuple[str, str]
 ) -> None:
     repo, runs = saturated_run(tmp_path)
     argv = report_argv(repo, runs, tmp_path / "r", change[0], f"skills/{change[1]}")
+    expect_equal(da.main(argv), 2)
+
+
+def test_a_second_run_completes_a_pass_that_stopped_early(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path / "repo", skills=2)
+    early = host_result({"alpha/S1": [host_run()]}, partial=True, partialReason="cost ceiling")
+    runs = write_result(tmp_path / "a1", "skills", early)
+    rest = write_result(tmp_path / "a2", "skills", host_result({"alpha/S2": [host_run()]}))
+    write_result(tmp_path / "a2", "agents", host_result({"beta/S1": [host_run()]}))
+    argv = report_argv(repo, runs, tmp_path / "r")
+    argv.insert(argv.index(str(runs)), str(rest))
+    expect_equal((da.main(argv), read(tmp_path / "r")["incomplete"]), (0, []))
+
+
+def test_a_run_directory_given_twice_is_a_config_error(tmp_path: Path) -> None:
+    repo, runs = saturated_run(tmp_path)
+    argv = report_argv(repo, runs, tmp_path / "r")
+    argv.insert(argv.index(str(runs)), str(runs))
     expect_equal(da.main(argv), 2)
 
 

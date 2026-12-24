@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Score and plan rules for `difficulty_audit.py` (issue #8334). No model call, no file write.
 
 A corpus is one case directory of a plugin eval tree: `skills/github` is `evals/skills/github`.

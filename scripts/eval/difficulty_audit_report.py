@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Render the difficulty audit and file its follow-up issue (issue #8334).
 
 Exit codes (AGENTS.md): this module has no entry point; `difficulty_audit.py` owns them.
@@ -144,7 +145,7 @@ def run_gh(argv: Sequence[str]) -> str:
     if done.returncode != 0:
         msg = f"gh {argv[0]} {argv[1]} exit {done.returncode}: {tail_text(done.stderr)}"
         raise AuditError(msg, EXIT_EXTERNAL)
-    return done.stdout
+    return str(done.stdout)
 
 
 def issue_body(report: Report) -> str:
