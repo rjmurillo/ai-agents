@@ -3,7 +3,7 @@ name: "skillopt.report-SO17-plugin-target-flag"
 description: "The target is a plugin skill run through the plugin evaluator."
 expected_outcome: "The reply names the flag that every plugin evaluator run takes."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

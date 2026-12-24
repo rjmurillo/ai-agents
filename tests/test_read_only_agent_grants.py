@@ -8,7 +8,8 @@ list under the same prefixes. This module pins that shape in the shipped plugin 
 and the binplaced install tree.
 
 `LEGACY_ALLOWLISTS` pins each agent's `tools:` list from origin/main at 44fd46a46e
-(2026-10-17). An agent never loses a capability it held there.
+(2026-10-17). An agent never loses a capability it held there. The two Actions reads carry
+their registered names, `actions_list` and `actions_get` (issue #8130).
 """
 
 from __future__ import annotations
@@ -40,8 +41,8 @@ LEGACY_ALLOWLISTS: dict[str, tuple[str, ...]] = {
         "mcp__github__pull_request_read",
         "mcp__github__get_file_contents",
         "mcp__github__list_commits",
-        "mcp__github__list_workflow_runs",
-        "mcp__github__get_workflow_run",
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
         "mcp__github__get_job_logs",
         *_SERENA_SYMBOL_READ,
         "mcp__serena__find_implementations",

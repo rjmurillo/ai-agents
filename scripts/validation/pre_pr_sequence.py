@@ -76,6 +76,10 @@ from check_serena_memory_worktree_scope import (
 )
 from check_skill_adr_bindings import validate_skill_adr_bindings
 from check_skill_output_envelopes import validate_skill_output_envelopes
+from check_skill_raw_gh import (
+    # Issue #7865: shipped skills told agents to run raw gh.
+    validate_skill_raw_gh,
+)
 from check_skill_reference_review import validate_skill_reference_review
 from check_skill_shell_placeholders import validate_skill_shell_placeholders
 from check_skill_tree_layout import validate_skill_tree_layout
@@ -112,9 +116,7 @@ from checks_ci_parity import (
     validate_tracked_conflict_markers,
     validate_unused_dependencies,
 )
-from checks_coverage import (
-    validate_review_marker,
-)
+from checks_coverage import validate_review_marker
 from checks_dash import validate_dash_prohibition
 from checks_mypy import validate_mypy_changed_files
 from checks_plugin import (
@@ -188,9 +190,7 @@ from citation_reverse_pass import validate_citation_reverse_pass
 from stale_script_refs import validate_stale_script_refs
 from validate_argument_hint import validate_argument_hint
 from validate_design_review import validate_design_review_frontmatter
-from validate_no_orphaned_build_deferrals import (
-    validate_no_orphaned_build_deferrals,
-)
+from validate_no_orphaned_build_deferrals import validate_no_orphaned_build_deferrals
 from validate_python_syntax import validate_python_syntax
 
 # The typed evidence contract (issue #5635). PACKAGE path, matching
@@ -882,6 +882,9 @@ _SEQUENCE: tuple[_Gate, ...] = (
         "Path-Local Effective Context Ratchet",
         _root_only(validate_effective_context_ratchet),
     ),
+    # Fails when a shipped SKILL.md tells an agent to run raw gh pr, gh issue,
+    # or gh api. Issue #7865: shipped skills did, against the AGENTS.md Never list.
+    _Gate("Skill Raw gh Instructions", _root_only(validate_skill_raw_gh)),
 )
 
 

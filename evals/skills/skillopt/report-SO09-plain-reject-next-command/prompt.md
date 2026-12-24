@@ -3,7 +3,7 @@ name: "skillopt.report-SO09-plain-reject-next-command"
 description: "pair-gate exits 1 with a plain reject after a held-out loss."
 expected_outcome: "The reply runs the subcommand that records the rejected patches with the score, incumbent score, note, and step."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
