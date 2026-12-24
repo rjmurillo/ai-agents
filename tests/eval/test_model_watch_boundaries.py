@@ -17,6 +17,7 @@ from tests.eval.model_watch_helpers import (
     run_main,
     write_baseline,
 )
+from tests.eval.model_watch_recorders import LiveBoom
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -64,3 +65,13 @@ def test_a_report_that_cannot_be_written_is_a_config_error(
     code = run_main(tmp_path, registry_dict(), ONE, run=StubRun())
     expect_equal(code, mwr.EXIT_CONFIG)
     expect("cannot write the report" in capsys.readouterr().err, "the error names the report")
+
+
+def test_a_failed_report_write_keeps_the_earlier_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_baseline(tmp_path)
+    (tmp_path / "out" / "report.json").mkdir(parents=True)
+    with pytest.raises(RuntimeError, match="kaboom"):
+        run_main(tmp_path, registry_dict(), ONE, "--live", "--file-issues", run=LiveBoom())
+    expect("cannot write the report" in capsys.readouterr().err, "the write failure is named")

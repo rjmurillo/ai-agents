@@ -31,7 +31,7 @@ Subcommands:
 Exit codes (AGENTS.md):
     0 - ok, including "no new model"
     1 - a corpus plan or live re-run failed, or its output was unreadable or lacked a metric
-    2 - config: bad registry or bad argument
+    2 - config: bad registry, bad argument, or an --out-dir or report that cannot be written
     3 - external: catalog unavailable or malformed, or a GitHub call failed
 """
 
@@ -127,7 +127,7 @@ def cmd_check(
         3 when a final issue edit failed, else 1 when any corpus FAILED, else 0.
 
     Raises:
-        WatchError: `--smoke` was given without live mode (exit code 2).
+        WatchError: `--smoke` without live mode, or an unusable `--out-dir` or report (exit 2).
     """
     registry = load_registry(Path(args.registry))
     live = args.live or environ.get(LIVE_ENV, "").strip().lower() == "true"

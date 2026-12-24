@@ -232,7 +232,8 @@ def check(
     second issue is filed. An unusable output directory stops the pass first,
     with exit code 2 and no report. Any later error, before or inside the
     model loop, is written to the report's `error` field and the report files
-    are written before it propagates.
+    are written before it propagates. If that write fails too, the earlier
+    error still propagates and the write failure goes to stderr.
 
     Returns:
         The report, and whether any corpus FAILED.
@@ -259,6 +260,12 @@ def check(
     finally:
         if tools.issues is not None and (note := tools.issues.milestone_note()):
             report.setdefault("notes", []).append(note)
-        write_outputs(report, opts.out_dir, environ)
+        try:
+            write_outputs(report, opts.out_dir, environ)
+        except WatchError as write_error:
+            if "error" not in report:
+                raise
+            # An earlier error is propagating: keep it, and name the failed write.
+            print(f"model-watch: {write_error}", file=sys.stderr)
     failed = any(row["status"] == "FAILED" for m in report["new_models"] for row in m["corpora"])
     return report, failed
