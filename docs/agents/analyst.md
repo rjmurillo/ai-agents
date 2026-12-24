@@ -69,7 +69,7 @@ Every finding carries an evidence level:
 
 The agent states what would falsify each claim and prefers the simplest explanation. Unknown is a finding: if the root cause needs data it cannot reach, it says what data would resolve it.
 
-Tools are read-only: `Read`, `Grep`, `Glob`, Context7 and DeepWiki lookups, and Serena symbol and memory reads. It has no shell, no web, and no write tools. It reads GitHub context through `issue_read`, `pull_request_read`, `get_workflow_run`, `get_job_logs`, `list_workflow_runs`, `get_file_contents`, and `list_commits`. If one of those tools is not registered and the delegation gave no pre-fetched text, it returns `[BLOCKED]` with the missing context list and halts.
+Tools are read-only: `Read`, `Grep`, `Glob`, Context7 and DeepWiki lookups, and Serena symbol and memory reads. It has no shell, no web, and no write tools. It reads GitHub context through `issue_read`, `pull_request_read`, `actions_list`, `actions_get`, `get_job_logs`, `get_file_contents`, and `list_commits`. On GitHub MCP Server v2.3.0, `actions_list` takes the method `list_workflow_runs` and `actions_get` takes the method `get_workflow_run`. The server's default toolsets omit Actions, so [turn that toolset on](../installation.md#github-mcp-prerequisite) first. If one of those tools is not registered and the delegation gave no pre-fetched text, it returns `[BLOCKED]` with the missing context list and halts.
 
 Before it reports PR findings it checks PR identity: repository, head ref, head SHA, and merge commit from the API must match any supplied values. A mismatch stops the analysis. Without a grounding record from the orchestrator, findings are labeled `UNVERIFIED`, never `CURRENT`.
 
