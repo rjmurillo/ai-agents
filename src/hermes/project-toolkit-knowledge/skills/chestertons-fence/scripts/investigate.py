@@ -22,10 +22,10 @@ _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_P
 # Chained .parent stops at the filesystem root, where parents[3] raises IndexError.
 _LIB_DIR = Path(__file__).resolve().parent.parent.parent.parent / "lib"
 _PATH_HELPER = Path("hook_utilities", "path_safety.py")
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / _PATH_HELPER):
+if _PLUGIN_ROOT and not (_LIB_DIR / _PATH_HELPER).is_file():
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
 
-if os.path.isdir(_LIB_DIR) and os.path.isfile(_LIB_DIR / _PATH_HELPER):
+if os.path.isdir(_LIB_DIR) and (_LIB_DIR / _PATH_HELPER).is_file():
     if str(_LIB_DIR) not in sys.path:
         sys.path.insert(0, str(_LIB_DIR))
     from hook_utilities.path_safety import validate_path_no_traversal
@@ -34,18 +34,23 @@ else:
     # rules and messages as hook_utilities.path_safety;
     # test_standalone_guard_matches_the_shared_helper compares the two.
     def validate_path_no_traversal(path: Path, context: str = "path") -> Path:
-        """Reject '..' and any relative path that resolves outside the cwd."""
-        if ".." in str(path):
-            raise PermissionError(
-                f"Path traversal attempt detected in {context}: "
-                f"'{path}' contains prohibited '..' sequence."
-            )
+        """Reject '..' and any relative path that resolves outside the cwd.
+
+        Returns:
+            The resolved path.
+
+        Raises:
+            PermissionError: The path breaks either rule.
+        """
         resolved = path.resolve()
-        if not path.is_absolute() and not resolved.is_relative_to(Path.cwd().resolve()):
-            raise PermissionError(
-                f"Path traversal attempt detected in {context}: "
-                f"'{path}' resolves outside the working directory."
-            )
+        reason = None
+        if ".." in str(path):
+            reason = "contains prohibited '..' sequence"
+        elif not path.is_absolute() and not resolved.is_relative_to(Path.cwd().resolve()):
+            reason = "resolves outside the working directory"
+        if reason:
+            message = f"Path traversal attempt detected in {context}: '{path}' {reason}."
+            raise PermissionError(message)
         return resolved
 
 
@@ -229,12 +234,14 @@ def find_dependents(target: str) -> list[str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         timeout=30,
     )
     if result.returncode == 0 and result.stdout.strip():
         files = result.stdout.strip().split("\n")
-        # Compare absolute paths: './helper.js' and 'helper.js' are the same file.
-        return [f for f in files if os.path.abspath(f) != os.path.abspath(target)]
+        # './helper.js' and 'helper.js' name the same file.
+        cwd = Path.cwd()
+        return [f for f in files if cwd / f != cwd / target]
     return []
 
 
