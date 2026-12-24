@@ -29,115 +29,112 @@ def _matches(path: str, globs: list[str]) -> bool:
 
 
 @pytest.fixture(scope="module")
-def patterns() -> dict[str, list[str]]:
-    return wpf.filter_patterns(REPO_ROOT)
-
-
-@pytest.fixture(scope="module")
 def workflow() -> dict:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+# Every Windows run depends on these, so each must reach every marked module.
+_JOB_WIDE_INPUTS = (
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    ".github/workflows/pytest.yml",
+    ".github/actions/setup-code-env/action.yml",
+    "tests/conftest.py",
+    "tests/ci/conftest.py",
+    "scripts/ci/run_pytest_windows.py",
+    "scripts/ci/windows_path_filter.py",
+)
+
+# A production file and the Windows test that exercises it.
+_PRODUCTION_REACH = (
+    (
+        "build/scripts/validate_path_normalization.py",
+        "tests/test_validate_path_normalization.py",
+    ),
+    ("scripts/eval/optimize-artifact.py", "tests/eval/test_optimize_artifact_durability.py"),
+    ("scripts/ci/path_policy.py", "tests/workflows/test_pytest_head_guard_windows.py"),
+    ("scripts/ci/run_pytest_partition.py", "tests/workflows/test_pytest_xdist_parallelism.py"),
+    ("lefthook.yml", "tests/test_lefthook_integration.py"),
+)
+
+# Triggers `path_policy.yml` names for Windows.
+_WINDOWS_TRIGGERS = (
+    "lefthook.yml",
+    ".config/wt.toml",
+    "scripts/bootstrap-vm.sh",
+    ".github/actions/setup-code-env/action.yml",
+    ".github/actions/ai-review/action.yml",
+)
+
+_NOTES_AND_LOGS = (
+    ".serena/memories/some-note.md",
+    ".project-toolkit/sessions/2026-01-01-session-1.json",
+    ".project-toolkit/retrospective/2026-01-01-note.md",
+    "docs/some-page.md",
+)
+
+
+def _check_keys(patterns: dict[str, list[str]], subtests: pytest.Subtests) -> None:
+    with subtests.test("every marked module has a key"):
+        assert sorted(patterns) == rpw.marked_files(REPO_ROOT)
+    with subtests.test("each module is reached by its own edit"):
+        for module, globs in patterns.items():
+            assert _matches(module, globs), module
+
+
+def _check_inputs_that_must_reach(
+    patterns: dict[str, list[str]], subtests: pytest.Subtests
+) -> None:
+    for changed in _JOB_WIDE_INPUTS:
+        with subtests.test("a job-wide input reaches every module", changed=changed):
+            for module, globs in patterns.items():
+                assert _matches(changed, globs), f"{changed} does not reach {module}"
+    for changed, module in _PRODUCTION_REACH:
+        with subtests.test("a production file reaches its Windows test", changed=changed):
+            assert (REPO_ROOT / changed).is_file(), changed
+            assert _matches(changed, patterns[module]), f"{changed} does not reach {module}"
+    for trigger in _WINDOWS_TRIGGERS:
+        with subtests.test("a path policy trigger starts the job", trigger=trigger):
+            assert any(_matches(trigger, globs) for globs in patterns.values()), trigger
+
+
+def _check_the_reach_stays_narrow(
+    patterns: dict[str, list[str]], subtests: pytest.Subtests
+) -> None:
+    for changed in _NOTES_AND_LOGS:
+        with subtests.test("notes and logs start no Windows job", changed=changed):
+            for module, globs in patterns.items():
+                assert not _matches(changed, globs), f"{changed} reaches {module}"
+    with subtests.test("the reach is a minority of the tracked tree"):
+        # A reach that grows to the whole repository narrows nothing.
+        tracked = wpf.tracked_files(REPO_ROOT)
+        # One pooled set and glob list: per-module lists repeat most entries, and
+        # scanning each list for every tracked file dominated this check.
+        pooled = sorted({glob for globs in patterns.values() for glob in globs})
+        plain = {glob for glob in pooled if "*" not in glob}
+        starred = [glob for glob in pooled if "*" in glob]
+        reached = {path for path in tracked if path in plain or _matches(path, starred)}
+        assert len(reached) < len(tracked) * 0.25, (
+            f"{len(reached)} of {len(tracked)} tracked files reach a Windows module"
+        )
 
 
 class TestAgainstTheRepository:
     """Pins the reach against the real tree, where under-selection would hide."""
 
-    def test_every_marked_module_has_a_key(self, patterns: dict[str, list[str]]) -> None:
-        assert sorted(patterns) == rpw.marked_files(REPO_ROOT)
+    def test_the_reach_over_the_real_tree(self, subtests: pytest.Subtests) -> None:
+        """One test, so one build: worksteal ran a shared fixture once per worker.
 
-    def test_each_module_is_reached_by_its_own_edit(self, patterns: dict[str, list[str]]) -> None:
-        for module, globs in patterns.items():
-            assert _matches(module, globs), module
-
-    @pytest.mark.parametrize(
-        "changed",
-        [
-            "pyproject.toml",
-            "uv.lock",
-            ".python-version",
-            ".github/workflows/pytest.yml",
-            ".github/actions/setup-code-env/action.yml",
-            "tests/conftest.py",
-            "tests/ci/conftest.py",
-            "scripts/ci/run_pytest_windows.py",
-            "scripts/ci/windows_path_filter.py",
-        ],
-    )
-    def test_job_wide_inputs_reach_every_module(
-        self, patterns: dict[str, list[str]], changed: str
-    ) -> None:
-        for module, globs in patterns.items():
-            assert _matches(changed, globs), f"{changed} does not reach {module}"
-
-    @pytest.mark.parametrize(
-        ("changed", "module"),
-        [
-            (
-                "build/scripts/validate_path_normalization.py",
-                "tests/test_validate_path_normalization.py",
-            ),
-            (
-                "scripts/eval/optimize-artifact.py",
-                "tests/eval/test_optimize_artifact_durability.py",
-            ),
-            ("scripts/ci/path_policy.py", "tests/workflows/test_pytest_head_guard_windows.py"),
-            (
-                "scripts/ci/run_pytest_partition.py",
-                "tests/workflows/test_pytest_xdist_parallelism.py",
-            ),
-            ("lefthook.yml", "tests/test_lefthook_integration.py"),
-        ],
-    )
-    def test_production_file_reaches_the_windows_test_that_exercises_it(
-        self, patterns: dict[str, list[str]], changed: str, module: str
-    ) -> None:
-        assert (REPO_ROOT / changed).is_file(), changed
-        assert _matches(changed, patterns[module]), f"{changed} does not reach {module}"
-
-    @pytest.mark.parametrize(
-        "trigger",
-        [
-            "lefthook.yml",
-            ".config/wt.toml",
-            "scripts/bootstrap-vm.sh",
-            ".github/actions/setup-code-env/action.yml",
-            ".github/actions/ai-review/action.yml",
-        ],
-    )
-    def test_path_policy_triggers_named_for_windows_still_start_the_job(
-        self, patterns: dict[str, list[str]], trigger: str
-    ) -> None:
-        assert any(_matches(trigger, globs) for globs in patterns.values()), trigger
-
-    @pytest.mark.parametrize(
-        "changed",
-        [
-            ".serena/memories/some-note.md",
-            ".project-toolkit/sessions/2026-01-01-session-1.json",
-            ".project-toolkit/retrospective/2026-01-01-note.md",
-            "docs/some-page.md",
-        ],
-    )
-    def test_notes_and_logs_start_no_windows_job(
-        self, patterns: dict[str, list[str]], changed: str
-    ) -> None:
-        for module, globs in patterns.items():
-            assert not _matches(changed, globs), f"{changed} reaches {module}"
-
-    def test_the_reach_is_a_minority_of_the_tracked_tree(
-        self, patterns: dict[str, list[str]]
-    ) -> None:
-        """A reach that grows to the whole repository narrows nothing."""
-        tracked = wpf.tracked_files(REPO_ROOT)
-        # One pooled set and glob list: per-module lists repeat most entries, and
-        # scanning each list for every tracked file dominated this test.
-        pooled = sorted({glob for globs in patterns.values() for glob in globs})
-        plain = {glob for glob in pooled if "*" not in glob}
-        starred = [glob for glob in pooled if "*" in glob]
-        reached = {path for path in tracked if path in plain or _matches(path, starred)}
-
-        assert len(reached) < len(tracked) * 0.25, (
-            f"{len(reached)} of {len(tracked)} tracked files reach a Windows module"
-        )
+        The build parses about 1,900 files. As a module fixture it ran up to
+        four times per CI leg, so the module's time swung from 7 s to 77 s and
+        failed the duration trend on main (issue #7837). Subtests keep each
+        check reported on its own.
+        """
+        patterns = wpf.filter_patterns(REPO_ROOT)
+        _check_keys(patterns, subtests)
+        _check_inputs_that_must_reach(patterns, subtests)
+        _check_the_reach_stays_narrow(patterns, subtests)
 
 
 class TestWorkflowWiring:
