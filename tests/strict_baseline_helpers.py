@@ -40,7 +40,7 @@ EXPECTED_C901_BASELINE_ENTRIES = 78
 # build/scripts/generate_hooks_events.py, which failed even before strict
 # mode. From here the number only goes down. It counts entries, not distinct
 # modules (145): a module listed in three blocks lowers it by three once fixed.
-EXPECTED_STRICT_BASELINE_MODULE_NAMES = 155
+EXPECTED_STRICT_BASELINE_MODULE_NAMES = 151
 
 C901_BASELINE_CODES = ["C901"]
 # ruff's C901 message: "`name` is too complex (N > M)". A method reports its

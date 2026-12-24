@@ -127,7 +127,7 @@ Need GitHub data?
 ├─ PR info/diff → get_pr_context.py
 ├─ CI check status → get_pr_checks.py
 ├─ Failing check also red on main? → triage_red_check.py
-├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>
+├─ CI failure logs → get_pr_check_logs.py --pull-request <n>; no PR (red push run on main) → --run-id <id>; a run attempt before the latest → add --attempt <n>
 ├─ Review comments → get_pr_review_comments.py
 ├─ Review threads → get_pr_review_threads.py
 ├─ Review verdicts (approved / changes requested) → get_pr_reviews.py
@@ -214,7 +214,7 @@ Every command here accepts `--output-format {json,human,auto}`. Pass `json` when
 | `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit` |
 | `get_pr_context.py` | PR metadata, diff, files | `--pull-request`, `--include-changed-files`, `--include-diff` |
 | `get_pr_checks.py` | CI check status; `--wait` listens or polls (see `references/script-catalog.md`) | `--pull-request`, `--wait`, `--timeout-seconds`, `--missing-grace-seconds`, `--required-only`, `--output-format {json,human,auto}` |
-| `get_pr_check_logs.py` | Failing CI log text for a PR, or for a run ID with no PR; names each failed step (`FailedSteps`) and says if the text is one job's or the whole run's (`LogScope`) | `--pull-request` or `--run-id` (optional `--job-id`), `--check-name` (repeatable, case-insensitive), `--max-lines`, `--context-lines` |
+| `get_pr_check_logs.py` | Failing CI log text for a PR or a run ID; names each failed step (`FailedSteps`) and the text's scope, job or run (`LogScope`) | `--pull-request` or `--run-id` (optional `--job-id`, `--attempt`), `--check-name` (repeatable, case-insensitive), `--tail-lines`, `--max-lines`, `--context-lines` |
 | `triage_red_check.py` | CI triage step 1: is a failing PR check also red on main? Exit 0 green on main, 1 red on main, 3 cannot determine | `--check-name`, `--branch`, `--history-depth`, `--pull-request` |
 | `get_pr_review_comments.py` | Paginated review comments with stale detection | `--pull-request`, `--include-issue-comments`, `--detect-stale`, `--exclude-stale`, `--only-stale` |
 | `get_pr_review_threads.py` | Thread-level review data | `--pull-request`, `--unresolved-only` |

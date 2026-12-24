@@ -50,7 +50,9 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/factory-intake/` | Frozen friction-issue snapshot run through the factory loop queue; counts per status and statuses read from comments | `scripts/eval/eval_factory_intake.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
+| `evals/review-fix-presence/` | Resolved review threads labeled by whether the cited fix still stands at the head (#7897), and the score of the checker that reports it | `scripts/eval/eval_review_fix_presence.py` |
 | `evals/third-party-review-gap/` | Defects third-party review bots caught after the author pipeline passed (PRs #6110 to #7380), a deterministic-check corpus, and a reviewer replay corpus | `scripts/eval/eval_io_portability_gap.py`, `scripts/eval/eval_third_party_gap_replay.py` |
+| `evals/model-watch/` | Registry of pinned providers, seen model ids, and enrolled corpora with saved baselines; a new model in a pinned family re-runs them (#8325) | `scripts/eval/model_watch.py`, `.github/workflows/model-release-benchmarks.yml` |
 | `evals/skill-bootstrap-capability/fixtures/` | Before/after capability tasks (gold at `acff1d0a1`, 2026-10-17) and results for skill-bootstrap | `scripts/eval/eval_skill_bootstrap_capability.py` |
 | `evals/chestertons-fence-capability/fixtures/` | Git-history Q&A tasks with known answers and planted rename and mirror traps (gold derived at `base_commit` `8104f11665`, 2026-11-26; both arms run in standalone clones of `origin/main` at that commit, so no checkout or ref reaches the gold) and results for chestertons-fence | `scripts/eval/eval_skill_bootstrap_capability.py` (tasks file names the skill) |
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
@@ -104,11 +106,38 @@ platform package.
 evals/
   security-spike/
     fixtures/        # F001.json .. F010.json + README.md
-    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5)
+    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5), watch.json run status
     reports/<RUN_ID>/  # REPORT.md + report.json per live run (T4-5/T4-7)
 ```
 
 `<RUN_ID>` is `<ISO8601-compact>Z-<uuid4-hex8>` per DESIGN-004 §Persistence Layout. The runner builds it as `now().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]` (e.g., `20260503T182553Z-eaa08f8d`); operators MAY substitute their own value via `--run-id <value>` provided it matches the same shape.
+
+### Watch a run
+
+Start the runner with `--run-id <RUN_ID>`. In a second terminal, pass the same
+agent and run ID to `--watch`:
+
+```bash
+uv run --frozen python scripts/eval/eval-agent-vs-baseline.py --agent security --watch <RUN_ID>
+```
+
+The watcher makes no model call and writes nothing. Each time a task lands it
+prints one row per model:
+
+- **Tasks**: finished (fixture, variant, repetition) records.
+- **Mean score**: the mean of each task's assertion pass rate. A task that errored counts as 0.
+- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, when a resume changed the billing unit, or when no file records the unit. A run from before `watch.json` existed uses the unit in its report, which is the unit of its last resume.
+
+When the run ends, the watcher prints the `REPORT.md` path if this run wrote
+one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
+does not stop the run. A runner that is killed outright, or that fails before the
+run starts, records no end. The watcher then prints a note every 5 minutes
+without a change, and you detach by hand. To follow a `--resume`, start the
+resumed run first: a watcher that starts earlier shows how the earlier attempt
+ended and exits.
+
+The runner publishes the billing unit and the end of the run in
+`runs/<RUN_ID>/watch.json`.
 
 ## Cross-references
 
