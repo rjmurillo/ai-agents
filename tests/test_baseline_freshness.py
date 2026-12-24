@@ -1,4 +1,4 @@
-"""Unit tests for the baseline guard in auto_merge_guard.py (issue #7896)."""
+"""Unit tests for baseline_freshness.py (issue #7896)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_cached_module, import_skill_script
 
 _SCRIPTS = ".claude/skills/github/scripts/pr"
-_mod = import_cached_module(f"{_SCRIPTS}/auto_merge_guard.py", "auto_merge_guard")
+_mod = import_cached_module(f"{_SCRIPTS}/baseline_freshness.py", "baseline_freshness")
 _ready = import_skill_script(f"{_SCRIPTS}/test_pr_merge_ready.py", "merge_ready_freshness")
 _auto = import_skill_script(f"{_SCRIPTS}/set_pr_auto_merge.py", "set_pr_auto_merge_freshness")
 _evaluate = vars(_ready)["_evaluate_baseline"]
@@ -173,7 +173,7 @@ def _run_readiness(capsys, evaluate, reasons=(), *, ruleset_failed=False) -> tup
     return code, json.loads(capsys.readouterr().out)
 
 
-_unreadable = _ready.BaselineLookupError("HTTP 502")
+_unreadable = _ready.BaselineLookupError("repos/o/r", "HTTP 502")
 
 
 def test_readiness_exits_3_when_only_the_lookup_failed(capsys) -> None:
@@ -213,7 +213,7 @@ def test_readiness_blocks_an_unknown_head() -> None:
 
 
 def test_enable_auto_merge_exits_3_when_the_lookup_fails() -> None:
-    error = _auto.BaselineLookupError("HTTP 502")
+    error = _auto.BaselineLookupError("repos/o/r", "HTTP 502")
     with (
         patch.object(_auto, "auto_merge_baseline_reason", side_effect=error),
         pytest.raises(SystemExit) as caught,

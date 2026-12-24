@@ -39,12 +39,10 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
 
-_script_dir = str(Path(__file__).resolve().parent)
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from auto_merge_guard import BaselineLookupError, auto_merge_baseline_reason
+from baseline_freshness import BaselineLookupError, auto_merge_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     error_and_exit,
@@ -381,14 +379,11 @@ def _refuse_baseline_edit(repo_flag: str, pr_number: int, merge_method: str) -> 
     except BaselineLookupError as exc:
         error_and_exit(f"Could not check PR #{pr_number} for a baseline edit: {exc}", 3)
     if reason:
-        merge_script = shlex.quote(str(Path(__file__).resolve().parent / "merge_pr.py"))
         owner, _, repo = repo_flag.partition("/")
-        error_and_exit(
-            f"Cannot enable auto-merge: {reason}:\n"
-            f"  python3 {merge_script} --owner {shlex.quote(owner)} --repo {shlex.quote(repo)} "
-            f"--pull-request {pr_number} --strategy {merge_method.lower()}",
-            3,
-        )
+        script = str(Path(__file__).resolve().parent / "merge_pr.py")
+        target = ["--owner", owner, "--repo", repo, "--pull-request", str(pr_number)]
+        command = shlex.join(["python3", script, *target, "--strategy", merge_method.lower()])
+        error_and_exit(f"Cannot enable auto-merge: {reason}:\n  {command}", 3)
 
 
 def _report_dry_run(args: argparse.Namespace, pr_data: dict[str, Any]) -> int:

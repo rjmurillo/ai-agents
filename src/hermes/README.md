@@ -112,6 +112,7 @@ These files of a shipped skill ship in no pack.
 - `plan/scripts/planner/executor.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `plan/scripts/planner/planner.py`: The planner skill never shipped to Hermes (ADR-115 Decision 6 excluded it); its scripts stay out after the fold into plan (ADR-131 Amendment 2026-12-08).
 - `pr/references/rule-lossless-queue-reads.md`: Folded path rule kept out of Hermes pack budget (PR #7541).
+- `pr/references/takeover-upstream-sync.md`: Provenance note for maintainers of the takeover fork; its slot in the full delivery pack goes to github/scripts/pr/baseline_freshness.py (issue #7896).
 - `retrospective/scripts/copilot_journal.py`: Needs the skill-doctor parser, which Hermes does not ship, so --journal always reports unavailable there.
 - `review/resources/review-reference-notes.md`: Hermes omits the script reference notes to preserve space in the delivery pack (ADR-115 Decision 6, #7591).
 - `test/references/rationale-and-maintenance.md`: Low-traffic test reference kept out of the full Hermes delivery pack until the owner rules on the pack layout (issue #7591).

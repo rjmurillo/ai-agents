@@ -43,7 +43,7 @@ Baseline edits (issue #7896): a PR that edits a violation baseline file is
 refused with exit 100 while its head is behind the base, and always with
 ``--auto``, because its checks may not have measured the tree that would land. A
 stack must pass twice: each member against its own base, then as the one tree it
-lands, where the head must also hold the head of every unmerged downstack PR. An unreadable answer is exit 3. See auto_merge_guard.py.
+lands, where the head must also hold the head of every unmerged downstack PR. An unreadable answer is exit 3. See baseline_freshness.py.
 
 Exit codes follow ADR-035:
     0 - Success
@@ -75,7 +75,7 @@ if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from auto_merge_guard import (
+from baseline_freshness import (
     BaselineLookupError,
     auto_merge_baseline_reason,
     stale_baseline_reason,

@@ -76,7 +76,7 @@ if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 ensure_plugin_paths(__file__, (".claude", "lib"))
 
-from auto_merge_guard import BaselineLookupError, stale_baseline_reason
+from baseline_freshness import BaselineLookupError, stale_baseline_reason
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,

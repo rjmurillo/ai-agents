@@ -61,12 +61,12 @@ class _GitHub:
     """Answer the ``gh`` calls of the merge scripts from a real repository."""
 
     def __init__(self, repo: Path, head: str, *, files=None, compare_fails=False, hidden=0):
-        self.repo = repo
-        self.head = head
-        self.compare_fails = compare_fails
+        self._repo = repo
+        self._head = head
+        self._compare_fails = compare_fails
         names = _git(repo, "diff", "--name-only", f"main...{head}").splitlines()
-        self.files = files if files is not None else [{"filename": name} for name in names]
-        self.changed_files = len(self.files) + hidden
+        self._files = files if files is not None else [{"filename": name} for name in names]
+        self._changed_files = len(self._files) + hidden
         self.merged = False
         self.auto_enabled = False
 
@@ -82,7 +82,7 @@ class _GitHub:
         path, _, query = endpoint.partition("?")
         if query:
             expect(path.endswith(f"/pulls/{_PR}/files"), f"unexpected command: {argv!r}")
-            return self._ok(self.files if "page=1" in query.split("&") else [])
+            return self._ok(self._files if "page=1" in query.split("&") else [])
         expect(path.endswith(f"/pulls/{_PR}"), f"unexpected command: {argv!r}")
         return self._ok(self._pull())
 
@@ -97,7 +97,7 @@ class _GitHub:
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
             "headRefName": "feature",
-            "headRefOid": self.head,
+            "headRefOid": self._head,
             "mergeCommit": {"oid": "c" * 40} if self.merged else None,
             "mergedBy": {"login": "octocat"} if self.merged else None,
             "autoMergeRequest": None,
@@ -106,16 +106,16 @@ class _GitHub:
     def _pull(self) -> dict:
         return {
             "number": _PR,
-            "changed_files": self.changed_files,
+            "changed_files": self._changed_files,
             "base": {"ref": "main"},
-            "head": {"sha": self.head},
+            "head": {"sha": self._head},
         }
 
     def _compare(self, endpoint: str):
-        if self.compare_fails:
+        if self._compare_fails:
             return _Completed([], 1, stdout="", stderr="HTTP 502")
         base, _, head = endpoint.rpartition("/compare/")[2].partition("...")
-        behind = int(_git(self.repo, "rev-list", "--count", f"{head}..{base}"))
+        behind = int(_git(self._repo, "rev-list", "--count", f"{head}..{base}"))
         return self._ok({"behind_by": behind})
 
     def graphql(self, query, *_args, **_kwargs):
@@ -145,7 +145,7 @@ class _GitHub:
             "isDraft": False,
             "mergeable": "MERGEABLE",
             "mergeStateStatus": "CLEAN",
-            "headRefOid": self.head,
+            "headRefOid": self._head,
             "baseRefName": "main",
             "baseRepository": {"defaultBranchRef": {"name": "main"}},
             "autoMergeRequest": None,
@@ -154,7 +154,7 @@ class _GitHub:
                 "pageInfo": {"hasNextPage": False, "endCursor": None},
                 "nodes": [],
             },
-            "commits": {"nodes": [{"commit": {"oid": self.head, "statusCheckRollup": rollup}}]},
+            "commits": {"nodes": [{"commit": {"oid": self._head, "statusCheckRollup": rollup}}]},
         }
         return {"repository": {"pullRequest": pull}}
 
@@ -343,9 +343,9 @@ class _StackGitHub(_GitHub):
     def __init__(self, repo: Path, bottom: str, top: str, middle: str = ""):
         super().__init__(repo, top)
         self.unreadable = "(nothing)"
-        self.members = {_BOTTOM: ("main", bottom), _PR: ("bottom", top)}
+        self._members = {_BOTTOM: ("main", bottom), _PR: ("bottom", top)}
         if middle:
-            self.members = {
+            self._members = {
                 _BOTTOM - 1: ("main", bottom),
                 _BOTTOM: ("bottom", middle),
                 _PR: ("middle", top),
@@ -367,9 +367,9 @@ class _StackGitHub(_GitHub):
         return self._ok(answer) if answer else super().__call__(cmd, **kwargs)
 
     def _stack_answer(self, endpoint: str):
-        answers: dict = {"/stacks/9": {"pull_requests": [self._member(n) for n in self.members]}}
-        for number, (base, head) in self.members.items():
-            names = _git(self.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
+        answers: dict = {"/stacks/9": {"pull_requests": [self._member(n) for n in self._members]}}
+        for number, (base, head) in self._members.items():
+            names = _git(self._repo, "diff", "--name-only", f"{base}...{head}").splitlines()
             answers[f"/pulls/{number}/files"] = [{"filename": name} for name in names]
             answers[f"/pulls/{number}"] = {
                 "base": {"ref": base},
@@ -383,7 +383,7 @@ class _StackGitHub(_GitHub):
     def _member(self, number: int) -> dict:
         state = "closed" if self.merged else "open"
         merged_at = "2026-12-24T00:00:00Z" if self.merged else None
-        head = {"ref": f"b{number}", "sha": self.members[number][1]}
+        head = {"ref": f"b{number}", "sha": self._members[number][1]}
         return {"number": number, "state": state, "merged_at": merged_at, "head": head}
 
 
