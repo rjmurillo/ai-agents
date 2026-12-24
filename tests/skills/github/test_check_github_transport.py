@@ -20,6 +20,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.pwsh_launcher_probe import require_working_pwsh
+from tests.require_support import require, require_equal
 
 # Ensure importability
 _project_root = Path(__file__).resolve().parents[3]
@@ -235,13 +236,6 @@ class TestTransportRouting:
             transport, code, _, _ = mod.resolve_transport()
         assert transport == ""
         assert code == 3
-
-    def test_a_local_credential_hang_is_not_routed_away(self):
-        """Routing to MCP at exit 0 would hide a fault the operator can fix (#7886)."""
-        with patch.object(mod, "check_gh_auth", return_value=_auth(GhAuthStatus.CREDENTIAL_HANG)):
-            transport, code, status, detail = mod.resolve_transport()
-        assert (transport, code, status) == ("", 4, "credential_hang")
-        assert "local gh credential lookup hung" in detail
 
     def test_bad_credential_is_still_an_auth_failure(self):
         """Negative control: a fixable token fault must not be routed around."""
@@ -640,3 +634,11 @@ class TestConfiguredLaunchersRun:
         key = config["transport_preflight"]["command_key"]
         for harness in ("claude_code", "copilot"):
             assert key in config["scripts"][harness], f"{harness} cannot dispatch {key}"
+
+
+def test_a_local_credential_hang_is_not_routed_away():
+    """Routing to MCP at exit 0 would hide a fault the operator can fix (#7886)."""
+    with patch.object(mod, "check_gh_auth", return_value=_auth(GhAuthStatus.CREDENTIAL_HANG)):
+        transport, code, status, detail = mod.resolve_transport()
+    require_equal((transport, code, status), ("", 4, "credential_hang"))
+    require("local gh credential lookup hung" in detail, detail)

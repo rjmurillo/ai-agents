@@ -264,6 +264,9 @@ class GhAuthStatus(Enum):
 # describe_gh_auth_failure.
 _AUTH_FAILURE_STATUSES = frozenset({GhAuthStatus.MISSING_GH, GhAuthStatus.INVALID_CREDENTIALS})
 
+# Verdicts from a viewer probe that timed out, so GitHub answered nothing.
+_TIMED_OUT_STATUSES = frozenset({GhAuthStatus.CREDENTIAL_HANG, GhAuthStatus.PROBE_TIMEOUT})
+
 # Substrings that prove a gh failure message is a credential fault (ADR-035
 # exit 4). Quoted verbatim from the canonical per-script copy in
 # `.claude/skills/github/scripts/issue/close_issue.py::_AUTH_ERROR_MARKERS`
@@ -564,6 +567,10 @@ def _classify_viewer_probe_timeout() -> GhAuthResult:
     call, so a second timeout there cannot be a GitHub outage (issue #7886).
     Any answer, including "no token", leaves the cause unknown. Its stdout is
     the token: never log it or put it in the detail.
+
+    Returns:
+        ``CREDENTIAL_HANG`` when the lookup hangs too, ``MISSING_GH`` when ``gh``
+        is gone, else ``PROBE_TIMEOUT``.
     """
     detail = "GraphQL viewer probe timed out"
     try:
@@ -586,6 +593,9 @@ def _resolve_timed_out_probe(rest_text: str, probe: GhAuthResult) -> GhAuthResul
     A 5xx or a quota refusal is an observed answer from GitHub, so it outranks
     a timeout. A REST failure that is itself a timeout is no more evidence than
     the probe's, so the probe's verdict stands.
+
+    Returns:
+        The REST classification when REST named a cause, else *probe*.
     """
     rest_status = classify_gh_failure_text(rest_text)
     if rest_status is GhAuthStatus.INVALID_CREDENTIALS or _TIMEOUT_WORDING.search(rest_text):
@@ -712,7 +722,12 @@ def _resolve_policy_refused_probe(rest_text: str, probe: GhAuthResult) -> GhAuth
     :func:`classify_gh_failure_text`'s unrecognized-text fallback, and
     returning it reports REST's unconfirmed verdict as if it had been
     confirmed, which is the #3139 and #4344 shape.
+
+    A viewer probe that timed out has its own rule, so it is resolved first.
     """
+    if probe.status in _TIMED_OUT_STATUSES:
+        return _resolve_timed_out_probe(rest_text, probe)
+
     if not (
         probe.status is GhAuthStatus.INVALID_CREDENTIALS
         and _SESSION_POLICY_REFUSAL.search(probe.detail)
@@ -822,9 +837,6 @@ def check_gh_auth() -> GhAuthResult:
 
     if probe.is_authenticated:
         return probe
-
-    if probe.status in (GhAuthStatus.CREDENTIAL_HANG, GhAuthStatus.PROBE_TIMEOUT):
-        return _resolve_timed_out_probe(rest_text, probe)
 
     # Both transports failed. That is the only evidence that proves a refusal
     # is session-wide rather than scoped to one query shape, so a policy
@@ -977,6 +989,18 @@ _PROBE_TIMEOUT_MESSAGE = (
 )
 
 
+# Message, exit code, and error type for each status with a fixed remedy.
+# The session refusals exit 2 (config), not 3 (external): 3 invites the caller's
+# retry ladder, and no number of retries makes a refused session succeed. The
+# local hang exits 4 (auth) because the operator must clear it.
+_FIXED_REMEDIES = {
+    GhAuthStatus.TRANSPORT_BLOCKED: (_TRANSPORT_BLOCKED_MESSAGE, 2, "ApiError"),
+    GhAuthStatus.GRAPHQL_BLOCKED: (_GRAPHQL_BLOCKED_MESSAGE, 2, "ApiError"),
+    GhAuthStatus.CREDENTIAL_HANG: (_CREDENTIAL_HANG_MESSAGE, 4, "AuthError"),
+    GhAuthStatus.PROBE_TIMEOUT: (_PROBE_TIMEOUT_MESSAGE, 3, "ApiError"),
+}
+
+
 def describe_gh_auth_failure(result: GhAuthResult) -> tuple[str, int, str]:
     """Message, ADR-035 exit code, and error type for a non-authenticated result.
 
@@ -1004,17 +1028,10 @@ def describe_gh_auth_failure(result: GhAuthResult) -> tuple[str, int, str]:
         return _MISSING_OR_INVALID_MESSAGE, 4, "AuthError"
 
     detail = f" ({result.detail})" if result.detail else ""
-    if result.status is GhAuthStatus.TRANSPORT_BLOCKED:
-        # Exit 2 (config), not 3 (external): 3 invites the caller's retry
-        # ladder, and no number of retries makes a refused session succeed.
-        return f"{_TRANSPORT_BLOCKED_MESSAGE}{detail}", 2, "ApiError"
-    if result.status is GhAuthStatus.GRAPHQL_BLOCKED:
-        # Exit 2 for the same reason: the refusal is policy, not a reset window.
-        return f"{_GRAPHQL_BLOCKED_MESSAGE}{detail}", 2, "ApiError"
-    if result.status is GhAuthStatus.CREDENTIAL_HANG:
-        return f"{_CREDENTIAL_HANG_MESSAGE}{detail}", 4, "AuthError"
-    if result.status is GhAuthStatus.PROBE_TIMEOUT:
-        return f"{_PROBE_TIMEOUT_MESSAGE}{detail}", 3, "ApiError"
+    fixed = _FIXED_REMEDIES.get(result.status)
+    if fixed is not None:
+        message, exit_code, error_type = fixed
+        return f"{message}{detail}", exit_code, error_type
 
     remedy = _RATE_LIMIT_REMEDY.get(result.status)
     if remedy is None:
