@@ -61,6 +61,7 @@ from model_watch_registry import (
     load_catalog,
     load_registry,
     metric_at,
+    parse_json,
     tail_text,
 )
 from model_watch_report import (
@@ -85,7 +86,7 @@ FETCH_TIMEOUT_S = 900
 LIVE_TIMEOUT_S = 90 * 60
 LIVE_ENV = "MODEL_WATCH_LIVE"
 MAX_LIVE_MODELS_PER_RUN = 1
-UNFILED_STATUSES = frozenset({"FAILED", "DEFERRED"})
+UNFILED_STATUSES = frozenset({"FAILED", "DEFERRED", "SMOKE"})
 
 
 def prepare(corpus: Corpus, run_cmd: RunCmd) -> None:
@@ -111,9 +112,10 @@ def _runner_argv(corpus: Corpus, model: str, extra: Sequence[str]) -> list[str]:
 
 def _planned_calls(stdout: str) -> int | None:
     try:
-        planned = json.loads(stdout).get("planned_calls")
-    except (json.JSONDecodeError, AttributeError):
+        data = parse_json(stdout)
+    except ValueError:
         return None
+    planned = data.get("planned_calls") if isinstance(data, dict) else None
     match planned:
         case bool():
             return None
@@ -153,8 +155,8 @@ def read_baseline(corpus: Corpus, root: Path) -> JsonValue:
         CorpusError: The baseline is unreadable or lacks a metric.
     """
     try:
-        data = json.loads((root / corpus.baseline).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        data = parse_json((root / corpus.baseline).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
         msg = f"baseline unreadable: {exc}"
         raise CorpusError(msg) from exc
     missing = [name for name, path in corpus.metrics.items() if metric_at(data, path) is None]
@@ -204,14 +206,15 @@ def run_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: RunCmd) 
         CorpusError: The run exited non-zero or wrote no readable results.
     """
     out = opts.out_dir / f"{corpus.id}--{model}.json"
+    out.unlink(missing_ok=True)
     extra = ["--output", str(out), *(corpus.smoke_args if opts.smoke else ())]
     result = run_cmd(_runner_argv(corpus, model, extra), LIVE_TIMEOUT_S)
     if result.returncode != 0:
         msg = f"live run exit {result.returncode}: {tail_text(result.stderr)}"
         raise CorpusError(msg)
     try:
-        return json.loads(out.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return parse_json(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
         msg = f"live run wrote no readable results: {exc}"
         raise CorpusError(msg) from exc
 
@@ -259,13 +262,23 @@ def evaluate_corpus(corpus: Corpus, model: str, opts: CheckOptions, run_cmd: Run
     return _live_row(corpus, opts, planned, diff_metrics(corpus, baseline, new), new)
 
 
+def _live_failure(corpus: Corpus, new: JsonValue) -> str | None:
+    missing = next((path for path in corpus.metrics.values() if metric_at(new, path) is None), None)
+    if missing is not None:
+        return f"metric {missing} missing in the new result"
+    counts = [n for path in corpus.error_paths if (n := metric_at(new, path)) is not None]
+    if corpus.error_paths and not counts:
+        return "no error_paths resolve in the new result"
+    errored = int(sum(counts))
+    return f"{errored} errored calls in the new result" if errored > 0 else None
+
+
 def _live_row(
     corpus: Corpus, opts: CheckOptions, planned: int, diff: list[MetricDiff], new: JsonValue
 ) -> CorpusRow:
-    missing = next((path for path in corpus.metrics.values() if metric_at(new, path) is None), None)
-    if missing is not None:
-        reason = f"metric {missing} missing in the new result"
-        return _head(corpus, "FAILED") | {"planned_calls": planned, "reason": reason, "diff": diff}
+    failure = _live_failure(corpus, new)
+    if failure is not None:
+        return _head(corpus, "FAILED") | {"planned_calls": planned, "reason": failure, "diff": diff}
     status = "SMOKE" if opts.smoke and corpus.smoke_args else "RAN"
     return _head(corpus, status) | {"planned_calls": planned, "diff": diff}
 
@@ -362,7 +375,7 @@ def cmd_check(
         prepared={},
         live=live,
         smoke=args.smoke,
-        forced=tuple(args.model),
+        forced=tuple(dict.fromkeys(args.model)),
     )
     opts.out_dir.mkdir(parents=True, exist_ok=True)
     safe_run = redacting(run_cmd, environ)

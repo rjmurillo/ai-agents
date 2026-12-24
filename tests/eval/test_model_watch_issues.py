@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
@@ -12,6 +12,7 @@ from tests.eval.model_watch_helpers import (
     Canned,
     StubRun,
     catalog,
+    corpus_entry,
     mwr,
     mwrep,
     mwrun,
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from model_watch_registry import RunResult
+    from model_watch_registry import JsonObject, RunResult
 
 NEW = catalog(**{"claude-opus-5-6": "2026-12-21"})
 TWO_NEW = catalog(**{"claude-haiku-5-6": "2026-12-01", "claude-sonnet-5-6": "2026-12-21"})
@@ -176,3 +177,61 @@ def test_catalog_name_and_hostile_release_dates_are_never_rendered(tmp_path: Pat
         expect("@octocat" not in text and "# x" not in text, "catalog free text rendered")
         expect("released unknown" in text, "bad dates read as unknown")
     expect(sys.executable not in read_markdown(tmp_path), "no argv in the report")
+
+
+class Leak(NamedTuple):
+    """A stub answer that carries the secret, the registry and argv that reach it, and the exit."""
+
+    canned: Canned
+    registry: JsonObject
+    argv: tuple[str, ...]
+    code: int
+
+
+LEAKS = [
+    Leak(
+        Canned(fetch_rc=128, fetch_err=f"denied for {KEY}"),
+        registry_dict([corpus_entry(prepare_fetch=["refs/pull/12/head"])]),
+        ("--file-issues",),
+        1,
+    ),
+    Leak(Canned(gh_rc=1, gh_err=f"HTTP 401 {KEY}"), registry_dict(), ("--file-issues",), 3),
+    Leak(Canned(live_rc=2, live_err=f"key {KEY} rejected"), registry_dict(), ("--live",), 1),
+]
+
+
+@pytest.mark.parametrize("leak", LEAKS, ids=["git-fetch", "gh", "live-run"])
+def test_a_secret_in_each_child_stream_never_reaches_a_report_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], leak: Leak
+) -> None:
+    write_baseline(tmp_path)
+    summary = tmp_path / "summary.md"
+    environ = {"ANTHROPIC_API_KEY": KEY, mwrep.SUMMARY_ENV: str(summary)}
+    run = StubRun(leak.canned, environ)
+    expect_equal(run_main(tmp_path, leak.registry, NEW, *leak.argv, run=run), leak.code)
+    shown = capsys.readouterr()
+    expect(KEY not in shown.out + shown.err, "secret reached the terminal")
+    for path in (f for f in [*sorted((tmp_path / "out").rglob("*")), summary] if f.is_file()):
+        expect(KEY not in path.read_text(encoding="utf-8"), f"secret leaked into {path.name}")
+
+
+def test_a_failed_dry_run_files_no_issue_and_exits_one(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    run = StubRun(Canned(dry_rc=2))
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 1)
+    expect_equal(creates(run), [])
+    expect_equal(rows_of(tmp_path)[0]["status"], "FAILED")
+
+
+def test_a_non_string_issue_title_is_ignored_not_a_crash(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    titles = [{"title": 5}, {"title": None}, {"title": f"{TITLE}claude-opus-5-6"}]
+    run = StubRun(Canned(gh_list=json.dumps(titles)))
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 0)
+    expect_equal(read_report(tmp_path)["new_models"], [])
+
+
+@pytest.mark.parametrize("out", ["[" * 100_000, '[{"title": ' + "9" * 5_000 + "}]"])
+def test_hostile_gh_json_exits_three(tmp_path: Path, out: str) -> None:
+    run = StubRun(Canned(gh_list=out))
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=run), 3)

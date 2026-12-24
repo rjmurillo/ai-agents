@@ -104,9 +104,12 @@ class Canned(NamedTuple):
     live_rc: int = 0
     live_rate: float | None = 0.5
     live_json: str | None = None
+    live_err: str = "ERROR loading credentials"
     fetch_rc: int = 0
+    fetch_err: str = "fatal: no such ref"
     gh_list: str = "[]"
     gh_rc: int = 0
+    gh_err: str = "HTTP 403"
 
 
 DEFAULT_ANSWERS = Canned()
@@ -146,10 +149,10 @@ class StubRun:
         self._log.append((command, timeout_s))
         canned = self.canned
         if command[0] == "git":
-            return mwr.RunResult(canned.fetch_rc, "", "fatal: no such ref")
+            return mwr.RunResult(canned.fetch_rc, "", canned.fetch_err)
         if command[0] == "gh":
             out = canned.gh_list if command[1:3] == ["issue", "list"] else ""
-            return mwr.RunResult(canned.gh_rc, out, "HTTP 403")
+            return mwr.RunResult(canned.gh_rc, out, canned.gh_err)
         if "--dry-run" in command:
             return mwr.RunResult(canned.dry_rc, canned.dry_out, canned.dry_err)
         out_path = Path(command[command.index("--output") + 1])
@@ -159,7 +162,7 @@ class StubRun:
             out_path.write_text(
                 json.dumps({"aggregate": {"caught": {"rate": canned.live_rate}}}), encoding="utf-8"
             )
-        return mwr.RunResult(canned.live_rc, "", "ERROR loading credentials")
+        return mwr.RunResult(canned.live_rc, "", canned.live_err)
 
 
 def no_fetch(url: str) -> bytes:

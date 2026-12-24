@@ -44,6 +44,9 @@
       "smoke_args": [
         "--entries",
         "CR01"
+      ],
+      "error_paths": [
+        "aggregate.errors"
       ]
     },
     {
@@ -67,6 +70,14 @@
         "analyst",
         "--arms",
         "assisted"
+      ],
+      "error_paths": [
+        "table.assisted.analyst.errors",
+        "table.assisted.architect.errors",
+        "table.assisted.critic.errors",
+        "table.assisted.high-level-advisor.errors",
+        "table.assisted.independent-thinker.errors",
+        "table.assisted.security.errors"
       ]
     },
     {

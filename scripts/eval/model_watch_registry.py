@@ -88,6 +88,7 @@ class Corpus(NamedTuple):
     baseline: str
     metrics: dict[str, str]
     smoke_args: tuple[str, ...] = ()
+    error_paths: tuple[str, ...] = ()
 
 
 class Registry(NamedTuple):
@@ -122,6 +123,23 @@ def _str_list(
         msg = f"{where} has invalid entries: {bad[:3]}"
         raise WatchError(msg, EXIT_CONFIG)
     return items
+
+
+def parse_json(text: str | bytes) -> JsonValue:
+    """Parse JSON that a child, a file, or the network produced.
+
+    Returns:
+        The parsed value.
+
+    Raises:
+        ValueError: The text is not JSON, has an oversized number, or nests too deeply.
+    """
+    try:
+        value: JsonValue = json.loads(text)
+    except RecursionError as exc:
+        msg = "JSON nests too deeply"
+        raise ValueError(msg) from exc
+    return value
 
 
 def _optional_str_list(
@@ -212,13 +230,14 @@ def _parse_corpus(raw: JsonValue, index: int) -> Corpus:
         baseline=_require_str(obj, "baseline", where),
         metrics=_parse_metrics(obj.get("metrics"), where),
         smoke_args=_optional_str_list(obj, "smoke_args", where),
+        error_paths=_optional_str_list(obj, "error_paths", where, METRIC_PATH_RE),
     )
 
 
 def _read_json_object(path: Path) -> JsonObject:
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw = parse_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
         msg = f"cannot read registry {path}: {exc}"
         raise WatchError(msg, EXIT_CONFIG) from exc
     return _require_object(raw, "registry")
@@ -251,15 +270,22 @@ def load_registry(path: Path) -> Registry:
 
 
 def _read_capped(
-    response: http.client.HTTPResponse, deadline: float, clock: Callable[[], float]
+    conn: http.client.HTTPSConnection,
+    response: http.client.HTTPResponse,
+    deadline: float,
+    clock: Callable[[], float],
 ) -> bytes:
+    sock = getattr(conn, "sock", None)
     chunks: list[bytes] = []
     size = 0
     while size <= MAX_CATALOG_BYTES:
-        if clock() > deadline:
+        left = deadline - clock()
+        if left < 0:
             msg = f"catalog UNAVAILABLE: read passed the {CATALOG_DEADLINE_S}s deadline"
             raise WatchError(msg, EXIT_EXTERNAL)
-        chunk = response.read(min(READ_CHUNK, MAX_CATALOG_BYTES + 1 - size))
+        if sock is not None:
+            sock.settimeout(max(0.1, min(CATALOG_TIMEOUT_S, left)))
+        chunk = response.read1(min(READ_CHUNK, MAX_CATALOG_BYTES + 1 - size))
         if not chunk:
             break
         chunks.append(chunk)
@@ -291,6 +317,9 @@ def fetch_url(
     target = parts.path or "/"
     if parts.query:
         target = f"{target}?{parts.query}"
+    # Connect and the request headers are bounded by the CATALOG_TIMEOUT_S socket
+    # timeout, not by the deadline. The deadline bounds the body read loop, where
+    # each read gets a socket timeout that never outlasts the time left.
     deadline = clock() + CATALOG_DEADLINE_S
     conn = connect(parts.hostname, parts.port, timeout=CATALOG_TIMEOUT_S)
     try:
@@ -301,7 +330,7 @@ def fetch_url(
         if response.status != HTTP_OK:
             msg = f"catalog answered HTTP {response.status}"
             raise WatchError(msg, EXIT_EXTERNAL)
-        return _read_capped(response, deadline, clock)
+        return _read_capped(conn, response, deadline, clock)
     finally:
         conn.close()
 
@@ -333,8 +362,8 @@ def load_catalog(source: str, fetch: Fetch = fetch_url) -> JsonObject:
         msg = f"catalog is larger than {MAX_CATALOG_BYTES} bytes"
         raise WatchError(msg, EXIT_EXTERNAL)
     try:
-        data = json.loads(body)
-    except (ValueError, RecursionError) as exc:
+        data = parse_json(body)
+    except ValueError as exc:
         msg = f"catalog UNAVAILABLE: not valid JSON: {exc}"
         raise WatchError(msg, EXIT_EXTERNAL) from exc
     if not isinstance(data, dict):

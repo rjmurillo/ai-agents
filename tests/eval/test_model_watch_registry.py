@@ -48,6 +48,8 @@ def test_valid_registry_parses(tmp_path: Path) -> None:
         ({"known_models": ["Claude Opus"]}, "invalid entries"),
         ({"known_models": "claude-opus-5-5"}, "list of strings"),
         ({"known_models": None}, "list of strings"),
+        ({"corpora": [corpus_entry(error_paths=["a..b"])]}, "invalid entries"),
+        ({"corpora": [corpus_entry(error_paths="aggregate.errors")]}, "list of strings"),
         ({"known_models": ["claude-opus-5-5\n"]}, "invalid entries"),
         ({"corpora": [corpus_entry(runner="scripts/eval/x.py\n")]}, "scripts/eval"),
         ({"corpora": [corpus_entry(corpus_id="ok\n")]}, "slug"),
@@ -220,33 +222,65 @@ def test_release_date_is_kept_only_when_it_is_a_plain_date(tmp_path: Path) -> No
     expect_equal(found[0].model, "claude-haiku-5-6")
 
 
+class FakeClock:
+    """A clock that only moves when a fake read blocks."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        """Read the time.
+
+        Returns:
+            The simulated time in seconds.
+        """
+        return self.now
+
+
+class FakeSock:
+    """A socket that records each timeout set on it."""
+
+    def __init__(self) -> None:
+        """Start with no timeouts."""
+        self.timeouts: list[float] = []
+
+    def settimeout(self, value: float) -> None:
+        """Record one timeout."""
+        self.timeouts.append(value)
+
+
 class FakeResponse:
-    """A 200 response that yields one byte per read, forever, and counts the reads."""
+    """A 200 response whose `read1` blocks for `step` seconds, then yields one byte."""
 
     status = 200
 
-    def __init__(self) -> None:
-        """Start with no reads."""
+    def __init__(self, clock: FakeClock, step: float) -> None:
+        """Bind the clock to advance and the blocking time per read."""
+        self.clock = clock
+        self.step = step
         self.reads = 0
 
-    def read(self, amount: int) -> bytes:
-        """Return one byte, whatever size is asked.
+    def read1(self, amount: int) -> bytes:
+        """Block, then return one byte.
 
         Returns:
             A single byte, or nothing when zero bytes are asked.
         """
         self.reads += 1
+        self.clock.now += self.step
         return b"x" if amount else b""
 
 
 class FakeConn:
     """A connection that answers with one endless response and records its close."""
 
-    def __init__(self) -> None:
-        """Start open, with the response ready."""
+    def __init__(self, clock: FakeClock, step: float) -> None:
+        """Start open, with a socket and the response ready."""
         self.closed = False
+        self.sock = FakeSock()
         self.dialed: tuple[str, int | None, int] = ("", None, 0)
-        self.response = FakeResponse()
+        self.response = FakeResponse(clock, step)
 
     def request(self, method: str, target: str, headers: dict[str, str]) -> None:
         """Record the request line."""
@@ -265,9 +299,9 @@ class FakeConn:
         self.closed = True
 
 
-def fake_connect(made: list[FakeConn]) -> Callable[..., FakeConn]:
+def fake_connect(made: list[FakeConn], clock: FakeClock, step: float) -> Callable[..., FakeConn]:
     def connect(host: str, port: int | None, timeout: int) -> FakeConn:
-        conn = FakeConn()
+        conn = FakeConn(clock, step)
         conn.dialed = (host, port, timeout)
         made.append(conn)
         return conn
@@ -275,27 +309,60 @@ def fake_connect(made: list[FakeConn]) -> Callable[..., FakeConn]:
     return connect
 
 
-def test_catalog_read_stops_at_the_wall_clock_deadline() -> None:
-    ticks = iter(range(0, 10_000, 50))
+def test_catalog_read_stops_at_the_deadline_when_a_read_blocks() -> None:
+    clock = FakeClock()
     made: list[FakeConn] = []
+    connect = fake_connect(made, clock, step=100)
     with pytest.raises(mwr.WatchError, match="deadline") as info:
-        mwr.fetch_url(
-            "https://x.test/a.json", clock=lambda: next(ticks), connect=fake_connect(made)
-        )
+        mwr.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
     expect_equal(info.value.exit_code, mwr.EXIT_EXTERNAL)
     expect_equal([conn.closed for conn in made], [True])
     expect_equal(made[0].response.reads, 2)
+    expect_equal(made[0].sock.timeouts, [mwr.CATALOG_TIMEOUT_S, 20])
 
 
 def test_catalog_read_inside_the_deadline_stops_at_the_size_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(mwr, "MAX_CATALOG_BYTES", 5)
+    clock = FakeClock()
     made: list[FakeConn] = []
-    body = mwr.fetch_url("https://x.test/a.json", clock=lambda: 0, connect=fake_connect(made))
+    body = mwr.fetch_url("https://x.test/a.json", clock=clock, connect=fake_connect(made, clock, 0))
     expect_equal(body, b"xxxxxx")
     expect(made[0].request_line.startswith("GET /a.json"), "the request line is built")
     expect_equal(made[0].dialed, ("x.test", None, mwr.CATALOG_TIMEOUT_S))
+
+
+def test_socket_timeout_never_drops_below_a_tenth_of_a_second() -> None:
+    clock = FakeClock()
+    made: list[FakeConn] = []
+    connect = fake_connect(made, clock, step=119.95)
+    with pytest.raises(mwr.WatchError, match="deadline"):
+        mwr.fetch_url("https://x.test/a.json", clock=clock, connect=connect)
+    expect_equal(made[0].sock.timeouts, [mwr.CATALOG_TIMEOUT_S, 0.1])
+
+
+def test_parse_json_turns_hostile_input_into_value_error() -> None:
+    for text in ("[" * 100_000, '{"a": ' + "9" * 5_000 + "}", "{"):
+        with pytest.raises(ValueError, match=r".+"):
+            mwr.parse_json(text)
+    expect_equal(mwr.parse_json('{"a": [1]}'), {"a": [1]})
+
+
+def test_shipped_error_paths_resolve_in_each_saved_baseline() -> None:
+    reg = mwr.load_registry(REPO / mwr.DEFAULT_REGISTRY)
+    with_paths = [corpus for corpus in reg.corpora if corpus.error_paths]
+    carriers = {corpus.id for corpus in with_paths}
+    expect(
+        carriers >= {"code-review-catch-rate", "adr-review-catch-rate"}, f"error_paths: {carriers}"
+    )
+    for corpus in with_paths:
+        baseline = mwr.parse_json((REPO / corpus.baseline).read_text(encoding="utf-8"))
+        for path in corpus.error_paths:
+            expect(
+                mwr.metric_at(baseline, path) == 0,
+                f"{corpus.id}: {path} is a count in the baseline",
+            )
 
 
 @pytest.mark.parametrize("body", [b"[" * 100_000, b'{"a": ' + b"9" * 5_000 + b"}"])

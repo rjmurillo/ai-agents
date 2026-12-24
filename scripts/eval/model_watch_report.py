@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Required, TypedDict
 
-from model_watch_registry import EXIT_EXTERNAL, WatchError, tail_text
+from model_watch_registry import EXIT_EXTERNAL, WatchError, parse_json, tail_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -73,12 +73,12 @@ def _fmt(value: float | None) -> str:
 
 
 def _detail(row: CorpusRow) -> str:
-    if "diff" not in row:
-        return str(row.get("reason", ""))
-    return "; ".join(
+    diff = "; ".join(
         f"{d['metric']} {_fmt(d['baseline'])} -> {_fmt(d['new'])} ({_fmt(d['delta'])})"
-        for d in row["diff"]
+        for d in row.get("diff") or []
     )
+    reason = row.get("reason", "")
+    return f"{diff}. {reason}" if diff and reason else diff or reason
 
 
 def render_model(model: ModelEntry) -> str:
@@ -158,8 +158,8 @@ class GitHubIssues:
             "title",
         )
         try:
-            titles = [item["title"] for item in json.loads(out)]
-        except (json.JSONDecodeError, TypeError, KeyError) as exc:
+            titles = [item["title"] for item in parse_json(out)]
+        except (ValueError, TypeError, KeyError) as exc:
             msg = f"gh issue list returned malformed JSON: {exc}"
             raise WatchError(msg, EXIT_EXTERNAL) from exc
         if len(titles) >= ISSUE_LIST_LIMIT:
@@ -168,7 +168,7 @@ class GitHubIssues:
         return {
             t.removeprefix(ISSUE_TITLE_PREFIX).strip()
             for t in titles
-            if t.startswith(ISSUE_TITLE_PREFIX)
+            if isinstance(t, str) and t.startswith(ISSUE_TITLE_PREFIX)
         }
 
     def file(self, model: ModelEntry, body_path: Path) -> None:
@@ -236,9 +236,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("usage: model_watch_report.py <report.json>", file=sys.stderr)
         return 2
     try:
-        report = json.loads(Path(args[0]).read_text(encoding="utf-8"))
+        report = parse_json(Path(args[0]).read_text(encoding="utf-8"))
         text = render_report(report)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"ERROR: cannot render {args[0]}: {exc}", file=sys.stderr)
         return 2
     print(text, end="")

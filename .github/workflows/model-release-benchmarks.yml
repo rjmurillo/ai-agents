@@ -10,7 +10,10 @@
 # --dry-run and files one issue per new model with the plan, or with the
 # diff against the saved baseline when the re-run is live. The same report
 # goes to the job summary. A model with a FAILED corpus row gets no issue, so
-# the next daily run retries it.
+# the next daily run retries it, and the job stays red until the cause is fixed
+# or someone files the watch issue by hand. With live on, the oldest such model
+# keeps the single live slot, so a persistent live failure also defers newer
+# models: fix it, or run the id by hand with `check --model <id> --live`.
 #
 # Spend: live re-runs are off by default. They run only when the repository
 # variable MODEL_WATCH_LIVE is "true" and a model credential is configured
@@ -21,9 +24,14 @@
 #
 # Budget: a live run evaluates at most one new model per run, oldest release
 # first. The rest report DEFERRED and the next run picks them up. One model
-# costs at most 3 corpora x 90 min live + 15 min of fetch + 3 x 10 min of dry
-# runs = 315 min, under the 360 min job timeout below. A test keeps the two
-# numbers in step (tests/eval/test_model_watch_live.py).
+# costs at most 330 min: 3 x (90 + 10) min of live and dry runs plus 2 x 15 min
+# of fetch, under the 360 min job timeout below. A test keeps the prose and
+# the timeout in step (tests/eval/test_model_watch_live.py).
+#
+# Transport: this job runs a bare python3 with no packages installed, so only
+# the default Anthropic transport (stdlib urllib, ANTHROPIC_API_KEY) works as
+# shipped. A CLI or SDK transport in MODEL_WATCH_EVAL_PROVIDER needs a setup
+# step added first.
 #
 # A model first seen while live re-runs were off already has its watch issue,
 # so the daily pass skips it. Re-run it by hand:
