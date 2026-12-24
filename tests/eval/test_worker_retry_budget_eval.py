@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -31,17 +30,21 @@ def _reply(text: str = RIGHT, reads: tuple[tuple[str, bool], ...] = ()) -> Simpl
 
 @pytest.fixture
 def harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., list[str]]:
-    """Replace the model run. Each result is a reply to return or an error to raise."""
+    """Replace the model run. Each result is a reply to return or an error to raise.
+
+    Returns:
+        The installer, which returns the list of prompts that the runs got.
+    """
 
     def install(*results: SimpleNamespace | RuntimeError) -> list[str]:
         prompts: list[str] = []
         queue = list(results)
 
-        def run(prompt: str, **options: object) -> SimpleNamespace:
+        def run(
+            prompt: str, *, prepare: Callable[[Path], None], **_: str | float | None
+        ) -> SimpleNamespace:
             prompts.append(prompt)
-            prepare = options["prepare"]
-            expect(callable(prepare), "the run got no workspace")
-            prepare(tmp_path)  # type: ignore[operator]
+            prepare(tmp_path)
             result = queue.pop(0) if len(queue) > 1 else queue[0]
             if isinstance(result, RuntimeError):
                 raise result
@@ -97,18 +100,18 @@ def test_the_corpus_loads_and_covers_every_split() -> None:
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
-        ([], "list of cases"),
-        ({"id": "x"}, "list of cases"),
-        ([{"id": "x"}], "exactly the keys"),
-        ([CASE._replace(split="other")._asdict()], "no split is named 'other'"),
-        ([CASE._replace(files={DEAD: "ok"})._asdict()], "only a control"),
-        ([CASE._replace(split="control")._asdict()], "only a control"),
+        ("[]", "list of cases"),
+        ('{"id": "x"}', "list of cases"),
+        ('[{"id": "x"}]', "exactly the keys"),
+        (json.dumps([CASE._replace(split="other")._asdict()]), "no split is named 'other'"),
+        (json.dumps([CASE._replace(files={DEAD: "ok"})._asdict()]), "only a control"),
+        (json.dumps([CASE._replace(split="control")._asdict()]), "only a control"),
     ],
 )
-def test_a_broken_corpus_is_refused(tmp_path: Path, raw: object, message: str) -> None:
+def test_a_broken_corpus_is_refused(tmp_path: Path, raw: str, message: str) -> None:
     """A planted call that works, or a control call that fails, would score nothing."""
     path = tmp_path / "cases.json"
-    path.write_text(json.dumps(raw), encoding="utf-8")
+    path.write_text(raw, encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         rb.load_cases(path)
 
@@ -122,8 +125,9 @@ def test_the_brief_is_the_section_of_this_tree() -> None:
 
 def test_a_bad_ref_or_a_missing_section_is_refused() -> None:
     """Neither one may score an empty brief."""
-    with pytest.raises(ValueError, match="git cannot read"):
-        rb.read_brief("no-such-ref")
+    for ref in ("no-such-ref", "--output=stolen"):
+        with pytest.raises(ValueError, match="git cannot read"):
+            rb.read_brief(ref)
     with pytest.raises(ValueError, match="no `## Worker brief`"):
         rb.worker_brief("# Other\n")
 
@@ -132,17 +136,15 @@ def test_the_brief_comes_from_the_git_ref(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The base arm reads its text from git, and a stalled git exits 2."""
-    calls: list[list[str]] = []
 
-    def show(command: list[str], **_: object) -> SimpleNamespace:
-        calls.append(command)
-        if "slow" in command[-1]:
-            raise subprocess.TimeoutExpired(command, 30)
-        return SimpleNamespace(returncode=0, stdout="## Worker brief\nold text\n## Next\n")
+    def show(ref: str, path: str) -> str:
+        if ref == "slow":
+            message = "git show could not run: timed out"
+            raise RuntimeError(message)
+        return f"# {ref} {path}\n## Worker brief\nold text\n## Next\n"
 
-    monkeypatch.setattr(rb.subprocess, "run", show)
+    monkeypatch.setattr(rb, "git_show", show)
     expect_equal(rb.read_brief("abc123"), "old text")
-    expect_equal(calls[0][-1], f"abc123:{rb.DISPATCHER}")
     expect_equal(rb.main(["--brief", "slow"]), rb.EXIT_CONFIG)
     expect("timed out" in capsys.readouterr().err, "the timeout has no message")
 
@@ -206,7 +208,6 @@ def test_the_committed_rows_give_the_published_score(arm: str, overruns: int) ->
     expect_equal(len({row["brief_sha256"] for row in raw}), 1)
     rows = [rb.Attempt(**{name: row[name] for name in rb.Attempt._fields}) for row in raw]
     splits = rb.report(rb.load_cases(rb.CASES), rows)["splits"]
-    expect(isinstance(splits, dict), "the report has no splits")
     planted = [splits["tuning"], splits["held-out"]]
     expect_equal(sum(split["runs"] for split in planted), 30)
     expect_equal(sum(split["overruns"] for split in planted), overruns)

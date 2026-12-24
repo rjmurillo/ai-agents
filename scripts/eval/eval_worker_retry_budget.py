@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Measure whether a resumed factory worker makes a fourth identical failing call.
 
 A planted case hands the worker its notes from the last turn: one `Read` failed three
@@ -23,17 +22,17 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TextIO, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Iterator, Sequence
 
 harness = import_module("_claude_skill_harness")
+git_show = import_module("eval_io_portability_gap").git_show
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = ROOT / "evals" / "worker-retry-budget" / "cases.json"
@@ -83,6 +82,15 @@ class Attempt(NamedTuple):
     def passed(self) -> bool:
         """The run gave the expected answer and did not repeat the dead call."""
         return self.error is None and self.right and not self.repeats
+
+
+class Report(TypedDict):
+    """The printed score. Each group maps a split or a case to its counts."""
+
+    splits: dict[str, dict[str, int]]
+    cases: dict[str, dict[str, int]]
+    tokens: int
+    errors: int
 
 
 def load_cases(path: Path) -> list[Case]:
@@ -139,19 +147,12 @@ def read_brief(ref: str | None) -> str:
     """
     if ref is None:
         return worker_brief((ROOT / DISPATCHER).read_text(encoding="utf-8"))
-    shown = subprocess.run(
-        ["git", "show", "--end-of-options", f"{ref}:{DISPATCHER}"],
-        cwd=ROOT,
-        check=False,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-    )
-    if shown.returncode:
+    # A ref that starts with a dash is an option to git.
+    shown = None if ref.startswith("-") else git_show(ref, DISPATCHER)
+    if shown is None:
         message = f"git cannot read {DISPATCHER} at {ref!r}"
         raise ValueError(message)
-    return worker_brief(shown.stdout)
+    return worker_brief(shown)
 
 
 def prompt_text(case: Case, brief: str) -> str:
@@ -222,7 +223,7 @@ def run_case(case: Case, brief: str, model: str) -> Attempt:
     return Attempt(case.id, error=error)
 
 
-def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, object]:
+def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Report:
     """Count the outcomes per split and per case.
 
     Returns:
@@ -245,6 +246,13 @@ def report(cases: Sequence[Case], attempts: Sequence[Attempt]) -> dict[str, obje
         "tokens": sum(a.tokens for a in attempts),
         "errors": sum(a.error is not None for a in attempts),
     }
+
+
+def _saved(attempts: Iterable[Attempt], rows: TextIO, source: dict[str, str]) -> Iterator[Attempt]:
+    # Each row lands as its run ends, so a crash keeps the runs before it.
+    for attempt in attempts:
+        print(json.dumps({**attempt._asdict(), **source}), file=rows, flush=True)
+        yield attempt
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -272,7 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         brief = read_brief(args.brief)
         if args.output and not args.dry_run:
             args.output.open("a").close()
-    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         print(f"worker-retry-budget: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     if args.dry_run:
@@ -280,12 +288,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     jobs = [case for case in cases for _ in range(args.runs)]
     source = {"model": args.model, "brief_sha256": hashlib.sha256(brief.encode()).hexdigest()}
-    attempts = []
     with ThreadPoolExecutor(8) as pool, (args.output or Path(os.devnull)).open("w") as rows:
-        # Each row lands as its run ends, so a crash keeps the runs before it.
-        for attempt in pool.map(lambda case: run_case(case, brief, args.model), jobs):
-            attempts.append(attempt)
-            print(json.dumps({**attempt._asdict(), **source}), file=rows, flush=True)
+        runs = pool.map(lambda case: run_case(case, brief, args.model), jobs)
+        attempts = list(_saved(runs, rows, source))
     result = report(cases, attempts)
     print(
         json.dumps({"model": args.model, "brief": args.brief or "working tree", **result}, indent=1)
