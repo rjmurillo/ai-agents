@@ -110,6 +110,7 @@ Runs = set[tuple[str, ...]]
 Verdict = tuple[str, str]
 # A git blob: its object id, "" when the path does not exist, and its size.
 Blob = tuple[str, int]
+_NO_BLOB: Blob = ("", 0)
 
 
 class _Clone(NamedTuple):
@@ -142,15 +143,20 @@ def _run(clone: _Clone, *args: str) -> str:
     return stdout
 
 
+# Every file of a revision, or only those that the pathspecs name.
+def _files_at(clone: _Clone, revision: str, *pathspecs: str) -> dict[str, Blob]:
+    options = ("-r", "--full-tree", "--long", "-z")
+    listing = _run(clone, "ls-tree", *options, revision, "--", *pathspecs)
+    entries = (entry.partition("\t") for entry in listing.split("\0"))
+    return {
+        name: (meta.split()[-2], int(meta.split()[-1]))
+        for meta, _, name in entries
+        if " blob " in meta
+    }
+
+
 def _blob_at(clone: _Clone, revision: str, path: str) -> Blob:
-    options = ("--full-tree", "--long", "-z")
-    listing = _run(clone, "ls-tree", *options, revision, "--", f":(literal){path}")
-    for entry in listing.split("\0"):
-        meta, _, name = entry.partition("\t")
-        if name == path and " blob " in meta:
-            blob_id, size = meta.split()[-2:]
-            return blob_id, int(size)
-    return "", 0
+    return _files_at(clone, revision, f":(literal){path}").get(path, _NO_BLOB)
 
 
 def _text(clone: _Clone, blob: Blob) -> str:
@@ -198,17 +204,21 @@ def _added_text_by_file(diff: str) -> Iterator[str]:
 
 # The thread's own file is left out: it was compared already, and lines that came
 # back to it are not a move. A pull request can make the whole diff larger than
-# memory, so this reads a few files at a time. git skips a file over the size limit.
+# memory, so this skips big files and reads a few at a time. The sizes come from the
+# tree and --text is fixed, because the head's .gitattributes can change what git skips.
 def _gained_elsewhere(clone: _Clone, sha: str, head_sha: str, path: str) -> Iterator[str]:
-    options = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0")
-    limit = ("-c", f"core.bigFileThreshold={_MAX_FILE_BYTES}")
-    listing = _run(clone, "diff", "--name-only", "--no-renames", "-z", sha, head_sha, "--")
-    names = [f":(top,literal){name}" for name in listing.split("\0") if name and name != path]
+    options = ("--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--text", "-U0")
+    before, after = _files_at(clone, sha), _files_at(clone, head_sha)
+    names = [
+        f":(top,literal){name}"
+        for name, blob in after.items()
+        if name != path
+        and before.get(name) != blob
+        and max(blob[1], before.get(name, _NO_BLOB)[1]) <= _MAX_FILE_BYTES
+    ]
     for start in range(0, len(names), _FILES_PER_DIFF):
         batch = names[start : start + _FILES_PER_DIFF]
-        yield from _added_text_by_file(
-            _run(clone, *limit, "diff", *options, sha, head_sha, "--", *batch)
-        )
+        yield from _added_text_by_file(_run(clone, "diff", *options, sha, head_sha, "--", *batch))
 
 
 # One file gained enough of the fix's new text, also when it was reworded there.

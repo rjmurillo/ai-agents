@@ -322,15 +322,24 @@ def test_file_over_the_size_limit(repo: Repo, monkeypatch: pytest.MonkeyPatch) -
     _expect(repo, fix, ("unknown", "file-too-large"))
 
 
+# The head's own attributes must not lift the limit.
+@pytest.mark.parametrize("attributes", ["", "* diff\n"])
 def test_another_file_over_the_size_limit_is_not_searched(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, attributes: str
 ) -> None:
     text = "the signed reader checks every single field\n"
-    fix = repo.commit({"doc.md": text})
+    fix = repo.commit({"doc.md": text, ".gitattributes": attributes})
     repo.commit({"doc.md": None, "big.md": text + "filler\n" * 200})
     _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
     monkeypatch.setattr(fix_presence, "_MAX_FILE_BYTES", 1000)
     _expect(repo, fix, ("absent", "thread-path-deleted"), "doc.md")
+
+
+def test_attributes_do_not_hide_a_move(repo: Repo) -> None:
+    text = "the signed reader checks every single field\n"
+    fix = repo.commit({"doc.md": text, ".gitattributes": "* -diff\n"})
+    repo.commit({"doc.md": None, "kept.md": text})
+    _expect(repo, fix, ("present", "moved-to-another-file"), "doc.md")
 
 
 def test_no_comparison_starts_after_the_time_budget(
