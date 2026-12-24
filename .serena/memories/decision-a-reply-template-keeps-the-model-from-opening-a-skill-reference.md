@@ -16,7 +16,7 @@ skips the read, and two arms that differ only in the reference show it the same 
 
 ## Evidence
 
-[2026-12-24] [doc:evals/reports/continuous-evolution-claude-2026-12-24/report.md]:
+[2026-12-24] [doc:evals/continuous-evolution-claude/report.md]:
 
 - Reply template: 0 of 216 scored runs opened the reference, on claude-sonnet-5-6 and claude-haiku-5-5.
 - Open-ended requests, arm H, which tells the model to read it: 15 of 36 Sonnet runs and 10 of 36 Haiku runs.

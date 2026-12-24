@@ -79,7 +79,7 @@ What the scores show, outside the verdict:
 
 The registration said a failed cell is retried. 15 cells lost at least one judge sample: 1 Sonnet, 14 Haiku. Each was
 run again once, which also draws a new response. The retry ran after the first scores were read.
-`round2-first-attempts.json` holds the replaced cells.
+`round2-first-attempts.jsonl` holds the replaced cells.
 
 - Sonnet: no pass count changed.
 - Haiku, H vs A: the first attempt had gains on P1b and P2a. The final table has none.
@@ -106,16 +106,16 @@ eligible GPT-6.2 Sol cells. That run used another model and another runner, so t
 
 ## Files
 
-- `round1.json`, `round2.json`: every run, with the response, grade, reads, served model and tokens, plus the gate reports.
-- `round2-first-attempts.json`: first-attempt pass counts and the 15 replaced runs.
-- `format-probe.json`: the 8 unscored probe runs.
+In `runs/2026-12-24/`, one JSON object per line. A `summary` line per model holds the pass counts and gate reports. Each
+`cell` line is one run.
 
-Two files changed form after scoring. The content is equal.
+- `round1.jsonl`, `round2.jsonl`: every run, with the response, grade, reads, served model and tokens.
+- `round2-first-attempts.jsonl`: first-attempt pass counts and the 15 replaced runs.
+- `format-probe.jsonl`: the 8 unscored probe runs.
 
-- `continuous-evolution.json` was registered with SHA-256 `abae1165f3c084422a45f0f3489850f6bcf7bfb4a4c89759ea16d6fcdc665ec7` (2026-12-24).
-  Its option lists moved onto one line each to meet the 500-line limit, so it is now
-  `62a32b3b16c371f1d4f9b0fa69761b6724285468d928204c5ac626b8032fac60` (2026-12-24).
-- In the receipts, each `file_reads` list sits under `calls`. The staged-count check compared numbers quoted in model
-  responses with the length of that list.
+`continuous-evolution.json` changed form after scoring. It was registered with SHA-256
+`abae1165f3c084422a45f0f3489850f6bcf7bfb4a4c89759ea16d6fcdc665ec7` (2026-12-24). Its option lists moved onto one line
+each to meet the 500-line limit, so it is now
+`62a32b3b16c371f1d4f9b0fa69761b6724285468d928204c5ac626b8032fac60` (2026-12-24). The parsed content is equal.
 
 The registrations for both rounds are comments on #7927, each posted before its scored runs.
