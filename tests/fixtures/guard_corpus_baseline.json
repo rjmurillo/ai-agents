@@ -101,13 +101,6 @@
         2
       ]
     ],
-    "github/scripts/pr/get_pull_requests.py": [
-      156,
-      [
-        "result = subprocess.run(",
-        0
-      ]
-    ],
     "github/scripts/pr/get_thread_conversation_history.py": [
       [
         "result = subprocess.run(",
