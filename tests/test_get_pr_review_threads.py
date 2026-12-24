@@ -650,10 +650,8 @@ def test_unresolved_only_narrows_threads_but_not_counts(capsys, resolved_flags, 
     rc = _run_unresolved_only(resolved_flags)
     data = _parse_envelope(capsys.readouterr().out)["Data"]
     assert rc == 0
-    assert ([t["thread_id"] for t in data["Threads"]], {k: data[k] for k in counts}) == (
-        listed_ids,
-        counts,
-    )
+    listed = [(t["thread_id"], t["is_resolved"]) for t in data["Threads"]]
+    assert (listed, {k: data[k] for k in counts}) == ([(i, False) for i in listed_ids], counts)
 
 
 def test_unresolved_only_human_summary_reports_full_total(capsys):
