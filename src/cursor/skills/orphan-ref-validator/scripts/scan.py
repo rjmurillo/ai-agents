@@ -68,6 +68,7 @@ OPT_IN_SKILL_TARGETS = (".claude/skills/*/SKILL.md",)
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from counts import (
+        enumerate_plugin_skills,
         enumerate_sibling_artifacts,
         enumerate_skills,
         skills_dir,
@@ -107,12 +108,14 @@ if __package__ in (None, ""):
         extract_skill_script_refs,
         extract_typed_skill_refs,
         is_explicit_skill_route,
+        is_plugin_attributed,
         owner_skills_for_script,
         retired_surface_applies,
     )
     from walking import collect_walk_targets
 else:
     from .counts import (
+        enumerate_plugin_skills,
         enumerate_sibling_artifacts,
         enumerate_skills,
         skills_dir,
@@ -152,6 +155,7 @@ else:
         extract_skill_script_refs,
         extract_typed_skill_refs,
         is_explicit_skill_route,
+        is_plugin_attributed,
         owner_skills_for_script,
         retired_surface_applies,
     )
@@ -212,6 +216,7 @@ def scan_file(
     known_skills: set[str],
     skill_catalog_present: bool = True,
     sibling_names: frozenset[str] | None = None,
+    plugin_skills: frozenset[str] | None = None,
 ) -> FileScanOutcome:
     """Scan one file. Returns findings and count of refs checked.
 
@@ -226,6 +231,9 @@ def scan_file(
     review axes, Serena memories) that a backticked token may legally
     reference; see ``enumerate_sibling_artifacts``. Defaults to empty so
     existing callers keep the previous behavior.
+
+    ``plugin_skills`` is the installed plugin's catalog, or ``None`` when the
+    repository's own catalog is the only authority.
     """
     findings: list[Finding] = []
     refs_checked = 0
@@ -253,7 +261,7 @@ def scan_file(
         )
 
     skill_findings, skill_refs = _check_skill_refs(
-        text, rel, known_skills, skill_catalog_present, sibling_names
+        text, rel, known_skills, skill_catalog_present, sibling_names, plugin_skills
     )
     findings.extend(skill_findings)
     refs_checked += skill_refs
@@ -363,6 +371,7 @@ def _check_skill_refs(
     known_skills: set[str],
     skill_catalog_present: bool,
     sibling_names: frozenset[str] | None = None,
+    plugin_skills: frozenset[str] | None = None,
 ) -> tuple[list[Finding], int]:
     """Emit skill_name findings for orphaned skill references.
 
@@ -398,7 +407,7 @@ def _check_skill_refs(
     Sibling resolution applies only to references that make no type claim.
     When the prose explicitly calls the token a skill ("the ``ship`` skill",
     ``skill=`ship` ``), REQ-009 AC-2 governs and the token must resolve
-    against ``.claude/skills/`` alone: a same-named agent or memory does not
+    against a skill catalog: a same-named agent or memory does not
     make the sentence true. Skipping that distinction would trade a false
     positive for a wrong pass.
 
@@ -408,13 +417,26 @@ def _check_skill_refs(
     never checked at all; the same line written as
     ``Use `ship` (skill="ship")`` is, because the backticks supply the
     candidate and the quoted form supplies the type claim.
+
+    In a consumer repository ``plugin_skills`` also resolves a name (REQ-009
+    AC-9). A name absent from both catalogs is reported as unverified when
+    the prose credits it to the plugin, because the installed version may
+    differ from the one the author meant. Any other absent name stays an
+    orphan.
     """
     findings: list[Finding] = []
     refs_checked = 0
     siblings = sibling_names if sibling_names is not None else frozenset()
+    known_skills = known_skills | (plugin_skills or frozenset())
     typed = extract_typed_skill_refs(text)
     typed_only = _requires_typed_skill_refs(rel)
     lines = text.splitlines()
+
+    def missing(ref: str, lineno: int) -> Finding:
+        if plugin_skills is not None and is_plugin_attributed(lines, lineno, ref):
+            return _unverified_plugin_skill_finding(ref, rel, lineno)
+        return _skill_ref_finding(ref, rel, lineno, skill_catalog_present)
+
     for lineno, ref in extract_skill_refs(text):
         line = lines[lineno - 1] if 0 < lineno <= len(lines) else ""
         if _is_known_kebab_word(ref) or _is_qualified_foreign_skill(ref, line):
@@ -436,7 +458,7 @@ def _check_skill_refs(
         if not candidate:
             continue
         refs_checked += 1
-        findings.append(_skill_ref_finding(ref, rel, lineno, skill_catalog_present))
+        findings.append(missing(ref, lineno))
     for lineno, ref in extract_single_word_skill_refs(text):
         if _is_metasyntactic_placeholder(ref):
             continue
@@ -451,7 +473,7 @@ def _check_skill_refs(
         if not is_typed and not _is_known_single_word_skill(ref):
             continue
         refs_checked += 1
-        findings.append(_skill_ref_finding(ref, rel, lineno, skill_catalog_present))
+        findings.append(missing(ref, lineno))
     return findings, refs_checked
 
 
@@ -479,6 +501,22 @@ def _skill_ref_finding(ref: str, rel: str, lineno: int, skill_catalog_present: b
         line=lineno,
         referenced_entity=ref,
         recommendation=recommendation,
+    )
+
+
+def _unverified_plugin_skill_finding(ref: str, rel: str, lineno: int) -> Finding:
+    """Build a ``warn`` finding for a plugin skill the install does not hold."""
+    return Finding(
+        kind="skill_name",
+        severity="warn",
+        target_file=rel,
+        line=lineno,
+        referenced_entity=ref,
+        recommendation=(
+            f"Skill `{ref}` is unverified: the text credits it to the project-toolkit "
+            "plugin, but the installed copy does not ship it. Check the name and the "
+            "installed version."
+        ),
     )
 
 
@@ -817,6 +855,7 @@ def scan(
     max_findings: int = MAX_FINDINGS,
     baseline: set[str] | None = None,
     allow_missing_targets: bool = False,
+    plugin_skills: frozenset[str] | None = None,
 ) -> ScanResult:
     """Scan all targets relative to repo_root.
 
@@ -831,6 +870,10 @@ def scan(
     not drive the verdict, so a default repo-wide scan does not fail on debt
     that predates the gate (issue #2371). A new finding not in the baseline
     still yields CRITICAL_FAIL.
+
+    ``plugin_skills`` is the installed plugin's catalog, which ``main`` finds
+    with ``enumerate_plugin_skills``. ``None`` leaves the repository's own
+    catalog as the only authority.
     """
     repo_root = repo_root.resolve()
     skills = enumerate_skills(repo_root)
@@ -885,6 +928,7 @@ def scan(
                     known_skills,
                     skill_catalog_present=skill_catalog_present,
                     sibling_names=sibling_names,
+                    plugin_skills=plugin_skills,
                 )
                 if outcome.directive_suppressed is not None:
                     result.directive_suppressed.extend(outcome.directive_suppressed)
@@ -1133,6 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
             repo_root,
             baseline=baseline,
             allow_missing_targets=args.allow_missing_targets,
+            plugin_skills=enumerate_plugin_skills(repo_root),
         )
         if result.incomplete_scans:
             message = "scan incomplete: one or more requested targets could not be scanned"

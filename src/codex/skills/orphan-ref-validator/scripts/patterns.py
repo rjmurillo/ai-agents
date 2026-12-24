@@ -367,6 +367,32 @@ def owner_skills_for_script(line: str, script_ref: str) -> list[str]:
     ]
 
 
+def is_plugin_attributed(lines: list[str], lineno: int, token: str) -> bool:
+    """True when the prose credits ``token`` to the project-toolkit plugin.
+
+    Matches "project-toolkit's `token` skill" and "`token` skill from the
+    project-toolkit plugin". Prose wraps, so the owner may sit on the line
+    before or after the token (issue #8069). The token itself must be on
+    ``lineno``: a credited mention next door says nothing about this one.
+    """
+    if not 0 < lineno <= len(lines):
+        return False
+    before = lines[lineno - 2] + "\n" if lineno > 1 else ""
+    line = lines[lineno - 1]
+    after = "\n" + lines[lineno] if lineno < len(lines) else ""
+    name = rf"`(?P<token>{re.escape(token)})`"
+    owner = r"(?<![\w-])`?project-toolkit(?:-[a-z]+)*`?(?![\w-])"
+    patterns = (
+        rf"{owner}(?:\s+plugin)?(?:['\u2019]s)?\s+{name}",
+        rf"{name}\s+skill\s+(?:in|of|from|by)\s+(?:the\s+)?{owner}",
+    )
+    return any(
+        len(before) <= match.start("token") < len(before) + len(line)
+        for pattern in patterns
+        for match in re.finditer(pattern, before + line + after, re.IGNORECASE)
+    )
+
+
 def is_explicit_skill_route(line: str, token: str) -> bool:
     """True when the line points at one skill: "the/use/invoke `token` skill"."""
     pattern = rf"\b(?:the|use|invoke|run|call)\s+`{re.escape(token)}`\s+skill\b"

@@ -32,6 +32,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+# This skill's own directory name. Its presence in a scanned repository's
+# catalog means that repository owns the skills, so its catalog is complete.
+_THIS_SKILL = "orphan-ref-validator"
+
 # Directories whose ``*.md`` stems are legal, non-skill reference targets.
 # Each entry is a (relative directory, recursive) pair.
 _SIBLING_FILE_NAMESPACES: tuple[tuple[tuple[str, ...], bool], ...] = (
@@ -49,9 +53,10 @@ _SKILL_REFERENCE_DIR = "references"
 def skills_dir(repo_root: Path) -> Path:
     """Return the skill catalog directory inside ``repo_root``.
 
-    Single source of truth for the catalog location. ``repo_root`` is the
-    scanned repository (the consumer's cwd), never this script's own install
-    root, so the path stays correct in a vendored plugin.
+    Single source of truth for the local catalog location. ``repo_root`` is
+    the scanned repository (the consumer's cwd), never this script's own
+    install root, so the path stays correct in a vendored plugin. The catalog
+    beside this script is ``enumerate_plugin_skills``.
     """
     return repo_root / ".claude" / "skills"
 
@@ -63,10 +68,35 @@ def enumerate_skills(repo_root: Path) -> set[str] | None:
     directory so callers can distinguish "no directory" (undeterminable)
     from "directory with zero skills" (deterministic count of zero).
     """
-    catalog = skills_dir(repo_root)
-    if not catalog.exists() or not catalog.is_dir():
+    return _catalog_names(skills_dir(repo_root))
+
+
+def _catalog_names(catalog: Path) -> set[str] | None:
+    if not catalog.is_dir():
         return None
     return {d.name for d in catalog.iterdir() if d.is_dir() and (d / "SKILL.md").exists()}
+
+
+def enumerate_plugin_skills(repo_root: Path, script: Path | None = None) -> frozenset[str] | None:
+    """Return the skills shipped beside this script, for a consumer repository.
+
+    A consumer names installed plugin skills in its own documents without
+    copying them into its checkout (issue #8069). The catalog is found from
+    this file's location because a direct ``python scan.py`` run has no
+    plugin-root environment variable.
+
+    Returns ``None`` when the installed catalog must not be used:
+
+    - ``repo_root`` holds this skill in its own catalog. It owns or vendors
+      the skills, so a stale plugin cache must not hide a skill it deleted.
+    - This script does not sit in a skill catalog.
+    """
+    if (skills_dir(repo_root) / _THIS_SKILL / "SKILL.md").exists():
+        return None
+    skill = (script or Path(__file__)).resolve().parents[1]
+    if skill.name != _THIS_SKILL or not (skill / "SKILL.md").exists():
+        return None
+    return frozenset(_catalog_names(skill.parent) or ())
 
 
 def enumerate_sibling_artifacts(repo_root: Path) -> frozenset[str]:

@@ -26,7 +26,7 @@ The skill runs `scan.py` and reports findings with file, line, kind, and a recom
 
 | Finding kind | What it means |
 | --- | --- |
-| `skill_name` | A skill name with no skill directory |
+| `skill_name` | A skill name with no skill directory in your repository or in the installed plugin |
 | `script_path` | A script path that is not on disk |
 | `rule_path` / `instruction_path` | A rule or instruction file path that is not on disk |
 | `retired_path` | A citation of a retired slash-command directory in a live guidance document |
@@ -78,6 +78,13 @@ git diff -z --name-only --diff-filter=d origin/main...HEAD | while IFS= read -r 
 The loop adds a `./` prefix to each path, so a file name that starts with `-` is never read as an option. A changed file that already had orphans still fails the scan, even on lines your PR did not touch. Record that old debt with `--baseline`, described next, so only new orphans fail.
 
 **Baseline known debt.** Save a full scan as JSON and pass it with `--baseline`. Baseline keys are positional (`target_file:line:kind:referenced_entity`), so regenerate the baseline after you edit a baselined file. Treat it as debt to pay down.
+
+**Skills from the installed plugin.** Your documents can name a project-toolkit skill without a copy of it in your repository. When your own `.claude/skills/` does not contain `orphan-ref-validator`, the scanner also checks the plugin it was installed with. If neither place has the skill, the result depends on the text:
+
+- The text credits the plugin, as in "project-toolkit's `technical-writing` skill": the finding is a `warn` that says the skill is unverified, and the scan exits `0`.
+- The text does not credit the plugin: the finding stays `critical`.
+
+The scanner reads only the plugin that contains it. It does not search other installed plugins.
 
 **Ignore directives.** `<!-- orphan-ref-ignore -->` on a line skips references on that line. `<!-- orphan-ref-ignore-file -->` in the first 50 lines skips the file. Use the file form only for historical specs and proposed-entity catalogs, never to hide a real orphan on an active spec. Suppressed references appear under `directive_suppressed`.
 
