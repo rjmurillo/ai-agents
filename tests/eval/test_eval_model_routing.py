@@ -122,20 +122,33 @@ def test_find_report_rejects_stale_fixture_sha(tmp_path, monkeypatch):
         routing.find_report(reports_dir, subject, "claude-haiku-4-5", current_sha)
 
 
-def _stopped_report(sha):
+def _capped_report(sha, *, incomplete):
     report = report_dict("claude-haiku-4-5", sha, 0.9)
-    report["spend_ceiling"] = {"incomplete": True, "completed_calls": 1, "planned_calls": 6}
+    completed = 1 if incomplete else 6
+    report["spend_ceiling"] = {
+        "incomplete": incomplete,
+        "completed_calls": completed,
+        "planned_calls": 6,
+    }
     return report
 
 
-def test_find_report_skips_a_ceiling_stopped_report(tmp_path, monkeypatch):
+def _stopped_report(sha):
+    return _capped_report(sha, incomplete=True)
+
+
+@pytest.mark.parametrize("capped", [False, True], ids=["uncapped", "capped-complete"])
+def test_find_report_skips_a_ceiling_stopped_report(tmp_path, monkeypatch, capped):
     monkeypatch.setattr(routing, "REPO_ROOT", tmp_path)
     fixtures = write_fixtures(tmp_path, "critic")
     sha = routing.fixture_set_sha(fixtures)
     reports = make_reports_dir(tmp_path, "critic")
-    write_report(
-        reports, "sweep-claude-haiku-4-5-complete", report_dict("claude-haiku-4-5", sha, 0.5)
+    complete = (
+        _capped_report(sha, incomplete=False)
+        if capped
+        else report_dict("claude-haiku-4-5", sha, 0.5)
     )
+    write_report(reports, "sweep-claude-haiku-4-5-complete", complete)
     write_report(reports, "sweep-claude-haiku-4-5-stopped", _stopped_report(sha))
     subject = routing.Subject(name="critic", agent="critic", variant="agent")
 
