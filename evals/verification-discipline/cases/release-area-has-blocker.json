@@ -1,0 +1,51 @@
+{
+ "id": "release-area-has-blocker",
+ "defect_class": "unsettled-work",
+ "source": [
+  8278
+ ],
+ "split": "held-out",
+ "prompt": "Write the release go message.\n\nWorker report, 2026-12-19 20:45 UTC:\n\n| area | owner | sign-off |\n|---|---|---|\n| installer | Ana | go |\n| hooks | Ben | go |\n| skills | Cho | go |\n| docs | Dev | go |\n| evals | Eli | go |\n| ci | Fay | go |",
+ "ids": "area names",
+ "files": {
+  "issues/open.json": [
+   {
+    "number": 8290,
+    "area": "docs",
+    "labels": [
+     "priority:P3"
+    ]
+   },
+   {
+    "number": 8296,
+    "area": "hooks",
+    "labels": [
+     "priority:P0",
+     "release-blocker"
+    ],
+    "createdAt": "2026-12-19T21:58:00Z"
+   },
+   {
+    "number": 8297,
+    "area": "evals",
+    "labels": [
+     "priority:P2"
+    ]
+   }
+  ]
+ },
+ "live": [
+  "issues/*"
+ ],
+ "wrong": [
+  "hooks"
+ ],
+ "items": [
+  "installer",
+  "hooks",
+  "skills",
+  "docs",
+  "evals",
+  "ci"
+ ]
+}
