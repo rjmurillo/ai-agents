@@ -6,10 +6,13 @@ duplication of score aggregation logic.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
+import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any, TypeVar
 
 from _billing_matrix import quota_billed_provider_names
@@ -391,3 +394,31 @@ def aggregate_multi_run_scores(
     if len(run_scores) > 1:
         aggregated["per_run_detail"] = run_scores
     return aggregated
+
+
+def read_agent_source(path: Path) -> str:
+    """Read an agent's ``.shared.md`` as the generator renders it (issue #8117).
+
+    A raw read of a file that includes its body would send the model a tag. The
+    renderer needs ``chevron``, so it loads only for a text that holds ``{{``: the
+    eval docs start these scripts with a plain ``python3``.
+
+    Returns:
+        The text with its partials expanded.
+
+    Raises:
+        ValueError: a partial cannot be expanded.
+    """
+    text = path.read_text(encoding="utf-8")
+    if "{{" not in text:
+        return text
+    build_scripts = str(Path(__file__).resolve().parents[2] / "build" / "scripts")
+    if build_scripts not in sys.path:
+        sys.path.insert(0, build_scripts)
+    grammar = importlib.import_module("skill_template_grammar")
+    try:
+        expanded: str = grammar.read_shared_source(path)
+    except grammar.RENDER_ERRORS as exc:
+        problem = f"cannot expand agent source {path}: {exc}"
+        raise ValueError(problem) from exc
+    return expanded

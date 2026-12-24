@@ -42,7 +42,6 @@ import _adr_catch_rate_core as adr_core
 import _code_review_catch_rate_core as core
 import _code_review_catch_rate_report as report
 import _code_review_catch_rate_score as score
-from _agent_source import read_agent_source
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _transport_record import transport_record
 
@@ -80,7 +79,7 @@ def git_run(args: tuple[str, ...]) -> str | None:
 
 
 def load_system_prompt() -> str:
-    agent = adr_core.strip_frontmatter(read_agent_source(REPO_ROOT / AGENT_TEMPLATE))
+    agent = adr_core.strip_frontmatter((REPO_ROOT / AGENT_TEMPLATE).read_text(encoding="utf-8"))
     contract = (REPO_ROOT / CONTRACT_PATH).read_text(encoding="utf-8")
     prompt: str = core.build_system_prompt(agent, contract)
     return prompt

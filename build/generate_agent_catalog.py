@@ -43,7 +43,6 @@ _REPO_ROOT = _SCRIPT_DIR.parent
 sys.path.insert(0, str(_SCRIPT_DIR / "scripts"))
 sys.path.insert(0, str(_REPO_ROOT))
 
-from agent_templates import RENDER_ERRORS, read_shared_source  # noqa: E402
 from atomic_write import publish_bytes_preserving_mode  # noqa: E402
 
 from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
@@ -181,8 +180,8 @@ def _require_role(frontmatter: dict[str, object], template: Path) -> str:
 def build_entry(template: Path) -> AgentEntry:
     """Build a catalog entry from one agent template file."""
     try:
-        content = read_shared_source(template)
-    except (*RENDER_ERRORS, OSError) as exc:
+        content = template.read_text(encoding="utf-8")
+    except OSError as exc:
         raise CatalogError(f"cannot read {template}: {exc}") from exc
 
     frontmatter = _parse_frontmatter(content, template)

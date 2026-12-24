@@ -45,7 +45,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _adr_catch_rate_core as core
 import _adr_catch_rate_stats as stats
-from _agent_source import read_agent_source
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -87,7 +86,7 @@ def load_role_systems(roles: tuple[str, ...]) -> dict[str, str]:
     out: dict[str, str] = {}
     for role in roles:
         path = REPO_ROOT / ROLE_TEMPLATE.format(role=role)
-        out[role] = core.strip_frontmatter(read_agent_source(path))
+        out[role] = core.strip_frontmatter(path.read_text(encoding="utf-8"))
     return out
 
 

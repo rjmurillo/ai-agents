@@ -40,7 +40,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _adr_catch_rate_core as adr_core
 import _code_review_catch_rate_core as cr_core
 import _third_party_gap_core as core
-from _agent_source import read_agent_source, require_no_partial
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_api_adapter_constants import http_timeout_seconds
 from _third_party_gap_checkpoint import (
@@ -85,15 +84,12 @@ def git_run(args: tuple[str, ...]) -> str | None:
 
 
 def read_prompt_file(rel: str, ref: str | None, git: core.GitRun) -> str:
-    try:
-        if ref is None:
-            return str(read_agent_source(REPO_ROOT / rel))
-        text: str | None = git(("show", f"{ref}:{rel}"))
-        if text is None:
-            raise core.CorpusError(f"cannot read {rel} at {ref}")
-        return str(require_no_partial(text, f"{ref}:{rel}"))
-    except ValueError as exc:
-        raise core.CorpusError(str(exc)) from exc
+    if ref is None:
+        return (REPO_ROOT / rel).read_text(encoding="utf-8")
+    text: str | None = git(("show", f"{ref}:{rel}"))
+    if text is None:
+        raise core.CorpusError(f"cannot read {rel} at {ref}")
+    return text
 
 
 def load_system_prompt(ref: str | None, git: core.GitRun) -> str:

@@ -161,6 +161,18 @@ class UnresolvedTagError(Exception):
     """Rendered output still contains the literal ``{{``. Exit 1."""
 
 
+RENDER_ERRORS = (
+    TemplateGrammarError,
+    MissingPartialError,
+    PartialNewlineError,
+    UnresolvedTagError,
+)
+"""Every exception :func:`render` and :func:`read_shared_source` raise for a bad template."""
+
+PARTIAL_TAG_START = re.compile(r"\{\{\s*>")
+"""Start of a partial tag, spaced or not, so a malformed one reaches the grammar check."""
+
+
 def _iter_tags(text: str) -> Iterator[re.Match[str]]:
     # Callers that inspect match positions (``_is_standalone``) must scan
     # the same protected text, so the protection happens here, once.
@@ -380,3 +392,28 @@ def render(tmpl_path: Path, partials_dir: Path) -> str:
             f"{tmpl_path}: rendered output still contains an unresolved '{{{{' tag"
         )
     return _restore_escapes(rendered)
+
+
+def read_shared_source(shared_path: Path) -> str:
+    """Read ``templates/agents/<stem>.shared.md`` and expand its ``{{> slug}}`` partials.
+
+    A body the agent templates also render lives once, in ``templates/agents/partials/``,
+    and the shared file includes it (issue #8117). Gates read this file's frontmatter
+    without expansion, so a partial must not carry the closing fence.
+
+    Returns:
+        The expanded text. A file with no partial tag comes back unchanged, so a
+        literal ``${{ expr }}`` there needs no escape.
+
+    Raises:
+        TemplateGrammarError: a tag is malformed, or stands before the closing fence.
+    """
+    text = shared_path.read_text(encoding="utf-8")
+    tag = PARTIAL_TAG_START.search(text)
+    if tag is None:
+        return text
+    fence = text.find("\n---\n", 3)
+    if not text.startswith("---\n") or not 0 < fence < tag.start():
+        problem = f"{shared_path}: a partial tag must follow the closing frontmatter fence"
+        raise TemplateGrammarError(problem)
+    return render(shared_path, shared_path.parent / "partials")

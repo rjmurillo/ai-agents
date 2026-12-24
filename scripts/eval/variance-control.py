@@ -23,6 +23,7 @@ directly so the harness and the eval cannot disagree on what a verdict is.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import statistics
@@ -37,7 +38,6 @@ _EVAL_DIR = Path(__file__).resolve().parent
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-from _agent_source import read_agent_source  # noqa: E402
 from _eval_api_adapter import AnthropicAPIAdapter  # noqa: E402
 from _scoring_engine import extract_verdict, verdict_matches  # noqa: E402
 
@@ -412,7 +412,7 @@ def _read_agent_prompt(agent: str) -> str:
     path = _assert_under_repo_root(REPO_ROOT / "templates" / "agents" / f"{agent}.shared.md")
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found: {path}")
-    return str(read_agent_source(path))
+    return str(importlib.import_module("_eval_common").read_agent_source(path))
 
 
 def build_parser() -> argparse.ArgumentParser:

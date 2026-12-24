@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -39,7 +40,6 @@ from typing import Any, cast
 import _eval_api_adapter as api_adapter
 import _plan_runner as plan_runner
 import _scoring_engine
-from _agent_source import read_agent_source
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -445,7 +445,8 @@ def _read_agent_prompt(agent: str) -> tuple[str, str]:
     path = _assert_under_repo_root(REPO_ROOT / rel)
     if not path.exists():
         raise FileNotFoundError(f"agent prompt not found at {path} (looked for {agent}.shared.md)")
-    return _strip_frontmatter(read_agent_source(path)), rel
+    source = importlib.import_module("_eval_common").read_agent_source(path)
+    return _strip_frontmatter(source), rel
 
 
 def _read_skill_prompt(agent: str, skill_rel: str | None) -> tuple[str, str]:

@@ -61,11 +61,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
-
-import yaml  # noqa: E402
 
 _BUILD_SCRIPTS = _SCRIPT_DIR.parents[1] / "build" / "scripts"
 if str(_BUILD_SCRIPTS) not in sys.path:
@@ -73,12 +73,16 @@ if str(_BUILD_SCRIPTS) not in sys.path:
 
 # The renderer's own include parser, so the gate resolves exactly the partials
 # the build expands (canonical-source-mirror rank 1: shared implementation).
-from agent_templates import PARTIAL_TAG_START, RENDER_ERRORS, read_shared_source  # noqa: E402
 from instruction_budget_globs import (  # noqa: E402
     UnsupportedApplyToError,
     load_unique_frontmatter,
 )
-from skill_template_grammar import _partial_slugs  # noqa: E402
+from skill_template_grammar import (  # noqa: E402
+    PARTIAL_TAG_START,
+    RENDER_ERRORS,
+    _partial_slugs,
+    read_shared_source,
+)
 
 CANONICAL_GLOBS: tuple[tuple[str, str], ...] = (
     ("templates/skills", "*.SKILL.md.tmpl"),

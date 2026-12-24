@@ -44,7 +44,6 @@ from typing import Any, TypedDict, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _agent_source import read_agent_source, require_no_partial
 from _anthropic_api import call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
 
@@ -107,10 +106,7 @@ def load_fixtures(fixture_dir: Path) -> list[dict[str, Any]]:
 def load_template(rel_path: str, ref: str | None) -> str:
     abs_path = REPO_ROOT / rel_path
     if ref is None:
-        try:
-            return str(read_agent_source(abs_path))
-        except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
+        return abs_path.read_text(encoding="utf-8")
     result = subprocess.run(
         ["git", "show", f"{ref}:{rel_path}"],
         capture_output=True,
@@ -123,10 +119,7 @@ def load_template(rel_path: str, ref: str | None) -> str:
     )
     if result.returncode != 0:
         raise RuntimeError(f"git show {ref}:{rel_path} failed: {result.stderr.strip()}")
-    try:
-        return str(require_no_partial(result.stdout, f"{ref}:{rel_path}"))
-    except ValueError as exc:
-        raise RuntimeError(str(exc)) from exc
+    return result.stdout
 
 
 # ---------------------------------------------------------------------------

@@ -53,8 +53,13 @@ out-of-scope items. No seat saw another seat's findings.
 ### Major Changes Made
 
 - The amendment names one stale sentence and states the exact comparison scope.
-- Both eval runners expand a working-tree source and refuse a tag read at a git ref.
-- The catalog counts the expanded body.
+- `variance-control.py` and `eval-agent-vs-baseline.py`, which take any agent name,
+  expand the source. The four runners that read fixed agents keep a raw read.
+  `test_agents_that_an_eval_reads_raw_keep_a_verbatim_body` fails if one of those
+  agents gets an include, and it names the runner to change.
+- The catalog finding was not adopted. The column is defined as the lines in the
+  file (`_count_loc` in `build/generate_agent_catalog.py`), so a short include file
+  has a low count by definition.
 - The tag check accepts the spaced form, so the renderer refuses it.
 - The README puts the heading in each file and names the reference page.
 - `test_vscode_output_is_the_same_for_both_layouts` calls the generator without the
@@ -69,4 +74,5 @@ out-of-scope items. No seat saw another seat's findings.
 
 ### Next Steps
 
-None. No seat blocked, and every finding above is resolved in the same pull request.
+None. No seat blocked. Every finding above is fixed, guarded by a test, or declined
+with a reason in the same pull request.

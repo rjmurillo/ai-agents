@@ -106,17 +106,6 @@ from skill_template_grammar import (  # noqa: E402,F401 (F401: re-exported for c
     render,
 )
 
-RENDER_ERRORS = (
-    TemplateGrammarError,
-    MissingPartialError,
-    PartialNewlineError,
-    UnresolvedTagError,
-)
-"""Every exception :func:`render` and :func:`read_shared_source` raise for a bad template."""
-
-PARTIAL_TAG_START = re.compile(r"\{\{\s*>")
-"""Start of a partial tag, spaced or not, so a malformed one reaches :func:`render`'s refusal."""
-
 _CLAUDE_SUFFIX = ".claude.md.tmpl"
 _COPILOT_SUFFIX = ".copilot.md.tmpl"
 _NAME_RE = re.compile(rf"^{_SLUG}$")
@@ -325,29 +314,6 @@ def render_claude(tmpl_path: Path, partials_dir: Path, table: dict[str, object])
         str(render(tmpl_path, partials_dir)), table
     )
     return _rewrite_claude_reference_roots(expanded)
-
-
-def read_shared_source(shared_path: Path) -> str:
-    """Return ``<stem>.shared.md`` text with every ``{{> slug}}`` partial expanded.
-
-    A body the templates also render lives once, in ``templates/agents/partials/``,
-    and the shared file includes it (issue #8117). A file with no partial tag comes
-    back unchanged, so a literal ``${{ expr }}`` there needs no escape.
-
-    Raises the grammar errors :func:`render` raises. A tag inside the frontmatter,
-    or in a file with no closed frontmatter, is a grammar error too: gates read this
-    file's frontmatter without expansion, so a partial must not carry the fence.
-    """
-    text = shared_path.read_text(encoding="utf-8")
-    tag = PARTIAL_TAG_START.search(text)
-    if tag is None:
-        return text
-    fence = text.find("\n---\n", 3)
-    if not text.startswith("---\n") or not 0 < fence < tag.start():
-        raise TemplateGrammarError(
-            f"{shared_path}: a partial tag must follow the closing frontmatter fence"
-        )
-    return str(render(shared_path, shared_path.parent / "partials"))
 
 
 def _report_discover_errors(repo_root: Path, result: CompileResult) -> None:
