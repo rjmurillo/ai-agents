@@ -1,4 +1,4 @@
-"""Pins that `windows_path_filter` parses each file once per emit (issue #5380).
+"""Pins that `windows_path_filter` parses and walks each file once (issues #5380, #7837).
 
 The marked modules share most of their reach. Re-parsing a shared file for every
 module tripled `test_windows_path_filter_repo.py`'s run time.
@@ -6,6 +6,7 @@ module tripled `test_windows_path_filter_repo.py`'s run time.
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -41,3 +42,46 @@ def test_a_file_shared_by_two_modules_is_parsed_once(
     assert "lib/leaf.py" in patterns["tests/test_a.py"]
     assert "lib/leaf.py" in patterns["tests/test_b.py"]
     assert sorted(parsed) == sorted(files)
+
+
+_EVERY_NESTING = """
+import top.level as alias
+from pkg import one, two
+@decorate("deco.py")
+def f(a="default.py", *, b=-len("unary.py")) -> "returns.py":
+    from inner import three
+    x = [n for n in ("comp.py",) if n != "compare.py" and not "bool.py"]
+    x[ROOT / "sub" / "script.py"] = {**{"key.py": lambda: "lambda.py"}}
+    match x:
+        case "case.py" | {"mapping.py": _}:
+            return f"{x!r:>{'spec.py'}} text.py"
+    try:
+        yield (await_ := "walrus.py")
+    except* OSError as exc:
+        raise ValueError("raise.py") from exc
+"""
+
+
+def test_the_pruned_walk_keeps_every_node_that_can_name_a_file() -> None:
+    """A node the walk drops is a file the reach misses, which is the unsafe side."""
+    tree = ast.parse(_EVERY_NESTING)
+    kept = (ast.Constant, ast.Import, ast.ImportFrom, ast.BinOp)
+
+    walked = list(wpf._walk(tree))
+
+    assert {id(n) for n in walked if isinstance(n, kept)} == {
+        id(n) for n in ast.walk(tree) if isinstance(n, kept)
+    }
+    assert len(walked) == len({id(n) for n in walked}), "a node was visited twice"
+    assert not [n for n in walked if isinstance(n, ast.Name)]
+
+
+def test_names_reads_imports_literals_and_joined_runs_in_one_walk() -> None:
+    modules, literals = wpf._names(ast.parse(_EVERY_NESTING))
+
+    assert modules == {"top.level", "pkg", "pkg.one", "pkg.two", "inner", "inner.three"}
+    assert {"sub/script.py", "script.py", "case.py", "spec.py", "returns.py"} <= literals
+
+
+def test_an_empty_module_names_nothing() -> None:
+    assert wpf._names(ast.parse("")) == (set(), set())
