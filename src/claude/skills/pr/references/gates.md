@@ -740,8 +740,9 @@ attribution costs a full investigation.
 #          Widen --history-depth only for path-filtered or scheduled workflows.
 #          CANCELLED_ON_MAIN: main has only cancelled or stale runs; rerun with
 #          `rerun_failed_jobs.py --run-id [EvidenceRunId] --job-id [JobId]`.
-#          JobId is the number after /job/ in Data.EvidenceUrl. Without
-#          --job-id that script skips a cancelled run.
+#          JobId is the number after /job/ in Data.EvidenceUrl; if the URL has
+#          none, `get_pr_check_logs.py --run-id [EvidenceRunId]` reports it.
+#          Without --job-id the rerun script skips a cancelled run.
 #          UNKNOWN: probe failure is not absence.
 ```
 

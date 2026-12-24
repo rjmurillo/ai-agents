@@ -841,7 +841,7 @@ returns `ESCALATE`, stop and hand off instead of requesting another review.
 
 ## Fix Patterns
 
-- **CI-failure triage step 1**: for every failing check name, run `triage_red_check.py --check-name "<name>" --pull-request {pr}` before any log reading or local investigation. `RED_ON_MAIN` (exit 1) means the failure is inherited from main: cite the `EvidenceUrl` main run, do not debug the PR, and re-run checks after main recovers. `GREEN_ON_MAIN` (exit 0) means the PR introduced it: proceed to logs. `PR_ONLY` (exit 3) means the check never reports on main (a pull_request-only job), so it cannot be inherited: read the PR run with `get_pr_check_logs.py --pull-request {pr} --check-name "<name>"`, and widen `--history-depth` only for path-filtered or scheduled workflows. `CANCELLED_ON_MAIN` (exit 3) means main holds only cancelled or stale runs for the name, so there is no completed evidence: rerun the job with `rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>` and probe again. `JobId` is the number after `/job/` in `EvidenceUrl`. Without `--job-id` that script skips a cancelled run. `UNKNOWN` (exit 3) is a probe failure, never evidence of green. Read `Error.Type` before the verdict: an exit 3 with `NotFound` means the branch was not found, so fix the `--branch` input instead of rerunning.
+- **CI-failure triage step 1**: for every failing check name, run `triage_red_check.py --check-name "<name>" --pull-request {pr}` before any log reading or local investigation. `RED_ON_MAIN` (exit 1) means the failure is inherited from main: cite the `EvidenceUrl` main run, do not debug the PR, and re-run checks after main recovers. `GREEN_ON_MAIN` (exit 0) means the PR introduced it: proceed to logs. `PR_ONLY` (exit 3) means the check never reports on main (a pull_request-only job), so it cannot be inherited: read the PR run with `get_pr_check_logs.py --pull-request {pr} --check-name "<name>"`, and widen `--history-depth` only for path-filtered or scheduled workflows. `CANCELLED_ON_MAIN` (exit 3) means main holds only cancelled or stale runs for the name, so there is no completed evidence: rerun the job with `rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>` and probe again. `JobId` is the number after `/job/` in `EvidenceUrl`; if the URL has none, `get_pr_check_logs.py --run-id <EvidenceRunId>` reports it. Without `--job-id` the rerun script skips a cancelled run. `UNKNOWN` (exit 3) is a probe failure, never evidence of green. Read `Error.Type` before the verdict: an exit 3 with `NotFound` means the branch was not found, so fix the `--branch` input instead of rerunning.
 - **PR description mismatch**: Remove file references not in the diff (use GitHub API to PATCH body).
 - **Branch behind main**: Run each base refresh command through the late live-state wrapper:
 
@@ -1004,7 +1004,8 @@ python3 "$SCRIPTS_DIR/check_pr_round_cap.py" --pull-request {pr} --output-format
 # with `get_pr_check_logs.py --pull-request {pr} --check-name "<name>"`.
 # CANCELLED_ON_MAIN: main has only cancelled or stale runs, so run
 # `rerun_failed_jobs.py --run-id <EvidenceRunId> --job-id <JobId>`. JobId is the
-# number after /job/ in Data.EvidenceUrl.
+# number after /job/ in Data.EvidenceUrl; if the URL has none,
+# `get_pr_check_logs.py --run-id <EvidenceRunId>` reports it.
 # UNKNOWN: probe failure is not absence; never treat it as green.
 python3 "$SCRIPTS_DIR/triage_red_check.py" --check-name "<failing check name>" --pull-request {pr}
 

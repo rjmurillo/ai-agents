@@ -550,6 +550,8 @@ class TestGuidanceCommands:
     def test_reference_docs_give_no_raw_gh_run_command(self, doc):
         text = (_SCRIPTS_DIR.parents[2] / doc).read_text(encoding="utf-8")
         assert re.findall(r"(?<![\w-])gh run (?:view|rerun)[^\n]*", text) == []
+        reruns = re.findall(r"rerun_failed_jobs\.py --run-id[^`\n]*", text)
+        assert [command for command in reruns if "--job-id" not in command] == []
 
 
 class TestCancelledOnMain:
