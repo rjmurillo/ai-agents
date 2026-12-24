@@ -178,39 +178,72 @@ def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[T
     )
 
 
+def _head_object(repo_root: Path, path: str) -> str | None:
+    """Read the ``HEAD`` tree entry for ``path``.
+
+    Returns:
+        The object id, or None when ``HEAD`` lacks the path.
+    """
+    entry = _run_git(repo_root, "--literal-pathspecs", "ls-tree", "HEAD", "--", path)
+    if entry.returncode != 0:
+        message = f"cannot read mutation target from HEAD {path}: {entry.stderr.strip()}"
+        raise MutationWorkspaceError(message)
+    if not entry.stdout:
+        return None
+    metadata, _tab, _name = entry.stdout.partition("\t")
+    _mode, _kind, object_id = metadata.split()
+    return object_id
+
+
+def _is_regular_path(repo_root: Path, path: str) -> bool:
+    """Check for a file that is not reached through a symlink.
+
+    Returns:
+        True when ``path`` is a file and neither it nor a parent is a symlink.
+    """
+    target = repo_root / path
+    return target.is_file() and target.resolve() == target
+
+
+def _target_matches_head(repo_root: Path, path: str, *, exact_bytes: bool = False) -> bool:
+    """Compare the index and the file at ``path`` with ``HEAD``.
+
+    ``git status`` alone is not proof: it skips paths flagged assume-unchanged or
+    skip-worktree, so the content is hashed too. Git normalizes line endings and runs
+    clean filters before it compares; ``exact_bytes`` also refuses a difference those hide.
+
+    Returns:
+        True when both hold the ``HEAD`` content.
+    """
+    status = _run_git(
+        repo_root,
+        "--literal-pathspecs",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=no",
+        "--",
+        path,
+    )
+    if status.returncode != 0:
+        raise MutationWorkspaceError(
+            f"cannot inspect mutation target state {path}: {status.stderr.strip()}"
+        )
+    if status.stdout or not _is_regular_path(repo_root, path):
+        return False
+    active_object = _require_git_stdout(
+        repo_root,
+        "hash-object",
+        *(("--no-filters",) if exact_bytes else ()),
+        "--",
+        path,
+        error=f"cannot hash active mutation target {path}",
+    )
+    return active_object == _head_object(repo_root, path)
+
+
 def _require_targets_match_head(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
     for target in targets:
-        status = _run_git(
-            repo_root,
-            "status",
-            "--porcelain=v1",
-            "--untracked-files=no",
-            "--",
-            target.path,
-        )
-        if status.returncode != 0:
-            raise MutationWorkspaceError(
-                f"cannot inspect mutation target state {target.path}: {status.stderr.strip()}"
-            )
-        if status.stdout:
-            raise MutationWorkspaceError(
-                f"mutation target has uncommitted changes: {target.path}. "
-                "Commit or stash it before running the harness."
-            )
-        head_object = _require_git_stdout(
-            repo_root,
-            "rev-parse",
-            f"HEAD:{target.path}",
-            error=f"cannot read mutation target from HEAD {target.path}",
-        )
-        active_object = _require_git_stdout(
-            repo_root,
-            "hash-object",
-            "--",
-            target.path,
-            error=f"cannot hash active mutation target {target.path}",
-        )
-        if active_object != head_object:
+        if not _target_matches_head(repo_root, target.path):
             raise MutationWorkspaceError(
                 f"mutation target has uncommitted changes: {target.path}. "
                 "Commit or stash it before running the harness."
@@ -273,6 +306,32 @@ def _require_active_targets_unchanged(repo_root: Path, targets: Sequence[TargetS
         raise MutationWorkspaceError(
             f"active mutation targets changed during isolated run: {joined}"
         )
+
+
+def _require_targets_recoverable(repo_root: Path, targets: Sequence[TargetSnapshot]) -> None:
+    """Refuse recovery unless each target holds its snapshot or its ``HEAD`` content.
+
+    A commit or a rebase can change a target after the harness died (issue #7809). The
+    check covers only the paths the marker names, not content a commit moved elsewhere.
+    """
+    refused = [
+        (path, state)
+        for path, state in _validate_active_targets(repo_root, targets)
+        if state != "UNCHANGED" and not _target_matches_head(repo_root, path, exact_bytes=True)
+    ]
+    if not refused:
+        return
+    names = ", ".join(f"{path} [{state}]" for path, state in refused)
+    message = (
+        f"mutation targets match neither the marker nor HEAD: {names}. "
+        "The difference may be a leftover mutant. Inspect it with "
+        "`git status -- <path>` and `git diff HEAD -- <path>`, commit or restore the "
+        "path, then rerun recover."
+    )
+    if not all(_is_regular_path(repo_root, path) for path, _state in refused):
+        message += " recover cannot compare a missing or symlinked path with HEAD."
+    message += " See docs/runbooks/local-hook-failure.md."
+    raise MutationWorkspaceError(message)
 
 
 def _install_signal_handlers(state: _SignalState) -> dict[int, Any]:
@@ -524,7 +583,7 @@ def recover_marker(
         if _pid_is_running(payload.get("pid")):
             raise MutationWorkspaceError(f"mutation process {payload.get('pid')} is still running")
         targets = _read_target_snapshots(payload, resolved_marker)
-        _require_active_targets_unchanged(root, targets)
+        _require_targets_recoverable(root, targets)
         scratch = _scratch_root_from_marker(root, payload, resolved_marker)
         marker_mtime = resolved_marker.stat().st_mtime
         _unlock_stale_worktree(root, scratch, marker_mtime)
