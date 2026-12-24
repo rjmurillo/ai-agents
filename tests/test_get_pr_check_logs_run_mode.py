@@ -235,7 +235,7 @@ def test_failed_job_on_the_second_page_is_found(capsys) -> None:
 
 
 @pytest.mark.parametrize("args", [["--run-id", "111"], ["--checks-input"]])
-def test_every_gh_view_reads_the_attempt_the_job_belongs_to(capsys, args: list[str]) -> None:
+def test_every_gh_view_reads_the_attempt_the_job_belongs_to(args: list[str]) -> None:
     gh = _FakeGh(run_full=_gh("##[error]boom"))
     job = {**_JOBS[1], "run_attempt": 1, "steps": []}
 
