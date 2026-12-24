@@ -251,6 +251,57 @@ Measured on 2026-12-04: without `DOCKER_HOST`,
 `gh act -n -W .github/workflows/cli-smoke.yml` failed with the `gh act` error
 in Symptom. With it, the same command exited 0.
 
+**The `mutation-safety` job reports incomplete mutation harness state.** A
+killed mutation run left a marker. After the mutation process stops, run the
+command that the job prints:
+
+```bash
+uv run --frozen python -m scripts.testing.mutation_workspace recover
+```
+
+`recover` clears a marker when the file at each target path holds the bytes
+from the marker or from `HEAD`, so a commit or a rebase that changed a target
+does not block it. It checks only the paths that the marker names. It
+refuses a target with an uncommitted change, because that change may be a
+leftover mutant. Inspect the change:
+
+```bash
+git status --short -- <path>
+git diff HEAD -- <path>
+git ls-files -v -- <path>
+```
+
+Commit the change if it is yours. If it is a mutant, restore the path with
+`git restore --staged --worktree -- <path>`. Then run `recover` again.
+
+If the diff is empty, use the case that matches:
+
+- `git status --short` shows `MM`: a staged change differs from the file. The
+  same restore command clears it.
+- `git ls-files -v` shows a lowercase letter or `S`: an index flag hides the
+  change. Clear it with
+  `git update-index --no-assume-unchanged -- <path>` and
+  `git update-index --no-skip-worktree -- <path>`, then inspect again.
+- `git ls-files -v` prints nothing: Git does not track the path. Move the file
+  aside, so that `git switch` can write the path, then follow the steps for a
+  removed path below. `recover` still refuses a missing path.
+- `git ls-files -v` shows `H` and `git status` is clean: only the line endings
+  or a clean filter differ. Move the file aside, then restore the path.
+- A commit removed the path, or made it or a parent directory a symlink:
+  `recover` cannot compare it with `HEAD`. Run `git status` with no path, and
+  commit or restore every tracked change, so that no mutant is left in a new
+  location. Then run `recover` on the commit before the removal:
+
+  ```bash
+  removal=$(git log -1 --format=%H -- <path>)
+  git switch --detach "$removal^"
+  uv run --frozen python -m scripts.testing.mutation_workspace recover
+  git switch -
+  ```
+
+  If you started on a detached `HEAD`, the last command is
+  `git switch --detach -`.
+
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
 
