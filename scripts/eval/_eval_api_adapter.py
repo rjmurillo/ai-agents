@@ -444,6 +444,7 @@ class AnthropicAPIAdapter:
         """Issue one API call (with up to `max_retries` retries on transient errors).
 
         Raises:
+            MalformedProviderMetadataError: The provider returned unreadable metadata.
             SpendCeilingReachedError: The active ceiling blocks the next request.
 
         For valid inputs, returns `APICallResult` regardless of provider

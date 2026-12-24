@@ -1390,6 +1390,33 @@ def _run_live_with_metadata_exit(
         return EXIT_EXTERNAL
 
 
+def _spend_ceiling_for(args: argparse.Namespace, model_id: str) -> plan_runner.SpendCeiling | None:
+    """Build the invocation's ceiling for the transport `EVAL_PROVIDER` names.
+
+    Returns:
+        None when `--ceiling-usd` is absent, else the ceiling.
+    """
+    if args.ceiling_usd is None:
+        return None
+    return plan_runner.SpendCeiling(
+        args.ceiling_usd, model_id, os.environ.get("EVAL_PROVIDER"), api_adapter.DEFAULT_MAX_TOKENS
+    )
+
+
+def _ceiling_plan_lines(spend_ceiling: plan_runner.SpendCeiling | None) -> list[str]:
+    """Describe the ceiling for `--dry-run`.
+
+    Returns:
+        The ceiling and one request's reservation, or no lines without a ceiling.
+    """
+    if spend_ceiling is None:
+        return []
+    return [
+        f"ceiling_usd={spend_ceiling.ceiling_usd}",
+        f"request_reserve_usd={spend_ceiling.reserve_usd}",
+    ]
+
+
 def _resolve_pilot_args(args: argparse.Namespace) -> bool:
     """Refuse record flags under --pilot and fill the --n-runs default.
 
@@ -1452,16 +1479,7 @@ def main(argv: list[str] | None = None) -> int:
             variants=variants,
             provider=getattr(args, "provider", None),
         )
-        spend_ceiling = (
-            plan_runner.SpendCeiling(
-                args.ceiling_usd,
-                plan.model_id,
-                os.environ.get("EVAL_PROVIDER"),
-                api_adapter.DEFAULT_MAX_TOKENS,
-            )
-            if args.ceiling_usd is not None
-            else None
-        )
+        spend_ceiling = _spend_ceiling_for(args, plan.model_id)
     except (ValueError, plan_runner.UnsupportedModelError) as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
@@ -1475,13 +1493,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:
         _print_plan(plan_runner.PlanRunner.format_plan_lines(plan))
-        if spend_ceiling is not None:
-            _print_plan(
-                [
-                    f"ceiling_usd={spend_ceiling.ceiling_usd}",
-                    f"request_reserve_usd={spend_ceiling.reserve_usd}",
-                ]
-            )
+        _print_plan(_ceiling_plan_lines(spend_ceiling))
         return EXIT_OK
 
     token = api_adapter.ACTIVE_SPEND_CEILING.set(spend_ceiling)
