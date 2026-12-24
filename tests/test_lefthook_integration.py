@@ -68,6 +68,7 @@ POLICY_SUPPORT_FILES = (
     "scripts/validation/check_repo_health_report.py",
     "scripts/validation/git_hook_policy.py",
     "scripts/validation/push_ref_staleness.py",
+    "scripts/validation/semgrep_constant_sql.py",
     "scripts/validation/semgrep_findings.py",
     "scripts/validation/sha_pinning.py",
     "scripts/validation/__init__.py",
@@ -11766,6 +11767,39 @@ def test_semgrep_push_decides_from_reported_severities(
     reported = sorted(finding["extra"]["severity"] for finding in findings)
     if reported != sorted(severities):
         pytest.fail(f"Expected findings {severities}, got {reported}")
+
+
+@pytest.mark.skipif(SEMGREP is None, reason="semgrep executable is unavailable")
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [(("TABLE",), 0), (("runtime",), 1), (("TABLE", "runtime"), 1), (("TABLE", "TABLE"), 0)],
+)
+def test_semgrep_push_clears_only_proved_constant_sql(
+    names: tuple[str, ...], expected: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #7876: a local rule under the registry id drives the real scanner."""
+    rule_name = "sqlalchemy-execute-raw-query"
+    rule_id = f"python.sqlalchemy.security.{rule_name}.{rule_name}"
+    rule = {
+        "id": rule_id,
+        "languages": ["python"],
+        "message": "SQL built from parts",
+        "severity": "ERROR",
+        "pattern": '$CONNECTION.execute(f"...{...}...", ...)',
+    }
+    _write_lf(tmp_path / "rules.json", json.dumps({"rules": [rule]}))
+    target = tmp_path / "source.py"
+    calls = "".join(f'c.execute(f"PRAGMA table_info({{{name}}})")\n' for name in names)
+    _write_lf(target, f'TABLE = "rows"\n{calls}')
+
+    result = _scan_semgrep_fixture(tmp_path, _semgrep_fixture_command("rules.json", target))
+    reported = [finding["check_id"] for finding in json.loads(result.stdout)["results"]]
+    if reported != [rule_id] * len(names):
+        pytest.fail(f"Expected one finding for each of {names}, got {reported}")
+    outcome = _verify_semgrep_fixture_report(result, [str(target)], tmp_path)
+    notes = capsys.readouterr().err.count("the file proves this SQL constant")
+    if (outcome.returncode, notes) != (expected, 0 if expected else len(names)):
+        pytest.fail(f"Expected exit {expected}, got {outcome.returncode} with {notes} notes")
 
 
 @pytest.mark.skipif(SEMGREP is None, reason="semgrep executable is unavailable")

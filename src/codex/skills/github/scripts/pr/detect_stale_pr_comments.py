@@ -33,6 +33,7 @@ from github_core.api import (
     resolve_repo_params,
 )
 from github_core.bot_config import is_bot
+from github_core.output import add_output_format_arg, get_output_format
 from github_core.review_thread_pager import collect_all_review_threads
 
 # ---------------------------------------------------------------------------
@@ -273,6 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Only classify bot-authored threads as stale. "
         "Human threads are reported but never marked stale.",
     )
+    add_output_format_arg(parser)
     return parser
 
 
@@ -290,7 +292,20 @@ def main(argv: list[str] | None = None) -> int:
         args.pull_request,
         bot_only=args.bot_only,
     )
-    print(json.dumps(result, indent=2))
+    if get_output_format(args.output_format) == "json":
+        print(json.dumps(result, indent=2))
+        return 0
+    # A character outside stdout's encoding is replaced, so it cannot change the exit code.
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="replace")
+    print(
+        f"PR #{args.pull_request}: {result['StaleComments']} stale, "
+        f"{result['OutdatedComments']} outdated, {result['ActiveComments']} active"
+    )
+    for comment in result["Comments"]:
+        if comment["IsStale"]:
+            print(f"  {comment['ThreadId']} {comment['Path']}: {comment['Reason']}")
     return 0
 
 

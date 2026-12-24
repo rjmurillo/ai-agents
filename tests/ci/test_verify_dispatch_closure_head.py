@@ -21,6 +21,10 @@ from tests.ci.dispatch_closure_helpers import (  # noqa: F401
     upstream_with_pr,
     write,
 )
+from tests.ci.dispatch_closure_runner import check, commit_on_base
+from tests.lib.expectations import expect, expect_equal
+
+CHECKER = "scripts/ci/_link_exemption.py"
 
 
 class TestMaterializeHead:
@@ -292,3 +296,100 @@ class TestNoSystemGitConfig:
         assert envs
         assert all(e is not None and e["GIT_CONFIG_NOSYSTEM"] == "1" for e in envs)
         assert all(e is not None and e["GIT_CONFIG_GLOBAL"] == "/dev/null" for e in envs)
+
+
+@pytest.fixture
+def run_with_output(trees, tmp_path, monkeypatch):
+    # Runs ``main`` on an edit, as the workflow does, and reads what it hands over.
+
+    def run_main(edit: dict[str, str]):
+        upstream, sha = upstream_with_pr(trees[0], edit)
+        output = tmp_path / "github_output"
+        monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+        argv = ["--tool-root", str(trees[0]), "--head-sha", sha, "--pull-number", "1"]
+        code = vdc.main([*argv, "--remote", str(upstream), "--github-output"])
+        [line] = output.read_text(encoding="utf-8").splitlines()
+        return code, json.loads(line.removeprefix("report="))
+
+    return run_main
+
+
+def test_a_finding_is_handed_over_and_still_exits_1(run_with_output, capsys) -> None:
+    code, report = run_with_output({VERIFIER: "X = 2\n"})
+
+    expect_equal((code, report["clean"]), (vdc.EXIT_DIFFERS, False))
+    expect_equal(report["found"]["changed"], [VERIFIER])
+    log = capsys.readouterr().out
+    expect("reported here by design" in log, log)
+    expect("changes the checker itself" not in log, log)
+
+
+def test_a_clean_head_is_handed_over_with_no_remedy(run_with_output, capsys) -> None:
+    code, report = run_with_output({"README.md": "edited\n"})
+
+    expect_equal((code, report["clean"]), (vdc.EXIT_OK, True))
+    expect("reported here by design" not in capsys.readouterr().out, "a remedy was printed")
+
+
+def test_a_gate_change_says_which_copy_ran(run_with_output, capsys) -> None:
+    _, report = run_with_output({GATE: "X = 2\n"})
+
+    expect_equal(report["found"]["checker_changed"], [GATE])
+    expect("changes the checker itself" in capsys.readouterr().out, "no checker remedy")
+
+
+@pytest.mark.parametrize("target", [None, "missing/dir/out"])
+def test_an_unwritable_output_keeps_the_verdict(target, trees, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    if target:
+        monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / target))
+    (trees[1] / VERIFIER).write_text("X = 2\n", encoding="utf-8")
+
+    code = vdc.main(["--tool-root", str(trees[0]), "--head-root", str(trees[1]), "--github-output"])
+
+    expect_equal(code, vdc.EXIT_DIFFERS)
+    expect("the report was not written" in capsys.readouterr().err, "no note was printed")
+
+
+def test_a_changed_or_deleted_checker_file_is_named_but_is_not_a_finding(trees, capsys) -> None:
+    base = trees[0]
+    write(base, CHECKER, "OLD = 1\n")
+    commit_on_base(base, "add the checker")
+    upstream, sha = upstream_with_pr(base, {CHECKER: "NEW = 1\n"})
+    changed = check(base, upstream, sha, capsys)
+    git(upstream, "rm", "-q", CHECKER)
+    git(upstream, "commit", "-q", "-m", "delete the checker")
+    git(upstream, "update-ref", "refs/pull/1/head", rev(upstream))
+    deleted = check(base, upstream, rev(upstream), capsys)
+
+    for report in (changed, deleted):
+        expect_equal((report["checker_changed"], report["code"]), ([CHECKER], vdc.EXIT_OK))
+
+
+@pytest.mark.parametrize("before", ["OLD = 1\n", None], ids=["base-moved", "base-added"])
+def test_a_checker_file_that_only_the_base_touched_is_not_named(before, trees, capsys) -> None:
+    base = trees[0]
+    if before:
+        write(base, CHECKER, before)
+        commit_on_base(base, "add the checker")
+    upstream, sha = upstream_with_pr(base, {VERIFIER: "X = 2\n"})
+    write(base, CHECKER, "NEWER = 1\n")
+    commit_on_base(base, "touch the checker after the branch point")
+
+    report = check(base, upstream, sha, capsys)
+
+    expect_equal((report["changed"], report["checker_changed"]), ([VERIFIER], []))
+
+
+def test_every_file_the_verifier_loads_is_listed_as_checker_code() -> None:
+    root = Path(vdc.__file__).resolve().parents[2]
+    loaded = {
+        str(Path(value.__file__).relative_to(root))
+        for value in vars(vdc).values()
+        if getattr(value, "__name__", "").startswith("vdc_")
+    }
+
+    own = {"scripts/ci/verify_dispatch_closure.py", GATE, "templates/platforms/binplace.yaml"}
+    expect_equal(loaded | own, set(vdc.closure_report.CHECKER_FILES))
+    missing = [path for path in vdc.closure_report.CHECKER_FILES if not (root / path).is_file()]
+    expect_equal(missing, [])
