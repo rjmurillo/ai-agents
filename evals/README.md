@@ -103,7 +103,7 @@ platform package.
 evals/
   security-spike/
     fixtures/        # F001.json .. F010.json + README.md
-    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5)
+    runs/<RUN_ID>/   # runs.jsonl per live run (T4-5), watch.json run status
     reports/<RUN_ID>/  # REPORT.md + report.json per live run (T4-5/T4-7)
 ```
 
@@ -111,24 +111,27 @@ evals/
 
 ### Watch a run
 
-Start the agent-vs-baseline runner with `--run-id <RUN_ID>`. In another
-terminal, use the same agent and run ID.
+Start the runner with `--run-id <RUN_ID>`. In a second terminal, pass the same
+agent and run ID to `--watch`:
 
 ```bash
 uv run --frozen python scripts/eval/eval-agent-vs-baseline.py --agent security --watch <RUN_ID>
 ```
 
-Each row groups records by model. A task is one fixture, variant, and
-repetition. Mean score averages each task's assertion pass rate, with
-errored tasks counting as zero. Cost per task uses recorded tokens and
-published rates for API billing, or recorded attempts for request quotas.
-An older run can show an unknown cost until its report supplies the billing
-basis. A resume that mixes billing units also shows unknown cost.
+The watcher makes no model call and writes nothing. Each time a task lands it
+prints one row per model:
 
-The watcher prints the final summary and `REPORT.md` path when the report
-is available and returns the runner's recorded exit code. Press Ctrl+C to
-detach while the eval keeps running. Use Ctrl+C if the producer exits during
-configuration or gets killed before it records an exit code.
+- **Tasks**: finished (fixture, variant, repetition) records.
+- **Mean score**: the mean of each task's assertion pass rate. A task that errored counts as 0.
+- **Est. cost/task**: recorded tokens at published rates, or request attempts on a quota-billed transport. It reads `unknown` for a model with no rate, or when a resume changed the billing unit.
+
+When the run ends, the watcher prints the `REPORT.md` path if this run wrote
+one, and exits with the runner's exit code. Ctrl+C detaches with exit 130 and
+does not stop the run. A runner that is killed outright records no end, so
+detach by hand.
+
+The runner publishes the billing unit and the end of the run in
+`runs/<RUN_ID>/watch.json`.
 
 ## Cross-references
 

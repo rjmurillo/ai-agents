@@ -9,11 +9,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
+import time
 from collections.abc import Callable, Sequence
-from typing import Any, TypeVar
+from functools import partial
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from _billing_matrix import quota_billed_provider_names
 from _eval_errors import MalformedProviderMetadataError
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _T = TypeVar("_T")
 
@@ -302,6 +308,51 @@ def cost_basis(provider: str | None) -> str:
     """
     selected = (provider or os.environ.get("EVAL_PROVIDER") or "anthropic").strip().lower()
     return "requests" if selected in QUOTA_BILLED_PROVIDERS else "usd"
+
+
+_WINDOWS_SHARING_ERRORS = frozenset({5, 32, 33})
+_SHARING_ATTEMPTS = 20
+_SHARING_RETRY_SECONDS = 0.05
+
+
+def retry_windows_sharing(operation: Callable[[], _T]) -> _T:
+    """Run a file operation, waiting while another process holds the file.
+
+    Windows refuses to replace a file that a reader has open. Without the wait,
+    a `--watch` reader could fail the write that records a paid call.
+
+    Returns:
+        The operation's result.
+
+    Raises:
+        PermissionError: The file stayed in use, or access is denied.
+    """
+    for _ in range(_SHARING_ATTEMPTS - 1):
+        try:
+            return operation()
+        except PermissionError as exc:
+            if getattr(exc, "winerror", 0) not in _WINDOWS_SHARING_ERRORS:
+                raise
+        time.sleep(_SHARING_RETRY_SECONDS)
+    return operation()
+
+
+def write_atomic(path: Path, content: str) -> None:
+    """Write a sibling temp file, then rename it over `path`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        retry_windows_sharing(partial(os.replace, tmp_path, path))
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def percentile(values: Sequence[float], pct: float) -> float:

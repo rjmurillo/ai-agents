@@ -13,41 +13,16 @@ the value; it persists what the caller passes.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _eval_common
 from _cli_credentials import step_label
-from _copilot_windows_files import retry_windows_sharing
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
 
 if TYPE_CHECKING:
     from _plan_runner import SpendCeilingReport
-
-
-def _replace_file(temporary: str, destination: Path) -> None:
-    # Windows readers can hold a file open without delete sharing.
-    retry_windows_sharing(partial(os.replace, temporary, destination))
-
-
-def write_atomic(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-        _replace_file(tmp_path, path)
-    except Exception:
-        try:
-            os.unlink(tmp_path)
-        except FileNotFoundError:
-            pass
-        raise
 
 
 def _format_pct(value: float) -> str:
@@ -489,6 +464,6 @@ class ReportWriter:
         )
         json_path = run_reports_dir / "report.json"
         md_path = run_reports_dir / "REPORT.md"
-        write_atomic(json_path, json.dumps(report_json, indent=2, sort_keys=True))
-        write_atomic(md_path, report_md)
+        _eval_common.write_atomic(json_path, json.dumps(report_json, indent=2, sort_keys=True))
+        _eval_common.write_atomic(md_path, report_md)
         return json_path, md_path
