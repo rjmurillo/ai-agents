@@ -114,6 +114,8 @@ def test_long_baseline_list_is_shortened() -> None:
         _Api(compare=[]),
         _Api(pages=[{"message": "nope"}]),
         _Api(pages=[["not a dict"]]),
+        _Api(pages=[[{"status": "modified"}]]),
+        _Api(compare={"behind_by": False}),
     ],
     ids=lambda api: f"{sorted(api.errors)}-{api.pull}-{api.compare}-{api.pages}"[:60],
 )
@@ -122,7 +124,7 @@ def test_unreadable_answer_raises(api: _Api) -> None:
         _ask(api)
 
 
-def _run_readiness(capsys, evaluate, reasons=()) -> tuple[int, dict]:
+def _run_readiness(capsys, evaluate, reasons=(), ruleset_failed=False) -> tuple[int, dict]:
     """Run the readiness CLI with only the baseline lookup varied."""
     pull = {
         "state": "OPEN",
@@ -132,7 +134,7 @@ def _run_readiness(capsys, evaluate, reasons=()) -> tuple[int, dict]:
         "baseRefName": "main",
         "baseRepository": {"defaultBranchRef": {"name": "main"}},
     }
-    checks = ([], [], [], [], [], True, [], True, False)
+    checks = ([], [], [], [], [], True, [], True, ruleset_failed)
 
     def threads(_pr, _ignore, out, *_args):
         out.extend(reasons)
@@ -167,6 +169,13 @@ def test_readiness_exits_1_when_another_reason_blocks(capsys) -> None:
 def test_readiness_exits_1_for_a_stale_baseline(capsys) -> None:
     code, result = _run_readiness(capsys, lambda *_args: "stale")
     assert (code, result["StaleBaseline"], result["Tier"]) == (1, True, "BEHIND")
+
+
+def test_readiness_exits_3_when_both_lookups_failed(capsys) -> None:
+    code, _ = _run_readiness(
+        capsys, _unreadable, reasons=["ruleset lookup failed"], ruleset_failed=True
+    )
+    assert code == 3
 
 
 def test_readiness_skips_the_lookup_for_a_pr_that_is_not_open() -> None:

@@ -296,9 +296,9 @@ class TestSafeMergeIsNotBlocked:
         code, _ = _run_merge(gh, capsys)
         assert (code, gh.merged) == (0, True)
 
-    def test_behind_edit_of_a_baseline_helper_merges(self, repo, capsys):
-        path = "tests/strict_baseline_helpers.py"
-        gh = _GitHub(repo, _branch(repo, path, "N = 78\n", main_moves=True))
+    def test_behind_edit_of_baseline_code_merges(self, repo, capsys):
+        path = "scripts/baseline_report.py"
+        gh = _GitHub(repo, _branch(repo, path, "x = 1\n", main_moves=True))
         code, _ = _run_merge(gh, capsys)
         assert (code, gh.merged) == (0, True)
 
@@ -315,3 +315,70 @@ class TestSafeMergeIsNotBlocked:
         gh = _GitHub(repo, _branch(repo, _COUNT_BASELINE, "218\n", main_moves=False))
         result = _run_ready(gh)
         assert (result["CanMerge"], result["Tier"]) == (True, "T1")
+
+
+class _StackGitHub(_GitHub):
+    """PR 7761 targets main and PR 7762 targets its branch; GitHub calls it a stack."""
+
+    _BOTTOM = _PR - 1
+
+    def __init__(self, repo: Path, bottom: str, top: str):
+        super().__init__(repo, top)
+        self.members = {self._BOTTOM: ("main", bottom), _PR: ("bottom", top)}
+
+    def __call__(self, cmd, **kwargs):
+        argv = [str(part) for part in cmd]
+        if argv[0] != "gh":
+            return self._ok("")  # the per-member readiness gate passes
+        if argv[1:3] == ["pr", "merge"]:
+            error = (
+                "GraphQL: This pull request is part of a stack and must be merged using the "
+                "asynchronous merge REST API."
+            )
+            return subprocess.CompletedProcess([], 1, stdout="", stderr=error)
+        endpoint = next((part for part in argv if part.startswith("repos/")), "")
+        if "-X" in argv:
+            self.merged = True
+            return self._ok({"status": "merged", "details": {"message": "merged", "uuid": "u"}})
+        if "/stacks/" in endpoint:
+            return self._ok({"pull_requests": [self._member(n) for n in self.members]})
+        for number, (base, head) in self.members.items():
+            if f"/pulls/{number}/files" in endpoint:
+                names = _git(self.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
+                return self._ok([{"filename": name} for name in names])
+            if endpoint.endswith(f"/pulls/{number}"):
+                pull = {"base": {"ref": base}, "changed_files": 1, "head": {"sha": head}}
+                return self._ok({**pull, "stack": {"number": 9, "position": 2, "size": 2}})
+        return super().__call__(cmd, **kwargs)
+
+    def _member(self, number: int) -> dict:
+        state = "closed" if self.merged else "open"
+        merged_at = "2026-12-24T00:00:00Z" if self.merged else None
+        head = {"ref": f"b{number}", "sha": self.members[number][1]}
+        return {"number": number, "state": state, "merged_at": merged_at, "head": head}
+
+
+def _stack(repo: Path, *, main_moves: bool) -> _StackGitHub:
+    """The bottom PR edits only code; the top PR lowers the baseline on top of it."""
+    _git(repo, "checkout", "-q", "-b", "bottom")
+    bottom = _commit(repo, "app.py", "x = 1\n")
+    _git(repo, "checkout", "-q", "-b", "top")
+    top = _commit(repo, _COUNT_BASELINE, "218\n")
+    _git(repo, "checkout", "-q", "main")
+    if main_moves:
+        _commit(repo, "violation.py", "subprocess.run(x, encoding='utf-8')\n")
+    return _StackGitHub(repo, bottom, top)
+
+
+class TestStackLandsAsOneTree:
+    def test_edit_and_staleness_in_different_members_is_blocked(self, repo, capsys):
+        """Each PR passes against its own base, yet the stack lands a stale baseline."""
+        gh = _stack(repo, main_moves=True)
+        code, body = _run_merge(gh, capsys)
+        assert (code, gh.merged) == (100, False)
+        assert "1 commit(s) behind main" in body["Error"]["Message"]
+
+    def test_fresh_stack_merges(self, repo, capsys):
+        gh = _stack(repo, main_moves=False)
+        code, _ = _run_merge(gh, capsys)
+        assert (code, gh.merged) == (0, True)

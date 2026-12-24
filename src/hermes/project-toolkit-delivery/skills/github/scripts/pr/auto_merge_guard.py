@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote
 
@@ -269,8 +270,12 @@ def guard_auto_merge_before_final_thread_resolution(
 # refuses such a merge only when the repository requires up-to-date branches,
 # which costs every PR a base merge. This guard costs one only to a PR that edits
 # a baseline. It reads the GitHub API alone, so it needs no checkout and no
-# knowledge of how any one ratchet counts. The base can still move in the seconds
-# between this check and the merge call.
+# knowledge of how any one ratchet counts.
+#
+# It does not see a merge these scripts do not make: the base moving in the
+# seconds between this check and the merge call, or auto-merge armed in the
+# GitHub UI or before a later push added the baseline edit. Pins kept in code,
+# such as a count constant in a test helper, are not matched either.
 #
 # ``x_count_baseline.txt``, ``portability_baseline.json``, ``.jscpd-baseline.json``.
 # The suffix list keeps code such as ``baseline_helpers.py`` out.
@@ -278,7 +283,7 @@ _BASELINE_FILE = re.compile(r"(?:^|[/._-])baseline\.(?:txt|json|ya?ml)$", re.IGN
 
 _PAGE_SIZE = 100
 # GitHub lists at most 3000 files for one pull request.
-_MAX_PAGES = 30
+_FILES_MAX_PAGES = 30
 _FILES_NAMED = 3
 
 
@@ -308,7 +313,7 @@ def _behind_by(repo_flag: str, base: str, head_sha: str) -> int:
     endpoint = f"repos/{repo_flag}/compare/{quote(base, safe='/')}...{head_sha}"
     data = _get(endpoint, f"comparing {head_sha[:12]} with {base}")
     behind = data.get("behind_by") if isinstance(data, dict) else None
-    if not isinstance(behind, int):
+    if not isinstance(behind, int) or isinstance(behind, bool):
         raise BaselineLookupError(f"compare with {base} returned no behind_by count")
     return behind
 
@@ -317,17 +322,20 @@ def _changed_paths(repo_flag: str, pr: int) -> tuple[list[str], int]:
     """Return (paths, entries read). A rename contributes its old path too."""
     paths: list[str] = []
     entries = 0
-    for page in range(1, _MAX_PAGES + 1):
+    for page in range(1, _FILES_MAX_PAGES + 1):
         endpoint = f"repos/{repo_flag}/pulls/{pr}/files?per_page={_PAGE_SIZE}&page={page}"
         items = _get(endpoint, f"listing files of PR #{pr}")
         if not isinstance(items, list):
             raise BaselineLookupError(f"file list of PR #{pr} was not a JSON array")
         entries += len(items)
         for item in items:
-            if not isinstance(item, dict):
+            name = item.get("filename") if isinstance(item, dict) else None
+            if not isinstance(name, str) or not name:
                 raise BaselineLookupError(f"file list of PR #{pr} holds a malformed entry")
-            names = (item.get("filename"), item.get("previous_filename"))
-            paths += [name for name in names if isinstance(name, str)]
+            paths.append(name)
+            old_name = item.get("previous_filename")
+            if isinstance(old_name, str):
+                paths.append(old_name)
         if len(items) < _PAGE_SIZE:
             break
     return paths, entries
@@ -337,8 +345,7 @@ def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str | None:
     """Describe the baseline files the PR edits, or None when it edits none.
 
     A list shorter than the PR's own file count may hide a baseline, so it
-    counts as an edit. The caller then asks for a fresh base, which such a PR
-    can always satisfy.
+    counts as an edit. A direct merge of such a PR still passes on a fresh base.
     """
     paths, entries = _changed_paths(repo_flag, pr)
     found = sorted({path for path in paths if _BASELINE_FILE.search(path)})
@@ -350,23 +357,32 @@ def _baseline_edit(repo_flag: str, pr: int, changed_files: int) -> str | None:
     return None
 
 
-def stale_baseline_reason(repo_flag: str, pr: int, head_sha: str) -> str | None:
+def stale_baseline_reason(
+    repo_flag: str, pr: int, head_sha: str, downstack: Sequence[int] = ()
+) -> str | None:
     """Say why merging ``head_sha`` now could land a wrong baseline, or None.
+
+    ``downstack`` names the unmerged PRs a stack merge lands with ``pr``, bottom
+    first. They land as one tree, so the head is compared with the base of the
+    bottom one: the baseline edit can sit in one member while another is behind.
 
     Raises BaselineLookupError when GitHub cannot answer; treat that as a block.
     """
-    base, changed_files = _pull(repo_flag, pr)
+    landing = [*downstack, pr]
+    pulls = {number: _pull(repo_flag, number) for number in landing}
+    base = pulls[landing[0]][0]
     behind = _behind_by(repo_flag, base, head_sha)
     if behind == 0:
         return None
-    edit = _baseline_edit(repo_flag, pr, changed_files)
-    if edit is None:
-        return None
-    return (
-        f"PR #{pr} {edit} and is {behind} commit(s) behind {base}, so its checks did not "
-        f"measure the tree that would land. Update the branch from {base}, wait for "
-        "checks, then merge"
-    )
+    for number in landing:
+        edit = _baseline_edit(repo_flag, number, pulls[number][1])
+        if edit is not None:
+            return (
+                f"PR #{number} {edit} and the head to merge is {behind} commit(s) behind "
+                f"{base}, so its checks may not have measured the tree that would land. "
+                f"Update the branch from {base}, wait for checks, then merge"
+            )
+    return None
 
 
 def auto_merge_baseline_reason(repo_flag: str, pr: int) -> str | None:

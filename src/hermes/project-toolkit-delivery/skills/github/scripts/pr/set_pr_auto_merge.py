@@ -426,7 +426,8 @@ def main(argv: list[str] | None = None) -> int:
 
     pr_id, pr_data = get_pr_node_id(owner, repo, args.pull_request)
 
-    if args.enable:
+    # GitHub refuses a closed or merged PR itself, with a truer message.
+    if args.enable and pr_data.get("state") not in ("CLOSED", "MERGED"):
         _refuse_baseline_edit(f"{owner}/{repo}", args.pull_request, args.merge_method)
 
     if args.dry_run:

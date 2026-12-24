@@ -694,7 +694,7 @@ Dispatcher exit contract (CWE-829 trust boundary): exit 0 all criteria passed; e
 
 ## Ready-to-Merge Definition (4 conditions, ALL required)
 
-1. No merge conflict with `main` (`mergeStateStatus` not `DIRTY`). Being behind `main` is not a condition. The `main` ruleset sets `strict_required_status_checks_policy: false`, so GitHub reports a behind branch as `CLEAN`, `UNSTABLE`, or `BLOCKED`, never `BEHIND`. The repository's merge-tree ratchet gate in CI already measures the merged result. Do not update a branch only because it is behind. Each update re-runs that PR's CI, and each merge to `main` puts every other open PR behind again, so refreshing after every merge costs one CI run per open PR per merge. Update a branch only when it is `DIRTY`, or when a check this skill treats as blocking fails (a required check, or a non-required failure with no recorded disposition) and a commit on `main` since the fork point fixes that failure.
+1. No merge conflict with `main` (`mergeStateStatus` not `DIRTY`). Being behind `main` is not a condition. The `main` ruleset sets `strict_required_status_checks_policy: false`, so GitHub reports a behind branch as `CLEAN`, `UNSTABLE`, or `BLOCKED`, never `BEHIND`. The repository's merge-tree ratchet gate in CI already measures the merged result. Do not update a branch only because it is behind, with one exception: `StaleBaseline: true` from `test_pr_merge_ready.py`. That PR edits a violation baseline, CI measured it on an older `main`, and `merge_pr.py` refuses it until the branch is updated. Each update re-runs that PR's CI, and each merge to `main` puts every other open PR behind again, so refreshing after every merge costs one CI run per open PR per merge. Update a branch only when it is `DIRTY`, or when a check this skill treats as blocking fails (a required check, or a non-required failure with no recorded disposition) and a commit on `main` since the fork point fixes that failure.
 2. All required checks pass.
 3. All conversations addressed: READ, TRIAGED, SOLVED (if Blocking), REPLIED with course of action, RESOLVED.
 4. `mergeStateStatus` is `CLEAN` or `HAS_HOOKS` (or `UNSTABLE` with documented non-required failures).
@@ -795,7 +795,7 @@ here would re-assert the thing that earlier revision got wrong.
 
 | State | Criteria | Action |
 |-------|----------|--------|
-| BEHIND | `MergeStateStatus == "BEHIND"`. GitHub reports it only while the ruleset requires up-to-date branches, which it does not today | Update branch against main, then reclassify |
+| BEHIND | `StaleBaseline == true` with an executable merge state, or `MergeStateStatus == "BEHIND"`. GitHub reports the latter only while the ruleset requires up-to-date branches, which it does not today | Update branch against main, then reclassify |
 | BLOCKED | `MergeStateStatus == "BLOCKED"` with no CI failure and no unresolved thread (branch protection, pending reviews) | Run `detect_stale_bot_review.py` ("Stale bot `CHANGES_REQUESTED` review" below), then wait for the external gate (review approval, etc.). `BLOCKED` with a failure or thread is T2, T3, T4, or T5 instead |
 | DIRTY | `MergeStateStatus == "DIRTY"` (merge conflict) | Resolve conflict via the merge-resolver agent, then reclassify |
 | SKIP | Draft, merged, or closed | No action |
@@ -1035,7 +1035,7 @@ GitHub refuses auto-merge for `UNSTABLE` PRs and may also reject an already-`CLE
 | `CLEAN` | Auto-merge when waiting is useful; direct merge if GitHub returns the already-clean rejection | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `HAS_HOOKS` | Same path as `CLEAN`. GitHub defines it as "Mergeable with passing commit status and pre-receive hooks" | Guard `set_pr_auto_merge.py --enable`, then guard the `merge_pr.py --strategy squash` fallback |
 | `UNSTABLE` with documented non-required failures | Direct merge (immediate) | Guard `merge_pr.py --strategy squash` |
-| `BEHIND` (only while the ruleset requires up-to-date branches) | Update branch first, then re-classify | Guard the fetch, merge, and push separately |
+| `BEHIND` (only while the ruleset requires up-to-date branches), or `StaleBaseline: true` with any state | Update branch first, then re-classify | Guard the fetch, merge, and push separately |
 | `DIRTY`/`CONFLICTING` | See Stale merge-state cache pattern below | merge-resolver agent if real conflict |
 | Base is not the default branch (`STACKED`) | A squash merge lands on the parent branch and collapses the stack. `test_pr_merge_ready.py` keeps `CanMerge=true` and reports tier `STACKED` | Disarm auto-merge, then hand to a human. No script in this table is run |
 | Anything else (`UNKNOWN`, missing, future) | No verified merge path in this document. `test_pr_merge_ready.py` reports `CanMerge=false` and tier `UNSUPPORTED` | Disarm auto-merge, then hand to a human. Refusing is deliberately conservative: GitHub may well accept the merge, but nothing here has been verified against that state |
