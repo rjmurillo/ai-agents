@@ -160,7 +160,7 @@ def refuse_unsafe_inputs(prompt: str, skill_dir: Path | None, reference: str | N
         path = PurePosixPath(reference)
         plain = path.as_posix() == reference and not path.is_absolute() and ".." not in path.parts
         if skill_dir is None or not plain or not (skill_dir / reference).is_file():
-            message = f"skill directory has no reference: {reference}"
+            message = f"skill directory has no reference at a plain relative path: {reference}"
             raise ValueError(message)
         error = frontmatter_error(skill_dir)
         if error:
