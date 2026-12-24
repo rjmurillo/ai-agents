@@ -120,6 +120,12 @@ def _in_window(record: JsonObject, start: str, end: str) -> bool:
     return isinstance(stamp, str) and start <= stamp < end
 
 
+def _own_in_window(record: JsonObject, start: str, end: str) -> bool:
+    # A resumed session's file repeats the history it continues. Each repeated record
+    # names its source in ``forkedFrom``; the source session's own file holds the original.
+    return "forkedFrom" not in record and _in_window(record, start, end)
+
+
 def _assistant_message(record: JsonObject) -> JsonObject:
     message = record.get("message")
     return message if record.get("type") == "assistant" and isinstance(message, dict) else {}
@@ -292,22 +298,28 @@ def tool_failure_findings(
     result inside the window. Every assistant record in the file feeds the pairing;
     only results inside the window can emit a failure.
 
-    A finding's run rate is the sessions that show the failure over the
-    sessions that had records in the window.
+    A failed call counts once, for the session that recorded its result: a record a resumed
+    session copied from an earlier one emits no failure and makes no run. When the
+    earlier session's file is gone, its failures are not counted.
+
+    A finding's run rate is the sessions that recorded the failing result over the
+    sessions that had records of their own in the window.
 
     Returns:
         The findings, most costly first, and the number of sessions that had
-        records in the window.
+        records of their own in the window.
     """
     clusters: dict[str, _Cluster] = {}
     sessions_read = 0
     for path in files:
         everything = list(iter_records(path))
-        records = [r for r in everything if _in_window(r, start, end)]
+        records = [r for r in everything if _own_in_window(r, start, end)]
         if records:
             sessions_read += 1
             paired = [
-                r for r in everything if r.get("type") == "assistant" or _in_window(r, start, end)
+                r
+                for r in everything
+                if r.get("type") == "assistant" or _own_in_window(r, start, end)
             ]
             _add_session(clusters, path, records, paired)
     findings = [
