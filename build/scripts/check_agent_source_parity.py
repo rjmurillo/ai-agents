@@ -267,7 +267,7 @@ def _render(tmpl: Path, partials: Path, table: dict[str, object] | None = None) 
 def _read_shared(shared: Path) -> str:
     try:
         return str(read_shared_source(shared))
-    except (*RENDER_ERRORS, OSError, UnicodeDecodeError) as exc:
+    except RENDER_ERRORS as exc:
         problem = f"cannot read {shared}: {exc}"
         raise ConfigError(problem) from exc
 

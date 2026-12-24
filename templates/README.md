@@ -142,7 +142,7 @@ uv run python build/generate_agents.py --validate
 
 For **universal changes** (content that applies to ALL platforms):
 
-1. Edit the VS Code source: `templates/agents/{agent}.shared.md`. It drives only the VS Code output.
+1. Edit the VS Code source: `templates/agents/{agent}.shared.md`, or the partial it includes. It drives only the VS Code output.
 2. Edit the Copilot template: `templates/agents/{agent}.copilot.md.tmpl`, or the shared `templates/agents/partials/*.mustache` file it includes. It drives `src/copilot-cli/agents` and `.github/agents`.
 3. Edit the Claude template: `templates/agents/{agent}.claude.md.tmpl`, or the shared `templates/agents/partials/*.mustache` file it includes
 4. Regenerate everything: `uv run python build/scripts/build_all.py`

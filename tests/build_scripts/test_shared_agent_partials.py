@@ -143,6 +143,24 @@ def test_a_missing_partial_stops_the_generator(tmp_path: Path, extra: list[str])
     expect(list(tmp_path.glob("src/**/*.md")), [])
 
 
+def test_an_undecodable_partial_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = generator_args(tmp_path, FRONT + TAG)
+    (tmp_path / PARTIAL).write_bytes(b"\xff\n")
+    expect(generate_agents.main(args), CONFIG_ERROR)
+    write(tmp_path, "pyproject.toml", "[project]\nname='x'\n")
+    expect(parity.main(["--repo-root", str(tmp_path)]), CONFIG_ERROR)
+    expect_in("cannot read", capsys.readouterr().err)
+
+
+def test_an_undecodable_partial_is_a_capability_finding(repo: Path) -> None:
+    add_agent(repo, FRONT + TAG)
+    (repo / PARTIAL).write_bytes(b"\xff\n")
+    _nodes, defects = graph.collect_nodes(repo)
+    expect_in(f"{SHARED}: partials cannot be expanded", "\n".join(defects))
+
+
 def test_a_new_agent_that_includes_its_body_passes_the_debt_ceiling(repo: Path) -> None:
     add_agent(repo, FRONT + TAG)
     expect(debt.run(repo, update=False, base_ref="main"), 0)

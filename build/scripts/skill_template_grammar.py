@@ -166,6 +166,8 @@ RENDER_ERRORS = (
     MissingPartialError,
     PartialNewlineError,
     UnresolvedTagError,
+    OSError,
+    UnicodeDecodeError,
 )
 """Every exception :func:`render` and :func:`read_shared_source` raise for a bad template."""
 
