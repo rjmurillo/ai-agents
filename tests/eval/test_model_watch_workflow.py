@@ -27,10 +27,7 @@ if TYPE_CHECKING:
     from model_watch_registry import JsonObject
 
 WORKFLOW = REPO / ".github" / "workflows" / "model-release-benchmarks.yml"
-DEFAULT_BRANCH_GUARD = (
-    "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
-)
-VARIABLE_GUARD = "vars.MODEL_WATCH_LIVE == 'true'"
+SECRET_REF = re.compile(r"secrets\.([A-Za-z0-9_]+)")
 MIN_ACTIONS = 3
 MIN_REPORT_FILES = 3
 ARTIFACT_ROOT = "${{ runner.temp }}/model-watch/"
@@ -55,12 +52,18 @@ def test_every_action_is_pinned_to_a_full_commit_sha() -> None:
         expect(SHA_REF.match(ref) is not None, f"not pinned to a 40-hex SHA: {ref}")
 
 
-def test_the_live_switch_and_the_key_are_both_guarded_twice() -> None:
+def test_the_workflow_reads_no_secret_but_the_github_token() -> None:
+    text = WORKFLOW.read_text(encoding="utf-8")
+    uncommented = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    expect_equal(set(SECRET_REF.findall(uncommented)), {"GITHUB_TOKEN"})
     env = step("Detect")["env"]
-    for name in ("MODEL_WATCH_LIVE", "ANTHROPIC_API_KEY"):
-        expression = str(env[name])
-        expect(DEFAULT_BRANCH_GUARD in expression, f"{name} lacks the default-branch guard")
-        expect(VARIABLE_GUARD in expression, f"{name} lacks the repository variable guard")
+    for name in ("ANTHROPIC_API_KEY", "MODEL_WATCH_LIVE", "EVAL_PROVIDER"):
+        expect(name not in env, f"{name} must not be set: CI never spends")
+    expect("environment" not in LOADED["jobs"]["watch"], "no job environment is declared")
+
+
+def test_the_run_step_passes_no_live_flag() -> None:
+    expect("--live" not in str(step("Detect")["run"]), "CI runs plan only")
 
 
 def test_no_run_script_interpolates_an_expression() -> None:

@@ -3,8 +3,9 @@
 `registry.json` here drives `scripts/eval/model_watch.py` and the daily
 `Model Release Benchmarks` workflow (issue #8325). When a pinned provider
 ships a new model, the workflow plans every enrolled corpus against it and
-files one issue per new model. With live re-runs on, it also runs each corpus
-and diffs the headline metrics against the saved baseline.
+files one issue per new model. CI never spends: live re-runs are by hand with
+`check --model <id> --live`, which runs each corpus and diffs the headline
+metrics against the saved baseline.
 
 ## Registry fields
 
@@ -130,16 +131,12 @@ covering either sum, or if `JOB_BUDGET_S` or `JOB_RESERVE_S` drift from the
 prose. `tests/eval/test_model_watch_clock.py` pins the threshold. The deferral
 reasons quoted above must match the code.
 
-A live run with the default Anthropic transport and an empty
-`ANTHROPIC_API_KEY` defers a non-forced, non-smoke model before the claim
-(DEFERRED, "live run needs ANTHROPIC_API_KEY in the environment"). A missing
-secret therefore files no issue and spends nothing. A forced `--model` re-run and a run on another
-transport skip this check.
+The credential preflight is described under "Spend". It defers a model before
+the claim, so a missing secret files no issue and spends nothing.
 
 Each finished corpus row prints one progress line to stderr (model, corpus,
 status, detail, seconds). A live row keeps `elapsed_s` in `report.json`. In
-the workflow, `report.json`, the report, the claim, and the final and stop
-notices link the run URL.
+the workflow, `report.json`, the report, and the watch issue link the run URL.
 
 Child output is passed through `scripts/redact_secrets.py` before it reaches a
 report, with the values of environment variables named like `*TOKEN*`,
@@ -149,26 +146,37 @@ is kept in `report.json` only; no rendered report shows it, and a catalog
 
 ## Spend
 
-The workflow runs live only when the repository variable `MODEL_WATCH_LIVE`
-is `true` and the run is on the default branch. The workflow blanks both the
-flag and `ANTHROPIC_API_KEY` on any other ref. The runners pick their transport
-from `EVAL_PROVIDER` (repository variable `MODEL_WATCH_EVAL_PROVIDER`). The
-default transport needs the secret `ANTHROPIC_API_KEY`. The workflow runs a bare `python3` with no packages
-installed, so only the default Anthropic transport (stdlib `urllib`, read from
-`_anthropic_api.py`) works there as shipped. `anthropic-sdk` needs the
-`anthropic` package, the OpenAI-compatible providers need `openai`, and the
-`*-cli` providers need a signed-in CLI (`_providers.py`). Add a setup step
-before using one of those. Without `MODEL_WATCH_LIVE` each corpus reports NOT RUN.
-With it but with no credential on the default transport, a non-forced,
-non-smoke model is DEFERRED ("live run needs ANTHROPIC_API_KEY in the
-environment"). Nothing is filed and the job stays green. The job prints one
-`::warning title=model-watch::` annotation so a maintainer sees the missing
-secret on the run page, and each DEFERRED row names it. The preflight reads
-only the environment variable, so a local `check --live` with the key only in
-a repo-root `.env` defers; export the key or force with `--model <id> --live`.
-A forced `--model` run, a `--smoke` run, or another transport has no such
-check, so a missing credential there makes the runner fail and the corpus
-reports FAILED.
+CI never spends. The workflow has no model credential and passes no `--live`,
+so each corpus reports NOT RUN with its plan. It ships detection, the dry-run
+plan, the report, and the watch issue. A live run is by hand, with the key
+exported:
+
+```bash
+export ANTHROPIC_API_KEY=...   # your key
+python3 scripts/eval/model_watch.py check --model <id> --live
+```
+
+A live run in CI needs an owner decision. ADR-114 and ADR-101 require a job
+that reads a provider secret to declare the `agent-claude` environment. The
+2026-11-25 decision removed every `agent-*` job, so the workflow holds no
+secret other than `GITHUB_TOKEN`. The live enablement is tracked in #8388.
+
+The runners pick their transport from `EVAL_PROVIDER`. The default transport
+needs `ANTHROPIC_API_KEY` (stdlib `urllib`, read from `_anthropic_api.py`).
+`anthropic-sdk` needs the `anthropic` package, the OpenAI-compatible providers
+need `openai`, and the `*-cli` providers need a signed-in CLI
+(`_providers.py`). Install what the chosen provider needs before a by-hand run.
+
+The Python keeps a credential preflight for the by-hand path. A non-forced,
+non-smoke live run on the default transport with an empty `ANTHROPIC_API_KEY`
+defers the model (DEFERRED, "live run needs
+ANTHROPIC_API_KEY in the environment") and files nothing. The command prints
+one `::warning title=model-watch::` annotation, and each DEFERRED row names
+the cause. The preflight reads only the environment variable, so a local
+`check --live` with the key only in a repo-root `.env` defers. Export the key
+or force with `--model <id> --live`. A forced `--model` run, a `--smoke` run,
+or another transport has no such check. A missing credential there makes the
+runner fail, and the corpus reports FAILED.
 
 A live result is comparable to its baseline only on the same transport. The
 code-review baseline records `claude-cli`. The adr-review baseline records no
@@ -217,21 +225,25 @@ a failed write leaves the registry as it was.
   is not used either. The rule needs an ADR for it. A new ADR for one leaf
   workflow is heavier than the residual it removes: two overlapping runs
   claiming the same model within one `gh` round trip.
-- **Live only on the default branch.** A dispatch from another ref cannot spend
-  money or read the key.
+- **No live run in CI.** The workflow reads no secret other than
+  `GITHUB_TOKEN`, and a test pins that. The `agent-claude` environment that
+  ADR-114 and ADR-101 require for a provider secret is not available, because
+  the 2026-11-25 decision removed all `agent-*` jobs. Re-enabling live CI is an
+  owner decision, tracked in #8388.
 - **Issues only on the default branch.** The workflow passes `--file-issues-ref`
   with `refs/heads/<default branch>`. A run on any other ref is report only: it
   files nothing and its report says that issues were not filed and names both
-  refs. A plan-only issue from a feature branch would otherwise mark the
-  model handled. The default branch would then never run it live.
+  refs. A plan-only issue from a feature branch would mark the
+  model handled, so the default branch would skip it and never report its
+  plan. A branch dispatch also runs that branch's code with `issues: write`.
 - **Each watch issue gets a milestone.** The repository rule is that an open
   issue has one. The first create reads the open milestones once and picks the
   latest semantic version title, as `.github/scripts/set_item_milestone.py`
   does. If none resolves or the lookup fails, the issue is still created
   without one. The report notes it.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
-- **Models seen while live was off** already have an issue, so the daily pass
-  skips them. After live is turned on, run `check --model <id> --live` for each.
+- **Every new model already has an issue from the plan-only pass,** so the
+  daily pass skips it. Run `check --model <id> --live` by hand for each.
 
 ## Enrolled corpora
 
@@ -249,11 +261,11 @@ its saved baseline did: 51 revisions times 2 trials is 102 calls. The ADR
 corpus counts errors in both arms (`table.unassisted.*` and
 `table.assisted.*`).
 
-- **Every live diff in CI carries the transport note.** All three saved
-  baselines differ from the CI transport: code-review recorded `claude-cli`, the
+- **Every live diff carries the transport note.** All three saved
+  baselines differ from the default transport: code-review recorded `claude-cli`, the
   other two recorded none. Deferred alternatives: a control run of the baseline
-  model on the CI transport, or a re-baseline on the CI transport. Tracked with
-  the live enablement in #8388.
+  model on the default transport, or a re-baseline on it. Tracked with the live
+  enablement in #8388.
 - **Residual scheme-drift gap.** The 0-match guard fails the run when a pinned
   family matches no catalog id. It does not catch a new naming scheme while old
   ids still match, so a model under the new scheme goes unseen.

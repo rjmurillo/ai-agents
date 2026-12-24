@@ -20,18 +20,17 @@
 # hand with `check --model <id> --live`. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
 # run, baseline) files nothing, so the next daily run retries it for free. A
-# --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
-# credential) is never filed.
+# --smoke run files nothing. A DEFERRED model (cap, race, or time) is never
+# filed.
 #
-# Spend: live re-runs are off by default. They run only when the repository
-# variable MODEL_WATCH_LIVE is "true" and a model credential is configured
-# (secret ANTHROPIC_API_KEY, or the transport that the repository variable
-# MODEL_WATCH_EVAL_PROVIDER names). Without MODEL_WATCH_LIVE each corpus
-# reports NOT RUN. With it but with no credential on the default
-# transport, a model is DEFERRED ("live run needs ANTHROPIC_API_KEY in the environment"), nothing
-# is filed, the job stays green, and the job prints a ::warning annotation that
-# names the missing secret. FAILED, which turns this job red, is for a forced
-# run, a smoke run, or another transport.
+# Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
+# passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
+# by hand, with the key exported:
+#   python3 scripts/eval/model_watch.py check --model <id> --live
+# A live run in CI needs an owner decision (#8388). ADR-114 and ADR-101 require
+# a job that reads a provider secret to declare the agent-claude environment,
+# and the 2026-11-25 decision removed every agent-* job. A test pins that this
+# workflow reads no other secret and passes no --live.
 #
 # Budget: a live run evaluates at most one new model per run, oldest release
 # first. The live slot goes to the first model that reaches a live run, so a
@@ -50,11 +49,7 @@
 # sum of timeouts plus that reserve under the job timeout. A test keeps the
 # prose and the timeout in step (tests/eval/test_model_watch_budget.py).
 #
-# Live only on the default branch: MODEL_WATCH_LIVE and ANTHROPIC_API_KEY are
-# both empty on any other ref, so a dispatch from a feature branch cannot spend
-# money or read the key. Every expression stays in env: and never in run:.
-# A live model with no ANTHROPIC_API_KEY on the default transport is DEFERRED
-# before its claim, so a missing secret files no issue and spends nothing.
+# Every expression stays in env: and never in run:.
 #
 # Issues are filed only on the default branch: the run passes
 # --file-issues-ref with refs/heads/<default branch>, and model_watch.py files
@@ -66,13 +61,8 @@
 # adding a concurrency group ... sets cancel-in-progress: true unless an ADR
 # says otherwise", which would cancel a paid run mid-way.
 #
-# Transport: this job runs a bare python3 with no packages installed, so only
-# the default Anthropic transport (stdlib urllib, ANTHROPIC_API_KEY) works as
-# shipped. A CLI or SDK transport in MODEL_WATCH_EVAL_PROVIDER needs a setup
-# step added first.
-#
-# A model first seen while live re-runs were off already has its watch issue,
-# so the daily pass skips it. Re-run it by hand:
+# Every new model gets its watch issue from the plan-only pass, so the daily
+# pass skips it afterwards. Run it live by hand:
 #   python3 scripts/eval/model_watch.py check --model <id> --live
 #
 # Opt one corpus out: python3 scripts/eval/model_watch.py auto-runs off <id>
@@ -89,7 +79,7 @@ permissions:
 
 jobs:
   watch:
-    name: Detect new models and re-run pinned corpora
+    name: Detect new models and plan pinned corpora
     # ADR-025: ARM runner for cost efficiency
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 360
@@ -110,12 +100,9 @@ jobs:
         with:
           python-version: '3.15'
 
-      - name: Detect new models and plan or re-run corpora
+      - name: Detect new models and plan corpora
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL_WATCH_LIVE: ${{ vars.MODEL_WATCH_LIVE == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'true' || '' }}
-          EVAL_PROVIDER: ${{ vars.MODEL_WATCH_EVAL_PROVIDER }}
-          ANTHROPIC_API_KEY: ${{ vars.MODEL_WATCH_LIVE == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && secrets.ANTHROPIC_API_KEY || '' }}
           MODEL_WATCH_ISSUES_REF: refs/heads/${{ github.event.repository.default_branch }}
         run: >-
           python3 scripts/eval/model_watch.py check
