@@ -12,14 +12,14 @@ from tests.fix_presence_support import BUGGY as _BUGGY
 from tests.fix_presence_support import FILLER as _FILLER
 from tests.fix_presence_support import FIXED as _FIXED
 from tests.fix_presence_support import PATH as _PATH
-from tests.fix_presence_support import Repo, commit_ancestry, make_repo
+from tests.fix_presence_support import Repo, fix_presence, make_repo
 from tests.lib.expectations import expect_equal
 
 repo = pytest.fixture(make_repo, name="repo")
 
 
 def _expect(repo: Repo, sha: str, verdict: tuple[str, str], path: str | None = _PATH) -> None:
-    found = commit_ancestry.check_fix_present(sha, repo.head, path, str(repo.root))
+    found = fix_presence.check_fix_present(sha, repo.head, path, str(repo.root))
     expect_equal(found, verdict)
 
 
@@ -240,7 +240,7 @@ def test_indentation_only_fix_in_a_file_that_changed_again(repo: Repo) -> None:
 
 
 def test_git_failure_reports_the_reason(repo: Repo) -> None:
-    verdict, detail = commit_ancestry.check_fix_present("f" * 40, repo.head, _PATH, str(repo.root))
+    verdict, detail = fix_presence.check_fix_present("f" * 40, repo.head, _PATH, str(repo.root))
     expect_equal((verdict, detail.partition(": ")[0]), ("unknown", "git-error"))
 
 

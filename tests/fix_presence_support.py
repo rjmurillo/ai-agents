@@ -15,7 +15,7 @@ Record = dict[str, Any]
 _SCRIPTS = ".claude/skills/github/scripts/pr"
 _CHECKER = "check_review_thread_resolution_shas"
 checker = import_cached_module(f"{_SCRIPTS}/{_CHECKER}.py", _CHECKER)
-commit_ancestry = import_cached_module(f"{_SCRIPTS}/commit_ancestry.py", "commit_ancestry")
+fix_presence = import_cached_module(f"{_SCRIPTS}/fix_presence.py", "fix_presence")
 merge_ready = import_cached_module(f"{_SCRIPTS}/test_pr_merge_ready.py", "test_pr_merge_ready")
 
 PATH = "src/app.py"

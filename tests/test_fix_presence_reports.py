@@ -14,7 +14,7 @@ import pytest
 
 from tests.fix_presence_support import FIXED as _FIXED
 from tests.fix_presence_support import PATH as _PATH
-from tests.fix_presence_support import Repo, checker, commit_ancestry, make_repo, merge_ready
+from tests.fix_presence_support import Repo, checker, fix_presence, make_repo, merge_ready
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -224,7 +224,7 @@ def test_unresolved_threads_and_hidden_ids_are_not_read(repo: Repo) -> None:
     opened = {**_thread(fix), "isResolved": False}
     hidden = _thread(fix, body=f"Done. <!-- id {fix} --> <!-- open {fix}")
     silent = {**_thread(fix), "comments": {"nodes": []}}
-    fixes = commit_ancestry.summarize_thread_fixes([opened, hidden, silent], fix, str(repo.root))
+    fixes = fix_presence.summarize_thread_fixes([opened, hidden, silent], fix, str(repo.root))
     expect_equal(_pick(fixes, "Checked", "Present", "Unknown"), [True, 0, 0])
 
 

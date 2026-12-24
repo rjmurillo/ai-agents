@@ -130,14 +130,14 @@ class TestCaseInsensitiveRefShadow:
 
     @staticmethod
     def _listing(root: Path, extra: list[str]):
-        real_git = commit_ancestry._git
+        real_git = commit_ancestry.run_git
 
         def patched(repo_path: str, *args: str) -> tuple[int, str, str]:
             if args[0] == "for-each-ref":
                 return 0, "\n".join(["refs/heads/main", *extra]) + "\n", ""
             return real_git(repo_path, *args)
 
-        return patch.object(commit_ancestry, "_git", side_effect=patched)
+        return patch.object(commit_ancestry, "run_git", side_effect=patched)
 
     @pytest.mark.parametrize(
         "template",
@@ -184,14 +184,14 @@ class TestCaseInsensitiveRefShadow:
 
     def test_empty_ref_listing_is_reachable(self, repo) -> None:
         root, _, second = repo
-        real_git = commit_ancestry._git
+        real_git = commit_ancestry.run_git
 
         def patched(repo_path: str, *args: str) -> tuple[int, str, str]:
             if args[0] == "for-each-ref":
                 return 0, "", ""
             return real_git(repo_path, *args)
 
-        with patch.object(commit_ancestry, "_git", side_effect=patched):
+        with patch.object(commit_ancestry, "run_git", side_effect=patched):
             result = commit_ancestry.check_ancestor(second[:7], second, str(root))
 
         assert result == (True, "reachable", "")
@@ -270,28 +270,28 @@ class TestShaShape:
 class TestProbeFailure:
     def test_probe_failure_is_invalid_not_a_pass(self, repo) -> None:
         root, _, second = repo
-        real_git = commit_ancestry._git
+        real_git = commit_ancestry.run_git
 
         def failing(repo_path: str, *args: str) -> tuple[int, str, str]:
             if args[0] == "for-each-ref":
                 return 128, "", "fatal: broken refs\n"
             return real_git(repo_path, *args)
 
-        with patch.object(commit_ancestry, "_git", side_effect=failing):
+        with patch.object(commit_ancestry, "run_git", side_effect=failing):
             result = commit_ancestry.check_ancestor(second[:7], second, str(root))
 
         assert result == (False, "invalid", "git-error: fatal: broken refs")
 
     def test_probe_failure_without_stderr_still_fails_closed(self, repo) -> None:
         root, _, second = repo
-        real_git = commit_ancestry._git
+        real_git = commit_ancestry.run_git
 
         def failing(repo_path: str, *args: str) -> tuple[int, str, str]:
             if args[0] == "for-each-ref":
                 return 1, "", ""
             return real_git(repo_path, *args)
 
-        with patch.object(commit_ancestry, "_git", side_effect=failing):
+        with patch.object(commit_ancestry, "run_git", side_effect=failing):
             result = commit_ancestry.check_ancestor(second[:7], second, str(root))
 
         assert result[:2] == (False, "invalid")

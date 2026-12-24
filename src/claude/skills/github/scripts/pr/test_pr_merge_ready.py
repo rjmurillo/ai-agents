@@ -79,7 +79,7 @@ _script_dir = str(Path(__file__).resolve().parent)
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-from commit_ancestry import Record, summarize_thread_fixes
+from fix_presence import Record, summarize_thread_fixes
 from github_core.api import (
     assert_gh_authenticated,
     count_unresolved_threads,

@@ -152,7 +152,7 @@ def plugin_root(repo: Path, ref: str | None) -> Generator[Path]:
 # so a caller that already imported the checker keeps its own module.
 def load_build_report(plugin: Path) -> BuildReport:
     scripts = plugin / _SCRIPTS
-    names = (CHECKER, "commit_ancestry")
+    names = (CHECKER, "commit_ancestry", "fix_presence")
     earlier = {name: sys.modules.pop(name) for name in names if name in sys.modules}
     sys.path.insert(0, str(scripts))
     try:

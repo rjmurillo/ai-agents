@@ -27,12 +27,12 @@ _script_dir = os.path.dirname(os.path.abspath(__file__))
 if _script_dir not in sys.path:
     sys.path.insert(0, _script_dir)
 
-from commit_ancestry import (
+from commit_ancestry import check_ancestor
+from fix_presence import (
     ABSENT,
     STATUS_CHANGE_ABSENT,
     UNKNOWN,
     Record,
-    check_ancestor,
     check_fix_present,
     find_shas,
 )
