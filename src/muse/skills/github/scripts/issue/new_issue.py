@@ -71,6 +71,7 @@ from github_core.output import (
 from github_core.validation import (
     escaped_newline_body_error,
     is_allowed_body_file_path,
+    is_github_name_valid,
     read_body_file_text,
 )
 
@@ -216,6 +217,9 @@ def _report_usage_errors(errors: list[_UsageError], fmt: str) -> int:
 
     A single error keeps its own message and type. Several errors share one
     line, numbered, with the type InvalidParams.
+
+    Returns:
+        The exit code, 2.
     """
     error = errors[0]
     if len(errors) > 1:
@@ -263,6 +267,13 @@ def _validate_request(args: argparse.Namespace, fmt: str) -> tuple[str, str] | i
         errors.append(_UsageError("Title cannot be empty."))
     if args.milestone is not None and not args.milestone:
         errors.append(_UsageError("Milestone cannot be empty."))
+    # _resolve_auth_and_repo refuses these too, but only after this check passes.
+    names = ((args.owner, "Owner", "owner"), (args.repo, "Repo", "repository"))
+    errors.extend(
+        _UsageError(f"Invalid GitHub {label} name: {value}")
+        for value, kind, label in names
+        if value and not is_github_name_valid(value, kind)
+    )
 
     read = _read_body(args)
     if isinstance(read, _UsageError):

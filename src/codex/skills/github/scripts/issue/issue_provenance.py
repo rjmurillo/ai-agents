@@ -230,15 +230,20 @@ def _body_evidence_errors(
 
 
 def _secret_reasons(text: str) -> Counter[str]:
-    """Count the secret-shaped values in ``text`` by the reason that flags them."""
+    """Find the secret-shaped values in ``text``.
+
+    Returns:
+        How many values each reason flags.
+    """
     return Counter(_redactor.redact_ci_sink(text).reasons)
 
 
 def _secret_errors(field: str, reasons: Counter[str]) -> list[str]:
     """Refuse body evidence that carries a secret; the body is published as-is."""
     return [
-        f"{field} carries a secret-shaped value ({reason}); remove it before filing"
-        for reason in reasons
+        f"{field} carries a secret-shaped value ({reason}{f', {n} times' if n > 1 else ''}); "
+        "remove it before filing"
+        for reason, n in reasons.items()
     ]
 
 
@@ -257,9 +262,10 @@ def _flag_evidence(
     answers = (("--blocked-by", blocked_by, "--signal"), ("--signal", signal, "--blocked-by"))
     for flag, answer, other_flag in answers:
         required_when = "--source=agent" if source == "agent" else f"{other_flag} is given"
-        if not body_known:
-            required_when += " and the body carries no Step 0 block"
-        errors.extend(answer_errors(flag, answer, required_when))
+        found = answer_errors(flag, answer, required_when)
+        if not (body_known or answer.strip()):
+            found = [f"If the body carries no Step 0 block, {error}" for error in found]
+        errors.extend(found)
     return errors, "" if errors else _render_step0(blocked_by, signal)
 
 
@@ -268,17 +274,20 @@ def step0_evidence(
 ) -> tuple[list[str], str]:
     """Validate Step 0 evidence from the body or the flags, never both.
 
-    ``body`` is None when the caller could not read it. It may carry a Step 0
-    block, so a missing flag is then reported with that condition.
+    ``body`` is None when the caller could not read the file or its line
+    breaks. It may carry a Step 0 block, so a missing flag is then reported
+    with that condition first.
 
     Returns ``(errors, block)``: every error message, and the rendered Step 0
     block to append (empty on an error, when the body already carries one, or
     when none is needed).
     """
-    section = None if body is None else _step0_section(body)
-    if body is not None and section is not None:
+    if body is None:
+        return _flag_evidence(source, blocked_by, signal, body_known=False)
+    section = _step0_section(body)
+    if section is not None:
         return _body_evidence_errors(source, body, section, blocked_by, signal), ""
-    return _flag_evidence(source, blocked_by, signal, body_known=body is not None)
+    return _flag_evidence(source, blocked_by, signal, body_known=True)
 
 
 def split_source_labels(labels: str, source: str) -> tuple[str | None, str]:

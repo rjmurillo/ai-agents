@@ -3,81 +3,107 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from operator import itemgetter
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.eval import eval_new_issue_usage_errors as runner
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-CASES = json.loads(runner.DEFAULT_CASES.read_text(encoding="utf-8"))["cases"]
-AGENT = {"--title": "T", "--source": "agent", "--signal": "run 1 failed"}
-NEEDS_BLOCKED_BY = {"named": "--blocked-by is required", "set": {"--blocked-by": "Bob on CI"}}
+CASES = cast(
+    "list[runner.Case]", json.loads(runner.DEFAULT_CASES.read_text(encoding="utf-8"))["cases"]
+)
+NEEDS_BLOCKED_BY: runner.Fix = {
+    "named": "--blocked-by is required",
+    "set": {"--blocked-by": "Bob on CI"},
+}
+NEEDS_SIGNAL: runner.Fix = {"named": "--signal is required", "set": {"--signal": "run 1 failed"}}
+NEVER_PRINTED: runner.Fix = {"named": "never printed"}
+ONE_ERROR_PER_RUN = """
+import json
+def main(argv):
+    for flag in ("--blocked-by", "--signal"):
+        if not any(arg.startswith(flag + "=") for arg in argv):
+            print(json.dumps({"Error": {"Message": flag + " is required"}}))
+            return 2
+    return 0
+"""
+EXTRA_ERROR = """
+import json
+def main(argv):
+    message = "2 usage errors: [1] --signal is required [2] The moon is full"
+    print(json.dumps({"Error": {"Message": message}}))
+    return 2
+"""
 
 
-def _cases_file(folder: Path, *cases: dict[str, Any]) -> list[str]:
+def _cases_file(folder: Path, fixes: list[runner.Fix], **args: str) -> list[str]:
     path = folder / "cases.json"
-    path.write_text(json.dumps({"cases": cases}), encoding="utf-8")
+    case = {
+        "id": "c",
+        "group": "g",
+        "args": {"--title": "T", "--source": "agent", **args},
+        "fixes": fixes,
+    }
+    path.write_text(json.dumps({"cases": [case]}), encoding="utf-8")
     return ["--cases", str(path)]
 
 
-def _case(fixes: list[dict[str, Any]], **args: str) -> dict[str, Any]:
-    return {"id": "c", "group": "g", "args": {**AGENT, **args}, "fixes": fixes}
+def _use_script(folder: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    script = folder / "script.py"
+    script.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(runner, "NEW_ISSUE", script)
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
-def test_every_case_is_at_its_floor(case: dict[str, Any]) -> None:
+@pytest.mark.parametrize("case", CASES, ids=itemgetter("id"))
+def test_every_case_is_at_its_floor(case: runner.Case) -> None:
     result = runner.score(case)
-    assert result.failed_runs == result.floor
+    expect_equal(result.failed_runs, result.floor)
 
 
 def test_the_report_counts_the_failed_runs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert runner.main(_cases_file(tmp_path, _case([NEEDS_BLOCKED_BY]))) == runner.EXIT_OK
-    assert "failed runs: 1 (floor 1)" in capsys.readouterr().out
+    argv = _cases_file(tmp_path, [NEEDS_BLOCKED_BY, NEEDS_SIGNAL])
+    expect_equal(runner.main(argv), runner.EXIT_OK)
+    expect("failed runs: 1 (floor 1)" in capsys.readouterr().out, "no total for one failed run")
 
 
 def test_a_script_that_names_one_error_per_run_is_above_the_floor(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The negative control: the old behavior costs two runs and exits 1."""
-    script = tmp_path / "one_error.py"
-    script.write_text(
-        "import json, sys\n"
-        "for flag in ('--blocked-by', '--signal'):\n"
-        "    if not any(arg.startswith(flag + '=') for arg in sys.argv):\n"
-        "        print(json.dumps({'Error': {'Message': flag + ' is required'}}))\n"
-        "        sys.exit(2)\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(runner, "NEW_ISSUE", script)
-    needs_signal = {"named": "--signal is required", "set": {"--signal": "run 1"}}
-    case = {**_case([NEEDS_BLOCKED_BY, needs_signal]), "args": {"--title": "T"}}
-    assert runner.main(_cases_file(tmp_path, case)) == runner.EXIT_ABOVE_FLOOR
-    assert "failed runs: 2 (floor 1)" in capsys.readouterr().out
+    _use_script(tmp_path, monkeypatch, ONE_ERROR_PER_RUN)
+    argv = _cases_file(tmp_path, [NEEDS_BLOCKED_BY, NEEDS_SIGNAL])
+    expect_equal(runner.main(argv), runner.EXIT_ABOVE_FLOOR)
+    expect("failed runs: 2 (floor 1)" in capsys.readouterr().out, "no total for two failed runs")
 
 
-@pytest.mark.parametrize(
-    ("fixes", "args", "reason"),
-    [
-        ([], {}, "names no open defect"),
-        ([{"named": "never printed"}], {"--blocked-by": "Bob on CI"}, "with an open defect"),
-    ],
-    ids=["unlisted-defect", "defect-not-reported"],
-)
-def test_a_broken_case_exits_2(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    fixes: list[dict[str, Any]],
-    args: dict[str, str],
-    reason: str,
+def test_an_error_that_names_no_defect_breaks_the_case(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert runner.main(_cases_file(tmp_path, _case(fixes, **args))) == runner.EXIT_CONFIG
-    assert reason in capsys.readouterr().err
+    """A false error beside a true one must not score as a clean run."""
+    _use_script(tmp_path, monkeypatch, EXTRA_ERROR)
+    expect_equal(runner.main(_cases_file(tmp_path, [NEEDS_SIGNAL])), runner.EXIT_CONFIG)
+    expect("The moon is full" in capsys.readouterr().err, "the false error was not reported")
+
+
+def test_an_unlisted_defect_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    expect_equal(runner.main(_cases_file(tmp_path, [])), runner.EXIT_CONFIG)
+    expect("c: exit 2 names no open defect" in capsys.readouterr().err, "no reason")
+
+
+def test_a_defect_the_script_never_reports_exits_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixes = [NEEDS_BLOCKED_BY, NEEDS_SIGNAL, NEVER_PRINTED]
+    expect_equal(runner.main(_cases_file(tmp_path, fixes)), runner.EXIT_CONFIG)
+    expect("open defect: never printed" in capsys.readouterr().err, "no reason")
 
 
 def test_an_unreadable_cases_file_exits_2(tmp_path: Path) -> None:
-    assert runner.main(["--cases", str(tmp_path / "none.json")]) == runner.EXIT_CONFIG
+    expect_equal(runner.main(["--cases", str(tmp_path / "none.json")]), runner.EXIT_CONFIG)
