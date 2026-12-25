@@ -84,7 +84,8 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "It is a repeat attempt after a stall or a failed run.",
         "It is a takeover or modernize pickup of an existing PR.",
         "names the `sol-loop` skill as the working loop",
-        "configure the idle thread to its class pick",
+        "configure the idle thread to its [saved route](#saved-routes)",
+        "repeat steps 2 and 3 in the next cycle that permits a nudge",
         "supersedes his 2026-12-23 ruling",
         "A provider failure is a route switch, never a park.",
         "[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence",
@@ -100,7 +101,6 @@ def test_dispatcher_states_the_ruling(phrase: str) -> None:
 def test_nudge_keeps_the_quota_route_saved_at_launch() -> None:
     section = _section()
     expect("Save it as `quota_route`" in section, "the launch does not save the route")
-    expect("configure the thread to its saved `quota_route`" in section, "a nudge drops the route")
     runner = _read("dispatcher/README.md")
     expect(
         "with the returned thread ID and any `quota_route` in one state write" in runner,
@@ -115,9 +115,13 @@ def test_fallback_survives_the_next_nudge() -> None:
         "saved `fallback_route` first, then its `quota_route`, then its class pick" in section,
         "a nudge can undo the switch",
     )
+    step = _read(DISPATCHER).split(HEADING)[0]
+    expect("apply the [Claude fallback](#claude-fallback) instead" in step, "step 2 skips it")
+    expect("idle thread to its [saved route](#saved-routes) before" in step, "step 2 undoes it")
+    expect("Leave a `pending_launch` unchanged" in section, "a switch can rewrite a launch")
     runner = _read("dispatcher/README.md")
-    expect("**Track the Claude fallback.**" in runner, "the runner does not track the switch")
-    expect("Persist `fallback_route`" in runner, "the switch can be lost before the send")
+    expect("switch in `fallback_route`" in runner, "the worker entry has no field for the switch")
+    expect("`quota_route` and `fallback_route` when recorded" in runner, "cutover drops the switch")
 
 
 def test_every_surface_names_the_fallback() -> None:
@@ -130,6 +134,7 @@ def test_standing_ruling_repeats_every_pick() -> None:
     ruling = _read("threads.md").split("### Worker model routing")[1].split("### ")[0]
     expect(f"The default worker pick is `{DEFAULT_PICK}`" in ruling, "wrong default pick")
     expect(f"Harder tasks take `{HARDER_PICK}`" in ruling, "wrong harder pick")
+    expect("with the `sol-loop` skill as the working loop" in ruling, "the sol-loop is lost")
     expect(f"switches to `{FALLBACK_PICK}`" in ruling, "wrong fallback pick")
 
 

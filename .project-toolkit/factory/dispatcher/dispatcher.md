@@ -33,7 +33,7 @@ Each cycle:
    worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. If its run ended on a provider failure, apply
    the [Claude fallback](#claude-fallback) instead. Configure the idle thread to its
-   [class pick](#worker-model-routing) before the send. If still inactive at the next cycle, record it
+   [saved route](#saved-routes) before the send. If still inactive at the next cycle, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
    Apply the [retry budget](#retry-budget) to every call in the cycle.
@@ -71,7 +71,7 @@ A task is harder when at least one of these is true:
 Every other task takes the default pick.
 
 Before any nudge, including a quota canary or recovery nudge, configure the
-idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
+idle thread to its [saved route](#saved-routes) with `t3_thread_configure`. Then send the nudge.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
@@ -81,20 +81,28 @@ A provider failure is a route switch, never a park. It is a worker run on the
 OpenAI route that failed to start, or that ended on a provider error such as a
 429, a usage limit, or no credits. When one worker's run fails this way:
 
-1. Save the switch as `fallback_route` in the
-   [worker entry](README.md#state-contract).
+1. Record the failed run in `dispatch_cycles`. Save the switch as
+   `fallback_route` in the [worker entry](README.md#state-contract): the
+   fallback pick, the failed run ID, and the exact send arguments with a new
+   `clientRequestId`. If the failed run was a stall nudge, clear `stall_nudge`
+   and its `nudged_at` in the same write.
 2. Configure the same thread to the Claude fallback pick.
 3. Send one nudge that names where the worker stopped. Do not launch a second
-   thread for the issue.
+   thread for the issue. Add the returned run ID to `fallback_route`, and reuse
+   the saved request ID if the reply was lost.
 
 A provider failure is not a stall or a failed run. It does not make the task
 harder, and its nudge does not spend the stall nudge. Switch a worker at most
-once. If the Claude run also fails to start, the never-started rules apply.
+once. If the configure call fails, or the Claude run never starts, repeat steps
+2 and 3 in the next cycle that permits a nudge. Use a new request ID only after a
+verified never-started run or a confirmed rejection. If the Claude run starts and
+then ends on an error, the step 2 stall rules apply.
 
 This covers failures short of a full outage. An active
 [quota outage mode](../protocol.md#quota-outage-mode) keeps precedence, and no
 switch starts while it parks the workers. New launches still take their class
-pick or quota route.
+pick or quota route. Leave a `pending_launch` unchanged: a switch needs the
+thread ID of an active worker.
 
 ### Saved routes
 

@@ -33,9 +33,7 @@ The state record holds five things:
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
    the reservation only after verifying its checkout. A worker launched on a quota policy route records that
-   provider instance, model and effort in `quota_route`. A worker switched by the
-   [Claude fallback](dispatcher.md#claude-fallback) records the same fields, the
-   failed run ID, and the switch nudge's request and run ID in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
+   provider instance, model and effort in `quota_route`, and a [Claude fallback](dispatcher.md#claude-fallback) switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
@@ -194,14 +192,6 @@ How the ledger meets the contract:
   any `nudged_at` associated with that run. A nudge that failed in the previous
   cycle can be retried in this cycle if the outage gate permits one. The
   never-started failure does not advance the worker toward a stalled outcome.
-- **Track the Claude fallback.** Record the failed run in `dispatch_cycles`.
-  Persist `fallback_route` with the failed run ID and the exact send arguments,
-  including `clientRequestId`, before the configure call and the send. If the
-  failed run was a stall nudge, clear `stall_nudge` and its `nudged_at` in the
-  same write. Add the returned run ID after T3 acknowledges the send, and reuse
-  the saved request ID if the reply was lost. An entry that already has
-  `fallback_route` never switches again. Leave a `pending_launch` unchanged: a
-  switch needs the thread ID of an active worker.
 - **Lost-update check.** Keep the last confirmed comment body and `updatedAt`.
   Before each write, read the comment again and stop if either differs from
   that baseline. After each successful PATCH, read the comment back. Confirm
@@ -412,7 +402,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha` and `quota_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
