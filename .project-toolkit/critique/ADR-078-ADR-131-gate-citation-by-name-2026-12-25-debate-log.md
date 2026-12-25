@@ -19,6 +19,8 @@ A prose-only edit takes the reduced panel of architect and critic.
 
 The architect noted that the same comment also covers the "Router Vocabulary (orchestrator)" gate. The ADR-078 sentence already lists that gate's validator, `check_orchestrator_vocabulary.py`, so its scope is unchanged. No edit.
 
+After the review, the ADR-078 text dropped the quotes and the `(src/claude/agents)` suffix from the gate name. The citation gate read the quoted name as a claim about the next citation in the sentence.
+
 ## Outcome
 
 Accepted. Apply the three edits.

@@ -244,7 +244,7 @@ not a running system.
       checkable).
 - [ ] REQ-022-AC3: WHEN the row for the pre-push duplicate-gate finding is
       recorded, THE SYSTEM SHALL classify it `KEEP`.
-      Evidence citations: `run_all_validations` in
+      Evidence citations: the fast-stage skip loop in
       `scripts/validation/pre_pr_sequence.py`,
       `lefthook.yml:703`, and
       `tests/validation/test_pre_pr_sequence_registry.py:204-333`.

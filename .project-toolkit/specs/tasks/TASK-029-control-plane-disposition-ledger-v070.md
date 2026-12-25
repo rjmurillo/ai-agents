@@ -39,7 +39,7 @@ script for the ledger (DESIGN-021's deliberate choice).
       #5420/#5421, #5436, #5241, and redundant hooks/review-axes/
       validators/workflows/mirrors the baseline surfaces.
 - [ ] TASK-029-AC2: The duplicate-gate row is present, classified `KEEP`.
-      Citations: `run_all_validations` in `pre_pr_sequence.py`,
+      Citations: the fast-stage skip loop in `pre_pr_sequence.py`,
       `lefthook.yml:703`, and
       `test_pre_pr_sequence_registry.py:204-333`.
 - [ ] TASK-029-AC3: Every `KEEP` row's five required fields are non-empty
