@@ -436,11 +436,6 @@ def test_inputs_sha_ignores_gold_but_not_guidance() -> None:
     _expect("guidance change", ok=wd.inputs_sha(guidance) != base)
 
 
-def test_run_requires_a_ceiling(clone: Path, tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="2"):
-        wd.main(_run_args(clone, tmp_path))
-
-
 @pytest.mark.parametrize("ceiling", ["0", "-1", "nan", "inf"])
 def test_run_refuses_a_bad_ceiling(clone: Path, tmp_path: Path, ceiling: str) -> None:
     _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", ceiling)), 2, "exit")
@@ -602,6 +597,40 @@ def test_full_mocked_run_writes_every_cell_and_resumes_without_repeats(
 
 def _interrupt(_command: list[str], _checkout: Path) -> JsonObject:
     raise KeyboardInterrupt
+
+
+def test_no_ceiling_runs_every_cell_without_a_reported_cost_and_resumes(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake(command: list[str], _checkout: Path) -> JsonObject:
+        return _cli_result(_gold_answer(_task_for(command)), cost=None)
+
+    monkeypatch.setattr(wd, "invoke_cli", fake)
+    args = _run_args(clone, tmp_path, "--condition", "no_skill", "--reps", "1")
+    _expect_equal(wd.main(args), 0, "exit")
+    path = tmp_path / "runs" / "r1" / "runs.jsonl"
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    _expect_equal([r["cost_usd"] for r in records], [None] * len(TASK_IDS), "costs")
+    _expect_equal(wd.main(args), 0, "resume exit")
+
+
+def test_no_ceiling_resumes_after_an_interrupted_cell(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(wd, "invoke_cli", _interrupt)
+    args = _run_args(clone, tmp_path, "--condition", "no_skill", "--reps", "1")
+    with pytest.raises(KeyboardInterrupt):
+        wd.main(args)
+    monkeypatch.setattr(wd, "invoke_cli", _gold_cli)
+    _expect_equal(wd.main(args), 0, "resume exit")
+    run_dir = tmp_path / "runs" / "r1"
+    _expect("marker consumed", ok=not (run_dir / wd.IN_FLIGHT_FILE).exists())
+    lines = (run_dir / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    _expect_equal(len(lines), len(TASK_IDS), "records")
+    # A later run that does pass a ceiling still cannot bound the unknown spend.
+    capsys.readouterr()
+    _expect_equal(wd.main([*args, "--ceiling-usd", "5"]), 2, "exit with a ceiling")
+    _expect_in(wd.CHARGES_FILE, capsys.readouterr().err, "message")
 
 
 def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(

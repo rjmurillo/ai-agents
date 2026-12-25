@@ -384,6 +384,19 @@ def test_the_ceiling_stops_the_run(setup: tr_run.Setup) -> None:
     verify("the ceiling" in str(tr_run.drive(setup, [(tiny_case(), 1)], 1.0, 1)), "stopped")
 
 
+def test_no_ceiling_runs_every_cell(setup: tr_run.Setup, monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no ceiling, neither a high cost nor an unknown cost stops the run."""
+    made: list[int] = []
+
+    def costly(_setup: tr_run.Setup, _case: tr_cases.Case, rep: int) -> Doc:
+        made.append(rep)
+        return {"void": None, "cost_usd": None if rep == 1 else 1000.0}
+
+    monkeypatch.setattr(tr_run, "attempt", costly)
+    wanted = [(tiny_case(), rep) for rep in (1, 2, 3)]
+    verify_equal((tr_run.drive(setup, wanted, None, 1), made), (None, [1, 2, 3]))
+
+
 # --- verdicts, scores, and the command line
 
 
@@ -480,8 +493,6 @@ def test_the_run_command_reports_a_stop(
         "tiny",
         "--out",
         str(tmp_path / "o"),
-        "--ceiling-usd",
-        "9",
     ]
     for stop, void, code in (("the ceiling", None, 1), (None, "setup", 1), (None, None, 0)):
         save_record(tmp_path / "o", record_of("tiny", hard=False, void=void))

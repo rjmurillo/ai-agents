@@ -6,8 +6,9 @@ local facts plus approved corrections retained from earlier tasks). Nothing here
 spawns a model. `eval_longitudinal_pilot.py` owns the runners and the CLI.
 
 Rules this module enforces:
-- A spend ceiling is mandatory. `Ledger` refuses to exist without a positive,
-  finite ceiling, and refuses a call that could cross it.
+- A spend ceiling is optional. Runs use subscription quota, so none is set by
+  default. When one is given, `Ledger` needs it positive and finite, and refuses
+  a call that could cross it.
 - Human effort is `None` unless a timed row exists. Unknown is never 0.
 - A local fact whose probe fails against the checkout is withheld and reported
   as stale. It is never passed to the model.
@@ -160,9 +161,9 @@ def load_pilot(path: Path) -> dict[str, Any]:
 
 @dataclass
 class Ledger:
-    """Hard spend ceiling. A call is refused when it could cross the ceiling."""
+    """Calls and spend of one run. A call is refused when it could cross a set ceiling."""
 
-    ceiling_usd: float
+    ceiling_usd: float | None
     reserve_usd: float
     max_calls: int | None = None
     spent_usd: float = 0.0
@@ -172,22 +173,24 @@ class Ledger:
 
     def __post_init__(self) -> None:
         for name, value in (("ceiling_usd", self.ceiling_usd), ("reserve_usd", self.reserve_usd)):
+            if name == "ceiling_usd" and value is None:
+                continue
             if not isinstance(value, (int, float)) or isinstance(value, bool):
-                raise _fail(f"{name} is required and must be a number")
+                raise _fail(f"{name} must be a number")
             if not math.isfinite(value) or value <= 0:
                 raise _fail(f"{name} must be a positive finite number, got {value!r}")
-        if self.reserve_usd > self.ceiling_usd:
+        if self.ceiling_usd is not None and self.reserve_usd > self.ceiling_usd:
             raise _fail("per-call reserve exceeds the ceiling: no call could ever start")
         if self.max_calls is not None and self.max_calls < 1:
             raise _fail("max_calls must be >= 1 when given")
 
     def allow(self) -> bool:
-        """True when one more call fits under the ceiling; records why not otherwise."""
+        """True when one more call fits under the limits that are set; records why not otherwise."""
         if self.stopped_reason is not None:
             return False
         if self.max_calls is not None and self.calls >= self.max_calls:
             self.stopped_reason = f"max_calls {self.max_calls} reached"
-        elif self.spent_usd + self.reserve_usd > self.ceiling_usd:
+        elif self.ceiling_usd is not None and self.spent_usd + self.reserve_usd > self.ceiling_usd:
             self.stopped_reason = (
                 f"ceiling ${self.ceiling_usd:.4f} would be crossed "
                 f"(spent ${self.spent_usd:.4f} + reserve ${self.reserve_usd:.4f})"
@@ -198,7 +201,7 @@ class Ledger:
         """Book one finished call. An unreported cost is booked at the reserve."""
         self.calls += 1
         self.spent_usd += self.reserve_usd if cost_usd is None else float(cost_usd)
-        if self.spent_usd > self.ceiling_usd:
+        if self.ceiling_usd is not None and self.spent_usd > self.ceiling_usd:
             # A call can cost more than the reserve; the ceiling is checked before a call,
             # not enforced inside it. Record the breach and stop the run.
             self.overrun_usd = round(self.spent_usd - self.ceiling_usd, 6)
