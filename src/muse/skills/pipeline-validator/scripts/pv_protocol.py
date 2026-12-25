@@ -50,8 +50,9 @@ CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 # The rest of a URL token. It ends at ASCII whitespace only, so a password that
 # holds another space character stays in one token. No backtracking: linear.
 URL_TAIL_RE = re.compile(r"://([^ \t\r\n\f\v]*)")
-# JSON may write a slash as "\/", and JSON inside JSON adds more backslashes.
-ESCAPED_SLASH_RE = re.compile(r"\\+/")
+# JSON may write "/", ":", and "@" as an escape, and JSON inside JSON adds more
+# backslashes. The match starts only at the first one, so a long run stays linear.
+ESCAPE_RE = re.compile(r"(?<!\\)\\+(?:/|u00(2f|3a|40))", re.IGNORECASE)
 # A host without userinfo: a dotted name, localhost, or an IPv6 address, then a port.
 # Only the path, the query, or the end of the token closes it. Any other character,
 # such as a quote or a comma, may belong to a user name or a password.
@@ -91,7 +92,8 @@ def clean(value: JsonValue | Path, limit: int = MAX_VALUE_CHARS) -> str:
     Returns:
         The line, cut to ``limit`` characters.
     """
-    text = URL_TAIL_RE.sub(without_userinfo, ESCAPED_SLASH_RE.sub("/", str(value)))
+    text = ESCAPE_RE.sub(lambda m: chr(int(m[1], 16)) if m[1] else "/", str(value))
+    text = URL_TAIL_RE.sub(without_userinfo, text)
     text = " ".join(CONTROL_RE.sub(" ", text).split())
     return text if len(text) <= limit else text[: limit - 3] + "..."
 

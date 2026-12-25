@@ -56,6 +56,7 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
         # JSON may escape a slash, once or more than once.
         (r'{"u":"https:\/\/u:pw@host\/x"}', '{"u":"https://host/x"}'),
         (r"https:\\\/\\\/u:pw@host\\\/x", "https://host/x"),
+        (r"https\u003a\u002f\u002Fu:pw\u0040host/x", "https://host/x"),
         (r"https:\/\/a.b\/F@Local\/x", "https://a.b/F@Local/x"),
         ("https://a.b/x,https://u:pw@host/y", "https://a.b/x,https://host/y"),
         # An @ in a path is a feed view or a package scope, and names the real source.
@@ -75,6 +76,12 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
 )
 def test_clean(raw: str, safe: str) -> None:
     expect_equal(pv.clean(raw), safe)
+
+
+def test_clean_is_linear_on_a_long_run_of_backslashes() -> None:
+    start = time.monotonic()
+    pv.clean("\\" * 300_000)
+    expect(time.monotonic() - start < CLEAN_LIMIT_SECONDS, "the escape pattern backtracks")
 
 
 def test_clean_caps_a_long_value() -> None:
