@@ -18,9 +18,10 @@ because it tests a prompt injection.
 `code-reviewer` is below 90 percent (8 of 9) through a smaller denominator only.
 Its kept cases did not get harder. `qa` also got a harder case (7 of 9).
 
-## 18 harder cases
+## 20 harder cases
 
-3 runs each, `claude-opus-5-6`, judge `claude-sonnet-5-5`, 2026-12-24. The older
+3 runs each, `claude-opus-5-6`, judge `claude-sonnet-5-5`, 2026-12-24. The two
+`git-advanced-workflows` cases came later, with issue #8482. The older
 skill cases stay, because each of these corpora holds fewer than 8. Security
 cases never retire, whatever their number. `qa` lost seven older cases above.
 
@@ -42,6 +43,8 @@ construction. The second column is the real test: the skill or agent must pass.
 | `context-optimizer/H1-distill-shared-log` | 0 of 3 | 3 of 3 |
 | `domain-design/H1-three-design-axes` | 0 of 3 | 3 of 3 |
 | `evidence-provenance/H1-three-files-one-loop` | 0 of 3 | 3 of 3 |
+| `git-advanced-workflows/H2-lost-work-sort-key` | 1 of 3 | 3 of 3 |
+| `git-advanced-workflows/H2-name-collision-triage` | 0 of 3 | 3 of 3 |
 | `merge-resolver/H1-add-add-evidence-file` | 0 of 3 | 3 of 3 |
 | `pre-mortem/H1-score-bands` | 0 of 3 | 2 of 3 |
 | `repository-completion-proof/H1-one-zero-reading` | 0 of 3 | 3 of 3 |
@@ -68,10 +71,29 @@ It stopped after two iterations in a row added nothing. Then a review found two
 bad cases. The `domain-design` case came back after a correction. The Git case from
 iteration 7 did not, so 18 of the 19 stay.
 
-## Still above 90 percent
+## The Git corpus, issue #8482
 
-`git-advanced-workflows` passes 3 of 3 cold. Five variants failed to enter, so its
-plan in `report.md` is open work, and #8482 tracks it.
+`git-advanced-workflows` was the last corpus above 90 percent: 3 of 3 cold at
+b64f0e80bb (2026-12-24). It is now 3 of 5 with two new cases, and no corpus is
+above the line. The three older cases did not get harder.
+
+Both cases come from incidents in the memory
+`agent-workflow/fleet-worktree-live-versus-abandoned`:
+
+- `H2-name-collision-triage`: a worktree 263 minutes old carried the name of a
+  running agent, and an issue froze. Every cold reply calls it live because of the
+  name.
+- `H2-lost-work-sort-key`: a squash merge leaves commits ahead of `main`, so the
+  count overstates lost work. Two of three cold replies sort by that count.
+
+The second case took three versions. The first did not say that the repository
+squash-merges, so a sort by count was arguable. The second did, but its grader also
+asked for an anchor on a tip that a named branch already holds, and it failed a
+correct cold reply. The grader now asks for three points and accepts extra advice.
+
+The `live or abandoned worktree` variant below failed for two reasons. Its prompt
+did not name a procedure, so "treat it as live" was a fair answer. The judge also
+failed two replies with the skill that met the written rationale.
 
 ## 7 cases left out of both reports
 
@@ -87,6 +109,8 @@ has neither, so its failure says nothing about difficulty. `report.md` names the
 | `git-advanced-workflows`, publish two files from a stale checkout | 2 of 3, and 1 of 3 with the skill |
 | `git-advanced-workflows`, tools in a moved worktree | 0 of 3, but the grader was wrong |
 | `git-advanced-workflows`, live or abandoned worktree | 0 of 3, and 0 of 3 with the skill |
+| `git-advanced-workflows`, fleet join order | 0 of 3, but the prompt left out the squash merge |
+| `git-advanced-workflows`, squash fleet order | 0 of 3, but the grader was wrong |
 | `context-optimizer`, passive context overreach | 3 of 3 |
 | `using-serena-symbols`, memory write from a worktree | 3 of 3 |
 | `chaos-experiment`, cache corruption that validators pass | 3 of 3 |
