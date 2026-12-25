@@ -21,6 +21,7 @@ if _ADDED:
     sys.path.insert(0, EVAL_DIR)
 try:
     core = importlib.import_module("rule_survival_core")
+    rs = importlib.import_module("rule_survival")
 finally:
     if _ADDED:
         sys.path.remove(EVAL_DIR)
@@ -42,6 +43,15 @@ def test_every_rule_of_the_real_skills_deletes_only_itself(name: str) -> None:
 def test_repeated_and_reserved_headings_get_their_own_name() -> None:
     text = "## Skill\n\na\n\n## Notes\n\nb\n\n## Notes\n\nc\n"
     expect_equal(list(core.rule_items(text)), ["skill-2", "notes", "notes-2"])
+
+
+def test_a_fence_closes_only_at_its_own_marker() -> None:
+    text = "## A\n\n````text\n~~~\n## x\n```\n````python\n## y\n````\n\n## B\n\nb\n"
+    expect_equal(list(core.rule_items(text)), ["a", "b"])
+
+
+def test_a_heading_without_letters_still_gets_a_name() -> None:
+    expect_equal(list(core.rule_items("## !!!\n\na\n\n## ???\n\nb\n")), ["rule", "rule-2"])
 
 
 def test_text_without_headings_is_one_rule() -> None:
@@ -102,3 +112,12 @@ def test_no_run_and_no_scope() -> None:
 def test_fall_p_matches_the_hand_count() -> None:
     expect_equal(core.fall_p(Tally(3, 3), Tally(0, 3)), 1 / 20)
     expect_equal(core.fall_p(Tally(3, 3), Tally(3, 3)), 1.0)
+
+
+# --- pass directories ---
+
+
+def test_each_run_reserves_its_own_pass_directory(tmp_path: Path) -> None:
+    first, second = (rs.next_pass(tmp_path / "demo.sel" / "baseline") for _ in range(2))
+    expect_equal((first.name, second.name), ("1", "2"))
+    expect(first.is_dir() and second.is_dir(), "both directories exist")

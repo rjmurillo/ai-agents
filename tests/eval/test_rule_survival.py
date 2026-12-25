@@ -99,8 +99,11 @@ class Host:
         self.partial = False
         self.error: str | None = None
         self.raw: list[str] = []
+        self.timeout: str | None = None
 
-    def __call__(self, cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
+    def __call__(
+        self, cmd: list[str], out: Path, _label: str
+    ) -> tuple[SimpleNamespace, str | None]:
         self.calls.append(cmd)
         root = Path(cmd[3])
         files = sorted((root / "skills").rglob("*.md"))
@@ -128,7 +131,7 @@ class Host:
         text = self.raw.pop() if self.raw else json.dumps(result)
         if text:
             (out / "result.json").write_text(text, encoding="utf-8")
-        return SimpleNamespace(returncode=1, stdout="", stderr=""), None
+        return SimpleNamespace(returncode=1, stdout="", stderr=""), self.timeout
 
 
 @pytest.fixture
@@ -240,14 +243,14 @@ def test_dry_run_and_bad_names_spend_nothing(repo: Path, tmp_path: Path, host: H
     expect_equal(host.calls, [])
 
 
-def test_a_partial_pass_is_incomplete_and_never_scored(
+def test_a_partial_or_timed_out_pass_is_never_scored(
     repo: Path, tmp_path: Path, host: Host
 ) -> None:
     out = tmp_path / "o"
     for item in ("baseline", "skill"):
         run(repo, out, item, "--runs", "6")
-    host.partial = True
-    expect_equal(run(repo, out, "intro-2", "--runs", "6"), 1)
+    for host.partial, host.timeout in ((True, None), (False, "host timeout")):
+        expect_equal(run(repo, out, "intro-2", "--runs", "6"), 1)
     rows = {r["item"]: r for r in report(repo, out, tmp_path / "p")["corpora"][0]["items"]}
     expect_equal(rows["intro-2"]["status"], "not-run")
 

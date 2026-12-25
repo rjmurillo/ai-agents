@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 from difficulty_audit_core import AuditError
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Iterable, Iterator, Mapping
     from pathlib import Path
 
 #: The item that deletes the whole skill, and the pass that deletes nothing.
@@ -45,7 +45,7 @@ NOT_COPIED = frozenset({".json", ".jsonl", ".py", ".pyc"})
 PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN = "protected", "unprotected", "unknown", "not-run"
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-_FENCE = re.compile(r"^\s*(```|~~~)")
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 
 class Deletion(NamedTuple):
@@ -86,6 +86,25 @@ def _body_start(lines: list[str]) -> int:
     return 0
 
 
+def _outside_fences(lines: Iterable[str]) -> Iterator[tuple[int, str]]:
+    """Leave out each code fence and the lines inside it.
+
+    A fence closes only at the same marker, at least as long as the opening one, with no text.
+
+    Yields:
+        The index and the text of each other line.
+    """
+    opened = ""
+    for index, line in enumerate(lines):
+        fence = _FENCE.match(line)
+        if not opened and fence:
+            opened = fence[1]
+        elif not opened:
+            yield index, line
+        elif fence and fence[1].startswith(opened) and not fence[2].strip():
+            opened = ""
+
+
 def _headings(lines: list[str], start: int) -> list[tuple[int, int, str]]:
     """Find (line, level, title) of each heading outside a code fence.
 
@@ -93,13 +112,11 @@ def _headings(lines: list[str], start: int) -> list[tuple[int, int, str]]:
         The headings, in file order.
 
     """
-    heads, fenced = [], False
-    for number in range(start, len(lines)):
-        if _FENCE.match(lines[number]):
-            fenced = not fenced
-        elif not fenced and (match := _HEADING.match(lines[number])):
-            heads.append((number, len(match[1]), match[2]))
-    return heads
+    return [
+        (start + index, len(match[1]), match[2])
+        for index, line in _outside_fences(lines[start:])
+        if (match := _HEADING.match(line))
+    ]
 
 
 def _intro_blocks(
@@ -144,7 +161,7 @@ def rule_items(text: str) -> dict[str, tuple[int, int]]:
     for (number, level, title), end in zip(heads, ends, strict=True):
         if level == 1 or not "".join(lines[number + 1 : end]).strip():
             continue
-        name = base = _slug(title)
+        name = base = _slug(title) or "rule"
         repeat = 2
         while name in {*items, WHOLE_SKILL, BASELINE}:
             name, repeat = f"{base}-{repeat}", repeat + 1
@@ -171,13 +188,8 @@ def item_text(text: str, item: str) -> str:
 
 
 def _prose_lines(block: str) -> set[str]:
-    kept, fenced = set(), False
-    for line in block.splitlines():
-        if _FENCE.match(line):
-            fenced = not fenced
-        elif not fenced and len(line.strip()) >= MIN_COPY_CHARS:
-            kept.add(line.strip())
-    return kept
+    prose = {line.strip() for _, line in _outside_fences(block.splitlines())}
+    return {line for line in prose if len(line) >= MIN_COPY_CHARS}
 
 
 def delete_rule(skill_dir: Path, item: str) -> Deletion:

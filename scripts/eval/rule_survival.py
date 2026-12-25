@@ -27,6 +27,8 @@ Exit codes (AGENTS.md):
 from __future__ import annotations
 
 import argparse
+import contextlib
+import itertools
 import json
 import math
 import shutil
@@ -122,11 +124,19 @@ def survival_builder(runner: SurvivalHost, meta: JsonDict) -> Callable[..., Path
     return build
 
 
-def _next_pass(folder: Path) -> Path:
-    number = 1
-    while (folder / str(number)).exists():
-        number += 1
-    return folder / str(number)
+def next_pass(folder: Path) -> Path:
+    """Reserve the next pass directory, so two runs of one item never share it.
+
+    Returns:
+        The new, empty directory.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    for number in itertools.count(1):
+        work = folder / str(number)
+        with contextlib.suppress(FileExistsError):
+            work.mkdir()
+            break
+    return work
 
 
 def _head(root: Path) -> str:
@@ -209,7 +219,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "cases": {c: case_digest(folder / c) for c in cases},
     }
     host = cast("SurvivalHost", load_skills_runner(args.root))
-    work = _next_pass(out / f"{skill}.{split}" / item)
+    work = next_pass(out / f"{skill}.{split}" / item)
     ledger = args.root / SURVIVAL_DIR / "ledger.jsonl"
     ledger.parent.mkdir(parents=True, exist_ok=True)
     code, timed_out = host.run_pass(
@@ -218,6 +228,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if code == host.EXIT_CONFIG:
         msg = "the runner refused the pass; its reason is above"
         raise AuditError(msg)
+    if timed_out:
+        # The host may leave a result behind. Without its record, no report can count it.
+        (work / META).rename(work / f"timed-out.{META}")
     # The host exits 1 when a case fails, which is what a protective case does here.
     if reason := timed_out or _shortfall(meta, work):
         print(f"INCOMPLETE: {work}: {reason}", file=sys.stderr)
@@ -252,7 +265,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     mine = [p for p in passes if (p["skill"], p["split"]) == (skill, split)]
     path = skill_file(root, skill)
     text = read_text(path)
-    _one({p["plugin_sha256"] for p in mine}, "plugin version")
+    plugin = _one({p["plugin_sha256"] for p in mine}, "plugin version")
     if _one({p["skill_sha256"] for p in mine}, "skill version") != tree_digest(path.parent):
         msg = f"the files of {skill} changed after the passes ran"
         raise AuditError(msg)
@@ -287,6 +300,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     return {
         "skill": skill,
         "split": split,
+        "plugin_sha256": plugin,
         "skill_md_sha256": text_digest(text),
         "skill_sha256": tree_digest(path.parent),
         "case_sha256": frozen,
@@ -333,10 +347,11 @@ def cmd_report(args: argparse.Namespace) -> int:
     """
     report = build_report(args.root, args.runs_dir)
     args.out.mkdir(parents=True, exist_ok=True)
+    page = render(report)
+    # The page goes first: `check` must not use verdicts that the page does not show yet.
+    (args.out / "report.md").write_text(page, encoding="utf-8")
     data = json.dumps(report) + "\n"
     (args.out / "report.json").write_text(data, encoding="utf-8")
-    page = render(report)
-    (args.out / "report.md").write_text(page, encoding="utf-8")
     print(page)
     return EXIT_OK
 

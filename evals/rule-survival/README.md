@@ -20,8 +20,14 @@ uv run --frozen python scripts/eval/rule_survival.py check \
 | Exit | Meaning |
 |---|---|
 | 0 | A case protects every rule you named. A level score is evidence |
-| 1 | A rule is not protected, was not measured, or the report is stale: `SKILL.md` or a measured case changed, a protective case left the split, or the split has no case to score. Do not cite the score: add a case that falls without the rule, or justify the cut some other way |
+| 1 | A rule is not protected, the report does not measure it, or the report is stale. Do not cite the score. Add a case that falls without the rule, or justify the cut some other way |
 | 2 | An input cannot be used |
+
+A report is stale when:
+
+- `SKILL.md` or a measured case changed.
+- A protective case left the split.
+- The split has no case to score.
 
 Run it on the tree before the cut. After the cut the rule is gone, and the check
 reports it as stale.
@@ -45,15 +51,15 @@ rule of `SKILL.md` also holds stays, so a case for that rule does not count here
 ## How a rule is scored
 
 1. `baseline` runs the held-out (`sel`) cases with nothing deleted. A case that
-   never passes is left out of later passes: it cannot fall.
-2. `skill` deletes the whole skill. A case that stays level without the skill is
-   left out too.
-3. Each rule is deleted alone and scored on the cases that are left.
+   never passes cannot fall, so later passes leave it out.
+2. `skill` deletes the whole skill. Later passes also leave out a case that stays
+   level without the skill.
+3. Each later pass deletes one rule and scores the cases that remain.
 
-Only graders that the rewrite evidence gate counts are scored: deterministic
-graders that are not route graders (`probe_subset` in the skillopt skill). The
-cases and graders are copied unchanged into each pass, and `report` refuses to
-mix passes whose copies differ.
+The check scores the graders that the rewrite evidence gate counts: deterministic
+graders that are not route graders (`probe_subset` in the skillopt skill). Each
+pass gets an unchanged copy of the cases and graders. `report` refuses to mix
+passes whose copies differ.
 
 | Verdict | Meaning |
 |---|---|
@@ -125,5 +131,7 @@ How far to trust it:
 - A report holds for one model and one version of the skill and its cases. Any
   edit to `SKILL.md` makes `check` report it as stale. An edit to another file of
   the skill prints a note only.
+- `check` does not see a change elsewhere in the plugin. The report records the
+  measured plugin as `plugin_sha256`.
 - A confirming run repeats a case because it fell, and the first fall counts, so
   the test leans a little toward `protected`. Confirm with 5 or more runs.
