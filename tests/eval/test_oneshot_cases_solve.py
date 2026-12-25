@@ -243,24 +243,53 @@ def test_a_silent_grader_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyP
     expect_equal(bench.play(write(FIXED))[0]["verdict"], rules.NO_RESULT)
 
 
-@pytest.mark.parametrize("second", ["empty", "refused"])
-def test_a_second_grading_without_results_does_not_hide_a_miss(
-    bench: Bench, monkeypatch: pytest.MonkeyPatch, second: str
+@pytest.mark.parametrize(
+    ("silent", "text", "expected"),
+    [
+        (1, DEFECT, rules.NO_RESULT),
+        (2, DEFECT, rules.NO_RESULT),
+        (1, FIXED, rules.ONE_SHOT),
+        (3, DEFECT, rules.SAME_DEFECT),
+    ],
+)
+def test_a_miss_needs_results_from_two_gradings(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, silent: int, text: str, expected: str
 ) -> None:
     runs: list[Path] = []
 
-    def once(venv: Path, tree: Path, out: Path, files: Sequence[str], git_dir: Path) -> Outcomes:
+    def sometimes(
+        venv: Path, tree: Path, out: Path, files: Sequence[str], git_dir: Path
+    ) -> Outcomes:
         runs.append(out)
-        if len(runs) == 1:
-            return run_plain(venv, tree, out, files, git_dir)
-        if second == "refused":
-            raise sandbox.SandboxError(second)
-        return {}
+        return {} if len(runs) == silent else run_plain(venv, tree, out, files, git_dir)
 
-    monkeypatch.setattr(grade, "run_tests", once)
-    row = bench.play(write(DEFECT))[0]
-    expected = {"empty": rules.SAME_DEFECT, "refused": rules.NO_RESULT}[second]
+    monkeypatch.setattr(grade, "run_tests", sometimes)
+    row = bench.play(write(text))[0]
     expect_equal((row["verdict"], row["cost_usd"]), (expected, 0.5))
+
+
+def test_a_refused_sandbox_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: Path) -> Outcomes:
+        raise sandbox.SandboxError(SOURCE)
+
+    monkeypatch.setattr(grade, "run_tests", refuse)
+    expect_equal(bench.play(write(DEFECT))[0]["verdict"], rules.NO_RESULT)
+
+
+def test_a_flaky_visible_test_does_not_fail_a_model(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs: list[Path] = []
+
+    def flaky(venv: Path, tree: Path, out: Path, files: Sequence[str], git_dir: Path) -> Outcomes:
+        runs.append(out)
+        got = run_plain(venv, tree, out, files, git_dir)
+        broken = {key: "slow" for key in got if key.endswith("test_even")}
+        expect(bool(broken), "the visible test did not run")
+        return got | broken if len(runs) == 1 else got
+
+    monkeypatch.setattr(grade, "run_tests", flaky)
+    expect_equal(bench.play(write(FIXED))[0]["verdict"], rules.ONE_SHOT)
 
 
 def test_a_cold_solver_loads_no_project_settings_and_can_write_anywhere() -> None:

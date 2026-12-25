@@ -54,13 +54,15 @@ def test_only_a_miss_by_the_admitting_model_counts() -> None:
 
 
 def test_every_kind_of_failure_is_counted_apart_from_the_admitted() -> None:
+    corpus = [*CORPUS, corpus_row("e", 2)]
     rows = [run_row("a", rules.SAME_DEFECT), run_row("b", rules.OTHER_FAILURE)]
-    got = report.summarize(CORPUS, {"x": [*rows, run_row("c", rules.NO_RESULT)]}, {})
+    rows += [run_row("e", rules.UNRELATED)]
+    got = report.summarize(corpus, {"x": [*rows, run_row("c", rules.NO_RESULT)]}, {})
     expect_equal((got["admitted_count"], got["failed_in_any_way"]), (1, len(rows)))
 
 
 def test_a_case_that_rests_on_a_shared_failure_line_is_named() -> None:
-    lines = [["x"], ["x"], ["x", "own"]]
+    lines = [["x"], ["x"], ["x", "own"], ["two"], ["two", "two"]]
     rows = [
         {**corpus_row(f"c{pr}", pr), "hidden": dict(enumerate(digests))}
         for pr, digests in enumerate(lines)

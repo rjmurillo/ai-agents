@@ -159,3 +159,9 @@ def test_admit_then_label_then_resume(tmp_path: Path, monkeypatch: pytest.Monkey
     expect_equal(codes, [cli.EXIT_NO_RESULT, cli.EXIT_OK, cli.EXIT_OK])
     expect_equal(calls, [1, 1])
     expect_equal(cli.read_rows(tmp_path / "findings")[0]["defect_class"], "security")
+
+
+def test_the_summary_keeps_one_line_per_key() -> None:
+    summary = {"a": [1, 2], "b": {"c": 3}}
+    text = cli.render_summary(summary)
+    expect_equal((json.loads(text), len(text.splitlines())), (summary, len(summary) + 2))

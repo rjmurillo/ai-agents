@@ -149,19 +149,23 @@ def count_passes(outcomes: Mapping[str, str], row: Record) -> Record:
 def outcomes_of(
     solver: Solver, plan: Plan, row: Record, workspace: Path, scratch: Path
 ) -> dict[str, str]:
-    """A miss is graded twice, so a slow machine cannot fail a model. A second run
-    without results leaves the first one standing.
+    """A miss is graded twice, so a slow machine cannot fail a model.
 
     Returns:
-        The outcomes for a workspace.
+        The outcomes for a workspace, or none for a miss that only one run shows.
     """
+
+    def solved(outcomes: Mapping[str, str]) -> bool:
+        counts = count_passes(outcomes, row)
+        return counts["hidden_pass"] == counts["hidden_total"] and not counts["regression_fail"]
+
     first = grade(solver.repo, solver.venv, plan, scratch, workspace)
-    counts = count_passes(first, row)
-    if counts["hidden_pass"] == counts["hidden_total"] and not counts["regression_fail"]:
+    if solved(first):
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
     passed = {key: value for key, value in first.items() if value == rules.PASSED}
-    return first | again | passed
+    merged = first | again | passed
+    return merged if (first and again) or solved(merged) else {}
 
 
 def grade_workspace(

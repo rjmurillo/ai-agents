@@ -30,10 +30,12 @@ On held-out pull requests the model wrote the change without the defect in 1 of
 37 cases (3 percent, CI 0 to 14) and repeated the reviewed failure in 31 of 37
 (84 percent, CI 69 to 92). On all cases the one-shot rate is 15 of 129.
 
-**12 of the 96 rest on weak evidence.** Each of their hidden tests fails with a
-first line that tests of 3 or more pull requests share, such as
-`assert 0 == 1`. A model can reach that line for another reason. Without them 84
-cases count. `summary.json` lists them under `admitted_on_a_shared_line`.
+**12 to 26 of the 96 rest on weak evidence.** Tests of 3 or more pull requests
+share a first line such as `assert 0 == 1`, and a model can reach that line for
+another reason. In 12 cases every hidden test fails with a shared line.
+`summary.json` lists them under `admitted_on_a_shared_line`. In 14 more, some
+hidden tests do, and the run rows do not say which test matched. So 70 to 84
+cases rest on a line of their own (2026-12-24).
 
 | Defect class | One-shot | Repeats the reviewed defect | Reviewer catch rate |
 |---|---:|---:|---:|
@@ -110,8 +112,13 @@ limit ended cost 107.62 USD of the total and gave no result.
   finding is about prose, and the tests grade another defect. The screen
   `tests-of-an-earlier-fix` has since removed one of the 2.
 - **Independent review.** It found that some hidden tests came with an earlier
-  fix commit of the same pull request. That screen is the answer. It took 6 of
-  193 ready cases, and every other ready row came out unchanged.
+  fix commit of the same pull request. The screen `tests-of-an-earlier-fix`
+  drops a case with fewer than 2 tests of its own. It took 6 of 193 ready cases,
+  and every other ready row came out unchanged.
+- **Second review.** It found that the code could count a miss that only one of
+  the 2 gradings showed. The code now gives no result for such a miss. The
+  published run came before that fix. Its grading times rule this out for all
+  counted cases but `PR6605-d64dcbd7`, whose workspace is gone.
 
 ## What a case is
 
@@ -199,6 +206,12 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
 - **Some None-handling tests are dropped.** The `interface` rule also matches
   messages such as `argument of type 'NoneType' is not iterable`. That can only
   cost cases. No graded run ended as `interface-only`.
+- **Tests of an earlier fix stay in some graders.** 7 of the 96 cases also hold
+  such a test (2026-12-24). In 6 of them the model fails a test of the case's
+  own fix as well. In `PR8223-65b6614c` the run row cannot tell.
+- **The screen for earlier fixes compares one function at a time.** A new
+  parameter row marks the whole test as changed, and so does a renamed file. A
+  change in a shared constant or helper goes unseen.
 - **The second grading decides the failure line.** A miss must fail in both
   gradings, but only the second message is compared with the reviewed one.
 - **The defect classes are a model's labels.** `claude-sonnet-5-6` labeled 1,232
