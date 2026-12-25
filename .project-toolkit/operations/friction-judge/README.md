@@ -421,9 +421,9 @@ uv run --frozen python -m scripts.friction_judge queue
 The command is read-only. It reads GitHub through the github skill scripts, and the
 merged pull requests through GraphQL. It prints one JSON object: `health_line`, `counts`,
 `truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url), and
-`changes_requested` (one record per month). The report leaves out issue titles: a title
-is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
-config, 3 GitHub failed, 4 GitHub rejected the credentials (for the rate read only, the report still prints).
+`changes_requested` (one record per month, with `changes_requested_error` and
+`changes_requested_denied`). The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift and an outage of the rate read alone included), 2 unreadable
+config, 3 GitHub failed, 4 GitHub rejected the credentials (when only the rate read was denied, the report still prints).
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
 `config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it

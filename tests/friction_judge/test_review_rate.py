@@ -236,12 +236,13 @@ def test_a_failed_search_raises_and_never_reports_a_rate(
     expect("merged:2026-10-01" in str(caught.value), f"no window in: {caught.value}")
 
 
-def test_a_denial_outranks_an_outage_in_an_earlier_window(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("denied_window", ["2026-10-01", "2026-10-29"])
+def test_a_denial_outranks_an_outage_in_any_other_window(
+    monkeypatch: pytest.MonkeyPatch, denied_window: str
 ) -> None:
     def call(_query: str, variables: Variables) -> dict[str, SearchPage]:
-        first = "merged:2026-10-01" in variables["search"]
-        message = "HTTP 502" if first else "Bad credentials"
+        denied = f"merged:{denied_window}" in variables["search"]
+        message = "Bad credentials" if denied else "HTTP 502"
         raise RuntimeError(message)
 
     monkeypatch.setattr(api, "gh_graphql", call)
