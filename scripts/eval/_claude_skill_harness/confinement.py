@@ -22,14 +22,18 @@ __all__ = [
     "refuse_outside_mentions",
     "refuse_unsafe_files",
     "refuse_unsafe_inputs",
+    "run_folder",
+    "tool_inputs",
+    "tool_output",
 ]
 
 
 class Policy(NamedTuple):
-    """The CLI settings of a run, and the first CLI version that honors them all."""
+    """The CLI settings of a run, the first CLI version that honors them all, and extra flags."""
 
     settings: str
     minimum: tuple[int, int, int]
+    flags: tuple[str, ...] = ()
 
 
 # Claude Code 2.1.91 added disableSkillShellExecution.
@@ -60,7 +64,7 @@ _PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
 
 
 def policy(*, confined: bool) -> Policy:
-    """Pick the policy. A run with tools or fixture files is confined.
+    """Pick the policy of a run that cannot act. Tools or fixture files need the read block.
 
     Returns:
         The settings and version floor, which belong together.
@@ -187,19 +191,30 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
         raise RuntimeError(message)
 
 
-def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead, ...]:
+#: Shared with the probe.
+run_folder = _claude_stream.run_folder
+tool_inputs = _claude_stream.tool_inputs
+tool_output = _claude_stream.tool_output
+
+
+def child_reads(
+    stdout: str, *, can_read: bool, temp: str | None = None
+) -> tuple[_claude_stream.FileRead, ...]:
     """List what a run with the `Read` tool opened. Other runs have none, so nothing.
 
     A `Grep` or `Glob` outside the workspace is not checked here. The read block
-    in the CLI settings is the only guard for those two.
+    in the CLI settings is the only guard for those two. `temp` is the run's own temp
+    folder, where the CLI keeps the output of a background command. Both folders are gone
+    by now, so a link the child made in one is not followed here. The CLI refuses such a
+    read, and the probe checks that it does.
 
     Returns:
         The reads in stream order.
 
     Raises:
-        RuntimeError: Text came back from outside the workspace.
+        RuntimeError: Text came back from outside the workspace and `temp`.
     """
-    reads = _claude_stream.file_reads(stdout) if can_read else ()
+    reads = _claude_stream.file_reads(stdout, temp) if can_read else ()
     if any(read.returned and read.path is None for read in reads):
         message = (
             f"{PROVIDER_LABEL} harness run read a file outside its workspace; response redacted"

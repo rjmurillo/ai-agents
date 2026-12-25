@@ -48,6 +48,9 @@ files needs `tools` and `prepare` (issue #7877). Measured 2026-12-24 on claude 2
 - It dropped an unknown tool name without an error, so a run fails here when
   `system/init` does not list every requested tool.
 
+`Skill`, `Edit`, `Write`, and `Bash` let the child act, so a run with one of them is
+confined further (issue #8416). `sandbox.py` states how, and `probe.py` tests it live.
+
 With `reference`, for the skill-read arm (issue #7927), the run offers `Read`, and the
 reply records whether it returned that file of the skill. A run that never opens it
 is a result, not an error. A skill with other than inert frontmatter is refused.
@@ -60,18 +63,23 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 import _claude_stream
 from _claude_cli import _ClaudeCLIProvider
 
-from . import confinement, workspace
+from . import confinement, sandbox, workspace
 from .provider import PROVIDER_LABEL
+
+if TYPE_CHECKING:
+    from _cli_credentials import ResolvedCredential
 
 __all__ = [
     "HarnessReply",
     "ambient_instruction_paths",
     "build_argv",
     "harness_prompt",
+    "launch",
     "run_harness",
     "skill_name_error",
 ]
@@ -81,8 +89,8 @@ __all__ = [
 _SKILL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 #: Tools an arm may request. The child holds a model credential and runs with no
-#: one to approve a call, so no shell, write, or network tool is offered.
-_READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
+#: one to approve a call, so no web or agent tool is offered.
+_TOOLS = sandbox.ACTING_TOOLS | {"Read", "Glob", "Grep"}
 
 #: Levels `claude --effort` takes. The CLI only warns on another value, so it is refused here.
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -111,6 +119,16 @@ class HarnessReply:
     file_reads: tuple[_claude_stream.FileRead, ...] = ()
 
 
+class Launch(NamedTuple):
+    """One finished CLI run."""
+
+    stdout: str
+    facts: _claude_stream.StreamFacts
+    credential: ResolvedCredential
+    #: The temp folder of a sandboxed run. It is gone when the run returns.
+    temp: str | None
+
+
 def skill_name_error(name: str) -> str | None:
     """Return why `name` cannot be a slash command, or None when it can."""
     if _SKILL_NAME_RE.fullmatch(name):
@@ -136,14 +154,14 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
         The tool names, empty for a tool-free run.
 
     Raises:
-        ValueError: A name is not one of the read-only tools.
+        ValueError: A name is not one of the offered tools.
     """
     names = tuple(tools.split(",")) if tools else ()
-    refused = [name for name in names if name not in _READ_ONLY_TOOLS]
+    refused = [name for name in names if name not in _TOOLS]
     if refused:
         message = (
             f"harness tools must be a comma-separated subset of "
-            f"{sorted(_READ_ONLY_TOOLS)} with no spaces; got {refused}"
+            f"{sorted(_TOOLS)} with no spaces; got {refused}"
         )
         raise ValueError(message)
     return (
@@ -151,6 +169,17 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
         if reference is None or _claude_stream.READ_TOOL in names
         else (*names, _claude_stream.READ_TOOL)
     )
+
+
+def _policy(requested: tuple[str, ...], *, fixture: bool) -> confinement.Policy:
+    """Pick the confinement that the requested tools need.
+
+    Returns:
+        The sandbox for a tool that acts, else the read block or the base settings.
+    """
+    if sandbox.ACTING_TOOLS.intersection(requested):
+        return sandbox.SANDBOXED
+    return confinement.policy(confined=bool(requested) or fixture)
 
 
 def build_argv(
@@ -163,14 +192,14 @@ def build_argv(
 ) -> list[str]:
     """Build the shell-free argv. Every arm of one comparison passes the same `tools`.
 
-    Tools or a `fixture` add the read block, which `run_harness` pairs with a CLI
-    version check. This function checks no version. Without `effort` the CLI picks
-    its own default level.
+    Tools or a `fixture` add the read block, and a tool that acts adds the sandbox.
+    `run_harness` pairs both with a CLI version check. This function checks no version.
+    Without `effort` the CLI picks its own default level.
 
     Raises:
-        ValueError: `effort` is not a level the CLI takes, or a tool is not read-only.
+        ValueError: `effort` is not a level the CLI takes, or a tool is not offered.
     """
-    _requested_tools(tools)
+    policy = _policy(_requested_tools(tools), fixture=fixture)
     if effort is not None and effort not in EFFORTS:
         message = f"harness effort must be one of {', '.join(EFFORTS)}; got {effort!r}"
         raise ValueError(message)
@@ -185,13 +214,14 @@ def build_argv(
         "--setting-sources",
         "project",
         "--settings",
-        confinement.policy(confined=bool(tools) or fixture).settings,
+        policy.settings,
         "--strict-mcp-config",
         "--mcp-config",
         _EMPTY_MCP_CONFIG,
         "--tools",
         tools,
         "--no-session-persistence",
+        *policy.flags,
         *(("--effort", effort) if effort else ()),
     ]
 
@@ -220,6 +250,39 @@ def ambient_instruction_paths(start: Path) -> list[Path]:
     ]
 
 
+def launch(
+    argv: list[str],
+    prompt: str,
+    *,
+    policy: confinement.Policy,
+    fill: Callable[[Path], None],
+    timeout: float,
+) -> Launch:
+    """Run the CLI once in a fresh workspace and profile.
+
+    It raises RuntimeError on a missing credential, a CLI too old for `policy`, a host the
+    sandbox was not probed on, and a failed fill or process.
+
+    Returns:
+        The raw stream, what it says, and the credential the run used.
+    """
+    executable = argv[0]
+    provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
+    with (
+        tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile,
+        sandbox.private_temp(enabled=policy is sandbox.SANDBOXED) as temp_env,
+    ):
+        credential = provider._resolve_credential(executable)
+        # Allowlisted, not inherited: this child loads the skill under test with
+        # slash commands on, so no unrelated parent secret may reach it.
+        env = provider._build_env(Path(profile), credential, inherit=False) | temp_env
+        if policy is sandbox.SANDBOXED:
+            sandbox.refuse_unproven_host(env, Path(profile))
+        workspace.require_version(executable, env, policy.minimum)
+        stdout = workspace.run_claude(argv, prompt, env=env, timeout=timeout, fill=fill)
+    return Launch(stdout, _claude_stream.parse_stream(stdout), credential, temp_env.get("TMPDIR"))
+
+
 def run_harness(
     text: str,
     *,
@@ -235,16 +298,18 @@ def run_harness(
 ) -> HarnessReply:
     """Run one turn. With `skill_dir`, install that skill and invoke it by name.
 
-    `tools` is a comma-separated subset of the read-only tools. `prepare` puts
+    `tools` is a comma-separated subset of `Read`, `Glob`, `Grep`, `Skill`, `Edit`,
+    `Write`, and `Bash`. One of the last four turns the sandbox on. `prepare` puts
     fixture files in the workspace, and raises only OSError or RuntimeError;
     `fixture_installer` builds one from a directory.
     `reference` is a path inside the skill. It adds `Read` and fills `reference_read`.
     `effort` is a CLI effort level.
 
-    Raises ValueError on an unknown effort, a tool that is not read-only, or a reference
+    Raises ValueError on an unknown effort, a tool that is not offered, or a reference
     that the skill lacks or that is not a plain relative path.
     Raises RuntimeError on instruction files above the sandbox, a failed install or
-    process, an unsafe prompt, skill, or fixture, a `Read` outside the workspace, an
+    process, an unsafe prompt, skill, or fixture, a host the sandbox was not probed
+    on, a `Read` outside the workspace, an
     incomplete or limit-cut stream, a skill or tool the CLI did not list, an empty
     answer, or a served model outside the requested family.
     """
@@ -263,23 +328,13 @@ def run_harness(
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
-    provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
-    fill = workspace.workspace_filler(prepare, skill_dir, skill_name)
-    with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
-        credential = provider._resolve_credential(executable)
-        # Allowlisted, not inherited: this child loads the skill under test with
-        # slash commands on, so no unrelated parent secret may reach it.
-        env = provider._build_env(Path(profile), credential, inherit=False)
-        policy = confinement.policy(confined=bool(requested) or fixture)
-        workspace.require_version(executable, env, policy.minimum)
-        stdout = workspace.run_claude(
-            build_argv(executable, model, ",".join(requested), fixture=fixture, effort=effort),
-            prompt,
-            env=env,
-            timeout=timeout,
-            fill=fill,
-        )
-    facts = _claude_stream.parse_stream(stdout)
+    stdout, facts, credential, temp = launch(
+        build_argv(executable, model, ",".join(requested), fixture=fixture, effort=effort),
+        prompt,
+        policy=_policy(requested, fixture=fixture),
+        fill=workspace.workspace_filler(prepare, skill_dir, skill_name),
+        timeout=timeout,
+    )
     if not facts.completed or facts.limit_hit:
         raise RuntimeError(
             f"{PROVIDER_LABEL} harness run did not complete: "
@@ -299,7 +354,9 @@ def run_harness(
         raise RuntimeError(
             f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
         )
-    reads = confinement.child_reads(stdout, can_read=_claude_stream.READ_TOOL in requested)
+    reads = confinement.child_reads(
+        stdout, can_read=_claude_stream.READ_TOOL in requested, temp=temp
+    )
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(
