@@ -34,7 +34,9 @@ Four facts together stop a gh-aw agent job from running unattended here:
    (2026-11-27, #7654), because the jobs only waited for approval and added noise.
 
 A gh-aw version of the queue health chore, compiled with v1.4.8, confirms the
-effect. All 5 generated jobs declare `agent-copilot` (2026-12-24).
+effect. The source and command are below. All 5 generated jobs declare
+`environment: agent-copilot`: `activation`, `agent`, `detection`, `safe_outputs`,
+and `conclusion` (2026-12-24).
 
 The two-week trial did not run. The issue accepts a blocking defect with evidence
 in its place. To run the trial, someone must reverse ADR-114 or approve each run
@@ -47,10 +49,13 @@ by hand, and a hand-approved run does not test an unattended chore.
 | Tokens per run | `NOT MEASURED` here: blocked | 793,928 prompt and 4,919 output, 10 calls, one run (2026-12-18) | 0 |
 | Failure modes seen | Expired token, model unavailable, agent error (other repositories, below) | Late start | None in 3 runs (2026-12-24) |
 | Where a maintainer reads the result | An issue, the Actions run page, and run artifacts | The T3 thread, on the owner's host | Standard output |
-| When the substrate is down | aspire.dev: 39 runs in a row with no success, 2026-05-21 to 2026-07-10 | One run asked for at 17:00:03Z started at 20:42:52Z (2026-12-18) and then finished | Not observed |
+| When the substrate is down | GitHub can delay or drop a scheduled run ([GitHub Docs source][sched]). A run that starts and fails opens a failure issue by default | One late run: asked for at 17:00:03Z, started at 20:42:52Z, finished (2026-12-18). A run missed while the host is off: `NOT MEASURED` | Follows whatever runs it |
+| Longest outage seen | aspire.dev: 39 runs in a row with no success, 2026-05-21 to 2026-07-10 | None in one run (2026-12-18) | None in 3 runs (2026-12-24) |
 
-The T3 figure is one run on `claude-opus-5-5`. It comes from the request log. The
-prompt count includes cache reads.
+The T3 figure is one run of the dedicated weekly task "Weekly queue health line"
+on `claude-opus-5-5`, not the friction judge's own cycle. It comes from the request
+log. The prompt count includes cache reads. No like-for-like token comparison with
+gh-aw exists, because the blocker stops the gh-aw side.
 
 The issue's token rule says drop when gh-aw costs more than the thread. That rule
 is not what decides this. Nobody measured gh-aw on this chore here, and the
@@ -165,6 +170,14 @@ Nothing to adopt. aspire.dev declares `.mcp.json`, `.agents/skills`, and
   reverses ADR-114 for scheduled jobs.
 - A chore appears that needs a model's judgment and has no script.
 
+## Final calls
+
+- Activity and queue health reporting: **drop**. A script does it for 0 tokens.
+- Stale PR branch updates: **drop**. 0 tokens on both sides, and CI on each updated
+  PR waits for approval.
+- Label upkeep: **drop**. 0 tokens on both sides, and gh-aw covers only its own labels.
+- Cache and memory cleanup: **drop**. It matches 0 of 172 caches (2026-12-24).
+
 ## Limits
 
 - No gh-aw agent job ran in this repository.
@@ -175,6 +188,7 @@ Nothing to adopt. aspire.dev declares `.mcp.json`, `.agents/skills`, and
 [auth]: https://github.com/github/gh-aw/blob/v1.4.8/docs/src/content/docs/reference/auth.mdx
 [cost]: https://github.com/github/gh-aw/blob/v1.4.8/docs/src/content/docs/reference/cost-management.md
 [token]: https://github.com/github/docs/blob/main/data/reusables/actions/actions-do-not-trigger-workflows.md
+[sched]: https://github.com/github/docs/blob/main/data/reusables/actions/schedule-delay.md
 [p1351]: https://github.com/microsoft/aspire.dev/pull/1351
 [p1342]: https://github.com/microsoft/aspire.dev/pull/1342
 [p1325]: https://github.com/microsoft/aspire.dev/pull/1325
