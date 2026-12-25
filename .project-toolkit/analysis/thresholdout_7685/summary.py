@@ -14,9 +14,9 @@ from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING
 
+from thresholdout_7685.sim import CAP, HORIZON, TRUE_GAIN
 from thresholdout_7685.study import (
     FALSE_ACCEPT_CEILING,
-    HELD_OUT_SIZES,
     IMPROVEMENT_MARGIN,
     ITERATIONS,
     POWER_FLOOR,
@@ -33,7 +33,6 @@ ARMS = {
     "noise_free": "Zero-noise control",
     "one_bit": "Zero noise, one-bit answer",
 }
-CELLS_PER_RUN = 4 * len(HELD_OUT_SIZES)
 
 CsvRow = dict[str, str]
 
@@ -220,14 +219,34 @@ def paying(rows: Iterable[CsvRow]) -> str:
     return _table([*settings, *(ARMS[arm] for arm in arms), "epsilon"], body)
 
 
+def one_run(rows: Iterable[CsvRow], horizon: int) -> list[CsvRow]:
+    """Keep the rows of one loop length at the default gain.
+
+    Returns:
+        The rows of that run.
+
+    Raises:
+        ValueError: The rows hold no such run.
+    """
+    kept = [
+        row
+        for row in rows
+        if (int(row["horizon"]), float(row["true_gain"])) == (horizon, TRUE_GAIN)
+    ]
+    if not kept:
+        message = f"no rows with {horizon} candidates and a true gain of {TRUE_GAIN}"
+        raise ValueError(message)
+    return kept
+
+
 def tables(rows: Sequence[CsvRow]) -> dict[str, str]:
-    """Build every table of the analysis. The first two runs have 10 and 3 candidates.
+    """Build every table of the analysis.
 
     Returns:
         The tables by title.
     """
-    primary = with_clause(rows[:CELLS_PER_RUN], kept=True)
-    short = with_clause(rows[CELLS_PER_RUN : 2 * CELLS_PER_RUN], kept=True)
+    primary = with_clause(one_run(rows, HORIZON), kept=True)
+    short = with_clause(one_run(rows, CAP), kept=True)
     return {
         "Results": cells(primary),
         "Mean power": means(rows),

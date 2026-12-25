@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 ANALYSIS = Path(__file__).resolve().parents[2] / ".project-toolkit" / "analysis"
-sys.path.insert(0, str(ANALYSIS))
+# The entry stays, because the study's worker processes copy this path. It goes
+# last, so it cannot hide another module.
+sys.path.append(str(ANALYSIS))
 sim = importlib.import_module("thresholdout_7685.sim")
 study = importlib.import_module("thresholdout_7685.study")
 summary = importlib.import_module("thresholdout_7685.summary")

@@ -136,6 +136,17 @@ def test_unsafe_settings_cannot_fill_every_finalist_place(monkeypatch: pytest.Mo
     expect_equal((chosen.spec, chosen.rates.power), (useful, 0.5))
 
 
+def test_the_least_unsafe_setting_wins_when_none_is_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A run that stops early shows 0.05 for the worse setting and 0.06 for the other.
+    worse, better = (sim.Spec("bar", bar=bar) for bar in (0.1, 0.2))
+    partial = {worse: sim.Rates(0.05, 0.0), better: sim.Rates(0.06, 0.0)}
+    complete = {worse: 0.30, better: 0.07}
+    monkeypatch.setattr(study, "measure", lambda _world, spec, **_run: partial[spec])
+    monkeypatch.setattr(study, "worst_false_accept", lambda _world, spec, **_run: complete[spec])
+    chosen = study.tune(None, [worse, better], loops=100)
+    expect_equal((chosen.spec, chosen.rates.false_accept), (better, 0.07))
+
+
 @pytest.mark.parametrize("lifts", [True, False])
 def test_count_draws_match_the_task_by_task_model(*, lifts: bool) -> None:
     world = sim.World(held=40, opt=60, scorer_flip=NOISY, drafts=1)
@@ -207,6 +218,18 @@ def test_the_run_is_reproducible(tmp_path: Path) -> None:
     expect(largest <= study.PRIVATE_EPSILON, f"private rows reach epsilon {largest}")
 
 
+def test_a_row_holds_the_exact_settings_behind_its_rates() -> None:
+    plan = study.Plan(horizon=2, tune_loops=20, confirm_loops=200)
+    row = study.run_cell(study.Cell(plan, "noisy", 8, no_loss=True))
+    world = sim.World(8, study.optimize_size(8), NOISY, horizon=2)
+    names = ("cap", "threshold", "sigma", "budget", "one_sided")
+    for arm in ("thresholdout", "private", "noise_free", "one_bit"):
+        settings = {name: row[f"{arm}_{name}"] for name in names}
+        spec = sim.Spec(row[f"{arm}_kind"], bar=row[f"{arm}_accept_bar"], **settings)
+        again = sim.measure(world, spec, loops=200, seed=study.CONFIRM_SEED)
+        expect_equal(tuple(again), (row[f"{arm}_false_accept"], row[f"{arm}_power"]))
+
+
 @pytest.mark.parametrize(
     "bad",
     [
@@ -233,9 +256,16 @@ def test_the_analysis_holds_the_tables_that_the_rows_give() -> None:
     name = "7685-thresholdout-noise-parameter-study"
     text = (analysis / f"{name}.md").read_text(encoding="utf-8")
     rows = summary.load(analysis / f"{name}.csv")
-    expect_equal(len(rows), 5 * summary.CELLS_PER_RUN)
+    expect_equal(len(rows), 5 * 4 * len(study.HELD_OUT_SIZES))
     missing = [title for title, table in summary.tables(rows).items() if table not in text]
     expect_equal(missing, [])
+
+
+def test_a_run_is_found_by_its_settings_and_not_by_its_place() -> None:
+    rows = [{"horizon": horizon, "true_gain": "0.2"} for horizon in ("3", "10", "10")]
+    expect_equal([len(summary.one_run(rows, horizon)) for horizon in (10, 3)], [2, 1])
+    with pytest.raises(ValueError, match="no rows with 50 candidates"):
+        summary.one_run(rows, 50)
 
 
 def test_a_win_needs_usable_power_and_a_feasible_rate() -> None:

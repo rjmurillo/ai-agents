@@ -20,6 +20,7 @@ import csv
 import math
 import os
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -35,6 +36,7 @@ from thresholdout_7685.sim import (
     optimize_size,
     pure_epsilon,
     theorem25_sigma,
+    worst_false_accept,
 )
 
 if TYPE_CHECKING:
@@ -273,7 +275,13 @@ def tune(world: World, specs: Iterable[Spec], *, loops: int) -> Tuned:
         for spec in dict.fromkeys(specs)
     ]
     screen.sort(key=lambda row: _rank(row, SCREEN_CEILING))
-    return best_of(_finalists(world, (row.spec for row in screen), loops))
+    rows = list(_finalists(world, (row.spec for row in screen), loops))
+    if min(row.rates.false_accept for row in rows) > TUNE_CEILING:
+        # Those rates stop at the first proposer over the ceiling. Only complete
+        # rates can say which unsafe setting is the least unsafe.
+        full = partial(worst_false_accept, world, loops=loops, seed=TUNE_SEED)
+        rows = [Tuned(row.spec, Rates(full(row.spec), 0.0)) for row in rows]
+    return best_of(rows)
 
 
 def nearby(spec: Spec, held: int) -> list[Spec]:
@@ -315,11 +323,12 @@ def _outcome(name: str, rates: Rates) -> Row:
 
 
 def _settings(name: str, spec: Spec, held: int) -> Row:
+    # The seed depends on the exact setting, so a rounded one gives other rates.
     return {
         f"{name}_kind": spec.kind,
         f"{name}_cap": spec.cap,
-        f"{name}_threshold": round(spec.threshold, 4),
-        f"{name}_sigma": round(spec.sigma, 5),
+        f"{name}_threshold": spec.threshold,
+        f"{name}_sigma": spec.sigma,
         f"{name}_budget": spec.budget,
         f"{name}_accept_bar": spec.bar,
         f"{name}_one_sided": spec.one_sided,

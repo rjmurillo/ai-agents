@@ -462,22 +462,35 @@ def loop_rate(world: World, spec: Spec, *, loops: int, seed: int, with_real: boo
 PROPOSERS = ((True, 0.0), (False, CLIMB_KEEP), (True, CLIMB_KEEP))
 
 
-def measure(
-    world: World, spec: Spec, *, loops: int, seed: int, ceiling: float | None = None
-) -> Rates:
+def worst_false_accept(
+    world: World, spec: Spec, *, loops: int, seed: int, ceiling: float = 1.0
+) -> float:
+    """Return the highest false-accept rate over ``PROPOSERS``.
+
+    Returns:
+        The rate. A rate over the ceiling ends the search, so it is a lower bound.
+    """
+    worst = 0.0
+    for memorizes, keep in PROPOSERS:
+        each = world._replace(memorizes=memorizes, climb_keep=keep)
+        worst = max(worst, loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
+        if worst > ceiling:
+            break
+    return worst
+
+
+def measure(world: World, spec: Spec, *, loops: int, seed: int, ceiling: float = 1.0) -> Rates:
     """Estimate the worst rates over ``PROPOSERS``.
 
-    With a ``ceiling``, power is not simulated for a setting that breaks it.
+    Power is not simulated for a setting that breaks the ceiling.
 
     Returns:
         The highest false-accept rate and the lowest power.
     """
+    false = worst_false_accept(world, spec, loops=loops, seed=seed, ceiling=ceiling)
+    if false > ceiling:
+        return Rates(false, 0.0)
     worlds = [world._replace(memorizes=memorizes, climb_keep=keep) for memorizes, keep in PROPOSERS]
-    false = 0.0
-    for each in worlds:
-        false = max(false, loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
-        if ceiling is not None and false > ceiling:
-            return Rates(false, 0.0)
     return Rates(
         false,
         min(loop_rate(each, spec, loops=loops, seed=seed, with_real=True) for each in worlds),
