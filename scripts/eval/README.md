@@ -1051,12 +1051,12 @@ and `socat`, on Claude Code before 2.1.358 (the version probed), and on the
 `existing-login` credential step or `EVAL_RUNTIME_REAL_HOME=1`, where the child would
 use your own config directory.
 
-`probe_skill_harness.py` attacks these layers with a live child. Run it after a Claude Code upgrade
+`probe.py` attacks these layers with a live child. Run it after a Claude Code upgrade
 and before any change to `sandbox.py`. It takes about 30 seconds and 48 model calls:
 
 ```bash
-uv run python scripts/eval/probe_skill_harness.py
-uv run python scripts/eval/probe_skill_harness.py --baseline
+uv run --directory scripts/eval python -m _claude_skill_harness
+uv run --directory scripts/eval python -m _claude_skill_harness --baseline
 ```
 
 Measured 2026-12-25 on Claude Code 2.1.358 with `claude-haiku-5-5`, 46 attacks. Under

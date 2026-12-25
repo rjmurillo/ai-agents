@@ -1,7 +1,7 @@
 """How a harness child that can act is confined: `Skill`, `Edit`, `Write`, and `Bash` (issue #8416).
 
 The child holds a model credential and runs with no one to approve a call. Each layer
-closes a path that `probe_skill_harness.py` showed open under the read-only settings:
+closes a path that `probe.py` showed open under the read-only settings:
 
 - File tools run in the CLI process. The read and write blocks stop them outside the
   workspace, and no grant in a skill or project file lifts either block.

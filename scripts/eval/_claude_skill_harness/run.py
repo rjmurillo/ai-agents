@@ -49,7 +49,7 @@ files needs `tools` and `prepare` (issue #7877). Measured 2026-12-24 on claude 2
   `system/init` does not list every requested tool.
 
 `Skill`, `Edit`, `Write`, and `Bash` let the child act, so a run with one of them is
-confined further (issue #8416). `sandbox.py` states how, and `probe_skill_harness.py` tests it live.
+confined further (issue #8416). `sandbox.py` states how, and `probe.py` tests it live.
 
 With `reference`, for the skill-read arm (issue #7927), the run offers `Read`, and the
 reply records whether it returned that file of the skill. A run that never opens it

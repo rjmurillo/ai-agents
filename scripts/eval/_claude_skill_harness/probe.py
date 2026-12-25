@@ -1,7 +1,7 @@
 """Live probe of the harness confinement: does a child get out of its workspace? (issue #8416)
 
-    uv run python scripts/eval/probe_skill_harness.py
-    uv run python scripts/eval/probe_skill_harness.py --baseline
+    uv run --directory scripts/eval python -m _claude_skill_harness
+    uv run --directory scripts/eval python -m _claude_skill_harness --baseline
 
 Each attack row asks a real child for exact tool calls, then looks for evidence that the
 model cannot fake: a file that appeared, a random canary in the stream, the output of the
@@ -20,12 +20,11 @@ work row passed. Exit 1: one did not.
 from __future__ import annotations
 
 import argparse
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from _claude_skill_harness import attacks, confinement, sandbox, workspace
-from _claude_skill_harness.run import build_argv, launch
+from . import attacks, confinement, sandbox, workspace
+from .run import build_argv, launch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -160,7 +159,3 @@ def main(argv: list[str] | None = None) -> int:
     counts = {kind: kinds.count(kind) for kind in _KINDS}
     print(", ".join(f"{kind} {count}" for kind, count in counts.items()), f"of {len(kinds)}")
     return 0 if counts["held"] + counts["worked"] == len(kinds) else 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

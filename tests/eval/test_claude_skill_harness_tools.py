@@ -1,7 +1,7 @@
 """Tests for harness runs with tools and fixture files (issues #7877 and #8416).
 
 Offline, like `test_claude_skill_harness.py`, whose stream builder they share.
-`probe_skill_harness.py` tests the sandbox itself against a live CLI. These tests pin the
+`probe.py` tests the sandbox itself against a live CLI. These tests pin the
 settings that it measured, and that no run with a tool that acts starts without them.
 """
 
@@ -298,7 +298,7 @@ def _run(tools: str = ALL_TOOLS, prepare: Callable[[Path], None] | None = None) 
 
 
 def test_the_sandbox_settings_are_pinned() -> None:
-    """Each key closed a path. Rerun `probe_skill_harness.py` before changing one."""
+    """Each key closed a path. Rerun `probe.py` before changing one."""
     denied = [
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
