@@ -6,8 +6,12 @@ signal at the held-out sizes the optimizer loop produces (4 to 200 tasks)?
 The study simulates whole improvement loops. Each loop offers ``horizon``
 candidates to one accept mechanism. The base arms call the shipped
 ``_optimizer_core.gate``. The Thresholdout arm implements Figure 1 of Dwork et
-al., arXiv:1506.02629. Noise-free arms with the same accept bar show whether the
-noise is what helps.
+al., arXiv:1506.02629. The control arm is the same mechanism with zero noise, so the
+gap between the two is what the noise buys.
+
+Every rate is the worst case over two proposers. A climbing proposer reuses its
+best-scoring edit. A memorizing proposer lifts the optimize group as much as a
+real edit does and lifts nothing else, which is the threat ADR-087 names.
 
 Run: uv run python .project-toolkit/analysis/7685-thresholdout-noise-parameter-study.py
 """
@@ -20,10 +24,12 @@ import math
 import os
 import random
 import sys
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import cache
+from itertools import accumulate
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +44,9 @@ FALSE_ACCEPT_CEILING = 0.05
 # Tuning uses a stricter ceiling, so picking the best of many noisy estimates
 # does not choose a setting that breaks the real ceiling on fresh seeds.
 TUNE_CEILING = 0.04
+SCREEN_CEILING = 0.08
+SCREEN_SHARE = 10
+FINALISTS = 24
 POWER_FLOOR = 0.50
 IMPROVEMENT_MARGIN = 0.02
 TRUE_GAIN = 0.20
@@ -112,6 +121,7 @@ class Spec:
     threshold: float = 0.0
     budget: int = 1
     no_loss: bool = True
+    one_sided: bool = False
 
 
 def _gate_consult(spec: Spec) -> Consult:
@@ -159,9 +169,21 @@ def laplace(rng: random.Random, scale: float) -> float:
 
 
 class Thresholdout:
-    """Figure 1 of arXiv:1506.02629 for queries with values in [0, 1]."""
+    """Figure 1 of arXiv:1506.02629 for queries with values in [0, 1].
 
-    def __init__(self, *, threshold: float, sigma: float, budget: int, rng: random.Random) -> None:
+    ``one_sided`` is the paper's Remark 26: only a training mean above the
+    holdout mean counts as overfitting.
+    """
+
+    def __init__(
+        self,
+        *,
+        threshold: float,
+        sigma: float,
+        budget: int,
+        rng: random.Random,
+        one_sided: bool = False,
+    ) -> None:
         if sigma < 0:
             raise ValueError(f"sigma must be non-negative, got {sigma}")
         if budget < 0:
@@ -169,6 +191,7 @@ class Thresholdout:
         self._threshold = threshold
         self._sigma = sigma
         self._rng = rng
+        self._one_sided = one_sided
         self.budget = budget
         self._noisy_threshold = threshold + laplace(rng, 2 * sigma)
 
@@ -177,7 +200,8 @@ class Thresholdout:
         if self.budget < 1:
             return None
         eta = laplace(self._rng, 4 * self._sigma)
-        if abs(held_mean - train_mean) <= self._noisy_threshold + eta:
+        gap = train_mean - held_mean
+        if (gap if self._one_sided else abs(gap)) <= self._noisy_threshold + eta:
             return train_mean
         self.budget -= 1
         self._noisy_threshold = self._threshold + laplace(self._rng, 2 * self._sigma)
@@ -186,7 +210,11 @@ class Thresholdout:
 
 def _thresholdout_consult(spec: Spec, rng: random.Random) -> Consult:
     mechanism = Thresholdout(
-        threshold=spec.threshold, sigma=spec.sigma, budget=spec.budget, rng=rng
+        threshold=spec.threshold,
+        sigma=spec.sigma,
+        budget=spec.budget,
+        rng=rng,
+        one_sided=spec.one_sided,
     )
 
     def consult(seen: Observation) -> Reply | None:
@@ -246,6 +274,7 @@ class World:
     churn: float = EDIT_CHURN
     horizon: int = HORIZON
     drafts: int = DRAFTS
+    memorizes: bool = False
 
 
 @dataclass(frozen=True)
@@ -268,13 +297,35 @@ def _score(rng: random.Random, bits: int, base: int, edit: _Edit, flip: float) -
     return (outcome & ~base).bit_count(), (base & ~outcome).bit_count()
 
 
-def _train_gain(rng: random.Random, base: int, world: World, *, real: bool) -> float:
-    """Return the optimize-group gain of the best of ``drafts`` attempts."""
-    best = -world.opt
-    for _ in range(world.drafts):
-        edit = _draft(rng, world.opt, world, real=real)
-        wins, losses = _score(rng, world.opt, base, edit, world.scorer_flip)
-        best = max(best, wins - losses)
+@cache
+def _binomial_cdf(trials: int, probability: float) -> tuple[float, ...]:
+    miss = 1 - probability
+    masses = [
+        math.comb(trials, k) * probability**k * miss ** (trials - k) for k in range(trials + 1)
+    ]
+    return tuple(accumulate(masses))
+
+
+def binomial(rng: random.Random, trials: int, probability: float) -> int:
+    """Draw a success count by inverting the exact distribution."""
+    return min(trials, bisect_left(_binomial_cdf(trials, probability), rng.random()))
+
+
+def _train_gain(rng: random.Random, failing: int, world: World, *, lifts: bool) -> float:
+    """Return the optimize-group gain of the best of ``drafts`` attempts.
+
+    Only the counts matter here, so this draws them directly. ``_draft`` and
+    ``_score`` give the same distribution task by task.
+    """
+    fix, broken = (2 * world.true_gain, 0.0) if lifts else (world.churn, world.churn)
+    flip = world.scorer_flip
+    win_rate = fix * (1 - flip) + (1 - fix) * flip
+    loss_rate = broken * (1 - flip) + (1 - broken) * flip
+    passing = world.opt - failing
+    best = max(
+        binomial(rng, failing, win_rate) - binomial(rng, passing, loss_rate)
+        for _ in range(world.drafts)
+    )
     return best / world.opt
 
 
@@ -286,8 +337,8 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
     any number the mechanism shows lets it climb the held-out sample.
     """
     consult = make_consult(spec, rng)
-    held_base = bernoulli_mask(rng, world.held, 0.5)
-    train_base = bernoulli_mask(rng, world.opt, 0.5)
+    held_base = rng.getrandbits(world.held)
+    train_failing = rng.getrandbits(world.opt).bit_count()
     real_at = rng.randrange(world.horizon) if with_real else -1
     best: _Edit | None = None
     best_shown = -math.inf
@@ -302,7 +353,7 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
             )
         wins, losses = _score(rng, world.held, held_base, edit, world.scorer_flip)
         seen = Observation(
-            _train_gain(rng, train_base, world, real=real),
+            _train_gain(rng, train_failing, world, lifts=real or world.memorizes),
             (wins - losses) / world.held,
             wins,
             losses,
@@ -329,13 +380,30 @@ class Rates:
         return self.power if self.false_accept <= ceiling else 0.0
 
 
-def measure(world: World, spec: Spec, *, loops: int, seed: int) -> Rates:
-    """Estimate both rates. Each uses ``loops`` independent loops."""
-    key = f"{seed}|{world}|{spec}"
-    null, live = random.Random(f"null|{key}"), random.Random(f"live|{key}")
-    false = sum(run_loop(null, world, spec, with_real=False) != "none" for _ in range(loops))
-    hits = sum(run_loop(live, world, spec, with_real=True) == "real" for _ in range(loops))
-    return Rates(false / loops, hits / loops)
+def _loop_rate(world: World, spec: Spec, *, loops: int, seed: int, with_real: bool) -> float:
+    """Return the share of loops that end in the event ``with_real`` asks about."""
+    rng = random.Random(f"{with_real}|{seed}|{world}|{spec}")
+    ends = [run_loop(rng, world, spec, with_real=with_real) for _ in range(loops)]
+    return ends.count("real" if with_real else "false") / loops
+
+
+def measure(
+    world: World, spec: Spec, *, loops: int, seed: int, ceiling: float | None = None
+) -> Rates:
+    """Estimate the worst rates over both proposers.
+
+    With a ``ceiling``, power is not simulated for a setting that breaks it.
+    """
+    worlds = [replace(world, memorizes=memorizes) for memorizes in (False, True)]
+    false = 0.0
+    for each in worlds:
+        false = max(false, _loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
+        if ceiling is not None and false > ceiling:
+            return Rates(false, 0.0)
+    return Rates(
+        false,
+        min(_loop_rate(each, spec, loops=loops, seed=seed, with_real=True) for each in worlds),
+    )
 
 
 def _bars(**fixed: object) -> list[Spec]:
@@ -394,13 +462,29 @@ def reveal_grid(n: int, no_loss: bool) -> list[Spec]:
     return _scaled(n, no_loss, (20, 100, 1000), (-2.0, -1.0), (CAP, HORIZON))
 
 
-def bar_grid(n: int, no_loss: bool) -> list[Spec]:
-    """Noise-free control: the same accept bars on the plain held-out mean."""
-    del n
-    return [s for cap in (CAP, HORIZON) for s in _bars(kind="bar", cap=cap, no_loss=no_loss)]
+def one_sided_grid(n: int, no_loss: bool) -> list[Spec]:
+    """Iteration 6: Remark 26, so an unlucky training sample spends no budget."""
+    specs = private_grid(n, no_loss) + loose_grid(n, no_loss)
+    return [replace(spec, one_sided=True) for spec in specs]
 
 
-ITERATIONS = (theorem_grid, paper_grid, private_grid, loose_grid, reveal_grid)
+ITERATIONS = (
+    theorem_grid,
+    paper_grid,
+    private_grid,
+    loose_grid,
+    reveal_grid,
+    one_sided_grid,
+)
+
+
+def noise_free_grid(n: int, no_loss: bool) -> list[Spec]:
+    """Control: every distinct setting above with sigma set to zero, plus a plain bar."""
+    silent = {replace(s, sigma=0.0): None for grid in ITERATIONS for s in grid(n, no_loss)}
+    plain = [s for cap in (CAP, HORIZON) for s in _bars(kind="bar", cap=cap, no_loss=no_loss)]
+    return [*silent, *plain]
+
+
 BASE_ARMS = {
     "gate": Spec("gate"),
     "gate_max_p": Spec("gate", max_p=FALSE_ACCEPT_CEILING),
@@ -408,9 +492,22 @@ BASE_ARMS = {
 
 
 def tune(world: World, specs: Sequence[Spec], *, loops: int) -> tuple[Spec, Rates]:
-    """Pick the setting with the most feasible power on the tuning seed."""
-    scored = [(spec, measure(world, spec, loops=loops, seed=TUNE_SEED)) for spec in specs]
-    return max(scored, key=lambda row: (row[1].power_under(TUNE_CEILING), -row[1].false_accept))
+    """Pick the setting with the most feasible power on the tuning seed.
+
+    A short screen drops most settings. Its ceiling is loose, because a short
+    run estimates the false-accept rate badly. The finalists get ``loops`` each.
+    """
+
+    def ranked(pool: Sequence[Spec], count: int, ceiling: float) -> list[tuple[Spec, Rates]]:
+        scored = [
+            (spec, measure(world, spec, loops=count, seed=TUNE_SEED, ceiling=ceiling))
+            for spec in pool
+        ]
+        scored.sort(key=lambda row: (-row[1].power_under(ceiling), row[1].false_accept))
+        return scored
+
+    screen = ranked(specs, max(1, loops // SCREEN_SHARE), SCREEN_CEILING)
+    return ranked([spec for spec, _ in screen[:FINALISTS]], loops, TUNE_CEILING)[0]
 
 
 def _cell(job: tuple[str, int, bool, int, int, int]) -> dict[str, object]:
@@ -428,7 +525,7 @@ def _cell(job: tuple[str, int, bool, int, int, int]) -> dict[str, object]:
 
     steps = [tune(world, grid(held, no_loss), loops=tune_loops) for grid in ITERATIONS]
     best_spec, _ = max(steps, key=lambda step: step[1].power_under(TUNE_CEILING))
-    control_spec, _ = tune(world, bar_grid(held, no_loss), loops=tune_loops)
+    control_spec, _ = tune(world, noise_free_grid(held, no_loss), loops=tune_loops)
     epsilon = pure_epsilon(held, best_spec.sigma, best_spec.budget)
     return {
         "regime": regime,
@@ -446,7 +543,7 @@ def run_study(
     *,
     sizes: Sequence[int] = HELD_OUT_SIZES,
     horizon: int = HORIZON,
-    tune_loops: int = 2000,
+    tune_loops: int = 1000,
     confirm_loops: int = 10000,
     workers: int | None = None,
 ) -> list[dict[str, object]]:
@@ -465,14 +562,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the study and print or write its JSON."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--horizon", type=int, default=HORIZON)
-    parser.add_argument("--tune-loops", type=int, default=2000)
+    parser.add_argument("--sizes", type=int, nargs="+", default=list(HELD_OUT_SIZES))
+    parser.add_argument("--tune-loops", type=int, default=1000)
     parser.add_argument("--confirm-loops", type=int, default=10000)
     parser.add_argument("--workers", type=int, default=os.cpu_count())
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
-    if min(args.horizon, args.tune_loops, args.confirm_loops, args.workers) < 1:
-        parser.error("--horizon, --tune-loops, --confirm-loops and --workers must be positive")
+    if min(*args.sizes, args.horizon, args.tune_loops, args.confirm_loops, args.workers) < 1:
+        parser.error("every count and size must be positive")
     rows = run_study(
+        sizes=args.sizes,
         horizon=args.horizon,
         tune_loops=args.tune_loops,
         confirm_loops=args.confirm_loops,

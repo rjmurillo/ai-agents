@@ -10,6 +10,7 @@ import importlib.util
 import json
 import math
 import random
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -46,6 +47,14 @@ class TestThresholdout:
         mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=2, rng=random.Random(0))
         assert mechanism.answer(0.9, 0.5) == 0.5
         assert mechanism.budget == 1
+
+    def test_one_sided_ignores_a_holdout_mean_above_training(self) -> None:
+        mechanism = study.Thresholdout(
+            threshold=0.1, sigma=0, budget=1, rng=random.Random(0), one_sided=True
+        )
+        assert mechanism.answer(0.5, 0.9) == 0.5
+        assert mechanism.answer(0.9, 0.5) == 0.5
+        assert mechanism.budget == 0
 
     def test_an_exhausted_budget_answers_nothing_even_when_the_means_agree(self) -> None:
         mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
@@ -147,6 +156,50 @@ class TestSimulation:
         # The cap spends all three looks before most real edits arrive.
         assert 0 < rates.power < 0.6
 
+    def test_a_training_only_accept_rule_is_caught_by_the_memorizing_proposer(self) -> None:
+        # The first pass of the study missed this: a threshold this high never
+        # reads the holdout, so the rule accepts on the optimize score alone.
+        world = study.World(held=40, opt=60, scorer_flip=0.0)
+        blind = study.Spec("thresholdout", threshold=9.0, bar=0.15, budget=1)
+        blind = study.replace(blind, no_loss=False)
+        climbing = study._loop_rate(world, blind, loops=200, seed=1, with_real=False)
+        assert climbing < 0.05
+        assert study.measure(world, blind, loops=200, seed=1).false_accept > 0.9
+
+    def test_a_ceiling_skips_the_power_run(self) -> None:
+        world = study.World(held=8, opt=12, scorer_flip=5 / 24)
+        rates = study.measure(world, study.Spec("gate"), loops=50, seed=1, ceiling=0.0)
+        assert rates.false_accept > 0 and rates.power == 0.0
+
+    def test_tuning_prefers_power_and_drops_a_setting_over_the_ceiling(self) -> None:
+        world = study.World(held=80, opt=120, scorer_flip=0.0)
+        greedy = study.Spec("bar", cap=10, bar=0.0, no_loss=False)
+        useful = study.Spec("bar", cap=10, bar=0.1)
+        idle = study.Spec("bar", cap=10, bar=0.6)
+        chosen, rates = study.tune(world, [greedy, idle, useful], loops=100)
+        assert chosen == useful
+        assert rates.power > 0.5
+
+    @pytest.mark.parametrize("lifts", [True, False])
+    def test_count_draws_match_the_task_by_task_model(self, lifts: bool) -> None:
+        world = study.World(held=40, opt=60, scorer_flip=5 / 24, drafts=1)
+        rng = random.Random(5)
+        base = (1 << 30) - 1  # 30 tasks pass, 30 fail
+        fast = [study._train_gain(rng, 30, world, lifts=lifts) for _ in range(4000)]
+        slow = []
+        for _ in range(4000):
+            edit = study._draft(rng, 60, world, real=lifts)
+            wins, losses = study._score(rng, 60, base, edit, world.scorer_flip)
+            slow.append((wins - losses) / 60)
+        assert statistics.fmean(fast) == pytest.approx(statistics.fmean(slow), abs=0.006)
+        assert statistics.stdev(fast) == pytest.approx(statistics.stdev(slow), rel=0.06)
+
+    def test_the_control_grid_has_no_noise(self) -> None:
+        grid = study.noise_free_grid(20, True)
+        assert {spec.sigma for spec in grid} == {0.0}
+        assert {spec.kind for spec in grid} == {"bar", "thresholdout"}
+        assert len(set(grid)) == len(grid)
+
     def test_breaking_the_ceiling_zeroes_the_metric(self) -> None:
         assert study.Rates(0.06, 0.9).power_under(0.05) == 0.0
         assert study.Rates(0.05, 0.9).power_under(0.05) == 0.9
@@ -155,7 +208,7 @@ class TestSimulation:
 class TestCli:
     def test_the_run_is_reproducible(self, tmp_path: Path) -> None:
         out = tmp_path / "rows.json"
-        argv = [sys.executable, str(STUDY_PATH), "--horizon", "2"]
+        argv = [sys.executable, str(STUDY_PATH), "--horizon", "2", "--sizes", "4", "8"]
         argv += ["--tune-loops", "1", "--confirm-loops", "2", "--output", str(out)]
         runs = []
         # A real process per run: worker processes import the file by path.
@@ -163,7 +216,7 @@ class TestCli:
             subprocess.run([*argv, "--workers", workers], check=True, timeout=120)
             runs.append(json.loads(out.read_text(encoding="utf-8")))
         assert runs[0] == runs[1]
-        assert len(runs[0]) == 2 * len(study.HELD_OUT_SIZES) * len(study.SCORER_FLIP_RATES)
+        assert len(runs[0]) == 2 * 2 * len(study.SCORER_FLIP_RATES)
 
     def test_a_non_positive_count_exits_2(self) -> None:
         with pytest.raises(SystemExit) as stop:
