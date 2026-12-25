@@ -119,3 +119,7 @@ The marker is `<!-- doc-accuracy: external-sdk <name> -- <reason> -->`.
   high `invalid_external_sdk_marker` finding.
 - `claims.json` records `sdk`, `reason`, and `line`. Phase 3 counts suppressed
   symbols, and `summary` and `markdown` print one exemption line per file.
+- **Exit.** Remove a marker when its exemption line ends with "so remove the
+  marker": it hides nothing today and would hide drift tomorrow.
+- A `using System...;` directive needs no marker. The scanner does not check
+  that the namespace after `System` exists.

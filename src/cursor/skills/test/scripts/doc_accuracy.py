@@ -2578,6 +2578,13 @@ _CSHARP_NEW_RE = re.compile(rf"\bnew\b(?:\s+(?P<type>{_CSHARP_TYPE_TOKEN}))?\s*(
 _CSHARP_TARGET_TYPED_NEW_RE = re.compile(r"(?:[=(\[{]|=>|\breturn)\s*$")
 _CSHARP_INITIALIZER_KEY_RE = re.compile(r"[{,]\s*@?([A-Za-z_]\w*)\s*=(?!=|>)\s*")
 _CSHARP_SEMICOLON_RE = re.compile(";")
+# ``using System...;`` names the .NET root namespace, never a repo symbol. The
+# trailing ``;`` keeps ``using System.IO.Stream s = Open();`` checkable.
+_CSHARP_SYSTEM_USING_RE = re.compile(
+    r"^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+|\w+[ \t]*=[ \t]*)?"
+    r"(System(?:\.\w+)*)[ \t]*;",
+    re.MULTILINE,
+)
 _BALANCED_GROUP_OPENERS = {"}": "{", ")": "(", "]": "["}
 
 
@@ -2738,6 +2745,7 @@ def _csharp_type_body(position: int, owners: list[int], type_bodies: dict[int, s
 def _csharp_binding_view(view: str) -> str:
     owners, ends = _balanced_groups(view)
     spans = _csharp_initializer_keys(view, owners, ends)
+    spans.extend(using.span(1) for using in _CSHARP_SYSTEM_USING_RE.finditer(view))
     type_bodies: dict[int, str] = {}
     for header in _CSHARP_TYPE_HEADER_RE.finditer(view):
         body = header.end() - 1
@@ -3444,12 +3452,16 @@ def _exemption_lines(
     lines = []
     for path, info in sorted(exempt.items()):
         info = info if isinstance(info, dict) else {"sdk": str(info)}
+        count = suppressed.get(path, 0)
+        outcome = f"{count} unresolved_symbol suppressed"
+        if not count:
+            outcome += ", so remove the marker"
         lines.append(
             f"External SDK exemption: {path} (SDK {info.get('sdk', '')}, "
             f"marker line {info.get('line', '?')}), "
             f"reason: {info.get('reason') or 'none given'}; "
             + (
-                f"{suppressed.get(path, 0)} unresolved_symbol suppressed"
+                outcome
                 if phase_three_ran
                 else "unresolved_symbol not checked (phase 3 did not run)"
             )
