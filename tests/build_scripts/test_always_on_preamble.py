@@ -35,9 +35,9 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
-# Every shipped skill carries the preamble (issue #7885). Add a name here only
-# when a new skill cannot carry it yet, with the reason, and remove the name
-# when the skill gains the include.
+# Every shipped skill carries the preamble (issue #7885). A new name here needs
+# an ADR-130 record edit that gives the reason. Remove the name when the skill
+# gains the include.
 DEFERRED: frozenset[str] = frozenset()
 
 # (anchor phrase, source rule file). Each appears verbatim in BOTH the partial

@@ -42,3 +42,11 @@ One session per run with the `src/claude` copy of the skill. They do not measure
 ## Not Checked by the Reviewer
 
 `build_all.py --check`, the spend ledger rows of these passes, that no earlier whole-corpus candidate pass exists for this tree and corpus, the second baseline and the probe, floor, and oracle aggregates, the served model, held-out case prompts and grader text, the full test suite, `pre_pr.py`, and the PR body.
+
+## After the Final Review (2026-12-25)
+
+The author added this section. The reviewer above did not read these changes.
+
+- **F5, run outputs.** ADR-127 decision 7 item 9 asks for every run's `--output` file. The 8 outputs that were missing are now beside the two pass folders. `2026-12-24-ten-turn-*.json` holds the second baseline, the probe, the oracle, and the known-bad runs of the deciding corpus. `2026-12-24-six-turn-*.json` holds the 4 runs on the earlier corpus, whose cases stopped at 6 turns; no candidate ran on it. They are plain files with no receipt, so the evidence check does not read them.
+- **Size.** ADR-127 Amendment 2026-12-12 item 4 caps the rendered driver at 20,480 bytes. The Claude copy was 20,714 bytes on main `47b533303c` (2026-12-25) and is 23,605 bytes with the include. ADR-127 decision 1 says that a skill declares `metadata.shape`, and `skillopt` declares none. The gap audit rules it a driver for its deploy step only (row G-101). The author reads the ceiling as due when the skill is converted to a declared driver. The enforced limit for the file today is 24,576 bytes.
+- **Merge of main.** `f21f9694b1` (2026-12-25) resolved one conflict in the `DEFERRED` block. The set is empty because `skill-bootstrap` left it on main in #8487.
