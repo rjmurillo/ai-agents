@@ -3,27 +3,19 @@
 from __future__ import annotations
 
 import csv
-import importlib
 import math
 import statistics
-import sys
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.utils.resampling import sample_stream
 from tests.lib.expectations import expect, expect_equal
+from tests.lib.thresholdout_study import ANALYSIS, CEILING, NOISY, USABLE, sim, study, summary
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / ".project-toolkit" / "analysis"))
-sim = importlib.import_module("thresholdout_7685.sim")
-study = importlib.import_module("thresholdout_7685.study")
-summary = importlib.import_module("thresholdout_7685.summary")
-
-NOISY = 5 / 24
-CEILING = 0.05
-USABLE = 0.5
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _fake_run(monkeypatch: pytest.MonkeyPatch, rates: dict[str, tuple[float, float]]):
@@ -237,7 +229,7 @@ def test_bad_input_exits_2_before_any_cell_runs(
 
 
 def test_the_analysis_holds_the_tables_that_the_rows_give() -> None:
-    analysis = REPO_ROOT / ".project-toolkit" / "analysis"
+    analysis = ANALYSIS
     name = "7685-thresholdout-noise-parameter-study"
     text = (analysis / f"{name}.md").read_text(encoding="utf-8")
     rows = summary.load(analysis / f"{name}.csv")
@@ -260,7 +252,7 @@ def test_a_win_needs_usable_power_and_a_feasible_rate() -> None:
 
 
 def test_the_summary_command_prints_every_table(capsys: pytest.CaptureFixture[str]) -> None:
-    rows = REPO_ROOT / ".project-toolkit/analysis/7685-thresholdout-noise-parameter-study.csv"
+    rows = ANALYSIS / "7685-thresholdout-noise-parameter-study.csv"
     expect_equal(summary.main([str(rows)]), 0)
     printed = capsys.readouterr().out
     expect_equal(printed.count("\n## ") + 1, len(summary.tables(summary.load(rows))))

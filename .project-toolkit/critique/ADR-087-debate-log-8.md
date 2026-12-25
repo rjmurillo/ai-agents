@@ -62,6 +62,19 @@ A pre-PR review found that the zero-noise controls had less tuning effort than t
 - Mean power with the clause kept is now 0.276 with noise and 0.277 without. The decision is unchanged.
 - The amendment now names the no-loss clause as the cause of zero power with a noisy scorer, and excludes that cause from the reopen condition.
 
+## Round 3
+
+Both seats read the rewritten amendment at commit 3f736b8f9f (2026-12-25) and recomputed its figures from the new rows. Every figure matched.
+
+| Agent | Vote | Main findings |
+| --- | --- | --- |
+| Architect | Accept | One epsilon range in the analysis left out the private settings. |
+| Critic | Accept | Noise also helped at 120 tasks with 50 candidates. The win at gain 0.10 is mostly a look-cap step that the tuner skipped. |
+
+### Resolution
+
+The amendment now names 80 and 120 tasks. The analysis states the look-cap probe and limits the epsilon range to the best settings.
+
 ## Outcome
 
-Consensus: two votes to disagree and commit, and no block. The amendment stands with the text above. The ADR remains proposed.
+Consensus: two votes to accept in round 3, and no block. The amendment stands with the text above. The ADR remains proposed.

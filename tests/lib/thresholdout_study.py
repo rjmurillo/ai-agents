@@ -1,0 +1,20 @@
+"""Shared loader for the ADR-087 Thresholdout study modules (#7685).
+
+The study lives beside its analysis file, outside the importable packages.
+"""
+
+from __future__ import annotations
+
+import importlib
+import sys
+from pathlib import Path
+
+ANALYSIS = Path(__file__).resolve().parents[2] / ".project-toolkit" / "analysis"
+sys.path.insert(0, str(ANALYSIS))
+sim = importlib.import_module("thresholdout_7685.sim")
+study = importlib.import_module("thresholdout_7685.study")
+summary = importlib.import_module("thresholdout_7685.summary")
+
+NOISY = 5 / 24
+CEILING = 0.05
+USABLE = 0.5

@@ -27,7 +27,7 @@ Noise protects a held-out group by blurring the number a proposer climbs on. Sho
 
 ## Decision
 
-Surprise: noise is not the fix for held-out reuse at these sizes. Keep the consultation cap by decision: the study did not test the shipped gate without it. Keep the one-bit answer, and give every new mechanism a zero-noise twin before you credit it. Full numbers: `.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.md`.
+Surprise: noise is not the fix for held-out reuse at these sizes. Keep the consultation cap by decision: the study did not test the shipped gate without it. Keep the one-bit answer, and give a noise-based mechanism a zero-noise twin before you credit it. Full numbers: `.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.md`.
 
 ## Related
 

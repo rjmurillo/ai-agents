@@ -4,7 +4,7 @@ Question: is there a noise scale, threshold, and budget that leaves usable
 signal at the held-out sizes the optimizer loop produces (4 to 200 tasks)?
 
 The study tunes each arm on one seed and reports it on another. The control arm
-is the same mechanism with zero noise and gets as many tuning tries, so the gap
+is the same mechanism with zero noise and gets as many setting groups, so the gap
 between the two is what the noise buys. A second control has zero noise and
 shows the proposer one bit, as the ADR-087 controller does. ``sim.py`` holds the
 simulator, and ``summary.py`` prints the tables.

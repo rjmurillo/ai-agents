@@ -10,7 +10,7 @@ Thresholdout stays unadopted at held-out sizes 4 to 200.
 - **No clear gain from noise.** With the no-loss clause kept, the best noisy setting averaged 0.276 power over 80 cells. The same mechanism with zero noise averaged 0.277, and zero noise with a one-bit answer averaged 0.289. With the clause dropped, the averages were 0.350, 0.357, and 0.371.
 - **The same holds at the controller's limit of 3 candidates.** With the clause kept, noise averaged 0.344 and zero noise 0.342.
 - **Private noise is weak.** With epsilon at most 2 it was usable in 9 of 160 cells. All 9 have 80 or more tasks, a deterministic scorer, and the no-loss clause. It was never usable with 50 candidates.
-- **One regime does gain.** With 50 candidates that each see an exact gain, noise raised power from 0.65 to 0.82 at 80 tasks (deterministic scorer, no-loss clause kept). A zero-noise answer that hides the gain reached 0.98.
+- **One regime does gain.** With 50 candidates that each see an exact gain, noise raised power from 0.65 to 0.82 at 80 tasks and from 0.93 to 0.99 at 120 (deterministic scorer, no-loss clause kept). A zero-noise answer that hides the gain reached 0.98 and 1.00.
 - **A noisy scorer leaves no signal from 80 tasks up while the no-loss clause stays.** No arm passed 0.001 power there. Noise in the answer cannot fix that.
 - **The shipped gate needs `max_p` at small sizes, and `max_p` costs power.** Without it, 0.15 to 0.58 of the loops at 4 to 20 tasks accepted a zero-gain edit, and about 0.30 did at 40 tasks with a deterministic scorer. With `max_p` at 0.05, no cell passed 0.02, and power at 4 to 20 tasks was at most 0.19.
 
@@ -130,7 +130,7 @@ Mean power of the first-pass winner on the tuning seed, at the 0.04 tuning ceili
 | 5 | `reveal_grid` | 0.296 | +0.034 |
 | 6 | `one_sided_grid` | 0.248 | -0.049 |
 
-The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the usable settings below have epsilon from 5 to 100.
+The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the usable best settings below have epsilon from 5 to 100.
 
 ### Parameters by held-out size range
 
@@ -186,7 +186,7 @@ In short, with 3 or 10 candidates, the no-loss clause kept, and a true gain of 0
 - **80 to 200 tasks.** Near full power with a deterministic scorer. Private noise is usable from 120 tasks with 10 candidates, and from 80 with 3.
 - **A noisy scorer.** No arm is usable at any size.
 
-With 50 candidates, the tuned arms need more tasks. At 40 tasks only the one-bit answer is usable (0.70). From 120 tasks, every tuned arm except private noise is at 0.93 or above.
+With 50 candidates, a deterministic scorer, and the clause kept, the tuned arms need more tasks. At 40 tasks only the one-bit answer is usable (0.70). From 120 tasks, every tuned arm except private noise is at 0.93 or above.
 
 ### Where noise paid
 
@@ -211,9 +211,11 @@ These are the cells where the adoption rule holds:
 
 The adoption rule holds in 5 of 160 cells, and none is in the primary run. The decision departs from the rule in those cells for three reasons:
 
-- All five have epsilon at 100 or above, so the noise protects nothing.
+- All five have epsilon at 100 or above, so the noise gives no meaningful privacy guarantee.
 - In four of them, the one-bit answer has at least the same power, to within 0.001, with zero noise.
 - The fifth (3 candidates, 40 tasks) leads by 0.02, which is the margin itself.
+
+The lead at gain 0.10 is mostly a tuning gap. The tuner tries look caps of 8 and 10 there, not 9. A plain bar of 0.06875 with 9 looks reached 0.716 power at 0.036 false accepts (4,000 loops, confirm seed), against 0.736 at 0.037 with noise.
 
 The 50-candidate gain is real. Noise blurs the number that the proposer climbs on, and the one-bit answer removes that number. The one-bit advantage needs many looks and a tuned accept bar. The ADR-087 controller allows 1 to 3 looks, so this result is not evidence for the controller.
 
@@ -239,6 +241,7 @@ The 50-candidate gain is real. Noise blurs the number that the proposer climbs o
 - The noise is Laplace, as in Figure 1. The paper's own experiment used Gaussian noise.
 - Other proposers can do worse than these three, so the false-accept rates are not upper bounds.
 - Small gaps between arms are not a ranking. The tuner picks among many settings, and one task moves a small group by up to 25 points.
+- The accept-bar search stops one task step past 0.65, so the private arm breaks the ceiling at 4 tasks. A reviewer's probe with higher bars found at most 0.006 power there.
 - A cell scores zero when its confirmed false-accept rate is just above 0.05. Read a single cell with that in mind.
 - The controls' accept bars were tuned on simulated loops. This study does not propose them as a gate change.
 
@@ -258,7 +261,8 @@ uv run python -m thresholdout_7685.study --horizon 3 --output h3.csv
 uv run python -m thresholdout_7685.study --horizon 50 --tune-loops 500 --confirm-loops 4000 --output h50.csv
 uv run python -m thresholdout_7685.study --true-gain 0.1 --tune-loops 500 --confirm-loops 4000 --output g1.csv
 uv run python -m thresholdout_7685.study --true-gain 0.3 --tune-loops 500 --confirm-loops 4000 --output g3.csv
-uv run python -m thresholdout_7685.summary .project-toolkit/analysis/7685-thresholdout-noise-parameter-study.csv
+(cat h10.csv; tail -q -n +2 h3.csv h50.csv g1.csv g3.csv) > rows.csv
+uv run python -m thresholdout_7685.summary rows.csv
 ```
 
 The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit f87bada24b (2026-12-25) produced them.

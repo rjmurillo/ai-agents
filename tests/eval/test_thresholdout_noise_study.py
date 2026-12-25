@@ -6,27 +6,15 @@ arm follows Figure 1 of arXiv:1506.02629, and the base arm is the shipped gate.
 
 from __future__ import annotations
 
-import importlib
 import math
 import statistics
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from scripts.utils.resampling import sample_stream
 from tests.lib.expectations import expect, expect_equal
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / ".project-toolkit" / "analysis"))
-sim = importlib.import_module("thresholdout_7685.sim")
-study = importlib.import_module("thresholdout_7685.study")
-summary = importlib.import_module("thresholdout_7685.summary")
-
-NOISY = 5 / 24
-CEILING = 0.05
-USABLE = 0.5
+from tests.lib.thresholdout_study import CEILING, NOISY, sim, study
 
 
 def _seen(held: float, *, train: float = 0.0, wins: int = 1, losses: int = 0):
@@ -53,6 +41,12 @@ def test_agreement_returns_the_training_mean_and_spends_nothing() -> None:
     mechanism = _mechanism()
     expect_equal(mechanism.answer(0.60, 0.55), 0.60)
     expect_equal(mechanism.budget, 1)
+
+
+def test_a_gap_equal_to_the_threshold_is_no_trip() -> None:
+    threshold = 0.1
+    expect(0.8 - 0.7 > threshold, "the pair must carry float error")
+    expect_equal(_mechanism(threshold=threshold).answer(0.8, 0.7), 0.8)
 
 
 def test_disagreement_returns_the_holdout_mean_and_spends_one() -> None:
@@ -286,6 +280,22 @@ def test_a_ceiling_skips_the_power_run() -> None:
     rates = sim.measure(world, sim.Spec("gate"), loops=50, seed=1, ceiling=0.0)
     expect(rates.false_accept > 0, "this setting must break a zero ceiling")
     expect_equal(rates.power, 0.0)
+
+
+def test_power_counts_only_a_real_edit_that_lands_first() -> None:
+    # This bar accepts any edit, so the first of 4 places decides every loop.
+    world = sim.World(held=8, opt=12, scorer_flip=0.0, horizon=4)
+    greedy = sim.Spec("bar", cap=4, bar=-2.0, no_loss=False)
+    power = sim.loop_rate(world, greedy, loops=800, seed=1, with_real=True)
+    expect(abs(power - 1 / 4) < CEILING, f"a real edit goes first in 1 of 4 loops, got {power}")
+
+
+def test_the_real_edit_lifts_the_optimize_group() -> None:
+    # This threshold never trips, so the mechanism shows the optimize gain alone.
+    world = sim.World(held=40, opt=400, scorer_flip=0.0, true_gain=0.3)
+    blind = sim.Spec("thresholdout", threshold=9.0, bar=0.15, no_loss=False)
+    power = sim.loop_rate(world, blind, loops=100, seed=1, with_real=True)
+    expect(power > 1 - CEILING, f"only the real edit clears the bar, got {power}")
 
 
 def test_more_drafts_raise_the_optimize_gain() -> None:
