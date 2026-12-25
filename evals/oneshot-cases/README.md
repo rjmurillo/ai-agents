@@ -212,6 +212,10 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
 - **The screen for earlier fixes compares one function at a time.** A new
   parameter row marks the whole test as changed, and so does a renamed file. A
   change in a shared constant or helper goes unseen.
+- **A long number reads as an object id.** The failure line drops tokens of 7 to
+  40 hex characters that hold a digit, so 2 long decimal numbers look the same.
+  That touches 2 of the 891 frozen lines (2026-12-24), both in the counted case
+  `PR6282-18e9ac18`.
 - **The second grading decides the failure line.** A miss must fail in both
   gradings, but only the second message is compared with the reviewed one.
 - **The defect classes are a model's labels.** `claude-sonnet-5-6` labeled 1,232

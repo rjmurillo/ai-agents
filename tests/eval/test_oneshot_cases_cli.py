@@ -165,3 +165,14 @@ def test_the_summary_keeps_one_line_per_key() -> None:
     summary = {"a": [1, 2], "b": {"c": 3}}
     text = cli.render_summary(summary)
     expect_equal((json.loads(text), len(text.splitlines())), (summary, len(summary) + 2))
+
+
+@pytest.mark.parametrize(
+    "flag", ["--limit=-1", "--max-cost-usd=-1", "--max-cost-usd=nan", "--workers=0", "--attempts=0"]
+)
+def test_a_limit_below_its_range_is_refused(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["run", "--model", "m", "--venv", "v", "--out", "x", "--max-cost-usd", "1", flag]
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(argv)
+    expect_equal(stopped.value.code, cli.EXIT_CONFIG)
+    expect(flag.partition("=")[0] in capsys.readouterr().err, "the error does not name the flag")

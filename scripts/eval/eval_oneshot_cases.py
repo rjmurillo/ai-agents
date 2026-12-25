@@ -280,6 +280,28 @@ def summarize(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def positive(text: str) -> int:
+    """
+    Returns:
+        A whole number of 1 or more.
+    """
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(text + " is not 1 or more")
+    return value
+
+
+def budget(text: str) -> float:
+    """
+    Returns:
+        An amount above zero.
+    """
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError(text + " is not above 0")
+    return value
+
+
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     """
     Returns:
@@ -291,7 +313,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     live = argparse.ArgumentParser(add_help=False)
     live.add_argument("--venv", type=Path, required=True, help="environment without this project")
     live.add_argument("--scratch", type=Path, help="parent for temporary trees")
-    live.add_argument("--workers", type=int, default=8)
+    live.add_argument("--workers", type=positive, default=8)
     taken = commands.add_parser("admit", help="read findings out of a mined dump")
     taken.add_argument("--dump", type=Path, required=True, help="dump from the review miner")
     taken.add_argument("--out", type=Path, required=True, help="admitted rows, with review text")
@@ -301,7 +323,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     for flag in ("--admitted", "--labels", "--findings"):
         named.add_argument(flag, type=Path, required=True)
     named.add_argument("--model", required=True)
-    named.add_argument("--workers", type=int, default=8)
+    named.add_argument("--workers", type=positive, default=8)
     named.set_defaults(call=label)
     made = commands.add_parser("build", parents=[live], help="screen findings into cases")
     made.add_argument("--findings", type=Path, required=True, help="admitted findings, JSONL")
@@ -311,13 +333,13 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     ran.add_argument("--model", required=True)
     ran.add_argument("--out", type=Path, required=True, help="run file, relative to --dir")
     ran.add_argument("--split", choices=("derive", "heldout"))
-    ran.add_argument("--per-pr", type=int, default=1, help="cases per pull request")
+    ran.add_argument("--per-pr", type=positive, default=1, help="cases per pull request")
     ran.add_argument("--ids", type=Path, help="run only the ids in this file")
-    ran.add_argument("--limit", type=int)
+    ran.add_argument("--limit", type=positive)
     ran.add_argument(
-        "--max-cost-usd", type=float, required=True, help="start no case past this, in this call"
+        "--max-cost-usd", type=budget, required=True, help="start no case past this, in this call"
     )
-    ran.add_argument("--attempts", type=int, default=1)
+    ran.add_argument("--attempts", type=positive, default=1)
     ran.add_argument("--dry-run", action="store_true")
     ran.set_defaults(call=run)
     told = commands.add_parser("report", help="score the runs")
