@@ -68,6 +68,28 @@ class TestThresholdout:
         # E|Lap(s)| = s.
         assert sum(map(abs, errors)) / len(errors) == pytest.approx(0.05, rel=0.1)
 
+    @pytest.mark.parametrize("distance", [0.04, 0.12])
+    def test_the_first_trip_rate_matches_the_two_figure_1_noises(self, distance: float) -> None:
+        sigma, trials = 0.02, 20_000
+        rng = random.Random(11)
+        trips = 0
+        for _ in range(trials):
+            mechanism = study.Thresholdout(threshold=distance, sigma=sigma, budget=1, rng=rng)
+            mechanism.answer(0.5, 0.5)
+            trips += mechanism.budget == 0
+        # P(X + Y > d) for X ~ Lap(a), Y ~ Lap(b), with a = 4 sigma and b = 2 sigma.
+        a, b = 4 * sigma, 2 * sigma
+        tail = a**2 * math.exp(-distance / a) - b**2 * math.exp(-distance / b)
+        assert trips / trials == pytest.approx(tail / (2 * (a**2 - b**2)), abs=0.012)
+
+    def test_only_a_trip_redraws_the_threshold(self) -> None:
+        mechanism = study.Thresholdout(threshold=0.5, sigma=0.001, budget=5, rng=random.Random(2))
+        before = mechanism._noisy_threshold
+        mechanism.answer(0.5, 0.5)
+        assert mechanism._noisy_threshold == before
+        mechanism.answer(1.0, 0.0)
+        assert mechanism._noisy_threshold != before
+
     @pytest.mark.parametrize("bad", [{"sigma": -0.1, "budget": 1}, {"sigma": 0.1, "budget": -1}])
     def test_negative_parameters_are_refused(self, bad: dict[str, float]) -> None:
         with pytest.raises(ValueError, match="non-negative"):
@@ -80,6 +102,11 @@ class TestTheory:
         expected = 1536 * math.log(4 / 0.05)
         assert study.theorem25_min_n(1.0, 1, 1, 0.05) == pytest.approx(expected)
         assert expected > 30 * max(study.HELD_OUT_SIZES)
+
+    def test_theorem_25_grows_with_queries_and_budget(self) -> None:
+        # 1536 * 3 * ln(40 / 0.05), worked by hand.
+        assert study.theorem25_min_n(1.0, 10, 3, 0.05) == pytest.approx(30_803, abs=1)
+        assert study.theorem25_min_n(2.0, 10, 3, 0.05) == pytest.approx(30_803 / 4, abs=1)
 
     def test_epsilon_is_infinite_without_noise(self) -> None:
         assert study.pure_epsilon(10, 0.0, 1) == math.inf
@@ -210,10 +237,32 @@ class TestSimulation:
         assert statistics.stdev(fast) == pytest.approx(statistics.stdev(slow), rel=0.06)
 
     def test_the_control_grid_has_no_noise(self) -> None:
-        grid = study.noise_free_grid(20, True)
+        grid = study.noise_free_grid(study.World(held=20, opt=30, scorer_flip=0.0), True)
         assert {spec.sigma for spec in grid} == {0.0}
         assert {spec.kind for spec in grid} == {"bar", "thresholdout"}
         assert len(set(grid)) == len(grid)
+
+    def test_the_private_arm_covers_both_tests_and_only_small_epsilon(self) -> None:
+        world = study.World(held=20, opt=30, scorer_flip=0.0)
+        specs = study.private_specs(world, True)
+        assert {spec.one_sided for spec in specs} == {True, False}
+        assert all(study.pure_epsilon(20, s.sigma, s.budget) <= 2 for s in specs)
+
+    @pytest.mark.parametrize("horizon", [3, 50])
+    def test_the_grids_follow_the_loop_length(self, horizon: int) -> None:
+        world = study.World(held=20, opt=30, scorer_flip=0.0, horizon=horizon)
+        assert max(spec.budget for spec in study.loose_grid(world, True)) == horizon
+        plain = [spec for spec in study.noise_free_grid(world, True) if spec.kind == "bar"]
+        assert max(spec.cap for spec in plain) == horizon
+
+    @pytest.mark.parametrize(
+        ("noisy", "silent", "pays"),
+        [(0.60, 0.55, True), (0.60, 0.59, False), (0.40, 0.10, False), (0.50, 0.48, True)],
+    )
+    def test_the_adoption_rule_needs_usable_power_and_a_margin(
+        self, noisy: float, silent: float, pays: bool
+    ) -> None:
+        assert study.noise_pays(noisy, silent) is pays
 
     def test_breaking_the_ceiling_zeroes_the_metric(self) -> None:
         assert study.Rates(0.06, 0.9).power_under(0.05) == 0.0

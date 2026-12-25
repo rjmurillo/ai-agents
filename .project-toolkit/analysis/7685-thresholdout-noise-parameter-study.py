@@ -51,6 +51,9 @@ POWER_FLOOR = 0.50
 IMPROVEMENT_MARGIN = 0.02
 TRUE_GAIN = 0.20
 EDIT_CHURN = 0.10
+# Share of its best-scoring edit that the climbing proposer carries forward.
+CLIMB_KEEP = 0.9
+PRIVATE_EPSILON = 2.0
 HORIZON = 10
 CAP = 3
 DRAFTS = 4
@@ -333,7 +336,7 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
     """Run one loop to its first accept. Return ``none``, ``false`` or ``real``.
 
     A zero-gain edit moves tasks both ways and has no effect on the population
-    mean. The proposer keeps half of the best-scoring zero-gain edit so far, so
+    mean. The proposer keeps most of the best-scoring zero-gain edit so far, so
     any number the mechanism shows lets it climb the held-out sample.
     """
     consult = make_consult(spec, rng)
@@ -346,7 +349,7 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
         real = step == real_at
         edit = _draft(rng, world.held, world, real=real)
         if best is not None and not real:
-            keep = rng.getrandbits(world.held)
+            keep = bernoulli_mask(rng, world.held, CLIMB_KEEP)
             edit = _Edit(
                 best.fixes & keep | edit.fixes & ~keep,
                 best.breaks & keep | edit.breaks & ~keep,
@@ -410,21 +413,20 @@ def _bars(**fixed: object) -> list[Spec]:
     return [Spec(bar=bar, **fixed) for bar in ACCEPT_BARS]  # type: ignore[arg-type]
 
 
-def theorem_grid(n: int, no_loss: bool) -> list[Spec]:
+def theorem_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 1: Theorem 25 at tau = 1, the loosest accuracy that means anything."""
-    del n
-    sigma = theorem25_sigma(1.0, HORIZON, FALSE_ACCEPT_CEILING)
+    sigma = theorem25_sigma(1.0, world.horizon, FALSE_ACCEPT_CEILING)
     return _bars(kind="thresholdout", threshold=0.75, sigma=sigma, budget=1, no_loss=no_loss)
 
 
-def paper_grid(n: int, no_loss: bool) -> list[Spec]:
+def paper_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 2: the paper's experiment values, reading its tau as the noise rate."""
-    del n
+    del world
     return _bars(kind="thresholdout", threshold=0.04, sigma=0.01, budget=CAP, no_loss=no_loss)
 
 
 def _scaled(
-    n: int,
+    world: World,
     no_loss: bool,
     epsilons: Iterable[float],
     widths: Iterable[float],
@@ -439,32 +441,32 @@ def _scaled(
         for width in widths
         for spec in _bars(
             kind="thresholdout",
-            threshold=width / math.sqrt(n),
-            sigma=2 * budget / (epsilon * n),
+            threshold=width / math.sqrt(world.held),
+            sigma=2 * budget / (epsilon * world.held),
             budget=budget,
             no_loss=no_loss,
         )
     ]
 
 
-def private_grid(n: int, no_loss: bool) -> list[Spec]:
+def private_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 3: noise set by a privacy target, threshold by sampling error."""
-    return _scaled(n, no_loss, (0.5, 1, 2), (0.0, 0.5, 1.0), (1, CAP))
+    return _scaled(world, no_loss, (0.5, 1, 2), (0.0, 0.5, 1.0), (1, CAP))
 
 
-def loose_grid(n: int, no_loss: bool) -> list[Spec]:
+def loose_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 4: spend privacy freely, up to an epsilon that protects nothing."""
-    return _scaled(n, no_loss, (5, 20, 100), (0.0, 0.5, 1.0, 2.0, 4.0), (1, CAP, HORIZON))
+    return _scaled(world, no_loss, (5, 20, 100), (0.0, 0.5, 1.0, 2.0, 4.0), (1, CAP, world.horizon))
 
 
-def reveal_grid(n: int, no_loss: bool) -> list[Spec]:
+def reveal_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 5: a negative threshold, so nearly every query reads the holdout."""
-    return _scaled(n, no_loss, (20, 100, 1000), (-2.0, -1.0), (CAP, HORIZON))
+    return _scaled(world, no_loss, (20, 100, 1000), (-2.0, -1.0), (CAP, world.horizon))
 
 
-def one_sided_grid(n: int, no_loss: bool) -> list[Spec]:
+def one_sided_grid(world: World, no_loss: bool) -> list[Spec]:
     """Iteration 6: Remark 26, so an unlucky training sample spends no budget."""
-    specs = private_grid(n, no_loss) + loose_grid(n, no_loss)
+    specs = private_grid(world, no_loss) + loose_grid(world, no_loss)
     return [replace(spec, one_sided=True) for spec in specs]
 
 
@@ -478,11 +480,17 @@ ITERATIONS = (
 )
 
 
-def noise_free_grid(n: int, no_loss: bool) -> list[Spec]:
+def noise_free_grid(world: World, no_loss: bool) -> list[Spec]:
     """Control: every distinct setting above with sigma set to zero, plus a plain bar."""
-    silent = {replace(s, sigma=0.0): None for grid in ITERATIONS for s in grid(n, no_loss)}
-    plain = [s for cap in (CAP, HORIZON) for s in _bars(kind="bar", cap=cap, no_loss=no_loss)]
+    silent = {replace(s, sigma=0.0): None for grid in ITERATIONS for s in grid(world, no_loss)}
+    plain = [s for cap in (CAP, world.horizon) for s in _bars(kind="bar", cap=cap, no_loss=no_loss)]
     return [*silent, *plain]
+
+
+def private_specs(world: World, no_loss: bool) -> list[Spec]:
+    """Every distinct setting above whose noise still gives a small epsilon."""
+    pool = {s: None for grid in ITERATIONS for s in grid(world, no_loss)}
+    return [s for s in pool if pure_epsilon(world.held, s.sigma, s.budget) <= PRIVATE_EPSILON]
 
 
 BASE_ARMS = {
@@ -519,6 +527,11 @@ def tune(world: World, specs: Sequence[Spec], *, loops: int) -> tuple[Spec, Rate
     return min(tried, key=lambda row: rank(row, TUNE_CEILING))
 
 
+def noise_pays(noisy: float, noise_free: float) -> bool:
+    """Apply the frozen adoption rule to two feasible powers."""
+    return noisy >= POWER_FLOOR and noisy - noise_free >= IMPROVEMENT_MARGIN
+
+
 def _cell(job: tuple[str, int, bool, float, int, int, int]) -> dict[str, object]:
     """Tune and confirm one cell. Return a flat row."""
     regime, held, no_loss, true_gain, horizon, tune_loops, confirm_loops = job
@@ -526,10 +539,10 @@ def _cell(job: tuple[str, int, bool, float, int, int, int]) -> dict[str, object]
         held, optimize_size(held), SCORER_FLIP_RATES[regime], true_gain=true_gain, horizon=horizon
     )
 
-    steps = [tune(world, grid(held, no_loss), loops=tune_loops) for grid in ITERATIONS]
+    steps = [tune(world, grid(world, no_loss), loops=tune_loops) for grid in ITERATIONS]
     best, _ = max(steps, key=lambda step: step[1].power_under(TUNE_CEILING))
-    private, _ = steps[ITERATIONS.index(private_grid)]
-    control, _ = tune(world, noise_free_grid(held, no_loss), loops=tune_loops)
+    private, _ = tune(world, private_specs(world, no_loss), loops=tune_loops)
+    control, _ = tune(world, noise_free_grid(world, no_loss), loops=tune_loops)
     row: dict[str, object] = {
         "horizon": horizon,
         "true_gain": true_gain,
@@ -537,11 +550,15 @@ def _cell(job: tuple[str, int, bool, float, int, int, int]) -> dict[str, object]
         "held": held,
         "no_loss_clause": no_loss,
     }
+    feasible: dict[str, float] = {}
     arms = BASE_ARMS | {"thresholdout": best, "private": private, "noise_free": control}
     for name, spec in arms.items():
         rates = measure(world, spec, loops=confirm_loops, seed=CONFIRM_SEED)
         row[f"{name}_false_accept"] = rates.false_accept
         row[f"{name}_power"] = rates.power
+        feasible[name] = rates.power_under(FALSE_ACCEPT_CEILING)
+        row[f"{name}_usable"] = feasible[name] >= POWER_FLOOR
+    row["noise_pays"] = noise_pays(feasible["thresholdout"], feasible["noise_free"])
     for name, spec in (("thresholdout", best), ("private", private)):
         row |= {
             f"{name}_threshold": round(spec.threshold, 4),
