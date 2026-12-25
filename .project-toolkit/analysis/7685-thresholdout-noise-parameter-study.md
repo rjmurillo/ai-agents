@@ -130,11 +130,11 @@ Mean power of the first-pass winner on the tuning seed, at the 0.04 tuning ceili
 | 5 | `reveal_grid` | 0.296 | +0.034 |
 | 6 | `one_sided_grid` | 0.248 | -0.049 |
 
-The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the usable settings below have epsilon from 6 to 100.
+The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the usable settings below have epsilon from 5 to 100.
 
 ### Parameters by held-out size range
 
-T and sigma are in query units, where one task is 1/n. The accept bar is in gain units. `none` marks a cell where no setting has power within the ceiling. Both tables keep the no-loss clause.
+T and sigma are in query units, where one task is 1/n. The accept bar is in gain units. `none` marks a cell where the chosen setting showed no power within the ceiling on the second seed. Both tables keep the no-loss clause.
 
 With 10 candidates:
 
