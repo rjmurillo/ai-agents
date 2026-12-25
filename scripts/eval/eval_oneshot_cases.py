@@ -212,7 +212,9 @@ def build(args: argparse.Namespace) -> int:
         each_done(jobs, args.workers, out)
     latest = {row["fix"]: row for row in read_rows(out)}
     rows = sorted(latest.values(), key=itemgetter("pr", "fix"))
-    out.write_text(render_rows(rows), encoding="utf-8")
+    whole = out.with_suffix(".tmp")
+    whole.write_text(render_rows(rows), encoding="utf-8")
+    whole.replace(out)  # a stop during the write must not lose a frozen grader
     say({"candidates": len(rows), "ready": sum(r["status"] == READY for r in rows)})
     return EXIT_OK
 
@@ -224,10 +226,11 @@ def run(args: argparse.Namespace) -> int:
     """
     out = args.dir / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    seen = {row["id"] for row in read_rows(out)} if out.exists() else set()
+    ran = read_rows(out) if out.exists() else []
+    seen = {(row["id"], row["grader"]) for row in ran if row["model"] == args.model}
     ids = args.ids.read_text(encoding="utf-8").split() if args.ids else None
     picked = report.select_cases(read_rows(args.dir / CORPUS), args.split, args.per_pr, ids)
-    todo = [row for row in picked if row["id"] not in seen][: args.limit]
+    todo = [row for row in picked if (row["id"], row["grader"]) not in seen][: args.limit]
     say({"cases": len(todo), "already_run": len(seen), "model": args.model})
     if args.dry_run or not todo:
         return EXIT_OK

@@ -99,7 +99,7 @@ the rate limit too.
 limit ended cost 107.62 USD of the total and gave no result.
 
 - **Spread between models.** `claude-haiku-5-5` ran on 29 of the 88 cases that
-  count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.86 USD. The cases
+  count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.62 USD. The cases
   are hard for both models, so today they do not separate them. The run was
   stopped early to free the rate-limited account, so the 29 are the first to
   finish and not a random sample.
@@ -168,8 +168,8 @@ uv run python scripts/eval/eval_oneshot_cases.py report
 `run` needs Linux with `bwrap`, the pull request commits in the local clone, the
 `claude` CLI, and `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a gateway
 on plain HTTP on the same machine. `VENV` is a virtual environment with this repository's test
-dependencies and without this project installed. A run resumes: a case that has
-a row in the run file is skipped. To repeat a `no-result` case, put its id in a
+dependencies and without this project installed. A run resumes: a case is skipped when
+the run file has a row for it with the same model and the current grader. To repeat a `no-result` case, put its id in a
 file, pass that file with `--ids`, and use a new `--out` file whose name extends
 the old one, such as `NAME-retry.jsonl`. `report` reads files in name order and takes the first
 attempt that has a result. `--max-cost-usd` covers one call, and sessions in

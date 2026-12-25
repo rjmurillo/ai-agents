@@ -51,9 +51,10 @@ def test_an_accepted_finding_on_source_after_the_frozen_window_is_kept() -> None
     expect_equal(funnel, {"threads": 2, "accepted": 2, "on_source": 1, "admitted": 1})
 
 
-def test_a_pull_request_past_the_last_one_is_left_out() -> None:
-    rows, funnel = intake.admit(dump(thread(SOURCE, 1)), PR - 1, git)
-    expect_equal((rows, funnel["threads"]), ([], 0))
+@pytest.mark.parametrize(("last_pr", "kept"), [(PR - 1, 0), (PR, 1)])
+def test_only_a_pull_request_past_the_last_one_is_left_out(last_pr: int, kept: int) -> None:
+    rows, funnel = intake.admit(dump(thread(SOURCE, 1)), last_pr, git)
+    expect_equal((len(rows), funnel["threads"]), (kept, kept))
 
 
 def test_a_fix_that_git_cannot_find_is_counted_not_kept() -> None:

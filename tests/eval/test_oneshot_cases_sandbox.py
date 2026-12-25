@@ -117,7 +117,7 @@ def test_borrowed_history_resolves_head_without_changes(repo: Path, tmp_path: Pa
     sha = commit(repo, {"a.py": "1\n"}, "one")
     tree = tmp_path / "tree"
     sandbox.export_tree(repo, sha, tree)
-    expect_equal(sandbox.borrow_history(repo, sha, tree), repo / ".git")
+    expect_equal(sandbox.borrow_history(repo, sha, tree), repo / ".git/objects")
     expect_equal(sandbox.git(tree, "rev-parse", "HEAD").strip(), sha)
     expect_equal(sandbox.git(tree, "diff", "--name-only"), "")
 
@@ -196,6 +196,19 @@ def test_argv_never_carries_the_token(tmp_path: Path, monkeypatch: pytest.Monkey
     expect("sentinel-token" not in " ".join(argv), "the token is on the command line")
     expect("http://127.0.0.1:8317/v1x" in argv, "the model URL is not the relay")
     expect_equal(argv[-3:], ["/opt/claude", "--print", "hi"])
+
+
+PYTHON_ROOT = (Path(sys.prefix) / "bin/python").resolve().parents[1]
+
+
+@pytest.mark.parametrize("home", [PYTHON_ROOT / "me", Path(sys.prefix), Path(sys.prefix) / "me"])
+def test_a_python_mount_that_holds_the_home_directory_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path
+) -> None:
+    box = make_sandbox(tmp_path)
+    monkeypatch.setattr(Path, "home", lambda: home)
+    with pytest.raises(sandbox.SandboxError, match="holds the home directory"):
+        box.argv(["true"])
 
 
 def usable_bwrap() -> bool:

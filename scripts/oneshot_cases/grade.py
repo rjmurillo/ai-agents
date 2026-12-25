@@ -182,8 +182,10 @@ def score(
 ) -> Record:
     """``hidden`` maps each hidden test to the digest of its failure on the
     reviewed code. A hidden test without an outcome was skipped, or its file did not
-    import. It showed no behavior, so ``behavior_fail`` leaves it out. The solver's
-    source can add a test, so an extra pass must not offset a visible failure.
+    import. It showed no behavior, so ``behavior_fail`` leaves it out.
+
+    ``regression`` is how many visible tests must pass. A visible test that fails
+    counts on its own, so a test that is new to the grader cannot make up for it.
 
     Returns:
         Counts only: no test name, no assertion text (issue #8331 amendment).
