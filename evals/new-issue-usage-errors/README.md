@@ -28,13 +28,16 @@ caller can check, such as a body without a Step 0 block.
 - `body-step0`: two problems in a `## Step 0` block that the body carries.
 - `one-answer`: two problems in the text of one answer.
 
-Three kinds of error are outside the cases, because the script cannot know them yet:
+The script cannot know three kinds of error yet, so they are outside the cases:
 
 - `argparse` reports its own errors, such as a missing `--source`, before the script checks
   anything.
 - The checks on one body file run in order. A file that does not exist has no mode.
 - Errors inside a body that the script could not read, or that has no line breaks, show up
   after that body is fixed.
+
+Unit tests, not cases, cover an invalid `--owner` or `--repo` and a secret in a Step 0 block.
+A secret hidden in a comment shows up only after the secrets in the answers are gone.
 
 ## Results
 

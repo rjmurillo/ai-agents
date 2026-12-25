@@ -215,31 +215,27 @@ def _body_evidence_errors(
     if blocked_by.strip() or signal.strip():
         errors.append("Body already carries a Step 0 block; drop --blocked-by and --signal.")
     required_when = "--source=agent" if source == "agent" else "the body carries a Step 0 block"
-    named: Counter[str] = Counter()
+    secrets: list[str] = []
     for key in _STEP0_KEYS:
         field = f"Step 0 ### {key}"
         answer = _step0_answer(section, key)
         errors.extend(answer_errors(field, answer, required_when))
-        reasons = _secret_reasons(answer)
-        errors.extend(_secret_errors(field, reasons))
-        named += reasons
-    # The raw regions hold the answers too, so only a secret that no answer
-    # already named is reported against the block.
-    in_regions = sum(map(_secret_reasons, _raw_step0_regions(body)), Counter())
-    return errors + _secret_errors("Step 0 block", in_regions - named)
+        secrets.extend(_secret_errors(field, answer))
+    if not secrets:
+        # The raw text repeats the answers, and a comment inside a secret can
+        # change which reasons fire. Reporting both would name one secret twice.
+        for region in _raw_step0_regions(body):
+            secrets.extend(_secret_errors("Step 0 block", region))
+    return errors + secrets
 
 
-def _secret_reasons(text: str) -> Counter[str]:
-    """Find the secret-shaped values in ``text``.
+def _secret_errors(field: str, text: str) -> list[str]:
+    """Refuse body evidence that carries a secret; the body is published as-is.
 
     Returns:
-        How many values each reason flags.
+        One error for each kind of secret, with a count when there are several.
     """
-    return Counter(_redactor.redact_ci_sink(text).reasons)
-
-
-def _secret_errors(field: str, reasons: Counter[str]) -> list[str]:
-    """Refuse body evidence that carries a secret; the body is published as-is."""
+    reasons = Counter(_redactor.redact_ci_sink(text).reasons)
     return [
         f"{field} carries a secret-shaped value ({reason}{f', {n} times' if n > 1 else ''}); "
         "remove it before filing"

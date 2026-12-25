@@ -115,6 +115,22 @@ def test_missing_body_file_with_another_error_is_invalid_params(
     expect_equal(refused.error["Type"], "InvalidParams")
 
 
+def test_missing_body_file_first_does_not_set_the_shared_type(
+    refused: Refused, tmp_path: Path
+) -> None:
+    message = refused(*AGENT, "--body-file", str(tmp_path / "no.md"))
+    expect(message.startswith("3 usage errors: [1] Body file not found"), message)
+    expect_equal(refused.error["Type"], "InvalidParams")
+
+
+def test_a_hedge_is_named_without_a_condition_when_the_body_is_unread(
+    refused: Refused, shared_body: str
+) -> None:
+    flags = ["--blocked-by", BLOCKED_BY, "--signal", "we believe it breaks"]
+    message = refused(*AGENT, *flags, "--body-file", shared_body)
+    expect(message.endswith(" [2] --signal contains hedge phrase 'we believe'"), message)
+
+
 def test_errors_in_every_input_are_named_in_order(refused: Refused) -> None:
     argv = ["--title", "", "--source", "agent", "--milestone", " ", "--labels", "source:human"]
     names = ["--owner", "bad owner", "--repo", "bad/repo"]
@@ -176,10 +192,19 @@ def test_one_answer_names_its_heading_and_every_hedge(refused: Refused) -> None:
         (f"run 1 leaked {TOKEN} and {OTHER_TOKEN}", ["Step 0 ### Q5"]),
         (f"run 1 leaked {TOKEN} and {AWS_KEY}", ["Step 0 ### Q5", "Step 0 ### Q5"]),
         (f"run 1 failed <!-- {TOKEN} -->", ["Step 0 block"]),
-        (f"run 1 leaked {TOKEN} <!-- {OTHER_TOKEN} -->", ["Step 0 ### Q5", "Step 0 block"]),
+        (f"run 1 leaked {TOKEN} <!-- {OTHER_TOKEN} -->", ["Step 0 ### Q5"]),
+        (f"run 1 Authorization: <!-- x -->Bearer {TOKEN}", ["Step 0 ### Q5"]),
         (f"run 1\n\n## Notes\n\n```\n## Step 0\n{TOKEN}\n```", ["Step 0 block"]),
     ],
-    ids=["visible", "two-alike", "two-kinds", "hidden", "visible-and-hidden", "second-region"],
+    ids=[
+        "visible",
+        "two-alike",
+        "two-kinds",
+        "hidden",
+        "visible-and-hidden",
+        "split-by-comment",
+        "second-region",
+    ],
 )
 def test_each_step0_secret_is_named_and_never_shown(
     refused: Refused, answer: str, named: list[str]
