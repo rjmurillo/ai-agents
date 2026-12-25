@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/provider-capacity-429-1",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "e787bf3e154a1ba3462e87bacb9386c32103985866c32fc080b98876ff4cbd85",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "d3e9a883062bd9d40d160690802d967ac197687b",
+  "key": "fix/provider-capacity-429-1",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-25T15:36:14Z",
+  "verdict": ""
+}
