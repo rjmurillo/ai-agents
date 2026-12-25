@@ -14,6 +14,8 @@
 | `plug`: plugin, prompt unchanged | 5, 4, 4 | 13 | 221,684 | 8 | 8.38 |
 | `forced`: plugin, told to start `build` | 2, 6, 4 | 12 | 355,237 | 10 | 9.89 (52 of 54 runs) |
 
+Dollars are the CLI list price, as data only. The runs used a subscription and had no price limit (owner ruling, 2026-12-25). The rules of this probe use tokens, not dollars.
+
 | Comparison | R (tokens) | Net resolved | One-sided p for a gain |
 |---|---|---|---|
 | `forced` against `plug` (registered) | 1.60 | -1 of 54 | 0.72 |

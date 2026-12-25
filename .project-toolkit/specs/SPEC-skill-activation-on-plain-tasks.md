@@ -50,6 +50,12 @@ The owner answered yes to: "should the goal change from 'skills start' to 'skill
 
 REQ-4 is measured (`evals/reports/skill-forced-cost-probe-2026-12-25/report.md`). On 18 hard SWE-bench Verified tasks with 3 repeats, a forced `build` used 1.60 times the median tokens of the same plugin without it, and resolved 12 of 54 against 13 of 54. No plugin resolved 10 of 54. Acceptance criterion 7 applies: lever work stops, and the fail goes to the owner. The probe covers `build` on bug fixes only.
 
+### Owner ruling on spend, 2026-12-25
+
+All runs for this spec use subscription quota, which is lost if it is not used. The owner ruled that they have no price limit. Spend is not a constraint or a stop rule for evals on a subscription. The $24 limit in the first finish-the-draft trial brief is retired. Dollar figures in the reports are CLI list prices, kept as data.
+
+The ruling covers what an eval costs to run. It does not change acceptance criterion 7, which compares the tokens that a started skill uses with the tokens used without it. The owner's decision to close the activation work and record the fail on #7914 is still open.
+
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
@@ -90,7 +96,7 @@ A plugin installer on Claude Code, claude-sonnet-5-5, high effort, headless, who
 
 ### Q4 Narrowest Wedge
 
-Two measurements, no fix. First, an activation measurement on plain prompts with edit tools, with oracle and negative controls. Second, a forced-fire probe that measures what one fired coding skill costs and whether it helps. The fix, if any, comes after both and after the owner's per-skill decision. Spend: not set, the owner sets it (see the owner input on spend in the PRD).
+Two measurements, no fix. First, an activation measurement on plain prompts with edit tools, with oracle and negative controls. Second, a forced-fire probe that measures what one fired coding skill costs and whether it helps. The fix, if any, comes after both and after the owner's per-skill decision. Spend: no limit for runs on a subscription (owner ruling, 2026-12-25).
 
 ### Q5 Observation
 
@@ -238,7 +244,7 @@ Only the owner can answer these. Topic names refer to "Owner inputs" in `.projec
 4. What guardrail covers review and PR work, or is the statement "none exists" accepted? Owner: Richard. Topic: the owner input on the outcome to measure.
 5. Which models and modes count (interactive or headless)? Owner: Richard. Topic: the owner input on target user, models, and mode.
 6. What values replace the provisional defaults: activation entry condition, runs per arm, comparable cost? Owner: Richard. Topic: the owner input on thresholds.
-7. What spend covers the probe and later runs? Owner: Richard. Topic: the owner input on spend.
+7. What spend covers the probe and later runs? Owner: Richard. Topic: the owner input on spend. Answered 2026-12-25: no price limit for subscription runs (see Owner ruling on spend).
 8. Which owner runs REQ-1, and who owns the harness work in #7877? Owner: not set.
 
 Assumptions: A1 the benchmark proxy stands for a plain-request installer (owner: Richard). A2 the tier counts hold on the shipped tree at `df26bfb752` (2026-11-29): not run (owner: implementing thread). A3 an opted-out skill leaves the listing (owner: implementing thread).

@@ -10,7 +10,7 @@ Surprise: the record says skills do not start on plain prompts on `claude-sonnet
 - Claude Code 2.1.357, `claude-sonnet-5-5`, effort high, full plugin from `85fe09e327` (2026-12-23), 65 skills and 21 agents listed. `Edit`, `Write`, and `Bash` were available.
 - One run per tuning prompt, 101 runs. Held-out prompts were not run. Every run was served only by the pinned model. No errors or timeouts.
 - "Acceptable" means the first skill started is the label or a listed alternative, and it started before the first edit. Edits made through Bash are found by pattern.
-- Recorded list price: $10.38 for the baseline, $4.61 for the wording test, $1.13 for the pilot.
+- Recorded list price: $10.38 for the baseline, $4.61 for the wording test, $1.13 for the pilot. Data only: these are subscription runs with no price limit (owner ruling, 2026-12-25).
 - No thresholds were registered before the runs. This is a baseline, not a gate result.
 
 Controls, one pilot run each: a prompt that orders `build` started `build`. The same PR prompt without the plugin started nothing.

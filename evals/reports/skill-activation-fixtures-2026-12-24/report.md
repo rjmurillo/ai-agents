@@ -11,7 +11,7 @@ Recommendation: do not ship the candidate text.
 - Current text: `main` at `d435894955f8a6c5c303a7390805f3f4e73f1f35` (2026-12-24), which includes #8424. Candidate: the same tree with one changed line, the `pr` description, in a local trial commit that is on no branch.
 - `claude-sonnet-5-5`, effort high, `evals/workflow_value` jail and stand-in forge. Every counted run was served only by that model.
 - Candidate text (226 characters): "PR work, load before you edit: fix a failing check, review finding, or bot remark, quoted or linked (/pr-review 1234); is a reviewer claim true (dead code, race)?; babysit, triage, merge, take over, modernize; PR/issue verdict"
-- Recorded list price: $36.27 for the tuning runs and $11.11 for the held-out runs.
+- Recorded list price: $36.27 for the tuning runs and $11.11 for the held-out runs. Data only: these are subscription runs with no price limit (owner ruling, 2026-12-25).
 
 ## Question 1: non-PR prompts on projects that hold the target
 
