@@ -581,3 +581,17 @@ seven commits of 2026-12-24 change files on the list of "What makes the
 numbers void": `bd7e536aee`, `a46e57e65b`, `0f4ed420ac`, `9612cb263a`,
 `f642ebf660`, `1e51b5ec4b` and `bf93fc4281`. Both arms hold those
 changes.
+
+**Note, 2026-12-25, the session of set 11 was stopped and resumed.** This
+note was committed before the resume. The session started at 21:13:46 UTC
+on 2026-12-24. It ended without its end line between 01:11:39 and 01:14:44
+UTC on 2026-12-25, when the agent run that started it failed. The cause is
+the host tool, not a run of the hook. Python pairs 1 to 19 have both
+records. Pair 20 has no output file of either arm, so no figure of it was
+seen. The `markdown`, `workflows` and cold `python` samples did not start.
+
+The resume runs the same `session11.py` with the same arms, order, sample
+sizes and rules. The driver keeps each recorded run and does not repeat
+it, so it goes on at pair 20. The person who resumes it read the wall
+times in the session log before the resume. No run is dropped or made
+again because of them. Results state the gap between pairs 19 and 20.
