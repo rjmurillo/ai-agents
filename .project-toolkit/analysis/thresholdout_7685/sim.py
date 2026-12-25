@@ -11,25 +11,26 @@ a real edit does and lifts nothing else, which is the threat ADR-087 names. A
 restarting proposer memorizes too, but drafts each candidate from scratch, which
 gives the most independent tries.
 
-``thresholdout_study_7685.py`` holds the frozen protocol and the settings.
+``study.py`` holds the frozen protocol and the settings.
 """
 
 from __future__ import annotations
 
+import importlib
 import math
-import random
-import sys
 from bisect import bisect_left
 from collections.abc import Callable
-from dataclasses import dataclass, replace
 from functools import cache
+from hashlib import sha512
 from itertools import accumulate
-from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
-# E402: the path insert above must run first when this file is run by path.
-from _optimizer_core import ScoreEvidence, gate, split_tasks  # noqa: E402
+from scripts.utils.resampling import sample_stream
+
+if TYPE_CHECKING:
+    from random import Random
+
+core = importlib.import_module("scripts.eval._optimizer_core")
 
 TRUE_GAIN = 0.20
 EDIT_CHURN = 0.10
@@ -44,12 +45,20 @@ _MASK_BITS = 10
 
 
 def theorem25_sigma(tau: float, queries: int, beta: float) -> float:
-    """Return the noise rate Theorem 25 prescribes for accuracy ``tau``."""
+    """Return the noise rate Theorem 25 prescribes for accuracy ``tau``.
+
+    Returns:
+        The noise rate sigma.
+    """
     return tau / (96 * math.log(4 * queries / beta))
 
 
 def theorem25_min_n(tau: float, queries: int, budget: int, beta: float) -> float:
-    """Return the smaller of the two holdout sizes Theorem 25 accepts."""
+    """Return the smaller of the two holdout sizes Theorem 25 accepts.
+
+    Returns:
+        A task count, before rounding.
+    """
     sigma = theorem25_sigma(tau, queries, beta)
     t, b = tau / 8, beta / (2 * queries)
     n0 = max(2 * budget / (sigma * t), math.log(6 / b) / t**2)
@@ -58,19 +67,26 @@ def theorem25_min_n(tau: float, queries: int, budget: int, beta: float) -> float
 
 
 def pure_epsilon(n: int, sigma: float, budget: int) -> float:
-    """Return Lemma 23's pure differential-privacy parameter, 2B/(sigma n)."""
+    """Return Lemma 23's pure differential-privacy parameter, 2B/(sigma n).
+
+    Returns:
+        Epsilon, or infinity without noise.
+    """
     return math.inf if sigma == 0 else 2 * budget / (sigma * n)
 
 
 @cache
 def mcnemar_tail(gains: int, losses: int) -> float:
-    """Return the one-sided exact tail ``mcnemar_exact`` reports for counts."""
+    """Return the one-sided exact tail ``mcnemar_exact`` reports for counts.
+
+    Returns:
+        The p-value.
+    """
     total = gains + losses
     return float(sum(math.comb(total, k) for k in range(gains, total + 1)) / 2**total)
 
 
-@dataclass(frozen=True)
-class Observation:
+class Observation(NamedTuple):
     """What one scored candidate looks like to a mechanism."""
 
     train_gain: float
@@ -79,8 +95,7 @@ class Observation:
     held_losses: int
 
 
-@dataclass(frozen=True)
-class Reply:
+class Reply(NamedTuple):
     """A mechanism's answer: the verdict and the number the proposer sees."""
 
     accept: bool
@@ -90,8 +105,7 @@ class Reply:
 Consult = Callable[[Observation], Reply | None]
 
 
-@dataclass(frozen=True)
-class Spec:
+class Spec(NamedTuple):
     """One mechanism setting. ``sigma`` and ``threshold`` are in [0, 1] query units."""
 
     kind: str
@@ -111,9 +125,9 @@ def _gate_consult(spec: Spec) -> Consult:
 
     def consult(seen: Observation) -> Reply | None:
         nonlocal used
-        verdict = gate(
-            ScoreEvidence(0.5 + seen.held_gain / 2, provenance),
-            ScoreEvidence(0.5, provenance),
+        verdict = core.gate(
+            core.ScoreEvidence(0.5 + seen.held_gain / 2, provenance),
+            core.ScoreEvidence(0.5, provenance),
             sel_consultations=used,
             max_consultations=spec.cap,
             discordant_loss=seen.held_losses,
@@ -142,8 +156,12 @@ def _bar_consult(spec: Spec, *, one_bit: bool) -> Consult:
     return consult
 
 
-def laplace(rng: random.Random, scale: float) -> float:
-    """Draw from Lap(scale). A zero scale returns zero."""
+def laplace(rng: Random, scale: float) -> float:
+    """Draw from Lap(scale). A zero scale returns zero.
+
+    Returns:
+        One draw.
+    """
     if scale == 0:
         return 0.0
     return (rng.expovariate(1.0) - rng.expovariate(1.0)) * scale
@@ -162,34 +180,37 @@ class Thresholdout:
         threshold: float,
         sigma: float,
         budget: int,
-        rng: random.Random,
+        rng: Random,
         one_sided: bool = False,
     ) -> None:
-        if sigma < 0:
-            raise ValueError(f"sigma must be non-negative, got {sigma}")
-        if budget < 0:
-            raise ValueError(f"budget must be non-negative, got {budget}")
+        if min(sigma, budget) < 0:
+            message = f"sigma and budget must be non-negative, got {sigma} and {budget}"
+            raise ValueError(message)
         self._threshold = threshold
         self._sigma = sigma
         self._rng = rng
         self._one_sided = one_sided
         self.budget = budget
-        self._noisy_threshold = threshold + laplace(rng, 2 * sigma)
+        self.noisy_threshold = threshold + laplace(rng, 2 * sigma)
 
     def answer(self, train_mean: float, held_mean: float) -> float | None:
-        """Answer one query, or None (the paper's bottom) once the budget is gone."""
+        """Answer one query.
+
+        Returns:
+            The answer, or None (the paper's bottom) once the budget is gone.
+        """
         if self.budget < 1:
             return None
         eta = laplace(self._rng, 4 * self._sigma)
         gap = train_mean - held_mean
-        if (gap if self._one_sided else abs(gap)) <= self._noisy_threshold + eta:
+        if (gap if self._one_sided else abs(gap)) <= self.noisy_threshold + eta:
             return train_mean
         self.budget -= 1
-        self._noisy_threshold = self._threshold + laplace(self._rng, 2 * self._sigma)
+        self.noisy_threshold = self._threshold + laplace(self._rng, 2 * self._sigma)
         return held_mean + laplace(self._rng, self._sigma)
 
 
-def _thresholdout_consult(spec: Spec, rng: random.Random) -> Consult:
+def _thresholdout_consult(spec: Spec, rng: Random) -> Consult:
     mechanism = Thresholdout(
         threshold=spec.threshold,
         sigma=spec.sigma,
@@ -210,26 +231,36 @@ def _thresholdout_consult(spec: Spec, rng: random.Random) -> Consult:
     return consult
 
 
-def make_consult(spec: Spec, rng: random.Random) -> Consult:
-    """Build a fresh mechanism for one loop."""
-    if spec.kind == "gate":
-        return _gate_consult(spec)
-    if spec.kind == "bar":
-        return _bar_consult(spec, one_bit=False)
-    if spec.kind == "one_bit":
-        return _bar_consult(spec, one_bit=True)
-    if spec.kind == "thresholdout":
-        return _thresholdout_consult(spec, rng)
-    raise ValueError(f"unknown mechanism {spec.kind!r}")
+def make_consult(spec: Spec, rng: Random) -> Consult:
+    """Build a fresh mechanism for one loop.
+
+    Returns:
+        A function that answers one scored candidate at a time.
+
+    Raises:
+        ValueError: The setting names no known mechanism.
+    """
+    builders: dict[str, Callable[[], Consult]] = {
+        "gate": lambda: _gate_consult(spec),
+        "bar": lambda: _bar_consult(spec, one_bit=False),
+        "one_bit": lambda: _bar_consult(spec, one_bit=True),
+        "thresholdout": lambda: _thresholdout_consult(spec, rng),
+    }
+    if spec.kind not in builders:
+        message = f"unknown mechanism {spec.kind!r}"
+        raise ValueError(message)
+    return builders[spec.kind]()
 
 
-def bernoulli_mask(rng: random.Random, bits: int, probability: float) -> int:
-    """Return ``bits`` independent coin flips packed in an int."""
+def bernoulli_mask(rng: Random, bits: int, probability: float) -> int:
+    """Return ``bits`` independent coin flips packed in an int.
+
+    Returns:
+        The packed flips.
+    """
     level = round(probability * (1 << _MASK_BITS))
-    if level <= 0:
-        return 0
-    if level >= 1 << _MASK_BITS:
-        return (1 << bits) - 1
+    if not 0 < level < 1 << _MASK_BITS:
+        return (1 << bits) - 1 if level > 0 else 0
     mask = 0
     for place in range(_MASK_BITS):
         draw = rng.getrandbits(bits)
@@ -238,16 +269,24 @@ def bernoulli_mask(rng: random.Random, bits: int, probability: float) -> int:
 
 
 def optimize_size(held: int) -> int:
-    """Return the optimize-group size that ``split_tasks`` pairs with ``held``."""
+    """Return the optimize-group size that ``split_tasks`` pairs with ``held``.
+
+    Returns:
+        The number of optimize tasks.
+
+    Raises:
+        ValueError: No split at the ratio holds out that many tasks.
+    """
     total = round(held / SEL_RATIO)
-    split = split_tasks([f"t{i}" for i in range(total)], seed="7685", sel_ratio=SEL_RATIO)
-    if len(split.sel) != held:
-        raise ValueError(f"no split at ratio {SEL_RATIO} holds out {held} tasks")
+    split = core.split_tasks([f"t{i}" for i in range(total)], seed="7685", sel_ratio=SEL_RATIO)
+    drawn = len(split.sel)
+    if drawn != held:
+        message = f"no split at ratio {SEL_RATIO} holds out {held} tasks"
+        raise ValueError(message)
     return len(split.opt)
 
 
-@dataclass(frozen=True)
-class World:
+class World(NamedTuple):
     """One simulated setting."""
 
     held: int
@@ -261,21 +300,31 @@ class World:
     climb_keep: float = CLIMB_KEEP
 
 
-@dataclass(frozen=True)
-class _Edit:
+class Edit(NamedTuple):
+    """The tasks an edit fixes and breaks, one bit per task."""
+
     fixes: int
     breaks: int
 
 
-def _draft(rng: random.Random, bits: int, world: World, *, real: bool) -> _Edit:
+def draft(rng: Random, bits: int, world: World, *, real: bool) -> Edit:
+    """Draw one candidate edit.
+
+    Returns:
+        The real edit, or a zero-gain edit that moves tasks both ways.
+    """
     if real:
         # Half the tasks fail, so fixing 2g of those lifts the pass rate by g.
-        return _Edit(bernoulli_mask(rng, bits, 2 * world.true_gain), 0)
-    return _Edit(bernoulli_mask(rng, bits, world.churn), bernoulli_mask(rng, bits, world.churn))
+        return Edit(bernoulli_mask(rng, bits, 2 * world.true_gain), 0)
+    return Edit(bernoulli_mask(rng, bits, world.churn), bernoulli_mask(rng, bits, world.churn))
 
 
-def _score(rng: random.Random, bits: int, base: int, edit: _Edit, flip: float) -> tuple[int, int]:
-    """Return (wins, losses) of the edited artifact against the incumbent."""
+def score(rng: Random, bits: int, base: int, edit: Edit, flip: float) -> tuple[int, int]:
+    """Return (wins, losses) of the edited artifact against the incumbent.
+
+    Returns:
+        The wins and the losses.
+    """
     outcome = (base | edit.fixes) & ~(edit.breaks & base)
     outcome ^= bernoulli_mask(rng, bits, flip)
     return (outcome & ~base).bit_count(), (base & ~outcome).bit_count()
@@ -290,16 +339,23 @@ def _binomial_cdf(trials: int, probability: float) -> tuple[float, ...]:
     return tuple(accumulate(masses))
 
 
-def binomial(rng: random.Random, trials: int, probability: float) -> int:
-    """Draw a success count by inverting the exact distribution."""
+def binomial(rng: Random, trials: int, probability: float) -> int:
+    """Draw a success count by inverting the exact distribution.
+
+    Returns:
+        The number of successes.
+    """
     return min(trials, bisect_left(_binomial_cdf(trials, probability), rng.random()))
 
 
-def _train_gain(rng: random.Random, failing: int, world: World, *, lifts: bool) -> float:
+def train_gain(rng: Random, failing: int, world: World, *, lifts: bool) -> float:
     """Return the optimize-group gain of the best of ``drafts`` attempts.
 
-    Only the counts matter here, so this draws them directly. ``_draft`` and
-    ``_score`` give the same distribution task by task.
+    Only the counts matter here, so this draws them directly. ``draft`` and
+    ``score`` give the same distribution task by task.
+
+    Returns:
+        The gain in pass rate.
     """
     fix, broken = (2 * world.true_gain, 0.0) if lifts else (world.churn, world.churn)
     flip = world.scorer_flip
@@ -313,31 +369,34 @@ def _train_gain(rng: random.Random, failing: int, world: World, *, lifts: bool) 
     return best / world.opt
 
 
-def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -> str:
-    """Run one loop to its first accept. Return ``none``, ``false`` or ``real``.
+def run_loop(rng: Random, world: World, spec: Spec, *, with_real: bool) -> str:
+    """Run one loop to its first accept.
 
     A zero-gain edit moves tasks both ways and has no effect on the population
     mean. The proposer keeps most of the best-scoring zero-gain edit so far, so
     any number the mechanism shows lets it climb the held-out sample.
+
+    Returns:
+        ``real`` or ``false`` for the first accepted edit, or ``none``.
     """
     consult = make_consult(spec, rng)
     held_base = rng.getrandbits(world.held)
     train_failing = rng.getrandbits(world.opt).bit_count()
     real_at = rng.randrange(world.horizon) if with_real else -1
-    best: _Edit | None = None
+    best: Edit | None = None
     best_shown = -math.inf
     for step in range(world.horizon):
         real = step == real_at
-        edit = _draft(rng, world.held, world, real=real)
+        edit = draft(rng, world.held, world, real=real)
         if best is not None and not real:
             keep = bernoulli_mask(rng, world.held, world.climb_keep)
-            edit = _Edit(
+            edit = Edit(
                 best.fixes & keep | edit.fixes & ~keep,
                 best.breaks & keep | edit.breaks & ~keep,
             )
-        wins, losses = _score(rng, world.held, held_base, edit, world.scorer_flip)
+        wins, losses = score(rng, world.held, held_base, edit, world.scorer_flip)
         seen = Observation(
-            _train_gain(rng, train_failing, world, lifts=real or world.memorizes),
+            train_gain(rng, train_failing, world, lifts=real or world.memorizes),
             (wins - losses) / world.held,
             wins,
             losses,
@@ -352,21 +411,30 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
     return "none"
 
 
-@dataclass(frozen=True)
-class Rates:
+class Rates(NamedTuple):
     """Loop-level operating point. ``power`` counts loops that land the real edit first."""
 
     false_accept: float
     power: float
 
     def power_under(self, ceiling: float) -> float:
-        """Power, or zero when the setting breaks the false-accept ceiling."""
+        """Score the setting against a false-accept ceiling.
+
+        Returns:
+            The power, or zero when the setting breaks the ceiling.
+        """
         return self.power if self.false_accept <= ceiling else 0.0
 
 
-def _loop_rate(world: World, spec: Spec, *, loops: int, seed: int, with_real: bool) -> float:
-    """Return the share of loops that end in the event ``with_real`` asks about."""
-    rng = random.Random(f"{with_real}|{seed}|{world}|{spec}")
+def loop_rate(world: World, spec: Spec, *, loops: int, seed: int, with_real: bool) -> float:
+    """Return the share of loops that end in the event ``with_real`` asks about.
+
+    Returns:
+        A rate between 0 and 1.
+    """
+    key = f"{with_real}|{seed}|{world}|{spec}".encode()
+    # The same number that ``random.Random`` makes from a text seed.
+    rng = sample_stream(int.from_bytes(key + sha512(key).digest()))
     ends = [run_loop(rng, world, spec, with_real=with_real) for _ in range(loops)]
     return ends.count("real" if with_real else "false") / loops
 
@@ -382,14 +450,17 @@ def measure(
     """Estimate the worst rates over ``PROPOSERS``.
 
     With a ``ceiling``, power is not simulated for a setting that breaks it.
+
+    Returns:
+        The highest false-accept rate and the lowest power.
     """
-    worlds = [replace(world, memorizes=memorizes, climb_keep=keep) for memorizes, keep in PROPOSERS]
+    worlds = [world._replace(memorizes=memorizes, climb_keep=keep) for memorizes, keep in PROPOSERS]
     false = 0.0
     for each in worlds:
-        false = max(false, _loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
+        false = max(false, loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
         if ceiling is not None and false > ceiling:
             return Rates(false, 0.0)
     return Rates(
         false,
-        min(_loop_rate(each, spec, loops=loops, seed=seed, with_real=True) for each in worlds),
+        min(loop_rate(each, spec, loops=loops, seed=seed, with_real=True) for each in worlds),
     )
