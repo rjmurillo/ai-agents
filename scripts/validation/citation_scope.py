@@ -26,7 +26,8 @@ _CLOSING_FENCE = re.compile(r"^\s*(?P<run>`{3,}|~{3,})\s*$")
 
 # Registration lists: one new entry shifts every later line, so a line number
 # into one goes stale on each addition and taxes unrelated documents (issue
-# #7844). Cite the entry or symbol by name instead.
+# #7844). Cite the entry or symbol by name instead. Only the ``path:N`` form is
+# seen; "line N" in prose is not a citation to either gate.
 NAME_ONLY_TARGETS = ("scripts/validation/pre_pr_sequence.py",)
 NAME_ONLY_REASON = "line numbers here shift on every new entry; cite the gate or symbol by name"
 

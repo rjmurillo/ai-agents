@@ -393,9 +393,9 @@ def _scan_added_lines(
             )
             matches = list(_CITATION.finditer(scannable))
             for index, match in enumerate(matches):
-                # A slashless name is a claim only when a tracked root
-                # file backs it; otherwise it is an illustrative snippet
-                # (auth.ts:47) and is skipped before it is even counted.
+                # A slashless name is a claim only when a tracked root file
+                # or a name-only target backs it; otherwise it is an
+                # illustrative snippet (auth.ts:47), skipped before it is counted.
                 cited_path = match.group("path").removeprefix("./")
                 bare = "/" not in cited_path and cited_path not in tracked
                 if bare and not (authored and is_name_only_target(cited_path)):

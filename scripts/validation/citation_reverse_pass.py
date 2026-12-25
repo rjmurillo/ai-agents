@@ -27,7 +27,7 @@ compute one, keeping the anchor's offset inside the cited range.
 A slashless name (``name.py:3``) counts here when exactly one file
 tracked at the merge base or at HEAD has that basename and that file
 changed, including a file this branch added or copied. The forward gate
-reads slashless names only for repository-root files. That covers the
+reads slashless names only for root files and name-only targets. That covers the
 PR #5812 shape behind PR #6584, a bare name added in the same change
 that rewrote the cited file. ``ADR-NNN:N`` and ``ADR-NNN lines N-M``
 expand to that ADR's file before the same checks. A line the branch
