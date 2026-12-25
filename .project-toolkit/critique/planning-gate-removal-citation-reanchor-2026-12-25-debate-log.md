@@ -42,5 +42,6 @@ architect and critic. Each ran as a separate read-only agent on commit
 ## Outcome
 
 The architect rechecked the corrected markers on 2026-12-25 and moved from Block
-to Accept. The edits add comments only. They change no decision, status, or rule.
+to Accept. The ADR edits correct line numbers and add comments. They change no
+decision, status, or rule.
 Final positions: architect Accept, critic Disagree-and-Commit.

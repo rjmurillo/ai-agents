@@ -112,7 +112,7 @@ accumulate without one place recording what was already checked.
 
 - Connected entity: `scripts/validation/pre_pr_sequence.py`'s
   `already_run_by` mechanism (`FAST_STAGE_DUPLICATES`: Count Ratchets,
-  Unreachable Code Detection, Path Normalization, Planning Artifacts,
+  Unreachable Code Detection, Path Normalization, Planning Artifacts (removed 2026-12-25),
   Em/en-dash Prohibition). Adjudication: in-scope. This is the ledger's
   first concrete KEEP row (Acceptance Criteria below).
 - Connected entity: `.project-toolkit/architecture/ADR-100-retire-pr-size-ceilings.md`

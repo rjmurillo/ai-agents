@@ -44,10 +44,11 @@ Measured on 2026-12-25 at `76500ebbd6`.
   the folder. Their templates ask for no condition bullets. They do ask for an
   effort estimate, but the estimate check runs only when a `task*` file exists,
   and no template or skill names one there.
-- **Stale docs that still name such files**: `docs/ideation-workflow.md` (the
-  `spec` row), `.agents/AGENT-INSTRUCTIONS.md`, and
-  `.agents/governance/naming-conventions.md`. The skill sources do not follow
-  them, so they are not evidence of a writer.
+- **Stale docs that still name such files**, for example:
+  `docs/ideation-workflow.md` (the `spec` row), `docs/agents/implementer.md`,
+  `.agents/AGENT-INSTRUCTIONS.md`, `.agents/governance/naming-conventions.md`,
+  and the report template in `.agents/governance/consistency-protocol.md`. The
+  skill sources do not follow them, so they are not evidence of a writer.
 - **Failure modes prevented**: none measured. See the replay below.
 
 ## Investigation Findings
@@ -58,8 +59,10 @@ The current checks ran against the planning folder at each of the 80 commits on
 `main` that touched it. Method: import the validator from
 `76500ebbd6` (2026-12-25), list the commits with `git log origin/main -- .agents/planning .project-toolkit/planning`,
 read the top-level `*.md` files at each commit, pick the file the validator picks,
-and call `find_orphan_conditions` and `check_estimate_consistency`. A reviewer
-repeated the commit, version, and orphan counts on 2026-12-25.
+and call `find_orphan_conditions` and `check_estimate_consistency`. The version
+count is wider: it covers every distinct `*.md` content under the folder,
+subfolders included. The top level alone holds 138 of the 174, also with 0 orphans.
+A reviewer repeated the commit, version, and orphan counts on 2026-12-25.
 
 | Question | Result |
 |---|---|
