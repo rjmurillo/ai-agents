@@ -1,5 +1,7 @@
 """Pin Richard's 2026-12-25 worker model routing on every factory surface that states it.
 
+Workers start on Anthropic and OpenAI is the fallback (issue #8514).
+
 The dispatcher section owns the rule. The router rows and the standing ruling
 repeat the picks, so these tests fail when one of them changes alone.
 """
@@ -18,9 +20,9 @@ FACTORY = Path(__file__).resolve().parents[2] / ".project-toolkit" / "factory"
 DISPATCHER = "dispatcher/dispatcher.md"
 HEADING = "## Worker model routing"
 ANCHOR = "#worker-model-routing"
-DEFAULT_PICK = "codex / gpt-6.2-sol / reasoningEffort high"
-HARDER_PICK = "codex / gpt-6.2-sol / reasoningEffort high"
-FALLBACK_PICK = "claudeAgent / claude-opus-5-6 / effort high"
+DEFAULT_PICK = "claudeAgent / claude-opus-5-6 / effort high"
+HARDER_PICK = "claudeAgent / claude-opus-5-6 / effort high"
+FALLBACK_PICK = "codex / gpt-6.2-sol / reasoningEffort high"
 EFFORT_OPTION = {"claudeAgent": "effort", "codex": "reasoningEffort"}
 
 
@@ -74,7 +76,7 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
     section = _section()
     expect(f"| Default | `{DEFAULT_PICK}` |" in section, "the default pick changed")
     expect(f"| Harder | `{HARDER_PICK}` |" in section, "the harder pick changed")
-    expect(f"| Claude fallback | `{FALLBACK_PICK}` |" in section, "the fallback pick changed")
+    expect(f"| OpenAI fallback | `{FALLBACK_PICK}` |" in section, "the fallback pick changed")
 
 
 @pytest.mark.parametrize(
@@ -86,7 +88,9 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "names the `sol-loop` skill as the working loop",
         "configure the idle thread to its [saved route](#saved-routes)",
         "repeat steps 2 and 3 in the next cycle that permits a nudge",
-        "supersedes his 2026-12-23 ruling",
+        "workers start on Anthropic, and OpenAI is the fallback",
+        "supersedes his ruling from earlier that day",
+        "Anthropic route that failed to start, or that ended on a provider error",
         "A provider failure is a route switch, never a park.",
         "[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence",
         "It does not make the task harder",
@@ -97,7 +101,7 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "Send no grant in a cycle where that call fails, and repeat step 2",
         "Alternate the canary by cycle, so that either provider can end the outage",
         "First, the saved route without `fallback_route`.",
-        "Next, the Claude fallback pick. If this canary starts, save the pick",
+        "Next, the OpenAI fallback pick. If this canary starts, save the pick",
         "recovery nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
@@ -124,7 +128,7 @@ def test_fallback_survives_the_next_nudge() -> None:
     )
     step = _read(DISPATCHER).split(HEADING)[0]
     expect(
-        "never started or ended on an OpenAI provider error, and no Claude fallback run" in step,
+        "never started or ended on an Anthropic provider error, and no OpenAI fallback run" in step,
         "step 2 skips it",
     )
     expect("inactive at the cycle after a stall nudge" in step, "a switch counts as a stall")
@@ -132,7 +136,7 @@ def test_fallback_survives_the_next_nudge() -> None:
     expect("Leave a `pending_launch` unchanged" in section, "a switch can rewrite a launch")
     runner = _read("dispatcher/README.md")
     expect(
-        "Any worker that takes the [Claude fallback]" in runner,
+        "Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback)" in runner,
         "the worker entry has no field for the switch",
     )
     expect("`quota_route` and `fallback_route` when recorded" in runner, "cutover drops the switch")
@@ -140,9 +144,17 @@ def test_fallback_survives_the_next_nudge() -> None:
 
 def test_every_surface_names_the_fallback() -> None:
     director = _read("director.md")
-    expect("`worker_fallback` row" in director, "the director does not read the fallback row")
+    expect(
+        "`worker_fallback` row after an Anthropic provider failure" in director,
+        "the director does not read the fallback row",
+    )
     expect("Except for a fallback switch, if the table" in director, "the director defers a switch")
-    expect("| worker_fallback |" in _read("router/ANALYSIS.md"), "the analysis lost the row")
+    analysis = _read("router/ANALYSIS.md")
+    expect("| worker | `claude-opus-5-6` at high effort" in analysis, "wrong analysis default")
+    expect(
+        "| worker_fallback | `gpt-6.2-sol` at high effort after an Anthropic" in analysis,
+        "wrong analysis fallback",
+    )
 
 
 def test_standing_ruling_repeats_every_pick() -> None:
@@ -150,7 +162,30 @@ def test_standing_ruling_repeats_every_pick() -> None:
     expect(f"The default worker pick is `{DEFAULT_PICK}`" in ruling, "wrong default pick")
     expect(f"Harder tasks take `{HARDER_PICK}`" in ruling, "wrong harder pick")
     expect("with the `sol-loop` skill as the working loop" in ruling, "the sol-loop is lost")
+    expect("When the Anthropic route fails" in ruling, "wrong route triggers the fallback")
     expect(f"switches to `{FALLBACK_PICK}`" in ruling, "wrong fallback pick")
+
+
+@pytest.mark.parametrize(
+    "stale",
+    [
+        "workers start on OpenAI",
+        "Claude fallback",
+        "#claude-fallback",
+        "OpenAI route",
+        "OpenAI provider",
+        "whose OpenAI run still fails",
+    ],
+)
+def test_no_surface_states_the_reversed_rule(stale: str) -> None:
+    surfaces = [*FACTORY.rglob("*.md"), *FACTORY.rglob("*.yaml")]
+    expect(bool(surfaces), "no factory definitions were read")
+    hits = [
+        path.relative_to(FACTORY).as_posix()
+        for path in surfaces
+        if stale.lower() in " ".join(path.read_text(encoding="utf-8").split()).lower()
+    ]
+    expect_equal(hits, [])
 
 
 @pytest.mark.parametrize(
