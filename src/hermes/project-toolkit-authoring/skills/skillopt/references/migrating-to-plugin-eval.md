@@ -115,8 +115,8 @@ the verified `corpus_sha256` and a partial flag. `plugin-gate` refuses a result
 without that identity, with a different identity from the manifest, or from a
 partial pass. Under a price limit, each pass also needs a positive
 `--projected-usd` inside the balance. A later pass may use `--planned-runs N` in
-its place; the ledger mean per run projects it. With no price limit, both are
-optional and the host gets no `--max-cost-usd`.
+its place; the ledger mean per run projects it. With no price limit, leave
+out both; the host then gets no `--max-cost-usd`.
 Use a fresh `--work-dir` each time.
 
 | Step | Command |
