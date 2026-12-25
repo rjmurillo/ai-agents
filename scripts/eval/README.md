@@ -2364,6 +2364,8 @@ the holdout only through the mechanism. Closing that gap needs a trusted
 controller that owns task definitions, scoring, and result files, and hands the
 optimizer only the optimize group. See ADR-087 Open Requirement 1. Until then,
 do not cite a run of this loop as evidence against an adversarial optimizer.
+`Thresholdout`, the paper's mechanism, is unadopted. A [parameter study](../../.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.md)
+found no clear power gain from its noise at 4 to 200 held-out tasks.
 
 Four further refusals close holes that open once a loop runs many steps:
 
