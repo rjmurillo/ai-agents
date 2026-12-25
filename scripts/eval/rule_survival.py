@@ -11,10 +11,10 @@ copied unchanged into each pass, and `report` refuses passes whose copies differ
 baseline first, then `skill` (the whole skill), then rules. A case that fails the baseline, or
 that still passes without the whole skill, cannot fall for one rule, so later passes leave it out.
 
-    python3 scripts/eval/rule_survival.py run --skill ship --item baseline --runs 6 \
+    uv run python scripts/eval/rule_survival.py run --skill ship --item baseline --runs 6 \
         --model claude-opus-5-6 --out ~/scratch/s1 --max-cost-usd 20
-    python3 scripts/eval/rule_survival.py report ~/scratch/s1 --out evals/rule-survival/x
-    python3 scripts/eval/rule_survival.py check evals/rule-survival/x/report.json ship/5-discharge
+    uv run python scripts/eval/rule_survival.py report ~/scratch/s1 --out evals/rule-survival/x
+    uv run python scripts/eval/rule_survival.py check <report.json> ship/5-discharge
 
 How to read a report: `evals/rule-survival/README.md`.
 
@@ -34,7 +34,6 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import yaml
 from difficulty_audit_core import AuditError
 from difficulty_audit_run import load_result, load_skills_runner
 from model_watch_run import run_command
@@ -55,6 +54,18 @@ from rule_survival_core import (
     rule_items,
     tree_digest,
 )
+from rule_survival_passes import (
+    META,
+    REPO,
+    JsonDict,
+    load_passes,
+    passes_of,
+    read_text,
+    scope_for,
+    skill_file,
+    split_cases,
+    tallies,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -62,156 +73,10 @@ if TYPE_CHECKING:
     from difficulty_audit_run import SkillsRunner
 
 EXIT_OK, EXIT_FAIL, EXIT_CONFIG = 0, 1, 2
-REPO = Path(__file__).resolve().parents[2]
 SURVIVAL_DIR = "evals/rule-survival"
 JUDGE_MODEL = "claude-sonnet-5-5"
 CONCURRENCY = 8
 GIT_TIMEOUT_S = 30
-META = "survival.json"
-
-META_KEYS = frozenset({
-    "skill", "split", "item", "commit", "cases", "plugin_sha256", "skill_sha256", "deleted_copies"
-})  # fmt: skip
-
-JsonDict = dict[str, Any]
-
-
-def _trust() -> Any:  # noqa: ANN401 - a script module with no package or stub
-    """Import the skillopt scoring rules, so this check and the rewrite gate score alike."""
-    scripts = str(REPO / "src" / "claude" / "skills" / "skillopt" / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import _skillopt_trust
-
-    return _skillopt_trust
-
-
-def skill_file(root: Path, skill: str) -> Path:
-    """Return the `SKILL.md` of a shipped skill."""
-    return root / "src" / "claude" / "skills" / skill / "SKILL.md"
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        msg = f"cannot read {path}: {exc}"
-        raise SurvivalError(msg) from exc
-
-
-def _frontmatter(path: Path) -> JsonDict:
-    """Read a grader header with a YAML parser: some graders hold nested keys."""
-    try:
-        meta = yaml.safe_load(_read(path).split("---\n", 2)[1])
-    except (IndexError, yaml.YAMLError) as exc:
-        msg = f"{path} has no readable frontmatter: {exc}"
-        raise SurvivalError(msg) from exc
-    if not isinstance(meta, dict):
-        msg = f"{path}: the frontmatter is not a mapping"
-        raise SurvivalError(msg)
-    return meta
-
-
-def split_cases(root: Path, skill: str, split: str) -> list[str]:
-    """Name the cases of one split that a deleted rule could fail.
-
-    A case with only route graders or a judge cannot count: the rewrite gate excludes both.
-
-    Returns:
-        The case directory names.
-    """
-    folder = root / "evals" / "skills" / skill
-    try:
-        names = json.loads(_read(folder / "split.json"))["splits"][split]
-    except (ValueError, KeyError, TypeError) as exc:
-        msg = f"{folder / 'split.json'} has no split {split!r}: {exc!r}"
-        raise SurvivalError(msg) from exc
-    trust = _trust()
-    kept = []
-    for name in names:
-        paths = sorted((folder / name / "graders").glob("*.md"))
-        graders = [{"name": path.stem, **_frontmatter(path)} for path in paths]
-        row = {"cases": [{"name": name, "graders": graders}]}
-        kept += trust.probe_subset(row, [name])
-    if not kept:
-        msg = f"{skill}/{split} has no case with a deterministic grader that is not a route grader"
-        raise SurvivalError(msg)
-    return kept
-
-
-# --------------------------------------------------------------------------- #
-# Passes on disk
-# --------------------------------------------------------------------------- #
-def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
-    """Load each finished pass: its `survival.json` with the host result under `result`.
-
-    Returns:
-        The passes, in path order.
-    """
-    if len({o.expanduser().resolve() for o in outs}) != len(outs):
-        msg = "a run directory is given twice; its runs would count twice"
-        raise SurvivalError(msg)
-    passes = []
-    for out in outs:
-        for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
-            if (path.parent / "result.json").is_file():
-                meta = cast("JsonDict", load_result(path))
-                if missing := sorted(META_KEYS - meta.keys()):
-                    msg = f"{path} has no {', '.join(missing)}"
-                    raise SurvivalError(msg)
-                passes.append({**meta, "result": load_result(path.parent / "result.json")})
-    return passes
-
-
-def _tallies(passes: Sequence[JsonDict]) -> dict[str, Tally]:
-    """Add up the graded runs per case. A selected case with no graded run is 0 of 0, not absent."""
-    trust = _trust()
-    total: dict[str, Tally] = {}
-    for one in passes:
-        prefix = f"{one['skill']}."
-        names = [prefix + case for case in one["cases"]]
-        for case in one["cases"]:
-            total.setdefault(case, Tally(0, 0))
-        for name, stats in trust.subset_fractions(one["result"], names).items():
-            old = total[name.removeprefix(prefix)]
-            new = Tally(old.passes + stats["passes"], old.scored + stats["scored"])
-            total[name.removeprefix(prefix)] = new
-    return total
-
-
-def _of(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> list[JsonDict]:
-    wanted = (skill, split, item)
-    return [p for p in passes if (p["skill"], p["split"], p["item"]) == wanted]
-
-
-def scope_for(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> list[str]:
-    """Name the cases that could fall for `item`: the ones that pass, then the ones that need it.
-
-    Returns:
-        The case names.
-
-    Raises:
-        SurvivalError: The baseline or whole-skill pass is missing.
-    """
-    base = _tallies(_of(passes, skill, split, BASELINE))
-    if not base:
-        msg = f"run --item {BASELINE} for {skill}/{split} first"
-        raise SurvivalError(msg)
-    # A case with no graded run stays in scope, so the verdict is unknown and not unprotected.
-    passing = [c for c, t in base.items() if t.passes or not t.scored]
-    if item == WHOLE_SKILL:
-        return passing
-    whole = _tallies(_of(passes, skill, split, WHOLE_SKILL))
-    if not whole:
-        msg = f"run --item {WHOLE_SKILL} for {skill}/{split} first"
-        raise SurvivalError(msg)
-    both = [c for c, t in whole.items() if t.scored and base[c].scored]
-    level = {c for c in both if _rate(whole[c]) >= _rate(base[c])}
-    return [c for c in passing if c not in level]
-
-
-def _rate(tally: Tally) -> float:
-    return tally.passes / tally.scored if tally.scored else 0.0
 
 
 # --------------------------------------------------------------------------- #
@@ -272,7 +137,7 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
     """
     skill, split, item = args.skill, args.split, args.item
     out = args.out.expanduser().resolve()
-    text = _read(skill_file(args.root, skill))
+    text = read_text(skill_file(args.root, skill))
     if item not in (BASELINE, WHOLE_SKILL):
         item_text(text, item)
     cases = split_cases(args.root, skill, split)
@@ -344,7 +209,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     """
     mine = [p for p in passes if (p["skill"], p["split"]) == (skill, split)]
     path = skill_file(root, skill)
-    text = _read(path)
+    text = read_text(path)
     _one({p["plugin_sha256"] for p in mine}, "plugin version")
     if _one({p["skill_sha256"] for p in mine}, "skill version") != tree_digest(path.parent):
         msg = f"the files of {skill} changed after the passes ran"
@@ -355,13 +220,13 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
             if frozen.setdefault(case, digest) != digest:
                 msg = f"{skill}/{case}: the graders or the prompt changed between passes"
                 raise SurvivalError(msg)
-    base = _tallies(_of(mine, skill, split, BASELINE))
+    base = tallies(passes_of(mine, skill, split, BASELINE))
     needed = scope_for(mine, skill, split, "any rule")
     items = []
     for item in (WHOLE_SKILL, *rule_items(text)):
         scope = scope_for(mine, skill, split, item) if item == WHOLE_SKILL else needed
-        ran = _of(mine, skill, split, item)
-        cut = _tallies(ran)
+        ran = passes_of(mine, skill, split, item)
+        cut = tallies(ran)
         verdict = judge(base, cut, scope, whole=item != WHOLE_SKILL)
         items.append(
             {
@@ -467,7 +332,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         msg = f"a pass holds a result this check cannot read: {exc!r}"
         raise SurvivalError(msg) from exc
     args.out.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(report, indent=2) + "\n"
+    data = json.dumps(report) + "\n"
     (args.out / "report.json").write_text(data, encoding="utf-8")
     page = render(report)
     (args.out / "report.md").write_text(page, encoding="utf-8")
@@ -520,7 +385,7 @@ def cmd_list(args: argparse.Namespace) -> int:
     Returns:
         0.
     """
-    text = _read(skill_file(args.root, args.skill))
+    text = read_text(skill_file(args.root, args.skill))
     for item in rule_items(text):
         block = item_text(text, item)
         print(f"{item}\t{len(block)}\t{block.strip().splitlines()[0][:80]}")

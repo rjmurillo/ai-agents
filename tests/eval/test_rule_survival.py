@@ -77,11 +77,15 @@ def repo(tmp_path: Path) -> Path:
     cases = root / "evals/skills/demo"
     for name in TOKENS:
         write_grader(cases / name, "token", 'type: "regex"\npattern: "x"')
-        (cases / name / "prompt.md").write_text(f"---\nname: demo.{name}\n---\nGo.\n")
-        (cases / name / "reason-signal.json").write_text('"not copied to the scratch root"')
+        (cases / name / "prompt.md").write_text(
+            f"---\nname: demo.{name}\n---\nGo.\n", encoding="utf-8"
+        )
+        (cases / name / "reason-signal.json").write_text(
+            '"not copied to the scratch root"', encoding="utf-8"
+        )
     write_grader(cases / "R1", "route", 'type: "tool_used"\ntool: "Skill"')
     write_grader(cases / "R1", "judge", 'type: "llm"')
-    (cases / "R1" / "prompt.md").write_text("---\nname: demo.R1\n---\nGo.\n")
+    (cases / "R1" / "prompt.md").write_text("---\nname: demo.R1\n---\nGo.\n", encoding="utf-8")
     splits = {"sel": ["C1", "C2", "C3", "C4", "R1"], "train": ["C5"]}
     (cases / "split.json").write_text(json.dumps({"splits": splits}), encoding="utf-8")
     return root

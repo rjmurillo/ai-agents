@@ -88,6 +88,33 @@ def _body_start(lines: list[str]) -> int:
     return 0
 
 
+def _headings(lines: list[str], start: int) -> list[tuple[int, int, str]]:
+    """Find (line, level, title) of each heading outside a code fence."""
+    heads, fenced = [], False
+    for number in range(start, len(lines)):
+        if _FENCE.match(lines[number]):
+            fenced = not fenced
+        elif not fenced and (match := _HEADING.match(lines[number])):
+            heads.append((number, len(match[1]), match[2]))
+    return heads
+
+
+def _intro_blocks(
+    lines: list[str], start: int, end: int, titles: set[int]
+) -> list[tuple[int, int]]:
+    """Split the text before the first level 2 heading at blank lines and numbered items."""
+    blocks, block = [], None
+    for number in range(start, end + 1):
+        line = lines[number] if number < end else ""
+        new_rule = bool(re.match(r"\d+\.\s", line))
+        if block is not None and (not line.strip() or new_rule or number in titles):
+            blocks.append((block, number))
+            block = None
+        if block is None and line.strip() and number not in titles:
+            block = number
+    return blocks
+
+
 def rule_items(text: str) -> dict[str, tuple[int, int]]:
     """Split a `SKILL.md` into the rules a gate can cut.
 
@@ -99,26 +126,12 @@ def rule_items(text: str) -> dict[str, tuple[int, int]]:
         Rule id to its [start, end) line range, in file order.
     """
     lines = text.splitlines(keepends=True)
-    items: dict[str, tuple[int, int]] = {}
-    heads: list[tuple[int, int, str]] = []
-    fenced = False
     start = _body_start(lines)
-    for number in range(start, len(lines)):
-        if _FENCE.match(lines[number]):
-            fenced = not fenced
-        elif not fenced and (match := _HEADING.match(lines[number])):
-            heads.append((number, len(match[1]), match[2]))
+    heads = _headings(lines, start)
     first = next((n for n, level, _ in heads if level > 1), len(lines))
     titles = {n for n, level, _ in heads if level == 1}
-    block: int | None = None
-    for number in range(start, first + 1):
-        line = lines[number] if number < first else ""
-        new_rule = bool(re.match(r"\d+\.\s", line))
-        if block is not None and (not line.strip() or new_rule or number in titles):
-            items[f"intro-{len(items) + 1}"] = (block, number)
-            block = None
-        if block is None and line.strip() and number not in titles:
-            block = number
+    blocks = _intro_blocks(lines, start, first, titles)
+    items = {f"intro-{n}": block for n, block in enumerate(blocks, start=1)}
     ends = [*(n for n, _, _ in heads[1:]), len(lines)][: len(heads)]
     for (number, level, title), end in zip(heads, ends, strict=True):
         if level == 1 or not "".join(lines[number + 1 : end]).strip():
