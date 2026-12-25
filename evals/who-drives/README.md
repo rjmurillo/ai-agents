@@ -177,9 +177,10 @@ silent model fallback also counts as mixed models.
 - Completed records stay in `runs.jsonl`, and the same `--run-id` resumes and
   skips the recorded cells.
 - After 3 or more errored cells in a row over more than one task or repetition,
-  `run` stops (exit 1), with or without a ceiling. That points at the CLI or the
-  login. One hard task that errors in each condition does not stop the run. A
-  resume does not run errored cells again, so fix the cause and use a new run id.
+  `run` stops (exit 1), with or without a ceiling. That mostly points at the CLI
+  or the login. One hard task that errors in each condition of one repetition is
+  not enough to stop the run. A resume does not run errored cells again, so fix
+  the cause and use a new run id.
 - Before each cell, `run` writes `runs/<RUN_ID>/in_flight.json` naming the
   cell, and removes it after the record is written. If the run dies mid-cell,
   the file stays. The next run moves it to `charges.jsonl` and runs the cell
