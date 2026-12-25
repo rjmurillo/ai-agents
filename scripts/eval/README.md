@@ -2436,9 +2436,16 @@ Four further refusals close holes that open once a loop runs many steps:
   as that first invocation. The root is relocatable: `$EVAL_LEDGER_DIR` moves
   it, `$XDG_STATE_HOME` moves it, and so does anything that changes the home
   directory, which is how the tests stay isolated and equally how anyone who
-  sets one starts over. And a stale lock left by a killed process is reported
-  rather than broken, so clearing it by hand is a deliberate act with no
-  record.
+  sets one starts over. And the lock is not a boundary against a caller who
+  edits the ledger itself.
+
+  A killed gate needs no cleanup. Its lock expires 60 seconds after the last
+  renewal, and the next gate takes over and appends a line to
+  `<key>.takeovers.jsonl` in the ledger root. A gate that was only paused, and
+  lost its lock before its ledger write, exits 2 and charges nothing. Do not
+  run a version from before this lease against the same root, or remove a
+  `<key>.guard` file while a gate is running
+  ([ADR-133](../../.project-toolkit/architecture/ADR-133-fenced-lease-consultation-ledger.md)).
 
   ```bash
   optimize-artifact.py gate --incumbent inc.json --candidate cand.json \
