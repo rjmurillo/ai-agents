@@ -86,7 +86,13 @@ def _guard(lock: Path) -> Generator[None]:
             if time.monotonic() >= deadline:
                 raise TimeoutError(errno.ETIMEDOUT, _GUARD_BUSY)
             time.sleep(GUARD_POLL_SECONDS)
-        yield
+        try:
+            yield
+        finally:
+            # Nothing is written through the guard, so a failed close loses
+            # nothing. Raising here would hide an answer already charged for.
+            with contextlib.suppress(OSError):
+                stack.close()
 
 
 def _holder(lock: Path) -> _Holder:

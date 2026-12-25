@@ -6,6 +6,7 @@ covers the branches those cannot reach, and the errors a stuck guard causes.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import os
@@ -23,6 +24,7 @@ from tests.eval.ledger_lock_support import (
     expect_equal,
     make_bench,
     once_before,
+    revealed,
 )
 
 if TYPE_CHECKING:
@@ -279,3 +281,31 @@ def test_an_interrupted_release_does_not_print_the_digest(
         call(bench.gate())
     printed = "".join(traceback.format_exception(caught.value))
     expect("the traceback names the digest", ok=bench.key not in printed)
+
+
+@pytest.fixture
+def unclosable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every guard is dropped, and every close then reports a failure."""
+    real = lock_module.exclusive
+
+    @contextlib.contextmanager
+    def exclusive(path: Path, busy: str):
+        with real(path, busy):
+            yield
+        raise OSError(errno.EIO, "Input/output error", str(path))
+
+    monkeypatch.setattr(lease_module, "exclusive", exclusive)
+
+
+@pytest.mark.usefixtures("unclosable")
+def test_a_guard_that_fails_to_close_keeps_the_answers_it_charged_for(bench: Bench) -> None:
+    outcomes = [call(bench.gate()), call(bench.report())]
+    expect_equal((revealed(outcomes), bench.spent(), bench.reports_spent()), (2, 1, 1))
+    expect("a finished gate left its lock", ok=not bench.lock.exists())
+
+
+@pytest.mark.usefixtures("unclosable")
+def test_a_guard_that_fails_to_close_does_not_hide_a_failed_write(lock: Path) -> None:
+    lease = lease_module.acquire(lock)
+    with pytest.raises(OSError, match="No space left"), lease.fenced():
+        _full_disk()
