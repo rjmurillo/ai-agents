@@ -69,11 +69,13 @@ For pipeline_hybrid the trace terms come from its one model sub-step.
 
 Exit codes:
     0 ok
-    1 logic (a cell errored, the ceiling stopped the run, a cost was not
-      reported, or `score` found an errored or incomplete matrix)
+    1 logic (a cell errored, 3 cells in a row errored and stopped the run, or
+      `score` found an errored or incomplete matrix; with --ceiling-usd also:
+      the ceiling stopped the run, or a cost was not reported)
     2 config (bad tasks file, gold exposure, HEAD not base_commit, local
-      changes, a held lock, an in-flight marker, a resume with unknown cost,
-      bad ceiling, unreadable or confounded runs)
+      changes, a held lock, unreadable or confounded runs, bad ceiling, an
+      in-flight marker with a bad cost; with --ceiling-usd also: an in-flight
+      marker with no cost, or a resume with unknown cost)
     3 external (Claude CLI missing, or git HEAD unreadable)
     4 auth (a metered credential is set, or no claude.ai subscription login)
 """
@@ -163,8 +165,11 @@ GOLD_FIELDS = ("gold", "gold_derivation")
 # Run-directory names: the raw stream per cell, and the cell that is running now.
 TRACES_DIR = "traces"
 IN_FLIGHT_FILE = "in_flight.json"
-# Reconciled charges of interrupted cells. The budget counts them; they are not records.
+# Charges of interrupted cells. They are not records. A budget counts them. A run with no
+# ceiling can write one with a null cost, and a later run with a ceiling refuses it.
 CHARGES_FILE = "charges.jsonl"
+# This many errored cells in a row point at the CLI or the login, not at a task.
+ERROR_STREAK = 3
 # Changed paths named in a dirty-checkout refusal.
 SHOWN_CHANGES = 5
 
@@ -1056,7 +1061,8 @@ def reconcile_in_flight(run_dir: Path, *, need_cost: bool = True) -> str | None:
     The marker names a cell that started and has no record. A run with a
     ceiling needs its cost: the operator adds `"cost_usd": <amount>` from the
     account usage, and every later budget counts it. A run with no ceiling
-    keeps the charge with a null cost.
+    keeps the charge with a null cost. A cost that is present and is not an
+    amount refuses in both cases, so the operator's figure is not lost.
 
     Returns:
         None when no marker is left, else the refusal message.
@@ -1065,10 +1071,8 @@ def reconcile_in_flight(run_dir: Path, *, need_cost: bool = True) -> str | None:
     if not marker.exists():
         return None
     entry: JsonObject = json.loads(marker.read_text(encoding="utf-8"))
-    known = _is_amount(entry.get("cost_usd"))
-    if not (known or need_cost):
-        entry["cost_usd"] = None
-    if known or not need_cost:
+    cost = entry.setdefault("cost_usd", None)
+    if _is_amount(cost) or (cost is None and not need_cost):
         charges_path = run_dir / CHARGES_FILE
         # A run that stopped after the append and before the unlink leaves the
         # same entry in both files. Each marker has its own attempt id, so an
@@ -1077,6 +1081,9 @@ def reconcile_in_flight(run_dir: Path, *, need_cost: bool = True) -> str | None:
             with charges_path.open("a", encoding="utf-8") as charges:
                 charges.write(json.dumps(entry) + "\n")
         marker.unlink()
+        if cost is None:
+            cell = f"{entry['task']}/{entry['condition']}/rep{entry['rep']}"
+            print(f"NOTE: {cell} was interrupted; {charges_path} has no cost.", file=sys.stderr)
         return None
     return (
         f"{marker} names a cell that started and has no record, so it may have "
@@ -1091,8 +1098,9 @@ def _record_cell(
     """Run one cell between an in-flight marker and its record.
 
     The marker names the cell before the CLI starts. It goes away only after
-    the record is written, so a run that dies mid-cell leaves it behind, and
-    the next resume refuses until the operator reconciles that spend.
+    the record is written, so a run that dies mid-cell leaves it behind. The
+    next resume then calls reconcile_in_flight, which needs the cost of that
+    cell only when the run has a ceiling.
 
     Returns:
         The record written to runs.jsonl.
@@ -1135,6 +1143,7 @@ def _run_locked(
         return 2
     budget = _Budget(args.ceiling_usd, [*prior, *charges])
     errored = any(r["is_error"] for r in prior)
+    streak = 0
     done = {(r["condition"], r["task"], r["rep"]) for r in prior}
     with out_path.open("a", encoding="utf-8") as out:
         for rep, task, condition in _cells(args.reps, tasks, conditions, done):
@@ -1152,6 +1161,12 @@ def _run_locked(
             elif capped:
                 return _stop(
                     "the CLI reported no cost for this cell, so the ceiling cannot bound it."
+                )
+            streak = streak + 1 if record["is_error"] else 0
+            if streak == ERROR_STREAK:
+                return _stop(
+                    f"{streak} cells in a row errored, the last with {record['error_kind']}. "
+                    "A resume does not run them again. Fix the cause, then use a new run id."
                 )
     return int(errored)
 
