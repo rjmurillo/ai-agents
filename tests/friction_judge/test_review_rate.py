@@ -289,8 +289,10 @@ def test_both_months_share_one_budget(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(name="hang")
 def _hang(monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event]:
-    # A hanging search waits for this event. The teardown frees it.
-    monkeypatch.setattr(review_rate, "BUDGET_SECONDS", 0.3)
+    # A hanging search waits for this event. The teardown frees it. The clock stands still,
+    # so each search gets the whole budget and a slow machine cannot use it up first.
+    monkeypatch.setattr(review_rate, "BUDGET_SECONDS", 0.5)
+    monkeypatch.setattr(review_rate, "time", Clock(0))
     release = threading.Event()
     yield release
     release.set()
@@ -304,7 +306,7 @@ def test_a_long_retry_holds_neither_the_report_nor_the_exit(
     rates = review_rate.read_rates("o", "r", NOW)
     left = set(threading.enumerate()) - before
     expect_equal(rates.text, "changes_requested=unavailable")
-    expect("0.3 s time budget" in str(rates.error), f"wrong cause: {rates.error}")
+    expect("0.5 s time budget" in str(rates.error), f"wrong cause: {rates.error}")
     expect(bool(left), "the read waited for the hanging searches")
     # Python waits for each thread that is not a daemon before it exits.
     expect_equal([thread for thread in left if not thread.daemon], [])
@@ -322,6 +324,13 @@ def test_a_hanging_search_does_not_hide_a_denial(
     monkeypatch.setattr(api, "gh_graphql", call)
     rates = review_rate.read_rates("o", "r", NOW)
     expect(rates.denied, f"the denial was lost: {rates.error}")
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_a_crash_in_the_read_is_not_reported_as_an_outage(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(api, "gh_graphql", _raising(AttributeError("a defect")))
+    with pytest.raises(ValueError, match="not enough values"):
+        review_rate.read_rates("o", "r", NOW)
 
 
 @pytest.mark.parametrize("denied_window", ["2026-10-01", "2026-10-29"])
@@ -346,6 +355,7 @@ def test_a_denial_outranks_an_outage_in_any_other_window(
         {},
         {"search": None},
         {"search": {"issueCount": None, "pageInfo": LAST_PAGE, "nodes": []}},
+        {"search": {"issueCount": "many", "pageInfo": LAST_PAGE, "nodes": []}},
         {"search": {"issueCount": 1, "pageInfo": LAST_PAGE, "nodes": [None]}},
         {"search": {"issueCount": 1, "pageInfo": LAST_PAGE, "nodes": [{}]}},
         {"search": {"issueCount": 0, "pageInfo": {"hasNextPage": True, "endCursor": None}}},

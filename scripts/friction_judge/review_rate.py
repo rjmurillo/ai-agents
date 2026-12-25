@@ -153,7 +153,7 @@ def _failure(search: str, exc: Exception) -> GitHubError:
 
 
 def _page(search: str, cursor: str | None) -> _Page:
-    # A response with a missing or null part raises KeyError or TypeError here.
+    # A malformed response raises KeyError, TypeError or ValueError here.
     variables = {"search": search} | ({"cursor": cursor} if cursor else {})
     try:
         found = api.gh_graphql(_QUERY, variables)["search"]
@@ -161,7 +161,14 @@ def _page(search: str, cursor: str | None) -> _Page:
         return _Page(
             _tally(found["nodes"]), int(found["issueCount"]), info["hasNextPage"], info["endCursor"]
         )
-    except (RuntimeError, OSError, KeyError, TypeError, api.subprocess.SubprocessError) as exc:
+    except (
+        RuntimeError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        api.subprocess.SubprocessError,
+    ) as exc:
         raise _failure(search, exc) from exc
 
 
@@ -181,9 +188,10 @@ def _page_before(stop: float, search: str, cursor: str | None) -> _Page:
     if left > 0:
         thread.start()
         thread.join(left)
-    if left <= 0 or thread.is_alive():
+    if not answers and (left <= 0 or thread.is_alive()):
         late = RuntimeError(f"passed the {BUDGET_SECONDS} s time budget")
         raise _failure(search, late)
+    # A crash in the thread prints its own traceback and leaves no answer, so this fails too.
     [answer] = answers
     if isinstance(answer, GitHubError):
         raise answer

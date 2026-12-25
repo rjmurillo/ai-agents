@@ -423,7 +423,7 @@ The command is read-only. It reads GitHub through the github skill scripts, and 
 merged pull requests through GraphQL. It prints one JSON object: `health_line`, `counts`,
 `truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url), and
 `changes_requested` (one record per month, with `changes_requested_error` and
-`changes_requested_denied`). The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds, and the line then says `changes_requested=unavailable`.
+`changes_requested_denied`). The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds. The line then says `changes_requested=unavailable`, or `changes_requested=denied` when GitHub denied another search.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
 `config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it
