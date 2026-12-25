@@ -1,7 +1,7 @@
 ---
 id: ADR-087
 status: proposed
-date: 2026-12-20
+date: 2026-12-25
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -428,7 +428,7 @@ reading held-out outcomes, because `extract` still emits every task's outcome
 with no group argument and the documented workflow calls it (#3452).
 Those were all real and all present in the first implementation. Each has a
 deliberate path around it that survives: delete the ledger, set
-`$EVAL_LEDGER_DIR`, edit the split, remove a stale lock, name a huge cap on the
+`$EVAL_LEDGER_DIR`, edit the split, name a huge cap on the
 first call. What closed is the version an ordinary invocation could reach by
 accident.
 
@@ -660,14 +660,11 @@ first for that reason.
     root the process cannot relocate rather than one environment variable.
     Closing it means requirement 1's controller, or a root pinned by whatever
     launches the loop.
-11. **A lock that expires rather than being cleared by hand.** A lock left by a
-    killed process is reported rather than broken, because guessing the holder
-    is gone makes the lock advisory. The consequence is that clearing it is a
-    manual act with no record, and the process that clears it is the same one
-    the budget constrains. An expiry alone does not close this: a paused holder
-    can wake after its lease lapsed and another process took the lock, and both
-    then write. It needs renewal plus a fencing token checked at the ledger
-    write, which is enough machinery to want its own decision.
+11. **A lock that expires rather than being cleared by hand.** Closed by
+    [ADR-133](ADR-133-fenced-lease-consultation-ledger.md) (#7688). A lock left
+    by a killed gate expires after 60 seconds, and the takeover is recorded. A
+    ledger write renews the lock and is refused once another gate has taken it,
+    so a holder paused before its write cannot charge after a takeover.
 12. **A corpus namespace with a trusted source.** Closed in the
     [2026-12-20 amendment](#amendment-2026-12-20). Decision Requirement 5
     records the architect-spike incident that prompted this requirement.
