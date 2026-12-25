@@ -29,7 +29,7 @@ Governance, planning, history; only `plugins/` ships. `skills/*` link to `src/co
 
 ## Constraints
 
-- `validate-planning-artifacts.yml` fires on `planning/**`: estimate divergence (20%) and orphan conditions, not task coverage.
+- No gate checks `.project-toolkit/planning/**` content.
 
 ## Dangerous assumptions
 

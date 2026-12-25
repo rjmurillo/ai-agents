@@ -198,8 +198,8 @@ related:
 ### Validation Script
 
 The retired cross-document validator was removed after `.project-toolkit/planning`
-stopped carrying feature PRD and task pairs. Current planning validation lives
-in `build/scripts/validate_planning_artifacts.py`.
+stopped carrying feature PRD and task pairs. The second planning validator was
+removed on 2026-12-25 for the same reason. No script checks planning documents.
 
 ---
 

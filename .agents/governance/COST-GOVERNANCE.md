@@ -34,7 +34,6 @@ This document outlines cost optimization policies and practices for the AI Agent
 - pester-tests.yml (3 jobs: check-paths, test, skip-tests)
 - validate-generated-agents.yml (1 job)
 - validate-paths.yml (3 jobs)
-- validate-planning-artifacts.yml (1 job)
 
 **x64 Exceptions (1 job)**:
 

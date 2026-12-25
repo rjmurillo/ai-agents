@@ -154,7 +154,6 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Active Plan Closeout Advisory",
     "YAML Style Validation",
     "Path Normalization",
-    "Planning Artifacts",
     "Agent Drift Detection",
     "Agent Content Parity (.claude/agents vs src/claude)",
     "Agent Source Parity",
@@ -194,7 +193,6 @@ QUICK_SKIPPED: frozenset[str] = frozenset(
     {
         "YAML Style Validation",
         "Path Normalization",
-        "Planning Artifacts",
         "Agent Drift Detection",
     }
 )
@@ -205,7 +203,6 @@ FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",
         "Path Normalization",
-        "Planning Artifacts",
         "Em/en-dash Prohibition",
     }
 )

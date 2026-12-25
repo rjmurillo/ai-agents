@@ -153,7 +153,6 @@ from checks_tooling import (
     validate_copilot_version_pin,
     validate_markdown_lint,
     validate_path_normalization,
-    validate_planning_artifacts,
     validate_session_end,
     validate_workflow_yaml,
     validate_yaml_style,
@@ -319,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--quick",
         action="store_true",
         default=os.environ.get("QUICK_MODE", "").lower() in ("true", "1"),
-        help="Skip the slow gates (YAML style, path normalization, planning, drift)",
+        help="Skip the slow gates (YAML style, path normalization, drift)",
     )
     parser.add_argument(
         "--markdown-lint-only",

@@ -26,7 +26,7 @@ this document (`Validate-PrePR.ps1`, `Validate-Session.ps1`,
 # Full validation
 uv run --frozen python scripts/validation/pre_pr.py
 
-# Skip the four quick-skippable gates
+# Skip the three quick-skippable gates
 uv run --frozen python scripts/validation/pre_pr.py --quick
 ```
 
@@ -41,9 +41,9 @@ in the log. A child process a gate starts writes to the terminal directly, so it
 output can print above that gate's `=== name ===` header. The pre-push
 `pre-pr-validation` job passes `--compact`.
 
-`--quick` skips YAML Style Validation, Path Normalization, Planning Artifacts,
-and Agent Drift Detection. Measured 2026-08-19, those four gates cost 1.89s of
-a 103.25s run, so `--quick` now saves under 2 percent. It was worth 50 to 90
+`--quick` skips YAML Style Validation, Path Normalization, and Agent Drift
+Detection. Measured 2026-08-19, those three gates and Planning Artifacts
+(deleted 2026-12-25) cost 1.89s of a 103.25s run, so `--quick` now saves under 2 percent. It was worth 50 to 90
 seconds when the sequence had six gates; it is not a meaningful lever today.
 Run the full sequence.
 
@@ -328,7 +328,6 @@ dedicated workflows instead:
 | Count Ratchets | `pr-validation.yml` |
 | pytest (CI only since 2026-11-26) | `pytest.yml` (8 parallel matrix legs) |
 | Path Normalization | `validate-paths.yml` |
-| Planning Artifacts | `validate-planning-artifacts.yml` |
 | Agent Drift Detection | `drift-detection.yml` |
 | Generated Artifact Staleness | `validate-generated-agents.yml` |
 | Rule Activation Coverage | `validate-rule-activation-coverage.yml` |
@@ -408,7 +407,6 @@ a security gate.
 | pre-commit | `skill-size` | glob | Skill size budget, staged only | - | no | None found |
 | pre-commit | `colocated-skill-tests` | glob | No new colocated skill tests, staged only | - | no | None found |
 | pre-commit | `agents-write-targets` | glob | No writes to legacy .agents paths | - | no | CI, not required: validate-vendor-portability.yml |
-| pre-commit | `planning-advisory` | glob | Planning artifact advisory | - | no | CI, not required: validate-planning-artifacts.yml |
 | pre-commit | `infrastructure-advisory` | glob | Flags infrastructure files that need security review, advisory | - | adjacent | None found |
 | pre-commit | `adr-review-policy` | glob | ADR edits need the review record | - | no | None found |
 | pre-commit | `taste-advisory` | glob | Taste lint report, blocks only if the lint cannot run | - | no | Required: Validate PR, step Run taste-lint error-count ratchet (count form) |
@@ -443,7 +441,6 @@ a security gate.
 | pre-push | `python-unreachable-statements` | unscoped | No statement after return, raise, continue, break | - | no | None found |
 | pre-push | `python-unused-arguments` | unscoped | ruff ARG (unused argument) findings equal the baseline, and the baseline gains no line the merge base lacks | - | no | Required: Run Python Tests, step Run unused-argument gate (whole tree) |
 | pre-push | `path-normalization` | unscoped | Documentation path normalization | - | no | Required: Validate Path Normalization, step Validate documentation paths (same script) |
-| pre-push | `planning-artifacts` | unscoped | Planning artifact validation | - | no | CI, not required: validate-planning-artifacts.yml |
 | pre-push | `branch-context-policy` | unscoped | Blocks when the branch contradicts today's session log | pre-commit | no | None found |
 | pre-push | `import-boundaries` | unscoped | import-linter contracts in pyproject.toml | - | no | Required: Run Python Tests, step Check import boundaries (lint-imports) |
 | pre-push | `dash-prohibition` | unscoped | Em and en dash scan of the whole branch | - | no | None found |
@@ -471,10 +468,10 @@ another clone or worktree, so neither hook can rely on the other having run.
 the commit and the push.
 
 `pre-push` job `pre-pr-validation` runs `pre_pr.py`, which holds 118 gates in
-`_SEQUENCE` (`pre_pr_sequence.py`, 2026-11-05). Four gates carry
+`_SEQUENCE` (`pre_pr_sequence.py`, 2026-11-05). Three gates carry
 `already_run_by` and skip when the matching unconditional pre-push job passed:
-`python-unreachable-statements`, `dash-prohibition`, `path-normalization`, and
-`planning-artifacts`. Two gates carry `ci_owned_by` and skip inside the hook
+`python-unreachable-statements`, `dash-prohibition`, and `path-normalization`.
+Two gates carry `ci_owned_by` and skip inside the hook
 with a visible `[SKIP]`, because a named CI job owns them (2026-11-27):
 `Count Ratchets` and `Generated Artifact Staleness`. The `Review Axis Drift` gate and
 the `review-axis-drift` job were retired on 2026-11-19 with the generated

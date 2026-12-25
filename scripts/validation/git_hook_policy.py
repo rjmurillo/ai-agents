@@ -7504,38 +7504,6 @@ def _skip_skillforge_path(path: str, repo_root: Path) -> bool:
     return path.startswith("evals/") or path.startswith("src/claude/skills/")
 
 
-def run_planning_advisory(repo_root: Path) -> int:
-    result = _run_command(
-        [
-            sys.executable,
-            "build/scripts/validate_planning_artifacts.py",
-            "--path",
-            str(repo_root),
-        ],
-        repo_root,
-    )
-    if _report_process_failure(
-        _JOB_PLANNING_ADVISORY,
-        "planning artifacts",
-        result,
-        "WARNING: planning validation could not run",
-    ):
-        return 0
-    _print_process_output(result)
-    if result.returncode != 0:
-        print("WARNING: planning validation findings are advisory", file=sys.stderr)
-        _emit_outcome(
-            CheckOutcome.failed(
-                _JOB_PLANNING_ADVISORY,
-                reason=REASON_ADVISORY_FINDINGS,
-                revision=WORKING_TREE,
-                scope="planning artifacts",
-                detail=f"validate_planning_artifacts.py exited {result.returncode}",
-            )
-        )
-    return 0
-
-
 def run_taste_advisory(paths: Sequence[str], repo_root: Path) -> int:
     """Report taste-lint findings locally; block only when the lint cannot run.
 
@@ -9072,7 +9040,6 @@ def _print_advisory_failure(
 
 
 _JOB_YAML_ADVISORY = "yaml-advisory"
-_JOB_PLANNING_ADVISORY = "planning-advisory"
 _JOB_TASTE_ADVISORY = "taste-advisory"
 # The crash path blocks, so it is not an advisory result and must not say so.
 _JOB_TASTE_LINTS = "taste-lints"
@@ -9270,10 +9237,6 @@ def _handle_yamllint(args: argparse.Namespace) -> int:
 
 def _handle_skillforge(args: argparse.Namespace) -> int:
     return run_skillforge(args.paths, _repo_root(args))
-
-
-def _handle_planning(args: argparse.Namespace) -> int:
-    return run_planning_advisory(_repo_root(args))
 
 
 def _handle_adr_review(args: argparse.Namespace) -> int:
@@ -9520,7 +9483,6 @@ def build_parser() -> argparse.ArgumentParser:
     simple_commands = (
         ("branch", _handle_branch),
         ("branch-context", _handle_branch_context),
-        ("planning", _handle_planning),
         ("generate-mcp", _handle_generate_mcp),
         ("generate-agents", _handle_generate_agents),
         ("memory-token-update", _handle_memory_tokens),

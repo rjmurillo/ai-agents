@@ -281,7 +281,7 @@ CI-only checks.
 | Vendor Portability, Skill Script Portability, Skill Markdown Portability, Skill Markdown Exec Portability, Skill Resolver Anchoring, Plugin-Root Interpreter, Skill Contract Tests (7 gates) | `validate-vendor-portability.yml` | Yes, same scripts | Keep both. `test_pre_pr_covers_vendor_portability.py` pins the parity. |
 | Rule Activation Coverage | `validate-rule-activation-coverage.yml` | Yes, same script | Keep both. |
 | Path Normalization | `validate-paths.yml`; pre-push fast stage runs it once | Yes, same script | Keep both. The `already_run_by` field prevents a second local run. |
-| Planning Artifacts | `validate-planning-artifacts.yml`; pre-push fast stage runs it once | Yes, same script | Keep both. |
+| Planning Artifacts (deleted) | `validate-planning-artifacts.yml` (deleted) | Yes, same script | Both sides deleted 2026-12-25: no agent or skill writes the format the script checked. |
 | Plugin Version Bump | `validate-plugin-version-bump.yml` through `run_plugin_version_bump_ci.py` | Yes, same underlying script | Keep both. |
 | Hook Anchoring (Claude + Copilot) | `validate-plugin-manifests.yml` | Yes, same script | Keep both. |
 | Copilot Agent Frontmatter | `validate-generated-agents.yml` | Yes, same script | Keep both. |
@@ -292,10 +292,11 @@ CI-only checks.
 | YAML Style Validation | `yaml-lint.yml` | Same tool and `.yamllint.yml`; the CI version comes from an action pin, so ADR-093 cannot call it identical | Keep both. Local is advisory. |
 
 Result: 24 same-script duplicates (21 gates and 3 ratchets), 1 same-tool pair.
+The totals in this section date from 2026-09-29 and still count Planning Artifacts.
 
-The 79 rows are registered gates. A pre-push run defers 4 of them to separate hook
+The 79 rows are registered gates. A pre-push run defers 3 of them to separate hook
 jobs (`already_run_by`), skips 2 that CI owns (`ci_owned_by`, 2026-11-27), and
-`--quick` skips 4.
+`--quick` skips 3 (both counts as of 2026-12-25).
 
 The other 54 gates have no workflow step that runs the same script (79 gates,
 minus 25 with one: `Count Ratchets`, `Rule Scope Declarations`, `Model Pin
