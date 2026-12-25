@@ -54,7 +54,7 @@ from _controller_io import (
     write_artifact,
     write_private,
 )
-from _controller_lock import artifact_lock_path, controller_locks
+from controller_lock import artifact_lock_path, controller_locks
 
 __all__ = [
     "EXIT_CONFIG",
