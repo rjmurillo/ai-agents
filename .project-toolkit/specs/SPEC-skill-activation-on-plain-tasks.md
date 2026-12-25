@@ -44,6 +44,12 @@ Not answered by these: Open question 2, which asks about `build`, `test`, and `a
 
 Measured later on 2026-12-24: one candidate `pr` description raised starts on detailed PR requests from 9 of 27 to 27 of 27. The added starts used 1.67 times the median tokens, with no better fix rate, and 4 of 18 runs pushed without being asked. Non-PR prompts started an acceptable skill in 3 of 27 runs, even on projects that hold the target. On held-out PR-type prompts it started 14 of 21, against 13 of 21 for the current text. The report recommends that the candidate does not ship. See `evals/reports/skill-activation-fixtures-2026-12-24/report.md`.
 
+### Owner decision and forced-fire probe, 2026-12-25
+
+The owner answered yes to: "should the goal change from 'skills start' to 'skills improve the result'?" A higher start rate alone no longer counts as progress.
+
+REQ-4 is measured (`evals/reports/skill-forced-cost-probe-2026-12-25/report.md`). On 18 hard SWE-bench Verified tasks with 3 repeats, a forced `build` used 1.60 times the median tokens of the same plugin without it, and resolved 12 of 54 against 13 of 54. No plugin resolved 10 of 54. Acceptance criterion 7 applies: lever work stops, and the fail goes to the owner. The probe covers `build` on bug fixes only.
+
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
