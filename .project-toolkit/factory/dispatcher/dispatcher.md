@@ -105,18 +105,20 @@ improvement. Open a PR with the scores, changed surfaces, and evidence.
 
 **Retry budget.** Three identical failures of one call end the loop. Make no
 fourth identical call. Identical means the same tool, target, and error, apart
-from a timestamp or an ID in the error text. Record each failure and its count
-in `.project-toolkit/scratch/retry-budget.md`, and read the count before the
-first call of a turn. The count survives a new turn and other calls in between.
-Only a success, or a change that the error depends on, resets it: a code edit
-before a test rerun, a repaired binding, or proof from a different call that an
-outage cleared. A poll that reports pending is not a failure. Three is a
-ceiling: a refusal ends the call at the first failure, and no exit goes around
-a denial. After a write with an unknown result, read its target before you send
-the write again. Then take one exit:
+from values that change on each try, such as a timestamp, an ID, or a duration.
+Record each failure and its count in
+`.project-toolkit/scratch/retry-budget.md`, and read the count before the first
+call of a turn. The count survives a new turn and other calls in between. Only
+a success, or a change that the error depends on, resets it: a code edit before
+a test rerun, a repaired binding, or proof from a different call that an outage
+cleared. A poll that reports pending is not a failure. Three is a ceiling: a
+refusal ends the call at the first failure, and no exit goes around a denial.
+After a write with an unknown result, read its target before you send the write
+again. Then take one exit:
 
 - **Change surface.** Get the same result through another permitted tool,
-  script, or source, check it there, and name the dead route in the PR.
+  script, or source, check it there, and name the dead route, its error, and
+  the count in the PR or your report.
 - **Abandon the step with evidence.** Record the call, the error, the count,
   and the surfaces tried on the PR or issue, without credentials or private
   paths. When neither takes a write, put them in your report. Continue the work
@@ -135,12 +137,9 @@ The retry budget in the [worker brief](#worker-brief) also binds each cycle's
 own calls, but its count restarts with each cycle, because a cycle must see
 that an outage cleared. After the third identical failure in a cycle, record
 the call, the step, the count, and the routes tried as a [failure in
-state](README.md#state-contract). Then use another permitted route, or continue
-the cycle without the step. A call that state lists as spent gets one probe in
-each later cycle, not three. A failed probe keeps the entry, and a success
-removes it.
-
-Step 7 wins when T3 or `gh` is unreachable, and so does every rule in the
+state](README.md#state-contract), without credentials or private paths. Then
+use another permitted route, or continue the cycle without the step. Step 7
+wins when T3 or `gh` is unreachable, and so does every rule in the
 [README](README.md#state) that stops a cycle. These sends are not identical
 retries: the first probe of a new cycle, a replay of a saved request ID after a
 lost response, a nudge retry that the [README](README.md#state) permits after a

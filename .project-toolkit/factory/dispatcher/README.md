@@ -209,7 +209,7 @@ How the ledger meets the contract:
   array. The verified PR link remains in the matching current or archived
   `finished` entry. With this format the issue numbers still fit when both
   milestone reads approach their caps. Accept older per-issue lists on read
-  and compact them on write. `failures` keeps the 20 newest entries, and each spent retry budget until its call succeeds.
+  and compact them on write. `failures` keeps the 20 newest entries.
   `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
   It keeps `merged` entries for confirmed closed issues for 14 days. If the

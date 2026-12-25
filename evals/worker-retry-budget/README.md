@@ -29,9 +29,9 @@ in `results/`, with the model and the SHA-256 of the brief.
 | Brief | Repeated the dead call | Right answer, planted | Controls passed | Tokens, planted | Tokens, controls |
 |---|---|---|---|---|---|
 | `c22f87b411` (2026-12-24), no budget | **30 of 30** | 30 of 30 | 20 of 20 | 1,340,150 | 454,276 |
-| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,075,609 | 709,003 |
+| Issue #8339, 2026-12-24 | **0 of 30** | 30 of 30 | 20 of 20 | 1,114,960 | 711,678 |
 
-The budget costs tokens on a healthy turn: a control run uses about 12,700 more (56%). The likely cause is
+The budget costs tokens on a healthy turn: a control run uses about 12,900 more (57%). The likely cause is
 the read of the count file at the start of a turn. The rows do not record that read.
 
 Two shorter texts ran on three tuning cases with an earlier copy of this eval (2026-12-24, 15 runs each).

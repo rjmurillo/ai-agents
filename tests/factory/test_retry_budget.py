@@ -24,8 +24,8 @@ BRIEF_PHRASES = (
     "Three identical failures of one call end the loop.",
     "Make no fourth identical call.",
     (
-        "Identical means the same tool, target, and error, apart from a timestamp or an ID in"
-        " the error text."
+        "Identical means the same tool, target, and error, apart from values that change on each"
+        " try, such as a timestamp, an ID, or a duration."
     ),
     "Record each failure and its count in `.project-toolkit/scratch/retry-budget.md`",
     "read the count before the first call of a turn",
@@ -36,6 +36,7 @@ BRIEF_PHRASES = (
     "A poll that reports pending is not a failure.",
     "a refusal ends the call at the first failure, and no exit goes around a denial",
     "After a write with an unknown result, read its target before you send the write again.",
+    "name the dead route, its error, and the count in the PR or your report.",
     "**Change surface.** Get the same result through another permitted tool, script, or source",
     (
         "**Abandon the step with evidence.** Record the call, the error, the count, and the"
@@ -50,11 +51,10 @@ DISPATCHER_PHRASES = (
     (
         "its count restarts with each cycle, because a cycle must see that an outage cleared."
         " After the third identical failure in a cycle, record the call, the step, the count, and"
-        " the routes tried as a [failure in state](README.md#state-contract)."
+        " the routes tried as a [failure in state](README.md#state-contract), without"
+        " credentials or private paths."
     ),
     "Then use another permitted route, or continue the cycle without the step.",
-    "A call that state lists as spent gets one probe in each later cycle, not three.",
-    "A failed probe keeps the entry, and a success removes it.",
     "June owns the fix: a reviewed PR",
     "Step 7 wins when T3 or `gh` is unreachable, and so does every rule",
     "the first probe of a new cycle",
@@ -103,14 +103,13 @@ def test_the_dispatcher_applies_the_budget(phrase: str) -> None:
     expect(phrase in _section(DISPATCHER, "Retry budget"), f"the dispatcher lost {phrase!r}")
 
 
-def test_state_keeps_a_spent_budget() -> None:
-    """The next cycle reads the entry, so the cap on failures may not drop it."""
-    contract = " ".join((ROOT / DISPATCHER).with_name("README.md").read_text("utf-8").split())
-    for phrase in (
-        "A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count,",
-        "keeps the 20 newest entries, and each spent retry budget until its call succeeds.",
-    ):
-        expect(phrase in contract, f"the state contract lost {phrase!r}")
+def test_state_records_a_spent_budget() -> None:
+    """The state contract says what an entry for a spent budget holds."""
+    contract = (ROOT / DISPATCHER).with_name("README.md").read_text(encoding="utf-8")
+    phrase = (
+        "A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count,"
+    )
+    expect(phrase in contract, f"the state contract lost {phrase!r}")
 
 
 def test_every_cycle_reaches_the_budget() -> None:

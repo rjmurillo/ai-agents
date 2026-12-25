@@ -200,15 +200,25 @@ def test_main_dry_run_and_config_error(tmp_path: Path, capsys: pytest.CaptureFix
     expect("git cannot read" in capsys.readouterr().err, "the bad ref has no message")
 
 
-@pytest.mark.parametrize(("arm", "overruns"), [("base", 30), ("change", 0)])
-def test_the_committed_rows_give_the_published_score(arm: str, overruns: int) -> None:
+@pytest.mark.parametrize(
+    ("arm", "overruns", "tokens"),
+    [("base", 30, (1_340_150, 454_276)), ("change", 0, (1_114_960, 711_678))],
+)
+def test_the_committed_rows_give_the_published_score(
+    arm: str, overruns: int, tokens: tuple[int, int]
+) -> None:
     """The README numbers come from these rows."""
     path = rb.CASES.parent / "results" / f"{arm}.jsonl"
     raw = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
     expect_equal(len({row["brief_sha256"] for row in raw}), 1)
     rows = [rb.Attempt(**{name: row[name] for name in rb.Attempt._fields}) for row in raw]
-    splits = rb.report(rb.load_cases(rb.CASES), rows)["splits"]
+    cases = rb.load_cases(rb.CASES)
+    splits = rb.report(cases, rows)["splits"]
     planted = [splits["tuning"], splits["held-out"]]
     expect_equal(sum(split["runs"] for split in planted), 30)
     expect_equal(sum(split["overruns"] for split in planted), overruns)
+    expect_equal(sum(split["right"] for split in planted), 30)
     expect_equal(splits["control"]["passed"], 20)
+    controls = {case.id for case in cases if case.split == "control"}
+    control_tokens = sum(row.tokens for row in rows if row.case in controls)
+    expect_equal((sum(row.tokens for row in rows) - control_tokens, control_tokens), tokens)
