@@ -13,6 +13,7 @@ import io
 import json
 import multiprocessing
 import os
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeAlias, TypeVar
 
@@ -38,7 +39,13 @@ def _load():
     if spec is None or spec.loader is None:
         pytest.fail(f"cannot load {SCRIPT}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # The script puts its own directory on the path. Undo that, so later tests
+    # cannot import its siblings by accident.
+    before = sys.path.copy()
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = before
     return module
 
 
