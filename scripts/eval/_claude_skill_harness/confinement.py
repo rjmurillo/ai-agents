@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from itertools import takewhile
 from pathlib import PurePosixPath
@@ -22,6 +23,7 @@ __all__ = [
     "refuse_outside_mentions",
     "refuse_unsafe_files",
     "refuse_unsafe_inputs",
+    "tool_output",
 ]
 
 
@@ -207,6 +209,19 @@ def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead
         )
         raise RuntimeError(message)
     return reads
+
+
+def tool_output(stdout: str) -> str:
+    """Drop the model's own words from a stream.
+
+    A model that explains a refused command can quote what it would have printed, so
+    its words are no evidence that the command ran.
+
+    Returns:
+        What the tools returned, as JSON text.
+    """
+    events = _claude_stream.stream_events(stdout)
+    return json.dumps([event for event in events if event.get("type") == "user"])
 
 
 def opened_reference(

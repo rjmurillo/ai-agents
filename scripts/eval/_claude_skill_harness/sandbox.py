@@ -33,10 +33,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from _claude_cli import CREDENTIAL_ENV_NAMES
-
 from .confinement import Policy
-from .provider import PROVIDER_LABEL
+from .provider import CREDENTIAL_ENV_NAMES, PROVIDER_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Generator

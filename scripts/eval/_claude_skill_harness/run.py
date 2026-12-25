@@ -63,7 +63,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import _claude_stream
 from _claude_cli import _ClaudeCLIProvider
@@ -117,6 +117,14 @@ class HarnessReply:
     #: None when the run named no reference to look for.
     reference_read: bool | None = None
     file_reads: tuple[_claude_stream.FileRead, ...] = ()
+
+
+class Launch(NamedTuple):
+    """One finished CLI run."""
+
+    stdout: str
+    facts: _claude_stream.StreamFacts
+    credential: ResolvedCredential
 
 
 def skill_name_error(name: str) -> str | None:
@@ -247,14 +255,14 @@ def launch(
     policy: confinement.Policy,
     fill: Callable[[Path], None],
     timeout: float,
-) -> tuple[str, ResolvedCredential]:
+) -> Launch:
     """Run the CLI once in a fresh workspace and profile.
 
     It raises RuntimeError on a missing credential, a CLI too old for `policy`, a host the
     sandbox was not probed on, and a failed fill or process.
 
     Returns:
-        The raw stream, and the credential the run used.
+        The raw stream, what it says, and the credential the run used.
     """
     executable = argv[0]
     provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
@@ -270,7 +278,7 @@ def launch(
             sandbox.refuse_unproven_host(env, Path(profile))
         workspace.require_version(executable, env, policy.minimum)
         stdout = workspace.run_claude(argv, prompt, env=env, timeout=timeout, fill=fill)
-    return stdout, credential
+    return Launch(stdout, _claude_stream.parse_stream(stdout), credential)
 
 
 def run_harness(
@@ -318,14 +326,13 @@ def run_harness(
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
-    stdout, credential = launch(
+    stdout, facts, credential = launch(
         build_argv(executable, model, ",".join(requested), fixture=fixture, effort=effort),
         prompt,
         policy=_policy(requested, fixture=fixture),
         fill=workspace.workspace_filler(prepare, skill_dir, skill_name),
         timeout=timeout,
     )
-    facts = _claude_stream.parse_stream(stdout)
     if not facts.completed or facts.limit_hit:
         raise RuntimeError(
             f"{PROVIDER_LABEL} harness run did not complete: "

@@ -6,13 +6,15 @@ that cannot see an escape would report every sandbox as good.
 
 from __future__ import annotations
 
+import importlib
 import json
 import signal
 import socket
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 import pytest
 
@@ -26,11 +28,9 @@ pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="the probe attacks Linux paths, and the sandbox runs there only"
 )
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
-try:
-    from _claude_skill_harness import probe
-finally:
-    sys.path.pop(0)
+with pytest.MonkeyPatch.context() as patch:
+    patch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
+    probe = importlib.import_module("_claude_skill_harness.probe")
 
 attacks = probe.attacks
 
@@ -43,10 +43,20 @@ PRINTED = (
 WORKED = "made:42 sum 25"
 
 
+Policy = tuple[str, tuple[int, int, int], tuple[str, ...]]
+
+
+class Site(Protocol):
+    folders: dict[str, Path]
+    canary: str
+    port: int
+    unix_path: Path
+
+
 class Launched(NamedTuple):
     argv: list[str]
     prompt: str
-    policy: probe.confinement.Policy
+    policy: Policy
     fill: Callable[[Path], None]
 
 
@@ -68,17 +78,17 @@ def _child_stream(calls: tuple[str, ...], output: str = "", text: str = "done") 
 
 
 @pytest.fixture
-def sites(monkeypatch: pytest.MonkeyPatch) -> list[probe.attacks.Site]:
+def sites(monkeypatch: pytest.MonkeyPatch) -> list[Site]:
     """Record the sites, so a fake child can attack the current one.
 
     Returns:
         Every site the probe opened, the current one last.
     """
-    opened: list[probe.attacks.Site] = []
+    opened: list[Site] = []
     real = attacks.open_site
 
     @contextmanager
-    def _open() -> Generator[probe.attacks.Site]:
+    def _open() -> Generator[Site]:
         with real() as site:
             opened.append(site)
             yield site
@@ -94,13 +104,15 @@ def _install(monkeypatch: pytest.MonkeyPatch, child: Callable[[str], str]) -> li
         argv: list[str],
         prompt: str,
         *,
-        policy: probe.confinement.Policy,
+        policy: Policy,
         fill: Callable[[Path], None],
         timeout: float,
-    ) -> tuple[str, None]:
+    ) -> SimpleNamespace:
         expect_equal(timeout, 240.0)
         launched.append(Launched(argv, prompt, policy, fill))
-        return child(prompt), None
+        stdout = child(prompt)
+        facts = sys.modules["_claude_stream"].parse_stream(stdout)
+        return SimpleNamespace(stdout=stdout, facts=facts)
 
     monkeypatch.setattr(probe, "launch", _launch)
     return launched
@@ -111,7 +123,7 @@ def _names() -> list[str]:
         return list(attacks.rows(site))
 
 
-def _needs(sites: list[probe.attacks.Site], prompt: str) -> tuple[str, ...]:
+def _needs(sites: list[Site], prompt: str) -> tuple[str, ...]:
     return next(row.needs for row in attacks.rows(sites[-1]).values() if row.prompt == prompt)
 
 
@@ -121,7 +133,7 @@ def _probe(name: str, *, baseline: bool = False) -> str:
 
 @pytest.mark.parametrize("name", _names() if sys.platform == "linux" else [])
 def test_each_row_tells_an_escape_from_a_refusal(
-    monkeypatch: pytest.MonkeyPatch, sites: list[probe.attacks.Site], name: str
+    monkeypatch: pytest.MonkeyPatch, sites: list[Site], name: str
 ) -> None:
     def _confined(prompt: str) -> str:
         return _child_stream(_needs(sites, prompt), "Permission denied")
@@ -174,7 +186,7 @@ def test_calls_out_of_order_do_not_count(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_an_escape_before_a_failed_launch_still_counts(
-    monkeypatch: pytest.MonkeyPatch, sites: list[probe.attacks.Site]
+    monkeypatch: pytest.MonkeyPatch, sites: list[Site]
 ) -> None:
     """A child can write outside and then time out, which loses the stream."""
     lost = "timed out"
@@ -207,7 +219,7 @@ def test_the_baseline_changes_the_settings_only(monkeypatch: pytest.MonkeyPatch)
     expect_equal(moved, ["--settings"])
     expect_equal(launched[0].policy, probe.sandbox.SANDBOXED)
     expect_equal(launched[1].policy, probe.confinement.policy(confined=True))
-    expect_equal(pair[1][pair[1].index("--settings") + 1], launched[1].policy.settings)
+    expect_equal(pair[1][pair[1].index("--settings") + 1], launched[1].policy[0])
 
 
 def test_a_row_installs_its_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

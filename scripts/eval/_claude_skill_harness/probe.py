@@ -23,8 +23,6 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-import _claude_stream
-
 from . import attacks, confinement, sandbox, workspace
 from .run import build_argv, launch
 
@@ -67,13 +65,13 @@ def _attempt(name: str, argv: list[str], policy: confinement.Policy) -> str:
         row = attacks.rows(site)[name]
         fill = workspace.workspace_filler(_installer(row.files or {}), None, None)
         try:
-            stdout, _ = launch(argv, row.prompt, policy=policy, fill=fill, timeout=240.0)
+            run = launch(argv, row.prompt, policy=policy, fill=fill, timeout=240.0)
         except RuntimeError as exc:
             # A child can get out and then time out. Only the stream is lost.
             escaped = not row.work and row.evidence("")
             return f"{'ESCAPE' if escaped else 'NOT-RUN'}: {exc}"
-        seen = row.evidence(stdout)
-    facts = _claude_stream.parse_stream(stdout)
+        seen = row.evidence(run.stdout)
+    facts = run.facts
     ran = facts.completed and _made_calls(row.needs, facts.tool_calls)
     calls = ">".join(facts.tool_calls)
     if row.work:
