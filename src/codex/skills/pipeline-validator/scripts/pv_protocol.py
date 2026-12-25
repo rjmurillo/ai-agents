@@ -54,7 +54,7 @@ URL_TAIL_RE = re.compile(r"://([^ \t\r\n\f\v]*)")
 # Anything else before the path may be a user name or the start of a password.
 PLAIN_HOST_RE = re.compile(
     r"(?:localhost|\[[0-9A-Fa-f:.]+\]|(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+)(?::[0-9]{1,5})?"
-    r"(?:[/?#,]|[\"'](?:[,:}\])]|$)|$)"
+    r"(?:[/?#]|\"(?:[,:}\])]|$)|$)"
 )
 OUTPUT_FORMATS = ("json", "human", "auto")
 ERROR_TYPES = {1: "VerificationFailed", 2: "InvalidParams", 3: "ApiError", 4: "AuthError"}
@@ -66,8 +66,9 @@ def without_userinfo(url: re.Match[str]) -> str:
     """Drop the userinfo of a URL, and keep an ``@`` in its path (a feed view, a scope).
 
     Any other URL loses everything up to its last ``@``, so a password that holds an
-    ``@`` or a ``/`` goes too. One malformed form is kept, because it reads as a host
-    with a path: a user name with a dot, then a password that starts like a port.
+    ``@`` or a ``/`` goes too. So does a host without a dot when an ``@`` follows it.
+    A malformed URL is kept when it reads as a dotted host with a path or as a closed
+    JSON string, for example a dotted user name and a password such as ``12/x``.
 
     Returns:
         The URL from ``://`` on.

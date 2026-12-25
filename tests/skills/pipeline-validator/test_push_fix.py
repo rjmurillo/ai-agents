@@ -351,8 +351,9 @@ def test_a_sign_in_that_only_reads_is_an_auth_failure(repo: Checkout, tmp_path: 
     check_stop(_push(repo, "a.cs"), "auth-failed", 4)
 
 
+@pytest.mark.parametrize("deleted", [False, True])
 def test_a_push_that_arrived_but_failed_is_done_on_the_retry(
-    repo: Checkout, monkeypatch: pytest.MonkeyPatch
+    repo: Checkout, monkeypatch: pytest.MonkeyPatch, *, deleted: bool
 ) -> None:
     hook = repo.bare / "hooks" / "post-receive"
     hook.parent.mkdir(exist_ok=True)
@@ -360,6 +361,8 @@ def test_a_push_that_arrived_but_failed_is_done_on_the_retry(
     hook.chmod(0o755)
     monkeypatch.setattr(pf, "HOOK_TIMEOUT_SECONDS", 2)
     repo.write("a.cs", "two\n")
+    if deleted:
+        (repo.root / "a.cs").unlink()
     check_stop(_push(repo, "a.cs"), "push-rejected", 3)
     expect_equal(repo.remote_head, repo.head)
     again = _push(repo, "a.cs")

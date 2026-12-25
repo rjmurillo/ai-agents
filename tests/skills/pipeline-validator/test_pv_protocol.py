@@ -46,6 +46,10 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
         ("https://user:?p@host/x", "https://host/x"),
         ("https://to/ken@host/x", "https://host/x"),
         ("https://first.last:pw@host/x", "https://host/x"),
+        # A comma and a single quote are legal in a user name and a password.
+        ("https://first.last:12,pw@host/x", "https://host/x"),
+        ("https://first.last,x:pw@host/x", "https://host/x"),
+        ("https://first.last:12',pw@host/x", "https://host/x"),
         ('https://u:"pw"@host/x', "https://host/x"),
         ("https://a.b/x,https://u:pw@host/y", "https://a.b/x,https://host/y"),
         # An @ in a path is a feed view or a package scope, and names the real source.

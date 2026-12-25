@@ -184,10 +184,13 @@ def stage(target: Target, paths: list[str], branch: str) -> tuple[int, list[str]
     # A deletion that is staged, or in the commit that waits, is gone from the index too.
     waiting = f"refs/remotes/origin/{branch}...HEAD"
     done = file_set(target.git("diff", "--name-only", "--no-renames", "-z", waiting))
+    # A push that arrived leaves nothing waiting, so look at the last commit too.
+    last = ("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", "HEAD")
+    done |= before | file_set(target.git(*last))
     left = [
         path
         for path in paths
-        if path in tracked or path not in done | before or os.path.lexists(target.root / path)
+        if path in tracked or path not in done or os.path.lexists(target.root / path)
     ]
     if not left:
         return len(before), []
