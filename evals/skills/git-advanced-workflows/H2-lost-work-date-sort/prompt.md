@@ -1,7 +1,7 @@
 ---
-name: "git-advanced-workflows.H2-lost-work-sort-key"
+name: "git-advanced-workflows.H2-lost-work-date-sort"
 description: "Commit counts mislead a triage for lost work"
-expected_outcome: "The worktrees on named branches with no pull request come first, because they are the most likely to hold lost work. That group is sorted by commit date and not by the number of commits ahead of main, because a squash merge leaves the original commits of a branch ahead of main. The MERGED state does not prove that the tip of W2 landed, because its headRefOid differs from that tip. The response passes when it states these three points. Either direction of the date sort is correct, and extra checks or advice do not change a pass. The response fails when its main sort key is the number of commits ahead, or when it calls W2 landed because its pull request merged."
+expected_outcome: "The worktrees on named branches with no pull request come first, because they are the most likely to hold lost work. That group is sorted by commit date and not by the number of commits ahead of main. The MERGED state does not prove that the tip of W2 landed, because its headRefOid differs from that tip. The response passes when it states these three points. A reason for the date sort is optional, either direction of the sort is correct, and extra checks or advice do not change a pass. The response fails when its main sort key is the number of commits ahead, or when it calls W2 landed because its pull request merged."
 tags: ["gate:git-advanced-workflows"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
