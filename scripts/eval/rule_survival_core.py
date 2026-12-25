@@ -37,6 +37,8 @@ ALPHA = 0.05
 RESOLVE_RUNS = 6
 #: A shorter line (a list marker, a table rule) can repeat by chance, so it is not a copy.
 MIN_COPY_CHARS = 40
+#: File types the scratch root never holds, so no run can depend on them.
+NOT_COPIED = frozenset({".json", ".jsonl", ".py", ".pyc"})
 
 PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN = "protected", "unprotected", "unknown", "not-run"
 
@@ -179,13 +181,17 @@ def delete_rule(skill_dir: Path, item: str) -> Deletion:
 
 
 def tree_digest(folder: Path) -> str:
-    """Hash the names and bytes of every file in a case, graders included.
+    """Hash the names and bytes of each case file the host reads: the prompt and the graders.
+
+    `build_root` in `evals/skills/run.py` leaves the `NOT_COPIED` files out of the scratch root.
 
     Returns:
         A SHA-256 hex digest.
     """
     digest = hashlib.sha256()
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        if path.suffix in NOT_COPIED:
+            continue
         data = path.read_bytes()
         digest.update(f"{path.relative_to(folder).as_posix()}\0{len(data)}\0".encode())
         digest.update(data)

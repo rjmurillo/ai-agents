@@ -78,6 +78,7 @@ def repo(tmp_path: Path) -> Path:
     for name in TOKENS:
         write_grader(cases / name, "token", 'type: "regex"\npattern: "x"')
         (cases / name / "prompt.md").write_text(f"---\nname: demo.{name}\n---\nGo.\n")
+        (cases / name / "reason-signal.json").write_text('"not copied to the scratch root"')
     write_grader(cases / "R1", "route", 'type: "tool_used"\ntool: "Skill"')
     write_grader(cases / "R1", "judge", 'type: "llm"')
     (cases / "R1" / "prompt.md").write_text("---\nname: demo.R1\n---\nGo.\n")
