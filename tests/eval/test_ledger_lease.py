@@ -203,6 +203,22 @@ def test_a_takeover_that_cannot_be_recorded_does_not_happen(
     expect_equal(lock.read_bytes(), before)
 
 
+def test_a_record_cut_short_does_not_spoil_the_next_one(
+    lock: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.write
+    lease_module.acquire(lock)
+    _age(lock, LEASE * 2)
+    with monkeypatch.context() as patch:
+        patch.setattr(lease_module.os, "write", lambda handle, data: real(handle, data[:9]))
+        with pytest.raises(OSError, match="short write"):
+            lease_module.acquire(lock)
+    lease_module.acquire(lock)
+    token = json.loads(lock.read_text(encoding="utf-8"))["token"]
+    cut, whole = lock.with_suffix(".takeovers.jsonl").read_text(encoding="utf-8").splitlines()
+    expect_equal((len(cut), json.loads(whole)["token"]), (9, token))
+
+
 class _StuckGuard:
     """Another gate, stopped inside a guarded step until the test ends."""
 

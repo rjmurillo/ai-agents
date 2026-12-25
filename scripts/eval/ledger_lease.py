@@ -146,8 +146,11 @@ def _record_takeover(lock: Path, idle: float, token: str) -> None:
         "pid": os.getpid(),
         "token": token,
     }
+    records = lock.with_suffix(".takeovers.jsonl")
+    # A full disk can cut a record short. The next one starts on its own line.
+    cut_short = records.exists() and not records.read_bytes().endswith(b"\n")
     flags = os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-    _write_new(lock.with_suffix(".takeovers.jsonl"), flags, json.dumps(event) + "\n")
+    _write_new(records, flags, "\n" * cut_short + json.dumps(event) + "\n")
 
 
 class Lease:
