@@ -9,13 +9,13 @@ The checkout, the tools, or the arguments cannot be used as they are.
 
 - `tool-missing`: name the tool. The user installs Git, the Azure CLI, or `az extension add --name azure-devops`.
 - `not-azure-devops`: `origin` is not an Azure DevOps repository. For a GitHub remote, point the user to `ship`.
-- `target-mismatch`: the detail names the organization and project of `origin`. When the user asked for the pipelines of this checkout, rerun with those values as `--org` and `--project`, and pass both to every later call. When the user named another target, stop.
+- `target-mismatch`: the detail names the organization URL and the project of `origin`. When the user asked for the pipelines of this checkout, rerun with those values as `--org` and `--project`, and pass both to every later call. When the user named another target, stop.
 - The rest: stop.
 
 ## No target
 
 `no-active-pr`, `no-pipelines`.
-There is nothing to validate. A PR must exist first, and the calling skill or the user creates it. A repository can have no PR or Buddy pipeline whose name contains its name. Stop. Never create a PR here.
+There is nothing to validate. A PR must exist first, and the calling skill or the user creates it. A repository can have no PR or Buddy pipeline that builds it and carries its name. Stop. Never create a PR here.
 
 ## Access
 
@@ -25,11 +25,11 @@ Stop. Name the denied resource, quote the error, and suggest the access to ask f
 ## Azure DevOps error
 
 `ado-error`. Azure DevOps or the Azure CLI did not give a usable answer, so the state is unknown.
-Rerun the same call once. It finds a run that a lost answer queued, so it does not queue a second one. On a second STOP, stop. Never report an unknown state as passed.
+Rerun the same call once. When the call printed `RUN_ID`, add `--run-id` with it, so a run that ended meanwhile is reported and not replaced. On a second STOP in a row, stop. Never report an unknown state as passed.
 
 ## Not pushed
 
-`head-not-pushed`. The pipelines would build a commit other than `HEAD`.
+`head-not-pushed`. This checkout holds commits that `origin` lacks, and this skill did not make them.
 Stop. Tell the user which branch to push. Never push commits this run did not make.
 
 ## Wrong run
@@ -39,17 +39,20 @@ Rerun the call without `--run-id`, with the same `--attempt`.
 
 ## Run failed
 
-`run-failed`. Read `FAILURE_FILE`, then go to phase 3 of the driver. When it is `unavailable`, no error is known: stop and give the user `RUN_URL`.
+`run-failed`, `pipeline-invalid`. Go to phase 3 of the driver.
+
+- `run-failed`: the errors are in `FAILURE_FILE`. When it is `unavailable`, rerun the call once with `--run-id` and the same `--attempt`. When it stays `unavailable`, no error is known: stop and give the user `RUN_URL`.
+- `pipeline-invalid`: Azure DevOps refused the pipeline file, so no run exists. The detail is the error. It is pattern 8.
 
 ## Retries spent
 
 `retries-exhausted`. The first run and 3 retries of this pipeline failed.
-Stop. Report every fix you tried with its commit, the persistent failure, and `RUN_URL`. When the last fix added new failures, undo it with `git revert --no-edit HEAD` and say so. Ask the user for help. Do not start the next pipeline.
+Stop. Report every fix you tried with its commit, the persistent failure, and `RUN_URL`. Ask the user for help. Do not start the next pipeline.
 
 ## Run ended early
 
 `run-canceled`, `poll-timeout`.
-Somebody canceled the run, or it did not finish within the time limit. Stop and give `RUN_URL`. The user can invoke this skill again later: it resumes a run that is still in progress. Never queue a replacement.
+Somebody canceled the run, or it did not finish within the time limit. Stop and give `RUN_URL`. The user can invoke this skill again later. For `poll-timeout`, name a higher `--timeout-minutes`: it then resumes the run, whose time counts from its start. Never queue a replacement.
 
 ## Fix not committed
 
@@ -63,18 +66,18 @@ Nothing was pushed.
 
 ## Protected branch
 
-`protected-branch`. The current branch is `main`, `master`, or the default branch of `origin`.
-Stop. Never push there.
+`protected-branch`. The current branch is `main`, `master`, or the default branch of `origin`, or that default is unknown.
+Stop. Never push there. For an unknown default, the user runs `git remote set-head origin --auto`.
 
 ## Push refused
 
 `push-rejected`. The commit exists only in this checkout.
-Read `PUSH_LOG`. For a network error, rerun the same call once: it pushes the commit that is already there. For a remote that holds newer commits, or a branch policy, stop and report. Never force-push.
+Read `PUSH_LOG`. For a network error, rerun the same call once: it pushes the commit that is already there. For a finding of a local pre-push hook, fix the files you changed, then rerun with the same `--message`. For a remote that holds newer commits, or a branch policy, stop and report. Never force-push.
 
 ## Not passed on HEAD
 
 `run-not-succeeded`. A named run did not pass on the current commit. A later fix moved `HEAD`, or the run id is wrong.
-Nothing was written. Run phase 2 again for the pipeline the detail names, with `--attempt 1`, then rerun phase 4. When a pipeline did not pass, report `⚠️ Partial failure` and leave its `--run` out.
+Nothing was written. Go back to phase 2 at `PIPELINE_PR`, and keep the attempt count of each pipeline. Then rerun phase 4. This is no repeat of the same stop when `HEAD` moved. When a pipeline did not pass, report `⚠️ Partial failure` and leave its `--run` out.
 
 ## Description not written
 

@@ -33,7 +33,12 @@ _SECTION_NEEDS = {
     "Changes": re.compile(r"^\s*[-*+]\s+\S", re.MULTILINE),
     "Validation": re.compile(r"^\s*[-*+]\s+\[[ xX]\]", re.MULTILINE),
 }
-_PR_NAME_RE = re.compile(r"(?<![a-z0-9])pr(?![a-z0-9])|pull[ ._-]?request")
+# "PR" as a word in any case, or as a capital pair inside a joined name such as
+# TelemetryPR or PRBuild. Not the "PR" in EXPRESS or PRODUCT.
+_PR_NAME_RE = re.compile(
+    r"(?i:(?<![a-z0-9])pr(?![a-z0-9])|pull[ ._-]?request)"
+    r"|(?<![A-Z])PR(?=[A-Z][a-z]|[^A-Za-z]|$)"
+)
 
 
 def missing_sections(description: str) -> list[str]:
@@ -58,7 +63,7 @@ def classify_pipeline(name: str) -> str | None:
     lowered = name.lower()
     if "buddy" in lowered:
         return "BUDDY_RELEASE" if "release" in lowered else "BUDDY_BUILD"
-    return "PR" if _PR_NAME_RE.search(lowered) else None
+    return "PR" if _PR_NAME_RE.search(name) else None
 
 
 def _active_pr(target: Target, branch: str, result: Result) -> int:
@@ -73,6 +78,9 @@ def _active_pr(target: Target, branch: str, result: Result) -> int:
             *target.scope,
         ]
     )
+    if isinstance(prs, list):
+        # A fork can use the same branch name. Its PR is not this branch's PR.
+        prs = [pr for pr in prs if not (isinstance(pr, dict) and pr.get("forkSource"))]
     if not prs:
         raise StopError("no-active-pr", 1, f"no active PR for refs/heads/{branch}")
     first = prs[0] if isinstance(prs, list) else None
@@ -99,11 +107,22 @@ def _pr_details(target: Target, pr_id: int, result: Result) -> None:
 
 
 def _pipelines(target: Target, result: Result) -> None:
-    listed = target.az(["pipelines", "list", *target.scope])
+    # Only pipelines that build this repository: a name alone can belong to any other.
+    listed = target.az(
+        [
+            "pipelines",
+            "list",
+            f"--repository={target.repo}",
+            "--repository-type=tfsgit",
+            *target.scope,
+        ]
+    )
     entries: list[dict[str, Any]] = [
         item
         for item in (listed if isinstance(listed, list) else [])
-        if isinstance(item, dict) and isinstance(item.get("id"), int)
+        if isinstance(item, dict)
+        and isinstance(item.get("id"), int)
+        and item.get("queueStatus") != "disabled"
     ]
     chosen: dict[str, tuple[int, str]] = {}
     extras: list[str] = []
@@ -115,7 +134,9 @@ def _pipelines(target: Target, result: Result) -> None:
         elif kind:
             chosen[kind] = (entry["id"], name)
     if not chosen:
-        raise StopError("no-pipelines", 1, f"no PR or Buddy pipeline name contains {target.repo}")
+        raise StopError(
+            "no-pipelines", 1, f"no PR or Buddy pipeline of {target.repo} is named after it"
+        )
     for kind in PIPELINE_TYPES:
         pipeline_id, name = chosen.get(kind, ("none", ""))
         result.add(f"PIPELINE_{kind}", f"{pipeline_id} {name}")

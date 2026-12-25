@@ -36,12 +36,13 @@ TOKEN_RE = re.compile(r"[a-z][a-z0-9-]*")
 MAX_LINES = 60
 MAX_BYTES = 32000
 MAX_VALUE_CHARS = 500
+MAX_LOG_LINE_CHARS = 2000
 # Room kept under the byte cap for the DETAIL_FILE line and the envelope.
 _TAIL_RESERVE = 1024
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
-# Everything from :// to the last @ of the same token, so a password that
-# holds an @ or a / goes too.
-_USERINFO_RE = re.compile(r"://[^ ]*@")
+# The rest of a URL token. It ends at ASCII whitespace only, so a password that
+# holds another space character stays in one token. No backtracking: linear.
+_URL_TAIL_RE = re.compile(r"://([^ \t\r\n\f\v]*)")
 OUTPUT_FORMATS = ("json", "human", "auto")
 ERROR_TYPES = {1: "VerificationFailed", 2: "InvalidParams", 3: "ApiError", 4: "AuthError"}
 VERSION = "1.0.0"
@@ -49,9 +50,13 @@ SCRATCH_PARTS = (".project-toolkit", "scratch")
 
 
 def clean(value: object, limit: int = MAX_VALUE_CHARS) -> str:
-    """Return ``value`` as one safe line: no control characters, no URL userinfo."""
-    text = " ".join(_CONTROL_RE.sub(" ", str(value)).split())
-    text = _USERINFO_RE.sub("://", text)
+    """Return ``value`` as one safe line: no control characters, no URL userinfo.
+
+    A URL loses everything up to its last ``@``, so a password that holds an
+    ``@`` or a ``/`` goes too.
+    """
+    text = _URL_TAIL_RE.sub(lambda url: "://" + url[1].rpartition("@")[2], str(value))
+    text = " ".join(_CONTROL_RE.sub(" ", text).split())
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
@@ -110,15 +115,19 @@ def scratch_dir(root: Path) -> Path | None:
 
 
 def write_detail(name: str, text: str, root: Path | None) -> str:
-    """Write ``text`` to a new owner-only scratch file. Return its path or ``unavailable``."""
+    """Write ``text``, each line cleaned, to a new owner-only scratch file.
+
+    Return its path relative to ``root``, or ``unavailable``.
+    """
     directory = scratch_dir(root) if root is not None else None
     if directory is None or root is None:
         return "unavailable"
+    lines = text.removesuffix("\n").split("\n")
     path = directory / f"{name}-{uuid.uuid4().hex}.txt"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
         with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8") as handle:
-            handle.write(text)
+            handle.writelines(clean(line, MAX_LOG_LINE_CHARS) + "\n" for line in lines)
     except OSError:
         return "unavailable"
     return path.relative_to(root).as_posix()

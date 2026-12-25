@@ -98,7 +98,9 @@ def test_an_unchanged_description_is_not_written(repo: Checkout) -> None:
 )
 def test_a_run_that_did_not_pass_on_head_blocks_the_write(repo: Checkout, run: Any) -> None:
     _az(repo, BODY, run=run)
-    assert_stop(_update(repo), "run-not-succeeded", 1)
+    detail = assert_stop(_update(repo, *ARGS, "--run", "buddy-build=8"), "run-not-succeeded", 1)
+    # One STOP names every stale run, so one recovery pass is enough.
+    assert "pr run 7" in detail and "buddy-build run 8" in detail
     assert repo.calls("repos") == []
 
 
@@ -108,6 +110,7 @@ def test_a_run_that_did_not_pass_on_head_blocks_the_write(repo: Checkout, run: A
         {"sourceRefName": "refs/heads/other"},
         {"repository": {"name": "Other"}},
         {"repository": None},
+        {"forkSource": {"name": "refs/heads/x"}},
     ],
 )
 def test_the_pr_of_another_branch_is_not_written(repo: Checkout, pr: Any) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -11,7 +12,16 @@ import _fake_cli as fc
 import _pv_exec
 import pytest
 import run_pipeline as rp
-from _pv_support import OLD, Checkout, all_of, assert_envelope, assert_protocol, assert_stop, values
+from _pv_support import (
+    BRANCH,
+    OLD,
+    Checkout,
+    all_of,
+    assert_envelope,
+    assert_protocol,
+    assert_stop,
+    values,
+)
 
 ARGS = ("--pipeline-id", "10")
 
@@ -36,7 +46,7 @@ def _state(repo: Checkout, run_id: int = 777, **over: Any) -> dict[str, Any]:
 def _az(
     repo: Checkout,
     lists: list[list[dict[str, Any]]],
-    shows: list[dict[str, Any]] = (),  # type: ignore[assignment]
+    shows: Sequence[dict[str, Any]] = (),
     *extra: dict[str, Any],
 ) -> None:
     repo.az(
@@ -69,6 +79,13 @@ def test_skips_a_pipeline_that_passed_on_head(repo: Checkout) -> None:
     assert result.terminal == ("NEXT", "next-pipeline")
     assert (values(result)["ACTION"], values(result)["RUN_ID"]) == ("skipped", "5")
     assert repo.calls("pipelines", "run") == [] and repo.sleeps == []
+    (listed,) = repo.calls("pipelines", "runs", "list")
+    # Without these filters a pass of another pipeline or branch would read as this one's.
+    assert {
+        "--pipeline-ids=10",
+        f"--branch=refs/heads/{BRANCH}",
+        "--query-order=QueueTimeDesc",
+    } <= set(listed)
 
 
 @pytest.mark.parametrize(
@@ -153,11 +170,13 @@ def test_an_odd_run_entry_is_an_error(repo: Checkout, over: dict[str, Any]) -> N
     assert_stop(_run(repo), "ado-error", 3)
 
 
-def _failure(repo: Checkout, records: Any, *logs: dict[str, Any]) -> None:
+def _failure(
+    repo: Checkout, records: Any, *logs: dict[str, Any], outcome: str | None = "failed", **over: Any
+) -> None:
     _az(
         repo,
         [[_state(repo, status="inProgress")]],
-        [_state(repo, result="failed")],
+        [_state(repo, result=outcome, **over)],
         fc.rule("invoke", "--resource=timeline", responses=[fc.ok({"records": records})]),
         *logs,
     )
@@ -217,9 +236,10 @@ def test_no_timeline_still_stops_as_failed(repo: Checkout) -> None:
 def test_an_outcome_other_than_success_stops(
     repo: Checkout, outcome: str | None, attempt: str, reason: str, code: int
 ) -> None:
-    _failure(repo, [])
-    _az(repo, [[_state(repo, status="inProgress")]], [_state(repo, result=outcome)])
-    assert_stop(_run(repo, "--attempt", attempt), reason, code)
+    _failure(repo, [], outcome=outcome)
+    result = _run(repo, "--attempt", attempt)
+    assert_stop(result, reason, code)
+    assert ("FAILURE_FILE" in values(result)) == (reason != "run-canceled")
 
 
 def test_an_unpushed_head_stops_before_any_az_call(repo: Checkout) -> None:
@@ -234,6 +254,8 @@ def test_an_unpushed_head_stops_before_any_az_call(repo: Checkout) -> None:
     [
         ("ERROR: Please run 'az login'", "auth-failed", 4),
         ("ERROR: TF401444 queue failed", "ado-error", 3),
+        ("ERROR: /ci.yml (Line: 3, Col: 5): Unexpected value 'x'", "pipeline-invalid", 1),
+        ("ERROR: The pipeline is not valid. Job A: no pool", "pipeline-invalid", 1),
     ],
 )
 def test_a_failed_queue_call_never_reads_as_success(
@@ -282,3 +304,68 @@ def test_the_script_runs_isolated_and_caps_many_failures(repo: Checkout, fmt: st
         assert done.stdout.count("FAILED_TASK: ") == rp.MAX_FAILED_TASK_LINES
     else:
         assert assert_envelope(done.stdout, 1)["Data"]["FAILED_TASK_COUNT"] == "200"
+
+
+def test_an_invalid_pipeline_file_on_the_last_attempt_ends_the_retries(repo: Checkout) -> None:
+    repo.az(
+        fc.rule("pipelines", "runs", "list", responses=[fc.ok([])]),
+        fc.rule(
+            "pipelines",
+            "run",
+            responses=[fc.ok("", code=1, stderr="ERROR: The pipeline is not valid.")],
+        ),
+    )
+    assert_stop(_run(repo, "--attempt", "4"), "retries-exhausted", 1)
+
+
+def test_validation_errors_of_a_run_reach_the_failure_file(repo: Checkout) -> None:
+    problems = [
+        {"result": "error", "message": "ci.yml (Line: 3, Col: 5): bad"},
+        {"result": "ok"},
+        "x",
+    ]
+    _failure(repo, None, validationResults=problems)
+    result = _run(repo)
+    text = (repo.root / values(result)["FAILURE_FILE"]).read_text(encoding="utf-8")
+    assert text == "error: ci.yml (Line: 3, Col: 5): bad\n"
+
+
+@pytest.mark.parametrize(("blips", "reason"), [(2, None), (3, "ado-error")])
+def test_a_few_failed_polls_do_not_end_the_watch(
+    repo: Checkout, blips: int, reason: str | None
+) -> None:
+    blip = fc.ok("", code=1, stderr="ERROR: 503 Service Unavailable")
+    going = fc.ok(_state(repo, status="inProgress"))
+    shows = [*[blip] * blips, going, *[blip] * 2, fc.ok(_state(repo, reason="manual"))]
+    repo.az(
+        fc.rule(
+            "pipelines", "runs", "list", responses=[fc.ok([_state(repo, status="inProgress")])]
+        ),
+        fc.rule("pipelines", "runs", "show", responses=shows),
+    )
+    result = _run(repo, "--poll-interval", "10")
+    if reason:
+        assert_stop(result, reason, 3)
+    else:
+        assert result.terminal == ("NEXT", "next-pipeline")
+        assert values(result)["RUN_REASON"] == "manual"
+    assert values(result)["RUN_ID"] == "777"
+
+
+def test_an_auth_failure_while_polling_stops_at_once(repo: Checkout) -> None:
+    denied = fc.ok("", code=1, stderr="ERROR: Please run 'az login'")
+    repo.az(
+        fc.rule(
+            "pipelines", "runs", "list", responses=[fc.ok([_state(repo, status="inProgress")])]
+        ),
+        fc.rule("pipelines", "runs", "show", responses=[denied]),
+    )
+    assert_stop(_run(repo), "auth-failed", 4)
+    assert len(repo.sleeps) == 1
+
+
+def test_slow_answers_never_push_the_trigger_wait_past_the_budget(repo: Checkout) -> None:
+    _az(repo, [[]], [_state(repo, status="inProgress", result=None)])
+    _pv_exec._DEADLINE -= 300
+    _run(repo, "--auto-trigger-wait", "420")
+    assert _pv_exec.remaining_seconds() > 0

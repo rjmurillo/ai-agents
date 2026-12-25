@@ -22,6 +22,9 @@ from urllib.parse import quote, unquote
 from _pv_exec import MISSING_CODE, Outcome, run
 from _pv_protocol import OUTPUT_FORMATS, Result, emit
 
+# az runs from here, never from the checkout: some installs start it with
+# "python -m azure.cli", which imports modules from the working directory.
+AZ_CWD = Path(__file__).resolve().parent
 DEFAULT_ORG = "https://microsoft.visualstudio.com"
 DEFAULT_PROJECT = "Windows Defender"
 COMMON_REASONS = frozenset(
@@ -43,12 +46,15 @@ _ORG_RE = re.compile(
     rf"https://(?:({_ORG})\.visualstudio\.com|dev\.azure\.com/({_ORG}))/?", re.IGNORECASE
 )
 # The https and ssh forms Azure DevOps prints for a clone URL. Any other
-# scheme (ext::, file://, http://) or host matches none of them.
+# scheme (ext::, file://, http://) or host matches none of them. The userinfo
+# takes plain characters only: a "#", "?", or "\\" there ends the host for git,
+# so https://evil.test#@dev.azure.com/ would push to evil.test.
+_USERINFO = r"(?:[A-Za-z0-9._~%:+=-]*@)?"
 _REMOTE_RES = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
-        rf"https://(?:[^/@]*@)?dev\.azure\.com/(?P<org>{_ORG})/(?P<rest>[^?#]+)",
-        rf"https://(?:[^/@]*@)?(?P<org>{_ORG})\.visualstudio\.com/(?P<rest>[^?#]+)",
+        rf"https://{_USERINFO}dev\.azure\.com/(?P<org>{_ORG})/(?P<rest>[^?#]+)",
+        rf"https://{_USERINFO}(?P<org>{_ORG})\.visualstudio\.com/(?P<rest>[^?#]+)",
     )
 )
 _SSH_RE = re.compile(
@@ -140,7 +146,7 @@ class Target:
 
     def az(self, args: list[str]) -> Any:
         """Run ``az <args>`` and return its parsed JSON, or raise StopError."""
-        outcome = run(["az", *args, "--output=json", "--only-show-errors"], self.root)
+        outcome = run(["az", *args, "--output=json", "--only-show-errors"], AZ_CWD)
         if outcome.code != 0:
             raise stop_for(outcome)
         try:
@@ -222,8 +228,8 @@ def find_target(args: argparse.Namespace, cwd: Path) -> Target:
         raise StopError(
             "target-mismatch",
             2,
-            f"origin is org {org} project {project}; "
-            f"the arguments name org {wanted_org} project {args.project}",
+            f"origin is org https://dev.azure.com/{org} project {project}; "
+            f"the arguments name org {args.org} project {args.project}",
         )
     return Target(args.org, args.project, repo, root)
 

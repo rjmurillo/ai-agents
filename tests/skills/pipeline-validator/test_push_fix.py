@@ -7,7 +7,16 @@ from typing import Any
 
 import push_fix as pf
 import pytest
-from _pv_support import BRANCH, Checkout, assert_envelope, assert_protocol, assert_stop, git, values
+from _pv_support import (
+    BRANCH,
+    Checkout,
+    assert_envelope,
+    assert_protocol,
+    assert_stop,
+    git,
+    symlink_or_skip,
+    values,
+)
 
 
 def _push(repo: Checkout, *paths: str, message: str = "fix: update a", more: Any = ()) -> Any:
@@ -42,7 +51,7 @@ def test_a_deleted_and_a_new_file_are_committed(repo: Checkout) -> None:
 
 
 def test_a_tracked_symlink_is_staged_as_the_link(repo: Checkout) -> None:
-    (repo.root / "link").symlink_to("a.cs")
+    symlink_or_skip(repo.root / "link", "a.cs")
     assert _push(repo, "link").exit_code == 0
     assert git(repo.root, "ls-files", "-s", "link").startswith("120000")
 
@@ -81,11 +90,14 @@ def test_a_diverged_remote_is_refused_not_forced(repo: Checkout, tmp_path: Path)
     assert repo.remote_head == theirs
 
 
-def test_an_auth_failure_on_push(repo: Checkout, tmp_path: Path) -> None:
+@pytest.mark.parametrize("known_default", [True, False])
+def test_an_auth_failure(repo: Checkout, tmp_path: Path, known_default: bool) -> None:
     (tmp_path / "ssh-stub").write_text(
         "#!/bin/sh\necho 'git@host: Permission denied (publickey).' >&2\nexit 255\n",
         encoding="utf-8",
     )
+    if known_default:
+        git(repo.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
     assert_stop(_push(repo, "a.cs"), "auth-failed", 4)
 
@@ -95,10 +107,9 @@ def test_a_protected_branch_is_never_pushed(repo: Checkout, branch: str) -> None
     git(repo.root, "switch", "-q", "-c", branch)
     git(repo.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
     (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
-    before = repo.head
+    before = repo.head, git(repo.bare, "for-each-ref")
     assert_stop(_push(repo, "a.cs"), "protected-branch", 1)
-    assert repo.head == before
-    assert git(repo.bare, "branch", "--list", branch) == ""
+    assert (repo.head, git(repo.bare, "for-each-ref")) == before
 
 
 @pytest.mark.parametrize(
@@ -114,7 +125,7 @@ def test_a_path_outside_the_working_files_stops(repo: Checkout, raw: str) -> Non
 
 
 def test_a_path_through_a_symlinked_folder_stops(repo: Checkout, tmp_path: Path) -> None:
-    (repo.root / "out").symlink_to(tmp_path)
+    symlink_or_skip(repo.root / "out", tmp_path)
     assert_stop(_push(repo, "out/calls.jsonl"), "bad-path", 1)
 
 
@@ -176,3 +187,62 @@ def test_the_script_runs_isolated(repo: Checkout, fmt: str) -> None:
         assert assert_protocol(done.stdout, 1).startswith("STOP: protected-branch")
     else:
         assert assert_envelope(done.stdout, 1)["Data"]["BRANCH"] == "main"
+
+
+def test_the_remote_names_the_default_branch_when_the_checkout_does_not(repo: Checkout) -> None:
+    git(repo.bare, "symbolic-ref", "HEAD", f"refs/heads/{BRANCH}")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    before = repo.head
+    assert_stop(_push(repo, "a.cs"), "protected-branch", 1)
+    assert repo.head == before == repo.remote_head
+
+
+def test_an_unknown_default_branch_stops(repo: Checkout) -> None:
+    git(repo.bare, "symbolic-ref", "HEAD", "refs/heads/gone")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    before = repo.head
+    assert "unknown" in assert_stop(_push(repo, "a.cs"), "protected-branch", 1)
+    assert repo.head == before
+
+
+def test_commits_of_the_user_are_never_pushed(repo: Checkout) -> None:
+    before = repo.remote_head
+    mine = repo.commit("user.txt", "x\n", "wip: not ready")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    assert_stop(_push(repo, "a.cs"), "head-not-pushed", 1)
+    assert (repo.head, repo.remote_head) == (mine, before)
+
+
+def test_a_deleted_folder_is_not_a_file(repo: Checkout) -> None:
+    (repo.root / "sub").mkdir()
+    (repo.root / "sub" / "b.cs").write_text("x\n", encoding="utf-8")
+    assert _push(repo, "sub/b.cs").exit_code == 0
+    (repo.root / "sub" / "b.cs").unlink()
+    (repo.root / "sub").rmdir()
+    assert_stop(_push(repo, "sub"), "bad-path", 1)
+    assert git(repo.root, "diff", "--cached", "--name-only") == ""
+    assert _push(repo, "sub/b.cs").exit_code == 0
+
+
+def test_a_log_file_of_the_skill_is_never_committed(repo: Checkout) -> None:
+    log = repo.root / ".project-toolkit" / "scratch" / "pipeline-failure-1.txt"
+    log.parent.mkdir(parents=True)
+    log.write_text("log\n", encoding="utf-8")
+    assert_stop(_push(repo, log.relative_to(repo.root).as_posix()), "bad-path", 1)
+
+
+def test_a_hook_log_holds_no_url_password(repo: Checkout) -> None:
+    _hook(repo, "pre-commit", "echo 'ok https://u:s3cret@dev.azure.com/x' >&2; exit 1")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    log = repo.root / values(_push(repo, "a.cs"))["COMMIT_LOG"]
+    assert log.read_text(encoding="utf-8") == "ok https://dev.azure.com/x\n"
+
+
+def test_a_pre_push_hook_finding_is_not_an_auth_failure(repo: Checkout) -> None:
+    _hook(repo, "pre-push", "echo 'lint: 403 permission denied for x.sh' >&2; exit 1")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    assert_stop(_push(repo, "a.cs"), "push-rejected", 3)
+    _hook(repo, "pre-push", "exit 0")
+    (repo.root / "a.cs").write_text("three\n", encoding="utf-8")
+    assert _push(repo, "a.cs").exit_code == 0
+    assert repo.remote_head == repo.head

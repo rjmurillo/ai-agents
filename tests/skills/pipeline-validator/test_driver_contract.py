@@ -174,3 +174,11 @@ def test_the_catalog_holds_each_pattern_the_driver_names() -> None:
     tree = catalog.split("## Diagnosis Decision Tree", 1)[1]
     assert [int(n) for n in re.findall(r"Pattern (\d+):", tree)] == list(range(1, 13))
     assert not re.search(r"^2\. ", re.sub(r"^1\. (?:.*\n)+?(?=\n)", "", catalog, flags=re.M), re.M)
+
+
+def test_a_pushed_fix_restarts_at_the_first_pipeline() -> None:
+    """A pass counts only on HEAD, so the driver may not resume behind the fixed pipeline."""
+    after = TEXT.split("On `NEXT: rerun-pipeline`", 1)[1].split("\n### ", 1)[0]
+    assert "start at `PIPELINE_PR` again" in after
+    assert "only when that pipeline failed" in after
+    assert "`PIPELINE_PR`" in _sections()["not-passed-on-head"]

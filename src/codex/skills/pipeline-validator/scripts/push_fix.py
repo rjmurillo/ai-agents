@@ -6,12 +6,13 @@ failed run (ADR-127). It stages only the paths it is given, commits with a
 ``fix:`` message, and pushes the branch to ``origin`` as a fast-forward.
 
 It never force-pushes, never skips hooks, and never pushes ``main`` or
-``master`` or the branch the remote HEAD names. When the push fails after the
-commit, the same call again pushes the commit that is already there.
+``master`` or the default branch of ``origin``. When the push fails after the
+commit, the same call again pushes the commit that is already there. It pushes
+no other commit.
 
 Exit codes (ADR-035): 0 ``NEXT: rerun-pipeline``; 1 a logic STOP (protected or
 detached branch, path outside the repository, nothing to commit, unrelated
-staged files, commit failure); 2 a config STOP; 3 a push the remote refused;
+staged files, commits this script did not make, commit failure); 2 a config STOP; 3 a push the remote refused;
 4 an auth failure.
 """
 
@@ -35,7 +36,7 @@ from _pv_ado import (
     is_auth_failure,
     script_main,
 )
-from _pv_protocol import Result, write_detail
+from _pv_protocol import SCRATCH_PARTS, Result, write_detail
 
 SCRIPT = "push_fix.py"
 REASONS = (COMMON_REASONS - {"ado-error"}) | {
@@ -43,12 +44,14 @@ REASONS = (COMMON_REASONS - {"ado-error"}) | {
     "bad-path",
     "nothing-to-commit",
     "unrelated-staged",
+    "head-not-pushed",
     "commit-failed",
     "push-rejected",
 }
 # Hooks may build and test, so a commit or a push may use the whole call budget.
 HOOK_TIMEOUT_SECONDS = 500
 _MESSAGE_RE = re.compile(r"fix(\([a-z0-9._-]{1,40}\))?: [^\x00-\x1f\x7f]{1,200}")
+_SYMREF_RE = re.compile(r"^ref: refs/heads/(\S+)\tHEAD$", re.MULTILINE)
 _TRAILER_RE = re.compile(r"Co-Authored-By: [^\x00-\x1f\x7f<>]{1,100} <[^\s<>]{1,100}>")
 
 
@@ -90,6 +93,8 @@ def confine(root: Path, raw: str) -> str:
     relative = full.relative_to(real_root)
     if ".git" in (part.lower() for part in relative.parts):
         raise StopError("bad-path", 1, f"{raw} is inside .git")
+    if relative.parts[: len(SCRATCH_PARTS)] == SCRATCH_PARTS:
+        raise StopError("bad-path", 1, f"{raw} is a log file of this skill")
     return relative.as_posix()
 
 
@@ -108,6 +113,10 @@ def _stage(target: Target, raw_paths: list[str]) -> int:
         raise StopError(
             "unrelated-staged", 1, f"{len(unrelated)} other staged file(s), first {unrelated[0]}"
         )
+    # A deleted folder is no folder on disk, but git would stage every file under it.
+    tracked = target.git("--literal-pathspecs", "ls-files", "-z", "--", *paths)
+    if set(filter(None, tracked.stdout.split("\0"))) - set(paths):
+        raise StopError("bad-path", 1, "a path names a folder, not a file")
     # Literal: a path such as ":(top)*" must not act as a pathspec.
     added = target.git("--literal-pathspecs", "add", "--all", "--", *paths)
     if added.code != 0:
@@ -115,9 +124,34 @@ def _stage(target: Target, raw_paths: list[str]) -> int:
     return len(_staged(target))
 
 
-def _is_protected(target: Target, branch: str) -> bool:
-    default = target.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").stdout.strip()
-    return branch in {"main", "master"} or default == f"refs/remotes/origin/{branch}"
+def _default_branch(target: Target) -> str:
+    """Return the default branch of ``origin``, or an empty string when nobody names it."""
+    local = target.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").stdout.strip()
+    if local:
+        return local.removeprefix("refs/remotes/origin/")
+    asked = target.git("ls-remote", "--symref", "origin", "HEAD")
+    if is_auth_failure(asked):
+        raise StopError("auth-failed", 4, error_line(asked))
+    match = _SYMREF_RE.search(asked.stdout)
+    return match.group(1) if match else ""
+
+
+def _check_branch(target: Target, branch: str) -> None:
+    """Raise StopError for a protected branch, or when that cannot be ruled out."""
+    if branch in {"main", "master"}:
+        raise StopError("protected-branch", 1, f"refusing to push {branch}")
+    default = _default_branch(target)
+    if default == branch:
+        raise StopError("protected-branch", 1, f"refusing to push {branch}, the default branch")
+    if not default:
+        raise StopError("protected-branch", 1, "the default branch of origin is unknown")
+
+
+def _check_unpushed(args: argparse.Namespace, target: Target, branch: str) -> None:
+    """Raise StopError when a push would also send commits that this call did not make."""
+    ahead = target.git("log", "--format=%s", f"refs/remotes/origin/{branch}..HEAD")
+    if ahead.code != 0 or set(ahead.stdout.splitlines()) - {args.message}:
+        raise StopError("head-not-pushed", 1, f"origin/{branch} lacks commits of this checkout")
 
 
 def _commit(args: argparse.Namespace, target: Target, result: Result) -> None:
@@ -142,7 +176,10 @@ def _push(target: Target, branch: str, result: Result) -> None:
     )
     if pushed.code != 0:
         result.add("PUSH_LOG", write_detail("push-log", pushed.stdout + pushed.stderr, target.root))
-        if is_auth_failure(pushed):
+        # Git prints this line after a hook or the server refused the refs, never after a
+        # failed sign-in. A hook may print "403" or "permission denied" for its own reasons.
+        refused = "failed to push some refs" in pushed.stderr
+        if is_auth_failure(pushed) and not refused:
             raise StopError("auth-failed", 4, error_line(pushed))
         raise StopError("push-rejected", 3, error_line(pushed))
 
@@ -150,8 +187,8 @@ def _push(target: Target, branch: str, result: Result) -> None:
 def push_fix(args: argparse.Namespace, target: Target, result: Result) -> Result:
     branch = target.branch()
     result.add("BRANCH", branch)
-    if _is_protected(target, branch):
-        raise StopError("protected-branch", 1, f"refusing to push {branch}")
+    _check_branch(target, branch)
+    _check_unpushed(args, target, branch)
     staged = _stage(target, args.paths)
     if staged:
         _commit(args, target, result)

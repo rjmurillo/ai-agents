@@ -130,13 +130,13 @@ Get-ChildItem -Recurse -Filter "*StageMap*" | Select-Object FullName
 
 - Is the test checking something affected by the current change? → Fix code or update test
 - Is it a flaky/infrastructure test? → Re-trigger without code changes
-- Is it pre-existing (failed before your changes)? → Document and skip
+- Is it pre-existing (failed before your changes)? → Document it. Do not fix it here
 
 **Action:**
 
 - **Change-related:** Fix the code or update the test assertion
 - **Flaky:** Re-trigger the pipeline (counts toward retry limit)
-- **Pre-existing:** Document in the PR description and proceed
+- **Pre-existing:** Document it in the report, then stop. The pipeline stays red, so no later one can start
 
 ---
 

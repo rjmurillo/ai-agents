@@ -153,7 +153,35 @@ def test_the_script_runs_isolated_and_caps_hostile_output(repo: Checkout, fmt: s
         ("Svc-Release", None),
         ("Svc-Product", None),
         ("Svc-Express", None),
+        ("SvcPR", "PR"),
+        ("Svc.PRBuild", "PR"),
+        ("SVC-EXPRESS", None),
+        ("SVC PRODUCT", None),
     ],
 )
 def test_classify_pipeline(name: str, kind: str | None) -> None:
     assert detect.classify_pipeline(name) == kind
+
+
+def test_only_pipelines_of_the_repository_are_listed(repo: Checkout) -> None:
+    _az(repo)
+    repo.call(detect, "detect")
+    (listed,) = repo.calls("pipelines", "list")
+    assert {f"--repository={REPO}", "--repository-type=tfsgit"} <= set(listed)
+
+
+def test_a_pr_from_a_fork_is_not_the_pr_of_this_branch(repo: Checkout) -> None:
+    fork = {"pullRequestId": 7, "forkSource": {"name": "refs/heads/x"}}
+    _az(repo, prs=[fork, {"pullRequestId": 41123, "forkSource": None}])
+    got = values(repo.call(detect, "detect"))
+    assert (got["PR_ID"], got["PR_COUNT"]) == ("41123", "1")
+    _az(repo, prs=[fork])
+    assert_stop(repo.call(detect, "detect"), "no-active-pr", 1)
+
+
+def test_a_disabled_pipeline_is_never_chosen(repo: Checkout) -> None:
+    disabled = {"id": 1, "name": f"{REPO}-PR", "queueStatus": "disabled"}
+    _az(repo, pipelines=[disabled, {**PIPELINES[1], "queueStatus": "enabled"}])
+    result = repo.call(detect, "detect")
+    assert values(result)["PIPELINE_PR"] == f"10 {REPO}-PR"
+    assert all_of(result, "PIPELINE_EXTRA") == []

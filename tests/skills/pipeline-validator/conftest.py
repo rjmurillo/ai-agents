@@ -56,7 +56,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
     (root / "a.cs").write_text("one\n", encoding="utf-8")
     git(root, "add", "a.cs")
     git(root, "commit", "-q", "-m", "init")
-    git(root, "push", "-q", "origin", BRANCH)
+    git(root, "push", "-q", "origin", BRANCH, f"{BRANCH}:main")
     bin_dir = tmp_path / "bin"
     path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
     monkeypatch.setenv("PATH", path)

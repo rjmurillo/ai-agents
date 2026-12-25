@@ -17,6 +17,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL = REPO_ROOT / "src" / "claude" / "skills" / "pipeline-validator"
 SCRIPTS = SKILL / "scripts"
@@ -98,6 +100,16 @@ class Checkout:
             timeout=60,
             check=False,
         )
+
+
+def symlink_or_skip(link: Path, target: str | Path) -> None:
+    """Create ``link``, or skip where the platform grants no symlink privilege."""
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        if sys.platform != "win32":
+            raise
+        pytest.skip(f"cannot create symbolic links here: {exc}")
 
 
 def values(result: Result) -> dict[str, str]:

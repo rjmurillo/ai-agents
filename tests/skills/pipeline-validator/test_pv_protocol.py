@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import _pv_protocol as pv
 import pytest
-from _pv_support import assert_envelope, assert_protocol
+from _pv_support import assert_envelope, assert_protocol, symlink_or_skip
 
 REASONS = frozenset({"broken"})
 
@@ -103,7 +104,7 @@ def test_detail_file_is_refused_through_a_symlink(tmp_path: Path) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (tmp_path / "root").mkdir()
-    (tmp_path / "root" / ".project-toolkit").symlink_to(elsewhere)
+    symlink_or_skip(tmp_path / "root" / ".project-toolkit", elsewhere)
     assert pv.write_detail("x", "text", tmp_path / "root") == "unavailable"
     assert list(elsewhere.iterdir()) == []
 
@@ -122,3 +123,14 @@ def test_auto_is_json_when_captured(capsys: pytest.CaptureFixture[str]) -> None:
 def test_auto_is_human_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
     assert pv.resolve_format("auto") == "human"
+
+
+def test_clean_stays_linear_on_a_hostile_line() -> None:
+    # The old pattern needed minutes for this line, longer than one call may run.
+    started = time.monotonic()
+    assert pv.clean("://" * 400_000, 20) == "://://://://://:/..."
+    assert time.monotonic() - started < 5
+
+
+def test_clean_drops_a_password_that_holds_a_unicode_space() -> None:
+    assert pv.clean("see https://u:a\u00a0b\x85c@host/x now") == "see https://host/x now"

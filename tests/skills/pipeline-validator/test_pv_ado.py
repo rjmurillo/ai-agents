@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import _pv_ado as ado
 import detect_pipeline_context as detect
@@ -21,6 +22,7 @@ WANT = ("contoso", "Fabrikam Fiber", REPO)
         f"ssh://git@ssh.dev.azure.com:22/v3/contoso/Fabrikam%20Fiber/{REPO}",
         f"contoso@vs-ssh.visualstudio.com:v3/contoso/Fabrikam%20Fiber/{REPO}",
         f"https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/{REPO}",
+        f"https://contoso:p%40ss@dev.azure.com/contoso/Fabrikam%20Fiber/_git/{REPO}",
         f"https://contoso@dev.azure.com/contoso/Fabrikam%20Fiber/_git/{REPO}/",
         f"https://contoso.visualstudio.com/Fabrikam%20Fiber/_git/{REPO}",
         f"https://contoso.visualstudio.com/DefaultCollection/Fabrikam%20Fiber/_git/{REPO}",
@@ -49,6 +51,11 @@ def test_parse_remote_reads_the_short_form() -> None:
         "/srv/git/r",
         "https://dev.azure.com.evil.test/contoso/p/_git/r",
         "https://evil.test/?dev.azure.com/contoso/p/_git/r",
+        "https://evil.test#@dev.azure.com/contoso/p/_git/r",
+        "https://evil.test?@dev.azure.com/contoso/p/_git/r",
+        "https://evil.test\\@dev.azure.com/contoso/p/_git/r",
+        "https://evil.test\n@dev.azure.com/contoso/p/_git/r",
+        "https://evil.test#@contoso.visualstudio.com/p/_git/r",
         "https://dev.azure.com/contoso/p/r",
         "https://dev.azure.com/contoso/a/b/_git/r",
         "https://dev.azure.com/contoso/p/_git/r/extra",
@@ -78,7 +85,7 @@ def test_a_push_url_that_differs_stops(repo: Checkout) -> None:
 def test_a_target_other_than_origin_stops_before_az(repo: Checkout, argv: tuple[str, str]) -> None:
     repo.az()
     detail = assert_stop(repo.call(detect, "detect", *argv), "target-mismatch", 2)
-    assert "org contoso project Fabrikam Fiber" in detail
+    assert "org https://dev.azure.com/contoso project Fabrikam Fiber" in detail
     assert repo.calls() == []
 
 
@@ -163,3 +170,16 @@ def test_bounded_int_refuses(raw: str) -> None:
 )
 def test_format_hint(argv: list[str], want: str) -> None:
     assert ado._format_hint(argv) == want
+
+
+def test_az_never_runs_from_the_checkout(repo: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
+    # "python -m azure.cli" would import a planted azure/ package from its working directory.
+    seen: list[Path] = []
+
+    def spy(_argv: list[str], cwd: Path, _timeout: float = 0) -> Outcome:
+        seen.append(cwd)
+        return Outcome(0, "{}", "")
+
+    monkeypatch.setattr(ado, "run", spy)
+    ado.Target("https://dev.azure.com/contoso", "p", "r", repo.root).az(["x"])
+    assert seen == [Path(ado.__file__).resolve().parent]

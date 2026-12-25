@@ -112,18 +112,17 @@ def _run_urls(args: argparse.Namespace, target: Target, result: Result) -> dict[
         raise StopError("invalid-args", 2, "a pipeline type is given twice")
     head = target.head()
     urls: dict[str, str] = {}
+    stale: list[str] = []
     for kind in (name for name in LABELS if name in runs):
         run_id = runs[kind]
         run = target.az_dict(["pipelines", "runs", "show", f"--id={run_id}", *target.scope])
         state = f"{run.get('status')}/{run.get('result')}"
         result.add("RUN", f"{kind} {run_id} {state}")
         if state != "completed/succeeded" or run.get("sourceVersion") != head:
-            raise StopError(
-                "run-not-succeeded",
-                1,
-                f"{kind} run {run_id} is {state} on commit {run.get('sourceVersion')}",
-            )
+            stale.append(f"{kind} run {run_id} is {state} on commit {run.get('sourceVersion')}")
         urls[kind] = target.run_url(run_id)
+    if stale:
+        raise StopError("run-not-succeeded", 1, "; ".join(stale))
     return urls
 
 
@@ -132,7 +131,8 @@ def _read_description(target: Target, pr_scope: list[str], branch: str) -> str:
     repository = details.get("repository")
     repo = repository.get("name") if isinstance(repository, dict) else None
     source = details.get("sourceRefName")
-    if source != f"refs/heads/{branch}" or str(repo).lower() != target.repo.lower():
+    same = source == f"refs/heads/{branch}" and str(repo).lower() == target.repo.lower()
+    if not same or details.get("forkSource"):
         raise StopError("pr-mismatch", 1, f"the PR comes from {source} in {repo}")
     return str(details.get("description") or "").replace("\r\n", "\n")
 
