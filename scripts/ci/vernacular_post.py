@@ -34,6 +34,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.ci.vernacular_diff import one_line
 from scripts.ci.vernacular_gate import (
     BYPASS_LABEL,
     Finding,
@@ -68,6 +69,7 @@ MAX_COMMENTS = 30
 
 _MARKER = re.compile(r"<!-- vernacular-gate:([0-9a-f]{16}) -->")
 _DENIED = re.compile(r"HTTP 40[13]\b")
+_REFUSED = re.compile(r"HTTP 4(?!29)\d\d\b")
 
 
 class HeadRepository(Repository):
@@ -102,7 +104,9 @@ class PostedComment(TypedDict):
 
 
 def _refusal_code(text: str) -> int:
-    if classify_gh_failure_text(text) is not GhAuthStatus.INVALID_CREDENTIALS:
+    # The classifier names a rate limit or an outage, and calls all else invalid credentials.
+    named = classify_gh_failure_text(text) is not GhAuthStatus.INVALID_CREDENTIALS
+    if named or not _REFUSED.search(text):
         return EXIT_EXTERNAL
     return EXIT_AUTH if _DENIED.search(text) else EXIT_LOGIC
 
@@ -306,7 +310,7 @@ def post_new(event: Path, repository: str, root: Path) -> str:
     comments = new_comments(report.findings, set(posted))
     if comments:
         post_review(repository, pull["number"], run["head_sha"], comments)
-    notices = "".join(f"NOTICE: {notice}\n" for notice in report.notices)
+    notices = "".join(f"NOTICE: {one_line(notice)}\n" for notice in report.notices)
     return (
         f"{notices}Pull request {pull['number']}: {len(report.findings)} finding(s) in "
         f"{report.lines} changed line(s) of {report.files} text(s), "

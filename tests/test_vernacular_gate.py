@@ -11,7 +11,6 @@ import pytest
 
 from scripts.ci import vernacular_gate as gate
 from scripts.ci.vernacular_rules import EXIT_CONFIG, VernacularError, load_banned_words
-from scripts.maintenance.prune_branch_config import GitError
 from scripts.run_with_receipt_child import run_child
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.review.codeql_repo_fixture import git as _git
@@ -20,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     Change = Callable[[dict[str, str]], None]
+    Value = str | dict[str, str] | list[dict[str, str]] | None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -52,11 +52,11 @@ def _run(repo: Path, *args: str) -> int:
     return gate.main(["--repo-root", str(repo), "--base-ref", "origin/main", *args])
 
 
-def _event(repo: Path, **changes: str | dict[str, str] | list[dict[str, str]]) -> str:
+def _event(repo: Path, **changes: Value) -> str:
     pull = {
         "base": {"ref": "main"},
         "head": {"sha": _git(repo, "rev-parse", "HEAD")},
-        "user": {"type": "User"},
+        "user": {"login": "someone"},
         "body": "",
         "labels": [],
         **changes,
@@ -66,9 +66,7 @@ def _event(repo: Path, **changes: str | dict[str, str] | list[dict[str, str]]) -
     return str(path)
 
 
-def _run_event(
-    repo: Path, *args: str, **changes: str | dict[str, str] | list[dict[str, str]]
-) -> int:
+def _run_event(repo: Path, *args: str, **changes: Value) -> int:
     return gate.main(["--repo-root", str(repo), "--event", _event(repo, **changes), *args])
 
 
@@ -105,18 +103,6 @@ def test_generated_and_sample_files_are_counted_not_scanned(
     expect("0 finding(s) in 1 changed line(s) of 1 text(s); 3 generated" in out, out)
 
 
-def test_a_repo_local_skill_with_a_template_is_skipped(repo: Path, change: Change) -> None:
-    change(
-        {
-            ".claude/skills/x/SKILL.md": "A crucial line.\n",
-            "templates/skills/x.SKILL.md.tmpl": "A plain line.\n",
-        }
-    )
-    expect_equal(_run(repo), 0)
-    change({".claude/skills/y/SKILL.md": "A crucial line.\n"})
-    expect_equal(_run(repo), 1)
-
-
 def test_a_skill_with_no_template_is_scanned(repo: Path, change: Change) -> None:
     change({"src/claude/skills/x/SKILL.md": "A crucial line.\n"})
     expect_equal(_run(repo), 1)
@@ -146,8 +132,15 @@ def test_the_pull_request_body_is_scanned(repo: Path, capsys: pytest.CaptureFixt
     )
 
 
-def test_a_bot_body_is_not_scanned(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    expect_equal(_run_event(repo, body="A robust fix.", user={"type": "Bot"}), 0)
+def test_a_body_with_no_author_or_another_app_is_scanned(repo: Path) -> None:
+    expect_equal(_run_event(repo, body="A robust fix.", user=None), 1)
+    expect_equal(_run_event(repo, body="A robust fix.", user={"login": "copilot[bot]"}), 1)
+
+
+def test_a_dependency_bot_body_is_not_scanned(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(_run_event(repo, body="A robust fix.", user={"login": "renovate[bot]"}), 0)
     expect("body went unscanned" in capsys.readouterr().out, "the skip is silent")
 
 
@@ -178,32 +171,32 @@ def test_the_failure_message_defers_the_label_to_a_maintainer(
     expect(f"A human maintainer MUST add the `{gate.BYPASS_LABEL}` label" in section, section)
 
 
+def _commands(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return [row for row in capsys.readouterr().out.splitlines() if row.lstrip().startswith("::")]
+
+
+@pytest.mark.parametrize("name", ["x\n::error::forged.md", "::error::forged.md"])
+def test_a_file_name_cannot_start_a_workflow_command(
+    repo: Path, change: Change, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    change({name: "A pivotal line.\n```\nnever closed\n"})
+    expect_equal(_run(repo), 1)
+    expect_equal(_commands(capsys), [])
+
+
+def test_a_line_with_only_a_dash_is_reported(repo: Path, change: Change) -> None:
+    change({"new.md": "\t\u2013 an item\n\u00a0\u2014 an item\n"})
+    expect_equal(_run(repo), 1)
+
+
 def test_scanned_text_cannot_start_a_workflow_command(
     repo: Path, change: Change, capsys: pytest.CaptureFixture[str]
 ) -> None:
     change({"a%0A::stop,b.md": "A pivotal line.\n"})
     expect_equal(_run_event(repo), 1)
-    commands = [row for row in capsys.readouterr().out.splitlines() if row.startswith("::")]
+    commands = _commands(capsys)
     expect_equal(len(commands), 1)
     expect("file=a%250A%3A%3Astop%2Cb.md,line=1::" in commands[0], commands[0])
-
-
-def test_git_error_text_cannot_start_a_workflow_command(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # An added line can pass for a file header, and git repeats that path in its error.
-    monkeypatch.setattr(gate, "parse_changed_lines", lambda _: {"x\n::error::forged.md": {1}})
-    expect_equal(_run(repo), 2)
-    rows = capsys.readouterr().err.splitlines()
-    expect_equal([row.split(":")[0] for row in rows], ["Error"])
-
-
-def test_a_git_that_cannot_run_exits_2(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail(*args: str | Path) -> None:
-        raise GitError(args)
-
-    monkeypatch.setattr(gate, "run_git", fail)
-    expect_equal(_run(repo), 2)
 
 
 @pytest.mark.parametrize("name", ["vernacular_gate.py", "vernacular_post.py"])

@@ -6,10 +6,7 @@ the pull request body in CI. ``vernacular_rules.py`` picks the findings.
 When this check fails, the ``Vernacular Suggestions`` workflow scans the same commit and
 posts review suggestions.
 
-Generated copies are out of scope: the fix belongs in the source, which is scanned.
-``evals/`` and ``tests/`` hold sample text, so their README files are skipped too.
-The scanner reads no code comments. The body of a GitHub App's pull request is skipped: an
-App such as Dependabot writes its own body again, so an edit by hand does not last.
+``vernacular_diff.py`` picks the files. The scanner reads no code comments.
 
 A human maintainer can apply the ``ci:skip-vernacular`` label when a finding is a
 literal use. The scan still runs and prints its findings, but it exits 0.
@@ -29,7 +26,7 @@ from typing import NamedTuple, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.ci.diff_line_scope import parse_changed_lines
+from scripts.ci.vernacular_diff import in_scope, one_line, read_changes, templated_skills
 from scripts.ci.vernacular_rules import (
     EXIT_CONFIG,
     EXIT_LOGIC,
@@ -43,37 +40,11 @@ from scripts.ci.vernacular_rules import (
     source_lines,
 )
 from scripts.ci.vernacular_suggest import suggest_line
-from scripts.github_core.api import sanitize_failure_detail
-from scripts.maintenance.prune_branch_config import GitError, run_git
 
 BYPASS_LABEL = "ci:skip-vernacular"
 BODY = "pull request body"
-_TEMPLATES = "templates/skills/"
-_TEMPLATE_SUFFIX = ".SKILL.md.tmpl"
-SUFFIXES = (".md", ".tmpl", ".mustache")
-
-_SKIPPED_PREFIXES = (
-    # Rendered or mirrored from templates/ and src/claude/ by build_all.py.
-    ".claude/rules/",
-    ".github/agents/",
-    ".github/instructions/",
-    "docs/agent-catalog.md",
-    "src/claude/agents/",
-    "src/claude/rules/",
-    "src/codex/",
-    "src/copilot-cli/agents/",
-    "src/copilot-cli/instructions/",
-    "src/copilot-cli/skills/",
-    "src/cursor/",
-    "src/hermes/",
-    "src/muse/",
-    "src/vs-code-agents/",
-    # Sample text, archives, and vendored files.
-    ".agents/archive/",
-    "evals/",
-    "node_modules/",
-    "tests/",
-)
+# Renovate and Dependabot fill a body with release notes and write it again after an edit.
+_DEPENDENCY_BOTS = ("dependabot[bot]", "renovate[bot]")
 
 
 class Repository(TypedDict):
@@ -97,10 +68,9 @@ class Label(TypedDict):
 
 
 class User(TypedDict):
-    """An author. ``type`` is ``Bot`` for a GitHub App."""
+    """An author. GitHub sends null in its place for a deleted account."""
 
     login: str
-    type: str
 
 
 class PullRequest(TypedDict):
@@ -110,7 +80,7 @@ class PullRequest(TypedDict):
     body: str | None
     base: Branch
     head: Branch
-    user: User
+    user: User | None
     labels: list[Label]
 
 
@@ -131,51 +101,6 @@ class Report(NamedTuple):
     files: int
     lines: int
     skipped: int
-
-
-def _git(root: Path, *args: str) -> str:
-    try:
-        result = run_git(root, "-c", "core.quotePath=false", *args)
-    except GitError as exc:
-        raise VernacularError(EXIT_CONFIG, str(exc)) from exc
-    if result.returncode:
-        # Git quotes paths from the pull request, so its text must stay on one line.
-        detail = sanitize_failure_detail(result.stderr)
-        raise VernacularError(EXIT_CONFIG, f"git {args[0]} failed: {detail}")
-    return result.stdout
-
-
-def _templated_skills(root: Path, head: str) -> set[str]:
-    # Read from the scanned commit, because the poster's checkout is the default branch.
-    names = _git(root, "ls-tree", "--name-only", head, _TEMPLATES).splitlines()
-    return {
-        name.removeprefix(_TEMPLATES).removesuffix(_TEMPLATE_SUFFIX)
-        for name in names
-        if name.endswith(_TEMPLATE_SUFFIX)
-    }
-
-
-def in_scope(path: str, templated: set[str]) -> bool:
-    """Decide whether *path* is authored prose rather than a copy or sample text.
-
-    Args:
-        path: The path from the repository root.
-        templated: The skills whose ``SKILL.md`` is rendered from a template.
-
-    Returns:
-        True when the gate scans the file.
-    """
-    if not path.endswith(SUFFIXES) or path.startswith(_SKIPPED_PREFIXES):
-        return False
-    match path.split("/"):
-        case ["src", "claude", "skills", name, "SKILL.md"] | [
-            ".claude",
-            "skills",
-            name,
-            "SKILL.md",
-        ]:
-            return name not in templated
-    return True
 
 
 def _merge(reports: list[Report], skipped: int = 0) -> Report:
@@ -231,19 +156,11 @@ def scan_diff(root: Path, base: str, head: str, banned: set[str]) -> Report:
     Returns:
         One report for all the files.
     """
-    diff = _git(root, "diff", "--unified=0", "--no-color", "--find-renames", f"{base}...{head}")
-    prose = {
-        path: changed
-        for path, changed in sorted(parse_changed_lines(diff).items())
-        if changed and path.endswith(SUFFIXES)
-    }
-    templated = _templated_skills(root, head)
-    authored = [path for path in prose if in_scope(path, templated)]
-    reports = [
-        scan_text(path, _git(root, "show", f"{head}:{path}"), prose[path], banned)
-        for path in authored
-    ]
-    return _merge(reports, skipped=len(prose) - len(authored))
+    changes = read_changes(root, base, head)
+    templated = templated_skills(root, head)
+    authored = [change for change in changes if in_scope(change.path, templated)]
+    reports = [scan_text(*change, banned) for change in authored]
+    return _merge(reports, skipped=len(changes) - len(authored))
 
 
 def load_pull_request(event: Path) -> PullRequest:
@@ -257,7 +174,7 @@ def load_pull_request(event: Path) -> PullRequest:
     """
     try:
         pull: PullRequest = json.loads(event.read_text(encoding="utf-8"))["pull_request"]
-        pull["base"]["ref"], pull["head"]["sha"], pull["user"]["type"]
+        pull["base"]["ref"], pull["head"]["sha"], pull["user"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         message = f"{event} is not a pull_request event: {exc!r}"
         raise VernacularError(EXIT_CONFIG, message) from exc
@@ -273,31 +190,28 @@ def is_bypassed(pull: PullRequest) -> bool:
     return any(label["name"].lower() == BYPASS_LABEL for label in pull.get("labels") or [])
 
 
-def _message(text: str) -> str:
-    # Scanned prose must not start a workflow command of its own.
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-
-
 def _property(text: str) -> str:
     # GitHub decodes these two in a property such as `file=`, but not in a message.
-    return _message(text).replace(":", "%3A").replace(",", "%2C")
+    return one_line(text).replace(":", "%3A").replace(",", "%2C")
 
 
 def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
     """Print each finding, each notice, and what the run read."""
     level = "notice" if bypassed else "error"
     for path, tell, _, suggestion in report.findings:
-        print(f"{path}:{tell.line}:{tell.column}: {tell.kind}: {tell.match!r} ({tell.note})")
+        # The leading mark keeps a path that starts with `::` from being a command.
+        place = f"{one_line(path)}:{tell.line}:{tell.column}"
+        print(f"- {place}: {tell.kind}: {tell.match!r} ({tell.note})")
         if suggestion is not None:
             print(f"  suggestion: {suggestion.strip()}")
         if annotate:
             where = "" if path == BODY else f" file={_property(path)},line={tell.anchor}"
-            detail = _message(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
+            detail = one_line(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
             print(f"::{level}{where}::{detail}")
     for notice in report.notices:
-        print(f"NOTICE: {notice}")
+        print(f"NOTICE: {one_line(notice)}")
         if annotate:
-            print(f"::warning::{_message(notice)}")
+            print(f"::warning::{one_line(notice)}")
     print(
         f"{len(report.findings)} finding(s) in {report.lines} changed line(s) of "
         f"{report.files} text(s); {report.skipped} generated or sample file(s) skipped"
@@ -321,8 +235,9 @@ def _scan_pull_request(pull: PullRequest, root: Path) -> Report:
     banned = load_banned_words()
     report = scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned)
     body = pull.get("body") or ""
-    if body and pull["user"]["type"] == "Bot":
-        notice = f"the {BODY} went unscanned, because its author is a GitHub App"
+    author = pull["user"]["login"] if pull["user"] else ""
+    if body and author in _DEPENDENCY_BOTS:
+        notice = f"the {BODY} went unscanned, because {author} wrote it"
         return report._replace(notices=[*report.notices, notice])
     if not body:
         return report

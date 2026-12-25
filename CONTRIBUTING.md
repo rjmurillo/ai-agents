@@ -1103,14 +1103,14 @@ For PRs where the contextual section allowlist does not fit (e.g. a bold or bull
 
 #### Bypassing the Vernacular Gate
 
-The `Vernacular Gate` check scans the Markdown lines a PR changes, and the PR description, for AI vernacular and banned words. It skips generated copies and everything under `evals/` and `tests/`. When it fails, `Vernacular Suggestions` scans the same commit and posts a review:
+The `Vernacular Gate` check scans the lines a PR changes in Markdown files and templates, and the PR description, for AI vernacular and banned words. It skips generated copies, `.agents/archive/`, `evals/`, and `tests/`. When it fails, `Vernacular Suggestions` scans the same commit and posts a review:
 
-- A dash, or a banned word on its own with a plain synonym, gets a suggestion you can apply.
+- A banned word on its own with a plain synonym gets a suggestion you can apply. So does a dash, unless the change could break the Markdown around it.
 - Any other finding, such as contrast framing, gets a comment only, because it needs a rewrite.
 - A finding in the PR description is an annotation on the check, because GitHub has no line to comment on.
 - One review holds at most 30 comments. The check log lists every finding.
 
-The check ignores `comprehensive`, `nuanced`, `moreover`, and `additionally`, which `prose_lint.py` rates as low signal. It also ignores the description of a PR that a GitHub App opened.
+The check ignores `comprehensive`, `nuanced`, `moreover`, and `additionally`, which `prose_lint.py` rates as low signal. It also ignores a PR description that Renovate or Dependabot wrote.
 
 Scan the changed files before you push. This does not read the PR description:
 

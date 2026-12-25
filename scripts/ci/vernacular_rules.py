@@ -41,8 +41,9 @@ WORD_KIND = "banned_word"
 FENCE_KIND = "unterminated_fence"
 
 # Four or more single words in a row, each split by a comma. A list starts the line or
-# follows punctuation. A run after a word, as in "a fast, robust, simple", is prose.
-_WORD_RUN = re.compile(r"(?:^|[^\w\s])\s*([\w-]+(?:, [\w-]+){3,})")
+# follows a mark such as a colon. A run after a word, as in "a fast, robust, simple", or
+# after a clause, as in "it works, robust, simple", is prose.
+_WORD_RUN = re.compile(r"(?:^|[^\w\s,],?)\s*([\w-]+(?:, [\w-]+){3,})")
 # A token with this many hyphenated parts is a slug or a file name.
 _SLUG_PARTS = 4
 
@@ -121,7 +122,8 @@ def source_lines(text: str) -> list[str]:
 
 
 def _is_character_name(ctx: _Context) -> bool:
-    # "underscore" is the character unless an object follows it as a verb's would.
+    # "underscore" is the character unless one of these words follows it. A verb with a
+    # bare noun after it, as in "results underscore importance", is a known miss.
     if "underscore" not in ctx.match.lower():
         return False
     rest = ctx.line[ctx.start + len(ctx.match) :]

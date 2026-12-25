@@ -61,7 +61,7 @@ class GitHub:
             "body": "",
             "base": {"ref": "main", "sha": "", "repo": None},
             "head": head,
-            "user": {"login": "someone", "type": "User"},
+            "user": {"login": "someone"},
             "labels": [],
         }
         self.pulls = [self.pull]
@@ -108,7 +108,7 @@ def _finding(text: str) -> Finding:
 
 
 def _comment(login: str, body: str, commit: str = "an older commit") -> post.PostedComment:
-    user: User = {"login": login, "type": "Bot"}
+    user: User = {"login": login}
     return {"user": user, "body": body, "original_commit_id": commit}
 
 
@@ -194,6 +194,9 @@ def test_a_run_from_a_deleted_fork_is_skipped(github: GitHub, clone: Path, field
     [
         (GitResult(1, "", "HTTP 502: Bad Gateway"), 3),
         (GitResult(124, "", "gh command timed out after 60s"), 3),
+        (GitResult(1, "", "HTTP 429: Too Many Requests"), 3),
+        (GitResult(1, "", 'Get "https://api.github.com/": EOF'), 3),
+        (GitResult(1, "", "HTTP 404: Not Found"), 1),
         (GitResult(1, "", "HTTP 403: Resource not accessible by integration"), 4),
     ],
 )
@@ -224,10 +227,13 @@ def test_a_git_that_cannot_run_is_transient(
 def test_the_scan_notices_reach_the_log(
     github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    report = Report([], ["a fence never closes"], files=1, lines=2, skipped=0)
+    report = Report(
+        [], ["x\n::error::forged.md: a fence never closes"], files=1, lines=2, skipped=0
+    )
     monkeypatch.setattr(post, "scan_diff", lambda *_: report)
     expect_equal(_main(clone, github), 0)
-    expect("NOTICE: a fence never closes\nPull request 7:" in capsys.readouterr().out, "no notice")
+    out = capsys.readouterr().out
+    expect("NOTICE: x%0A::error::forged.md: a fence never closes\nPull request 7:" in out, out)
 
 
 def test_nothing_is_posted_without_a_current_pull_request(
