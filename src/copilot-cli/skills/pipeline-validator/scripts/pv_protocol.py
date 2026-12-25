@@ -29,7 +29,7 @@ import sys
 import time
 import uuid
 from itertools import accumulate
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -70,16 +70,15 @@ def clean(value: JsonValue | Path, limit: int = MAX_VALUE_CHARS) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
-class Result:
+class Result(NamedTuple):
     """Result lines plus exactly one terminal line and its exit code."""
 
-    def __init__(self, script: str, reasons: frozenset[str], root: Path | None = None) -> None:
-        self.script = script
-        self.reasons = reasons
-        self.root = root
-        self.lines: list[tuple[str, str]] = []
-        self.terminal: tuple[str, str] | None = None
-        self.exit_code = 0
+    script: str
+    reasons: frozenset[str]
+    lines: list[tuple[str, str]]
+    root: Path | None = None
+    terminal: tuple[str, str] | None = None
+    exit_code: int = 0
 
     def add(self, key: str, value: JsonValue) -> None:
         """Store one cleaned ``KEY: value`` line.
@@ -96,7 +95,7 @@ class Result:
         """End on ``NEXT: <act>`` with exit code 0.
 
         Returns:
-            This result.
+            The ended result.
 
         Raises:
             ValueError: ``act`` is not a token.
@@ -110,7 +109,7 @@ class Result:
         """End on ``STOP: <reason> [detail]`` with exit code ``code``.
 
         Returns:
-            This result.
+            The ended result.
 
         Raises:
             ValueError: The script does not declare ``reason``, or ``code`` is not 1 to 4.
@@ -124,7 +123,7 @@ class Result:
         """Set the one terminal line.
 
         Returns:
-            This result.
+            The ended result.
 
         Raises:
             ValueError: The result already ended.
@@ -132,9 +131,7 @@ class Result:
         if self.terminal:
             message = "terminal line already set"
             raise ValueError(message)
-        self.terminal = terminal
-        self.exit_code = code
-        return self
+        return self._replace(terminal=terminal, exit_code=code)
 
 
 def scratch_dir(root: Path) -> Path | None:

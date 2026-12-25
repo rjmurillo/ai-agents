@@ -153,7 +153,7 @@ def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyP
     ],
 )
 def test_failure_mapping(code: int, stderr: str, reason: str, exit_code: int) -> None:
-    error = ado.StopError(*ado.failure(Outcome(code, "", stderr)))
+    error = ado.failure(Outcome(code, "", stderr))
     expect_equal((error.reason, error.code), (reason, exit_code))
     expect_equal(error.detail, stderr or f"exit {code}")
 

@@ -74,15 +74,21 @@ AUTH_RE = re.compile(
 TOOL_RE = re.compile(r"az extension add|is not installed|misspelled or not recognized")
 
 
+class Failure(NamedTuple):
+    """Why a step stopped. ``output`` is everything the failed command printed."""
+
+    code: int
+    reason: str
+    detail: str = ""
+    output: str = ""
+
+
 class StopError(Exception):
     """A step failed. The script prints ``STOP: <reason> <detail>`` and exits ``code``."""
 
     def __init__(self, code: int, reason: str, detail: str = "", output: str = "") -> None:
         super().__init__(detail)
-        self.code = code
-        self.reason = reason
-        self.detail = detail
-        self.output = output  # everything the failed command printed
+        self.failure = Failure(code, reason, detail, output)
 
 
 def as_dict(value: JsonValue) -> Json:
@@ -360,7 +366,7 @@ def find_target(args: argparse.Namespace, cwd: Path) -> Target:
     return Target(args.org, args.project, repo, root)
 
 
-def failure(outcome: Outcome) -> tuple[int, str, str, str]:
+def failure(outcome: Outcome) -> Failure:
     """Map a failed command to a declared STOP reason and its ADR-035 code.
 
     Returns:
@@ -373,7 +379,7 @@ def failure(outcome: Outcome) -> tuple[int, str, str, str]:
         code, reason = 4, "auth-failed"
     else:
         code, reason = 3, "ado-error"
-    return code, reason, error_line(outcome), output
+    return Failure(code, reason, error_line(outcome), output)
 
 
 def is_auth_failure(outcome: Outcome) -> bool:
@@ -421,14 +427,14 @@ def build_result(
     Returns:
         The ended result.
     """
-    result = Result(parser.prog, reasons)
+    result = Result(parser.prog, reasons, [])
     try:
         args = parser.parse_args(argv)
         target = find_target(args, cwd or Path.cwd())
-        result.root = target.root
+        result = result._replace(root=target.root)
         return act(args, target, result)
     except StopError as exc:
-        return result.stop(exc.reason, exc.code, exc.detail)
+        return result.stop(exc.failure.reason, exc.failure.code, exc.failure.detail)
 
 
 def script_main(parser: Parser, reasons: frozenset[str], act: Act, argv: list[str]) -> int:

@@ -164,7 +164,9 @@ def queue_run(args: argparse.Namespace, target: Target, branch: str, head: str) 
         )
     except StopError as exc:
         # Read before the mapped reason: "Line: 403" in a YAML error looks like an auth failure.
-        errors = [line.strip() for line in exc.output.splitlines() if INVALID_RE.search(line)]
+        errors = [
+            line.strip() for line in exc.failure.output.splitlines() if INVALID_RE.search(line)
+        ]
         if not errors:
             raise
         reason = "retries-exhausted" if args.attempt == MAX_ATTEMPTS else "pipeline-invalid"
@@ -227,7 +229,7 @@ def watch(args: argparse.Namespace, target: Target, run: Json) -> Json:
             errors = 0
         except StopError as exc:
             errors += 1
-            if exc.reason != "ado-error" or errors == MAX_POLL_ERRORS:
+            if exc.failure.reason != "ado-error" or errors == MAX_POLL_ERRORS:
                 raise
     return run
 

@@ -20,7 +20,7 @@ CLEAN_LIMIT_SECONDS = 5
 
 
 def _result(root: Path | None = None) -> pv.Result:
-    return pv.Result("x.py", REASONS, root=root)
+    return pv.Result("x.py", REASONS, [], root)
 
 
 @pytest.mark.parametrize("sep", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029", "\x0b", "\x1b["])
