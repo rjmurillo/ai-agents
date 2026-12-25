@@ -72,3 +72,9 @@ R between 1.7 and 3.0, and no gain. Prior: a hook that started `build` in 44 of 
 ## Limits known now
 
 One skill, one model, one effort, bug-fix tasks from public Python projects, headless. `build` on a clean export has no GitHub access, so its PR steps cannot run.
+
+## Addendum, 2026-12-25, before any graded result was read
+
+- The correct patch of all 18 tasks passes on this machine. No task is dropped.
+- The disk guard stopped the window after 47 of 162 runs, when other work on the machine took free space below 25 GB. Runs already started finished normally. The probe itself uses under 1 GB, so the guard is now 10 GB and the window resumes with the missing 115 runs. Only that number changed in `drive.py`, now SHA-256 `abbbdc38ba71e0e72e07b9af9b9c59dd37ffaa95249e9311d1fc0bc8ba12569c`.
+- Grading was started by mistake on the partial set and stopped. Its output was set aside unread, and grading starts again from nothing after run 162.
