@@ -99,7 +99,7 @@ the rate limit too.
 limit ended cost 107.62 USD of the total and gave no result.
 
 - **Spread between models.** `claude-haiku-5-5` ran on 29 of the 88 cases that
-  count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.86 USD. The cases
+  count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.62 USD. The cases
   are hard for both models, so today they do not separate them. The run was
   stopped early to free the rate-limited account, so the 29 are the first to
   finish and not a random sample.

@@ -198,12 +198,15 @@ def test_argv_never_carries_the_token(tmp_path: Path, monkeypatch: pytest.Monkey
     expect_equal(argv[-3:], ["/opt/claude", "--print", "hi"])
 
 
-def test_a_python_above_the_home_directory_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+PYTHON_ROOT = (Path(sys.prefix) / "bin/python").resolve().parents[1]
+
+
+@pytest.mark.parametrize("home", [PYTHON_ROOT / "me", Path(sys.prefix), Path(sys.prefix) / "me"])
+def test_a_python_mount_that_holds_the_home_directory_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, home: Path
 ) -> None:
     box = make_sandbox(tmp_path)
-    root = (Path(sys.prefix) / "bin/python").resolve().parents[1]
-    monkeypatch.setattr(Path, "home", lambda: root / "someone")
+    monkeypatch.setattr(Path, "home", lambda: home)
     with pytest.raises(sandbox.SandboxError, match="holds the home directory"):
         box.argv(["true"])
 
