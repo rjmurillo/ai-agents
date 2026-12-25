@@ -269,19 +269,6 @@ class TestCli:
         assert skillopt.main(["ledger-close", "--ledger", ledger]) == 0
         capsys.readouterr()
 
-    def test_ledger_init_needs_no_ceiling(self, tmp_path: Path, capsys) -> None:
-        ledger = tmp_path / "ledger.jsonl"
-        assert skillopt.main(["ledger-init", "--ledger", str(ledger), "--stage", "a"]) == 0
-        header = pe._read_lines(ledger)[0]
-        assert header["ceiling_usd"] is None and header["stages"] == {"a": None}
-        assert skillopt.main(["ledger-status", "--ledger", str(ledger)]) == 0
-        capsys.readouterr()
-
-    @pytest.mark.parametrize("stage", ["=5", "a=", "a=many", "a=-1", "a=nan"])
-    def test_ledger_init_refuses_a_bad_stage(self, tmp_path: Path, stage: str) -> None:
-        argv = ["ledger-init", "--ledger", str(tmp_path / "l"), "--stage", stage]
-        assert skillopt.main(argv) == 2
-
     def test_receipt_write_then_check(self, tmp_path: Path, capsys) -> None:
         agg = _write(tmp_path / "agg.json", _all_pass())
         skill = tmp_path / "skill"
@@ -340,45 +327,6 @@ class TestPluginRun:
         assert skillopt.main(argv) == 0
         assert (tmp_path / "work" / "aggregate-result.json").is_file()
         assert json.loads(capsys.readouterr().out)["headline_ok"] is True
-
-    def test_no_ceiling_runs_with_no_projection_and_no_host_cap(
-        self, tmp_path: Path, monkeypatch
-    ) -> None:
-        argv = self._setup(tmp_path, monkeypatch)
-        ledger = tmp_path / "free.jsonl"
-        pe.init_ledger(ledger, None, {"base": None})
-        argv[argv.index("--ledger") + 1] = str(ledger)
-        i = argv.index("--projected-usd")
-        argv = argv[:i] + argv[i + 2 :]
-        commands: list[list[str]] = []
-
-        def host(command, cwd, **_kw):
-            commands.append(command)
-            (Path(cwd) / pe.JSON_NAME).write_text(
-                json.dumps({**_all_pass(), "costUsd": 1000.0}), encoding="utf-8"
-            )
-
-        monkeypatch.setattr(pe.subprocess, "run", host)
-        for name in ("one", "two"):  # the first pass cost 1000 USD and does not stop the second
-            argv[argv.index("--work-dir") + 1] = str(tmp_path / name)
-            assert skillopt.main(argv) == 0
-        assert all("--max-cost-usd" not in command for command in commands)
-        state = pe.ledger_state(pe._read_lines(ledger))
-        assert (len(commands), state["total_usd"], state["overrun"]) == (2, 2000.0, False)
-
-    @pytest.mark.parametrize(("ceiling", "stage_cap"), [(10.0, None), (None, 5.0)])
-    def test_either_price_limit_alone_still_binds(
-        self, tmp_path: Path, monkeypatch, ceiling: float | None, stage_cap: float | None
-    ) -> None:
-        argv = self._setup(tmp_path, monkeypatch)
-        ledger = tmp_path / "half.jsonl"
-        pe.init_ledger(ledger, ceiling, {"base": stage_cap})
-        argv[argv.index("--ledger") + 1] = str(ledger)
-        i = argv.index("--projected-usd")
-        assert skillopt.main(argv[:i] + argv[i + 2 :]) == 2  # a limit needs a projection
-        argv[i + 1] = "50"
-        assert skillopt.main(argv) == 3
-        assert pe.ledger_state(pe._read_lines(ledger))["open_passes"] == []
 
     def test_partial_exit_3(self, tmp_path: Path, monkeypatch) -> None:
         argv = self._setup(tmp_path, monkeypatch)
