@@ -279,6 +279,22 @@ def test_a_failure_needs_the_same_line_in_two_gradings() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("outcomes", "failed"),
+    [
+        ({"a": rules.PASSED, "b": rules.PASSED}, 0),
+        ({"a": rules.PASSED, "b": "E  broke"}, 1),
+        ({"a": rules.PASSED, "b": "E  broke", "new": rules.PASSED}, 1),
+        ({"a": rules.PASSED}, 1),
+        ({}, 2),
+        ({"a": rules.PASSED, "b": rules.PASSED, "known": "E  broke"}, 0),
+    ],
+)
+def test_an_extra_pass_does_not_hide_a_visible_failure(outcomes: Outcomes, failed: int) -> None:
+    counts = grade.score({**outcomes, "h": rules.PASSED}, {"h": "digest"}, ["known"], 2)
+    expect_equal((counts["hidden_pass"], counts["regression_fail"]), (1, failed))
+
+
 def test_a_refused_sandbox_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Path) -> Outcomes:
         raise sandbox.SandboxError(SOURCE)

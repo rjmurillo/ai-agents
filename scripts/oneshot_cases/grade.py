@@ -182,13 +182,14 @@ def score(
 ) -> Record:
     """``hidden`` maps each hidden test to the digest of its failure on the
     reviewed code. A hidden test without an outcome was skipped, or its file did not
-    import. It showed no behavior, so ``behavior_fail`` leaves it out.
+    import. It showed no behavior, so ``behavior_fail`` leaves it out. The solver's
+    source can add a test, so an extra pass must not offset a visible failure.
 
     Returns:
         Counts only: no test name, no assertion text (issue #8331 amendment).
     """
     aside = {*hidden, *excused}
-    kept = sum(value == rules.PASSED for key, value in outcomes.items() if key not in aside)
+    visible = [value == rules.PASSED for key, value in outcomes.items() if key not in aside]
     failed = {k: outcomes[k] for k in hidden if outcomes.get(k, rules.PASSED) != rules.PASSED}
     behavior = {k: text for k, text in failed.items() if not rules.is_interface_failure(text)}
     return {
@@ -198,6 +199,6 @@ def score(
         "same_as_reviewed": sum(
             rules.failure_digest(text) == hidden[key] for key, text in behavior.items()
         ),
-        "regression_fail": max(0, regression - kept),
+        "regression_fail": max(visible.count(False), regression - visible.count(True)),
         "regression_total": regression,
     }

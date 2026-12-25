@@ -224,6 +224,10 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
 - **The published run compared one failure line.** A miss had to fail in both
   gradings, but only the second message was compared with the reviewed one. The
   code now compares both.
+- **The published run counted visible passes.** A test whose name comes from the
+  solver's source could add a pass and hide a visible failure. The code now
+  counts the failures too. This can only turn some of the 15 one-shot runs
+  (2026-12-24) into `unrelated-failure`. It cannot change a counted case.
 - **Deleted test files stay in the grading tree.** 7 ready cases have a fix that
   removes a file under `tests/` or another file that is not Python source
   (2026-12-24). The fix passes in all 7, so this can only cost cases.
