@@ -207,6 +207,8 @@ artifact even when `SKILL.md` is identical, so identity covers the whole tree.
   bundle digest. If the candidate also changes a script, edit it in `NEWDIR`
   after `apply`, then `hash NEWDIR` again: the new digest is the candidate's
   identity, and `run --bundle NEWDIR` records that digest in its summary.
+  Results from an earlier bundle state belong to a different candidate, so
+  they do not count for this one.
 - `hash DIR --expect SHA` checks a directory the same way as a file.
 
 ## 2. Patches (`patches.json`)

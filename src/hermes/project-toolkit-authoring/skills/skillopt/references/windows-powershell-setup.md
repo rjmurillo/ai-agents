@@ -3,7 +3,8 @@
 Read this on Windows when the host has PowerShell and no Bash. The block finds
 the scripts folder under a plugin root and sets `$SkillOptDir` and `$SkillOpt`.
 With no plugin root, set `$SkillOptDir` to the `scripts` folder beside SKILL.md
-before the block.
+before the block. The scripts use only the Python standard library, so there is
+nothing to install with pip.
 
 Windows PowerShell, no Bash:
 

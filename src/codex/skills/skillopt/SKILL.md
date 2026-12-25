@@ -47,8 +47,7 @@ metadata:
 You run rollouts and reflect on failures. The bundled scripts decide whether
 an edit may exist: the edit budget, the patch applier, the protected-section
 guard, the rejected-edit buffer, and the acceptance gate are deterministic.
-Do not edit the target by hand. Route every edit through the scripts so the
-gate is real.
+Route every edit through the scripts, never by hand.
 
 ## Triggers
 
@@ -94,20 +93,19 @@ gate is real.
 
 Freeze the `train` and `sel` task lists before authoring any candidate. Keep
 `sel` prompts, verifiers, and outcomes away from the candidate author for the
-whole run (Precondition 4). If they were exposed, list them under `exposed` in
-the manifest, move them to `train`, and add untouched holdout tasks written
-by a runner who has not seen the candidate (Precondition 4).
-`pair-gate` exits 2 while an exposed or invalid task sits in the `sel` split.
+whole run (Precondition 4). Freezing is not isolation: if the author saw or
+wrote them, list them under `exposed` in the manifest, move them to `train`, and
+add untouched holdout tasks written by a runner who has not seen the candidate
+(Precondition 4). `pair-gate` exits 2 while an exposed or invalid task sits in `sel`.
 
 Read `references/target-selection.md` before you fund rollouts for a target,
 and when a patch fails to apply. It covers confirming the defect, splitting
-after baseline, deterministic tasks from a written spec, anchor rules, and
+after baseline, tasks from a written spec, anchor rules, and
 library-wide passes.
 
 ## Scripts
 
-Every subcommand takes explicit file paths, so it runs from any directory
-with no clone of the source repo.
+Every subcommand takes explicit file paths, so it runs from any directory.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/skillopt/scripts/skillopt.py --help; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
@@ -180,9 +178,10 @@ One optimization step:
 2. **Budget.** `skillopt.py budget --step T --total N` prints L_t, the
    cosine-decayed cap on atomic patches this step. T is 0-based, from 0 to
    N-1; `--step N` exits 2 with `out of range`.
-3. **Reflect.** Follow `references/evidence-manifesto.md`. Failures become
-   corrective rules; successes become behaviors to preserve. Write at most
-   L_t patches to `patches.json`. Use only `train` evidence.
+3. **Reflect.** Follow `references/evidence-manifesto.md` and
+   `references/anti-patterns.md`. Failures become corrective rules; successes
+   become behaviors to preserve. Write at most L_t patches to `patches.json`.
+   Use only `train` evidence.
    Read train traces and train-split reviewer notes, not only outputs. Propose
    `delete` patches for instructions that cause wasted work or when the gate
    plateaus. Helper code every rollout rewrites becomes a bundled script; hash
@@ -258,8 +257,9 @@ Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
    `pair-gate` on `sel` then exits 2 without `--null-results`. Rerun the
    byte-identical incumbent (confirm with
    `skillopt.py hash target.md --expect <sha256>`, exit 1 on `MISMATCH`) into
-   `null_results.json`, then pass it to `pair-gate` with both digests that `hash`
-   printed, as in step 7. A digest mismatch exits 2. A gain the no-op also
+   `null_results.json`, then pass it to `pair-gate` as in step 7, with the
+   `hash` digests of the incumbent and of the file the null run used. A
+   mismatch exits 2. A gain the no-op also
    produced is noise; if no genuine gain remains the verdict is
    `REJECT_NULL_CONTROL`.
 3. **Evidence.** Keep incumbent, candidate, patches, every results file, the
@@ -280,8 +280,9 @@ Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
 5. Commit and push through the owner's repository workflow.
 6. Reload the live skill and confirm its hash matches the canonical file.
 
-If any step stops short, report `ACCEPTED_NOT_DEPLOYED`. Never call an
-eval-workspace candidate installed.
+Reread `references/anti-patterns.md` before you report. If any step stops
+short, report `ACCEPTED_NOT_DEPLOYED`. Never call an eval-workspace candidate
+installed.
 
 ## Protected sections
 
@@ -300,7 +301,7 @@ distinct sessions first. Session data stays local; keep prompts out of git.
 
 Read `references/description-optimization.md` before you edit a `description`
 field or claim a skill triggers better. Output-quality rollouts do not measure
-activation, so score a description candidate on trigger rate instead.
+activation, so score these candidates on trigger rate.
 
 When a candidate patch adds or rewrites skill prose, read
 `../skillforge/references/skill-content-rules.md` first.
@@ -309,7 +310,7 @@ When a candidate patch adds or rewrites skill prose, read
 
 The gate needs tasks with checkable pass or fail outcomes. A style guide or
 taste document with no measurable success signal has no `sel` split, so the
-gate cannot run. Say that you are flagging, not gating, and do not invent a
+gate cannot run. Say you are flagging, not gating, and do not invent a
 score to make the gate pass.
 
 A harness that cannot run a separate `sel` runner must not run skillopt at
@@ -317,7 +318,7 @@ all, not even to flag. See Precondition 4.
 
 ## Anti-Patterns
 
-Read `references/anti-patterns.md` before you author patches or report a result.
+See `references/anti-patterns.md`.
 
 ## Verification
 

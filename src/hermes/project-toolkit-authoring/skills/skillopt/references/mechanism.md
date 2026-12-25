@@ -2,7 +2,8 @@
 
 SkillOpt (Yang et al., arXiv:2605.23904, May 2026) optimizes a skill document
 the way training updates weights. The weights are prose, and the optimizer is
-a model reflecting on scored rollouts.
+a model reflecting on scored rollouts. This skill does not reproduce the
+paper's reported gains.
 
 ## The analogy
 
