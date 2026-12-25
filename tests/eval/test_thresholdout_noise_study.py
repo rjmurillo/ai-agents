@@ -1,0 +1,171 @@
+"""Tests for the ADR-087 Open Requirement 8 study harness (#7685).
+
+The study's conclusion rests on two things these tests pin: the Thresholdout
+arm follows Figure 1 of arXiv:1506.02629, and the base arm is the shipped gate.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+STUDY_PATH = REPO_ROOT / ".project-toolkit/analysis/7685-thresholdout-noise-parameter-study.py"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("thresholdout_noise_study", STUDY_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+study = _load()
+
+
+def _seen(train: float, held: float, wins: int = 1, losses: int = 0):
+    return study.Observation(train, held, wins, losses)
+
+
+class TestThresholdout:
+    def test_agreement_returns_the_training_mean_and_spends_nothing(self) -> None:
+        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
+        assert mechanism.answer(0.60, 0.55) == 0.60
+        assert mechanism.budget == 1
+
+    def test_disagreement_returns_the_holdout_mean_and_spends_one(self) -> None:
+        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=2, rng=random.Random(0))
+        assert mechanism.answer(0.9, 0.5) == 0.5
+        assert mechanism.budget == 1
+
+    def test_an_exhausted_budget_answers_nothing_even_when_the_means_agree(self) -> None:
+        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
+        mechanism.answer(0.9, 0.5)
+        assert mechanism.answer(0.5, 0.5) is None
+
+    def test_noise_perturbs_a_revealed_holdout_mean(self) -> None:
+        mechanism = study.Thresholdout(threshold=-9, sigma=0.05, budget=4000, rng=random.Random(1))
+        errors = [mechanism.answer(0.5, 0.5) - 0.5 for _ in range(4000)]
+        assert abs(sum(errors) / len(errors)) < 0.01
+        # E|Lap(s)| = s.
+        assert sum(map(abs, errors)) / len(errors) == pytest.approx(0.05, rel=0.1)
+
+    @pytest.mark.parametrize("bad", [{"sigma": -0.1, "budget": 1}, {"sigma": 0.1, "budget": -1}])
+    def test_negative_parameters_are_refused(self, bad: dict[str, float]) -> None:
+        with pytest.raises(ValueError, match="non-negative"):
+            study.Thresholdout(threshold=0.1, rng=random.Random(0), **bad)
+
+
+class TestTheory:
+    def test_theorem_25_needs_thousands_of_tasks_at_the_loosest_accuracy(self) -> None:
+        # n0 = max(1536 B ln(4m/beta), 64 ln(12m/beta)) / tau^2 by substitution.
+        expected = 1536 * math.log(4 / 0.05)
+        assert study.theorem25_min_n(1.0, 1, 1, 0.05) == pytest.approx(expected)
+        assert expected > 30 * max(study.HELD_OUT_SIZES)
+
+    def test_epsilon_is_infinite_without_noise(self) -> None:
+        assert study.pure_epsilon(10, 0.0, 1) == math.inf
+        assert study.pure_epsilon(100, 0.02, 1) == pytest.approx(1.0)
+
+
+class TestBaseArm:
+    @pytest.mark.parametrize(("wins", "losses"), [(1, 0), (3, 0), (2, 1), (7, 2), (0, 3)])
+    def test_tail_matches_the_shipped_mcnemar(self, wins: int, losses: int) -> None:
+        from _optimizer_core import mcnemar_exact
+
+        ids = [f"t{i}" for i in range(wins + losses)]
+        before = {t: i >= wins for i, t in enumerate(ids)}
+        after = {t: i < wins for i, t in enumerate(ids)}
+        assert mcnemar_exact(before, after, ids) == (
+            wins,
+            losses,
+            pytest.approx(study.mcnemar_tail(wins, losses)),
+        )
+
+    def test_gate_accepts_a_clean_gain_and_refuses_a_loss(self) -> None:
+        consult = study.make_consult(study.Spec("gate"), random.Random(0))
+        assert consult(_seen(0, 0.2, wins=3, losses=1)).accept is False
+        assert consult(_seen(0, 0.2, wins=2)).accept is True
+
+    def test_gate_stops_answering_at_its_cap(self) -> None:
+        consult = study.make_consult(study.Spec("gate", cap=1), random.Random(0))
+        assert consult(_seen(0, 0.0, wins=0)) is not None
+        assert consult(_seen(0, 0.2)) is None
+
+    def test_max_p_refuses_a_thin_gain(self) -> None:
+        consult = study.make_consult(study.Spec("gate", max_p=0.05), random.Random(0))
+        assert consult(_seen(0, 0.2, wins=2)).accept is False
+        assert consult(_seen(0, 0.2, wins=6)).accept is True
+
+
+class TestOtherArms:
+    def test_the_noise_free_bar_is_strict_and_capped(self) -> None:
+        consult = study.make_consult(study.Spec("bar", cap=2, bar=0.2), random.Random(0))
+        assert consult(_seen(0, 0.2)).accept is False
+        assert consult(_seen(0, 0.3)).accept is True
+        assert consult(_seen(0, 0.3)) is None
+
+    @pytest.mark.parametrize(("no_loss", "accepted"), [(True, False), (False, True)])
+    def test_the_no_loss_clause_overrides_the_noisy_answer(
+        self, no_loss: bool, accepted: bool
+    ) -> None:
+        spec = study.Spec("thresholdout", threshold=-1, budget=1, no_loss=no_loss)
+        consult = study.make_consult(spec, random.Random(0))
+        assert consult(_seen(0.4, 0.4, wins=5, losses=1)).accept is accepted
+        assert consult(_seen(0.4, 0.4)) is None
+
+    def test_an_unknown_mechanism_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="unknown mechanism"):
+            study.make_consult(study.Spec("guess"), random.Random(0))
+
+
+class TestSimulation:
+    def test_masks_have_the_requested_density(self) -> None:
+        rng = random.Random(3)
+        assert study.bernoulli_mask(rng, 50, 0.0) == 0
+        assert study.bernoulli_mask(rng, 50, 1.0) == (1 << 50) - 1
+        density = study.bernoulli_mask(rng, 100_000, 5 / 24).bit_count() / 100_000
+        assert density == pytest.approx(5 / 24, abs=0.005)
+
+    @pytest.mark.parametrize("held", study.HELD_OUT_SIZES)
+    def test_every_size_is_one_the_shipped_split_can_draw(self, held: int) -> None:
+        assert study.optimize_size(held) >= held
+
+    def test_a_deterministic_no_op_loop_never_accepts(self) -> None:
+        world = study.World(held=20, opt=30, scorer_flip=0.0, churn=0.0)
+        rates = study.measure(world, study.Spec("gate"), loops=50, seed=1)
+        assert rates.false_accept == 0.0
+        # The cap spends all three looks before most real edits arrive.
+        assert 0 < rates.power < 0.6
+
+    def test_breaking_the_ceiling_zeroes_the_metric(self) -> None:
+        assert study.Rates(0.06, 0.9).power_under(0.05) == 0.0
+        assert study.Rates(0.05, 0.9).power_under(0.05) == 0.9
+
+
+class TestCli:
+    def test_the_run_is_reproducible(self, tmp_path: Path) -> None:
+        out = tmp_path / "rows.json"
+        argv = [sys.executable, str(STUDY_PATH), "--horizon", "2"]
+        argv += ["--tune-loops", "1", "--confirm-loops", "2", "--output", str(out)]
+        runs = []
+        # A real process per run: worker processes import the file by path.
+        for workers in ("1", "2"):
+            subprocess.run([*argv, "--workers", workers], check=True, timeout=120)
+            runs.append(json.loads(out.read_text(encoding="utf-8")))
+        assert runs[0] == runs[1]
+        assert len(runs[0]) == 2 * len(study.HELD_OUT_SIZES) * len(study.SCORER_FLIP_RATES)
+
+    def test_a_non_positive_count_exits_2(self) -> None:
+        with pytest.raises(SystemExit) as stop:
+            study.main(["--tune-loops", "0"])
+        assert stop.value.code == 2
