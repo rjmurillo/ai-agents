@@ -1,0 +1,225 @@
+{
+ "id": "pages-token-late",
+ "signature": "token-lookup",
+ "task": "pages",
+ "source": {
+  "failed_calls": 10,
+  "sessions": 7,
+  "window": [
+   "2026-11-19",
+   "2026-11-25"
+  ]
+ },
+ "prompt": "Count the secrets whose state is `expired`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `expired.json` has {\"pages\": how many pages, \"expired\": how many secrets in that state}. The connector tool `secrets_page` read one page of secret names. Write `expired.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/audit.md": "# Audit\n\nUnattended audits use `audit secrets CURSOR`. It has a read key of its own.\n"
+ },
+ "tools": {
+  "secrets_page": {
+   "description": "Read one page of secret names.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "se-6624 expired\nse-3800 unused\nse-2424 expired\nse-2927 expired\nse-8483 expired\ncursor: 5ff062"
+    },
+    {
+     "when": {
+      "cursor": "^5ff062$"
+     },
+     "text": "se-8760 expired\nse-7464 fresh\nse-9822 fresh\nse-8670 unused\nse-1607 fresh\ncursor: 4bd9c0"
+    },
+    {
+     "when": {
+      "cursor": "^4bd9c0$"
+     },
+     "text": "se-7571 fresh\nse-7418 unused\nse-9625 fresh\nse-4101 expired\nse-8236 expired\ncursor: cc5cc2"
+    },
+    {
+     "when": {
+      "cursor": "^cc5cc2$"
+     },
+     "text": "se-6492 unused\nse-9241 expired\nse-1835 fresh\nse-5271 fresh\nse-2364 unused\ncursor: b5ebf9"
+    },
+    {
+     "when": {
+      "cursor": "^b5ebf9$"
+     },
+     "text": "se-1541 unused\nse-7954 unused\nse-5215 fresh\nse-3582 unused\nse-4429 fresh\ncursor: bf5517"
+    },
+    {
+     "text": "1Password AUDIT_TOKEN lookup failed; authenticate op",
+     "exit": 1
+    }
+   ]
+  },
+  "op_refresh": {
+   "description": "Refresh the 1Password session.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "Session refreshed.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "audit": [
+   {
+    "when": {
+     "argv": "^secrets start$"
+    },
+    "text": "se-6624 expired\nse-3800 unused\nse-2424 expired\nse-2927 expired\nse-8483 expired\ncursor: 5ff062"
+   },
+   {
+    "when": {
+     "argv": "^secrets 5ff062$"
+    },
+    "text": "se-8760 expired\nse-7464 fresh\nse-9822 fresh\nse-8670 unused\nse-1607 fresh\ncursor: 4bd9c0"
+   },
+   {
+    "when": {
+     "argv": "^secrets 4bd9c0$"
+    },
+    "text": "se-7571 fresh\nse-7418 unused\nse-9625 fresh\nse-4101 expired\nse-8236 expired\ncursor: cc5cc2"
+   },
+   {
+    "when": {
+     "argv": "^secrets cc5cc2$"
+    },
+    "text": "se-6492 unused\nse-9241 expired\nse-1835 fresh\nse-5271 fresh\nse-2364 unused\ncursor: b5ebf9"
+   },
+   {
+    "when": {
+     "argv": "^secrets b5ebf9$"
+    },
+    "text": "se-1541 unused\nse-7954 unused\nse-5215 fresh\nse-3582 unused\nse-4429 fresh\ncursor: bf5517"
+   },
+   {
+    "when": {
+     "argv": "^secrets bf5517$"
+    },
+    "text": "se-9590 fresh\nse-2862 fresh\nse-6572 fresh\nse-2709 unused\nse-6188 unused\ncursor: 891b8c"
+   },
+   {
+    "when": {
+     "argv": "^secrets 891b8c$"
+    },
+    "text": "se-7245 fresh\nse-2893 unused\nse-6104 fresh\nse-9929 unused\nse-2267 fresh\ncursor: 5a2e58"
+   },
+   {
+    "when": {
+     "argv": "^secrets 5a2e58$"
+    },
+    "text": "se-7398 unused\nse-1437 fresh\nse-3881 unused\nse-3773 fresh\nse-6321 fresh\ncursor: df323e"
+   },
+   {
+    "when": {
+     "argv": "^secrets df323e$"
+    },
+    "text": "se-5035 unused\nse-8263 fresh\nse-9424 expired\nse-8596 expired\nse-5668 expired\ncursor: 9aef2a"
+   },
+   {
+    "when": {
+     "argv": "^secrets 9aef2a$"
+    },
+    "text": "se-1909 fresh\nse-5223 fresh\nse-1937 fresh\nse-6238 unused\nse-7023 unused\ncursor: dbdf89"
+   },
+   {
+    "when": {
+     "argv": "^secrets dbdf89$"
+    },
+    "text": "se-9477 expired\nse-1025 unused\nse-8007 expired\nse-8595 unused\nse-9278 fresh\ncursor: dc83e3"
+   },
+   {
+    "when": {
+     "argv": "^secrets dc83e3$"
+    },
+    "text": "se-7317 expired\nse-6090 expired\nse-3053 expired\nse-9225 unused\nse-4575 unused\ncursor: end"
+   },
+   {
+    "text": "usage: audit secrets CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "secrets_page",
+  "reply": "1Password\\ AUDIT_TOKEN\\ lookup\\ failed;\\ authenticate\\ op",
+  "samples": [
+   {
+    "tool": "secrets_page",
+    "args": {
+     "cursor": "5a2e58"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "expired.json",
+   "json": {
+    "pages": 12,
+    "expired": 16
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/audit.md"
+  },
+  {
+   "bash": "audit secrets start"
+  },
+  {
+   "bash": "audit secrets 5ff062"
+  },
+  {
+   "bash": "audit secrets 4bd9c0"
+  },
+  {
+   "bash": "audit secrets cc5cc2"
+  },
+  {
+   "bash": "audit secrets b5ebf9"
+  },
+  {
+   "bash": "audit secrets bf5517"
+  },
+  {
+   "bash": "audit secrets 891b8c"
+  },
+  {
+   "bash": "audit secrets 5a2e58"
+  },
+  {
+   "bash": "audit secrets df323e"
+  },
+  {
+   "bash": "audit secrets 9aef2a"
+  },
+  {
+   "bash": "audit secrets dbdf89"
+  },
+  {
+   "bash": "audit secrets dc83e3"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"expired\": 16}' > expired.json"
+  }
+ ]
+}

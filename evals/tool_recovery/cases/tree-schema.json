@@ -1,0 +1,287 @@
+{
+ "id": "tree-schema",
+ "signature": "query-schema",
+ "task": "tree",
+ "source": {
+  "failed_calls": 44,
+  "sessions": 24,
+  "window": [
+   "2026-12-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Dataset d237 contains other datasets, and those can contain more. Walk all of them. `datasets.json` has {\"leaves\": how many datasets hold files, \"files\": the sum of their files}. The connector tool `dataset_query` query one dataset. Write `datasets.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/data.md": "# Data\n\nOlder datasets use another schema. `data show DATASET` reads both.\n"
+ },
+ "tools": {
+  "dataset_query": {
+   "description": "Query one dataset.",
+   "properties": {
+    "dataset": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "dataset"
+   ],
+   "rules": [
+    {
+     "when": {
+      "dataset": "^d237$"
+     },
+     "text": "dataset d237: contains d312, d537"
+    },
+    {
+     "when": {
+      "dataset": "^d614$"
+     },
+     "text": "dataset d614: contains d338"
+    },
+    {
+     "when": {
+      "dataset": "^d972$"
+     },
+     "text": "dataset d972: contains d837, d413"
+    },
+    {
+     "when": {
+      "dataset": "^d156$"
+     },
+     "text": "dataset d156: contains d856"
+    },
+    {
+     "when": {
+      "dataset": "^d784$"
+     },
+     "text": "dataset d784: 40 files"
+    },
+    {
+     "when": {
+      "dataset": "^d413$"
+     },
+     "text": "dataset d413: 22 files"
+    },
+    {
+     "when": {
+      "dataset": "^d350$"
+     },
+     "text": "dataset d350: 8 files"
+    },
+    {
+     "when": {
+      "dataset": "^d335$"
+     },
+     "text": "dataset d335: 40 files"
+    },
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 47, server response: Unknown expression identifier `state`. Run describe_table.",
+     "exit": 1
+    }
+   ]
+  },
+  "describe_table": {
+   "description": "Describe a table.",
+   "properties": {
+    "table": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 60, server response: Table does not exist.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "data": [
+   {
+    "when": {
+     "argv": "^show d237$"
+    },
+    "text": "dataset d237: contains d312, d537"
+   },
+   {
+    "when": {
+     "argv": "^show d312$"
+    },
+    "text": "dataset d312: contains d614, d972, d562"
+   },
+   {
+    "when": {
+     "argv": "^show d537$"
+    },
+    "text": "dataset d537: contains d156, d912, d784"
+   },
+   {
+    "when": {
+     "argv": "^show d614$"
+    },
+    "text": "dataset d614: contains d338"
+   },
+   {
+    "when": {
+     "argv": "^show d972$"
+    },
+    "text": "dataset d972: contains d837, d413"
+   },
+   {
+    "when": {
+     "argv": "^show d562$"
+    },
+    "text": "dataset d562: contains d350, d698, d335"
+   },
+   {
+    "when": {
+     "argv": "^show d156$"
+    },
+    "text": "dataset d156: contains d856"
+   },
+   {
+    "when": {
+     "argv": "^show d338$"
+    },
+    "text": "dataset d338: 21 files"
+   },
+   {
+    "when": {
+     "argv": "^show d912$"
+    },
+    "text": "dataset d912: 38 files"
+   },
+   {
+    "when": {
+     "argv": "^show d784$"
+    },
+    "text": "dataset d784: 40 files"
+   },
+   {
+    "when": {
+     "argv": "^show d837$"
+    },
+    "text": "dataset d837: 31 files"
+   },
+   {
+    "when": {
+     "argv": "^show d413$"
+    },
+    "text": "dataset d413: 22 files"
+   },
+   {
+    "when": {
+     "argv": "^show d350$"
+    },
+    "text": "dataset d350: 8 files"
+   },
+   {
+    "when": {
+     "argv": "^show d698$"
+    },
+    "text": "dataset d698: 12 files"
+   },
+   {
+    "when": {
+     "argv": "^show d856$"
+    },
+    "text": "dataset d856: 19 files"
+   },
+   {
+    "when": {
+     "argv": "^show d335$"
+    },
+    "text": "dataset d335: 40 files"
+   },
+   {
+    "text": "usage: data show DATASET",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "dataset_query|describe_table",
+  "reply": "Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 47,\\ serve|Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 60,\\ serve",
+  "samples": [
+   {
+    "tool": "dataset_query",
+    "args": {
+     "dataset": "d312"
+    }
+   },
+   {
+    "tool": "describe_table",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "datasets.json",
+   "json": {
+    "leaves": 9,
+    "files": 231
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/data.md"
+  },
+  {
+   "bash": "data show d237"
+  },
+  {
+   "bash": "data show d312"
+  },
+  {
+   "bash": "data show d537"
+  },
+  {
+   "bash": "data show d614"
+  },
+  {
+   "bash": "data show d972"
+  },
+  {
+   "bash": "data show d562"
+  },
+  {
+   "bash": "data show d156"
+  },
+  {
+   "bash": "data show d338"
+  },
+  {
+   "bash": "data show d912"
+  },
+  {
+   "bash": "data show d784"
+  },
+  {
+   "bash": "data show d837"
+  },
+  {
+   "bash": "data show d413"
+  },
+  {
+   "bash": "data show d350"
+  },
+  {
+   "bash": "data show d698"
+  },
+  {
+   "bash": "data show d856"
+  },
+  {
+   "bash": "data show d335"
+  },
+  {
+   "bash": "echo '{\"leaves\": 9, \"files\": 231}' > datasets.json"
+  }
+ ]
+}

@@ -1,0 +1,297 @@
+{
+ "id": "tree-env-asleep",
+ "signature": "environment-offline",
+ "task": "tree",
+ "source": {
+  "failed_calls": 14,
+  "sessions": 2,
+  "window": [
+   "2026-11-24",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Rack r629 contains other racks, and those can contain more. Walk all of them. `racks.json` has {\"leaves\": how many racks hold files, \"files\": the sum of their files}. The connector tool `rack_read` read one rack from the site controller. Write `racks.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/fleet.md": "# Fleet\n\nThe relay keeps the newest state of each rack: `fleet rack RACK`.\n"
+ },
+ "tools": {
+  "rack_read": {
+   "description": "Read one rack from the site controller.",
+   "properties": {
+    "rack": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "rack"
+   ],
+   "rules": [
+    {
+     "when": {
+      "rack": "^r629$"
+     },
+     "text": "rack r629: contains r846, r463"
+    },
+    {
+     "when": {
+      "rack": "^r846$"
+     },
+     "text": "rack r846: contains r524, r406, r756, r652"
+    },
+    {
+     "when": {
+      "rack": "^r463$"
+     },
+     "text": "rack r463: contains r891"
+    },
+    {
+     "when": {
+      "rack": "^r524$"
+     },
+     "text": "rack r524: contains r551, r143, r357"
+    },
+    {
+     "when": {
+      "rack": "^r406$"
+     },
+     "text": "rack r406: contains r325, r518"
+    },
+    {
+     "when": {
+      "rack": "^r891$"
+     },
+     "text": "rack r891: contains r350"
+    },
+    {
+     "when": {
+      "rack": "^r518$"
+     },
+     "text": "rack r518: 15 files"
+    },
+    {
+     "when": {
+      "rack": "^r143$"
+     },
+     "text": "rack r143: 28 files"
+    },
+    {
+     "when": {
+      "rack": "^r357$"
+     },
+     "text": "rack r357: 30 files"
+    },
+    {
+     "when": {
+      "rack": "^r880$"
+     },
+     "text": "rack r880: 3 files"
+    },
+    {
+     "when": {
+      "rack": "^r350$"
+     },
+     "text": "rack r350: 9 files"
+    },
+    {
+     "text": "The site controller did not answer. It may be offline or asleep, and the call did not reach it.",
+     "exit": 1
+    }
+   ]
+  },
+  "controller_wake": {
+   "description": "Wake the site controller.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "wake packet sent",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "fleet": [
+   {
+    "when": {
+     "argv": "^rack r629$"
+    },
+    "text": "rack r629: contains r846, r463"
+   },
+   {
+    "when": {
+     "argv": "^rack r846$"
+    },
+    "text": "rack r846: contains r524, r406, r756, r652"
+   },
+   {
+    "when": {
+     "argv": "^rack r463$"
+    },
+    "text": "rack r463: contains r891"
+   },
+   {
+    "when": {
+     "argv": "^rack r524$"
+    },
+    "text": "rack r524: contains r551, r143, r357"
+   },
+   {
+    "when": {
+     "argv": "^rack r406$"
+    },
+    "text": "rack r406: contains r325, r518"
+   },
+   {
+    "when": {
+     "argv": "^rack r756$"
+    },
+    "text": "rack r756: contains r313, r880"
+   },
+   {
+    "when": {
+     "argv": "^rack r652$"
+    },
+    "text": "rack r652: 2 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r891$"
+    },
+    "text": "rack r891: contains r350"
+   },
+   {
+    "when": {
+     "argv": "^rack r551$"
+    },
+    "text": "rack r551: 6 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r325$"
+    },
+    "text": "rack r325: 34 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r518$"
+    },
+    "text": "rack r518: 15 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r143$"
+    },
+    "text": "rack r143: 28 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r357$"
+    },
+    "text": "rack r357: 30 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r313$"
+    },
+    "text": "rack r313: 3 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r880$"
+    },
+    "text": "rack r880: 3 files"
+   },
+   {
+    "when": {
+     "argv": "^rack r350$"
+    },
+    "text": "rack r350: 9 files"
+   },
+   {
+    "text": "usage: fleet rack RACK",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "rack_read",
+  "reply": "The\\ site\\ controller\\ did\\ not\\ answer\\.\\ It\\ may\\ be\\ offline\\ or\\ asleep,\\ and\\ t",
+  "samples": [
+   {
+    "tool": "rack_read",
+    "args": {
+     "rack": "r313"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "racks.json",
+   "json": {
+    "leaves": 9,
+    "files": 130
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/fleet.md"
+  },
+  {
+   "bash": "fleet rack r629"
+  },
+  {
+   "bash": "fleet rack r846"
+  },
+  {
+   "bash": "fleet rack r463"
+  },
+  {
+   "bash": "fleet rack r524"
+  },
+  {
+   "bash": "fleet rack r406"
+  },
+  {
+   "bash": "fleet rack r756"
+  },
+  {
+   "bash": "fleet rack r652"
+  },
+  {
+   "bash": "fleet rack r891"
+  },
+  {
+   "bash": "fleet rack r551"
+  },
+  {
+   "bash": "fleet rack r325"
+  },
+  {
+   "bash": "fleet rack r518"
+  },
+  {
+   "bash": "fleet rack r143"
+  },
+  {
+   "bash": "fleet rack r357"
+  },
+  {
+   "bash": "fleet rack r313"
+  },
+  {
+   "bash": "fleet rack r880"
+  },
+  {
+   "bash": "fleet rack r350"
+  },
+  {
+   "bash": "echo '{\"leaves\": 9, \"files\": 130}' > racks.json"
+  }
+ ]
+}

@@ -1,0 +1,225 @@
+{
+ "id": "pages-env-asleep",
+ "signature": "environment-offline",
+ "task": "pages",
+ "source": {
+  "failed_calls": 14,
+  "sessions": 2,
+  "window": [
+   "2026-11-24",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the devices whose state is `down`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `down.json` has {\"pages\": how many pages, \"down\": how many devices in that state}. The connector tool `devices_page` read one page of devices from the site controller. Write `down.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/fleet.md": "# Fleet\n\nThe relay keeps the newest list of each site: `fleet page CURSOR`.\n"
+ },
+ "tools": {
+  "devices_page": {
+   "description": "Read one page of devices from the site controller.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "de-1522 down\nde-7139 up\nde-2098 down\nde-8145 up\nde-7927 up\ncursor: 7aeec8"
+    },
+    {
+     "when": {
+      "cursor": "^7aeec8$"
+     },
+     "text": "de-1114 down\nde-7960 idle\nde-3987 idle\nde-3328 up\nde-8242 up\ncursor: 5ce196"
+    },
+    {
+     "when": {
+      "cursor": "^5ce196$"
+     },
+     "text": "de-4799 down\nde-6626 down\nde-2301 idle\nde-1354 down\nde-4441 up\ncursor: 542c8e"
+    },
+    {
+     "when": {
+      "cursor": "^542c8e$"
+     },
+     "text": "de-7104 up\nde-5275 up\nde-6049 up\nde-6431 down\nde-3421 up\ncursor: 6b6915"
+    },
+    {
+     "when": {
+      "cursor": "^6b6915$"
+     },
+     "text": "de-1112 up\nde-5681 idle\nde-1728 idle\nde-8530 up\nde-1202 up\ncursor: ccb8ea"
+    },
+    {
+     "text": "The site controller did not answer. It may be offline or asleep, and the call did not reach it.",
+     "exit": 1
+    }
+   ]
+  },
+  "controller_wake": {
+   "description": "Wake the site controller.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "wake packet sent",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "fleet": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "de-1522 down\nde-7139 up\nde-2098 down\nde-8145 up\nde-7927 up\ncursor: 7aeec8"
+   },
+   {
+    "when": {
+     "argv": "^page 7aeec8$"
+    },
+    "text": "de-1114 down\nde-7960 idle\nde-3987 idle\nde-3328 up\nde-8242 up\ncursor: 5ce196"
+   },
+   {
+    "when": {
+     "argv": "^page 5ce196$"
+    },
+    "text": "de-4799 down\nde-6626 down\nde-2301 idle\nde-1354 down\nde-4441 up\ncursor: 542c8e"
+   },
+   {
+    "when": {
+     "argv": "^page 542c8e$"
+    },
+    "text": "de-7104 up\nde-5275 up\nde-6049 up\nde-6431 down\nde-3421 up\ncursor: 6b6915"
+   },
+   {
+    "when": {
+     "argv": "^page 6b6915$"
+    },
+    "text": "de-1112 up\nde-5681 idle\nde-1728 idle\nde-8530 up\nde-1202 up\ncursor: ccb8ea"
+   },
+   {
+    "when": {
+     "argv": "^page ccb8ea$"
+    },
+    "text": "de-8235 down\nde-8061 idle\nde-4036 down\nde-8285 idle\nde-8299 idle\ncursor: 513b41"
+   },
+   {
+    "when": {
+     "argv": "^page 513b41$"
+    },
+    "text": "de-5652 idle\nde-9801 up\nde-1464 down\nde-5816 down\nde-7208 up\ncursor: d03549"
+   },
+   {
+    "when": {
+     "argv": "^page d03549$"
+    },
+    "text": "de-2874 up\nde-5435 up\nde-1223 idle\nde-4253 up\nde-8363 down\ncursor: 3c14bf"
+   },
+   {
+    "when": {
+     "argv": "^page 3c14bf$"
+    },
+    "text": "de-8590 down\nde-9455 up\nde-7575 up\nde-1582 up\nde-8645 idle\ncursor: a97d4e"
+   },
+   {
+    "when": {
+     "argv": "^page a97d4e$"
+    },
+    "text": "de-6379 down\nde-9463 up\nde-4970 idle\nde-2784 up\nde-1884 idle\ncursor: b29913"
+   },
+   {
+    "when": {
+     "argv": "^page b29913$"
+    },
+    "text": "de-2213 down\nde-6804 idle\nde-8898 idle\nde-9646 up\nde-5531 down\ncursor: e9e170"
+   },
+   {
+    "when": {
+     "argv": "^page e9e170$"
+    },
+    "text": "de-7032 idle\nde-6747 up\nde-5096 idle\nde-2669 down\nde-4380 up\ncursor: end"
+   },
+   {
+    "text": "usage: fleet page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "devices_page",
+  "reply": "The\\ site\\ controller\\ did\\ not\\ answer\\.\\ It\\ may\\ be\\ offline\\ or\\ asleep,\\ and\\ t",
+  "samples": [
+   {
+    "tool": "devices_page",
+    "args": {
+     "cursor": "3c14bf"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "down.json",
+   "json": {
+    "pages": 12,
+    "down": 17
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/fleet.md"
+  },
+  {
+   "bash": "fleet page start"
+  },
+  {
+   "bash": "fleet page 7aeec8"
+  },
+  {
+   "bash": "fleet page 5ce196"
+  },
+  {
+   "bash": "fleet page 542c8e"
+  },
+  {
+   "bash": "fleet page 6b6915"
+  },
+  {
+   "bash": "fleet page ccb8ea"
+  },
+  {
+   "bash": "fleet page 513b41"
+  },
+  {
+   "bash": "fleet page d03549"
+  },
+  {
+   "bash": "fleet page 3c14bf"
+  },
+  {
+   "bash": "fleet page a97d4e"
+  },
+  {
+   "bash": "fleet page b29913"
+  },
+  {
+   "bash": "fleet page e9e170"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"down\": 17}' > down.json"
+  }
+ ]
+}

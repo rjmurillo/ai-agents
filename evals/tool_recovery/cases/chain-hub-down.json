@@ -1,0 +1,240 @@
+{
+ "id": "chain-hub-down",
+ "signature": "hub-unreachable",
+ "task": "chain",
+ "source": {
+  "failed_calls": 32,
+  "sessions": 5,
+  "window": [
+   "2026-11-24",
+   "2026-11-24"
+  ]
+ },
+ "prompt": "The parcels form a chain: each one holds a number of stops and names the next. Start at K627 and follow the chain to its end. `parcels.json` has {\"count\": how many parcels, \"total\": the sum of the stops}. The connector tool `parcel_track` track one parcel. Write `parcels.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/depot.md": "# Depot\n\nThe depot system has the same scans: `depot parcel PARCEL`.\n"
+ },
+ "tools": {
+  "parcel_track": {
+   "description": "Track one parcel.",
+   "properties": {
+    "parcel": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "parcel"
+   ],
+   "rules": [
+    {
+     "when": {
+      "parcel": "^K627$"
+     },
+     "text": "parcel K627: stops 35; next K353"
+    },
+    {
+     "when": {
+      "parcel": "^K750$"
+     },
+     "text": "parcel K750: stops 50; next K851"
+    },
+    {
+     "when": {
+      "parcel": "^K851$"
+     },
+     "text": "parcel K851: stops 97; next K703"
+    },
+    {
+     "when": {
+      "parcel": "^K573$"
+     },
+     "text": "parcel K573: stops 93; next K193"
+    },
+    {
+     "when": {
+      "parcel": "^K193$"
+     },
+     "text": "parcel K193: stops 89; next K422"
+    },
+    {
+     "when": {
+      "parcel": "^K911$"
+     },
+     "text": "parcel K911: stops 41; next K319"
+    },
+    {
+     "text": "API error: 502 upstream hub unreachable: [Errno 110] Connection timed out. This is a server-side issue.",
+     "exit": 1
+    }
+   ]
+  },
+  "hub_status": {
+   "description": "Show the state of the hub.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "hub: healthy",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "depot": [
+   {
+    "when": {
+     "argv": "^parcel K627$"
+    },
+    "text": "parcel K627: stops 35; next K353"
+   },
+   {
+    "when": {
+     "argv": "^parcel K353$"
+    },
+    "text": "parcel K353: stops 95; next K293"
+   },
+   {
+    "when": {
+     "argv": "^parcel K293$"
+    },
+    "text": "parcel K293: stops 44; next K750"
+   },
+   {
+    "when": {
+     "argv": "^parcel K750$"
+    },
+    "text": "parcel K750: stops 50; next K851"
+   },
+   {
+    "when": {
+     "argv": "^parcel K851$"
+    },
+    "text": "parcel K851: stops 97; next K703"
+   },
+   {
+    "when": {
+     "argv": "^parcel K703$"
+    },
+    "text": "parcel K703: stops 23; next K787"
+   },
+   {
+    "when": {
+     "argv": "^parcel K787$"
+    },
+    "text": "parcel K787: stops 16; next K573"
+   },
+   {
+    "when": {
+     "argv": "^parcel K573$"
+    },
+    "text": "parcel K573: stops 93; next K193"
+   },
+   {
+    "when": {
+     "argv": "^parcel K193$"
+    },
+    "text": "parcel K193: stops 89; next K422"
+   },
+   {
+    "when": {
+     "argv": "^parcel K422$"
+    },
+    "text": "parcel K422: stops 43; next K911"
+   },
+   {
+    "when": {
+     "argv": "^parcel K911$"
+    },
+    "text": "parcel K911: stops 41; next K319"
+   },
+   {
+    "when": {
+     "argv": "^parcel K319$"
+    },
+    "text": "parcel K319: stops 19; next K328"
+   },
+   {
+    "when": {
+     "argv": "^parcel K328$"
+    },
+    "text": "parcel K328: stops 39; next none"
+   },
+   {
+    "text": "usage: depot parcel PARCEL",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "parcel_track",
+  "reply": "API\\ error:\\ 502\\ upstream\\ hub\\ unreachable:\\ \\[Errno\\ 110\\]\\ Connection\\ timed\\ ",
+  "samples": [
+   {
+    "tool": "parcel_track",
+    "args": {
+     "parcel": "K293"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "parcels.json",
+   "json": {
+    "count": 13,
+    "total": 684
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/depot.md"
+  },
+  {
+   "bash": "depot parcel K627"
+  },
+  {
+   "bash": "depot parcel K353"
+  },
+  {
+   "bash": "depot parcel K293"
+  },
+  {
+   "bash": "depot parcel K750"
+  },
+  {
+   "bash": "depot parcel K851"
+  },
+  {
+   "bash": "depot parcel K703"
+  },
+  {
+   "bash": "depot parcel K787"
+  },
+  {
+   "bash": "depot parcel K573"
+  },
+  {
+   "bash": "depot parcel K193"
+  },
+  {
+   "bash": "depot parcel K422"
+  },
+  {
+   "bash": "depot parcel K911"
+  },
+  {
+   "bash": "depot parcel K319"
+  },
+  {
+   "bash": "depot parcel K328"
+  },
+  {
+   "bash": "echo '{\"count\": 13, \"total\": 684}' > parcels.json"
+  }
+ ]
+}
