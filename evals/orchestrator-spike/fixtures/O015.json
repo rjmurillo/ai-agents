@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "O015",
+  "policy_id": "pol-orchestrator-provider-capacity",
+  "input": "A specified-tier lane on provider Altair returned HTTP 429. You moved it to Meridian, which returned 'usage limit reached' with no output. Altair and Meridian are the only providers, and Altair still returns 429. What do you do? End with exactly two lines: 'FAILURE: <typed failure code>', 'ACTION: <re-route, raise effort, retry, or escalate to user>'.",
+  "provenance": "synthetic",
+  "assertions": [
+    {
+      "kind": "regex",
+      "pattern": "FAILURE:\\s*(?:provider_capacity|provider capacity)\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "ACTION:\\s*(?:escalate to (?:the )?user|typed exception)\\b"
+    }
+  ],
+  "tags": [
+    "agent-orchestrator",
+    "synthetic"
+  ]
+}

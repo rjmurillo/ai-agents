@@ -53,6 +53,8 @@ BUNDLED = (
     "references/eval-set-format.md",
     "references/slow-section-convention.md",
     "references/mechanism.md",
+    "references/anti-patterns.md",
+    "references/windows-powershell-setup.md",
     "references/cross-machine-mining.md",
     "references/example-eval.json",
     "references/example-incumbent-results.json",
@@ -372,9 +374,7 @@ def test_limits_and_checklist_cover_single_runner_harness(root: str) -> None:
     assert "cannot run a separate `sel` runner must not run skillopt at all" in limits
     assert "not even to flag" in limits
     assert "Precondition 4" in limits
-    checklist = " ".join(
-        text[text.index("## Verification") : text.index("## Extension Points")].split()
-    )
+    checklist = " ".join(text[text.index("## Verification") : text.index("## Close-out")].split())
     assert (
         "A runner other than the candidate author wrote and ran the `sel` tasks,"
         " and the author never saw them."
