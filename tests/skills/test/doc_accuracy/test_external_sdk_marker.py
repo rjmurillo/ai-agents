@@ -406,6 +406,17 @@ def test_marker_without_a_real_sdk_name_is_reported_and_suppresses_nothing(
     assert _by_category(findings, "unresolved_symbol")
 
 
+def test_summary_tells_the_reader_to_remove_a_marker_that_hides_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    marker = "<!-- doc-accuracy: external-sdk dotnet -- r -->"
+    code, _ = _scan(tmp_path, capsys, f"# T\n{marker}\n\n```csharp\nusing System;\n```\n")
+    assert code == 0
+
+    assert mod.main(["--target", str(tmp_path), "--format", "summary"]) == 0
+    assert "0 unresolved_symbol suppressed, so remove the marker" in capsys.readouterr().out
+
+
 def test_exemption_line_says_not_checked_when_phase_three_did_not_run() -> None:
     claims = {"external_sdk_files": {"doc.md": {"sdk": "Aspire", "reason": "r", "line": 2}}}
 

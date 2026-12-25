@@ -21,6 +21,8 @@ from example_scope_helpers import run_cli, unresolved
         "using static System.Math;",
         "using Clock = System.DateTime;",
         "    using System ;",
+        "using global::System.Text;",
+        "namespace A { using System; }",
     ],
 )
 def test_a_system_using_directive_is_not_a_repo_claim(code: str) -> None:
@@ -32,6 +34,7 @@ def test_a_system_using_directive_is_not_a_repo_claim(code: str) -> None:
     [
         ("using Acme.System;", {"Acme", "System"}),
         ("using Systems;", {"Systems"}),
+        ("using Clock = System.DateTime;", {"Clock"}),
         ("var x = new System();", {"System"}),
         ("System.Invented.Go();", {"System"}),
         ("using System.IO.Stream input = Open();", {"System", "Open"}),

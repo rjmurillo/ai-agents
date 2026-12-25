@@ -121,5 +121,6 @@ The marker is `<!-- doc-accuracy: external-sdk <name> -- <reason> -->`.
   symbols, and `summary` and `markdown` print one exemption line per file.
 - **Exit.** Remove a marker when its exemption line ends with "so remove the
   marker": it hides nothing today and would hide drift tomorrow.
-- A `using System...;` directive needs no marker. The scanner does not check
-  that the namespace after `System` exists.
+- The scanner does not report `System` in a `using System...;` directive, and
+  does not check that the namespace after it exists. It still reports the alias
+  name in `using Name = System...;`.

@@ -2581,9 +2581,7 @@ _CSHARP_SEMICOLON_RE = re.compile(";")
 # ``using System...;`` names the .NET root namespace, never a repo symbol. The
 # trailing ``;`` keeps ``using System.IO.Stream s = Open();`` checkable.
 _CSHARP_SYSTEM_USING_RE = re.compile(
-    r"^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+|\w+[ \t]*=[ \t]*)?"
-    r"(System(?:\.\w+)*)[ \t]*;",
-    re.MULTILINE,
+    r"\busing\s+(?:static\s+|\w+\s*=\s*)?((?:global::)?System(?:\.\w+)*)\s*;"
 )
 _BALANCED_GROUP_OPENERS = {"}": "{", ")": "(", "]": "["}
 
