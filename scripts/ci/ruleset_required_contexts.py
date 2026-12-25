@@ -94,6 +94,7 @@ REPORT_ONLY_WORKFLOWS: dict[str, str] = {
     "validate-rule-activation-coverage.yml": DETERMINISTIC,
     "validate-spec-id-uniqueness.yml": DETERMINISTIC,
     "validate-vendor-portability.yml": DETERMINISTIC,
+    "vernacular-gate.yml": DETERMINISTIC,
     "yaml-lint.yml": DETERMINISTIC,
 }
 
