@@ -3,7 +3,7 @@
   "repo": {"owner": "rjmurillo", "name": "ai-agents"},
   "label": "friction",
   "milestone_default": "Future",
-  "release_milestone": "v0.7.0",
+  "release_milestone": "v0.8.0",
   "ledger": {"label": "friction-judge", "title": "Friction judge ledger"},
   "cadence": {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 10080},
   "window": {"first_cycle_hours": 168, "max_hours": 336},
