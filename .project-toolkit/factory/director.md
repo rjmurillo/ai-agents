@@ -34,10 +34,11 @@ permission from a missing or invalid ledger.
    rules for skip reasons, at most six active workers, and at most two launch
    calls per cycle. The improvement loop owns issues labeled `friction`.
 3. Read `router/router.yaml` before making a routing or quota choice. Use
-   its `worker` row for default work and its `worker_harder` row for harder
-   work, as the dispatcher's
+   its `worker` row for default work, its `worker_harder` row for harder
+   work, and its `worker_fallback` row after an OpenAI provider failure, as the dispatcher's
    [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
-   classifies them. Richard ruled those two picks on 2026-12-23.
+   classifies them. Richard ruled those picks on 2026-12-25. A fallback
+   switch does not wait for headroom evidence.
    Treat other advisory rows as proposals for June. Confirm provider headroom with
    the router's documented quota evidence before making a live selection.
    Use the fleet gateway's `hub.requests` source for provider, account, model,

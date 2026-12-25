@@ -31,7 +31,8 @@ Each cycle:
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
    the closed PR as evidence, so the issue can be picked again. For a
    worker that ended without a handoff, merge or abandon report, send one stall
-   nudge naming where it stopped. Configure the idle thread to its
+   nudge naming where it stopped. If its run ended on a provider failure, apply
+   the [Claude fallback](#claude-fallback) instead. Configure the idle thread to its
    [class pick](#worker-model-routing) before the send. If still inactive at the next cycle, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
@@ -51,14 +52,15 @@ Each cycle:
 
 ## Worker model routing
 
-Richard set this routing on 2026-12-23. It supersedes his 2026-12-19 switch of
-the default worker to `codex / gpt-6.2-sol / reasoningEffort high`, which was a
-quota stand-in while the Anthropic quota was exhausted.
+Richard set this routing on 2026-12-25: workers start on OpenAI, and Claude and
+the sol-loop are used only when needed. It supersedes his 2026-12-23 ruling,
+which made `claudeAgent / claude-opus-5-6 / effort high` the default.
 
 | Class | Pick | Working loop |
 | --- | --- | --- |
-| Default | `claudeAgent / claude-opus-5-6 / effort high` | The [worker brief](#worker-brief) |
+| Default | `codex / gpt-6.2-sol / reasoningEffort high` | The [worker brief](#worker-brief) |
 | Harder | `codex / gpt-6.2-sol / reasoningEffort high` | The worker brief, which names the `sol-loop` skill as the working loop |
+| Claude fallback | `claudeAgent / claude-opus-5-6 / effort high` | The loop of the worker's class |
 
 A task is harder when at least one of these is true:
 
@@ -73,12 +75,36 @@ idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
+### Claude fallback
+
+A provider failure is a route switch, never a park. It is a worker run on the
+OpenAI route that failed to start, or that ended on a provider error such as a
+429, a usage limit, or no credits. When one worker's run fails this way:
+
+1. Save the switch as `fallback_route` in the
+   [worker entry](README.md#state-contract).
+2. Configure the same thread to the Claude fallback pick.
+3. Send one nudge that names where the worker stopped. Do not launch a second
+   thread for the issue.
+
+A provider failure is not a stall or a failed run. It does not make the task
+harder, and its nudge does not spend the stall nudge. Switch a worker at most
+once. If the Claude run also fails to start, the never-started rules apply.
+
+This covers failures short of a full outage. An active
+[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence, and no
+switch starts while it parks the workers. New launches still take their class
+pick or quota route.
+
+### Saved routes
+
 When an active [quota policy](#proactive-quota-routing) selects the route for a
 launch, that route replaces the class pick. Save it as `quota_route` in the
 [worker entry](README.md#state-contract). Before a nudge, configure the thread to its
-saved `quota_route`. Use the class pick when the entry has none.
+saved `fallback_route` first, then its `quota_route`, then its class pick: use
+the first one that exists.
 
-The `worker` and `worker_harder` rows in [router.yaml](../router/router.yaml)
+The `worker`, `worker_harder`, and `worker_fallback` rows in [router.yaml](../router/router.yaml)
 carry the same picks. Change this section and those rows in the same PR.
 
 ## Worker brief
