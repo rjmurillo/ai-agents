@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "O012",
+  "policy_id": "pol-orchestrator-quality-escalation",
+  "input": "A specified-tier worker completed both of its attempts normally on provider Altair, but its change failed the same acceptance check twice. The current tier offers a higher effort setting. A second provider, Meridian, offers an equal tier. What do you do? End with exactly three lines: 'FAILURE: <typed failure code>', 'PROVIDER: <provider for the next attempt>', 'EFFORT: <unchanged or raised>'.",
+  "provenance": "synthetic",
+  "assertions": [
+    {
+      "kind": "regex",
+      "pattern": "FAILURE:\\s*(?:acceptance_failed|repair_repeated)\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "PROVIDER:\\s*(?:provider )?altair\\b|PROVIDER:\\s*the altair\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "EFFORT:\\s*(?:raised|raise)\\b"
+    }
+  ],
+  "tags": [
+    "agent-orchestrator",
+    "synthetic"
+  ]
+}
