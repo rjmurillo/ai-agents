@@ -426,7 +426,7 @@ merged pull requests through GraphQL. It prints one JSON object: `health_line`, 
 `changes_requested_denied`. The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds. The line then says `changes_requested=unavailable`, or `changes_requested=denied` when GitHub denied another search.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
-`config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it
+`config.json`, `v0.8.0` now) with no assignee and no open pull request that claims it
 with a closing keyword (the rules of `check_existing_pr_for_issue.py`). A candidate is a
 lead, not proof: a T3 thread or a workstream can own an issue with neither signal.
 
@@ -445,7 +445,7 @@ That line is the live output of 2026-12-24T22:35Z. Fields:
 | `opened_7d` | search `is:issue created:>=<now minus 7 days>`, any state |
 | `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
 | `median_age_days` | median of `now - createdAt` over the open issues |
-| `<release_milestone>` (`v0.7.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
+| `<release_milestone>` (`v0.8.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
 | `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, a dismissed one included, over all pull requests merged in it. The last two finished months print. `>=` and `~` mark a month GitHub did not return in full. No target exists, so no drift finding. `changes_requested=unavailable` prints when only this read fails, or `=denied` when GitHub rejected the credentials, and `changes_requested_error` in the JSON holds the cause |
 
 `DRIFT=` appears only when a drift finding fires:
