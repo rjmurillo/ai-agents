@@ -54,6 +54,14 @@ Both seats read the final text and recomputed its figures from the committed CSV
 
 Both control errors worked against zero noise, so correcting them weakens the case for noise.
 
+## After round 2
+
+A pre-PR review found that the zero-noise controls had less tuning effort than the noisy arm, and that every accept bar moved in steps too coarse for small groups. Both were fixed, and all five runs were repeated from commit f87bada24b (2026-12-25). The figures quoted in rounds 1 and 2 come from the older rows.
+
+- The zero-noise control at 50 candidates and 80 tasks rose from 0.42 to 0.65. The 0.64 probe and the skipped-bar text are gone.
+- Mean power with the clause kept is now 0.276 with noise and 0.277 without. The decision is unchanged.
+- The amendment now names the no-loss clause as the cause of zero power with a noisy scorer, and excludes that cause from the reopen condition.
+
 ## Outcome
 
 Consensus: two votes to disagree and commit, and no block. The amendment stands with the text above. The ADR remains proposed.

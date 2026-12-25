@@ -7,17 +7,19 @@ The ADR keeps the decision. This file keeps the method and the numbers.
 
 Thresholdout stays unadopted at held-out sizes 4 to 200.
 
-- **No clear gain from noise.** With the no-loss clause kept, the best noisy setting averaged 0.275 power over 80 cells. The same mechanism with zero noise averaged 0.272, and zero noise with a one-bit answer averaged 0.287. With the clause dropped, the averages were 0.333, 0.346, and 0.359.
+- **No clear gain from noise.** With the no-loss clause kept, the best noisy setting averaged 0.276 power over 80 cells. The same mechanism with zero noise averaged 0.277, and zero noise with a one-bit answer averaged 0.289. With the clause dropped, the averages were 0.350, 0.357, and 0.371.
+- **The same holds at the controller's limit of 3 candidates.** With the clause kept, noise averaged 0.344 and zero noise 0.342.
 - **Private noise is weak.** With epsilon at most 2 it was usable in 9 of 160 cells. All 9 have 80 or more tasks, a deterministic scorer, and the no-loss clause. It was never usable with 50 candidates.
-- **One regime does gain.** With 50 candidates that each see an exact gain, noise raised power from 0.42 to 0.82 at 80 tasks (deterministic scorer, no-loss clause kept). A better zero-noise bar reaches 0.64, so part of that gap is a tuning miss. A zero-noise answer that hides the gain reached 0.98.
-- **The shipped gate needs `max_p` at small sizes.** Without it, 0.15 to 0.58 of the loops at 4 to 20 tasks accepted a zero-gain edit, and about 0.30 did at 40 tasks with a deterministic scorer. With `max_p` at 0.05, no cell passed 0.02.
+- **One regime does gain.** With 50 candidates that each see an exact gain, noise raised power from 0.65 to 0.82 at 80 tasks (deterministic scorer, no-loss clause kept). A zero-noise answer that hides the gain reached 0.98.
+- **A noisy scorer leaves no signal from 80 tasks up while the no-loss clause stays.** No arm passed 0.001 power there. Noise in the answer cannot fix that.
+- **The shipped gate needs `max_p` at small sizes, and `max_p` costs power.** Without it, 0.15 to 0.58 of the loops at 4 to 20 tasks accepted a zero-gain edit, and about 0.30 did at 40 tasks with a deterministic scorer. With `max_p` at 0.05, no cell passed 0.02, and power at 4 to 20 tasks was at most 0.19.
 
 The consultation cap stays. That is a decision, not a result: the study did not test the shipped gate without its cap.
 
 ## Method
 
-The [simulator](thresholdout_7685/sim.py) runs whole improvement loops. The [study module](thresholdout_7685/study.py) tunes and compares the arms.
-Its [tests](../../tests/eval/test_thresholdout_noise_study.py) pin the mechanism to Figure 1 of [arXiv:1506.02629](https://arxiv.org/abs/1506.02629) and the base arm to the shipped `gate`.
+The [simulator](thresholdout_7685/sim.py) runs whole improvement loops. The [study module](thresholdout_7685/study.py) tunes and compares the arms, and the [summary module](thresholdout_7685/summary.py) prints every result table below.
+The [simulator tests](../../tests/eval/test_thresholdout_noise_study.py) pin the mechanism to Figure 1 of [arXiv:1506.02629](https://arxiv.org/abs/1506.02629) and the base arm to the shipped `gate`. The [study tests](../../tests/eval/test_thresholdout_study_cells.py) pin the controls and the tables.
 
 ### The query
 
@@ -33,8 +35,9 @@ Its [tests](../../tests/eval/test_thresholdout_noise_study.py) pin the mechanism
 | Held-out sizes | 4, 8, 12, 20, 40, 80, 120, 200 | Range in #7685 |
 | Scorer flips between two identical runs | 5 of 24 tasks, or none | ADR-087 rule-path null control of 2026-07-27, and the deterministic hook path |
 | Candidates per loop | 10, plus 3 and 50 | Assumption |
-| True gain of the one real edit | 0.20, plus 0.10 and 0.30 | Assumption. 0.20 is the gain of the ADR-087 live rule run |
+| True gain of the one real edit | 0.20, plus 0.10 and 0.30 | Assumption. The ADR-087 live rule run showed 0.20, but its null control showed that scorer noise made that gain |
 | Tasks a zero-gain edit moves each way | 10% | Assumption |
+| Tasks the real edit breaks | None | Assumption. It favors the no-loss clause |
 | Drafts scored per submitted candidate | 4 | Assumption |
 
 Each rate is the worst of three proposers:
@@ -50,7 +53,9 @@ Each rate is the worst of three proposers:
 - A size is usable when power is at least 0.50 within the ceiling.
 - Thresholdout is worth adopting at a size when it also beats its zero-noise twin by 0.02.
 - The one-bit control uses the same accept bars with zero noise, and shows the proposer only the verdict.
-- Commit 5acacdd88a (2026-12-25) froze the ceiling, the usable floor, the 0.02 margin, the sizes, and the scorers before any result. The mean over cells, the worst of three proposers, the private arm, and the one-bit control came later.
+- Commit 5acacdd88a (2026-12-25) froze the ceiling, the usable floor, the 0.02 margin, the sizes, and the scorers before any result.
+- These parts came after the first results, each to remove an advantage that a flaw gave to one arm: the zero-noise twin (the first control was a plain bar), the three proposers, the private and one-bit arms, iteration 6, the stop rule, the mean over cells, and the finer accept bars.
+- Every arm is tuned twice. The first pass tries each group of settings. The second pass tries every task step near the best accept bar. The zero-noise twin gets as many first-pass groups as the noisy arm, plus a plain bar.
 - Settings are tuned on one seed and reported on another. The primary run uses 10,000 loops per rate, so one standard error is at most 0.005.
 
 ## Theorem 25 at these sizes
@@ -73,107 +78,144 @@ Each cell shows false accepts / power. This is the primary run: 10 candidates, t
 
 | Scorer | Held-out | Shipped gate | Gate, `max_p` 0.05 | Best Thresholdout | Private Thresholdout, epsilon at most 2 | Zero-noise control | Zero noise, one-bit answer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| noisy | 4 | 0.560 / 0.087 | 0.000 / 0.000 | 0.032 / 0.012 | 0.149 / 0.021 | 0.022 / 0.008 | 0.020 / 0.008 |
-| noisy | 8 | 0.513 / 0.081 | 0.000 / 0.000 | 0.041 / 0.026 | 0.032 / 0.005 | 0.020 / 0.011 | 0.022 / 0.012 |
-| noisy | 12 | 0.388 / 0.061 | 0.004 / 0.004 | 0.026 / 0.013 | 0.033 / 0.008 | 0.035 / 0.018 | 0.015 / 0.009 |
-| noisy | 20 | 0.160 / 0.031 | 0.013 / 0.011 | 0.030 / 0.029 | 0.032 / 0.010 | 0.039 / 0.037 | 0.040 / 0.037 |
+| noisy | 4 | 0.560 / 0.087 | 0.000 / 0.000 | 0.032 / 0.012 | 0.149 / 0.021 | 0.022 / 0.009 | 0.014 / 0.004 |
+| noisy | 8 | 0.513 / 0.081 | 0.000 / 0.000 | 0.041 / 0.026 | 0.038 / 0.007 | 0.020 / 0.011 | 0.022 / 0.012 |
+| noisy | 12 | 0.388 / 0.061 | 0.004 / 0.004 | 0.026 / 0.013 | 0.033 / 0.008 | 0.035 / 0.018 | 0.014 / 0.010 |
+| noisy | 20 | 0.160 / 0.031 | 0.013 / 0.011 | 0.030 / 0.029 | 0.032 / 0.010 | 0.046 / 0.037 | 0.040 / 0.037 |
 | noisy | 40 | 0.011 / 0.003 | 0.006 / 0.002 | 0.031 / 0.011 | 0.019 / 0.006 | 0.030 / 0.011 | 0.014 / 0.010 |
 | noisy | 80 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
 | noisy | 120 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
 | noisy | 200 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
 | deterministic | 4 | 0.387 / 0.148 | 0.000 / 0.000 | 0.051 / 0.059 | 0.184 / 0.028 | 0.037 / 0.055 | 0.035 / 0.051 |
-| deterministic | 8 | 0.525 / 0.193 | 0.000 / 0.000 | 0.041 / 0.190 | 0.041 / 0.010 | 0.046 / 0.196 | 0.014 / 0.056 |
+| deterministic | 8 | 0.525 / 0.193 | 0.000 / 0.000 | 0.041 / 0.190 | 0.030 / 0.008 | 0.046 / 0.196 | 0.014 / 0.060 |
 | deterministic | 12 | 0.580 / 0.219 | 0.000 / 0.005 | 0.034 / 0.203 | 0.022 / 0.009 | 0.014 / 0.199 | 0.015 / 0.198 |
 | deterministic | 20 | 0.532 / 0.235 | 0.001 / 0.060 | 0.037 / 0.470 | 0.036 / 0.019 | 0.013 / 0.367 | 0.010 / 0.366 |
 | deterministic | 40 | 0.303 / 0.264 | 0.006 / 0.249 | 0.038 / 0.769 | 0.040 / 0.073 | 0.024 / 0.826 | 0.020 / 0.828 |
-| deterministic | 80 | 0.048 / 0.293 | 0.012 / 0.294 | 0.013 / 0.985 | 0.036 / 0.392 | 0.015 / 0.988 | 0.019 / 0.987 |
-| deterministic | 120 | 0.005 / 0.292 | 0.004 / 0.299 | 0.001 / 0.998 | 0.012 / 0.591 | 0.004 / 0.997 | 0.003 / 0.999 |
+| deterministic | 80 | 0.048 / 0.293 | 0.012 / 0.294 | 0.013 / 0.985 | 0.040 / 0.396 | 0.032 / 0.986 | 0.019 / 0.987 |
+| deterministic | 120 | 0.005 / 0.292 | 0.004 / 0.299 | 0.003 / 0.998 | 0.010 / 0.590 | 0.003 / 0.999 | 0.001 / 0.999 |
 | deterministic | 200 | 0.000 / 0.295 | 0.001 / 0.290 | 0.000 / 1.000 | 0.000 / 0.580 | 0.001 / 1.000 | 0.001 / 1.000 |
 
-Both gate columns stop after three consultations, so 10 candidates cap their power near 0.30. The other arms may look up to 10 times.
+Both gate columns always keep the no-loss clause. They stop after three consultations, so 10 candidates cap their power near 0.30. The other arms may look up to 10 times.
 With a noisy scorer, the no-loss clause rejects almost every edit from 80 tasks up, whatever the mechanism.
 
-### Mean power across all 16 cells
+### Mean power
 
-The number in parentheses counts the usable cells out of 16.
+Each mean covers the 16 cells of one run. The number in parentheses counts the usable cells.
 
 | Candidates per loop | True gain | No-loss clause | Shipped gate | Gate, `max_p` 0.05 | Best Thresholdout | Private Thresholdout, epsilon at most 2 | Zero-noise control | Zero noise, one-bit answer |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.20 | kept | 0.055 (0) | 0.076 (0) | 0.294 (4) | 0.106 (2) | 0.295 (4) | 0.285 (4) |
-| 10 | 0.20 | dropped | 0.055 (0) | 0.076 (0) | 0.367 (5) | 0.024 (0) | 0.381 (5) | 0.377 (5) |
-| 3 | 0.20 | kept | 0.187 (3) | 0.257 (4) | 0.345 (5) | 0.211 (3) | 0.342 (5) | 0.342 (5) |
-| 3 | 0.20 | dropped | 0.187 (3) | 0.257 (4) | 0.439 (6) | 0.082 (0) | 0.456 (7) | 0.446 (6) |
-| 50 | 0.20 | kept | 0.011 (0) | 0.015 (0) | 0.188 (3) | 0.023 (0) | 0.161 (2) | 0.252 (4) |
-| 50 | 0.20 | dropped | 0.011 (0) | 0.015 (0) | 0.190 (2) | 0.003 (0) | 0.205 (2) | 0.298 (4) |
-| 10 | 0.10 | kept | 0.056 (0) | 0.055 (0) | 0.190 (3) | 0.095 (2) | 0.191 (3) | 0.189 (3) |
-| 10 | 0.10 | dropped | 0.056 (0) | 0.055 (0) | 0.150 (1) | 0.009 (0) | 0.149 (2) | 0.159 (2) |
-| 10 | 0.30 | kept | 0.056 (0) | 0.088 (0) | 0.360 (5) | 0.078 (2) | 0.371 (5) | 0.366 (5) |
-| 10 | 0.30 | dropped | 0.056 (0) | 0.088 (0) | 0.520 (7) | 0.033 (0) | 0.536 (8) | 0.517 (8) |
+| 10 | 0.20 | kept | 0.055 (0) | 0.076 (0) | 0.294 (4) | 0.107 (2) | 0.295 (4) | 0.285 (4) |
+| 10 | 0.20 | dropped | 0.055 (0) | 0.076 (0) | 0.372 (5) | 0.027 (0) | 0.383 (5) | 0.381 (5) |
+| 3 | 0.20 | kept | 0.187 (3) | 0.257 (4) | 0.344 (5) | 0.212 (3) | 0.342 (5) | 0.342 (5) |
+| 3 | 0.20 | dropped | 0.187 (3) | 0.257 (4) | 0.463 (7) | 0.087 (0) | 0.468 (7) | 0.461 (7) |
+| 50 | 0.20 | kept | 0.011 (0) | 0.015 (0) | 0.188 (3) | 0.022 (0) | 0.185 (3) | 0.251 (4) |
+| 50 | 0.20 | dropped | 0.011 (0) | 0.015 (0) | 0.223 (3) | 0.003 (0) | 0.229 (3) | 0.309 (4) |
+| 10 | 0.10 | kept | 0.056 (0) | 0.055 (0) | 0.193 (3) | 0.095 (2) | 0.191 (3) | 0.202 (3) |
+| 10 | 0.10 | dropped | 0.056 (0) | 0.055 (0) | 0.162 (2) | 0.009 (0) | 0.167 (2) | 0.176 (3) |
+| 10 | 0.30 | kept | 0.056 (0) | 0.088 (0) | 0.361 (6) | 0.078 (2) | 0.372 (5) | 0.367 (5) |
+| 10 | 0.30 | dropped | 0.056 (0) | 0.088 (0) | 0.527 (8) | 0.030 (0) | 0.537 (8) | 0.527 (8) |
+| all | all | kept | 0.073 (3) | 0.098 (4) | 0.276 (21) | 0.103 (9) | 0.277 (20) | 0.289 (21) |
+| all | all | dropped | 0.073 (3) | 0.098 (4) | 0.350 (25) | 0.031 (0) | 0.357 (25) | 0.371 (27) |
 
 ### Tuning iterations
 
-Mean power of the tuned setting, with the no-loss clause kept. The stop rule is two iterations in a row that gain less than 0.02.
+Mean power of the first-pass winner on the tuning seed, at the 0.04 tuning ceiling, with the no-loss clause kept. The results above use the other seed. The stop rule is two iterations in a row that gain less than 0.02.
 
 | Iteration | Settings | Mean power | Change from the best so far |
 | --- | --- | --- | --- |
-| 1 | Theorem 25 at tau = 1 | 0.140 | first |
-| 2 | Paper experiment values | 0.080 | -0.060 |
-| 3 | Private noise, epsilon 0.5 to 2 | 0.104 | -0.036 |
-| 4 | Loose noise, epsilon 5 to 100 | 0.263 | +0.123 |
-| 5 | Almost always reveal, negative T | 0.296 | +0.034 |
-| 6 | One-sided test (Remark 26) | 0.248 | -0.049 |
+| 1 | `theorem_grid` | 0.140 | first |
+| 2 | `paper_grid` | 0.083 | -0.057 |
+| 3 | `private_grid` | 0.104 | -0.036 |
+| 4 | `loose_grid` | 0.263 | +0.122 |
+| 5 | `reveal_grid` | 0.296 | +0.034 |
+| 6 | `one_sided_grid` | 0.248 | -0.049 |
 
-The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the chosen settings that are usable have epsilon from 6 to 100.
+The rule fired at iteration 3. The list was fixed before the final run, so all six ran. Iterations 4 and 5 improved only by spending privacy: epsilon was at most 2 in iteration 3, and the usable settings below have epsilon from 6 to 100.
 
 ### Parameters by held-out size range
 
-These are the settings the tuner chose in the primary run. T and sigma are in query units, where one task is 1/n. The accept bar is in gain units.
+T and sigma are in query units, where one task is 1/n. The accept bar is in gain units. `none` marks a cell where no setting has power within the ceiling. Both tables keep the no-loss clause.
 
-| Scorer | Held-out | Best setting: T, sigma, B, bar | epsilon | Private setting: T, sigma, B, bar | epsilon |
-| --- | --- | --- | --- | --- | --- |
-| noisy | 4 | 0.000, 0.0150, 3, 0.6 | 100 | 0.000, 0.2500, 1, 0.6 | 2 |
-| noisy | 8 | -0.354, 0.0025, 10, 0.5 | 1000 | 0.000, 0.1250, 1, 0.6 | 2 |
-| noisy | 12 | 0.144, 0.0050, 3, 0.4 | 100 | 0.144, 0.0833, 1, 0.4 | 2 |
-| noisy | 20 | -0.224, 0.0100, 10, 0.3 | 100 | 0.000, 0.0500, 1, 0.225 | 2 |
-| noisy | 40 | 0.632, 0.0025, 1, 0.025 | 20 | 0.079, 0.1500, 3, 0.05 | 1 |
-| noisy | 80 | 0.750, 0.0016, 1, 0 | 16.04 | 0.000, 0.0500, 1, 0 | 0.5 |
-| noisy | 120 | 0.750, 0.0016, 1, 0 | 10.7 | 0.000, 0.0333, 1, 0 | 0.5 |
-| noisy | 200 | 0.750, 0.0016, 1, 0 | 6.42 | 0.000, 0.0200, 1, 0 | 0.5 |
-| deterministic | 4 | 0.040, 0.0100, 3, 0.4 | 150 | 0.500, 0.2500, 1, 0.6 (one-sided) | 2 |
-| deterministic | 8 | -0.354, 0.0025, 10, 0.3 | 1000 | 0.000, 0.1250, 1, 0.6 | 2 |
-| deterministic | 12 | -0.577, 0.0167, 10, 0.3 | 100 | 0.289, 0.0833, 1, 0.5 | 2 |
-| deterministic | 20 | -0.447, 0.0010, 10, 0.2 | 1000 | 0.000, 0.1000, 1, 0.4 | 1 |
-| deterministic | 40 | 0.000, 0.0050, 10, 0.15 | 100 | 0.000, 0.0250, 1, 0.2 (one-sided) | 2 |
-| deterministic | 80 | 0.000, 0.0025, 10, 0.1 | 100 | 0.000, 0.0375, 3, 0.125 (one-sided) | 2 |
-| deterministic | 120 | 0.046, 0.0017, 10, 0.1 | 100 | 0.091, 0.1000, 3, 0 (one-sided) | 0.5 |
-| deterministic | 200 | 0.750, 0.0016, 1, 0.025 | 6.42 | 0.071, 0.0600, 3, 0 (one-sided) | 0.5 |
+With 10 candidates:
 
-| Held-out tasks | Noisy scorer | Deterministic scorer |
-| --- | --- | --- |
-| 4 to 20 | No arm is usable | No arm is usable. At 20 tasks the best noisy setting reached 0.47 and zero noise 0.37 |
-| 40 | No arm is usable | Best noisy 0.77, private 0.07, zero noise 0.83, one bit 0.83 |
-| 80 to 200 | No arm is usable while the no-loss clause stays | Best noisy 0.99 to 1.00, private 0.39 to 0.59, zero noise 0.99 to 1.00. Private is usable from 120 |
+| Scorer | Held-out | Best setting: T, sigma, B, bar | Best epsilon | Best usable | Private setting: T, sigma, B, bar | Private epsilon | Private usable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| noisy | 4 | 0.000, 0.015, 3, 0.6 | 100 | no | none |  |  |
+| noisy | 8 | -0.354, 0.0025, 10, 0.5 | 1000 | no | 0.000, 0.12, 1, 0.5625 | 2 | no |
+| noisy | 12 | 0.144, 0.005, 3, 0.4 | 100 | no | 0.144, 0.083, 1, 0.4 | 2 | no |
+| noisy | 20 | -0.224, 0.01, 10, 0.3 | 100 | no | 0.000, 0.05, 1, 0.225 | 2 | no |
+| noisy | 40 | 0.632, 0.0025, 1, 0.025 | 20 | no | 0.079, 0.15, 3, 0.05 | 1 | no |
+| noisy | 80 | none |  |  | none |  |  |
+| noisy | 120 | none |  |  | none |  |  |
+| noisy | 200 | none |  |  | none |  |  |
+| deterministic | 4 | none |  |  | none |  |  |
+| deterministic | 8 | -0.354, 0.0025, 10, 0.3 | 1000 | no | 0.000, 0.12, 1, 0.6875 | 2 | no |
+| deterministic | 12 | -0.577, 0.017, 10, 0.3 | 100 | no | 0.289, 0.083, 1, 0.5 | 2 | no |
+| deterministic | 20 | -0.447, 0.001, 10, 0.2 | 1000 | no | 0.000, 0.1, 1, 0.4 | 1 | no |
+| deterministic | 40 | 0.000, 0.005, 10, 0.15 | 100 | yes | 0.000, 0.025, 1, 0.2 (one-sided) | 2 | no |
+| deterministic | 80 | 0.000, 0.0025, 10, 0.1 | 100 | yes | 0.000, 0.037, 3, 0.11875 (one-sided) | 2 | no |
+| deterministic | 120 | 0.046, 0.0017, 10, 0.0958333 (one-sided) | 100 | yes | 0.091, 0.05, 3, 0.0291667 | 1 | yes |
+| deterministic | 200 | 0.750, 0.0016, 1, 0.025 | 6.42 | yes | 0.071, 0.06, 3, 0 (one-sided) | 0.5 | yes |
+
+With 3 candidates, the most that the ADR-087 controller allows:
+
+| Scorer | Held-out | Best setting: T, sigma, B, bar | Best epsilon | Best usable | Private setting: T, sigma, B, bar | Private epsilon | Private usable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| noisy | 4 | 0.000, 0.015, 3, 0.6 | 100 | no | none |  |  |
+| noisy | 8 | 0.000, 0.0075, 3, 0.4 | 100 | no | 0.354, 0.12, 1, 0.5 | 2 | no |
+| noisy | 12 | 0.000, 0.0017, 1, 0.25 | 100 | no | 0.000, 0.33, 1, 0.6 (one-sided) | 0.5 | no |
+| noisy | 20 | 0.000, 0.003, 3, 0.225 | 100 | no | 0.112, 0.1, 1, 0.2 (one-sided) | 1 | no |
+| noisy | 40 | 0.750, 0.0019, 1, 0.025 | 26.31 | no | 0.079, 0.075, 3, 0.075 (one-sided) | 2 | no |
+| noisy | 80 | 0.750, 0.0019, 1, 0 | 13.15 | no | 0.000, 0.05, 1, 0 | 0.5 | no |
+| noisy | 120 | none |  |  | none |  |  |
+| noisy | 200 | none |  |  | none |  |  |
+| deterministic | 4 | -0.500, 0.015, 3, 0.4 | 100 | no | none |  |  |
+| deterministic | 8 | -0.707, 0.0075, 3, 0.3125 | 100 | no | 0.000, 0.12, 1, 0.6 (one-sided) | 2 | no |
+| deterministic | 12 | -0.577, 0.0005, 3, 0.175 | 1000 | no | 0.000, 0.083, 1, 0.458333 | 2 | no |
+| deterministic | 20 | 0.000, 0.003, 3, 0.175 | 100 | yes | 0.000, 0.1, 1, 0.375 | 1 | no |
+| deterministic | 40 | 0.000, 0.0015, 3, 0.1 | 100 | yes | 0.000, 0.025, 1, 0.2125 (one-sided) | 2 | no |
+| deterministic | 80 | 0.000, 0.0037, 3, 0.075 | 20 | yes | 0.112, 0.037, 3, 0.025 | 2 | yes |
+| deterministic | 120 | 0.000, 0.0025, 3, 0.075 (one-sided) | 20 | yes | 0.000, 0.025, 3, 0 | 2 | yes |
+| deterministic | 200 | 0.750, 0.0019, 1, 0.025 | 5.26 | yes | 0.035, 0.015, 3, 0 | 2 | yes |
+
+In short, with 3 or 10 candidates, the no-loss clause kept, and a true gain of 0.20:
+
+- **4 to 12 tasks.** No arm is usable.
+- **20 tasks.** Usable only with 3 candidates and a deterministic scorer, at 0.58 power with or without noise.
+- **40 tasks.** Usable with a deterministic scorer. Private noise is not.
+- **80 to 200 tasks.** Near full power with a deterministic scorer. Private noise is usable from 120 tasks with 10 candidates, and from 80 with 3.
+- **A noisy scorer.** No arm is usable at any size.
+
+With 50 candidates, the tuned arms need more tasks. At 40 tasks only the one-bit answer is usable (0.70). From 120 tasks, every tuned arm except private noise is at 0.93 or above.
 
 ### Where noise paid
 
-The adoption rule compares the best noisy setting with its zero-noise twin in 160 cells. Noise paid in 6 cells. The twin won by the same margin in 8 usable cells. With the no-loss clause kept, which ADR-057 requires, the count is 4 to 1 for noise. With it dropped, the count is 2 to 7. No cell of the primary run paid.
+A win needs usable power and a lead of 0.02 or more. The counts cover all 160 cells.
 
-| Candidates | True gain | Scorer | Held-out | No-loss clause | Best noisy | Zero noise | Zero noise, one bit | epsilon |
+| Control | No-loss clause | Noise won | Noise lost |
+| --- | --- | --- | --- |
+| Zero-noise control | kept | 5 | 1 |
+| Zero-noise control | dropped | 0 | 5 |
+| Zero noise, one-bit answer | kept | 1 | 4 |
+| Zero noise, one-bit answer | dropped | 1 | 8 |
+
+These are the cells where the adoption rule holds:
+
+| Candidates | True gain | Scorer | Held-out | No-loss clause | Best Thresholdout | Zero-noise control | Zero noise, one-bit answer | epsilon |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.20 | noisy | 200 | dropped | 0.031 / 0.653 | 0.026 / 0.630 | 0.021 / 0.628 | 100 |
-| 3 | 0.20 | deterministic | 40 | dropped | 0.025 / 0.874 | 0.023 / 0.849 | 0.037 / 0.910 | 100 |
-| 50 | 0.20 | deterministic | 80 | kept | 0.035 / 0.816 | 0.006 / 0.421 | 0.018 / 0.980 | 100 |
-| 50 | 0.20 | deterministic | 120 | kept | 0.017 / 0.987 | 0.014 / 0.892 | 0.002 / 0.997 | 100 |
-| 10 | 0.10 | deterministic | 80 | kept | 0.037 / 0.736 | 0.027 / 0.685 | 0.021 / 0.683 | 100 |
+| 3 | 0.20 | deterministic | 40 | kept | 0.042 / 0.935 | 0.024 / 0.915 | 0.020 / 0.913 | 100 |
+| 50 | 0.20 | deterministic | 80 | kept | 0.035 / 0.816 | 0.033 / 0.645 | 0.018 / 0.980 | 100 |
+| 50 | 0.20 | deterministic | 120 | kept | 0.017 / 0.986 | 0.026 / 0.931 | 0.002 / 0.997 | 100 |
+| 10 | 0.10 | deterministic | 80 | kept | 0.037 / 0.736 | 0.027 / 0.685 | 0.050 / 0.815 | 100 |
 | 10 | 0.30 | deterministic | 20 | kept | 0.010 / 0.754 | 0.009 / 0.734 | 0.017 / 0.753 | 1000 |
 
-Every setting in this table has epsilon at 100 or above, so none of them is private.
+The adoption rule holds in 5 of 160 cells, and none is in the primary run. The decision departs from the rule in those cells for three reasons:
 
-- **50 candidates, 80 and 120 tasks.** This gain is real, but the 80-task gap is overstated. An accept bar of 0.175 at zero noise reaches 0.64 power at 0.028 false accepts on the confirm seed. The 500-loop tuning run measured that bar at 0.046, over its 0.04 ceiling, and rejected it. Noise blurs the number that the proposer climbs on. The one-bit answer removes that number and does better in both cells.
-- **10 candidates, gain 0.10, 80 tasks.** Noise leads both controls by 0.05. The control bars step by two tasks here, and the lead comes from that step. A skipped bar of 0.0635 at zero noise reaches 0.81 power at 0.048 false accepts, above the noisy 0.74.
-- **The other three cells** lead the zero-noise twin by 0.020 to 0.025.
+- All five have epsilon at 100 or above, so the noise protects nothing.
+- In four of them, the one-bit answer has at least the same power, to within 0.001, with zero noise.
+- The fifth (3 candidates, 40 tasks) leads by 0.02, which is the margin itself.
 
-Against the one-bit control, Thresholdout leads by 0.02 or more in 4 usable cells of 160. The one-bit control leads by that margin in 12. Its advantage needs many looks and a tuned accept bar. The ADR-087 controller allows 1 to 3 looks, so this result is not evidence for the controller.
+The 50-candidate gain is real. Noise blurs the number that the proposer climbs on, and the one-bit answer removes that number. The one-bit advantage needs many looks and a tuned accept bar. The ADR-087 controller allows 1 to 3 looks, so this result is not evidence for the controller.
 
 ## What the study got wrong first
 
@@ -181,7 +223,8 @@ Against the one-bit control, Thresholdout leads by 0.02 or more in 4 usable cell
 - **Second run.** One cell showed Thresholdout ahead by 0.262 (50 candidates, 120 tasks, deterministic scorer). Direct probes at zero noise with T = 0.2 and an accept bar of 0.22 reached 0.585 power at 0.047 false accepts, against 0.440 at 0.038 for the noisy setting, with the two proposers of that run. The control grid was too coarse. Both arms then got wider thresholds and finer bars.
 - **Third run.** Unsafe settings could fill every finalist place in the tuner, so some controls broke the ceiling and scored zero. The tuner now counts only settings under the ceiling.
 - **Independent review.** The climbing proposer was too weak, the private arm left out one-sided settings, and the loop length did not reach the grids. All three are fixed.
-- **ADR review.** The one-bit arm hides the gain, so the climbing proposer kept repeating its first edit. That made few independent tries and understated false accepts. The restarting proposer closes the gap, and all five runs were repeated.
+- **ADR review.** The one-bit arm hides the gain, so the climbing proposer kept repeating its first edit. That made few independent tries and understated false accepts. The restarting proposer closes the gap.
+- **Final review.** The zero-noise twin got one tuning call against six for the noisy arm, and its accept bars skipped task steps. Noise filled those gaps and looked useful. A float error also moved some gains across an equal bar. All three are fixed, and all five runs were repeated.
 
 ## Two costs the simulation does not price
 
@@ -191,6 +234,7 @@ Against the one-bit control, Thresholdout leads by 0.02 or more in 4 usable cell
 ## Limits
 
 - This is a simulation. The edit churn, draft count, and loop length are assumptions, not measurements.
+- The real edit breaks no task. A real edit that breaks 2% of the passing tasks would meet the no-loss clause with probability 0.45 at 80 tasks and 0.13 at 200. The usable results with the clause kept depend on this assumption.
 - Tasks are independent. ADR-087 records that rule-path outcomes move together, which this model leaves out.
 - The noise is Laplace, as in Figure 1. The paper's own experiment used Gaussian noise.
 - Other proposers can do worse than these three, so the false-accept rates are not upper bounds.
@@ -200,19 +244,21 @@ Against the one-bit control, Thresholdout leads by 0.02 or more in 4 usable cell
 
 ## When to reopen
 
-Reopen this if a loop must show exact held-out gains to its proposer for more than 10 candidates, or if a held-out group above 200 tasks lacks power without noise.
+Reopen this if a loop must show exact held-out gains to its proposer for more than 10 candidates, or if a held-out group above 200 tasks lacks power without noise for a reason other than the no-loss clause.
 The standalone gate returns both scores today, so the first condition depends on how a launcher uses it.
 
 ## Reproduce
 
+Run these from the repository root. The five runs took about 35 minutes on 48 cores.
+
 ```bash
 export PYTHONPATH=.project-toolkit/analysis
-S="-m thresholdout_7685.study"
-uv run python $S --output h10.csv
-uv run python $S --horizon 3 --output h3.csv
-uv run python $S --horizon 50 --tune-loops 500 --confirm-loops 4000 --output h50.csv
-uv run python $S --true-gain 0.1 --tune-loops 500 --confirm-loops 4000 --output g1.csv
-uv run python $S --true-gain 0.3 --tune-loops 500 --confirm-loops 4000 --output g3.csv
+uv run python -m thresholdout_7685.study --output h10.csv
+uv run python -m thresholdout_7685.study --horizon 3 --output h3.csv
+uv run python -m thresholdout_7685.study --horizon 50 --tune-loops 500 --confirm-loops 4000 --output h50.csv
+uv run python -m thresholdout_7685.study --true-gain 0.1 --tune-loops 500 --confirm-loops 4000 --output g1.csv
+uv run python -m thresholdout_7685.study --true-gain 0.3 --tune-loops 500 --confirm-loops 4000 --output g3.csv
+uv run python -m thresholdout_7685.summary .project-toolkit/analysis/7685-thresholdout-noise-parameter-study.csv
 ```
 
-The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit 6bfafcba8e (2026-12-25) produced them, before the script became a package.
+The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit f87bada24b (2026-12-25) produced them.

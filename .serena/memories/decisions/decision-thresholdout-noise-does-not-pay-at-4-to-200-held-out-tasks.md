@@ -18,11 +18,12 @@ Noise protects a held-out group by blurring the number a proposer climbs on. Sho
 ## Evidence with limits
 
 - Theorem 25 needs at least 6,731 held-out tasks for one query at beta 0.05 and tau 1, an accuracy that says nothing.
-- Over 80 simulated cells with the no-loss clause kept, the best noisy setting averaged 0.275 power within a 0.05 false-accept ceiling. Zero noise averaged 0.272, and zero noise with a one-bit answer averaged 0.287.
-- With 50 candidates on 80 tasks, noise raised power from 0.42 to 0.82. A zero-noise accept bar that tuning rejected reaches 0.64. The one-bit answer reached 0.98 with zero noise. It needs many looks and a tuned accept bar.
-- Private noise (epsilon at most 2) was usable in 9 of 160 cells, all with 80 or more tasks and a deterministic scorer.
+- Over 80 simulated cells with the no-loss clause kept, the best noisy setting averaged 0.276 power within a 0.05 false-accept ceiling. Zero noise averaged 0.277, and zero noise with a one-bit answer averaged 0.289.
+- Noise helped in one regime: 50 candidates that each see an exact gain, 80 tasks, a deterministic scorer, and the no-loss clause kept. Power rose from 0.65 to 0.82. The one-bit answer reached 0.98 with zero noise. It needs many looks and a tuned accept bar.
+- With a noisy scorer, the no-loss clause left every arm without power from 80 tasks up. Noise in the answer cannot fix that.
+- Private noise (epsilon at most 2) was usable in 9 of 160 cells, all with 80 or more tasks, a deterministic scorer, and the no-loss clause.
 - Limits: simulated loops with assumed churn, drafts, and loop length. No live eval ran.
-- Study traps, each of which flattered noise or a control: no memorizing proposer, a coarse control grid, a tuner that kept unsafe finalists, and a proposer that repeated one edit when it saw only one bit.
+- Study traps, each of which flattered noise or a control: no memorizing proposer, a control tuned with less effort or coarser accept bars, a tuner that kept unsafe finalists, and a proposer that repeated one edit when it saw only one bit.
 
 ## Decision
 
