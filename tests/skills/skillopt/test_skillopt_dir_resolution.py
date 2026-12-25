@@ -18,6 +18,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILL_MD = REPO_ROOT / ".claude" / "skills" / "skillopt" / "SKILL.md"
+POWERSHELL_MD = SKILL_MD.parent / "references" / "windows-powershell-setup.md"
 DOGFOOD_ROOT = REPO_ROOT / ".claude"
 SCRIPTS = "skills/skillopt/scripts"
 
@@ -93,7 +94,7 @@ def test_no_root_and_no_preset_aborts_loud(tmp_path: Path) -> None:
 
 
 def test_powershell_block_probes_resolver_and_target_in_locator_order() -> None:
-    text = SKILL_MD.read_text(encoding="utf-8")
+    text = POWERSHELL_MD.read_text(encoding="utf-8")
     block = text.split("```powershell", 1)[1].split("```", 1)[0]
     assert "@($env:CLAUDE_PLUGIN_ROOT, $env:COPILOT_PLUGIN_ROOT, '.claude')" in block
     assert block.count("Test-Path -LiteralPath") == 2
