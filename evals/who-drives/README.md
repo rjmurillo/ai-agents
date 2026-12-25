@@ -164,8 +164,8 @@ silent model fallback also counts as mixed models.
   refuses runs that mix sources. Managed (policy)
   settings still apply to the CLI; if `auth status` reports another method,
   stop and fix the profile before the smoke run.
-- A run uses the subscription login, so no price limit applies and it goes on
-  to the last cell. `--ceiling-usd` is optional. It is a best-effort stop, not a
+- A run uses the subscription login, so no price limit applies and no
+  budget stops it. `--ceiling-usd` is optional. It is a best-effort stop, not a
   hard limit. With it, the run stops before a cell (exit 1) when the spend so
   far plus the most
   expensive cell so far would pass the ceiling. One cell can still cost more
@@ -176,9 +176,10 @@ silent model fallback also counts as mixed models.
   drop the flag.
 - Completed records stay in `runs.jsonl`, and the same `--run-id` resumes and
   skips the recorded cells.
-- After 3 errored cells in a row, `run` stops (exit 1), with or without a
-  ceiling. That points at the CLI or the login, not at a task. A resume does not
-  run errored cells again, so fix the cause and use a new run id.
+- After 3 or more errored cells in a row over more than one task, `run` stops
+  (exit 1), with or without a ceiling. That points at the CLI or the login. One
+  hard task that errors in each condition does not stop the run. A resume does
+  not run errored cells again, so fix the cause and use a new run id.
 - Before each cell, `run` writes `runs/<RUN_ID>/in_flight.json` naming the
   cell, and removes it after the record is written. If the run dies mid-cell,
   the file stays. The next run moves it to `charges.jsonl` and runs the cell
@@ -283,7 +284,7 @@ python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 | Code | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | A cell errored, 3 errored cells in a row stopped the run, a ceiling you passed stopped the run or could not count a cell with no cost, or `score` found errors or a gap |
+| 1 | A cell errored, errored cells in a row stopped the run, a ceiling you passed stopped the run or could not count a cell with no cost, or `score` found errors or a gap |
 | 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, an in-flight marker with a malformed cost, with a ceiling an in-flight marker or a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
 | 3 | Claude CLI missing, or git HEAD unreadable |
 | 4 | A metered credential is set, or `claude auth status` reports no claude.ai subscription login |
