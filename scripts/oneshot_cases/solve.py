@@ -181,7 +181,7 @@ def outcomes_of(
 
     Returns:
         The outcomes for a workspace, or none when the two gradings settle nothing: a
-        miss that only one shows, or a pass that rests on a failure without a rerun.
+        miss that only one shows, or no proved miss next to a failure without a rerun.
     """
 
     def solved(outcomes: Mapping[str, str]) -> bool:
@@ -193,9 +193,10 @@ def outcomes_of(
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
     merged = agreed(first, again, row["hidden"])
-    if solved(merged):
-        return {} if seen_once(first, again, row["excused"]) else merged
-    return merged if first and again else {}
+    unproved = rules.verdict(count_passes(merged, row)) in {rules.ONE_SHOT, rules.INTERFACE_ONLY}
+    if unproved and seen_once(first, again, row["excused"]):
+        return {}
+    return merged if (first and again) or solved(merged) else {}
 
 
 def grade_workspace(

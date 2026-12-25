@@ -318,6 +318,28 @@ def test_a_failure_without_a_rerun_is_not_a_pass(
     expect_equal(bench._replace(row=row).play(write(FIXED))[0]["verdict"], expected)
 
 
+MISS = "assert 1 == 2"
+
+
+@pytest.mark.parametrize(
+    ("first", "again", "expected"),
+    [
+        ({"h": MISS, "i": rules.PASSED}, {"i": rules.PASSED}, rules.NO_RESULT),
+        ({"i": rules.PASSED}, {"h": MISS, "i": rules.PASSED}, rules.NO_RESULT),
+        ({"h": MISS, "i": MISS}, {"i": MISS}, rules.SAME_DEFECT),
+        ({"h": MISS, "i": rules.PASSED}, {"h": MISS, "i": rules.PASSED}, rules.SAME_DEFECT),
+    ],
+)
+def test_a_hidden_failure_without_a_rerun_proves_nothing(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, first: Outcomes, again: Outcomes, expected: str
+) -> None:
+    runs = iter([first, again])
+    monkeypatch.setattr(solve, "grade", lambda *_: next(runs))
+    digest = rules.failure_digest(MISS)
+    row = bench.row | {"hidden": {"h": digest, "i": digest}, "excused": [], "regression": 0}
+    expect_equal(bench._replace(row=row).play(write(FIXED))[0]["verdict"], expected)
+
+
 def test_a_refused_sandbox_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Path) -> Outcomes:
         raise sandbox.SandboxError(SOURCE)
