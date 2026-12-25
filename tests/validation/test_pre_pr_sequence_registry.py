@@ -16,7 +16,7 @@ Coverage:
 
 - positive: the default run emits every gate in order with no skips.
 - negative: a reorder, an added gate, or a dropped gate fails the order
-  assertion; ``--quick`` marks exactly four gates skipped and no others.
+  assertion; ``--quick`` marks exactly three gates skipped and no others.
 - edge: no gate bypasses ``run_validation``. ``_Gate`` used to carry a
   ``skip_flag`` escape that dropped a gate from the record list entirely
   instead of recording a skip; it served ``--skip-tests``, no gate ever set it,

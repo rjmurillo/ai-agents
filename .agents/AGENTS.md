@@ -29,7 +29,7 @@ Governance, planning, history; only `plugins/` ships. `skills/*` link to `src/co
 
 ## Constraints
 
-- No gate checks `.project-toolkit/planning/**` content.
+- No gate checks estimates or conditions in `.project-toolkit/planning/**`; the path and dash gates still scan it.
 
 ## Dangerous assumptions
 

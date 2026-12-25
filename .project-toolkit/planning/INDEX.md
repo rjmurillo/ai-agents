@@ -20,7 +20,8 @@ Prefer `/spec` to generate the document rather than writing one by hand.
 | `validate_planning_artifacts.py` and its workflow and hooks (deleted 2026-12-25) | Pre-commit, pre-push, pre-PR, and CI | Compared epic, PRD, and task files. No live agent or skill writes them here. See `.project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md` |
 | `.github/workflows/artifact-insight-scanner.yml` (deleted 2026-11-25) | Weekly, Monday | Scanned documents modified in the last 7 days for insights |
 
-No gate checks the content of this directory now.
+No gate compares estimates or conditions in this directory now. The gates that
+scan all Markdown, such as path normalization, still apply.
 
 ## Retiring a document
 

@@ -152,7 +152,7 @@ GitHub Issue #42: "Add caching" (no further details)
 | `spec` skill | Full PRD with specifications | `.project-toolkit/planning/prd-[topic].md` |
 | `plan` skill | Work breakdown structure | `.project-toolkit/plans/active/[slug].md` |
 
-The `plan` skill saves its work breakdown with its execution-plans procedure, so the file lands under `.project-toolkit/plans/active/`, not under `.project-toolkit/planning/`. No automated gate checks the PRD or the work breakdown. The Phase 4 review is the check on both.
+The `plan` skill saves its work breakdown with its execution-plans procedure, so the file lands under `.project-toolkit/plans/active/`, not under `.project-toolkit/planning/`. No automated gate compares the PRD with the work breakdown. The Phase 4 review is the check on both.
 
 **Epic Contents**:
 

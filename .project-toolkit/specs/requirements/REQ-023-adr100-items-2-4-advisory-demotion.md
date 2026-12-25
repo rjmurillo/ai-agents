@@ -182,7 +182,7 @@ code paths and rule text, not new domain objects.
   scope-explosion, and confirmation that atomic-commit demotion is already
   complete per ADR-100 item 1's delivered status, requiring only the rule
   text and any remaining validator wiring for item 2).
-- `lefthook.yml:395` and `:527` (the two `detect_scope_explosion.py` <!-- citation-freshness: ignore -- historical: ADR-100 item 4 removed both invocation sites from lefthook.yml -->
+- `lefthook.yml:395` and `:527` (the two `detect_scope_explosion.py` <!-- citation-freshness: ignore -- historical: PR #5893 (2026-09-22) deleted both invocation sites from lefthook.yml -->
   invocation sites named in ADR-100 item 3's text).
 - Failure modes: none new; this is a behavior *removal* (blocking to
   advisory), which by construction cannot introduce a new failure mode a

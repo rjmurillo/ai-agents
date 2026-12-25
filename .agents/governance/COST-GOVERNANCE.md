@@ -24,7 +24,7 @@ This document outlines cost optimization policies and practices for the AI Agent
 
 ### Current Implementation Status
 
-**Migrated to ARM (17 jobs)**:
+**Migrated to ARM (16 jobs)**:
 
 - agent-metrics.yml (2 jobs)
 - ai-issue-triage.yml (1 job)

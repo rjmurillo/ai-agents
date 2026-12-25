@@ -33,7 +33,9 @@ Measured on 2026-12-25 at `76500ebbd6`.
 - **Intended function**: catch an agent that did not follow the prompt format.
 - **Emergent functions**: none found.
 - **Writers of the checked format, all gone**:
-  - `4aa87f2fe3` (2026-04-12) removed the orphan-condition text from the prompts.
+  - `4aa87f2fe3` (2026-04-12) removed the orphan-condition text from the agent
+    templates. `d6f01867f8` (2026-06-27) removed the last copy, in
+    `.github/agents/`.
   - `b01fcad550` (2026-12-01) removed `milestone-planner` and `task-decomposer`.
   - The `plan` skill writes to `.project-toolkit/plans/active/`. The `spec` skill
     writes to `.project-toolkit/specs/`. The validator read neither folder.
@@ -42,6 +44,10 @@ Measured on 2026-12-25 at `76500ebbd6`.
   the folder. Their templates ask for no condition bullets. They do ask for an
   effort estimate, but the estimate check runs only when a `task*` file exists,
   and no template or skill names one there.
+- **Stale docs that still name such files**: `docs/ideation-workflow.md` (the
+  `spec` row), `.agents/AGENT-INSTRUCTIONS.md`, and
+  `.agents/governance/naming-conventions.md`. The skill sources do not follow
+  them, so they are not evidence of a writer.
 - **Failure modes prevented**: none measured. See the replay below.
 
 ## Investigation Findings
@@ -49,7 +55,11 @@ Measured on 2026-12-25 at `76500ebbd6`.
 ### Replay over history
 
 The current checks ran against the planning folder at each of the 80 commits on
-`main` that touched it.
+`main` that touched it. Method: import the validator from
+`76500ebbd6` (2026-12-25), list the commits with `git log origin/main -- .agents/planning .project-toolkit/planning`,
+read the top-level `*.md` files at each commit, pick the file the validator picks,
+and call `find_orphan_conditions` and `check_estimate_consistency`. A reviewer
+repeated the commit, version, and orphan counts on 2026-12-25.
 
 | Question | Result |
 |---|---|
@@ -94,12 +104,16 @@ folder stopped carrying PRD and task pairs. The same reason applies here.
 
 **Rejected: MODIFY.** A fix that reads every file still finds 0 orphan
 conditions in 174 versions. A move to `plans/` and `specs/` also finds 0 in 219
-files, because those documents do not use this format.
+files (every `*.md` in both folders at `76500ebbd6`, 2026-12-25), because those documents do
+not use this format.
+
+**Rejected: KEEP as advisory.** An advisory run still costs a hook job, a CI
+workflow, and upkeep, and it has no measured catch.
 
 ## Risks And Rollback
 
 - **Lost**: a future author who adds a `QA:` bullet to the first plan file gets
-  no failure. The `plan` and `spec` reviews are the remaining check.
+  no failure. Nothing else traces conditions to tasks. This risk is accepted.
 - **Not affected**: `.project-toolkit/planning/` stays a valid spec location for
   `ai-spec-validation.yml` and the PR template.
 - **Not required for merge**: no job in the deleted workflow is in

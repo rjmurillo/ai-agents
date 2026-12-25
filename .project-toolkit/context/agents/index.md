@@ -10,7 +10,7 @@ IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for an
 [Skip]
 |`sessions/*.json`, `archive/`, `retrospective/` (same-day file gates non-docs... (see: .project-toolkit/context/agents/details/skip.md)
 [Constraints]
-|No gate checks `.project-toolkit/planning/**` content. (see: .project-toolkit/context/agents/details/constraints.md)
+|No gate checks estimates or conditions in `.project-toolkit/planning/**`; the... (see: .project-toolkit/context/agents/details/constraints.md)
 [Dangerous assumptions]
 |`hooks/hooks.yaml` retired, read by nothing; `hooks/README.md` misnames the l... (see: .project-toolkit/context/agents/details/dangerous-assumptions.md)
 [Dependencies]

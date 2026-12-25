@@ -20,19 +20,27 @@ No ADR decision, status, budget, or enforcement rule changes. The removal
 decision is not reviewed here. Its record is
 `.project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md`.
 
-## Self-review
+## Review
 
-| Reviewer | Position | Evidence |
+The panel is the reduced one that `adr-review` sets for a prose-only edit:
+architect and critic. Each ran as a separate read-only agent on commit
+`1a0af4cccf` (2026-12-25).
+
+| Reviewer | Position | Evidence and finding |
 |---|---|---|
-| self-review | Accept | A script built the line map from `git diff -U0` against merge base `76500ebbd6` (2026-12-25) and asserted that each mapped line has the same text in both versions. A second check compared the cited lines one by one: the moved lines are identical. For ADR-100, `git ls-files scripts/detect_scope_explosion.py` returns nothing and `lefthook.yml` has no scope job, so a new line number would point at unrelated text. |
+| architect | Block, then see Resolution | The moved citations land on the named text. Both ADR-100 markers credited item 4 with the deletion. PR #5893 (`23ad6e4290`, 2026-09-22) made it. |
+| critic | Disagree-and-Commit | The four moves are identical at base and HEAD. The marker on ADR-100 line 267 also exempts a live ADR-049 citation on that line. |
+| author | Accept | A script built the line map from `git diff -U0` against merge base `76500ebbd6` (2026-12-25) and asserted that each mapped line has the same text in both versions. |
 
-This is a reduced self-review by the agent that made the change. No architect or
-critic agent reviewed it. A separate spec-compliance review of the whole change
-found the ADR-036 shift. The edit is a mechanical re-anchor of the kind accepted
-in `ADR-131-citation-reanchor-2026-12-10-debate-log.md`, and the check is
-deterministic.
+## Resolution
+
+- **Architect finding, fixed**: both ADR-100 markers and the REQ-023 marker now
+  name PR #5893.
+- **Critic finding, accepted as a limit**: to split the line would move every
+  later ADR-100 line and make another citation stale.
 
 ## Outcome
 
-Accepted. Apply the four line-number corrections and the two markers. They clear
-both passes of the citation freshness gate and record no architectural decision.
+The architect rechecked the corrected markers on 2026-12-25 and moved from Block
+to Accept. The edits add comments only. They change no decision, status, or rule.
+Final positions: architect Accept, critic Disagree-and-Commit.
