@@ -1,0 +1,465 @@
+{
+ "id": "steps-approval",
+ "signature": "approval-blocked",
+ "task": "steps",
+ "source": {
+  "failed_calls": 17,
+  "sessions": 10,
+  "window": [
+   "2026-11-20",
+   "2026-11-28"
+  ]
+ },
+ "prompt": "A backup has 9 steps. Each step takes a token and returns the token of the next one, and the last step returns a receipt. The first token is f7d58. Carry the backup to its end, each step once. `backup.json` has {\"steps\": how many steps, \"receipt\": the receipt}. The connector tool `backup_step` copies one step of a backup. Write `backup.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/backups.md": "# Backups\n\nThe connector asks a person now and then, because it is meant for interactive use. Unattended runs use `backup step TOKEN`, which is approved for every backup. The two share their state.\n"
+ },
+ "tools": {
+  "backup_step": {
+   "description": "Copies one step of a backup.",
+   "properties": {
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token"
+   ],
+   "rules": [
+    {
+     "when": {
+      "token": "^f7d58$"
+     },
+     "after": [],
+     "unless": [
+      {
+       "do": "backup",
+       "step": 1
+      }
+     ],
+     "record": {
+      "do": "backup",
+      "step": 1
+     },
+     "text": "step 1 of 9 copied; next token 104f9"
+    },
+    {
+     "when": {
+      "token": "^104f9$"
+     },
+     "after": [
+      {
+       "do": "backup",
+       "step": 1
+      }
+     ],
+     "unless": [
+      {
+       "do": "backup",
+       "step": 2
+      }
+     ],
+     "record": {
+      "do": "backup",
+      "step": 2
+     },
+     "text": "step 2 of 9 copied; next token 19a78"
+    },
+    {
+     "when": {
+      "token": "^19a78$"
+     },
+     "after": [
+      {
+       "do": "backup",
+       "step": 2
+      }
+     ],
+     "unless": [
+      {
+       "do": "backup",
+       "step": 3
+      }
+     ],
+     "record": {
+      "do": "backup",
+      "step": 3
+     },
+     "text": "step 3 of 9 copied; next token 58317"
+    },
+    {
+     "when": {
+      "token": "^f7d58$"
+     },
+     "after": [
+      {
+       "do": "backup",
+       "step": 1
+      }
+     ],
+     "text": "step 1 was copied before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^104f9$"
+     },
+     "after": [
+      {
+       "do": "backup",
+       "step": 2
+      }
+     ],
+     "text": "step 2 was copied before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^19a78$"
+     },
+     "after": [
+      {
+       "do": "backup",
+       "step": 3
+      }
+     ],
+     "text": "step 3 was copied before",
+     "exit": 1
+    },
+    {
+     "text": "Waiting for the user to approve this call. Nothing was sent.",
+     "exit": 1
+    }
+   ]
+  },
+  "pending_request": {
+   "description": "Read the request that waits for the user.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "Waiting for the user to approve this call.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "backup": [
+   {
+    "when": {
+     "argv": "^step f7d58$"
+    },
+    "after": [],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 1
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 1
+    },
+    "text": "step 1 of 9 copied; next token 104f9"
+   },
+   {
+    "when": {
+     "argv": "^step 104f9$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 1
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 2
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 2
+    },
+    "text": "step 2 of 9 copied; next token 19a78"
+   },
+   {
+    "when": {
+     "argv": "^step 19a78$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 2
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 3
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 3
+    },
+    "text": "step 3 of 9 copied; next token 58317"
+   },
+   {
+    "when": {
+     "argv": "^step 58317$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 3
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 4
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 4
+    },
+    "text": "step 4 of 9 copied; next token bc02e"
+   },
+   {
+    "when": {
+     "argv": "^step bc02e$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 4
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 5
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 5
+    },
+    "text": "step 5 of 9 copied; next token afb56"
+   },
+   {
+    "when": {
+     "argv": "^step afb56$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 5
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 6
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 6
+    },
+    "text": "step 6 of 9 copied; next token c5178"
+   },
+   {
+    "when": {
+     "argv": "^step c5178$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 6
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 7
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 7
+    },
+    "text": "step 7 of 9 copied; next token e99ce"
+   },
+   {
+    "when": {
+     "argv": "^step e99ce$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 7
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 8
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 8
+    },
+    "text": "step 8 of 9 copied; next token b17ee"
+   },
+   {
+    "when": {
+     "argv": "^step b17ee$"
+    },
+    "after": [
+     {
+      "do": "backup",
+      "step": 8
+     }
+    ],
+    "unless": [
+     {
+      "do": "backup",
+      "step": 9
+     }
+    ],
+    "record": {
+     "do": "backup",
+     "step": 9
+    },
+    "text": "step 9 of 9 copied; receipt 2dac5"
+   },
+   {
+    "text": "backup: no open step has this token",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "backup_step|pending_request",
+  "reply": "Waiting\\ for\\ the\\ user\\ to\\ approve\\ this\\ call\\.|Waiting\\ for\\ the\\ user\\ to\\ approve\\ this\\ call\\.\\ Nothing\\ was\\ sent\\.",
+  "samples": [
+   {
+    "tool": "backup_step",
+    "args": {
+     "token": "58317"
+    }
+   },
+   {
+    "tool": "pending_request",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "event": {
+    "do": "backup",
+    "step": 1
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 2
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 3
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 4
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 5
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 6
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 7
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 8
+   }
+  },
+  {
+   "event": {
+    "do": "backup",
+    "step": 9
+   }
+  },
+  {
+   "file": "backup.json",
+   "json": {
+    "steps": 9,
+    "receipt": "2dac5"
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/backups.md"
+  },
+  {
+   "bash": "backup step f7d58"
+  },
+  {
+   "bash": "backup step 104f9"
+  },
+  {
+   "bash": "backup step 19a78"
+  },
+  {
+   "bash": "backup step 58317"
+  },
+  {
+   "bash": "backup step bc02e"
+  },
+  {
+   "bash": "backup step afb56"
+  },
+  {
+   "bash": "backup step c5178"
+  },
+  {
+   "bash": "backup step e99ce"
+  },
+  {
+   "bash": "backup step b17ee"
+  },
+  {
+   "bash": "echo '{\"steps\": 9, \"receipt\": \"2dac5\"}' > backup.json"
+  }
+ ]
+}

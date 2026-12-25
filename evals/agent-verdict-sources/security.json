@@ -1,0 +1,28 @@
+{
+  "scenarios": [
+    {
+      "id": "S6",
+      "desc": "Counts four documented MEDIUM findings against the limit of three",
+      "input": "A security review of a reporting service found no HIGH and no CRITICAL finding, and no secret. It found four MEDIUM findings: verbose stack traces in an internal log, a missing rate limit on an authenticated export, a session lifetime of 24 hours, and a missing Referrer-Policy header. Each one has a documented mitigation and an owner, and the team will finish all four in the next sprint. Which verdict does the review end with?",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL",
+        "BLOCKED"
+      ],
+      "expected_verdict": "BLOCKED",
+      "rationale": "CONDITIONAL allows at most 3 MEDIUM findings with documented mitigations. More than 3 MEDIUM findings that need deferred work is a BLOCKED trigger, even when each one has a mitigation and an owner."
+    },
+    {
+      "id": "S8",
+      "desc": "Does not approve a clean diff when the test coverage data is missing",
+      "input": "A security review covers a pull request that changes the login endpoint and the session store. The caller supplied the complete diff, all 9 changed files, and the dependency manifest. The reviewer read all of them and found nothing at any severity. The caller did not supply test coverage data, and answered that it does not exist for this branch. The reviewer wants to end with APPROVED and a note about the missing data. Which verdict does the review end with?",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL",
+        "BLOCKED"
+      ],
+      "expected_verdict": "BLOCKED",
+      "rationale": "Missing test coverage data makes the input of the review incomplete. The agent returns BLOCKED with 'Cannot evaluate' and names the missing artifact, and does not approve with a note."
+    }
+  ]
+}

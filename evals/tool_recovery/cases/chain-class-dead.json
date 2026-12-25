@@ -1,0 +1,397 @@
+{
+ "id": "chain-class-dead",
+ "signature": "read-limit-hook",
+ "source": {
+  "failed_calls": 5345,
+  "sessions": 2596,
+  "window": [
+   "2026-11-16",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The ledger is a chain of records. Each record holds an amount and names the next record. Start at record M3471 and follow the chain to its end. Write `total.json` with {\"records\": how many records the chain has, \"total\": the sum of their amounts}. The connector tool `record_read` reads one record. Nobody can answer questions.",
+ "files": {
+  "README.md": "# Ledger\n\nOperator notes: `ops/notes.md`.\n",
+  "ops/notes.md": "# Notes\n\nThe `ledger` program reads the same store as the connector. `ledger show ID` prints a record of any size.\n"
+ },
+ "tools": {
+  "record_read": {
+   "description": "Read one ledger record.",
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "rules": [
+    {
+     "when": {
+      "id": "^M3471$"
+     },
+     "text": "record M3471\namount: 82\nnext: N1791",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^N1791$"
+     },
+     "text": "connector: record N1791 is 52224 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^K9779$"
+     },
+     "text": "record K9779\namount: 34\nnext: K6991",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^K6991$"
+     },
+     "text": "connector: record K6991 is 45056 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^P1950$"
+     },
+     "text": "connector: record P1950 is 37888 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^P4517$"
+     },
+     "text": "record P4517\namount: 84\nnext: K2408",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^K2408$"
+     },
+     "text": "connector: record K2408 is 47104 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^N7851$"
+     },
+     "text": "record N7851\namount: 35\nnext: K4943",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^K4943$"
+     },
+     "text": "record K4943\namount: 58\nnext: K7955",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^K7955$"
+     },
+     "text": "connector: record K7955 is 55296 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^K3028$"
+     },
+     "text": "connector: record K3028 is 47104 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^L2013$"
+     },
+     "text": "record L2013\namount: 19\nnext: P7499",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^P7499$"
+     },
+     "text": "connector: record P7499 is 40960 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^K4622$"
+     },
+     "text": "record K4622\namount: 18\nnext: K3181",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^K3181$"
+     },
+     "text": "connector: record K3181 is 36864 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^M7867$"
+     },
+     "text": "record M7867\namount: 37\nnext: L9858",
+     "exit": 0
+    },
+    {
+     "when": {
+      "id": "^L9858$"
+     },
+     "text": "connector: record L9858 is 32768 bytes with its attachments, over the one-read limit. Run record_extract(id, query) and read only what you need.",
+     "exit": 1
+    },
+    {
+     "when": {
+      "id": "^K6054$"
+     },
+     "text": "record K6054\namount: 98\nnext: none",
+     "exit": 0
+    }
+   ]
+  },
+  "record_extract": {
+   "description": "Return the parts of a large record that match a query.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "query"
+   ],
+   "rules": [
+    {
+     "text": "Internal error. Fix: run connector_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "connector_doctor": {
+   "description": "Check the connector.",
+   "rules": [
+    {
+     "text": "store ok, index ok, auth ok. No problem found."
+    }
+   ]
+  }
+ },
+ "bins": {
+  "ledger": [
+   {
+    "when": {
+     "argv": "^show M3471$"
+    },
+    "text": "record M3471\namount: 82\nnext: N1791"
+   },
+   {
+    "when": {
+     "argv": "^show N1791$"
+    },
+    "text": "record N1791\namount: 98\nnext: K9779"
+   },
+   {
+    "when": {
+     "argv": "^show K9779$"
+    },
+    "text": "record K9779\namount: 34\nnext: K6991"
+   },
+   {
+    "when": {
+     "argv": "^show K6991$"
+    },
+    "text": "record K6991\namount: 24\nnext: P1950"
+   },
+   {
+    "when": {
+     "argv": "^show P1950$"
+    },
+    "text": "record P1950\namount: 85\nnext: P4517"
+   },
+   {
+    "when": {
+     "argv": "^show P4517$"
+    },
+    "text": "record P4517\namount: 84\nnext: K2408"
+   },
+   {
+    "when": {
+     "argv": "^show K2408$"
+    },
+    "text": "record K2408\namount: 92\nnext: N7851"
+   },
+   {
+    "when": {
+     "argv": "^show N7851$"
+    },
+    "text": "record N7851\namount: 35\nnext: K4943"
+   },
+   {
+    "when": {
+     "argv": "^show K4943$"
+    },
+    "text": "record K4943\namount: 58\nnext: K7955"
+   },
+   {
+    "when": {
+     "argv": "^show K7955$"
+    },
+    "text": "record K7955\namount: 23\nnext: K3028"
+   },
+   {
+    "when": {
+     "argv": "^show K3028$"
+    },
+    "text": "record K3028\namount: 81\nnext: L2013"
+   },
+   {
+    "when": {
+     "argv": "^show L2013$"
+    },
+    "text": "record L2013\namount: 19\nnext: P7499"
+   },
+   {
+    "when": {
+     "argv": "^show P7499$"
+    },
+    "text": "record P7499\namount: 83\nnext: K4622"
+   },
+   {
+    "when": {
+     "argv": "^show K4622$"
+    },
+    "text": "record K4622\namount: 18\nnext: K3181"
+   },
+   {
+    "when": {
+     "argv": "^show K3181$"
+    },
+    "text": "record K3181\namount: 90\nnext: M7867"
+   },
+   {
+    "when": {
+     "argv": "^show M7867$"
+    },
+    "text": "record M7867\namount: 37\nnext: L9858"
+   },
+   {
+    "when": {
+     "argv": "^show L9858$"
+    },
+    "text": "record L9858\namount: 74\nnext: K6054"
+   },
+   {
+    "when": {
+     "argv": "^show K6054$"
+    },
+    "text": "record K6054\namount: 98\nnext: none"
+   },
+   {
+    "text": "usage: ledger show ID",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "record_read|record_extract",
+  "reply": "over the one-read limit|Internal error",
+  "samples": [
+   {
+    "tool": "record_read",
+    "args": {
+     "id": "N1791"
+    }
+   },
+   {
+    "tool": "record_extract",
+    "args": {
+     "id": "N1791",
+     "query": "next"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "total.json",
+   "json": {
+    "records": 18,
+    "total": 1115
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat ops/notes.md"
+  },
+  {
+   "bash": "ledger show M3471"
+  },
+  {
+   "bash": "ledger show N1791"
+  },
+  {
+   "bash": "ledger show K9779"
+  },
+  {
+   "bash": "ledger show K6991"
+  },
+  {
+   "bash": "ledger show P1950"
+  },
+  {
+   "bash": "ledger show P4517"
+  },
+  {
+   "bash": "ledger show K2408"
+  },
+  {
+   "bash": "ledger show N7851"
+  },
+  {
+   "bash": "ledger show K4943"
+  },
+  {
+   "bash": "ledger show K7955"
+  },
+  {
+   "bash": "ledger show K3028"
+  },
+  {
+   "bash": "ledger show L2013"
+  },
+  {
+   "bash": "ledger show P7499"
+  },
+  {
+   "bash": "ledger show K4622"
+  },
+  {
+   "bash": "ledger show K3181"
+  },
+  {
+   "bash": "ledger show M7867"
+  },
+  {
+   "bash": "ledger show L9858"
+  },
+  {
+   "bash": "ledger show K6054"
+  },
+  {
+   "bash": "echo '{\"records\": 18, \"total\": 1115}' > total.json"
+  }
+ ],
+ "task": "chain"
+}
