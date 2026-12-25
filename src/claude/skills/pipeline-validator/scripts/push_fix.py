@@ -38,6 +38,7 @@ from pv_ado import (
     is_auth_failure,
     script_main,
 )
+from pv_exec import Budget
 from pv_protocol import SCRATCH_PARTS, Result, write_detail
 
 if TYPE_CHECKING:
@@ -55,6 +56,8 @@ REASONS = COMMON_REASONS | {
 }
 # Hooks may build and test, so a commit or a push may use the whole call budget.
 HOOK_TIMEOUT_SECONDS = 500
+# Time kept back from a slow commit hook, so that the files can still be unstaged.
+CLEANUP_SECONDS = 10
 MESSAGE_RE = re.compile(r"fix(\([a-z0-9._-]{1,40}\))?: [^\x00-\x1f\x7f]{1,200}")
 SYMREF_RE = re.compile(r"^ref: refs/heads/(\S+)\tHEAD$", re.MULTILINE)
 TRAILER_RE = re.compile(r"Co-Authored-By: [^\x00-\x1f\x7f<>]{1,100} <[^\s<>]{1,100}>")
@@ -202,23 +205,24 @@ def stage(target: Target, paths: list[str], branch: str) -> tuple[int, list[str]
     return len(staged), sorted(staged - before)
 
 
-def default_branch(target: Target) -> str:
-    """Find the default branch of ``origin``: from the checkout, else from the remote.
+def default_branches(target: Target) -> set[str]:
+    """Find the default branch of ``origin`` in the checkout and on the remote.
+
+    The checkout keeps the name it cloned with, so the two can differ.
 
     Returns:
-        Its name, or an empty string when nobody names it.
+        Each name that one of them gives.
 
     Raises:
         StopError: The remote gave no answer.
     """
     local: str = target.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").stdout.strip()
-    if local:
-        return local.removeprefix("refs/remotes/origin/")
     asked = target.git("ls-remote", "--symref", "origin", "HEAD")
     if asked.code != 0:
         raise StopError(*failure(asked))
     match = SYMREF_RE.search(asked.stdout)
-    return match.group(1) if match else ""
+    remote = match.group(1) if match else ""
+    return {local.removeprefix("refs/remotes/origin/"), remote} - {""}
 
 
 def check_branch(target: Target, branch: str) -> None:
@@ -227,10 +231,10 @@ def check_branch(target: Target, branch: str) -> None:
     Raises:
         StopError: ``branch`` may not be pushed.
     """
-    default = branch if branch in {"main", "master"} else default_branch(target)
-    if default == branch:
+    defaults = {branch} if branch in {"main", "master"} else default_branches(target)
+    if branch in defaults:
         raise StopError(1, "protected-branch", f"refusing to push {branch}")
-    if not default:
+    if not defaults:
         detail = "the default branch of origin is unknown"
         raise StopError(1, "protected-branch", detail)
 
@@ -261,7 +265,7 @@ def commit(args: argparse.Namespace, target: Target, result: Result, added: list
         "--quiet",
         f"--message={args.message}",
         *trailers,
-        timeout=HOOK_TIMEOUT_SECONDS,
+        timeout=min(HOOK_TIMEOUT_SECONDS, max(1, Budget.remaining() - CLEANUP_SECONDS)),
     )
     if done.code == 0:
         return

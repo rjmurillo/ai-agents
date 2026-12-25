@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
 
 import push_fix as pf
 import pytest
+from pv_exec import Budget
 from pv_support import (
     BRANCH,
     Checkout,
@@ -171,6 +173,17 @@ def test_a_hook_failure_is_reported_and_not_skipped(repo: Checkout) -> None:
     expect_equal(before, repo.remote_head)
 
 
+def test_a_hook_that_uses_all_the_time_leaves_nothing_staged(
+    repo: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _hook(repo, "pre-commit", "sleep 30")
+    repo.write("a.cs", "two\n")
+    monkeypatch.setattr(pf, "CLEANUP_SECONDS", 4)
+    monkeypatch.setattr(Budget, "deadline", time.monotonic() + 7)
+    check_stop(_push(repo, "a.cs"), "commit-failed", 1)
+    expect_equal(git(repo.root, "diff", "--cached", "--name-only"), "")
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -205,7 +218,11 @@ def test_the_script_runs_isolated(repo: Checkout, fmt: str) -> None:
         expect_equal(check_envelope(done.stdout, 1)["BRANCH"], "main")
 
 
-def test_the_remote_names_the_default_branch_when_the_checkout_does_not(repo: Checkout) -> None:
+@pytest.mark.parametrize("known", ["", "main"])
+def test_the_remote_names_the_default_branch(repo: Checkout, known: str) -> None:
+    # The checkout can know no default, or the one from before the remote changed it.
+    if known:
+        git(repo.root, "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{known}")
     git(repo.bare, "symbolic-ref", "HEAD", f"refs/heads/{BRANCH}")
     repo.write("a.cs", "two\n")
     before = repo.head

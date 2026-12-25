@@ -50,11 +50,14 @@ CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 # The rest of a URL token. It ends at ASCII whitespace only, so a password that
 # holds another space character stays in one token. No backtracking: linear.
 URL_TAIL_RE = re.compile(r"://([^ \t\r\n\f\v]*)")
+# JSON may write a slash as "\/", and JSON inside JSON adds more backslashes.
+ESCAPED_SLASH_RE = re.compile(r"\\+/")
 # A host without userinfo: a dotted name, localhost, or an IPv6 address, then a port.
-# Anything else before the path may be a user name or the start of a password.
+# Only the path, the query, or the end of the token closes it. Any other character,
+# such as a quote or a comma, may belong to a user name or a password.
 PLAIN_HOST_RE = re.compile(
     r"(?:localhost|\[[0-9A-Fa-f:.]+\]|(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+)(?::[0-9]{1,5})?"
-    r"(?:[/?#]|\"(?:[,:}\])]|$)|$)"
+    r"(?:[/?#]|\"?$)"
 )
 OUTPUT_FORMATS = ("json", "human", "auto")
 ERROR_TYPES = {1: "VerificationFailed", 2: "InvalidParams", 3: "ApiError", 4: "AuthError"}
@@ -66,9 +69,10 @@ def without_userinfo(url: re.Match[str]) -> str:
     """Drop the userinfo of a URL, and keep an ``@`` in its path (a feed view, a scope).
 
     Any other URL loses everything up to its last ``@``, so a password that holds an
-    ``@`` or a ``/`` goes too. So does a host without a dot when an ``@`` follows it.
-    A malformed URL is kept when it reads as a dotted host with a path or as a closed
-    JSON string, for example a dotted user name and a password such as ``12/x``.
+    ``@`` or a ``/`` goes too. The cut can also drop harmless text: a host without a dot,
+    or the rest of minified JSON after a URL without a path. That is the safe direction.
+    A dotted user name with a password such as ``12/x`` stays: by the URL syntax, that is
+    a host, a port, and a path.
 
     Returns:
         The URL from ``://`` on.
@@ -87,7 +91,7 @@ def clean(value: JsonValue | Path, limit: int = MAX_VALUE_CHARS) -> str:
     Returns:
         The line, cut to ``limit`` characters.
     """
-    text = URL_TAIL_RE.sub(without_userinfo, str(value))
+    text = URL_TAIL_RE.sub(without_userinfo, ESCAPED_SLASH_RE.sub("/", str(value)))
     text = " ".join(CONTROL_RE.sub(" ", text).split())
     return text if len(text) <= limit else text[: limit - 3] + "..."
 

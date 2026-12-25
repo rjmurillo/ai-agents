@@ -226,6 +226,8 @@ def test_links_of_an_earlier_session_are_replaced_or_unticked() -> None:
         # Text that is no checklist item keeps its history.
         "Last failure: PR build https://dev.azure.com/c/p/_build/results?buildId=1",
         "- [ ] PR build: [link](https://example.com/log)",
+        "- [ ] PR build \u274c",
+        f"- [ ] PR build: [approved by the release owner]({URL})",
     ],
 )
 def test_a_line_that_says_more_than_the_result_stays(line: str) -> None:
@@ -251,6 +253,11 @@ def test_a_line_that_says_more_than_the_result_stays(line: str) -> None:
             "- [x] PR build: [link](https://x.y/p/_build/results?buildId=1)",
             f"- [x] PR build: [link]({URL})",
         ),
+        (
+            "- [x] PR build: [run 1](https://x.y/p/_build/results?buildId=1)",
+            f"- [x] PR build: {URL}",
+        ),
+        ("- [ ] PR build \u2705", "- [x] PR build \u2705"),
     ],
 )
 def test_a_result_line_is_ticked_once(line: str, want: str) -> None:
@@ -262,6 +269,20 @@ def test_a_line_with_two_pipelines_keeps_its_placeholders() -> None:
     line = "- [ ] PR build [link], Buddy build [link]"
     ticked = up.tick(line, {"pr": URL, "buddy-build": URL.replace("=7", "=8")})
     expect_equal(ticked, line.replace("[ ]", "[x]"))
+
+
+def test_a_line_with_two_pipelines_and_an_old_run_link_is_not_ticked() -> None:
+    urls = {"pr": URL, "buddy-build": URL.replace("=7", "=8")}
+    line = f"- [ ] PR build and Buddy build: {URL.replace('=7', '=1')}"
+    expect_equal(up.tick(line, urls), line)
+    expect_equal(up.tick(line.replace("[ ]", "[x]"), urls), line)
+
+
+@pytest.mark.parametrize("old", ["https://x.y/p/_build/results?buildId=1", "[run 1]({})", ""])
+def test_only_a_line_with_a_run_link_loses_its_tick(old: str) -> None:
+    link = old.format("https://x.y/p/_build/results?buildId=1")
+    line = f"- [x] Buddy release {link}"
+    expect_equal(up.tick(line, {"pr": URL}), line.replace("[x]", "[ ]") if old else line)
 
 
 @pytest.mark.parametrize("name", [f"{REPO}-Buddy-Release", f"{REPO}-Official", None])

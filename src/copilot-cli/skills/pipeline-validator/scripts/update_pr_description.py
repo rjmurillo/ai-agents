@@ -67,10 +67,12 @@ FILLED_RE = re.compile(r"\[link\](?:\(\))?(?![(\[])", re.IGNORECASE)
 # What may stand beside the pipeline names in an item that only states the result.
 RESULT_RE = re.compile(
     r"(?:ado|azure|devops|pipelines?|pass(?:es|ed)?|succeed(?:s|ed)?|complete[sd]?"
-    r"|successful(?:ly)?|is|are|green|and|[\W_])*",
+    r"|successful(?:ly)?|is|are|green|and|[\s!-/:-@\[-`{-~\u2013\u2014\u2705\u2714\ufe0f])*",
     re.IGNORECASE,
 )
-RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+(?:&[\w.%=-]+)*")
+RUN_URL = r"https://[^\s)\]]+/_build/results\?buildId=\d+(?:&[\w.%=-]+)*"
+# A run link, alone or behind a label that only names the old run, such as "[run 12]".
+RUN_LINK_RE = re.compile(rf"\[(?:run|build)?\s*#?\d*\]\({RUN_URL}\)|{RUN_URL}", re.IGNORECASE)
 
 
 def run_arg(value: str) -> tuple[str, int]:
@@ -136,8 +138,8 @@ def tick(line: str, urls: dict[str, str]) -> str:
 
     An item counts when it holds only pipeline names, result words, and run links or
     their placeholder. Any other text is a claim of its author. A run link from an
-    earlier session is replaced. When a named pipeline did not pass this time, the
-    tick beside such a link goes away.
+    earlier session is replaced. The tick beside such a link goes away when a named
+    pipeline did not pass this time, or when the item names two pipelines.
 
     Returns:
         The changed line.
@@ -147,15 +149,16 @@ def tick(line: str, urls: dict[str, str]) -> str:
     if not named or not item:
         return line
     text = line[item.end() :]
-    for pattern in (*(LINE_PATTERNS[kind] for kind in named), RUN_URL_RE, FILLED_RE):
+    for pattern in (*(LINE_PATTERNS[kind] for kind in named), RUN_LINK_RE, FILLED_RE):
         text = pattern.sub("", text)
     if not RESULT_RE.fullmatch(text):
         return line
-    if not all(kind in urls for kind in named):
-        return ITEM_RE.sub(r"\1[ ]", line) if RUN_URL_RE.search(line) else line
+    old = RUN_LINK_RE.search(line)
+    if not all(kind in urls for kind in named) or (old and len(named) > 1):
+        return ITEM_RE.sub(r"\1[ ]", line) if old else line
     if len(named) == 1:
         url = urls[named[0]]
-        line = PLACEHOLDER_RE.sub(lambda _: url, RUN_URL_RE.sub(lambda _: url, line))
+        line = PLACEHOLDER_RE.sub(lambda _: url, RUN_LINK_RE.sub(lambda _: url, line))
     return ITEM_RE.sub(r"\1[x]", line)
 
 

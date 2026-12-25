@@ -51,13 +51,22 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
         ("https://first.last,x:pw@host/x", "https://host/x"),
         ("https://first.last:12',pw@host/x", "https://host/x"),
         ('https://u:"pw"@host/x', "https://host/x"),
+        ('https://first.last:12",pw@host/x', "https://host/x"),
+        ('https://first.last","pw@host/x', "https://host/x"),
+        # JSON may escape a slash, once or more than once.
+        (r'{"u":"https:\/\/u:pw@host\/x"}', '{"u":"https://host/x"}'),
+        (r"https:\\\/\\\/u:pw@host\\\/x", "https://host/x"),
+        (r"https:\/\/a.b\/F@Local\/x", "https://a.b/F@Local/x"),
         ("https://a.b/x,https://u:pw@host/y", "https://a.b/x,https://host/y"),
         # An @ in a path is a feed view or a package scope, and names the real source.
         ("https://a.b/_packaging/Feed@Local/v3", "https://a.b/_packaging/Feed@Local/v3"),
         ("http://a.b:8080/@types/node", "http://a.b:8080/@types/node"),
         ("http://localhost:80/@types", "http://localhost:80/@types"),
         ("http://[::1]:80/a@b", "http://[::1]:80/a@b"),
-        ('{"u":"https://a.b:443","by":"x@c.d"}', '{"u":"https://a.b:443","by":"x@c.d"}'),
+        # A quote does not end the host, so harmless text can go too.
+        ('{"u":"https://a.b:443","by":"x@c.d"}', '{"u":"https://c.d"}'),
+        ('{"u":"https://a.b:443"}', '{"u":"https://a.b:443"}'),
+        ('"https://a.b"', '"https://a.b"'),
         ('"https://a.b/v3","x@corp.com"', '"https://a.b/v3","x@corp.com"'),
         ("see https://host/x", "see https://host/x"),
         ("mail a@b.c", "mail a@b.c"),
