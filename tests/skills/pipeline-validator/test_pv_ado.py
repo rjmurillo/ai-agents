@@ -149,7 +149,7 @@ def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyP
 def test_failure_mapping(code: int, stderr: str, reason: str, exit_code: int) -> None:
     error = ado.stop_for(Outcome(code, "", stderr))
     assert (error.reason, error.code) == (reason, exit_code)
-    assert error.detail
+    assert error.detail == (stderr or f"exit {code}")
 
 
 @pytest.mark.parametrize("raw", ["0", "11", "-1", "1.0", "x", "", "\u0661", "99999999999"])

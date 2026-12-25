@@ -256,6 +256,8 @@ def test_an_unpushed_head_stops_before_any_az_call(repo: Checkout) -> None:
         ("ERROR: TF401444 queue failed", "ado-error", 3),
         ("ERROR: /ci.yml (Line: 3, Col: 5): Unexpected value 'x'", "pipeline-invalid", 1),
         ("ERROR: The pipeline is not valid. Job A: no pool", "pipeline-invalid", 1),
+        ("ERROR: /ci.yml (Line: 403, Col: 5): Unexpected value 'x'", "pipeline-invalid", 1),
+        ("ERROR: Bad request\n/ci.yml (Line: 3, Col: 5): bad", "pipeline-invalid /ci.yml", 1),
     ],
 )
 def test_a_failed_queue_call_never_reads_as_success(
@@ -266,7 +268,7 @@ def test_a_failed_queue_call_never_reads_as_success(
         fc.rule("pipelines", "run", responses=[fc.ok("", code=1, stderr=stderr)]),
     )
     result = _run(repo)
-    assert_stop(result, reason, code)
+    assert assert_stop(result, reason.split(" ")[0], code).startswith(reason)
     assert "RESULT" not in values(result)
 
 

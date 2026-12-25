@@ -73,7 +73,7 @@ Run the pipelines one at a time, in the order `PIPELINE_PR`, `PIPELINE_BUDDY_BUI
 
 The script skips a pipeline that already passed on `HEAD`, resumes a run in progress on `HEAD`, and otherwise queues a run. A pass on an older commit does not count.
 
-- Buddy Release can start by itself after Buddy Build. For that pipeline, when Buddy Build ran in this session, add `--auto-trigger-wait 300`. `RUN_REASON: manual` is a manual start. Any other value is an automatic one.
+- Buddy Release can start by itself after Buddy Build. For that pipeline, when Buddy Build ran in this session, add `--auto-trigger-wait 300`. `RUN_REASON: manual` is a manual start, `unknown` is not known, and any other value is an automatic start.
 - `NEXT: wait`: the run is still in progress. Make the same call again with `--run-id '<RUN_ID>'` and without `--auto-trigger-wait`. A run has 3 hours; `--timeout-minutes` changes that.
 - `NEXT: next-pipeline`: keep `RUN_ID`, `RUN_URL`, `RUN_REASON`, and `ATTEMPT` for the report. Start the next pipeline.
 

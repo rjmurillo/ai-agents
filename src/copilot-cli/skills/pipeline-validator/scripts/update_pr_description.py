@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record passing pipeline runs in the PR description's Validation section.
 
-Phase 3 of the pipeline-validator driver (ADR-127). It re-reads each named run
+Phase 4 of the pipeline-validator driver (ADR-127). It re-reads each named run
 and writes nothing unless every one succeeded on ``HEAD``. In the
 ``## Validation`` section it ticks the checklist line for each pipeline, swaps
 a ``[link]`` placeholder for the run URL, and keeps one marked block of run
@@ -45,6 +45,8 @@ LINE_PATTERNS = {
 }
 _HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 _UNCHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[ \]")
+_CHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[[xX]\]")
+_RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+")
 
 
 def run_arg(value: str) -> tuple[str, int]:
@@ -85,10 +87,17 @@ def _without_block(body: list[str]) -> list[str]:
 
 
 def _tick(line: str, urls: dict[str, str]) -> str:
-    """Tick a checklist line that names passing pipelines only, and fill its link."""
+    """Tick a checklist line that names passing pipelines only, and fill its link.
+
+    A run link from an earlier session is replaced. When a named pipeline did not
+    pass this time, the tick beside such a link goes away.
+    """
     named = [kind for kind, pattern in LINE_PATTERNS.items() if pattern.search(line)]
     if not named or not all(kind in urls for kind in named):
-        return line
+        stale = named and _RUN_URL_RE.search(line)
+        return _CHECKED_RE.sub(r"\1[ ]", line) if stale else line
+    if len(named) == 1:
+        line = _RUN_URL_RE.sub(lambda _: urls[named[0]], line)
     return _UNCHECKED_RE.sub(r"\1[x]", line).replace("[link]", urls[named[0]])
 
 

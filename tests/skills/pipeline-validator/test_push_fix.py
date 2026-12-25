@@ -209,7 +209,7 @@ def test_commits_of_the_user_are_never_pushed(repo: Checkout) -> None:
     before = repo.remote_head
     mine = repo.commit("user.txt", "x\n", "wip: not ready")
     (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
-    assert_stop(_push(repo, "a.cs"), "head-not-pushed", 1)
+    assert "wip: not ready" in assert_stop(_push(repo, "a.cs"), "head-not-pushed", 1)
     assert (repo.head, repo.remote_head) == (mine, before)
 
 
@@ -245,4 +245,43 @@ def test_a_pre_push_hook_finding_is_not_an_auth_failure(repo: Checkout) -> None:
     _hook(repo, "pre-push", "exit 0")
     (repo.root / "a.cs").write_text("three\n", encoding="utf-8")
     assert _push(repo, "a.cs").exit_code == 0
+    assert repo.remote_head == repo.head
+
+
+def test_a_failed_commit_leaves_nothing_staged(repo: Checkout) -> None:
+    _hook(repo, "pre-commit", "exit 1")
+    (repo.root / "ci.yml").write_text("x\n", encoding="utf-8")
+    assert_stop(_push(repo, "ci.yml"), "commit-failed", 1)
+    _hook(repo, "pre-commit", "exit 0")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    assert _push(repo, "a.cs").exit_code == 0
+    assert git(repo.root, "status", "--porcelain", "--", "ci.yml") == "?? ci.yml"
+
+
+def test_a_failed_commit_keeps_what_the_user_staged(repo: Checkout) -> None:
+    _hook(repo, "pre-commit", "exit 1")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    git(repo.root, "add", "a.cs")
+    assert_stop(_push(repo, "a.cs"), "commit-failed", 1)
+    assert git(repo.root, "diff", "--cached", "--name-only") == "a.cs"
+
+
+def test_a_remote_that_does_not_answer_is_not_a_protected_branch(
+    repo: Checkout, tmp_path: Path
+) -> None:
+    (tmp_path / "ssh-stub").write_text(
+        "#!/bin/sh\necho 'ssh: Could not resolve hostname' >&2\nexit 255\n", encoding="utf-8"
+    )
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    before = repo.head
+    assert_stop(_push(repo, "a.cs"), "ado-error", 3)
+    assert repo.head == before
+
+
+def test_a_retry_finds_its_commit_when_the_message_ends_in_a_space(repo: Checkout) -> None:
+    _hook(repo, "pre-push", "exit 1")
+    (repo.root / "a.cs").write_text("two\n", encoding="utf-8")
+    assert_stop(_push(repo, "a.cs", message="fix: x "), "push-rejected", 3)
+    _hook(repo, "pre-push", "exit 0")
+    assert _push(repo, "a.cs", message="fix: x ").exit_code == 0
     assert repo.remote_head == repo.head

@@ -143,7 +143,7 @@ def test_a_description_with_a_leading_dash_stays_a_value(repo: Checkout) -> None
     _az(repo, "--status=abandoned", up.rewrite("--status=abandoned", {"pr": URL}))
     assert _update(repo).exit_code == 0
     (call,) = repo.calls("repos", "pr", "update")
-    assert "--status=abandoned" not in call
+    assert any(part.startswith("--description=--status=abandoned") for part in call)
 
 
 @pytest.mark.parametrize(
@@ -178,3 +178,14 @@ def test_runs_print_in_pipeline_order(repo: Checkout) -> None:
     _az(repo, BODY, "x")
     result = _update(repo, "--pr-id", "41", "--run", "buddy-release=9", "--run", "pr=7")
     assert [row.split()[0] for row in all_of(result, "RUN")] == ["pr", "buddy-release"]
+
+
+def test_links_of_an_earlier_session_are_replaced_or_unticked() -> None:
+    old = URL.replace("buildId=7", "buildId=1")
+    body = f"## Validation\n- [x] PR build: {old}\n- [x] Buddy build: {old}\n- [x] PR build by hand"
+    after = up.rewrite(body, {"pr": URL})
+    assert after == (
+        f"## Validation\n- [x] PR build: {URL}\n- [ ] Buddy build: {old}\n"
+        f"- [x] PR build by hand\n\n{BLOCK}"
+    )
+    assert up.rewrite(after, {"pr": URL}) == after

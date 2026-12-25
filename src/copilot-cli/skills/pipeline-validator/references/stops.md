@@ -29,7 +29,7 @@ Rerun the same call once. When the call printed `RUN_ID`, add `--run-id` with it
 
 ## Not pushed
 
-`head-not-pushed`. This checkout holds commits that `origin` lacks, and this skill did not make them.
+`head-not-pushed`. This checkout holds commits that `origin` lacks, and this skill did not make them. The detail of a push call names one.
 Stop. Tell the user which branch to push. Never push commits this run did not make.
 
 ## Wrong run
@@ -42,12 +42,12 @@ Rerun the call without `--run-id`, with the same `--attempt`.
 `run-failed`, `pipeline-invalid`. Go to phase 3 of the driver.
 
 - `run-failed`: the errors are in `FAILURE_FILE`. When it is `unavailable`, rerun the call once with `--run-id` and the same `--attempt`. When it stays `unavailable`, no error is known: stop and give the user `RUN_URL`.
-- `pipeline-invalid`: Azure DevOps refused the pipeline file, so no run exists. The detail is the error. It is pattern 8.
+- `pipeline-invalid`: Azure DevOps refused the pipeline file, so no run exists. The detail is the error. It is pattern 8. It counts as a failed attempt of this pipeline.
 
 ## Retries spent
 
 `retries-exhausted`. The first run and 3 retries of this pipeline failed.
-Stop. Report every fix you tried with its commit, the persistent failure, and `RUN_URL`. Ask the user for help. Do not start the next pipeline.
+Stop. Report every fix you tried with its commit, the persistent failure, and `RUN_URL` when one printed. Ask the user for help. Do not start the next pipeline.
 
 ## Run ended early
 

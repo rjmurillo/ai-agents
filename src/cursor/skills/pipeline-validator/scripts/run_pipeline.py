@@ -133,12 +133,12 @@ def _queue(args: argparse.Namespace, target: Target, branch: str, head: str) -> 
             ]
         )
     except StopError as exc:
-        if exc.reason != "ado-error" or not _INVALID_RE.search(exc.detail):
+        # Read before the mapped reason: "Line: 403" in a YAML error looks like an auth failure.
+        errors = [line.strip() for line in exc.output.splitlines() if _INVALID_RE.search(line)]
+        if not errors:
             raise
         last = args.attempt == MAX_ATTEMPTS
-        raise StopError(
-            "retries-exhausted" if last else "pipeline-invalid", 1, exc.detail
-        ) from None
+        raise StopError("retries-exhausted" if last else "pipeline-invalid", 1, errors[0]) from None
 
 
 def _watched_run(args: argparse.Namespace, target: Target, head: str) -> dict[str, Any]:

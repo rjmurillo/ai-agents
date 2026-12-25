@@ -77,11 +77,12 @@ class ArgsError(Exception):
 class StopError(Exception):
     """A step failed. The script prints ``STOP: <reason> <detail>`` and exits ``code``."""
 
-    def __init__(self, reason: str, code: int, detail: str = "") -> None:
+    def __init__(self, reason: str, code: int, detail: str = "", output: str = "") -> None:
         super().__init__(detail)
         self.reason = reason
         self.code = code
         self.detail = detail
+        self.output = output  # everything the failed command printed
 
 
 class Parser(argparse.ArgumentParser):
@@ -242,12 +243,12 @@ def _org_groups(url: str) -> tuple[str | None, ...]:
 def stop_for(outcome: Outcome) -> StopError:
     """Map a failed command to a declared STOP reason and its ADR-035 code."""
     detail = error_line(outcome)
-    lowered = (outcome.stderr + outcome.stdout).lower()
-    if outcome.code == MISSING_CODE or _TOOL_RE.search(lowered):
-        return StopError("tool-missing", 2, detail)
+    output = f"{outcome.stderr}\n{outcome.stdout}"
+    if outcome.code == MISSING_CODE or _TOOL_RE.search(output.lower()):
+        return StopError("tool-missing", 2, detail, output)
     if is_auth_failure(outcome):
-        return StopError("auth-failed", 4, detail)
-    return StopError("ado-error", 3, detail)
+        return StopError("auth-failed", 4, detail, output)
+    return StopError("ado-error", 3, detail, output)
 
 
 def is_auth_failure(outcome: Outcome) -> bool:
