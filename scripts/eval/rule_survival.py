@@ -229,7 +229,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         msg = "the runner refused the pass; its reason is above"
         raise AuditError(msg)
     if timed_out:
-        # The host may leave a result behind. Without its record, no report can count it.
+        # The host may leave a result behind. Under this name, no report counts it.
         (work / META).rename(work / f"timed-out.{META}")
     # The host exits 1 when a case fails, which is what a protective case does here.
     if reason := timed_out or _shortfall(meta, work):

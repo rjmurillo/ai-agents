@@ -45,7 +45,7 @@ NOT_COPIED = frozenset({".json", ".jsonl", ".py", ".pyc"})
 PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN = "protected", "unprotected", "unknown", "not-run"
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-_FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 
 
 class Deletion(NamedTuple):

@@ -244,7 +244,7 @@ def test_dry_run_and_bad_names_spend_nothing(repo: Path, tmp_path: Path, host: H
 
 
 def test_a_partial_or_timed_out_pass_is_never_scored(
-    repo: Path, tmp_path: Path, host: Host
+    repo: Path, tmp_path: Path, host: Host, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "o"
     for item in ("baseline", "skill"):
@@ -253,10 +253,13 @@ def test_a_partial_or_timed_out_pass_is_never_scored(
         expect_equal(run(repo, out, "intro-2", "--runs", "6"), 1)
     rows = {r["item"]: r for r in report(repo, out, tmp_path / "p")["corpora"][0]["items"]}
     expect_equal(rows["intro-2"]["status"], "not-run")
+    named = capsys.readouterr().err
+    for number in (1, 2):
+        expect(f"left out, no complete result: {out}/demo.sel/intro-2/{number}\n" in named, named)
 
 
 @pytest.mark.parametrize(
-    "raw", ["", "{", '{"cases": null}', '{"cases": ["x"]}', '{"cases": [{"name": "C1"}]}']
+    "raw", ["", "{", '{"cases": null}', '{"cases": ["x"]}', '{"cases": [{"arms": "x"}]}']
 )
 def test_a_host_that_dies_is_incomplete_and_not_a_config_error(
     repo: Path, tmp_path: Path, host: Host, raw: str
@@ -268,13 +271,6 @@ def test_a_host_that_dies_is_incomplete_and_not_a_config_error(
         expect_equal(run(repo, out, item), 0)
     row = report(repo, out, tmp_path / "p")["corpora"][0]
     expect_equal(row["baseline"]["C1"], [3, 3])
-
-
-def test_a_result_with_an_odd_shape_is_refused_without_a_traceback(
-    repo: Path, tmp_path: Path, host: Host
-) -> None:
-    host.raw = ['{"cases": [{"name": "demo.C1", "arms": "x"}]}']
-    expect_equal(run(repo, tmp_path / "o", "baseline"), 2)
 
 
 @pytest.mark.usefixtures("host")

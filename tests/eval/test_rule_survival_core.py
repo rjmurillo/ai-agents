@@ -50,6 +50,10 @@ def test_a_fence_closes_only_at_its_own_marker() -> None:
     expect_equal(list(core.rule_items(text)), ["a", "b"])
 
 
+def test_inline_code_at_the_start_of_a_line_opens_no_fence() -> None:
+    expect_equal(list(core.rule_items("## A\n\n```x``` is code\n\n## B\n\nb\n")), ["a", "b"])
+
+
 def test_a_heading_without_letters_still_gets_a_name() -> None:
     expect_equal(list(core.rule_items("## !!!\n\na\n\n## ???\n\nb\n")), ["rule", "rule-2"])
 

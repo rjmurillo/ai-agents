@@ -124,6 +124,8 @@ How far to trust it:
 
 - A reworded copy of a rule, or a copy outside the skill directory, stays in
   place, so a rule can read as unprotected because its copy still works.
+- A code fence with a blank line before the first level 2 heading splits into two
+  rules. No shipped `SKILL.md` had one on 2026-12-25.
 - `unprotected` does not mean the rule is useless. It means this corpus cannot
   tell.
 - A case that passes without the whole skill is assumed to pass without one rule

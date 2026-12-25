@@ -155,7 +155,11 @@ def complete_result(folder: Path) -> JsonDict | None:
     cases = result.get("cases")
     if result.get("partial") or not cases or not isinstance(cases, list):
         return None
-    return result if all(isinstance(c, dict) and c.get("arms") for c in cases) else None
+    return (
+        result
+        if all(isinstance(c, dict) and isinstance(c.get("arms"), dict) for c in cases)
+        else None
+    )
 
 
 def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
@@ -178,8 +182,8 @@ def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
         raise AuditError(msg)
     passes = []
     for out in outs:
-        for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
-            result = complete_result(path.parent)
+        for path in sorted(out.expanduser().glob(f"*/*/*/*{META}")):
+            result = complete_result(path.parent) if path.name == META else None
             if result is None:
                 print(f"left out, no complete result: {path.parent}", file=sys.stderr)
                 continue
