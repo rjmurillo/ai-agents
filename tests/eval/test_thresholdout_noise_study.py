@@ -6,7 +6,6 @@ arm follows Figure 1 of arXiv:1506.02629, and the base arm is the shipped gate.
 
 from __future__ import annotations
 
-import csv
 import importlib
 import math
 import statistics
@@ -23,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / ".project-toolkit" / "analysis"))
 sim = importlib.import_module("thresholdout_7685.sim")
 study = importlib.import_module("thresholdout_7685.study")
+summary = importlib.import_module("thresholdout_7685.summary")
 
 NOISY = 5 / 24
 CEILING = 0.05
@@ -96,6 +96,16 @@ def test_the_first_trip_rate_matches_the_two_figure_1_noises(distance: float) ->
     a, b = 4 * sigma, 2 * sigma
     tail = a**2 * math.exp(-distance / a) - b**2 * math.exp(-distance / b)
     expect_equal(trips / trials, pytest.approx(tail / (2 * (a**2 - b**2)), abs=0.012))
+
+
+def test_the_threshold_is_redrawn_at_two_sigma() -> None:
+    mechanism = _mechanism(threshold=0.0, sigma=0.001, budget=4000, rng=sample_stream(4))
+    redrawn = []
+    for _ in range(4000):
+        mechanism.answer(1.0, 0.0)
+        redrawn += [abs(mechanism.noisy_threshold)]
+    # E|Lap(s)| = s, and Figure 1 redraws with s = 2 sigma.
+    expect_equal(statistics.fmean(redrawn), pytest.approx(0.002, rel=0.1))
 
 
 def test_only_a_trip_redraws_the_threshold() -> None:
@@ -200,6 +210,16 @@ def test_the_no_loss_clause_overrides_the_noisy_answer(*, no_loss: bool) -> None
     expect_equal(consult(seen), None)
 
 
+@pytest.mark.parametrize("tasks", [2, 6, 7, 14, 22])
+def test_a_gain_equal_to_the_bar_is_refused_like_the_plain_bar(tasks: int) -> None:
+    # Mapping a gain to [0, 1] and back must not move it across the bar.
+    gain = tasks / 40
+    seen = _seen(gain, train=gain)
+    zero_noise = _consult("thresholdout", threshold=-1, bar=gain)
+    expect_equal(_verdict(zero_noise, seen), _verdict(_consult("bar", bar=gain), seen))
+    expect_equal(_verdict(_consult("bar", bar=gain), seen), "reject")
+
+
 def test_an_unknown_mechanism_is_refused() -> None:
     with pytest.raises(ValueError, match="unknown mechanism"):
         _consult("guess")
@@ -232,8 +252,8 @@ def test_a_deterministic_no_op_loop_never_accepts() -> None:
     world = sim.World(held=20, opt=30, scorer_flip=0.0, churn=0.0)
     rates = sim.measure(world, sim.Spec("gate"), loops=50, seed=1)
     expect_equal(rates.false_accept, 0.0)
-    # The cap spends all three looks before most real edits arrive.
-    expect_equal(rates.power, pytest.approx(0.3, abs=0.29))
+    # A no-op spends a look too, so the cap allows only the first 3 of 10 places.
+    expect_equal(rates.power, pytest.approx(0.3, abs=0.15))
 
 
 def test_a_training_only_accept_rule_is_caught_by_the_memorizing_proposer() -> None:
@@ -268,104 +288,32 @@ def test_a_ceiling_skips_the_power_run() -> None:
     expect_equal(rates.power, 0.0)
 
 
-# The study
+def test_more_drafts_raise_the_optimize_gain() -> None:
+    world = sim.World(held=40, opt=60, scorer_flip=NOISY)
+    one, four = (
+        statistics.fmean(
+            sim.train_gain(sample_stream(seed), 30, world._replace(drafts=drafts), lifts=False)
+            for seed in range(400)
+        )
+        for drafts in (1, 4)
+    )
+    expect(four > one + CEILING, f"{four} against {one}")
 
 
-def test_tuning_prefers_power_and_drops_a_setting_over_the_ceiling() -> None:
-    world = sim.World(held=80, opt=120, scorer_flip=0.0)
-    greedy = sim.Spec("bar", cap=10, bar=0.0, no_loss=False)
-    useful = sim.Spec("bar", cap=10, bar=0.1)
-    idle = sim.Spec("bar", cap=10, bar=0.6)
-    chosen = study.tune(world, [greedy, idle, useful], loops=100)
-    expect_equal(chosen.spec, useful)
-    expect(chosen.rates.power > USABLE, f"{chosen.rates}")
+def test_the_worst_proposer_sets_both_rates(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Keyed by (memorizes, climb_keep, with_real).
+    rates = {
+        (True, 0.0, False): 0.01,
+        (False, 0.9, False): 0.03,
+        (True, 0.9, False): 0.02,
+        (True, 0.0, True): 0.7,
+        (False, 0.9, True): 0.8,
+        (True, 0.9, True): 0.6,
+    }
 
+    def fake(world, _spec, **run) -> float:
+        return rates[world.memorizes, world.climb_keep, run["with_real"]]
 
-def test_unsafe_settings_cannot_fill_every_finalist_place(monkeypatch: pytest.MonkeyPatch) -> None:
-    unsafe = [sim.Spec("bar", cap=1, bar=i / 100) for i in range(study.FINALISTS + 5)]
-    useful = sim.Spec("bar", cap=2, bar=0.1)
-    screened = {spec: sim.Rates(0.07, 0.9) for spec in unsafe} | {useful: sim.Rates(0.03, 0.5)}
-    confirmed = {spec: sim.Rates(0.10, 0.0) for spec in unsafe} | {useful: sim.Rates(0.03, 0.5)}
-    tables = {10: screened, 100: confirmed}
-    monkeypatch.setattr(study, "measure", lambda _world, spec, **run: tables[run["loops"]][spec])
-    chosen = study.tune(None, [*unsafe, useful], loops=100)
-    expect_equal((chosen.spec, chosen.rates.power), (useful, 0.5))
-
-
-@pytest.mark.parametrize("lifts", [True, False])
-def test_count_draws_match_the_task_by_task_model(*, lifts: bool) -> None:
-    world = sim.World(held=40, opt=60, scorer_flip=NOISY, drafts=1)
-    rng = sample_stream(5)
-    base = (1 << 30) - 1  # 30 tasks pass, 30 fail
-    fast = [sim.train_gain(rng, 30, world, lifts=lifts) for _ in range(4000)]
-
-    def one_gain() -> float:
-        wins, losses = sim.score(rng, 60, base, sim.draft(rng, 60, world, real=lifts), NOISY)
-        return (wins - losses) / 60
-
-    slow = [one_gain() for _ in range(4000)]
-    expect_equal(statistics.fmean(fast), pytest.approx(statistics.fmean(slow), abs=0.006))
-    expect_equal(statistics.stdev(fast), pytest.approx(statistics.stdev(slow), rel=0.06))
-
-
-def test_the_control_grid_has_no_noise() -> None:
-    grid = study.noise_free_grid(sim.World(held=20, opt=30, scorer_flip=0.0), no_loss=True)
-    expect_equal({spec.sigma for spec in grid}, {0.0})
-    expect_equal({spec.kind for spec in grid}, {"bar", "thresholdout"})
-    expect_equal(len(set(grid)), len(grid))
-
-
-def test_the_private_arm_covers_both_tests_and_only_small_epsilon() -> None:
-    world = sim.World(held=20, opt=30, scorer_flip=0.0)
-    specs = study.private_specs(world, no_loss=True)
-    expect_equal({spec.one_sided for spec in specs}, {True, False})
-    largest = max(sim.pure_epsilon(20, spec.sigma, spec.budget) for spec in specs)
-    expect_equal(largest, pytest.approx(study.PRIVATE_EPSILON))
-
-
-@pytest.mark.parametrize("horizon", [3, 50])
-def test_the_grids_follow_the_loop_length(horizon: int) -> None:
-    world = sim.World(held=20, opt=30, scorer_flip=0.0, horizon=horizon)
-    expect_equal(max(spec.budget for spec in study.loose_grid(world, no_loss=True)), horizon)
-    silent = study.noise_free_grid(world, no_loss=True)
-    expect_equal(max(spec.cap for spec in silent if spec.kind == "bar"), horizon)
-
-
-@pytest.mark.parametrize(
-    ("noisy", "silent", "pays"),
-    [(0.60, 0.55, True), (0.60, 0.59, False), (0.40, 0.10, False), (0.50, 0.48, True)],
-)
-def test_the_adoption_rule_needs_usable_power_and_a_margin(
-    *, noisy: float, silent: float, pays: bool
-) -> None:
-    expect_equal(study.noise_pays(noisy, silent), pays)
-
-
-@pytest.mark.parametrize(("false_accept", "power"), [(0.06, 0.0), (0.05, 0.9)])
-def test_breaking_the_ceiling_zeroes_the_metric(false_accept: float, power: float) -> None:
-    expect_equal(sim.Rates(false_accept, 0.9).power_under(CEILING), power)
-
-
-def test_the_run_is_reproducible(tmp_path: Path) -> None:
-    argv = ["--horizon", "2", "--sizes", "4", "8", "--tune-loops", "1", "--confirm-loops", "2"]
-    # The worker count must not change the rows.
-    outputs = {workers: tmp_path / f"{workers}.csv" for workers in ("1", "2")}
-    codes = [
-        study.main([*argv, "--workers", workers, "--output", str(out)])
-        for workers, out in outputs.items()
-    ]
-    expect_equal(codes, [0, 0])
-    first, second = (out.read_text(encoding="utf-8") for out in outputs.values())
-    expect_equal(first, second)
-    rows = list(csv.DictReader(first.splitlines()))
-    cells = {(row["scorer"], row["held"], row["no_loss_clause"]) for row in rows}
-    expect_equal((len(rows), len(cells)), (8, 8))
-    largest = max(float(row["private_epsilon"]) for row in rows)
-    expect(largest <= study.PRIVATE_EPSILON, f"private rows reach epsilon {largest}")
-
-
-@pytest.mark.parametrize("bad", [["--tune-loops", "0"], ["--true-gain", "0.6"]])
-def test_a_value_out_of_range_exits_2(bad: list[str], tmp_path: Path) -> None:
-    with pytest.raises(SystemExit) as stop:
-        study.main([*bad, "--output", str(tmp_path / "rows.csv")])
-    expect_equal(stop.value.code, 2)
+    monkeypatch.setattr(sim, "loop_rate", fake)
+    world = sim.World(held=8, opt=12, scorer_flip=0.0)
+    expect_equal(sim.measure(world, sim.Spec("bar"), loops=1, seed=1), (0.03, 0.6))

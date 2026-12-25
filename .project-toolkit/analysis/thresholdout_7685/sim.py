@@ -12,6 +12,10 @@ restarting proposer memorizes too, but drafts each candidate from scratch, which
 gives the most independent tries.
 
 ``study.py`` holds the frozen protocol and the settings.
+
+The random numbers are seeded, so the noise protects nothing. Use this code for
+simulation only. It follows the live gate: when a gate change breaks its tests,
+update the study or retire it.
 """
 
 from __future__ import annotations
@@ -171,7 +175,8 @@ class Thresholdout:
     """Figure 1 of arXiv:1506.02629 for queries with values in [0, 1].
 
     ``one_sided`` is the paper's Remark 26: only a training mean above the
-    holdout mean counts as overfitting.
+    holdout mean counts as overfitting. This follows the remark's text. The
+    remark's formula has the two means the other way round.
     """
 
     def __init__(
@@ -224,7 +229,8 @@ def _thresholdout_consult(spec: Spec, rng: Random) -> Consult:
         reply = mechanism.answer((1 + seen.train_gain) / 2, (1 + seen.held_gain) / 2)
         if reply is None:
             return None
-        gain = 2 * reply - 1
+        # Rounding removes float error, so a gain equal to the bar stays equal.
+        gain = round(2 * reply - 1, 12)
         clean = not (spec.no_loss and seen.held_losses)
         return Reply(clean and gain > spec.bar, gain)
 
@@ -315,6 +321,7 @@ def draft(rng: Random, bits: int, world: World, *, real: bool) -> Edit:
     """
     if real:
         # Half the tasks fail, so fixing 2g of those lifts the pass rate by g.
+        # The real edit breaks no task, which favors the no-loss clause.
         return Edit(bernoulli_mask(rng, bits, 2 * world.true_gain), 0)
     return Edit(bernoulli_mask(rng, bits, world.churn), bernoulli_mask(rng, bits, world.churn))
 

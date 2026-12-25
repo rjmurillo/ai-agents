@@ -4,9 +4,10 @@ Question: is there a noise scale, threshold, and budget that leaves usable
 signal at the held-out sizes the optimizer loop produces (4 to 200 tasks)?
 
 The study tunes each arm on one seed and reports it on another. The control arm
-is the same mechanism with zero noise, so the gap between the two is what the
-noise buys. A second control has zero noise and shows the proposer one bit, as
-the ADR-087 controller does. ``sim.py`` holds the simulator.
+is the same mechanism with zero noise and gets as many tuning tries, so the gap
+between the two is what the noise buys. A second control has zero noise and
+shows the proposer one bit, as the ADR-087 controller does. ``sim.py`` holds the
+simulator, and ``summary.py`` prints the tables.
 
 Run it from the repository root:
 ``PYTHONPATH=.project-toolkit/analysis uv run python -m thresholdout_7685.study --output rows.csv``
@@ -184,10 +185,6 @@ ITERATIONS = (
 )
 
 
-def _every_setting(world: World, *, no_loss: bool) -> list[Spec]:
-    return [spec for grid in ITERATIONS for spec in grid(world, no_loss=no_loss)]
-
-
 def plain_grid(world: World, kind: str, *, no_loss: bool) -> list[Spec]:
     """Compare the held-out mean with the accept bar on every look.
 
@@ -198,26 +195,33 @@ def plain_grid(world: World, kind: str, *, no_loss: bool) -> list[Spec]:
     return [spec for cap in caps for spec in _bars(Spec(kind, cap=cap, no_loss=no_loss))]
 
 
-def noise_free_grid(world: World, *, no_loss: bool) -> list[Spec]:
-    """Control: every distinct setting above with sigma set to zero, plus a plain bar.
+def noise_free_grids(world: World, *, no_loss: bool) -> list[list[Spec]]:
+    """Control: each grid above with sigma set to zero, plus a plain bar.
 
     Returns:
-        The settings to try.
+        One list of settings per grid.
     """
-    silent = dict.fromkeys(
-        spec._replace(sigma=0.0) for spec in _every_setting(world, no_loss=no_loss)
+    silent = [
+        [spec._replace(sigma=0.0) for spec in grid(world, no_loss=no_loss)] for grid in ITERATIONS
+    ]
+    return [*silent, plain_grid(world, "bar", no_loss=no_loss)]
+
+
+def private_grids(world: World, *, no_loss: bool) -> list[list[Spec]]:
+    """Keep the settings of each grid above whose noise gives a small epsilon.
+
+    Returns:
+        One list of settings per grid that has any.
+    """
+    kept = (
+        [
+            spec
+            for spec in grid(world, no_loss=no_loss)
+            if pure_epsilon(world.held, spec.sigma, spec.budget) <= PRIVATE_EPSILON
+        ]
+        for grid in ITERATIONS
     )
-    return [*silent, *plain_grid(world, "bar", no_loss=no_loss)]
-
-
-def private_specs(world: World, *, no_loss: bool) -> list[Spec]:
-    """Every distinct setting above whose noise still gives a small epsilon.
-
-    Returns:
-        The settings to try.
-    """
-    pool = dict.fromkeys(_every_setting(world, no_loss=no_loss))
-    return [s for s in pool if pure_epsilon(world.held, s.sigma, s.budget) <= PRIVATE_EPSILON]
+    return [specs for specs in kept if specs]
 
 
 BASE_ARMS = {
@@ -228,6 +232,15 @@ BASE_ARMS = {
 
 def _rank(row: Tuned, ceiling: float) -> tuple[float, float]:
     return -row.rates.power_under(ceiling), row.rates.false_accept
+
+
+def best_of(rows: Iterable[Tuned]) -> Tuned:
+    """Pick the most feasible power. The lower false-accept rate breaks a tie.
+
+    Returns:
+        The best row.
+    """
+    return min(rows, key=lambda row: _rank(row, TUNE_CEILING))
 
 
 def _finalists(world: World, specs: Iterable[Spec], loops: int) -> Iterator[Tuned]:
@@ -254,11 +267,10 @@ def tune(world: World, specs: Iterable[Spec], *, loops: int) -> Tuned:
     short = max(1, loops // SCREEN_SHARE)
     screen = [
         Tuned(spec, measure(world, spec, loops=short, seed=TUNE_SEED, ceiling=SCREEN_CEILING))
-        for spec in specs
+        for spec in dict.fromkeys(specs)
     ]
     screen.sort(key=lambda row: _rank(row, SCREEN_CEILING))
-    finalists = _finalists(world, (row.spec for row in screen), loops)
-    return min(finalists, key=lambda row: _rank(row, TUNE_CEILING))
+    return best_of(_finalists(world, (row.spec for row in screen), loops))
 
 
 def noise_pays(noisy: float, noise_free: float) -> bool:
@@ -280,6 +292,8 @@ def _outcome(name: str, rates: Rates) -> Row:
 
 def _settings(name: str, spec: Spec, held: int) -> Row:
     return {
+        f"{name}_kind": spec.kind,
+        f"{name}_cap": spec.cap,
         f"{name}_threshold": round(spec.threshold, 4),
         f"{name}_sigma": round(spec.sigma, 5),
         f"{name}_budget": spec.budget,
@@ -289,9 +303,13 @@ def _settings(name: str, spec: Spec, held: int) -> Row:
     }
 
 
-def _run_cell(cell: Cell) -> Row:
-    # Tune every arm on one seed, then measure the winners on the other.
-    plan = cell.plan
+def run_cell(cell: Cell) -> Row:
+    """Tune every arm on one seed, then measure the winners on the other.
+
+    Returns:
+        The rates, the usable flags, and the chosen settings.
+    """
+    plan, no_loss = cell.plan, cell.no_loss
     world = World(
         cell.held,
         optimize_size(cell.held),
@@ -300,37 +318,35 @@ def _run_cell(cell: Cell) -> Row:
         horizon=plan.horizon,
     )
 
-    def best_of(specs: Iterable[Spec]) -> Tuned:
-        return tune(world, specs, loops=plan.tune_loops)
+    def tuned(grids: Iterable[list[Spec]]) -> list[Tuned]:
+        return [tune(world, specs, loops=plan.tune_loops) for specs in grids]
 
-    steps = [best_of(grid(world, no_loss=cell.no_loss)) for grid in ITERATIONS]
-    arms = BASE_ARMS | {
-        "thresholdout": max(steps, key=lambda step: step.rates.power_under(TUNE_CEILING)).spec,
-        "private": best_of(private_specs(world, no_loss=cell.no_loss)).spec,
-        "noise_free": best_of(noise_free_grid(world, no_loss=cell.no_loss)).spec,
-        "one_bit": best_of(plain_grid(world, "one_bit", no_loss=cell.no_loss)).spec,
+    steps = tuned(grid(world, no_loss=no_loss) for grid in ITERATIONS)
+    chosen = {
+        "thresholdout": best_of(steps).spec,
+        "private": best_of(tuned(private_grids(world, no_loss=no_loss))).spec,
+        "noise_free": best_of(tuned(noise_free_grids(world, no_loss=no_loss))).spec,
+        "one_bit": best_of(tuned([plain_grid(world, "one_bit", no_loss=no_loss)])).spec,
     }
     rates = {
         name: measure(world, spec, loops=plan.confirm_loops, seed=CONFIRM_SEED)
-        for name, spec in arms.items()
+        for name, spec in (BASE_ARMS | chosen).items()
     }
+    parts = [
+        *starmap(_outcome, rates.items()),
+        *(_settings(name, spec, cell.held) for name, spec in chosen.items()),
+    ]
     return {
         "horizon": plan.horizon,
         "true_gain": plan.true_gain,
         "scorer": cell.scorer,
         "held": cell.held,
-        "no_loss_clause": cell.no_loss,
-        **{
-            column: value
-            for outcome in starmap(_outcome, rates.items())
-            for column, value in outcome.items()
-        },
+        "no_loss_clause": no_loss,
         "noise_pays": noise_pays(
             rates["thresholdout"].power_under(FALSE_ACCEPT_CEILING),
             rates["noise_free"].power_under(FALSE_ACCEPT_CEILING),
         ),
-        **_settings("thresholdout", arms["thresholdout"], cell.held),
-        **_settings("private", arms["private"], cell.held),
+        **{column: value for part in parts for column, value in part.items()},
         **{
             f"tuned_{grid.__name__}": step.rates.power_under(TUNE_CEILING)
             for grid, step in zip(ITERATIONS, steps, strict=True)
@@ -351,15 +367,11 @@ def run_study(plan: Plan, *, workers: int | None = None) -> list[Row]:
         for no_loss in (True, False)
     ]
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(_run_cell, cells))
+        return list(pool.map(run_cell, cells))
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the study and write one CSV row per cell.
-
-    Returns:
-        The process exit code.
-    """
+def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    # Refuse bad input here, because a worker would report it only after a long run.
     defaults = Plan()
     parser = argparse.ArgumentParser(description="Run the ADR-087 Thresholdout study.")
     parser.add_argument("--horizon", type=int, default=defaults.horizon)
@@ -374,6 +386,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("every count and size must be positive")
     if not 0 < args.true_gain <= MAX_TRUE_GAIN:
         parser.error(f"--true-gain must be in (0, {MAX_TRUE_GAIN}]")
+    if not args.output.parent.is_dir():
+        parser.error(f"--output needs an existing folder: {args.output.parent}")
+    try:
+        for held in args.sizes:
+            optimize_size(held)
+    except ValueError as error:
+        parser.error(str(error))
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the study and write one CSV row per cell.
+
+    Returns:
+        The process exit code.
+    """
+    args = _parse(argv)
     plan = Plan(
         sizes=tuple(args.sizes),
         true_gain=args.true_gain,
