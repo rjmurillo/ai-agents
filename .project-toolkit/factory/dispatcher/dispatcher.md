@@ -74,7 +74,7 @@ Every other task takes the default pick.
 
 Before any nudge, including a quota canary or recovery nudge, configure the
 idle thread to its [saved route](#saved-routes) with `t3_thread_configure`. Then send the nudge.
-A canary leaves out `fallback_route`, as the full outage rule below says.
+A canary takes its route from the full outage rule below instead.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
@@ -111,10 +111,17 @@ authority. Before each grant, configure the thread to its saved route. Send no
 grant in a cycle where that call fails, and repeat step 2 in the next cycle.
 
 **Full outage.** An active [quota outage mode](../protocol.md#quota-outage-mode)
-keeps precedence, and no switch starts while it parks the workers. A canary
-tests the route that failed, so configure its thread to the saved route without
-`fallback_route`. If that canary starts, clear the worker's `fallback_route`. A
-recovery nudge to a worker with a pending switch is that switch nudge.
+keeps precedence, and no switch starts while it parks the workers. Alternate the
+canary by cycle, so that either provider can end the outage:
+
+- First, the saved route without `fallback_route`. If this canary starts, clear
+  the worker's `fallback_route`.
+- Next, the Claude fallback pick. If this canary starts, save the pick and the
+  run ID as the worker's `fallback_route`.
+
+Recovery nudges use saved routes. A worker whose OpenAI run still fails then
+switches in the normal way. A recovery nudge to a worker with a pending switch is
+that switch nudge.
 
 New launches still take their class pick or quota route. Leave a
 `pending_launch` unchanged: a switch needs the thread ID of an active worker.

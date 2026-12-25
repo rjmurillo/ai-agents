@@ -95,7 +95,9 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "This nudge replaces the never-started retry, so send only one of them.",
         "The worker in the active train slot gets no switch nudge.",
         "Send no grant in a cycle where that call fails, and repeat step 2",
-        "configure its thread to the saved route without `fallback_route`",
+        "Alternate the canary by cycle, so that either provider can end the outage",
+        "First, the saved route without `fallback_route`.",
+        "Next, the Claude fallback pick. If this canary starts, save the pick",
         "recovery nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
