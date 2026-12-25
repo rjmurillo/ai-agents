@@ -321,14 +321,10 @@ class TestCheckMergeReadiness:
             result = check_merge_readiness("o", "r", 42)
         assert result["CanMerge"] is False
         assert result["MergeStateStatus"] == "BLOCKED"
-        assert any("blocked" in r.lower() for r in result["Reasons"]), (
-            f"a BLOCKED merge state must name the blocker; reasons: {result['Reasons']}"
-        )
-        assert any(
-            "branch protection" in r.lower() or "review" in r.lower() for r in result["Reasons"]
-        ), (
-            "blocker reason should name branch protection / missing review "
-            f"decision; reasons: {result['Reasons']}"
+        # issue #7817: nothing in this payload names a cause, so the reason must
+        # say the cause is unknown instead of blaming a review or a rule.
+        assert any("BLOCKED and the cause is unknown" in r for r in result["Reasons"]), (
+            f"a BLOCKED merge state must keep a reason; reasons: {result['Reasons']}"
         )
 
     def test_blocked_state_no_other_blockers_still_blocks(self):
