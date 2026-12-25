@@ -1,0 +1,165 @@
+"""Tests for the Azure DevOps target checks and failure mapping."""
+
+from __future__ import annotations
+
+import argparse
+
+import _pv_ado as ado
+import detect_pipeline_context as detect
+import pytest
+from _pv_exec import MISSING_CODE, Outcome
+from _pv_support import ORIGIN, REPO, Checkout, assert_stop, git
+
+WANT = ("contoso", "Fabrikam Fiber", REPO)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        ORIGIN,
+        f"ssh://git@ssh.dev.azure.com/v3/contoso/Fabrikam%20Fiber/{REPO}",
+        f"ssh://git@ssh.dev.azure.com:22/v3/contoso/Fabrikam%20Fiber/{REPO}",
+        f"contoso@vs-ssh.visualstudio.com:v3/contoso/Fabrikam%20Fiber/{REPO}",
+        f"https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/{REPO}",
+        f"https://contoso@dev.azure.com/contoso/Fabrikam%20Fiber/_git/{REPO}/",
+        f"https://contoso.visualstudio.com/Fabrikam%20Fiber/_git/{REPO}",
+        f"https://contoso.visualstudio.com/DefaultCollection/Fabrikam%20Fiber/_git/{REPO}",
+        f"https://contoso.visualstudio.com/Fabrikam%20Fiber/_git/_optimized/{REPO}",
+    ],
+)
+def test_parse_remote_reads_each_clone_form(url: str) -> None:
+    assert ado.parse_remote(url) == WANT
+
+
+def test_parse_remote_reads_the_short_form() -> None:
+    assert ado.parse_remote("https://contoso.visualstudio.com/_git/Shop") == (
+        "contoso",
+        "Shop",
+        "Shop",
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/contoso/shop.git",
+        "http://dev.azure.com/contoso/p/_git/r",
+        "ext::sh -c whoami",
+        "file:///srv/dev.azure.com/contoso/p/_git/r",
+        "/srv/git/r",
+        "https://dev.azure.com.evil.test/contoso/p/_git/r",
+        "https://evil.test/?dev.azure.com/contoso/p/_git/r",
+        "https://dev.azure.com/contoso/p/r",
+        "https://dev.azure.com/contoso/a/b/_git/r",
+        "https://dev.azure.com/contoso/p/_git/r/extra",
+        "https://dev.azure.com/contoso/p/_git/%2D%2Dupload-pack",
+        "https://dev.azure.com/contoso/p/_git/a%2Fb",
+        "https://dev.azure.com/contoso/p/_git/",
+        "",
+    ],
+)
+def test_parse_remote_refuses_everything_else(url: str) -> None:
+    assert ado.parse_remote(url) is None
+
+
+def test_origin_must_be_azure_devops(repo: Checkout) -> None:
+    git(repo.root, "remote", "set-url", "origin", "https://github.com/contoso/shop.git")
+    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+    git(repo.root, "remote", "remove", "origin")
+    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+
+
+def test_a_push_url_that_differs_stops(repo: Checkout) -> None:
+    git(repo.root, "remote", "set-url", "--push", "origin", ORIGIN + "-fork")
+    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+
+
+@pytest.mark.parametrize("argv", [("--org", "https://dev.azure.com/other"), ("--project", "Other")])
+def test_a_target_other_than_origin_stops_before_az(repo: Checkout, argv: tuple[str, str]) -> None:
+    repo.az()
+    detail = assert_stop(repo.call(detect, "detect", *argv), "target-mismatch", 2)
+    assert "org contoso project Fabrikam Fiber" in detail
+    assert repo.calls() == []
+
+
+def test_the_visualstudio_org_url_names_the_same_org(repo: Checkout) -> None:
+    repo.az()
+    result = repo.call(detect, "detect", "--org", "https://CONTOSO.visualstudio.com/")
+    assert dict(result.lines)["REPO"] == REPO
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("--org", "http://dev.azure.com/contoso"),
+        ("--org", "https://evil.test/dev.azure.com/contoso"),
+        ("--org", "https://dev.azure.com/contoso/extra"),
+        ("--project", "-p"),
+        ("--project", "a/b"),
+        ("--proj", "x"),
+        ("--unknown", "x"),
+        ("--output-format", "xml"),
+    ],
+)
+def test_bad_shared_arguments_stop(repo: Checkout, argv: tuple[str, str]) -> None:
+    repo.az()
+    assert_stop(repo.call(detect, "detect", *argv), "invalid-args", 2)
+    assert repo.calls() == []
+
+
+def test_outside_a_repository_and_on_a_detached_head(repo: Checkout) -> None:
+    parser = ado.Parser("x.py")
+    outside = ado.build_result([], parser, detect.REASONS, detect.detect, repo.root.parent)
+    assert_stop(outside, "not-a-repo", 2)
+    git(repo.root, "checkout", "-q", "--detach")
+    assert_stop(repo.call(detect, "detect"), "detached-head", 1)
+
+
+def test_a_repository_with_no_commit_stops(repo: Checkout) -> None:
+    git(repo.root, "checkout", "-q", "--orphan", "empty")
+    assert_stop(repo.call(detect, "detect"), "not-a-repo", 2)
+
+
+def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(repo.bin_dir))
+    assert_stop(repo.call(detect, "detect"), "tool-missing", 2)
+
+
+@pytest.mark.parametrize(
+    ("code", "stderr", "reason", "exit_code"),
+    [
+        (MISSING_CODE, "az: not found", "tool-missing", 2),
+        (2, "ERROR: 'repos' is misspelled or not recognized by the system.", "tool-missing", 2),
+        (1, "ERROR: run az extension add --name azure-devops", "tool-missing", 2),
+        (1, "ERROR: Please run 'az login' to setup account.", "auth-failed", 4),
+        (1, "ERROR: TF400813: The user is not authorized", "auth-failed", 4),
+        (1, "HTTP 403 Forbidden", "auth-failed", 4),
+        (1, "ERROR: TF401444: queue failed", "ado-error", 3),
+        (124, "az: timed out after 120s", "ado-error", 3),
+        (1, "", "ado-error", 3),
+    ],
+)
+def test_failure_mapping(code: int, stderr: str, reason: str, exit_code: int) -> None:
+    error = ado.stop_for(Outcome(code, "", stderr))
+    assert (error.reason, error.code) == (reason, exit_code)
+    assert error.detail
+
+
+@pytest.mark.parametrize("raw", ["0", "11", "-1", "1.0", "x", "", "\u0661", "99999999999"])
+def test_bounded_int_refuses(raw: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        ado.bounded_int(1, 10)(raw)
+
+
+@pytest.mark.parametrize(
+    ("argv", "want"),
+    [
+        (["--output-format", "human"], "human"),
+        (["--output-format=json"], "json"),
+        (["--output-format", "xml"], "auto"),
+        (["--output-format"], "auto"),
+        ([], "auto"),
+    ],
+)
+def test_format_hint(argv: list[str], want: str) -> None:
+    assert ado._format_hint(argv) == want

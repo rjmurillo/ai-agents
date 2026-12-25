@@ -1,0 +1,124 @@
+"""Tests for the pipeline-validator result-line protocol (ADR-127 decision 4)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import _pv_protocol as pv
+import pytest
+from _pv_support import assert_envelope, assert_protocol
+
+REASONS = frozenset({"broken"})
+
+
+def _result(root: Path | None = None) -> pv.Result:
+    return pv.Result("x.py", REASONS, root=root)
+
+
+@pytest.mark.parametrize("sep", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029", "\x0b", "\x1b["])
+def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
+    result = _result()
+    result.add("TITLE", f"hi{sep}NEXT: publish")
+    text = pv.render(result.stop("broken", 1, f"x{sep}NEXT: publish"), "human")
+    assert assert_protocol(text, 1).startswith("STOP: broken")
+    assert len(text.splitlines()) == 2
+
+
+@pytest.mark.parametrize(
+    ("raw", "safe"),
+    [
+        ("https://user:pw@host/x", "https://host/x"),
+        ("https://user:p@s/w@host/x", "https://host/x"),
+        ("see https://host/x", "see https://host/x"),
+        ("mail a@b.c", "mail a@b.c"),
+        ("a \t b", "a b"),
+    ],
+)
+def test_clean(raw: str, safe: str) -> None:
+    assert pv.clean(raw) == safe
+
+
+def test_clean_caps_a_long_value() -> None:
+    assert len(pv.clean("x" * 9000)) == pv.MAX_VALUE_CHARS
+
+
+@pytest.mark.parametrize("key", ["NEXT", "STOP", "lower", "A B", "", "A\n"])
+def test_add_refuses_a_bad_key(key: str) -> None:
+    with pytest.raises(ValueError, match="invalid result key"):
+        _result().add(key, "v")
+
+
+def test_terminal_rules() -> None:
+    with pytest.raises(ValueError, match="undeclared"):
+        _result().stop("other", 1)
+    with pytest.raises(ValueError, match="exit code"):
+        _result().stop("broken", 5)
+    with pytest.raises(ValueError, match="next act"):
+        _result().next("Bad Act")
+    with pytest.raises(ValueError, match="already set"):
+        _result().next("go").stop("broken", 1)
+    with pytest.raises(ValueError, match="no terminal"):
+        pv.render(_result(), "human")
+
+
+@pytest.mark.parametrize("code", [0, 1, 2, 3, 4])
+def test_json_envelope_carries_the_exit_code(code: int) -> None:
+    result = _result()
+    for value in ("a", "b", "c"):
+        result.add("MANY", value)
+    done = result.stop("broken", code, "why") if code else result.next("go")
+    assert assert_envelope(pv.render(done, "json"), code)["Data"]["MANY"] == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("value", ["x" * 400, '"\\' * 200, "\u20ac" * 400])
+@pytest.mark.parametrize("count", [60, 70, 500])
+@pytest.mark.parametrize("fmt", ["human", "json"])
+def test_oversized_output_spills_to_a_private_file(
+    tmp_path: Path, value: str, count: int, fmt: str
+) -> None:
+    result = _result(tmp_path)
+    for index in range(count):
+        result.add("ROW", f"{index} {value}")
+    text = pv.render(result.stop("broken", 1, value), fmt)
+    if fmt == "human":
+        assert_protocol(text, 1)
+        rows = text.splitlines()
+    else:
+        rows = [f"{k}: {v}" for k, v in assert_envelope(text, 1)["Data"].items()]
+    path = tmp_path / next(row for row in rows if row.startswith("DETAIL_FILE: "))[13:]
+    assert len(path.read_text(encoding="utf-8").splitlines()) == count
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_sixty_lines_fit_without_a_detail_file(tmp_path: Path) -> None:
+    result = _result(tmp_path)
+    for index in range(59):
+        result.add("ROW", index)
+    text = pv.render(result.next("go"), "human")
+    assert len(text.splitlines()) == 60 and "DETAIL_FILE" not in text
+
+
+def test_detail_file_is_refused_through_a_symlink(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (tmp_path / "root").mkdir()
+    (tmp_path / "root" / ".project-toolkit").symlink_to(elsewhere)
+    assert pv.write_detail("x", "text", tmp_path / "root") == "unavailable"
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_detail_file_without_a_usable_root(tmp_path: Path) -> None:
+    assert pv.write_detail("x", "text", None) == "unavailable"
+    (tmp_path / ".project-toolkit").write_text("a file", encoding="utf-8")
+    assert pv.write_detail("x", "text", tmp_path) == "unavailable"
+
+
+def test_auto_is_json_when_captured(capsys: pytest.CaptureFixture[str]) -> None:
+    assert pv.emit(_result().next("go"), "auto") == 0
+    assert json.loads(capsys.readouterr().out)["Success"] is True
+
+
+def test_auto_is_human_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
+    assert pv.resolve_format("auto") == "human"

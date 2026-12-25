@@ -1,0 +1,12 @@
+{
+  "skill": "pipeline-validator",
+  "scenario_file": "evals/skills/pipeline-validator/",
+  "reason": "ADR-127 decision 7 item 8: this scenario graded a fixed step that moves into a pipeline-validator script. A deterministic test replaces it.",
+  "retired": [
+    {
+      "scenario": "S2",
+      "test": "tests/skills/pipeline-validator/test_detect_pipeline_context.py::test_pr_show_is_scoped_by_id_only",
+      "moved_to": "detect_pipeline_context.py PR query"
+    }
+  ]
+}
