@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from operator import itemgetter
 from typing import TYPE_CHECKING, cast
 
@@ -103,6 +104,46 @@ def test_a_defect_the_script_never_reports_exits_2(
     fixes = [NEEDS_BLOCKED_BY, NEEDS_SIGNAL, NEVER_PRINTED]
     expect_equal(runner.main(_cases_file(tmp_path, fixes)), runner.EXIT_CONFIG)
     expect("open defect: never printed" in capsys.readouterr().err, "no reason")
+
+
+def test_a_valid_milestone_never_reaches_github(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An empty PATH hides gh, so a real lookup would break the case."""
+    monkeypatch.setenv("PATH", str(tmp_path))
+    argv = _cases_file(tmp_path, [NEEDS_BLOCKED_BY, NEEDS_SIGNAL], **{"--milestone": "v1"})
+    expect_equal(runner.main(argv), runner.EXIT_OK)
+    expect("failed runs: 1 (floor 1)" in capsys.readouterr().out, "the milestone case failed")
+
+
+@pytest.mark.skipif(not runner.HAS_FILE_MODES, reason="needs POSIX file modes")
+def test_a_private_tmpdir_does_not_hide_the_file_mode_defect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tmp_path.chmod(0o700)
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    case = next(case for case in CASES if case["id"] == "control-file-mode")
+    expect_equal(runner.score(case).failed_runs, 1)
+
+
+def test_file_mode_cases_are_skipped_without_file_modes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "HAS_FILE_MODES", False)
+    expect_equal(runner.main([]), runner.EXIT_OK)
+    output = capsys.readouterr()
+    expect_equal(output.err.count("skipped"), 3)
+    expect("of 12" in output.out, "a skipped case was scored")
+
+
+def test_a_false_file_switch_is_off() -> None:
+    """``missing: false`` writes the file, and ``create: false`` does not write it again."""
+    body: runner.BodyFile = {"text": "Context.\n", "mode": "600", "missing": False}
+    fix: runner.Fix = {**NEEDS_BLOCKED_BY, "create": False}
+    args = {"--title": "T", "--source": "agent", "--signal": "run 1 failed"}
+    case: runner.Case = {"id": "c", "group": "g", "args": args, "fixes": [fix], "file": body}
+    expect_equal(runner.score(case).failed_runs, 1)
 
 
 def test_an_unreadable_cases_file_exits_2(tmp_path: Path) -> None:

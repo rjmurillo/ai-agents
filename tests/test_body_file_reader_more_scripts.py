@@ -76,8 +76,8 @@ def _refusing(call: Callable[[], str], name: str) -> str:
 
 
 def _read_with_new_issue(path: Path, _area: Area) -> str:
-    body = _NEW_ISSUE._read_body(argparse.Namespace(body="", body_file=str(path)), "json")
-    if isinstance(body, int):
+    body = _NEW_ISSUE._read_body(argparse.Namespace(body="", body_file=str(path)))
+    if not isinstance(body, str):
         raise RefusedError("new_issue.py")
     return body
 

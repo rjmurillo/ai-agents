@@ -7,7 +7,8 @@ the error message names, and runs again until exit 0. Every exit 2 costs one fai
 
 The floor of a case is one failed run when it has a defect and zero when it has none. The
 runner loads the script from the checkout this file lives in, so the same runner and cases
-measure an old commit and a new one. Dry runs name the repository, so nothing calls GitHub.
+measure an old commit and a new one. Dry runs name the repository and the runner replaces
+the milestone lookup, so nothing calls GitHub.
 
 An error that starts with "If" states a condition the caller can check, such as a body
 without a Step 0 block. The runner ignores it. Any other error must name an open defect.
@@ -25,6 +26,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import re
 import runpy
 import sys
@@ -44,6 +46,12 @@ EXIT_ABOVE_FLOOR = 1
 EXIT_CONFIG = 2
 USAGE_ERROR = 2
 CONDITIONAL = "If "
+# The strict body reader accepts a group-writable file below an owner-only directory, and a
+# private TMPDIR is one. The shared temp directory is not.
+_SHARED_TEMP = Path(os.sep, "tmp")
+TEMP_ROOT = _SHARED_TEMP if _SHARED_TEMP.is_dir() else None
+# Windows has no group-writable mode, so a file-mode defect cannot exist there.
+HAS_FILE_MODES = os.name != "nt"
 _ENTRY = re.compile(r"(?:^\d+ usage errors:)? ?\[\d+\] ")
 
 
@@ -100,8 +108,12 @@ def _apply(change: Fix, case: Case, args: dict[str, str], path: Path) -> None:
         args[flag] = args[flag].replace(old, new)
     if "chmod" in change:
         path.chmod(int(change["chmod"], 8))
-    if "create" in change and "file" in case:
+    if change.get("create") and "file" in case:
         _write(path, case["file"])
+
+
+def _milestone_exists(*_args: str | None) -> None:
+    """Stand in for the lookup that asks GitHub for the milestone."""
 
 
 def _run(args: dict[str, str]) -> tuple[int, list[str]]:
@@ -111,8 +123,11 @@ def _run(args: dict[str, str]) -> tuple[int, list[str]]:
         The exit code, and each error the message lists.
     """
     argv = [*(f"{flag}={value}" for flag, value in args.items()), *FIXED_ARGS]
+    script = runpy.run_path(str(NEW_ISSUE))
+    if "_milestone" in script:
+        script["_milestone"].check_milestone = _milestone_exists
     with contextlib.redirect_stdout(io.StringIO()) as output:
-        code = cast("int", runpy.run_path(str(NEW_ISSUE))["main"](argv))
+        code = cast("int", script["main"](argv))
     if code == 0:
         return code, []
     message = cast("str", json.loads(output.getvalue())["Error"]["Message"])
@@ -152,13 +167,12 @@ def score(case: Case) -> Score:
     still_open = list(case["fixes"])
     args = dict(case["args"])
     failed = 0
-    with tempfile.TemporaryDirectory() as name:
+    with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as name:
         path = Path(name) / "body.md"
-        # The strict body reader accepts a group-writable file in an owner-only directory.
         path.parent.chmod(0o755)
         if "file" in case:
             args["--body-file"] = str(path)
-            if "missing" not in case["file"]:
+            if not case["file"].get("missing"):
                 _write(path, case["file"])
         while (result := _run(args))[0] != 0:
             failed += 1
@@ -203,7 +217,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         for case in json.loads(args.cases.read_text(encoding="utf-8"))["cases"]:
             current = case["id"]
-            scores.append(score(case))
+            if HAS_FILE_MODES or not any("chmod" in change for change in case["fixes"]):
+                scores.append(score(case))
+            else:
+                print(f"skipped, no file modes on this system: {current}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"error: {current}: {error}", file=sys.stderr)
         return EXIT_CONFIG
