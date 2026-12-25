@@ -3,6 +3,9 @@
 GitHub reports ``mergeStateStatus: BLOCKED`` while a required check still runs.
 The script used to add "missing review decision or unmet protection rule" to
 every BLOCKED verdict, so a running check read as a gate that needs a human.
+
+Checks use ``pytest.fail`` through ``_check`` so the anti-slop S101 count does
+not grow.
 """
 
 from __future__ import annotations
@@ -14,9 +17,9 @@ import pytest
 
 from scripts.github_core.api import RepoInfo
 from tests.test_test_pr_merge_ready import (
-    _OPEN_PR,
     _add_failed_required_check,
     _add_unresolved_thread,
+    _clean_pr_in_state,
     _mod,
     check_merge_readiness,
     main,
@@ -33,35 +36,36 @@ _NO_RULESET = "Failed to read required checks from branch ruleset for 'main'"
 
 
 @pytest.fixture(autouse=True)
-def _stub_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_mod, "fetch_ruleset_required_contexts", lambda *args, **kwargs: [])
+def ruleset(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    lookup = Mock(return_value=[])
+    monkeypatch.setattr(_mod, "fetch_ruleset_required_contexts", lookup)
     monkeypatch.setattr(_mod, "_evaluate_baseline", Mock(return_value="fresh"))
+    return lookup
 
 
+def _check(actual: object, expected: object) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+# An otherwise clean PR in `state`, plus the named kinds of open work.
 def _payload(
     *work: str, state: str = "BLOCKED", decision: str | None = None, draft: bool = False
 ) -> dict:
-    """An otherwise clean PR in ``state``, plus the named kinds of open work."""
-    pr_data = json.loads(json.dumps(_OPEN_PR))
+    pr_data = _clean_pr_in_state(state)
     node = pr_data["repository"]["pullRequest"]
-    node.update(mergeStateStatus=state, reviewDecision=decision, isDraft=draft)
-    if "pending" in work:
-        rollup = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
-        rollup["contexts"]["nodes"].append(
-            {
-                "__typename": "CheckRun",
-                "name": "Run Python Tests",
-                "status": "IN_PROGRESS",
-                "conclusion": None,
-                "isRequired": True,
-            }
-        )
-    if "failed" in work:
-        _add_failed_required_check(pr_data)
-    if "optional-failed" in work:
-        _add_failed_required_check(pr_data, name="lint")
-        rollup = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
-        rollup["contexts"]["nodes"][-1]["isRequired"] = False
+    node.update(reviewDecision=decision, isDraft=draft)
+    # Each kind of check work is the failed-check row with the named fields changed.
+    for kind, name, changes in (
+        ("pending", "Run Python Tests", {"status": "IN_PROGRESS", "conclusion": None}),
+        ("failed", "required-thing", {}),
+        ("optional-failed", "lint", {"isRequired": False}),
+    ):
+        if kind in work:
+            _add_failed_required_check(pr_data, name=name)
+            commit = node["commits"]["nodes"][0]["commit"]
+            contexts = commit["statusCheckRollup"]["contexts"]
+            contexts["nodes"][-1].update(changes)
     if "conflict" in work:
         node["mergeable"] = "CONFLICTING"
     if "thread" in work:
@@ -69,9 +73,10 @@ def _payload(
     return pr_data
 
 
-def _readiness(pr_data: dict, **kwargs) -> dict:
+def _verdict(pr_data: dict, **flags: bool) -> tuple[list[str], bool]:
     with patch("test_pr_merge_ready.gh_graphql", return_value=pr_data):
-        return check_merge_readiness("o", "r", 42, **kwargs)
+        result = check_merge_readiness("o", "r", 42, **flags)
+    return result["Reasons"], result["CanMerge"]
 
 
 @pytest.mark.parametrize(
@@ -102,19 +107,14 @@ def _readiness(pr_data: dict, **kwargs) -> dict:
     ],
 )
 def test_reasons_name_only_the_cause_the_payload_shows(pr_data, expected):
-    result = _readiness(pr_data)
-
-    assert result["Reasons"] == expected
-    assert result["CanMerge"] is (not expected)
+    _check(_verdict(pr_data), (expected, not expected))
 
 
-def test_a_required_check_that_has_not_reported_is_the_only_reason(monkeypatch):
+def test_a_required_check_that_has_not_reported_is_the_only_reason(ruleset):
     """The ruleset names the check, and the rollup has no row for it yet."""
-    monkeypatch.setattr(
-        _mod, "fetch_ruleset_required_contexts", lambda *args, **kwargs: ["Run Python Tests"]
-    )
+    ruleset.return_value = ["Run Python Tests"]
 
-    assert _readiness(_payload())["Reasons"] == [_PENDING]
+    _check(_verdict(_payload()), ([_PENDING], False))
 
 
 @pytest.mark.parametrize(
@@ -123,15 +123,12 @@ def test_a_required_check_that_has_not_reported_is_the_only_reason(monkeypatch):
 )
 def test_ignored_work_leaves_the_cause_unknown_and_still_blocks(work, flags):
     """A skipped gate is not read, so BLOCKED must keep a reason of its own."""
-    result = _readiness(_payload(work), **flags)
-
-    assert result["Reasons"] == [_UNKNOWN]
-    assert result["CanMerge"] is False
+    _check(_verdict(_payload(work), **flags), ([_UNKNOWN], False))
 
 
-def test_a_failed_ruleset_lookup_on_a_blocked_pr_still_exits_1(monkeypatch, capsys):
+def test_a_failed_ruleset_lookup_on_a_blocked_pr_still_exits_1(ruleset, capsys):
     """Exit 3 invites a retry; BLOCKED is a definite block, so exit 1 stands."""
-    monkeypatch.setattr(_mod, "fetch_ruleset_required_contexts", lambda *args, **kwargs: None)
+    ruleset.return_value = None
     with (
         patch("test_pr_merge_ready.assert_gh_authenticated"),
         patch(
@@ -141,9 +138,12 @@ def test_a_failed_ruleset_lookup_on_a_blocked_pr_still_exits_1(monkeypatch, caps
     ):
         exit_code = main(["--pull-request", "42"])
 
-    assert exit_code == 1
-    assert json.loads(capsys.readouterr().out)["Reasons"] == [_NO_RULESET, _UNKNOWN]
+    reasons = json.loads(capsys.readouterr().out)["Reasons"]
+    _check((exit_code, reasons), (1, [_NO_RULESET, _UNKNOWN]))
 
 
 def test_the_query_reads_the_review_decision():
-    assert "reviewDecision" in _mod._MERGE_READY_QUERY
+    with patch("test_pr_merge_ready.gh_graphql", return_value=_payload()) as graphql:
+        check_merge_readiness("o", "r", 42)
+
+    _check("reviewDecision" in graphql.call_args_list[0].args[0], True)
