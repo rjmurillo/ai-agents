@@ -213,4 +213,4 @@ uv run python $S --true-gain 0.1 --tune-loops 500 --confirm-loops 4000 --output 
 uv run python $S --true-gain 0.3 --tune-loops 500 --confirm-loops 4000 --output g3.csv
 ```
 
-The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit 6bfafcba8e (2026-12-25) produced them.
+The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit 6bfafcba8e (2026-12-25) produced them, before the script became two modules.
