@@ -91,6 +91,11 @@ OpenAI route that failed to start, or that ended on a provider error such as a
    thread for the issue. Add the returned run ID to `fallback_route`, and reuse
    the saved request ID if the reply was lost.
 
+This nudge replaces the never-started retry, so send only one of them. After a
+failed merge train grant, do steps 1 and 2 only. The [merge train](#merge-train)
+then sends its next grant on the saved route, because a nudge never carries
+merge authority.
+
 A provider failure is not a stall or a failed run. It does not make the task
 harder, and its nudge does not spend the stall nudge. Switch a worker at most
 once. If the configure call fails, or the Claude run never starts, repeat steps

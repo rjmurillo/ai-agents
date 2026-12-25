@@ -92,6 +92,8 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "It does not make the task harder",
         "does not spend the stall nudge",
         "Switch a worker at most once",
+        "This nudge replaces the never-started retry, so send only one of them.",
+        "After a failed merge train grant, do steps 1 and 2 only.",
     ],
 )
 def test_dispatcher_states_the_ruling(phrase: str) -> None:
