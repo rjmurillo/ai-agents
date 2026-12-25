@@ -75,9 +75,9 @@ complete result, and names it on stderr. Run that pass again.
 The verdict is per case and not on the mean. One protective case among ten moves
 the mean by 0.1, which is not above the noise floor of the mechanism probe.
 
-One screening run per rule is enough to start. A rule that a case depends on
-fails that run, and a rule that is missed by chance is reported as unprotected,
-which is the safe side.
+One screening run per rule is enough to start. When a case depends on a rule, the
+case fails that run. When a run misses the fall by chance, the report calls the
+rule unprotected, which is the safe side.
 
 ## Run it
 
@@ -128,8 +128,8 @@ How far to trust it:
   rules. No shipped `SKILL.md` had one on 2026-12-25.
 - `unprotected` does not mean the rule is useless. It means this corpus cannot
   tell.
-- A case that passes without the whole skill is assumed to pass without one rule
-  of it.
+- The check assumes that a case that passes without the whole skill also passes
+  without one rule of it.
 - A report holds for one model and one version of the skill and its cases. Any
   edit to `SKILL.md` makes `check` report it as stale. An edit to another file of
   the skill prints a note only.
