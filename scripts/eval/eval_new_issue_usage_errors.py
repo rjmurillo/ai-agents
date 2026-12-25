@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Count the failed ``new_issue.py`` runs before a caller has fixed every usage error.
 
 Each case is a command line with known defects. The runner plays a caller that knows only
