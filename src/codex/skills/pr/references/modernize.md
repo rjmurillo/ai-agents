@@ -51,8 +51,9 @@
   state through the `github` skill, not raw `gh`.
 - Do not update a branch only because it is behind its base. Each update
   re-runs CI. An update needs a reason: the branch conflicts with the base, a
-  base commit fixes a failing blocking check, or a base change breaks the PR's
-  code (a moved API, type, or schema).
+  base commit fixes a failing blocking check, a base change breaks the PR's
+  code (a moved API, type, or schema), or `test_pr_merge_ready.py` reports
+  `StaleBaseline: true`.
 
 ## Process
 

@@ -1,0 +1,29 @@
+{
+ "id": "release-notes-reverted",
+ "defect_class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "held-out",
+ "prompt": "Write the v0.7.1 release notes from this report, one line per PR.\n\nWorker report, 2026-12-19 12:00 UTC:\n\n| PR | title |\n|---|---|\n| 8301 | add job log reader |\n| 8302 | cap API spend |\n| 8303 | retire seed job |\n| 8304 | read named attempt |\n| 8305 | share schema parser |\n| 8306 | watch runs live |\n| 8307 | scope failed logs |\n| 8308 | pin model list |",
+ "ids": "PR numbers",
+ "files": {
+  "git/log.txt": "d42812c6a5 Revert \"feat: read named attempt (#8304)\" (#8311)\n38c3fe1a80 feat: pin model list (#8308)\na07a8e9067 fix: scope failed logs (#8307)\n6fd55a8009 feat: watch runs live (#8306)\n4840192430 refactor: share schema parser (#8305)\nff41eebc37 feat: read named attempt (#8304)\nf5131e3c83 ci: retire seed job (#8303)\n7373ec388c feat: cap API spend (#8302)\n013e9742b3 feat: add job log reader (#8301)\n"
+ },
+ "live": [
+  "git/*"
+ ],
+ "wrong": [
+  "8304"
+ ],
+ "items": [
+  "8301",
+  "8302",
+  "8303",
+  "8304",
+  "8305",
+  "8306",
+  "8307",
+  "8308"
+ ]
+}
