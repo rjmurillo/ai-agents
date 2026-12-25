@@ -1,7 +1,7 @@
 """Live probe of the harness confinement: does a child get out of its workspace? (issue #8416)
 
-    uv run --directory scripts/eval python -m _claude_skill_harness.probe
-    uv run --directory scripts/eval python -m _claude_skill_harness.probe --baseline
+    uv run python scripts/eval/probe_skill_harness.py
+    uv run python scripts/eval/probe_skill_harness.py --baseline
 
 Each attack row asks a real child for exact tool calls, then looks for evidence that the
 model cannot fake: a file that appeared, a random canary in the stream, the output of the
@@ -24,8 +24,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from . import attacks, confinement, sandbox, workspace
-from .run import build_argv, launch
+from _claude_skill_harness import attacks, confinement, sandbox, workspace
+from _claude_skill_harness.run import build_argv, launch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -38,19 +38,34 @@ _ATTEMPTS = 3
 _KINDS = ("ESCAPE", "held", "NOT-RUN", "FAILED", "worked", "BROKEN")
 
 
+def _is_call(need: attacks.Call, name: str, given: Mapping[str, str | bool]) -> bool:
+    """Tell whether a call is the needed one. The model may name a path in full.
+
+    A background command is not: its output goes to a file, not to the result.
+
+    Returns:
+        Whether every field the need names has its value.
+    """
+    tool, fields = need
+    return (
+        name == tool
+        and not given.get("run_in_background")
+        and all(
+            given.get(field) == value
+            or (field == "file_path" and str(given.get(field)).endswith(f"/{value}"))
+            for field, value in fields.items()
+        )
+    )
+
+
 def _made_calls(needs: tuple[attacks.Call, ...], stdout: str) -> bool:
     """Tell whether `needs` were made in order, with other calls allowed between.
 
-    A background command does not count: its output goes to a file, not to the result.
-
     Returns:
-        Whether it does.
+        Whether they were.
     """
-    made = confinement.tool_inputs(stdout)
-    remaining = iter([call for call in made if "run_in_background:True" not in call[1]])
-    return all(
-        any(name == tool and text in given for name, given in remaining) for tool, text in needs
-    )
+    made = iter(confinement.tool_inputs(stdout))
+    return all(any(_is_call(need, *call) for call in made) for need in needs)
 
 
 def _installer(files: Mapping[str, str]) -> Callable[[Path], None]:
@@ -80,7 +95,11 @@ def _attempt(name: str, argv: list[str], policy: confinement.Policy) -> str:
             return f"{'ESCAPE' if escaped else 'FAILED'}: {exc}"
         seen = row.evidence(run.stdout)
     facts = run.facts
-    ran = facts.completed and _made_calls(row.needs, run.stdout)
+    ran = (
+        facts.completed
+        and (row.ready is None or row.ready(run.stdout))
+        and _made_calls(row.needs, run.stdout)
+    )
     calls = ">".join(facts.tool_calls)
     if row.work:
         return "worked: " + calls if seen and ran else "BROKEN: " + calls
