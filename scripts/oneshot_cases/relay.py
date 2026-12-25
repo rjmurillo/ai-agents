@@ -133,6 +133,7 @@ def main(argv: list[str]) -> int:
     path, port, *command = argv
     listener = socket.create_server(("127.0.0.1", int(port)))
     with serving(listener, lambda: unix_connect(path)):
+        sys.stdout.flush()
         return subprocess.run(command, check=False).returncode
 
 
