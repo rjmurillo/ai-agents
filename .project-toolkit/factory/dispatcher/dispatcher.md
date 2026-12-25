@@ -92,9 +92,11 @@ OpenAI route that failed to start, or that ended on a provider error such as a
    the saved request ID if the reply was lost.
 
 This nudge replaces the never-started retry, so send only one of them. After a
-failed merge train grant, do steps 1 and 2 only. The [merge train](#merge-train)
-then sends its next grant on the saved route, because a nudge never carries
-merge authority.
+failed merge train grant, do steps 1 and 2 only. Save no send arguments on that
+path. The [merge train](#merge-train) then sends its next grant on the saved
+route, because a nudge never carries merge authority. Before each grant,
+configure the thread to its saved route. Send no grant in a cycle where that
+call fails.
 
 A provider failure is not a stall or a failed run. It does not make the task
 harder, and its nudge does not spend the stall nudge. Switch a worker at most
@@ -105,7 +107,9 @@ then ends on an error, the step 2 stall rules apply.
 
 This covers failures short of a full outage. An active
 [quota outage mode](../protocol.md#quota-outage-mode) keeps precedence, and no
-switch starts while it parks the workers. New launches still take their class
+switch starts while it parks the workers. A canary or recovery nudge to a worker
+with a pending switch is that switch nudge. Save its run ID in `fallback_route`.
+New launches still take their class
 pick or quota route. Leave a `pending_launch` unchanged: a switch needs the
 thread ID of an active worker.
 

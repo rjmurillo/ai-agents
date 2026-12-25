@@ -94,6 +94,8 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "Switch a worker at most once",
         "This nudge replaces the never-started retry, so send only one of them.",
         "After a failed merge train grant, do steps 1 and 2 only.",
+        "Send no grant in a cycle where that call fails.",
+        "nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
 def test_dispatcher_states_the_ruling(phrase: str) -> None:
