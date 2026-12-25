@@ -184,7 +184,8 @@ silent model fallback also counts as mixed models.
   the file stays. The next run moves it to `charges.jsonl` and runs the cell
   again. With `--ceiling-usd`, that run first refuses (exit 2), because the
   cell may have billed: add `"cost_usd": <amount>` from the account usage to
-  the file, so every later budget counts it. A timed-out cell keeps the
+  the file, so every later budget counts it. A `cost_usd` that is there but is
+  not an amount refuses in both modes. A timed-out cell keeps the
   stream events it wrote before the timeout in its trace file.
 - Ctrl+C kills the CLI's whole process group before the runner exits, so no
   model call keeps running after you stop the run.
@@ -283,6 +284,6 @@ python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 |---|---|
 | 0 | ok |
 | 1 | A cell errored, 3 errored cells in a row stopped the run, a ceiling you passed stopped the run or could not count a cell with no cost, or `score` found errors or a gap |
-| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, with a ceiling an in-flight marker or a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
+| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, an in-flight marker with a malformed cost, with a ceiling an in-flight marker or a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
 | 3 | Claude CLI missing, or git HEAD unreadable |
 | 4 | A metered credential is set, or `claude auth status` reports no claude.ai subscription login |
