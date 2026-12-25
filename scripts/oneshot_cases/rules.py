@@ -83,6 +83,7 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
         class also holds what it inherits from a class of the same file.
     """
     found: dict[tuple[str, str], ast.AST] = {}
+    whole: dict[str, bool] = {}  # per class: are all its ancestors in this file
 
     def visit(parent: ast.AST, group: str) -> None:
         for node in ast.iter_child_nodes(parent):
@@ -96,12 +97,18 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
                 visit(node, group)
 
     def inherit(node: ast.ClassDef, group: str, own: str) -> None:
+        whole[own] = False
         for base in node.bases:
             name = ast.unparse(base)
-            holders = {name, f"{group}.{name}"}
-            taken = {(own, name): code for (at, name), code in found.items() if at in holders}
+            holder = next((at for at in (f"{group}.{name}", name) if at in whole), "")
+            taken = {
+                (own, name): code for (at, name), code in found.items() if holder and at == holder
+            }
             for key, code in taken.items():
                 found.setdefault(key, code)
+            if not whole.get(holder):
+                return  # a class of another file can win over the bases after it
+        whole[own] = True
 
     visit(tree, "")
     return found
@@ -204,26 +211,28 @@ def _named_texts(body: Iterable[ast.AST]) -> dict[str, ast.Constant]:
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             found |= {item.id: node.value for item in targets if isinstance(item, ast.Name)}
-        elif isinstance(node, ast.ClassDef):
-            found |= _named_texts(node.body)
     return found
 
 
-def _asserted_text(node: ast.AST, shared: Mapping[str, ast.Constant]) -> set[str]:
-    """``shared`` holds the named constants of the file.
-
-    Returns:
-        The strings inside an ``assert`` or a ``match=`` argument, also by name.
+def _asserted_text(node: ast.AST, tree: ast.Module) -> set[str]:
     """
-    known = {**shared, **_named_texts(ast.walk(node))}
+    Returns:
+        The strings inside an ``assert`` or a ``match=`` argument of ``node``. A
+        name stands for its constant in the test or the module, and an attribute
+        for the constant of that name in any class of the file.
+    """
+    known = {**_named_texts(tree.body), **_named_texts(ast.walk(node))}
+    classes = [item for item in ast.walk(tree) if isinstance(item, ast.ClassDef)]
+    held = [_named_texts(item.body) for item in classes]
     asserts = [item.test for item in ast.walk(node) if isinstance(item, ast.Assert)]
     keywords = [item for item in ast.walk(node) if isinstance(item, ast.keyword)]
     roots = [*asserts, *(item.value for item in keywords if item.arg == "match")]
     used = [item for root in roots for item in ast.walk(root)]
     constants = [item for item in used if isinstance(item, ast.Constant)]
-    for item in used:
-        name = item.id if isinstance(item, ast.Name) else getattr(item, "attr", None)
-        constants += [known[name]] if name in known else []
+    names = {item.id for item in used if isinstance(item, ast.Name)}
+    attributes = {item.attr for item in used if isinstance(item, ast.Attribute)}
+    constants += [known[name] for name in names & known.keys()]
+    constants += [texts[name] for texts in held for name in attributes & texts.keys()]
     texts = {item.value.strip() for item in constants if isinstance(item.value, str)}
     return {text for text in texts if len(text) >= MIN_TEXT}
 
@@ -235,7 +244,6 @@ def names_and_texts(source: str, test: NodeId) -> tuple[set[str], set[str]]:
     """
     tree = ast.parse(source)
     known = functions(tree)
-    shared = _named_texts(tree.body)
     exact = (test.group, test.name)
     queue = [node for key, node in known.items() if key == exact]
     queue = queue or [node for (_, name), node in known.items() if name == test.name]
@@ -249,7 +257,7 @@ def names_and_texts(source: str, test: NodeId) -> tuple[set[str], set[str]]:
         seen.add(id(node))
         found = _names(node)
         names |= found
-        texts |= _asserted_text(node, shared)
+        texts |= _asserted_text(node, tree)
         reached = found | _parameters(node)  # a parameter can name a fixture in this file
         queue += [helper for (_, name), helper in known.items() if name in reached]
     return names, texts

@@ -4,10 +4,10 @@ If a model writes a change of this repository once, cold, does it avoid the
 defect a reviewer later caught in that change? Each case replays one merged
 pull request where an accepted review finding forced a fix commit (issue #8331).
 
-Reviewer evals ask whether a defect is found. These cases ask whether it is made.
-[REGISTRATION.md](REGISTRATION.md) pinned the decisions before the first scored
-run. It has 6 amendments, and each one names the results that were known. The
-second was committed before the main run and reached GitHub after it. The last 3
+Reviewer evals ask whether a reviewer finds a defect. These cases ask whether a
+model makes it. [REGISTRATION.md](REGISTRATION.md) pinned the decisions before the
+first scored run. It has 6 amendments, and each one names the known results. The
+second reached the branch before the main run and GitHub after it. The last 3
 came after the run, and none can raise the count.
 
 ## Results

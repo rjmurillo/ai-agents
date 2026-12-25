@@ -89,6 +89,10 @@ def test_a_test_inside_a_block_does_not_spoil_the_file() -> None:
     expect_equal(rules.unfair_reason(NEW, source, "assert 0", shown()), None)
 
 
+OTHER = "class A:\n    TEXT = 'load path'\n"
+USES = "def test_new():\n    assert B.TEXT in load()\n"
+
+
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
@@ -99,6 +103,13 @@ def test_a_test_inside_a_block_does_not_spoil_the_file() -> None:
             "class A:\n    T = 'bad header'\ndef test_new():\n    assert A.T in load()\n",
             "hidden-text",
         ),
+        (
+            f"TEXT = 'bad header'\n{OTHER}def test_new():\n    assert TEXT in load()\n",
+            "hidden-text",
+        ),
+        (f"TEXT = 'bad header'\n{OTHER}def test_new():\n    load(match=TEXT)\n", "hidden-text"),
+        (f"{OTHER}class B:\n    TEXT = 'bad header'\n{USES}", "hidden-text"),
+        (f"class B:\n    TEXT = 'bad header'\n{OTHER}{USES}", "hidden-text"),
         ("TEXT = 'load path'\ndef test_new():\n    assert TEXT in load(path)\n", None),
         ("TEXT = 'bad header'\ndef test_new():\n    assert load(path)\n", None),
         ("def test_new():\n    text = load('bad header')\n    assert text\n", None),
@@ -293,6 +304,23 @@ def test_a_method_of_the_child_wins_over_the_inherited_one() -> None:
 def test_a_test_whose_code_is_in_another_file_is_not_claimed() -> None:
     source = {PATH: "from base import Base\nclass TestB(Base): pass\n"}
     expect_equal(rules.changed_tests(["tests.test_tool.TestB::test_a"], source, {}), [])
+
+
+@pytest.mark.parametrize(
+    ("classes", "claimed"),
+    [
+        ("class TestB(External, Base): pass\n", False),
+        ("class Mid(External): pass\nclass TestB(Mid, Base): pass\n", False),
+        ("class TestB(Base, External): pass\n", True),
+        ("class Mid: pass\nclass TestB(Mid, Base): pass\n", True),
+    ],
+)
+def test_a_base_from_another_file_can_win_over_the_bases_after_it(
+    classes: str, *, claimed: bool
+) -> None:
+    keys = ["tests.test_tool.TestB::test_a"]
+    source = {PATH: BASE.format(1) + classes}
+    expect_equal(rules.changed_tests(keys, source, {}), keys if claimed else [])
 
 
 def test_solution_share_ignores_short_lines() -> None:
