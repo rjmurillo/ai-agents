@@ -35,7 +35,11 @@ def options(argv: list[str]) -> argparse.Namespace:
     frozen = tr_cases.settings()["settings"]
     for name in ("run", "admit", "report"):
         sub.choices[name].add_argument("--out", type=Path, required=True)
-    run.add_argument("--ceiling-usd", type=float, required=True)
+    run.add_argument(
+        "--ceiling-usd",
+        type=float,
+        help="optional guard for a transport that bills an API key (default: no limit)",
+    )
     run.add_argument("--reps", type=int, default=1)
     run.add_argument("--workers", type=int, default=6)
     run.add_argument("--model", default=frozen["model"])

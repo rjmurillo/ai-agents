@@ -16,9 +16,12 @@ before you move a corpus.
    never by the host exit code.
 3. **`--no-publish` is mandatory.** The host publishes by default. The adapter
    refuses to build or run a command without it and refuses `--publish-report`.
-4. **A pinned judge model and a positive cost ceiling are required.** The host
-   default judge is not a pin. Every pass reserves spend in a ledger first
-   (`ledger-init`), and an overrun refuses all later passes.
+4. **A pinned judge model and a ledger are required. A price limit is not.** The
+   host default judge is not a pin. Every pass is recorded in a ledger first
+   (`ledger-init`). Runs on subscription quota need no price limit. For a
+   transport that bills an API key, `--ceiling-usd` and stage caps are optional
+   guards: a pass that does not fit is refused, and an overrun refuses all later
+   passes.
 5. **Only deterministic graders gate.** `regex`, `tool_used`, `tool_order`, and
    `file_exists` count. `llm` and `baseline` graders are advisory and never
    change a verdict. A case with no deterministic grader is reported, not gated.
@@ -96,27 +99,30 @@ a vendored install of this skill.
 
 ## Command reference
 
-First baseline pass, after `ledger-init` (no cost history exists yet, so pass a
-positive `--projected-usd` inside the stage cap):
+First baseline pass, after `ledger-init --ledger L --stage S`:
 
 ```text
 run --plugin-root PLUGIN --cases-dir CASES --work-dir FRESH --ledger L --stage S \
-    --skill NAME --kind baseline --judge-model M --manifest split.json --projected-usd 2.0
+    --skill NAME --kind baseline --judge-model M --manifest split.json
 ```
 
-The command copies the plugin and cases into a scratch root, reserves spend,
-runs the host with `--no-publish`, settles the cost, and writes
+The command copies the plugin and cases into a scratch root, opens the pass in
+the ledger, runs the host with `--no-publish`, settles the cost, and writes
 `FRESH/aggregate-result.json`. `--kind baseline` and `--kind candidate` require
 `--manifest`: it is checked against the case tree before any charge, a
 candidate pass charges one `sel` consultation, and the stored aggregate carries
 the verified `corpus_sha256` and a partial flag. `plugin-gate` refuses a result
 without that identity, with a different identity from the manifest, or from a
-partial pass. A later pass may pass `--planned-runs N` in place of `--projected-usd`; the ledger mean per run projects it. One of the two is required.
-Use a fresh `--work-dir` each time.
+partial pass. Under a price limit, each pass also needs a positive
+`--projected-usd` inside the balance. A later pass may use `--planned-runs N` in
+its place; the ledger mean per run projects it. With no price limit, both are
+optional, and the host gets no `--max-cost-usd`. Use a fresh `--work-dir` each
+time.
 
 | Step | Command |
 |------|---------|
-| Spend cap | `ledger-init --ceiling-usd N --stage NAME=CAP`, `ledger-status`, `ledger-close` |
+| Ledger | `ledger-init --stage NAME`, `ledger-status`, `ledger-close` |
+| Optional price limit, for API-billed transports only | `ledger-init --ceiling-usd N --stage NAME=CAP` |
 | Trust, before the first candidate | `trust headline`, `floor`, `probe`, `oracle`, `served-model`, `spot-check` |
 | Failure classes | `taxonomy --result R`: genuine, timeout, harness_or_serving, refusal, grader_error |
 | Proposer evidence | `traces --split train` (`--split sel` is for the gate process only, `--role evaluator`) |
