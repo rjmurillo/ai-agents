@@ -99,6 +99,13 @@ def test_a_byte_order_mark_is_not_text(repo: Path) -> None:
     expect_equal(change.text, "```\ncode\n```")
 
 
+@pytest.mark.parametrize("name", ["tests\\a.md", " lead.md", 'q"uote.md', "tab\there.md"])
+def test_a_file_keeps_its_exact_name(repo: Path, name: str) -> None:
+    (change,) = _read(repo, {name: b"x\n"})
+    expect_equal(change.path, name)
+    expect(reader.in_scope(change.path, set()), name)
+
+
 def test_a_shorter_file_changes_no_line(repo: Path) -> None:
     expect_equal(_read(repo, {"old.md": b"one\nfour\n"}), [])
 

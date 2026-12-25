@@ -20,7 +20,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
-from scripts.ci.diff_line_scope import DIFF_ADDED_FILE_RE, file_header_path
+from scripts.ci.diff_line_scope import DIFF_ADDED_FILE_RE, unquote_diff_path
 from scripts.ci.vernacular_rules import EXIT_CONFIG, VernacularError
 from scripts.maintenance.prune_branch_config import GitError, run_git
 
@@ -86,6 +86,13 @@ def _git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+def _new_name(header: str) -> str | None:
+    # The exact name. `file_header_path` strips spaces and turns a backslash into a slash,
+    # so `tests\a.md` would pass for a sample. Git ends a name that has a space with a tab.
+    name = unquote_diff_path(header.removesuffix("\t"))
+    return None if name == "/dev/null" else name.removeprefix("b/")
+
+
 def _source(line: str) -> str:
     # The scanner splits a line at a lone carriage return, and git does not.
     return line.removesuffix("\r").replace("\r", " ")
@@ -120,7 +127,7 @@ def parse_whole_files(diff: str) -> list[Change]:
                     Change(path, "\n".join(lines).removeprefix(_BYTE_ORDER_MARK), changed)
                 )
         elif header:
-            path, lines, changed = file_header_path(header["path"]), [], set()
+            path, lines, changed = _new_name(header["path"]), [], set()
         elif hunk:
             old, new = (int(count or 1) for count in hunk.groups())
     return changes

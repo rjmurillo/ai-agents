@@ -142,6 +142,15 @@ def test_a_second_run_does_not_repeat_a_comment(github: GitHub, clone: Path) -> 
     expect_equal(len(github.reviews), 2)
 
 
+def test_a_marker_that_the_pull_request_wrote_does_not_count(github: GitHub, clone: Path) -> None:
+    _main(clone, github)
+    first, _ = github.reviews[0]["comments"]
+    own = first["body"].splitlines()[-1]
+    github.comments = [_comment(post.BOT, f"{own}\n\n<!-- vernacular-gate:{'0' * 16} -->")]
+    _main(clone, github)
+    expect_equal(len(github.reviews[1]["comments"]), 2)
+
+
 def test_comments_stop_at_the_limit(
     github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

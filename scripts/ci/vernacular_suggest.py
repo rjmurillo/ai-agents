@@ -77,6 +77,12 @@ def _replace_dash(line: str, index: int) -> str:
     return f"{before}{joiner} {after}" if after else f"{before}{joiner}"
 
 
+def _is_code(line: str, index: int, word: str) -> bool:
+    # A link target, a flag such as `--robust`, or a key such as `robust: true`.
+    head, tail = line[:index], line[index + len(word) :]
+    return bool(_LINK_TARGET.search(head)) or head.endswith("-") or tail.startswith(":")
+
+
 def _replace_word(line: str, index: int, word: str) -> str:
     plain = PLAIN_WORDS[word.lower()]
     head, tail = line[:index], line[index + len(word) :]
@@ -103,11 +109,14 @@ def suggest_line(line: str, marks: Iterable[tuple[int, str]]) -> str | None:
     Returns:
         The new line, or None when no mark has a replacement.
     """
+    if "\ufffd" in line:
+        # Some bytes of the line are not UTF-8, and a suggestion would replace them.
+        return None
     fixed = line
     for column, match in sorted(marks, reverse=True):
         index = column - 1
         moved = fixed[index : index + len(match)] != match
-        if moved or _LINK_TARGET.search(line[:index]):
+        if moved or _is_code(line, index, match):
             continue
         if match in {EM_DASH, EN_DASH}:
             fixed = fixed if _is_fragile(line, index) else _replace_dash(fixed, index)

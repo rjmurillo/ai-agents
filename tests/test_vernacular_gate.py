@@ -154,6 +154,32 @@ def test_the_label_bypasses_but_still_reports(
     expect("BYPASSED" in text and "1 finding(s)" in text and "::notice" in text, text)
 
 
+def test_a_lifted_failure_is_recorded_in_the_job_summary(
+    repo: Path, change: Change, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    label = [{"name": gate.BYPASS_LABEL}]
+    _run_event(repo, labels=label)
+    expect(not summary.exists(), "a clean pull request has nothing to lift")
+    change({"new.md": "A pivotal line.\n"})
+    _run_event(repo, labels=label)
+    expect("lifted 1 finding(s)" in summary.read_text(encoding="utf-8"), "no record")
+
+
+def test_a_lost_bypass_record_is_reported_and_does_not_fail(
+    repo: Path,
+    change: Change,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path))
+    change({"new.md": "A pivotal line.\n"})
+    expect_equal(_run_event(repo, labels=[{"name": gate.BYPASS_LABEL}]), 0)
+    expect("bypass record was not written" in capsys.readouterr().err, "the loss is silent")
+
+
 def test_another_label_does_not_bypass(repo: Path, change: Change) -> None:
     change({"new.md": "A pivotal line.\n"})
     expect_equal(_run_event(repo, labels=[{"name": "documentation"}]), 1)

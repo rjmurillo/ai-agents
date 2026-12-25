@@ -55,7 +55,10 @@ def test_each_workflow_runs_its_script_on_the_event() -> None:
     gate = " ".join(step.get("run", "") for step in _job(GATE, "scan")["steps"])
     expect('python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH"' in gate, gate)
     poster = " ".join(step.get("run", "") for step in _job(POSTER, "suggest")["steps"])
-    expect('python3 scripts/ci/vernacular_post.py --event "$GITHUB_EVENT_PATH"' in poster, poster)
+    command = (
+        'run_with_retry.py -- python3 scripts/ci/vernacular_post.py --event "$GITHUB_EVENT_PATH"'
+    )
+    expect(command in poster, poster)
 
 
 def test_the_poster_runs_only_after_a_failed_pull_request_run() -> None:

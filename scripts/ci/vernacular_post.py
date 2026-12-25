@@ -67,7 +67,8 @@ BOT = "github-actions[bot]"
 # GitHub rejects very large reviews, and a reader stops well before this many.
 MAX_COMMENTS = 30
 
-_MARKER = re.compile(r"<!-- vernacular-gate:([0-9a-f]{16}) -->")
+# The last line only: a suggestion above it repeats text from the pull request.
+_MARKER = re.compile(r"<!-- vernacular-gate:([0-9a-f]{16}) -->\s*\Z")
 _DENIED = re.compile(r"HTTP 40[13]\b")
 _REFUSED = re.compile(r"HTTP 4(?!29)\d\d\b")
 

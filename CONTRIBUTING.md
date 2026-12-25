@@ -1121,7 +1121,7 @@ python3 scripts/ci/vernacular_gate.py --base-ref origin/main
 Rewrite the line, or put a literal use in backticks. When a finding is a false positive, ask a human maintainer for the `ci:skip-vernacular` label. Do not apply it yourself.
 
 1. A human maintainer MUST add the `ci:skip-vernacular` label (case-insensitive match)
-2. The check re-runs when the label is added or removed
+2. The check re-runs when the label is added or removed, and the job summary records how many findings the label lifted
 3. The scan still prints each finding, but it exits 0 and no suggestion is posted
 4. The label does not lift the PR description check, which rejects dashes on its own
 

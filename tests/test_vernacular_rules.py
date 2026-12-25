@@ -172,7 +172,15 @@ def test_a_suggestion_clears_the_line_it_rewrites() -> None:
     expect_equal(_kinds(fixed), [])
 
 
-@pytest.mark.parametrize("line", ["The security landscape moves.", "Want me to fix this?"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "The security landscape moves.",
+        "Want me to fix this?",
+        "Set robust: true here.",
+        "Caf\ufffd is a robust choice.",
+    ],
+)
 def test_a_tell_with_no_plain_word_has_no_suggestion(line: str) -> None:
     expect_equal(_suggest(line), None)
 

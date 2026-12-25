@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from itertools import groupby
@@ -236,6 +237,21 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
         print("By kind: " + ", ".join(f"{kind}={count}" for kind, count in sorted(kinds.items())))
 
 
+def record_bypass(count: int) -> None:
+    """Add a lifted failure to the job summary, so that an audit can count them."""
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    try:
+        with Path(summary).open("a", encoding="utf-8") as handle:
+            handle.write(
+                f"### Vernacular Gate bypass\n\nThe `{BYPASS_LABEL}` label lifted {count} "
+                "finding(s).\n\n<!-- VERNACULAR-GATE-BYPASS -->\n"
+            )
+    except OSError as exc:
+        print(f"WARNING: the bypass record was not written: {exc}", file=sys.stderr)
+
+
 def _scan_pull_request(pull: PullRequest, root: Path) -> Report:
     banned = load_banned_words()
     report = scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned)
@@ -275,6 +291,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return exc.code
     print_report(report, bypassed=bypassed, annotate=args.event is not None)
+    if bypassed and report.findings:
+        record_bypass(len(report.findings))
     return EXIT_LOGIC if report.findings and not bypassed else EXIT_OK
 
 
