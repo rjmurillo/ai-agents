@@ -21,6 +21,8 @@ ADMITTING_MODEL = "claude-fable-5-2"
 SPLITS = ("heldout", "derive")
 UNLABELED = "unlabeled"
 SECOND_ATTEMPT = 2
+#: The issue counts any failure. Only ``same-defect`` admits a case here.
+FAILED = frozenset({rules.SAME_DEFECT, rules.OTHER_FAILURE, rules.UNRELATED})
 COST_KEYS = ("cost_usd", "input_tokens", "output_tokens", "wall_seconds", "grade_seconds")
 
 
@@ -143,6 +145,7 @@ def summarize(
     graders = {case_id: row["grader"] for case_id, row in ready.items()}
     first = first_attempts(per_model[ADMITTING_MODEL], graders)
     verdicts = grouped((row["verdict"], case_id) for case_id, row in first.items())
+    failed = sum(len(ids) for name, ids in verdicts.items() if name in FAILED)
     admitted = verdicts.pop(rules.SAME_DEFECT, [])
     chosen = set(admitted)
     return {
@@ -151,6 +154,7 @@ def summarize(
         "screens": dict(sorted(Counter(row["status"] for row in corpus).items())),
         "ready_not_run": len(ready) - len(first),
         "admitted_count": len(admitted),
+        "failed_in_any_way": failed,
         "admitted_by_split": dict(Counter(ready[i]["split"] for i in admitted)),
         "admitted_by_class": dict(sorted(Counter(class_of[i] for i in admitted).items())),
         "admitted_pull_requests": len({ready[i]["pr"] for i in admitted}),

@@ -53,6 +53,12 @@ def test_only_a_miss_by_the_admitting_model_counts() -> None:
     expect_equal(got["screens"], {"ready": 3, "too-few-fair-tests": 1})
 
 
+def test_every_kind_of_failure_is_counted_apart_from_the_admitted() -> None:
+    rows = [run_row("a", rules.SAME_DEFECT), run_row("b", rules.OTHER_FAILURE)]
+    got = report.summarize(CORPUS, {"x": [*rows, run_row("c", rules.NO_RESULT)]}, {})
+    expect_equal((got["admitted_count"], got["failed_in_any_way"]), (1, len(rows)))
+
+
 def test_a_run_on_another_grader_is_ignored() -> None:
     runs = {"x": [run_row("a", rules.SAME_DEFECT, grader="old")]}
     expect_equal(report.summarize(CORPUS, runs, {})["admitted"], [])
