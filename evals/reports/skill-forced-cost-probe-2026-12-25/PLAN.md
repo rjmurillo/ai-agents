@@ -85,3 +85,9 @@ One skill, one model, one effort, bug-fix tasks from public Python projects, hea
 - While podman writes such a copy, other podman commands wait. An agent command in a test container could wait or time out in that period. All arms of a task ran in the same period. The report checks tool timeouts per arm.
 - I stopped the driver after 54 finished runs. Nine more runs were in progress or starting. They saved no result and run again from the start.
 - The probe now uses its own container store on another disk, and every image copy is made before a run starts. The same store serves the grader. Only the store path changed in `drive.py`, now SHA-256 `a9ce41a2460d3fb630ce743ab18dd2b0b3f37fc3a5392d090fb3954731b1538b`.
+
+## Third addendum, 2026-12-25, before any graded result was read
+
+- The image copies on the other disk took 13 to 19 minutes each. The step stopped at its 2-hour limit with 7 of 18 done.
+- The probe's container store now uses `fuse-overlayfs`, which maps file owners without a copy. The container user, mounts and network setting do not change. `drive.py` is now SHA-256 `6db5c7c388d79de5d742dc341fc2839cd3cc9ceab52577526e0d321dc2685330`.
+- So the window has a gap of more than two hours between run 54 and run 55. The arms of one task still run next to each other, except `django__django-15629` (8 of 9 runs before the gap) and `django__django-16263` (1 of 9 before it).
