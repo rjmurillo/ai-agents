@@ -87,6 +87,13 @@ def test_every_read_is_listed_with_its_place_and_result(
     expect_equal([tuple(read) for read in stream_facts.file_reads(stream)], expected)
 
 
+def test_a_malformed_path_is_recorded_as_outside() -> None:
+    """The CLI rejects such a call, so the run goes on and the record must hold it."""
+    stream = read_stream("a.md", result="error").replace('"a.md"', '["a.md"]')
+    reads = stream_facts.file_reads(stream, "/own-temp")
+    expect_equal([tuple(read) for read in reads], [(None, False)])
+
+
 def test_text_from_outside_the_workspace_is_never_returned(
     claude_env: pytest.MonkeyPatch, skill_dir: Path
 ) -> None:
