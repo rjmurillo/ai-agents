@@ -161,7 +161,9 @@ effort, a quota stand-in. From 2026-12-23 to 2026-12-25 it was
 `claude-opus-5-6` at high effort. Early on 2026-12-25 it was `gpt-6.2-sol`
 again. The
 [ruling later that day](../dispatcher/dispatcher.md#worker-model-routing)
-supersedes all three. The ruling sets the pick and is not a measured quality result.
+supersedes all three. Every OpenAI worker start on 2026-12-25 had failed before
+that ruling, after the snapshot cutoff. The ruling sets the pick and is not a
+measured quality result.
 
 The only qualifying PR outcome for the nominated `other` route is a merge.
 Different task assignments, censoring,

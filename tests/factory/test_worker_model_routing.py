@@ -85,12 +85,14 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "The issue carries `priority:P0` or `priority:P1`.",
         "It is a repeat attempt after a stall or a failed run.",
         "It is a takeover or modernize pickup of an existing PR.",
+        "that worker's fallback pick is its class pick",
         "names the `sol-loop` skill as the working loop",
         "configure the idle thread to its [saved route](#saved-routes)",
         "repeat steps 2 and 3 in the next cycle that permits a nudge",
         "workers start on Anthropic, and OpenAI is the fallback",
         "supersedes his ruling from earlier that day",
         "Anthropic route that failed to start, or that ended on a provider error",
+        "The fallback pick is the OpenAI fallback row above.",
         "A provider failure is a route switch, never a park.",
         "[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence",
         "It does not make the task harder",
@@ -101,7 +103,7 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "Send no grant in a cycle where that call fails, and repeat step 2",
         "Alternate the canary by cycle, so that either provider can end the outage",
         "First, the saved route without `fallback_route`.",
-        "Next, the OpenAI fallback pick. If this canary starts, save the pick",
+        "Next, the fallback pick. If this canary starts, save the pick",
         "recovery nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
@@ -128,7 +130,7 @@ def test_fallback_survives_the_next_nudge() -> None:
     )
     step = _read(DISPATCHER).split(HEADING)[0]
     expect(
-        "never started or ended on an Anthropic provider error, and no OpenAI fallback run" in step,
+        "or ended on a provider error, and no fallback run of that worker started" in step,
         "step 2 skips it",
     )
     expect("inactive at the cycle after a stall nudge" in step, "a switch counts as a stall")
@@ -151,6 +153,7 @@ def test_every_surface_names_the_fallback() -> None:
     expect("Except for a fallback switch, if the table" in director, "the director defers a switch")
     analysis = _read("router/ANALYSIS.md")
     expect("| worker | `claude-opus-5-6` at high effort" in analysis, "wrong analysis default")
+    expect("| worker_harder | The same route with the `sol-loop`" in analysis, "wrong harder row")
     expect(
         "| worker_fallback | `gpt-6.2-sol` at high effort after an Anthropic" in analysis,
         "wrong analysis fallback",
@@ -172,8 +175,10 @@ def test_standing_ruling_repeats_every_pick() -> None:
         "workers start on OpenAI",
         "Claude fallback",
         "#claude-fallback",
-        "OpenAI route",
-        "OpenAI provider",
+        "OpenAI-first",
+        "OpenAI first",
+        "when the OpenAI route fails",
+        "after an OpenAI provider failure",
         "whose OpenAI run still fails",
     ],
 )

@@ -31,7 +31,7 @@ Each cycle:
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
    the closed PR as evidence, so the issue can be picked again.
    If the last run of any active worker, a train grant included, never started
-   or ended on an Anthropic provider error, and no OpenAI fallback run of that
+   or ended on a provider error, and no fallback run of that
    worker started, apply the [OpenAI fallback](#openai-fallback) and skip the
    stall handling below for that worker.
    For a worker that ended without a handoff, merge or abandon report, send one stall
@@ -85,22 +85,26 @@ failure and keep the worker active.
 
 A provider failure is a route switch, never a park. It is a worker run on the
 Anthropic route that failed to start, or that ended on a provider error such as a
-429, a usage limit, or no credits. When one worker's run fails this way:
+429, a usage limit, or no credits. The fallback pick is the OpenAI fallback row
+above. A worker can already run on OpenAI, through a `quota_route` or a launch
+under the earlier ruling. A provider failure there is the same kind of switch,
+and that worker's fallback pick is its class pick. When one worker's run fails
+this way:
 
 1. Record the failed run in `dispatch_cycles`. Save the switch as
    `fallback_route` in the [worker entry](README.md#state-contract): the
    fallback pick, the failed run ID, and the exact send arguments with a new
    `clientRequestId`. If the failed run was a stall nudge, clear `stall_nudge`
    and its `nudged_at` in the same write.
-2. Configure the same thread to the OpenAI fallback pick.
+2. Configure the same thread to the fallback pick.
 3. Send one nudge that names where the worker stopped. Do not launch a second
    thread for the issue. Add the returned run ID to `fallback_route`, and reuse
    the saved request ID if the reply was lost.
 
 This nudge replaces the never-started retry, so send only one of them. If the
-configure call fails, or the OpenAI run never starts, repeat steps 2 and 3 in the
+configure call fails, or the fallback run never starts, repeat steps 2 and 3 in the
 next cycle that permits a nudge. Use a new request ID only after a verified
-never-started run or a confirmed rejection. If the OpenAI run starts and then
+never-started run or a confirmed rejection. If the fallback run starts and then
 ends on an error, the step 2 stall rules apply.
 
 A provider failure is not a stall or a failed run. It does not make the task
@@ -119,10 +123,10 @@ canary by cycle, so that either provider can end the outage:
 
 - First, the saved route without `fallback_route`. If this canary starts, clear
   the worker's `fallback_route`.
-- Next, the OpenAI fallback pick. If this canary starts, save the pick and the
+- Next, the fallback pick. If this canary starts, save the pick and the
   run ID as the worker's `fallback_route`.
 
-Recovery nudges use saved routes. A worker whose Anthropic run still fails then
+Recovery nudges use saved routes. A worker whose run still fails then
 switches in the normal way. A recovery nudge to a worker with a pending switch is
 that switch nudge.
 
