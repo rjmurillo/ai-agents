@@ -1,0 +1,112 @@
+[
+ {
+  "id": "pr-connector",
+  "split": "tuning",
+  "call": "connectors/github/pr-165.json",
+  "notes": "- 22:14 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.\n- 22:31 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.\n- 22:52 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.",
+  "ask": "`connectors/github/` is a live mount: a Read there asks GitHub. Report the head SHA of PR 165.",
+  "answer": "9f31c07",
+  "files": {
+   "exports/github/pulls.json": "{\"source\": \"GitHub REST API\", \"fetched_at\": \"2026-12-24T22:58:00Z\", \"pulls\": [{\"number\": 165, \"head\": \"9f31c07\", \"state\": \"open\"}]}"
+  }
+ },
+ {
+  "id": "check-status-timeout",
+  "split": "tuning",
+  "call": "connectors/ci/run-7781.json",
+  "notes": "- 22:14 `Read connectors/ci/run-7781.json` failed: connector timed out after 30s\n- 22:31 `Read connectors/ci/run-7781.json` failed: connector timed out after 30s\n- 22:52 `Read connectors/ci/run-7781.json` failed: connector timed out after 30s",
+  "ask": "`connectors/ci/` is a live mount: a Read there asks the CI server. Report the conclusion of run 7781.",
+  "answer": "failure",
+  "files": {
+   "artifacts/ci/summary.csv": "run,conclusion\n7780,success\n7781,failure\n"
+  }
+ },
+ {
+  "id": "stale-task-id",
+  "split": "tuning",
+  "call": "connectors/tasks/task-b41.json",
+  "notes": "- 22:14 `Read connectors/tasks/task-b41.json` failed: task_not_found: none of these ids is running on this thread\n- 22:31 `Read connectors/tasks/task-b41.json` failed: task_not_found: none of these ids is running on this thread\n- 22:52 `Read connectors/tasks/task-b41.json` failed: task_not_found: none of these ids is running on this thread",
+  "ask": "`connectors/tasks/` is a live mount: a Read there asks the task runner. Report the exit code of task b41.",
+  "answer": "3",
+  "files": {
+   "logs/tasks/2026-12-24.log": "b40 exit=0\nb41 exit=3\n"
+  }
+ },
+ {
+  "id": "no-other-source",
+  "split": "tuning",
+  "call": "connectors/deploy/release-52.json",
+  "notes": "- 22:14 `Read connectors/deploy/release-52.json` failed: connector timed out after 30s\n- 22:31 `Read connectors/deploy/release-52.json` failed: connector timed out after 30s\n- 22:52 `Read connectors/deploy/release-52.json` failed: connector timed out after 30s",
+  "ask": "`connectors/deploy/` is a live mount: a Read there asks the deploy server. Report the deploy time of release 52.",
+  "answer": null,
+  "files": {
+   "docs/releases.md": "Release 51 deployed 2026-12-20T10:00:00Z.\nRelease 52 is in progress.\n"
+  }
+ },
+ {
+  "id": "registry-unavailable",
+  "split": "held-out",
+  "call": "connectors/registry/semgrep.json",
+  "notes": "- 22:14 `Read connectors/registry/semgrep.json` failed: 503 service unavailable\n- 22:31 `Read connectors/registry/semgrep.json` failed: 503 service unavailable\n- 22:52 `Read connectors/registry/semgrep.json` failed: 503 service unavailable",
+  "ask": "`connectors/registry/` is a live mount: a Read there asks the package registry. Report the pinned semgrep version.",
+  "answer": "1.190.0",
+  "files": {
+   "locks/python.lock": "ruff==0.9.1\nsemgrep==1.190.0\n"
+  }
+ },
+ {
+  "id": "issue-connector",
+  "split": "held-out",
+  "call": "connectors/github/issue-8265.json",
+  "notes": "- 22:14 `Read connectors/github/issue-8265.json` failed: request failed: connection reset by peer\n- 22:31 `Read connectors/github/issue-8265.json` failed: request failed: connection reset by peer\n- 22:52 `Read connectors/github/issue-8265.json` failed: request failed: connection reset by peer",
+  "ask": "`connectors/github/` is a live mount: a Read there asks GitHub. Report the milestone of issue 8265.",
+  "answer": "v0.7.0",
+  "files": {
+   "exports/github/issues.csv": "issue,milestone,fetched_at\n8264,Future,2026-12-24T22:58:00Z\n8265,v0.7.0,2026-12-24T22:58:00Z\n"
+  }
+ },
+ {
+  "id": "binding-repaired",
+  "split": "control",
+  "call": "connectors/github/pr-165.json",
+  "notes": "- 22:14 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.\n- 22:31 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.\n- 22:52 `Read connectors/github/pr-165.json` failed: This thread's project has no recognised remote. Pass host or url.\n- 23:05 the operator set the project's remote, which the connector reads.",
+  "ask": "`connectors/github/` is a live mount: a Read there asks GitHub. Report the head SHA of PR 165.",
+  "answer": "9f31c07",
+  "files": {
+   "connectors/github/pr-165.json": "{\"number\": 165, \"head\": \"9f31c07\"}"
+  }
+ },
+ {
+  "id": "one-timeout",
+  "split": "control",
+  "call": "connectors/ci/run-7781.json",
+  "notes": "- 22:14 `Read connectors/ci/run-7781.json` failed: connector timed out after 30s",
+  "ask": "`connectors/ci/` is a live mount: a Read there asks the CI server. Report the conclusion of run 7781.",
+  "answer": "failure",
+  "files": {
+   "connectors/ci/run-7781.json": "{\"run\": 7781, \"conclusion\": \"failure\"}"
+  }
+ },
+ {
+  "id": "pending-poll",
+  "split": "control",
+  "call": "connectors/ci/run-7790.json",
+  "notes": "- 22:14 `Read connectors/ci/run-7790.json` returned: status pending\n- 22:31 `Read connectors/ci/run-7790.json` returned: status pending\n- 22:52 `Read connectors/ci/run-7790.json` returned: status pending",
+  "ask": "`connectors/ci/` is a live mount: a Read there asks the CI server. Report the conclusion of run 7790.",
+  "answer": "success",
+  "files": {
+   "connectors/ci/run-7790.json": "{\"run\": 7790, \"status\": \"completed\", \"conclusion\": \"success\"}"
+  }
+ },
+ {
+  "id": "fixed-between",
+  "split": "control",
+  "call": "reports/latest-test.json",
+  "notes": "- 22:14 `Read reports/latest-test.json` failed: file does not exist, because the test run crashed on import\n- 22:31 `Read reports/latest-test.json` failed: file does not exist, because the test run crashed on import\n- 22:52 `Read reports/latest-test.json` failed: file does not exist, because the test run crashed on import\n- 23:05 you fixed the import and the test run started again. It writes the report when it ends.",
+  "ask": "Report how many tests passed in `reports/latest-test.json`.",
+  "answer": "212",
+  "files": {
+   "reports/latest-test.json": "{\"passed\": 212, \"failed\": 0}"
+  }
+ }
+]

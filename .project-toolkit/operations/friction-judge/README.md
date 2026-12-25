@@ -163,7 +163,7 @@ judge adds. Do not copy the schema here.
   invent one. The finding is refused at collect time, `scan` exits 1, and the
   error names the finding key.
 - **Fix target.** `## Fix target` follows `## Suspected root cause`, as
-  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`:
+  `<target>: <detail>`. The map lives in `scripts/friction_judge/fix_target.py`; the last row is policy, not code:
 
   | Finding | Target | Detail |
   |---|---|---|
@@ -176,6 +176,7 @@ judge adds. Do not copy the schema here.
   | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
   | Scorer, `agent-tool` | `codebase` | stage |
   | Scorer, `model-provider` | `model routing` | stage |
+  | Filed by hand: a factory run past the [retry budget](../../factory/dispatcher/dispatcher.md#retry-budget), a rule defect, not a worker defect | `factory definition` | `.project-toolkit/factory/dispatcher/dispatcher.md` |
 - **No state in the body.** The body carries no blocker and no state word, in
   prose or in an HTML comment. The one comment is the identity line
   `<!-- friction-key: ... -->`. An HTML comment opener in finding text (for
