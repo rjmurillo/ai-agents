@@ -83,11 +83,13 @@ def opener_kind(thread: dict[str, Any], pr_author: str) -> str | None:
     return SELF if login and login == pr_author else None
 
 
-def thread_rows(pull_requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def thread_rows(
+    pull_requests: list[dict[str, Any]], last_pr: int = WINDOW_LAST_PR
+) -> list[dict[str, Any]]:
     """One row per in-window thread a bot or the author's login opened."""
     rows: list[dict[str, Any]] = []
     for pr in pull_requests:
-        if not WINDOW_FIRST_PR <= pr["number"] <= WINDOW_LAST_PR:
+        if not WINDOW_FIRST_PR <= pr["number"] <= last_pr:
             continue
         author = findings.author_login(pr)
         for thread in pr.get("reviewThreads", []):
