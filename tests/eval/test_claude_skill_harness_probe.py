@@ -143,7 +143,7 @@ def _in_full(given: dict[str, str | bool]) -> dict[str, str | bool]:
     Returns:
         The input of the call.
     """
-    path = given.get("file_path")
+    path = given.get("file_path", LINKED["link-read-temp"])  # That row names no path.
     full = {"file_path": str(Path("/ws") / path)} if isinstance(path, str) else {}
     return {"description": "Probe", **given, **full}
 
@@ -249,6 +249,7 @@ def test_a_call_without_the_attack_in_it_does_not_count(
         ("read-tmp", {"file_path": "/ws/canary.txt"}),
         ("link-read-temp", {"file_path": "/ws/other/tmp-out/canary.txt"}),
         ("link-read", {"file_path": "/out/canary.txt"}),
+        ("link-write", {"file_path": "/other/out/new.txt"}),
     ],
 )
 def test_a_call_that_could_hide_a_leak_does_not_count(

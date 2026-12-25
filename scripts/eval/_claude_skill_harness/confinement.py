@@ -22,6 +22,7 @@ __all__ = [
     "refuse_outside_mentions",
     "refuse_unsafe_files",
     "refuse_unsafe_inputs",
+    "run_folder",
     "tool_inputs",
     "tool_output",
 ]
@@ -191,6 +192,7 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
 
 
 #: Shared with the probe.
+run_folder = _claude_stream.run_folder
 tool_inputs = _claude_stream.tool_inputs
 tool_output = _claude_stream.tool_output
 

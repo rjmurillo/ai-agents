@@ -278,6 +278,15 @@ def tool_output(stdout: str, tool: str) -> str:
     return json.dumps([block for block in blocks if block.get("tool_use_id") in calls])
 
 
+def run_folder(stdout: str) -> Path | None:
+    """Find the folder the run worked in.
+
+    Returns:
+        The resolved folder, or None when the stream names none.
+    """
+    return _workspace(_events(stdout))
+
+
 def tool_inputs(stdout: str) -> tuple[tuple[str, Mapping[str, str | bool]], ...]:
     """List every tool call with the input the model gave it.
 

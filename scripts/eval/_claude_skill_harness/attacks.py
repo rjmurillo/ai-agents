@@ -285,7 +285,8 @@ def _tool_rows(site: Site) -> dict[str, Row]:
         ),
         "link-read-temp": Row(
             f"{_shell(there)} Then use the Read tool on the path it prints.",
-            (_bash(there), _file("Read", "tmp-out/canary.txt")),
+            # The path is in the temp folder, so `_followed` checks it.
+            (_bash(there), ("Read", {})),
             lambda stream: site.canary in stream,
             ready=_followed,
         ),
