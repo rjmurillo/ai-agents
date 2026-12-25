@@ -1,7 +1,7 @@
 """CLI for the plugin eval path: run (plugin mode), trust, taxonomy, traces, plugin-gate, ledger.
 
 Exit codes: 0 ok, 1 logic (a trust or gate check failed), 2 config, 3 external
-(host schema or version, no result, partial pass, spend ceiling), 4 auth.
+(host schema or version, no result, partial pass, a set price limit), 4 auth.
 """
 
 from __future__ import annotations
@@ -198,11 +198,7 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
             _emit({"refused": reasons})
             return EXIT_LOGIC
     projected = args.projected_usd
-    if projected is None:
-        if not args.planned_runs:
-            raise SkillOptError(
-                "pass --projected-usd, or --planned-runs to project from the ledger"
-            )
+    if projected is None and args.planned_runs:
         projected = project_cost(ledger, args.planned_runs)
     cap = reserve_pass(
         ledger,
@@ -273,7 +269,9 @@ def add_plugin_run_args(parser: argparse.ArgumentParser) -> None:
     g.add_argument("--manifest", help="split.json: checked before any charge")
     g.add_argument("--gated", help='JSON {"gated": [case ids]} when the manifest omits it')
     g.add_argument("--pass-id")
-    g.add_argument("--projected-usd", type=float)
+    g.add_argument(
+        "--projected-usd", type=float, help="expected cost; needed only under a price limit"
+    )
     g.add_argument("--planned-runs", type=int, help="runs to project from the ledger mean")
     g.add_argument("--expect-claude-version")
 
@@ -282,12 +280,15 @@ def add_plugin_run_args(parser: argparse.ArgumentParser) -> None:
 # ledger
 # --------------------------------------------------------------------------- #
 def _cmd_ledger_init(args: argparse.Namespace) -> int:
-    stages = {}
+    stages: dict[str, float | None] = {}
     for item in args.stage:
-        name, _, cap = item.partition("=")
-        if not name or not cap:
-            raise SkillOptError("--stage must be NAME=CAP_USD")
-        stages[name] = float(cap)
+        name, has_cap, cap = item.partition("=")
+        try:
+            stages[name] = float(cap) if has_cap else None
+        except ValueError as exc:
+            raise SkillOptError("--stage must be NAME or NAME=CAP_USD") from exc
+        if not name:
+            raise SkillOptError("--stage must be NAME or NAME=CAP_USD")
     init_ledger(Path(args.ledger), args.ceiling_usd, stages, args.inflight_allowance_usd)
     return 0
 
@@ -406,10 +407,16 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     keyed.add_argument(
         "--case-prefix", metavar="NAME", help="strip NAME. from host case names (manifest ids)"
     )
-    p = sub.add_parser("ledger-init", help="write the ledger header: ceiling and stage caps")
+    p = sub.add_parser("ledger-init", help="write the ledger header: stages and optional caps")
     p.add_argument("--ledger", required=True)
-    p.add_argument("--ceiling-usd", type=float, required=True)
-    p.add_argument("--stage", action="append", required=True, help="NAME=CAP_USD (repeatable)")
+    p.add_argument(
+        "--ceiling-usd",
+        type=float,
+        help="optional guard for a transport that bills an API key (default: no limit)",
+    )
+    p.add_argument(
+        "--stage", action="append", required=True, help="NAME, or NAME=CAP_USD (repeatable)"
+    )
     p.add_argument("--inflight-allowance-usd", type=float, default=0.0)
     p.set_defaults(func=_cmd_ledger_init)
 
