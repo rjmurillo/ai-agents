@@ -33,8 +33,8 @@ def pilot() -> dict[str, Any]:
 # ---- ceiling ----
 
 
-@pytest.mark.parametrize("value", [None, 0, -1, math.nan, math.inf, True, "5"])
-def test_ledger_refuses_missing_or_bad_ceiling(value: Any) -> None:
+@pytest.mark.parametrize("value", [0, -1, math.nan, math.inf, True, "5"])
+def test_ledger_refuses_a_bad_ceiling(value: Any) -> None:
     with pytest.raises(lp.PilotError):
         lp.Ledger(value, 0.25)
 
@@ -80,14 +80,19 @@ def test_max_calls_stops_independent_of_dollars(pilot: dict[str, Any], tmp_path:
     assert sum(1 for r in records if r.get("skipped")) == 7
 
 
+def test_no_ceiling_never_stops_on_dollars_and_keeps_max_calls(tmp_path: Path) -> None:
+    pilot = lp.load_pilot(PILOT_PATH)
+    ledger = lp.Ledger(None, 0.25)
+    ledger.charge(1000.0)
+    records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), ledger)
+    skipped = [r for r in records if r.get("skipped")]
+    assert (skipped, ledger.stopped_reason, ledger.overrun_usd) == ([], None, 0.0)
+    capped = lp.Ledger(None, 0.25, max_calls=3)
+    records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), capped)
+    assert (capped.calls, "max_calls" in str(capped.stopped_reason)) == (3, True)
+
+
 # ---- CLI ----
-
-
-def test_live_refuses_without_ceiling(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as exc:
-        cli.main(["live", "--checkout-pre", "a", "--checkout-post", "b", "--out-dir", "o"])
-    assert exc.value.code == 2
-    assert "--ceiling-usd" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("ceiling", ["0", "-3", "nan", "inf"])
@@ -136,7 +141,7 @@ def test_live_refuses_when_gold_does_not_match_checkout(
             str(tmp_path / "o"),
         ]
     )
-    assert rc == 2 and "no spend started" in capsys.readouterr().err
+    assert rc == 2 and "no call started" in capsys.readouterr().err
 
 
 def test_live_missing_claude_cli_is_external(
@@ -159,8 +164,9 @@ def test_live_missing_claude_cli_is_external(
     assert rc == 3
 
 
-def test_live_end_to_end_with_stubbed_runner_stops_at_ceiling(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("ceiling", [["--ceiling-usd", "1.2"], []])
+def test_live_end_to_end_stops_only_at_a_ceiling_that_was_passed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ceiling: list[str]
 ) -> None:
     pilot = lp.load_pilot(PILOT_PATH)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/claude")
@@ -182,8 +188,7 @@ def test_live_end_to_end_with_stubbed_runner_stops_at_ceiling(
             str(root),
             "--checkout-post",
             str(root),
-            "--ceiling-usd",
-            "1.2",
+            *ceiling,
             "--reserve-usd",
             "0.3",
             "--out-dir",
@@ -191,11 +196,10 @@ def test_live_end_to_end_with_stubbed_runner_stops_at_ceiling(
         ]
     )
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
-    assert rc == 0 and report["mode"] == "live" and report["complete"] is False
-    assert (
-        report["ceiling"]["spent_usd"] <= 1.2 and report["config"]["harness"] == "claude-cli 9.9.9"
-    )
-    capsys.readouterr()
+    got = (rc, report["mode"], report["complete"], report["config"]["harness"])
+    assert got == (0, "live", not ceiling, "claude-cli 9.9.9")
+    spend, limit = report["ceiling"], float(ceiling[1]) if ceiling else None
+    assert (spend["ceiling_usd"], spend["spent_usd"] <= 1.2) == (limit, bool(ceiling))
 
 
 def test_dry_run_cli_writes_report_with_config(tmp_path: Path) -> None:
