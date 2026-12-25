@@ -258,7 +258,7 @@ def _place(workspace: Path | None, temp: str | None, path: str | None) -> str | 
         The relative path, or None when it is outside both.
     """
     placed = _inside(workspace, path)
-    if placed is None and temp and path and Path(path).is_absolute():
+    if placed is None and temp and isinstance(path, str) and Path(path).is_absolute():
         own = _inside(Path(temp).resolve(), path)
         return own and f"$TMPDIR/{own}"
     return placed
@@ -276,6 +276,20 @@ def tool_output(stdout: str, tool: str) -> str:
     blocks = [block for event in _events(stdout) for block in _blocks(event)]
     calls = {block.get("id") for block in blocks if block.get("name") == tool}
     return json.dumps([block for block in blocks if block.get("tool_use_id") in calls])
+
+
+def tool_inputs(stdout: str) -> tuple[tuple[str, str], ...]:
+    """List every tool call with its input as `key:value` words, sorted by key.
+
+    Returns:
+        The tool name and the input text of each call, in stream order.
+    """
+    return tuple(
+        (str(block.get("name")), " ".join(f"{k}:{v}" for k, v in sorted(block["input"].items())))
+        for event in _events(stdout)
+        for block in _blocks(event)
+        if block.get("type") == "tool_use" and isinstance(block.get("input"), dict)
+    )
 
 
 def file_reads(stdout: str, temp: str | None = None) -> tuple[FileRead, ...]:

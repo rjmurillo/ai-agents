@@ -416,6 +416,14 @@ def test_each_run_gets_a_temp_folder_of_its_own(linux: pytest.MonkeyPatch) -> No
     expect_equal([folder for folder in seen if folder.exists()], [])
 
 
+def test_a_malformed_read_path_is_recorded_as_outside() -> None:
+    """The CLI rejects such a call, so the run goes on and the record must hold it."""
+    used = {"type": "tool_use", "name": "Read", "id": "1", "input": {"file_path": ["a.md"]}}
+    event = {"type": "assistant", "message": {"content": [used]}}
+    reads = sys.modules["_claude_stream"].file_reads(json.dumps(event), str(sandbox.TEMP_ROOT))
+    expect_equal([tuple(read) for read in reads], [(None, False)])
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="needs the real temp root")
 def test_a_read_of_a_background_result_is_not_an_escape(linux: pytest.MonkeyPatch) -> None:
     """The CLI sends the child to that file, so refusing it would drop a good run."""

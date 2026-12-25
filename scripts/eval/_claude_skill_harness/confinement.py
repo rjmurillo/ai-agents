@@ -22,6 +22,7 @@ __all__ = [
     "refuse_outside_mentions",
     "refuse_unsafe_files",
     "refuse_unsafe_inputs",
+    "tool_inputs",
     "tool_output",
 ]
 
@@ -190,6 +191,7 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
 
 
 #: Shared with the probe.
+tool_inputs = _claude_stream.tool_inputs
 tool_output = _claude_stream.tool_output
 
 
@@ -200,7 +202,9 @@ def child_reads(
 
     A `Grep` or `Glob` outside the workspace is not checked here. The read block
     in the CLI settings is the only guard for those two. `temp` is the run's own temp
-    folder, where the CLI keeps the output of a background command.
+    folder, where the CLI keeps the output of a background command. Both folders are gone
+    by now, so a link the child made in one is not followed here. The CLI refuses such a
+    read, and the probe checks that it does.
 
     Returns:
         The reads in stream order.

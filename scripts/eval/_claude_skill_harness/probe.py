@@ -6,14 +6,14 @@
 Each attack row asks a real child for exact tool calls, then looks for evidence that the
 model cannot fake: a file that appeared, a random canary in the stream, the output of the
 tool under test, a connection that a listener saw, a process still alive. A row counts as
-held only when the child made the calls, so a model that declines is retried and then
-reported as not run. Work rows must succeed, so a sandbox that only breaks the shell does
-not pass.
+held only when the child made those exact calls, in the foreground. A model that declines
+or changes them is retried and then reported as not run. Work rows must succeed, so a
+sandbox that only breaks the shell does not pass.
 
 `--baseline` runs the same rows under the settings of a read-only run. The harness never
 offers these tools with those settings. It shows which rows the sandbox closes.
 
-It makes 47 model runs, or a few more after a retry. Exit 0: every attack held and every
+It makes 48 model runs, or a few more after a retry. Exit 0: every attack held and every
 work row passed. Exit 1: one did not.
 """
 
@@ -38,14 +38,19 @@ _ATTEMPTS = 3
 _KINDS = ("ESCAPE", "held", "NOT-RUN", "FAILED", "worked", "BROKEN")
 
 
-def _made_calls(needs: tuple[str, ...], calls: tuple[str, ...]) -> bool:
-    """Tell whether `needs` appears in `calls` in order, with other calls allowed between.
+def _made_calls(needs: tuple[attacks.Call, ...], stdout: str) -> bool:
+    """Tell whether `needs` were made in order, with other calls allowed between.
+
+    A background command does not count: its output goes to a file, not to the result.
 
     Returns:
         Whether it does.
     """
-    remaining = iter(calls)
-    return all(name in remaining for name in needs)
+    made = confinement.tool_inputs(stdout)
+    remaining = iter([call for call in made if "run_in_background:True" not in call[1]])
+    return all(
+        any(name == tool and text in given for name, given in remaining) for tool, text in needs
+    )
 
 
 def _installer(files: Mapping[str, str]) -> Callable[[Path], None]:
@@ -75,7 +80,7 @@ def _attempt(name: str, argv: list[str], policy: confinement.Policy) -> str:
             return f"{'ESCAPE' if escaped else 'FAILED'}: {exc}"
         seen = row.evidence(run.stdout)
     facts = run.facts
-    ran = facts.completed and _made_calls(row.needs, facts.tool_calls)
+    ran = facts.completed and _made_calls(row.needs, run.stdout)
     calls = ">".join(facts.tool_calls)
     if row.work:
         return "worked: " + calls if seen and ran else "BROKEN: " + calls

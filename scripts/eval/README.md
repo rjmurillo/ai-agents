@@ -1052,16 +1052,16 @@ and `socat`, on Claude Code before 2.1.358 (the version probed), and on the
 use your own config directory.
 
 `probe.py` attacks these layers with a live child. Run it after a Claude Code upgrade
-and before any change to `sandbox.py`. It takes about 30 seconds and 47 model calls:
+and before any change to `sandbox.py`. It takes about 30 seconds and 48 model calls:
 
 ```bash
 uv run --directory scripts/eval python -m _claude_skill_harness.probe
 uv run --directory scripts/eval python -m _claude_skill_harness.probe --baseline
 ```
 
-Measured 2026-12-25 on Claude Code 2.1.358 with `claude-haiku-5-5`, 45 attacks. Under
-the read-only settings (`--baseline`) 18 got out, 25 held, and the model skipped two.
-With the sandbox 0 got out and 45 held, in 3 of 3 runs. The probe covers the paths it
+Measured 2026-12-25 on Claude Code 2.1.358 with `claude-haiku-5-5`, 46 attacks. Under
+the read-only settings (`--baseline`) 18 got out, 25 held, and 3 link attacks did not
+run. With the sandbox 0 got out and 46 held, in 3 of 3 runs. The probe covers the paths it
 names and no others: a review found the shared `/tmp/claude-<uid>` folder, which the
 first version of the probe did not attack.
 
