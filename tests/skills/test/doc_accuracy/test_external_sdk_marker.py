@@ -406,29 +406,20 @@ def test_marker_without_a_real_sdk_name_is_reported_and_suppresses_nothing(
     assert _by_category(findings, "unresolved_symbol")
 
 
-def test_summary_tells_the_reader_to_remove_a_marker_that_hides_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    marker = "<!-- doc-accuracy: external-sdk dotnet -- r -->"
-    code, _ = _scan(tmp_path, capsys, f"# T\n{marker}\n\n```csharp\nusing System;\n```\n")
-    assert code == 0
-
-    assert mod.main(["--target", str(tmp_path), "--format", "summary"]) == 0
-    assert "0 unresolved_symbol suppressed, so remove the marker" in capsys.readouterr().out
-
-
 def test_exemption_line_says_not_checked_when_phase_three_did_not_run() -> None:
     claims = {"external_sdk_files": {"doc.md": {"sdk": "Aspire", "reason": "r", "line": 2}}}
 
     without_phase_three = mod._exemption_lines(claims, None)
-    with_phase_three = mod._exemption_lines(claims, {"external_sdk_suppressed": {}})
-    still_needed = mod._exemption_lines(claims, {"external_sdk_suppressed": {"doc.md": 2}})
+    both = {"external_sdk_files": {**claims["external_sdk_files"], "used.md": {"sdk": "Aspire"}}}
+    with_phase_three = mod._exemption_lines(both, {"external_sdk_suppressed": {"used.md": 2}})
     phase_three_skipped = mod._exemption_lines(claims, {"status": "DID_NOT_RUN"})
 
     assert without_phase_three == [
         "External SDK exemption: doc.md (SDK Aspire, marker line 2), reason: r; "
         "unresolved_symbol not checked (phase 3 did not run)"
     ]
-    assert with_phase_three[0].endswith("; 0 unresolved_symbol suppressed, so remove the marker")
-    assert still_needed[0].endswith("; 2 unresolved_symbol suppressed")
+    assert [line.rsplit("; ", 1)[1] for line in with_phase_three] == [
+        "0 unresolved_symbol suppressed, so remove the marker",
+        "2 unresolved_symbol suppressed",
+    ]
     assert phase_three_skipped == without_phase_three

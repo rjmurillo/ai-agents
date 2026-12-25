@@ -3451,15 +3451,13 @@ def _exemption_lines(
     for path, info in sorted(exempt.items()):
         info = info if isinstance(info, dict) else {"sdk": str(info)}
         count = suppressed.get(path, 0)
-        outcome = f"{count} unresolved_symbol suppressed"
-        if not count:
-            outcome += ", so remove the marker"
+        advice = "" if count else ", so remove the marker"
         lines.append(
             f"External SDK exemption: {path} (SDK {info.get('sdk', '')}, "
             f"marker line {info.get('line', '?')}), "
             f"reason: {info.get('reason') or 'none given'}; "
             + (
-                outcome
+                f"{count} unresolved_symbol suppressed{advice}"
                 if phase_three_ran
                 else "unresolved_symbol not checked (phase 3 did not run)"
             )
