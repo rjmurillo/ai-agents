@@ -97,16 +97,33 @@ def render_rows(rows: Iterable[Record]) -> str:
 def each_done(jobs: Sequence[Callable[[], Rows]], workers: int, out: Path) -> Rows:
     """
     Returns:
-        The rows of all jobs. Each result is written as it lands, so a stop loses nothing.
+        The rows of all jobs. Each result is written as it lands. A job that breaks
+        does not stop the others, and its error is raised when they are done.
     """
     made: Rows = []
+    broken: list[BaseException] = []
     with ThreadPoolExecutor(workers) as pool, out.open("a", encoding="utf-8") as sink:
         for future in as_completed([pool.submit(job) for job in jobs]):
+            error = future.exception()
+            if error is not None:
+                broken.append(error)
+                continue
             rows = future.result()
             made += rows
             sink.write(render_rows(rows))
             sink.flush()
+    if broken:
+        raise broken[0]
     return made
+
+
+def render_summary(summary: Record) -> str:
+    """
+    Returns:
+        The summary as JSON with one line per top-level key.
+    """
+    lines = [f" {json.dumps(key)}: {json.dumps(value)}" for key, value in summary.items()]
+    return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
 def case_of(row: Record) -> Candidate:
@@ -249,9 +266,10 @@ def summarize(args: argparse.Namespace) -> int:
     Returns:
         The exit code after writing or checking the summary.
     """
-    runs = {path.name: read_rows(path) for path in sorted((args.dir / "runs").glob("*.jsonl"))}
+    files = sorted((args.dir / "runs").glob("*.jsonl"), key=lambda path: path.stem)
+    runs = {path.stem: read_rows(path) for path in files}
     summary = report.summarize(read_rows(args.dir / CORPUS), runs, reviewer_rates())
-    text = json.dumps(summary, indent=1, ensure_ascii=False) + "\n"
+    text = render_summary(summary)
     target = args.dir / SUMMARY
     if args.check:
         same = target.exists() and target.read_text(encoding="utf-8") == text
@@ -296,7 +314,9 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     ran.add_argument("--per-pr", type=int, default=1, help="cases per pull request")
     ran.add_argument("--ids", type=Path, help="run only the ids in this file")
     ran.add_argument("--limit", type=int)
-    ran.add_argument("--max-cost-usd", type=float, required=True, help="start no case past this")
+    ran.add_argument(
+        "--max-cost-usd", type=float, required=True, help="start no case past this, in this call"
+    )
     ran.add_argument("--attempts", type=int, default=1)
     ran.add_argument("--dry-run", action="store_true")
     ran.set_defaults(call=run)

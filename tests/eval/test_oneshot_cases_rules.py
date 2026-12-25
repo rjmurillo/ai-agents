@@ -206,6 +206,15 @@ def test_split_cut() -> None:
     expect_equal([rules.split_of(n) for n in (first - 1, first)], ["derive", "heldout"])
 
 
+def test_a_test_from_an_earlier_fix_is_not_a_test_of_this_fix() -> None:
+    kept = "def test_a():\n    assert 1\n"
+    before = {PATH: kept + "def test_b():\n    assert 2\n"}
+    after = {PATH: "import os\n" + kept + "def test_b():\n    assert 3\ndef test_c():\n    pass\n"}
+    keys = [f"tests.test_tool::test_{name}" for name in ("a", "b[1]", "c")]
+    expect_equal(rules.changed_tests(keys, after, before), keys[1:])
+    expect_equal(rules.changed_tests(keys, after, {}), keys)
+
+
 def test_solution_share_ignores_short_lines() -> None:
     line = "return compute_the_expected_value(argument)"
     held = [rules.solution_share(["x = 1", line], f"a\n{line}\n")]

@@ -128,8 +128,11 @@ def freeze(repo: Path, venv: Path, plan: Plan, scratch: Path, shown: Shown) -> R
     status, chosen = judge_controls(shown, sources, gold, reviewed)
     if status == READY:
         chosen = settle(chosen, *run_controls(repo, venv, plan, scratch, 2))
+        earlier = read_at(repo, f"{plan.case.fix}^", plan.hidden_files)
         if len(chosen.hidden) < rules.MIN_HIDDEN_TESTS:
             status = "unstable-grader"
+        elif len(rules.changed_tests(chosen.hidden, sources, earlier)) < rules.MIN_HIDDEN_TESTS:
+            status = "tests-of-an-earlier-fix"
     dropped = {"dropped_tests": dict(sorted(chosen.dropped.items()))}
     if status != READY:
         return {**dropped, "status": status}

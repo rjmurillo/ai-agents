@@ -21,6 +21,7 @@ ADMITTING_MODEL = "claude-fable-5-2"
 SPLITS = ("heldout", "derive")
 UNLABELED = "unlabeled"
 SECOND_ATTEMPT = 2
+SHARED = 3
 #: The issue counts any failure. Only ``same-defect`` admits a case here.
 FAILED = frozenset({rules.SAME_DEFECT, rules.OTHER_FAILURE, rules.UNRELATED})
 COST_KEYS = ("cost_usd", "input_tokens", "output_tokens", "wall_seconds", "grade_seconds")
@@ -119,12 +120,36 @@ def model_summary(
     }
 
 
-def second_attempts(rows: Iterable[Record], admitted: set[str]) -> Record:
+def shared_line_only(ready: Mapping[str, Record], admitted: Iterable[str]) -> list[str]:
+    """A first line such as ``assert 0 == 1`` says little about why a test failed.
+
+    Returns:
+        The admitted cases whose every hidden test fails with a line that the tests
+        of ``SHARED`` or more pull requests also fail with.
+    """
+    pairs = {(digest, row["pr"]) for row in ready.values() for digest in row["hidden"].values()}
+    spread = Counter(digest for digest, _ in pairs)
+    return [
+        case_id
+        for case_id in admitted
+        if all(spread[digest] >= SHARED for digest in ready[case_id]["hidden"].values())
+    ]
+
+
+def second_attempts(
+    rows: Iterable[Record], admitted: set[str], graders: Mapping[str, str]
+) -> Record:
     """
     Returns:
         What pass counts alone buy a model on the cases that count.
     """
-    later = [r for r in rows if r["attempt"] == SECOND_ATTEMPT and r["id"] in admitted]
+    later = [
+        r
+        for r in rows
+        if r["attempt"] == SECOND_ATTEMPT
+        and r["id"] in admitted
+        and graders[r["id"]] == r["grader"]
+    ]
     return {**rules.rate_row(row["verdict"] for row in later), "attempt": SECOND_ATTEMPT}
 
 
@@ -155,6 +180,7 @@ def summarize(
         "ready_not_run": len(ready) - len(first),
         "admitted_count": len(admitted),
         "failed_in_any_way": failed,
+        "admitted_on_a_shared_line": shared_line_only(ready, admitted),
         "admitted_by_split": dict(Counter(ready[i]["split"] for i in admitted)),
         "admitted_by_class": dict(sorted(Counter(class_of[i] for i in admitted).items())),
         "admitted_pull_requests": len({ready[i]["pr"] for i in admitted}),
@@ -165,7 +191,7 @@ def summarize(
                 "on_admitted": rules.rate_row(
                     r["verdict"] for i, r in first_attempts(rows, graders).items() if i in chosen
                 ),
-                "second_attempt": second_attempts(rows, chosen),
+                "second_attempt": second_attempts(rows, chosen, graders),
             }
             for name, rows in per_model.items()
         },

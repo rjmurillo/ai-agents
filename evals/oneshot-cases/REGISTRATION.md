@@ -93,8 +93,8 @@ held-out failure was read before this file was committed.
 
 All date from 2026-12-24. The first 2 precede every case but the first 8. At that
 point 4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
-No amendment changes a grader, a prompt, or a verdict rule, so the run file and
-rules version 1 stay.
+No amendment changes the grader of a case that stays, a prompt, or a verdict
+rule, so the run file and rules version 1 stay.
 
 1. **Spend.** The limit went from 300 to 600 USD. The first 4 graded cases cost
    2.50 USD each, against 0.86 USD in the pilot.
@@ -108,6 +108,11 @@ rules version 1 stay.
    iteration 1. At that point 130 of its 151 cases had a row, 93 counted, and
    the recorded cost was 558 USD, 4.43 USD per case. The alternative was to stop
    inside the iteration. This is the last raise: no iteration 2 runs.
+4. **Tests of an earlier fix, after the run.** A review of the harness found that
+   a hidden test can come from another fix commit between the reviewed commit
+   and this one. A case now needs 2 tests that its own fix commit added or
+   changed (`tests-of-an-earlier-fix`). The screen took 6 of 193 ready cases and
+   lowered the count from 98 to 96. No other row changed.
 
 ## Pilot
 

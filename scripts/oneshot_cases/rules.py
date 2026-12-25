@@ -334,6 +334,37 @@ def select_hidden(
     )
 
 
+def function_bodies(sources: Mapping[str, str]) -> dict[NodeId | None, str]:
+    """
+    Returns:
+        The code of every function in the test files, without its position.
+    """
+    return {
+        NodeId(path, group, name): ast.dump(node)
+        for path, source in sources.items()
+        for (group, name), node in functions(ast.parse(source)).items()
+    }
+
+
+def changed_tests(
+    keys: Iterable[str], after: Mapping[str, str], before: Mapping[str, str]
+) -> list[str]:
+    """``after`` and ``before`` are the hidden test files at a fix commit and at
+    its parent.
+
+    Returns:
+        The tests this fix added or changed. The others came with an earlier fix.
+    """
+    now, old = function_bodies(after), function_bodies(before)
+    changed = []
+    for key in keys:
+        classname, _, name = key.partition("::")
+        test = parse_test_id(classname, name, after)
+        if test not in now or now[test] != old.get(test):
+            changed.append(key)
+    return changed
+
+
 def solution_share(added: Sequence[str], text: str) -> float:
     """
     Returns:

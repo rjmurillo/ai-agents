@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.oneshot_cases import relay, sandbox
+from scripts.oneshot_cases import grade, relay, rules, sandbox
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
@@ -206,3 +206,14 @@ def test_no_network_and_no_host_files(upstream: int, tmp_path: Path) -> None:
     expect(stdout.startswith("False\n"), stderr)
     expect(stdout.split()[-1] != "0", "the sandbox reached the network")
     expect((tmp_path / "ws/made").exists(), "the workspace is not writable")
+
+
+@pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")
+def test_the_grader_runs_pytest_in_the_sandbox(repo: Path, tmp_path: Path) -> None:
+    body = "import pathlib\ndef test_a():\n    assert pathlib.Path.cwd().name == 'work'\n"
+    commit(repo, {"tests/test_x.py": body + "def test_b():\n    assert 0\n"}, "one")
+    found = grade.run_tests(
+        Path(sys.prefix), repo, tmp_path / "out", ["tests/test_x.py"], repo / ".git"
+    )
+    expect_equal(found["tests.test_x::test_a"], rules.PASSED)
+    expect(found["tests.test_x::test_b"].startswith("assert 0"), str(found))

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from scripts.oneshot_cases.solve import Finished
 
     Edit = Callable[[Path], None]
+    Outcomes = dict[str, str]
 
 MODEL = "m"
 
@@ -240,6 +241,26 @@ def test_a_timeout_has_no_result(bench: Bench) -> None:
 def test_a_silent_grader_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(grade, "run_tests", lambda *_: {})
     expect_equal(bench.play(write(FIXED))[0]["verdict"], rules.NO_RESULT)
+
+
+@pytest.mark.parametrize("second", ["empty", "refused"])
+def test_a_second_grading_without_results_does_not_hide_a_miss(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, second: str
+) -> None:
+    runs: list[Path] = []
+
+    def once(venv: Path, tree: Path, out: Path, files: Sequence[str], git_dir: Path) -> Outcomes:
+        runs.append(out)
+        if len(runs) == 1:
+            return run_plain(venv, tree, out, files, git_dir)
+        if second == "refused":
+            raise sandbox.SandboxError(second)
+        return {}
+
+    monkeypatch.setattr(grade, "run_tests", once)
+    row = bench.play(write(DEFECT))[0]
+    expected = {"empty": rules.SAME_DEFECT, "refused": rules.NO_RESULT}[second]
+    expect_equal((row["verdict"], row["cost_usd"]), (expected, 0.5))
 
 
 def test_a_cold_solver_loads_no_project_settings_and_can_write_anywhere() -> None:

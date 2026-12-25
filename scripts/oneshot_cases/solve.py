@@ -23,7 +23,7 @@ from scripts.oneshot_cases.sandbox import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from scripts.oneshot_cases.plan import Candidate, Plan
@@ -142,19 +142,26 @@ def launch_solver(solver: Solver, workspace: Path, home: Path, prompt: str) -> R
     return {**read_telemetry(stdout, solver.model), **wall}
 
 
+def count_passes(outcomes: Mapping[str, str], row: Record) -> Record:
+    return score(outcomes, row["hidden"], row["excused"], row["regression"])
+
+
 def outcomes_of(
     solver: Solver, plan: Plan, row: Record, workspace: Path, scratch: Path
 ) -> dict[str, str]:
-    """A miss is graded twice, so a slow machine cannot fail a model.
+    """A miss is graded twice, so a slow machine cannot fail a model. A second run
+    without results leaves the first one standing.
 
     Returns:
         The outcomes for a workspace.
     """
     first = grade(solver.repo, solver.venv, plan, scratch, workspace)
-    if all(first.get(key) == rules.PASSED for key in row["hidden"]):
+    counts = count_passes(first, row)
+    if counts["hidden_pass"] == counts["hidden_total"] and not counts["regression_fail"]:
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
-    return again | {key: value for key, value in first.items() if value == rules.PASSED}
+    passed = {key: value for key, value in first.items() if value == rules.PASSED}
+    return first | again | passed
 
 
 def grade_workspace(
@@ -167,12 +174,12 @@ def grade_workspace(
     started = time.monotonic()
     try:
         outcomes = outcomes_of(solver, plan, row, workspace, scratch)
-    except OSError as exc:  # for example, a file where the tree needs a directory
+    except (OSError, SandboxError) as exc:  # a file where the tree needs a directory
         return {"error": f"the workspace cannot be graded: {type(exc).__name__}"}
     seconds = {"grade_seconds": round(time.monotonic() - started, 1)}
     if not outcomes:
         return {**seconds, "error": "the grader produced no results"}
-    return {**score(outcomes, row["hidden"], row["excused"], row["regression"]), **seconds}
+    return {**count_passes(outcomes, row), **seconds}
 
 
 def run_case(

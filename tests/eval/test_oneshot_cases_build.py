@@ -9,11 +9,14 @@ import pytest
 from scripts.oneshot_cases import build, grade, plan, rules
 from tests.eval.oneshot_cases_support import (
     COPY,
+    FIXED,
+    HIDDEN,
     ONE_HIDDEN,
     SEEN,
     SOURCE,
     TESTS,
     built,
+    commit,
     make_repo,
     pull_request,
     run_plain,
@@ -56,6 +59,13 @@ def test_each_screen_names_what_it_drops(
 ) -> None:
     case = pull_request(repo, **change)
     expect_equal(built(repo, case, tmp_path)["status"], status)
+
+
+def test_tests_that_came_with_an_earlier_fix_do_not_make_a_case(repo: Path, tmp_path: Path) -> None:
+    case = pull_request(repo)
+    later = commit(repo, {SOURCE: FIXED + "\n", TESTS: HIDDEN + "\n"}, "fix: another finding")
+    row = built(repo, case._replace(fix=later), tmp_path)
+    expect_equal(row["status"], "tests-of-an-earlier-fix")
 
 
 def test_a_change_too_large_for_one_session_is_screened(

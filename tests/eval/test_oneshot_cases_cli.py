@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 from contextlib import nullcontext
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.eval import eval_oneshot_cases as cli
 from scripts.oneshot_cases import intake
+from scripts.oneshot_cases.report import ADMITTING_MODEL
+from scripts.oneshot_cases.sandbox import SandboxError
 from tests.eval.oneshot_cases_support import SOURCE
 from tests.eval.test_oneshot_cases_intake import dump, git, thread
 from tests.lib.expectations import expect, expect_equal
@@ -31,7 +34,7 @@ def last_line(capsys: pytest.CaptureFixture[str]) -> Record:
 
 def test_report_writes_then_checks_then_sees_drift(tmp_path: Path) -> None:
     (tmp_path / "runs").mkdir()
-    row = {"id": "a", "pr": 1, "status": "ready", "split": "derive", "grader": "g"}
+    row = {"id": "a", "pr": 1, "status": "ready", "split": "derive", "grader": "g", "hidden": {}}
     (tmp_path / cli.CORPUS).write_text(cli.render_rows([row]), encoding="utf-8")
     base = ["--dir", str(tmp_path), "report"]
     codes = [cli.main(argv) for argv in ([*base, "--check"], base, [*base, "--check"])]
@@ -74,6 +77,30 @@ def test_build_resumes_sorts_and_retries_only_what_a_busy_machine_can_spoil(
     expect_equal(cli.main([*argv, *flags]), cli.EXIT_OK)
     rows = cli.read_rows(tmp_path / cli.CORPUS)
     expect_equal([(r["pr"], r["status"]) for r in rows], list(enumerate(expected, 1)))
+
+
+def test_a_broken_job_does_not_lose_the_rows_of_the_others(tmp_path: Path) -> None:
+    def job(name: str) -> list[Record]:
+        if name == "b":
+            raise SandboxError(name)
+        return [{"id": name}]
+
+    out = tmp_path / "rows.jsonl"
+    with pytest.raises(SandboxError):
+        cli.each_done([partial(job, name) for name in "abc"], 1, out)
+    expect_equal(sorted(row["id"] for row in cli.read_rows(out)), ["a", "c"])
+
+
+def test_a_rerun_file_is_read_after_the_file_it_repeats(tmp_path: Path) -> None:
+    row = {"id": "a", "pr": 1, "status": "ready", "split": "derive", "grader": "g", "hidden": {}}
+    (tmp_path / cli.CORPUS).write_text(cli.render_rows([row]), encoding="utf-8")
+    (tmp_path / "runs").mkdir()
+    for name, verdict in (("m", "one-shot"), ("m-retry", "same-defect")):
+        ran = {"id": "a", "model": ADMITTING_MODEL, "attempt": 1, "grader": "g", "verdict": verdict}
+        (tmp_path / f"runs/{name}.jsonl").write_text(cli.render_rows([ran]), encoding="utf-8")
+    expect_equal(cli.main(["--dir", str(tmp_path), "report"]), cli.EXIT_OK)
+    told = json.loads((tmp_path / cli.SUMMARY).read_text("utf-8"))
+    expect_equal(told["discarded"], {"one-shot": ["a"]})
 
 
 def test_the_cost_cap_starts_no_further_case(

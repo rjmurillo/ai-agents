@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 def corpus_row(case_id: str, pr: int, **extra: str) -> Record:
     row = {"id": case_id, "pr": pr, "status": "ready", "split": rules.split_of(pr)}
-    return {**row, "grader": "g", "defect_class": "logic-error", **extra}
+    return {**row, "grader": "g", "defect_class": "logic-error", "hidden": {}, **extra}
 
 
 def run_row(case_id: str, verdict: str, **extra: str | None) -> Record:
@@ -57,6 +57,21 @@ def test_every_kind_of_failure_is_counted_apart_from_the_admitted() -> None:
     rows = [run_row("a", rules.SAME_DEFECT), run_row("b", rules.OTHER_FAILURE)]
     got = report.summarize(CORPUS, {"x": [*rows, run_row("c", rules.NO_RESULT)]}, {})
     expect_equal((got["admitted_count"], got["failed_in_any_way"]), (1, len(rows)))
+
+
+def test_a_case_that_rests_on_a_shared_failure_line_is_named() -> None:
+    lines = [["x"], ["x"], ["x", "own"]]
+    rows = [
+        {**corpus_row(f"c{pr}", pr), "hidden": dict(enumerate(digests))}
+        for pr, digests in enumerate(lines)
+    ]
+    runs = {"x": [run_row(row["id"], rules.SAME_DEFECT) for row in rows]}
+    expect_equal(report.summarize(rows, runs, {})["admitted_on_a_shared_line"], ["c0", "c1"])
+
+
+def test_a_second_attempt_on_another_grader_is_ignored() -> None:
+    later = [run_row("a", rules.ONE_SHOT, grader=grader) | {"attempt": 2} for grader in "gh"]
+    expect_equal(report.second_attempts(later, {"a"}, {"a": "g"})["graded"], 1)
 
 
 def test_a_run_on_another_grader_is_ignored() -> None:

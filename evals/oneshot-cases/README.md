@@ -6,9 +6,9 @@ pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a defect is found. These cases ask whether it is made.
 The decisions were pinned in [REGISTRATION.md](REGISTRATION.md) before the first
-scored run. It has 3 amendments, on spend, session time, and case size. Each one
-names the results that were known. The second was committed before the main run
-and reached GitHub after it.
+scored run. It has 4 amendments, and each one names the results that were known. The
+second was committed before the main run and reached GitHub after it. The fourth
+came after the run and can only lower the count.
 
 ## Results
 
@@ -17,33 +17,38 @@ Run on 2026-12-24 with `claude-fable-5-2` at effort `high`, on 744 candidates.
 | | Cases |
 |---|---:|
 | Before, on `262689f336` (2026-12-24) | 0 |
-| **Count: the model repeats the reviewed defect** | **98** |
-| Fail in any way, the rule of issue #8331 | 116 |
+| **Count: the model repeats the reviewed failure** | **96** |
+| Fail in any way, the rule of issue #8331 | 114 |
 | Discarded, solved cold in one shot | 15 |
 | Registered target | 100 |
 
-**The registered target was missed by 2.** The run stopped at its spend limit.
-Iteration 1 covered all 151 pull requests with a ready case, and 131 cases have
-a grade. No iteration 2 ran, so 42 ready cases have none.
+**The registered target was missed by 4.** The run stopped at its spend limit,
+which it passed by 4.57 USD because sessions in flight finish. Of 187 ready
+cases, 129 have a grade, 20 ended with no result, and 38 never ran.
 
 On held-out pull requests the model wrote the change without the defect in 1 of
-38 cases (3 percent, CI 0 to 13) and repeated the defect in 32 of 38 (84
-percent, CI 70 to 93). On all cases the one-shot rate is 15 of 131.
+37 cases (3 percent, CI 0 to 14) and repeated the reviewed failure in 31 of 37
+(84 percent, CI 69 to 92). On all cases the one-shot rate is 15 of 129.
+
+**12 of the 96 rest on weak evidence.** Each of their hidden tests fails with a
+first line that tests of 3 or more pull requests share, such as
+`assert 0 == 1`. A model can reach that line for another reason. Without them 84
+cases count. `summary.json` lists them under `admitted_on_a_shared_line`.
 
 | Defect class | One-shot | Repeats the reviewed defect | Reviewer catch rate |
 |---|---:|---:|---:|
 | api-contract | 0/6 (0%, CI 0% to 39%) | 4/6 (67%, CI 30% to 90%) | no data |
 | concurrency | 0/2 (0%, CI 0% to 66%) | 2/2 (100%, CI 34% to 100%) | 0/2 (0%, CI 0% to 66%) |
 | config-wiring | 0/4 (0%, CI 0% to 49%) | 3/4 (75%, CI 30% to 95%) | 0/1 (0%, CI 0% to 79%) |
-| doc-accuracy | 0/4 (0%, CI 0% to 49%) | 2/4 (50%, CI 15% to 85%) | no data |
+| doc-accuracy | 0/3 (0%, CI 0% to 56%) | 1/3 (33%, CI 6% to 79%) | no data |
 | edge-case | 6/35 (17%, CI 8% to 33%) | 26/35 (74%, CI 58% to 86%) | 2/8 (25%, CI 7% to 59%) |
 | error-handling | 1/20 (5%, CI 1% to 24%) | 15/20 (75%, CI 53% to 89%) | 0/4 (0%, CI 0% to 49%) |
-| logic-error | 7/52 (13%, CI 7% to 25%) | 40/52 (77%, CI 64% to 86%) | 1/9 (11%, CI 2% to 44%) |
+| logic-error | 7/51 (14%, CI 7% to 26%) | 39/51 (76%, CI 63% to 86%) | 1/9 (11%, CI 2% to 44%) |
 | resource-handling | 0/1 (0%, CI 0% to 79%) | 1/1 (100%, CI 21% to 100%) | 0/1 (0%, CI 0% to 79%) |
 | security | 1/7 (14%, CI 3% to 51%) | 5/7 (71%, CI 36% to 92%) | 0/2 (0%, CI 0% to 66%) |
-| **heldout** | 1/38 (3%, CI 0% to 13%) | 32/38 (84%, CI 70% to 93%) | 3/32 (9%, CI 3% to 24%) |
-| **derive** | 14/93 (15%, CI 9% to 24%) | 66/93 (71%, CI 61% to 79%) | 3/32 (9%, CI 3% to 24%) |
-| **all** | 15/131 (11%, CI 7% to 18%) | 98/131 (75%, CI 67% to 81%) | 3/32 (9%, CI 3% to 24%) |
+| **heldout** | 1/37 (3%, CI 0% to 14%) | 31/37 (84%, CI 69% to 92%) | 3/32 (9%, CI 3% to 24%) |
+| **derive** | 14/92 (15%, CI 9% to 24%) | 65/92 (71%, CI 61% to 79%) | 3/32 (9%, CI 3% to 24%) |
+| **all** | 15/129 (12%, CI 7% to 18%) | 96/129 (74%, CI 66% to 81%) | 3/32 (9%, CI 3% to 24%) |
 
 Classes with fewer than 10 graded cases say little. The held-out and derive rows
 compare with one overall reviewer rate.
@@ -58,6 +63,7 @@ compare with one overall reviewer rate.
 | reviewed-does-not-run | 3 |
 | solution-in-task-text | 5 |
 | solution-in-tree | 1 |
+| tests-of-an-earlier-fix | 6 |
 | too-few-fair-tests | 255 |
 
 | Dropped after the cold run | Cases |
@@ -68,28 +74,28 @@ compare with one overall reviewer rate.
 | `no-result`: the harness denied a tool call | 5 |
 | `no-result`: timed out | 4 |
 
-`summary.json` lists the case ids under `discarded`. One more timeout belongs to
-a case that the size screen removed later. The reruns of 2 timeouts hit the rate
+`summary.json` lists the case ids under `discarded`. One more timeout, and 2 runs
+that repeated the reviewed failure, belong to cases that a later screen removed. The reruns of 2 timeouts hit the rate
 limit too.
 
 ### Cost and signal
 
 | `claude-fable-5-2` | Value |
 |---|---:|
-| Recorded cost, list price | 704.57 USD over 153 attempts |
-| Cost of a graded case, mean | 4.29 USD |
-| Tokens in and out | 622 million, 8.0 million |
+| Recorded cost, list price | 704.57 USD over 154 attempts, 695.80 USD of it on ready cases |
+| Cost of a graded case, mean | 4.28 USD |
+| Tokens in and out, on ready cases | 614 million, 7.8 million |
 | Session time of a graded case, median | 12.6 minutes |
 | Grading time of a graded case, median | 18 seconds |
 
-4 attempts reported no cost, and the background limit of the shell stopped up to
+5 attempts reported no cost, and the background limit of the shell stopped up to
 21 sessions that left no row, so the real cost is higher. The runs that the rate
 limit ended cost 107.62 USD of the total and gave no result.
 
-- **Spread between models.** `claude-haiku-5-5` ran on 31 of the 98 cases that
-  count: 30 `same-defect`, 1 `other-failure`, 0 solved, for 8.02 USD. The cases
+- **Spread between models.** `claude-haiku-5-5` ran on 30 of the 96 cases that
+  count: 29 `same-defect`, 1 `other-failure`, 0 solved, for 7.86 USD. The cases
   are hard for both models, so today they do not separate them. The run was
-  stopped early to free the rate-limited account, so the 31 are the first to
+  stopped early to free the rate-limited account, so the 30 are the first to
   finish and not a random sample.
 - **Spread between attempts.** Not measured. Each case ran once.
 
@@ -101,9 +107,11 @@ limit ended cost 107.62 USD of the total and gave no result.
 - **Hand audit.** The first 15 `derive` cases that count, in case order, were
   read against their findings by the agent that built this eval. In 12, every
   hidden test traces to a finding. In 1, some do. In 2, none do: the only
-  finding is about prose, and the tests grade another defect that the same fix
-  commit closed. Those 2 are the only `doc-accuracy` cases that count, so 96
-  remain without that class.
+  finding is about prose, and the tests grade another defect. The screen
+  `tests-of-an-earlier-fix` has since removed one of the 2.
+- **Independent review.** It found that some hidden tests came with an earlier
+  fix commit of the same pull request. That screen is the answer. It took 6 of
+  193 ready cases, and every other ready row came out unchanged.
 
 ## What a case is
 
@@ -147,8 +155,10 @@ uv run python scripts/eval/eval_oneshot_cases.py report
 on plain HTTP. `VENV` is a virtual environment with this repository's test
 dependencies and without this project installed. A run resumes: a case that has
 a row in the run file is skipped. To repeat a `no-result` case, pass its id with
-`--ids` and a new `--out` file. `report` takes the first attempt that has a
-result.
+`--ids` and a new `--out` file whose name extends the old one, such as
+`NAME-retry.jsonl`. `report` reads files in name order and takes the first
+attempt that has a result. `--max-cost-usd` covers one call, and sessions in
+flight can pass it.
 
 ### Rotate the cases
 
@@ -182,6 +192,15 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   cheat could detect the test run. The grading sandbox also mounts the git
   objects read-only, because the repository's test harness reads its own HEAD.
   The solver's own sandbox has neither.
+- **The solver can reach the gateway.** The sandbox has no other network, but its
+  relay passes any request to the model endpoint, and the session holds the
+  token. A gateway that runs web tools on its side would be a way out. No run
+  was checked for this.
+- **Some None-handling tests are dropped.** The `interface` rule also matches
+  messages such as `argument of type 'NoneType' is not iterable`. That can only
+  cost cases. No graded run ended as `interface-only`.
+- **The second grading decides the failure line.** A miss must fail in both
+  gradings, but only the second message is compared with the reviewed one.
 - **The defect classes are a model's labels.** `claude-sonnet-5-6` labeled 1,232
   findings with the brief of `evals/review-feedback-90d`. Nobody audited them.
 - **The reviewer catch rate comes from other bugs.** It is the top-5 rate of
