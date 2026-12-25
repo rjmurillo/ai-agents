@@ -30,7 +30,7 @@ _FAILED = "1 required CI check(s) failed: required-thing"
 _THREAD = "1 unresolved review thread(s)"
 _CHANGES = "A reviewer requested changes (review decision CHANGES_REQUESTED)"
 _REVIEW = "A required review is missing (review decision REVIEW_REQUIRED)"
-_UNKNOWN = "Merge state is BLOCKED and this run did not identify the cause. Run why_pr_blocked.py"
+_UNKNOWN = "Merge state is BLOCKED and this run did not confirm the cause. Run why_pr_blocked.py"
 _OPTIONAL = "1 non-required check(s) failed without disposition: lint"
 _NO_RULESET = "Failed to read required checks from branch ruleset for 'main'"
 
@@ -84,14 +84,21 @@ def _verdict(pr_data: dict, **flags: bool) -> tuple[list[str], bool]:
     [
         pytest.param(_payload("pending"), [_PENDING], id="pending-check"),
         pytest.param(_payload("failed"), [_FAILED], id="failed-check"),
-        pytest.param(_payload("thread"), [_THREAD], id="open-thread"),
+        pytest.param(_payload("thread"), [_THREAD, _UNKNOWN], id="open-thread"),
         pytest.param(_payload("pending", "thread"), [_THREAD, _PENDING], id="pending-and-thread"),
         pytest.param(_payload(draft=True), ["PR is in draft state"], id="draft"),
         pytest.param(_payload("conflict"), ["PR has merge conflicts"], id="conflict"),
         pytest.param(
             _payload("optional-failed"), [_UNKNOWN, _OPTIONAL], id="optional-check-is-no-cause"
         ),
-        pytest.param(_payload(decision="CHANGES_REQUESTED"), [_CHANGES], id="changes-requested"),
+        pytest.param(
+            _payload(decision="CHANGES_REQUESTED"), [_CHANGES, _UNKNOWN], id="changes-requested"
+        ),
+        pytest.param(
+            _payload("pending", decision="CHANGES_REQUESTED"),
+            [_PENDING, _CHANGES],
+            id="pending-and-changes-requested",
+        ),
         pytest.param(_payload(decision="REVIEW_REQUIRED"), [_REVIEW], id="review-required"),
         pytest.param(
             _payload("pending", decision="REVIEW_REQUIRED"),

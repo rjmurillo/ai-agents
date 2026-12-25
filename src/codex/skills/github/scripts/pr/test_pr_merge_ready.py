@@ -846,23 +846,25 @@ _REVIEW_DECISION_REASONS = {
 }
 
 
-def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_listed: bool) -> None:
+def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_confirmed: bool) -> None:
     """Name why ``mergeStateStatus`` is BLOCKED, from what the payload shows.
 
     GitHub reports BLOCKED while a required check still runs, so BLOCKED alone
     does not prove that a review or a protection rule is unmet (issue #7817).
-    ``cause_listed`` means ``reasons`` already names a draft, a conflict, a
-    failed or pending required check, or an unresolved thread. Without any known
-    cause the reason says so, because a BLOCKED PR must never reach ``CanMerge``.
+    ``cause_confirmed`` means ``reasons`` already names a gate GitHub enforces:
+    a draft, a conflict, or a failed or pending required check. REVIEW_REQUIRED
+    is one too. An open thread or a change request is not: this script does not
+    read whether the base branch enforces either, so neither one hides the
+    unconfirmed cause.
     """
     if _merge_state_status(pr) != "BLOCKED":
         return
-    decision_reason = _REVIEW_DECISION_REASONS.get(pr.get("reviewDecision") or "")
-    if decision_reason:
-        reasons.append(decision_reason)
-    elif not cause_listed:
+    decision = pr.get("reviewDecision")
+    if decision in _REVIEW_DECISION_REASONS:
+        reasons.append(_REVIEW_DECISION_REASONS[decision])
+    if not cause_confirmed and decision != "REVIEW_REQUIRED":
         reasons.append(
-            "Merge state is BLOCKED and this run did not identify the cause. Run why_pr_blocked.py"
+            "Merge state is BLOCKED and this run did not confirm the cause. Run why_pr_blocked.py"
         )
 
 
@@ -2000,12 +2002,8 @@ def check_merge_readiness(
     _append_blocked_reason(
         pr,
         reasons,
-        cause_listed=bool(
-            pr.get("isDraft")
-            or mergeable == "CONFLICTING"
-            or failed_required
-            or pending_required
-            or unresolved_count
+        cause_confirmed=bool(
+            pr.get("isDraft") or mergeable == "CONFLICTING" or failed_required or pending_required
         ),
     )
     # Non-required disposition check: undisposed failures block merge

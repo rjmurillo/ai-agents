@@ -322,7 +322,7 @@ class TestCheckMergeReadiness:
         assert result["MergeStateStatus"] == "BLOCKED"
         # issue #7817: nothing in this payload names a cause, so the reason must
         # say the cause is unknown instead of blaming a review or a rule.
-        assert any("did not identify the cause" in r for r in result["Reasons"]), (
+        assert any("did not confirm the cause" in r for r in result["Reasons"]), (
             f"a BLOCKED merge state must keep a reason; reasons: {result['Reasons']}"
         )
 
