@@ -125,7 +125,9 @@ flag: a caller has no reason to tune it.
 - A killed gate delays the next one by 60 seconds, with no hand. A clock set
   back during that time can double the wait.
 - Each comparison is charged once, even when someone deletes the lock file.
-- Every takeover leaves a record.
+- Every takeover writes a record first. The record names an attempt: a process
+  that dies right after the append took nothing. It is a log for people, not
+  synced to disk, so a host crash can lose it. No charge depends on it.
 
 ### Negative
 
@@ -161,8 +163,10 @@ flag: a caller has no reason to tune it.
 
 ## Implementation Notes
 
-To roll back, revert the change. The ledger format does not change, and the old
-code ignores the guard and record files.
+To roll back, stop every gate and report on the ledger root, then revert the
+change. The ledger format does not change, and the old code ignores the guard
+and record files. The old code never expires a lock, so remove by hand any
+`.lock` file that a killed gate left behind.
 
 ## Related Decisions
 

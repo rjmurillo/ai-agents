@@ -46,6 +46,11 @@ led to a smaller design with no new exception class in the shared lock module.
 The module is renamed because the gate now imports it. The decision did not
 change, and the scenario scores were measured again on the final code.
 
+The pull request review then found two gaps in the text. The rollback note did
+not say that the old code needs leftover locks removed by hand, and the record
+was described as proof of a takeover. Both are corrected. The decision did not
+change.
+
 ## Dissent
 
 The independent-thinker seat would never expire a lock that carries no token.
