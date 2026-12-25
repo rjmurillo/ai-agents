@@ -127,5 +127,5 @@ The marker is `<!-- doc-accuracy: external-sdk <name> -- <reason> -->`.
   file that documents your own code. Move the SDK example to its own file.
 - The scanner does not report `System` in a plain, `static`, or `global::`
   `using System...;` directive, and does not check that the namespace after it
-  exists. It still reports an alias name, and `System` in an alias to a
-  generic, array, nullable, or tuple type.
+  exists. It still reports an alias name, and `System` in a directive with a
+  generic, array, nullable, or tuple target.
