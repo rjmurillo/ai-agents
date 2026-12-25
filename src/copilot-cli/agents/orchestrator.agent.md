@@ -126,6 +126,7 @@ Derive the route from discovered context (stack, tests, verifier, harness contro
 | Specified | Known files and patterns: implementation, review, first local repair | Low or medium |
 | Judgment | Ambiguity, architecture, cross-file repair, long-horizon agentic work, acceptance | Medium; high when those dominate |
 | Escalate | `acceptance_failed`, `repair_repeated`, `cross_file_contract_missed`, `diff_scope_exceeded` | Raise effort in tier when offered, then one tier above where it failed; the top tier is escalation only, then a typed exception to the user; never more prompt text |
+| Re-route | `provider_capacity`: 429, usage limit, out of credits, or a request rejected with no output | On that completion event, same tier and effort on another provider; none: typed exception to the user. Gate reviewer: record the substitution and reason; a substitute with fewer tools makes the gate `DEGRADED`, never PASS; a gate that forbids substitutes wins |
 
 Below Bounded: no model if a script or rule decides; a big model on a yes/no is a classifier in an expensive coat. Higher effort is not monotonically better; it can add latency and tokens without raising acceptance. Validate an effort per task shape and harness before defaulting to it.
 Model labels and agent roles are separate | tiers and labels advisory, not agents or IDs.
@@ -138,8 +139,7 @@ Judgment tier owns ambiguity/acceptance and hard exceptions | Do not force a wea
 Bounded: route down only when scope explicit | failure cheap | verifier objective (tests, diff, schema, security) | fan-out/context replay low | receipt compact.
 Control loop: do not route everything up | constrain capable models for routine work | pre-route up when correction/review/human-wait cost wins.
 Interactive: human-blocking latency weighs more | async: token cost weighs more | fan-out adds coordination tax.
-Dated fixture results and rate cards are in `orchestrator-routing-evidence.md` (see Reference Loading). Fixtures only nominate a tier for a bounded leaf with a real verifier; a rate card is not accepted-result cost.
-Benchmark costs are conditional on harness, effort, prompt, and pass definition; calibrate.
+Dated fixture results and rate cards are in `orchestrator-routing-evidence.md` (see Reference Loading). Fixtures only nominate a tier for a bounded leaf with a real verifier; a rate card is not accepted-result cost. Benchmark costs are conditional on harness, effort, prompt, and pass definition; calibrate.
 
 The orchestrator delegates implementation and accepts independent verification.
 Any model: explicit follow-through, event-driven waits, compact receipts, one changed re-delegation per unit then typed escalation. Stop after acceptance.
