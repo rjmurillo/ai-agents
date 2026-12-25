@@ -125,9 +125,10 @@ not count, so rules version 1 stays.
    because amendment 3 was the last raise.
 6. **Visible failures, after the run.** `one-shot` needs that no visible test
    breaks. The code compared the number of visible passes with the frozen number,
-   so a new test that passes could hide one that fails. It now counts the
-   failures too, and a failure of a new test is one of them. No run is graded
-   again, because the workspaces are gone. At most the 15 one-shot runs could
+   so a new test that passes could hide one that fails. It now checks each visible
+   test by name, so a row holds a short digest of each name. The names come from
+   the control runs. They reproduce the grader digest of all 185 ready rows, so
+   no grader changed. No run is graded again, because the workspaces are gone. At most the 15 one-shot runs could
    change, to `unrelated-failure`. Neither verdict counts, so the count stays 88
    (2026-12-25). Later runs are a little stricter on `one-shot` than the
    published one.

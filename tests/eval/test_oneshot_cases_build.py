@@ -42,7 +42,7 @@ def test_a_fair_case_is_ready_with_a_frozen_grader(repo: Path, tmp_path: Path) -
     row = built(repo, case, tmp_path)
     expect_equal(row["status"], "ready")
     expect_equal([key.split("::")[1] for key in row["hidden"]], ["test_empty", "test_none"])
-    expect_equal((row["regression"], row["excused"], row["split"]), (1, [], "heldout"))
+    expect_equal((len(row["regression"]), row["split"]), (1, "heldout"))
     expect_equal(built(repo, case, tmp_path), row)
 
 
@@ -76,7 +76,6 @@ def test_a_grader_leaves_out_the_tests_of_an_earlier_fix(repo: Path, tmp_path: P
     later = commit(repo, {SOURCE: FIXED + "\n", TESTS: ONE_HIDDEN + own}, "fix: another finding")
     row = built(repo, case._replace(fix=later), tmp_path)
     expect_equal([key.split("::")[1] for key in row["hidden"]], ["test_empty", "test_list"])
-    expect_equal([key.split("::")[1] for key in row["excused"]], ["test_none"])
     expect_equal(row["dropped_tests"], {"earlier-fix": 1})
 
 

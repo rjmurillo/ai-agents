@@ -187,14 +187,12 @@ def freeze(repo: Path, venv: Path, plan: Plan, scratch: Path, shown: Shown) -> R
         return {**dropped, "status": status}
     failures = {key: rules.failure_digest(reviewed[key]) for key in chosen.hidden}
     blobs = {path: blob_id(repo, plan.case.fix, path) or "" for path in plan.overlay}
-    counted = {*chosen.hidden, *chosen.regression}
     return {
         **dropped,
         "status": READY,
         "grader": rules.grader_digest(blobs, failures, chosen.regression),
         "hidden": failures,
-        "regression": len(chosen.regression),
-        "excused": sorted((set(gold) | set(reviewed)) - counted),
+        "regression": sorted(map(rules.visible_id, chosen.regression)),
         "source_files": len(plan.source),
     }
 

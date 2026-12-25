@@ -231,6 +231,6 @@ def render_tables(summary: Record) -> str:
         for name, row, seen in rows:
             cells = (name, percent(row["one_shot"]), percent(row["same_defect"]), percent(seen))
             lines.append(f"| {' | '.join(cells)} |")
-    lines += ["", "| Dropped before any model ran | Candidates |", "|---|---:|"]
+    lines += ["", "| Dropped by a screen | Candidates |", "|---|---:|"]
     lines += [f"| {k} | {n} |" for k, n in summary["screens"].items() if k != READY]
     return "\n".join(lines)

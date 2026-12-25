@@ -27,7 +27,7 @@ from scripts.oneshot_cases.sandbox import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from scripts.oneshot_cases.plan import Plan
     from scripts.oneshot_cases.rules import Record
@@ -178,20 +178,19 @@ def grade(repo: Path, venv: Path, plan: Plan, scratch: Path, state: Path | str) 
 
 
 def score(
-    outcomes: Mapping[str, str], hidden: Mapping[str, str], excused: Iterable[str], regression: int
+    outcomes: Mapping[str, str], hidden: Mapping[str, str], regression: Collection[str]
 ) -> Record:
     """``hidden`` maps each hidden test to the digest of its failure on the
     reviewed code. A hidden test without an outcome was skipped, or its file did not
     import. It showed no behavior, so ``behavior_fail`` leaves it out.
 
-    ``regression`` is how many visible tests must pass. A visible test that fails
-    counts on its own, so a test that is new to the grader cannot make up for it.
+    ``regression`` names the visible tests that must pass, by ``rules.visible_id``.
+    One that fails or gives no result is a break. No other test can make up for it.
 
     Returns:
         Counts only: no test name, no assertion text (issue #8331 amendment).
     """
-    aside = {*hidden, *excused}
-    visible = [value == rules.PASSED for key, value in outcomes.items() if key not in aside]
+    kept = {rules.visible_id(key) for key, text in outcomes.items() if text == rules.PASSED}
     failed = {k: outcomes[k] for k in hidden if outcomes.get(k, rules.PASSED) != rules.PASSED}
     behavior = {k: text for k, text in failed.items() if not rules.is_interface_failure(text)}
     return {
@@ -201,6 +200,6 @@ def score(
         "same_as_reviewed": sum(
             rules.failure_digest(text) == hidden[key] for key, text in behavior.items()
         ),
-        "regression_fail": max(visible.count(False), regression - visible.count(True)),
-        "regression_total": regression,
+        "regression_fail": len(set(regression) - kept),
+        "regression_total": len(regression),
     }

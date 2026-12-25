@@ -59,7 +59,10 @@ compare with one overall reviewer rate.
 
 ### Discard report
 
-| Dropped before any model ran | Candidates |
+The screens run before a model does, but 8 of these cases left after the run: 6 by
+amendment 4 and 2 by amendment 5 (2026-12-24).
+
+| Dropped by a screen | Candidates |
 |---|---:|
 | change-too-large | 214 |
 | fix-does-not-pass | 10 |
@@ -147,7 +150,7 @@ or an expected value.
 
 | File | Content |
 |---|---|
-| `corpus.jsonl` | Every candidate with its status. A ready row holds the frozen grader: a digest, the hidden test ids with their failure digests, and the tests that are excused |
+| `corpus.jsonl` | Every candidate with its status. A ready row holds the frozen grader: a digest, the hidden test ids with their failure digests, and a short digest of the name of each visible test that must pass |
 | `runs/*.jsonl` | One row per attempt: verdict, pass counts, tokens, cost, and time. No test name |
 | `summary.json` | What `report` derives from the two above. `report --check` compares it |
 | `REGISTRATION.md` | Pinned decisions, fairness rules, verdicts, and the stop rule |
@@ -173,7 +176,8 @@ the run file has a row for it with the same model and the current grader. To rep
 file, pass that file with `--ids`, and use a new `--out` file whose name extends
 the old one, such as `NAME-retry.jsonl`. `report` reads files in name order and takes the first
 attempt that has a result. `--max-cost-usd` covers one call, and sessions in
-flight can pass it.
+flight can pass it. It adds up what finished sessions report, so it does not see the
+cost of a session that timed out. A hard limit belongs to the gateway.
 
 ### Rotate the cases
 
@@ -215,7 +219,9 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   messages such as `argument of type 'NoneType' is not iterable`. That can only
   cost cases. No graded run ended as `interface-only`.
 - **The screen for earlier fixes compares one function at a time.** A new
-  parameter row marks the whole test as changed, and so does a renamed file. A
+  parameter row marks the whole test as changed, and so does a renamed file. That
+  has not happened: none of the 379 frozen hidden tests with a parameter belongs
+  to a function that an earlier fix added (2026-12-25). A
   change in a shared constant or helper goes unseen.
 - **A long number reads as an object id.** The failure line drops tokens of 7 to
   40 hex characters that hold a digit, so 2 long decimal numbers look the same.
@@ -226,11 +232,9 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   code now compares both.
 - **The published run counted visible passes.** A test whose name comes from the
   solver's source could add a pass and hide a visible failure. The code now
-  counts the failures too (amendment 6). An extra pass can still hide a visible
-  test that gave no result, because a row freezes the number of such tests and
-  not their names. Both faults can only make a one-shot out of an
-  `unrelated-failure`, so they touch at most the 15 one-shot runs (2026-12-24)
-  and no counted case. The workspaces of those runs are gone.
+  checks each of them by name (amendment 6). The fault can only make a one-shot
+  out of an `unrelated-failure`, so it touches at most the 15 one-shot runs
+  (2026-12-24) and no counted case. The workspaces of those runs are gone.
 - **Deleted test files stay in the grading tree.** 7 ready cases have a fix that
   removes a file under `tests/` or another file that is not Python source
   (2026-12-24). The fix passes in all 7, so this can only cost cases.

@@ -23,7 +23,7 @@ from scripts.oneshot_cases.sandbox import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from scripts.oneshot_cases.plan import Candidate, Plan
@@ -102,7 +102,9 @@ def read_telemetry(stdout: str, model: str) -> Record:
     results = [event for event in events if event.get("type") == "result"]
     if not results:
         return {"error": "the stream has no result event"}
-    last = results[-1]  # a session can report twice; only modelUsage is cumulative
+    # A session can report twice, and only cost and modelUsage are cumulative. A crash
+    # report has neither, so they come from the last report that has them.
+    last = next((event for event in reversed(results) if event.get("modelUsage")), results[-1])
     spent: Counter[str] = Counter()
     for usage in (last.get("modelUsage") or {}).values():
         spent.update({key: n for key, n in usage.items() if isinstance(n, int)})
@@ -143,7 +145,7 @@ def launch_solver(solver: Solver, workspace: Path, home: Path, prompt: str) -> R
 
 
 def count_passes(outcomes: Mapping[str, str], row: Record) -> Record:
-    return score(outcomes, row["hidden"], row["excused"], row["regression"])
+    return score(outcomes, row["hidden"], row["regression"])
 
 
 def agreed(
@@ -165,13 +167,20 @@ def agreed(
     return failed | passed
 
 
-def seen_once(first: Mapping[str, str], again: Mapping[str, str], excused: Iterable[str]) -> bool:
+def unproved(first: Mapping[str, str], again: Mapping[str, str], row: Record) -> bool:
     """
     Returns:
-        True when a test failed in one grading and gave no result in the other.
+        True when a test of the grader failed in one grading, gave no result in the
+        other, and no other test of the grader failed in both.
     """
-    failed = {key for run in (first, again) for key, text in run.items() if text != rules.PASSED}
-    return bool((failed & (first.keys() ^ again.keys())).difference(excused))
+    visible = set(row["regression"])
+
+    def failed(run: Mapping[str, str]) -> set[str]:
+        broken = {key for key, text in run.items() if text != rules.PASSED}
+        return {k for k in broken if k in row["hidden"] or rules.visible_id(k) in visible}
+
+    one, other = failed(first), failed(again)
+    return bool((one | other) & (first.keys() ^ again.keys())) and not one & other
 
 
 def outcomes_of(
@@ -193,8 +202,7 @@ def outcomes_of(
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
     merged = agreed(first, again, row["hidden"])
-    unproved = rules.verdict(count_passes(merged, row)) in {rules.ONE_SHOT, rules.INTERFACE_ONLY}
-    if unproved and seen_once(first, again, row["excused"]):
+    if unproved(first, again, row):
         return {}
     return merged if (first and again) or solved(merged) else {}
 

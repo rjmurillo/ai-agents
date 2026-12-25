@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     Outcomes = dict[str, str]
 
 MODEL = "m"
+VISIBLE = [rules.visible_id(name) for name in "ab"]
 
 
 def stream(model: str = MODEL, extra: Record | None = None) -> str:
@@ -233,6 +234,12 @@ def test_a_broken_stream_has_no_result(stdout: str) -> None:
     expect_equal(rules.verdict(told), rules.NO_RESULT)
 
 
+def test_a_crash_report_does_not_erase_the_cost() -> None:
+    crash = {"is_error": True, "result": "crash", "total_cost_usd": 0, "modelUsage": {}}
+    told = solve.read_telemetry(stream() + stream(extra=crash), MODEL)
+    expect_equal((told["cost_usd"], told["output_tokens"], told["error"]), (0.5, 3, "crash"))
+
+
 def test_a_timeout_has_no_result(bench: Bench) -> None:
     row = bench.play(write(FIXED), finished=(None, "", "", "timed out after 1s"))[0]
     expect_equal((row["verdict"], row["timed_out"]), (rules.NO_RESULT, True))
@@ -285,13 +292,13 @@ def test_a_failure_needs_the_same_line_in_two_gradings() -> None:
         ({"a": rules.PASSED, "b": rules.PASSED}, 0),
         ({"a": rules.PASSED, "b": "E  broke"}, 1),
         ({"a": rules.PASSED, "b": "E  broke", "new": rules.PASSED}, 1),
-        ({"a": rules.PASSED}, 1),
+        ({"a": rules.PASSED, "new": rules.PASSED}, 1),
         ({}, 2),
         ({"a": rules.PASSED, "b": rules.PASSED, "known": "E  broke"}, 0),
     ],
 )
-def test_an_extra_pass_does_not_hide_a_visible_failure(outcomes: Outcomes, failed: int) -> None:
-    counts = grade.score({**outcomes, "h": rules.PASSED}, {"h": "digest"}, ["known"], 2)
+def test_no_other_test_makes_up_for_a_visible_one(outcomes: Outcomes, failed: int) -> None:
+    counts = grade.score({**outcomes, "h": rules.PASSED}, {"h": "digest"}, VISIBLE)
     expect_equal((counts["hidden_pass"], counts["regression_fail"]), (1, failed))
 
 
@@ -314,7 +321,7 @@ def test_a_failure_without_a_rerun_is_not_a_pass(
 ) -> None:
     runs = iter([BROKE, again])
     monkeypatch.setattr(solve, "grade", lambda *_: next(runs))
-    row = bench.row | {"hidden": {"h": "digest"}, "excused": ["known"], "regression": 2}
+    row = bench.row | {"hidden": {"h": "digest"}, "regression": VISIBLE}
     expect_equal(bench._replace(row=row).play(write(FIXED))[0]["verdict"], expected)
 
 
@@ -336,7 +343,7 @@ def test_a_hidden_failure_without_a_rerun_proves_nothing(
     runs = iter([first, again])
     monkeypatch.setattr(solve, "grade", lambda *_: next(runs))
     digest = rules.failure_digest(MISS)
-    row = bench.row | {"hidden": {"h": digest, "i": digest}, "excused": [], "regression": 0}
+    row = bench.row | {"hidden": {"h": digest, "i": digest}, "regression": []}
     expect_equal(bench._replace(row=row).play(write(FIXED))[0]["verdict"], expected)
 
 

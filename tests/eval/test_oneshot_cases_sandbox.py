@@ -139,7 +139,9 @@ def test_the_relay_returns_the_exit_code_of_the_command(tmp_path: Path) -> None:
     expect_equal(relay.main(argv), EXIT_OF_COMMAND)
 
 
-@pytest.mark.parametrize("argv", [[], ["sock", "1"], ["sock", "port", "command"]])
+@pytest.mark.parametrize(
+    "argv", [[], ["s", "1"], ["s", "port", "x"], ["s", "65536", "x"], ["s", "\u00b2", "x"]]
+)
 def test_bad_relay_arguments_are_a_usage_error(argv: list[str]) -> None:
     expect_equal(relay.main(argv), relay.EXIT_USAGE)
 

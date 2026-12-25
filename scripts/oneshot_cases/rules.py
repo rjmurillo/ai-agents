@@ -401,6 +401,14 @@ def grader_digest(
     return hashlib.sha256("\n".join([*parts, *sorted(kept)]).encode()).hexdigest()[:16]
 
 
+def visible_id(key: str) -> str:
+    """
+    Returns:
+        A short name for a visible test. A row has hundreds, so it holds no ids.
+    """
+    return hashlib.sha256(key.encode()).hexdigest()[:8]
+
+
 def verdict(run: Record) -> str:
     """``same-defect`` needs a hidden test that fails the way it failed on the
     reviewed code. A test can also encode a choice the author made while fixing

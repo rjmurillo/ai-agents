@@ -35,6 +35,7 @@ SILENCE_TIMEOUT_SECONDS = 3600.0
 BACKLOG = 64
 OWNER_ONLY = 0o600
 MIN_ARGUMENTS = 3
+LAST_PORT = 65535
 EXIT_USAGE = 2
 
 
@@ -138,7 +139,7 @@ def main(argv: list[str]) -> int:
     Returns:
         The exit code of the command, which ran with the gateway on loopback.
     """
-    if len(argv) < MIN_ARGUMENTS or not argv[1].isdigit():
+    if len(argv) < MIN_ARGUMENTS or not argv[1].isdecimal() or int(argv[1]) > LAST_PORT:
         sys.stderr.write(f"{__doc__}\n")
         return EXIT_USAGE
     path, port, *command = argv
