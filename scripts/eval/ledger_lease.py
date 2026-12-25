@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The lease on one consultation ledger, fenced at the ledger write (ADR-133).
 
 A killed holder must not need a hand to clear its lock, so a lock nobody has

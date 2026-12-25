@@ -35,6 +35,7 @@ separate code reviewer found no correctness bug, and one untested error path.
 | Claims row and README wording | P1 | Fixed. |
 | Unwritable record, buffer reason, renewal wording, clock step, ADR-087 text | P2 | Fixed in the record. |
 | Short write of the record, deeply nested lock file | P2 | Fixed, with tests. |
+| A full disk can cut a record short, and the next record then joins that line | P2 | Not changed. The takeover it belongs to is refused, and no charge depends on the file. |
 | Symbolic links and special files in the ledger root | P2 | Not changed. They need write access to the ledger root, which ADR-087 puts out of scope. |
 
 ## After round 1
