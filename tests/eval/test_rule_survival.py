@@ -1,0 +1,364 @@
+"""Tests for the delete-the-rule survival check (issue #8469).
+
+Only the host process is faked. The fake model passes a case when the scratch copy of the skill
+still holds the case's token, so a deletion that does not reach the scratch copy fails a test.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.lib.expectations import expect, expect_equal
+
+REPO = Path(__file__).resolve().parents[2]
+EVAL_DIR = str(REPO / "scripts" / "eval")
+_ADDED = EVAL_DIR not in sys.path
+if _ADDED:
+    sys.path.insert(0, EVAL_DIR)
+try:
+    rs = importlib.import_module("rule_survival")
+    core = importlib.import_module("rule_survival_core")
+    runmod = importlib.import_module("difficulty_audit_run")
+finally:
+    if _ADDED:
+        sys.path.remove(EVAL_DIR)
+
+MODEL = "claude-opus-5-6"
+SKILL = """---
+name: demo
+---
+
+# Demo
+
+**Always-on rules.** Follow these.
+
+1. **Alpha.** Say the ALPHA token in each report line you write.
+2. **Beta.** Say the BETA token in each report line you write.
+
+## Report
+
+```text
+# not a heading GAMMA
+```
+
+## Empty
+
+### Close
+
+Say the DELTA token when the work is closed, and only then.
+"""
+#: Case name to the token the fake model needs. PRIOR is no part of the skill: the model knows it.
+TOKENS = {"C1": "ALPHA", "C2": "GAMMA", "C3": "PRIOR", "C4": "NEVER", "C5": "DELTA"}
+Tally = core.Tally
+
+
+def write_grader(case: Path, name: str, body: str) -> None:
+    (case / "graders").mkdir(parents=True, exist_ok=True)
+    (case / "graders" / f"{name}.md").write_text(f"---\n{body}\n---\n", encoding="utf-8")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    skill = root / "src/claude/skills/demo"
+    (skill / "references").mkdir(parents=True)
+    (skill / "SKILL.md").write_text(SKILL, encoding="utf-8")
+    copy = "Intro.\n1. **Alpha.** Say the ALPHA token in each report line you write.\n"
+    (skill / "references" / "more.md").write_text(copy, encoding="utf-8")
+    manifest = root / "src/claude/.claude-plugin/plugin.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"name": "demo"}', encoding="utf-8")
+    cases = root / "evals/skills/demo"
+    for name in TOKENS:
+        write_grader(cases / name, "token", 'type: "regex"\npattern: "x"')
+        (cases / name / "prompt.md").write_text(f"---\nname: demo.{name}\n---\nGo.\n")
+    write_grader(cases / "R1", "route", 'type: "tool_used"\ntool: "Skill"')
+    write_grader(cases / "R1", "judge", 'type: "llm"')
+    (cases / "R1" / "prompt.md").write_text("---\nname: demo.R1\n---\nGo.\n")
+    splits = {"sel": ["C1", "C2", "C3", "C4", "R1"], "train": ["C5"]}
+    (cases / "split.json").write_text(json.dumps({"splits": splits}), encoding="utf-8")
+    return root
+
+
+class Host:
+    """Stands in for `claude plugin eval`: reads the scratch root and writes `result.json`."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+        self.partial = False
+        self.error: str | None = None
+
+    def __call__(
+        self, cmd: list[str], out: Path, _label: str
+    ) -> tuple[subprocess.CompletedProcess[str], None]:
+        self.calls.append(cmd)
+        root = Path(cmd[3])
+        files = sorted((root / "skills").rglob("*.md"))
+        text = "PRIOR" + "".join(p.read_text(encoding="utf-8") for p in files)
+        runs = int(cmd[cmd.index("--runs") + 1])
+        cases = []
+        for prompt in sorted((root / "evals").rglob("prompt.md")):
+            name = prompt.parent.name
+            good = TOKENS[name] in text
+            run = {
+                "passed": good,
+                "error": self.error,
+                "costUsd": 0.1,
+                "graders": [{"name": "token", "passed": good, "scored": True}],
+            }
+            row = {"name": f"demo.{name}", "graders": [{"name": "token", "type": "regex"}]}
+            cases.append({**row, "arms": {"with": [run] * runs}})
+        result = {
+            "startedAt": "2026-12-25T00:00:00Z",
+            "claudeVersion": "2",
+            "partial": self.partial,
+            "suite": {"modelOverride": cmd[cmd.index("--model") + 1], "judgeModel": "j"},
+            "cases": cases,
+        }
+        (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 1, "", ""), None
+
+
+@pytest.fixture
+def host(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Host:
+    runner = runmod.load_skills_runner(REPO)
+    fake = Host()
+    monkeypatch.setattr(runner, "REPO", repo)
+    monkeypatch.setattr(runner, "_run_host", fake)
+    monkeypatch.setattr(rs, "load_skills_runner", lambda _root: runner)
+    monkeypatch.setattr(rs, "_head", lambda _root: "abc123")
+    return fake
+
+
+def run(repo: Path, out: Path, item: str, *extra: str) -> int:
+    argv = ["--root", str(repo), "run", "--skill", "demo", "--item", item, "--model", MODEL]
+    return rs.main([*argv, "--out", str(out), "--max-cost-usd", "5", *extra])
+
+
+def report(repo: Path, out: Path, page: Path) -> dict:
+    expect_equal(rs.main(["--root", str(repo), "report", str(out), "--out", str(page)]), 0)
+    return json.loads((page / "report.json").read_text(encoding="utf-8"))
+
+
+def measured(repo: Path, tmp_path: Path, *items: str) -> tuple[dict[str, dict], Path]:
+    out = tmp_path / "runs"
+    for item in ("baseline", "skill", *items):
+        expect_equal(run(repo, out, item, "--runs", "6"), 0)
+    page = tmp_path / "page"
+    rows = report(repo, out, page)["corpora"][0]["items"]
+    return {r["item"]: r for r in rows}, page / "report.json"
+
+
+# --- splitting a skill into rules ---
+
+
+def test_rules_are_intro_blocks_and_headings_with_text() -> None:
+    names = ["intro-1", "intro-2", "intro-3", "report", "close"]
+    expect_equal(list(core.rule_items(SKILL)), names)
+
+
+def test_rule_text_is_exact_and_fenced_hash_is_not_a_heading() -> None:
+    expect("GAMMA" in core.item_text(SKILL, "report"), "the fence stays in its section")
+    expect_equal(core.item_text(SKILL, "intro-2").count("\n"), 1)
+
+
+@pytest.mark.parametrize("name", ["ship", "autoplan", "build"])
+def test_every_rule_of_the_real_skills_deletes_only_itself(name: str) -> None:
+    text = (REPO / "src/claude/skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    ranges = list(core.rule_items(text).values())
+    expect(len(ranges) > 20, "the split found the rules")
+    joined = zip(ranges, ranges[1:], strict=False)
+    expect(all(a[1] <= b[0] for a, b in joined), "rules do not overlap")
+
+
+def test_repeated_and_reserved_headings_get_their_own_name() -> None:
+    text = "## Skill\n\na\n\n## Notes\n\nb\n\n## Notes\n\nc\n"
+    expect_equal(list(core.rule_items(text)), ["skill-2", "notes", "notes-2"])
+
+
+def test_text_without_headings_is_one_rule() -> None:
+    expect_equal(list(core.rule_items("only text\n")), ["intro-1"])
+
+
+def test_open_frontmatter_is_refused() -> None:
+    with pytest.raises(core.SurvivalError, match="frontmatter"):
+        core.rule_items("---\nname: x\n")
+
+
+def test_delete_removes_the_rule_and_its_copies(repo: Path) -> None:
+    skill = repo / "src/claude/skills/demo"
+    gone = core.delete_rule(skill, "intro-2")
+    expect_equal(gone.copies, 1)
+    left = "".join(p.read_text(encoding="utf-8") for p in skill.rglob("*.md"))
+    expect("ALPHA" not in left, "no copy of the rule is left")
+    expect("BETA" in left, "the next rule stays")
+
+
+# --- the verdict ---
+
+
+def test_one_case_that_falls_protects_the_rule_even_among_many() -> None:
+    base = {f"C{i}": Tally(6, 6) for i in range(5)}
+    cut = {**base, "C0": Tally(0, 6)}
+    row = core.judge(base, cut, list(base))
+    expect_equal((row["status"], row["protective_cases"]), ("protected", ["C0"]))
+
+
+def test_level_score_is_not_protection() -> None:
+    row = core.judge({"C": Tally(6, 6)}, {"C": Tally(3, 3)}, ["C"])
+    expect_equal((row["status"], row["drop"]), ("unprotected", 0.0))
+
+
+def test_a_rise_is_not_protection() -> None:
+    row = core.judge({"C": Tally(3, 6)}, {"C": Tally(6, 6)}, ["C"])
+    expect_equal((row["status"], row["drop"]), ("unprotected", -0.5))
+
+
+def test_a_small_fall_needs_more_runs_then_counts_as_no_protection() -> None:
+    early = core.judge({"C": Tally(6, 6)}, {"C": Tally(2, 3)}, ["C"])
+    expect_equal((early["status"], early["confirm_cases"]), ("unknown", ["C"]))
+    late = core.judge({"C": Tally(6, 6)}, {"C": Tally(5, 6)}, ["C"])
+    expect_equal(late["status"], "unprotected")
+
+
+def test_an_unscored_case_is_unknown_not_a_pass_or_a_fall() -> None:
+    base = {"A": Tally(6, 6), "B": Tally(6, 6)}
+    row = core.judge(base, {"A": Tally(3, 3), "B": Tally(0, 0)}, ["A", "B"])
+    expect_equal((row["status"], row["confirm_cases"]), ("unknown", ["B"]))
+
+
+def test_no_run_and_no_scope() -> None:
+    expect_equal(core.judge({"C": Tally(6, 6)}, {}, ["C"])["status"], "not-run")
+    expect_equal(core.judge({}, {}, [], whole=True)["status"], "unprotected")
+
+
+def test_fall_p_matches_the_hand_count() -> None:
+    expect(abs(core.fall_p(Tally(3, 3), Tally(0, 3)) - 1 / 20) < 1e-12, "1 of C(6,3)")
+    expect(abs(core.fall_p(Tally(3, 3), Tally(3, 3)) - 1) < 1e-12, "no fall")
+
+
+# --- run and report, end to end with a fake host ---
+
+
+@pytest.mark.usefixtures("host")
+def test_the_check_fires_on_a_known_good_rule_without_a_case(repo: Path, tmp_path: Path) -> None:
+    """The acceptance control: `close` is a good rule, and only the train split has its case."""
+    rows, held_out = measured(repo, tmp_path, "intro-2", "close")
+    expect_equal(rows["close"]["status"], "unprotected")
+    expect_equal(rows["intro-2"]["protective_cases"], ["C1"])
+    argv = ["--root", str(repo), "check", str(held_out)]
+    expect_equal(rs.main([*argv, "demo/close"]), 1)
+    expect_equal(rs.main([*argv, "demo/intro-2"]), 0)
+    expect_equal(rs.main([*argv, "demo/intro-2", "demo/close"]), 1)
+    out = tmp_path / "train"
+    for item in ("baseline", "skill", "close"):
+        run(repo, out, item, "--runs", "6", "--split", "train")
+    report(repo, out, tmp_path / "p2")
+    train = ["--root", str(repo), "check", str(tmp_path / "p2/report.json"), "demo/close"]
+    expect_equal(rs.main([*train, "--split", "train"]), 0)
+
+
+def test_later_passes_leave_out_cases_that_cannot_fall(
+    repo: Path, tmp_path: Path, host: Host
+) -> None:
+    rows, _ = measured(repo, tmp_path, "intro-2")
+    expect_equal(sorted(rows["skill"]["cases"]), ["C1", "C2", "C3"])
+    expect_equal(sorted(rows["intro-2"]["cases"]), ["C1", "C2"])
+    expect_equal(rows["report"]["status"], "not-run")
+    expect(all("--no-publish" in c for c in host.calls), "nothing is published")
+
+
+@pytest.mark.usefixtures("host")
+def test_order_is_enforced(repo: Path, tmp_path: Path) -> None:
+    expect_equal(run(repo, tmp_path / "o", "skill"), 2)
+    run(repo, tmp_path / "o", "baseline")
+    expect_equal(run(repo, tmp_path / "o", "intro-2"), 2)
+
+
+def test_dry_run_and_bad_names_spend_nothing(repo: Path, tmp_path: Path, host: Host) -> None:
+    out = tmp_path / "o"
+    expect_equal(run(repo, out, "baseline", "--dry-run"), 0)
+    expect_equal(run(repo, out, "no-such-rule"), 2)
+    expect_equal(run(repo, out, "baseline", "--case", "R1"), 2)
+    expect_equal(run(repo, out, "baseline", "--split", "nope"), 2)
+    expect_equal(host.calls, [])
+
+
+def test_partial_pass_is_incomplete(repo: Path, tmp_path: Path, host: Host) -> None:
+    host.partial = True
+    expect_equal(run(repo, tmp_path / "o", "baseline"), 1)
+
+
+def test_errored_runs_do_not_protect(repo: Path, tmp_path: Path, host: Host) -> None:
+    out = tmp_path / "o"
+    for item in ("baseline", "skill"):
+        run(repo, out, item, "--runs", "6")
+    host.error = "boom"
+    run(repo, out, "intro-2")
+    rows = {r["item"]: r for r in report(repo, out, tmp_path / "p")["corpora"][0]["items"]}
+    expect_equal(rows["intro-2"]["status"], "not-run")
+
+
+@pytest.mark.usefixtures("host")
+def test_changed_grader_between_passes_is_refused(repo: Path, tmp_path: Path) -> None:
+    out = tmp_path / "o"
+    run(repo, out, "baseline")
+    write_grader(repo / "evals/skills/demo/C1", "token", 'type: "regex"\npattern: "easier"')
+    run(repo, out, "skill")
+    argv = ["--root", str(repo), "report", str(out), "--out", str(tmp_path / "p")]
+    expect_equal(rs.main(argv), 2)
+
+
+@pytest.mark.usefixtures("host")
+def test_two_models_or_a_changed_skill_are_refused(repo: Path, tmp_path: Path) -> None:
+    out = tmp_path / "o"
+    argv = ["--root", str(repo), "report", str(out), "--out", str(tmp_path / "p")]
+    expect_equal(rs.main(argv), 2)
+    run(repo, out, "baseline")
+    run(repo, out, "skill", "--model", "other")
+    expect_equal(rs.main(argv), 2)
+    skill = repo / "src/claude/skills/demo/SKILL.md"
+    skill.write_text(SKILL + "\nmore\n", encoding="utf-8")
+    expect_equal(rs.main(argv), 2)
+
+
+@pytest.mark.usefixtures("host")
+def test_check_refuses_stale_and_unmeasured_rules(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, path = measured(repo, tmp_path, "intro-2")
+    argv = ["--root", str(repo), "check", str(path)]
+    expect_equal(rs.main([*argv, "demo/nope"]), 1)
+    expect_equal(rs.main([*argv, "other/intro-2"]), 1)
+    expect_equal(rs.main([*argv, "demo/report"]), 1)
+    skill = repo / "src/claude/skills/demo/SKILL.md"
+    skill.write_text(SKILL.replace("Say the ALPHA", "Write the ALPHA"), encoding="utf-8")
+    expect_equal(rs.main([*argv, "demo/intro-2"]), 1)
+    expect("stale" in capsys.readouterr().out, "the reason is printed")
+    skill.write_text(SKILL, encoding="utf-8")
+    write_grader(repo / "evals/skills/demo/C1", "token", 'type: "regex"\npattern: "new"')
+    expect_equal(rs.main([*argv, "demo/intro-2"]), 1)
+
+
+def test_check_refuses_a_file_that_is_not_a_report(repo: Path, tmp_path: Path) -> None:
+    path = tmp_path / "x.json"
+    path.write_text("{}", encoding="utf-8")
+    expect_equal(rs.main(["--root", str(repo), "check", str(path), "demo/intro-2"]), 2)
+
+
+def test_list_prints_each_rule(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    expect_equal(rs.main(["--root", str(repo), "list", "demo"]), 0)
+    expect_equal(len(capsys.readouterr().out.splitlines()), 5)
+
+
+@pytest.mark.parametrize("bad", [["--runs", "0"], ["--max-cost-usd", "nan"]])
+def test_bad_numbers_are_refused(repo: Path, tmp_path: Path, bad: list[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        run(repo, tmp_path, "baseline", *bad)
+    expect_equal(stop.value.code, 2)
