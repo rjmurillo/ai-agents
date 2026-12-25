@@ -284,6 +284,9 @@ def positive(text: str) -> int:
     """
     Returns:
         A whole number of 1 or more.
+
+    Raises:
+        argparse.ArgumentTypeError: The value is below 1.
     """
     value = int(text)
     if value < 1:
@@ -295,6 +298,9 @@ def budget(text: str) -> float:
     """
     Returns:
         An amount above zero.
+
+    Raises:
+        argparse.ArgumentTypeError: The value is not above zero.
     """
     value = float(text)
     if not value > 0:
