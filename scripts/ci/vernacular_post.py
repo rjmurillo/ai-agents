@@ -36,7 +36,6 @@ from scripts.ci.vernacular_gate import (
     BYPASS_LABEL,
     Finding,
     PullRequest,
-    Report,
     Repository,
     User,
     is_bypassed,
@@ -142,9 +141,7 @@ def scan_pull_request(root: Path, pull: PullRequest, head: str) -> list[Finding]
     if fetched.returncode:
         detail = sanitize_failure_detail(fetched.stderr.strip())
         raise VernacularError(EXIT_EXTERNAL, f"could not fetch {ref}: {detail}")
-    report = Report()
-    scan_diff(root, f"origin/{pull['base']['ref']}", head, load_banned_words(), report)
-    return report.findings
+    return scan_diff(root, f"origin/{pull['base']['ref']}", head, load_banned_words()).findings
 
 
 def _code(text: str) -> str:

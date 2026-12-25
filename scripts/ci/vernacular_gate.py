@@ -7,7 +7,8 @@ When this check fails, the ``Vernacular Suggestions`` workflow scans the same co
 posts review suggestions.
 
 Generated copies are out of scope: the fix belongs in the source, which is scanned.
-``evals/`` and ``tests/`` hold sample text, so their README files are skipped too. The scanner reads no code comments.
+``evals/`` and ``tests/`` hold sample text, so their README files are skipped too.
+The scanner reads no code comments.
 
 A human maintainer can apply the ``ci:skip-vernacular`` label when a finding is a
 literal use. The scan still runs and prints its findings, but it exits 0.
@@ -117,15 +118,14 @@ class Finding(NamedTuple):
     suggestion: str | None
 
 
-class Report:
-    """What the run read and what it found."""
+class Report(NamedTuple):
+    """What a scan read and what it found."""
 
-    def __init__(self) -> None:
-        self.findings: list[Finding] = []
-        self.notices: list[str] = []
-        self.files = 0
-        self.lines = 0
-        self.skipped = 0
+    findings: list[Finding]
+    notices: list[str]
+    files: int
+    lines: int
+    skipped: int
 
 
 def _git(root: Path, *args: str) -> str:
@@ -152,28 +152,59 @@ def in_scope(path: str, root: Path) -> bool:
     return True
 
 
-def scan_text(path: str, text: str, changed: set[int], banned: set[str], report: Report) -> None:
-    """Add the findings on the *changed* lines of one text to *report*."""
-    report.files += 1
-    report.lines += len(changed)
+def _merge(reports: list[Report], skipped: int = 0) -> Report:
+    return Report(
+        [finding for report in reports for finding in report.findings],
+        [notice for report in reports for notice in report.notices],
+        sum(report.files for report in reports),
+        sum(report.lines for report in reports),
+        sum(report.skipped for report in reports) + skipped,
+    )
+
+
+def scan_text(path: str, text: str, changed: set[int], banned: set[str]) -> Report:
+    """Scan the *changed* lines of one text.
+
+    Args:
+        path: The name to report the text under.
+        text: The whole text.
+        changed: The 1-based numbers of the changed lines.
+        banned: The banned words.
+
+    Returns:
+        The report for this text.
+    """
+    findings: list[Finding] = []
+    notices: list[str] = []
     lines = source_lines(text)
     tells = find_tells(text, changed, banned)
     for tell in tells:
         source = lines[tell.anchor - 1]
         marks = [(other.column, other.match) for other in tells if other.line == tell.line]
         fixed = suggest_line(source, marks) if tell.anchor == tell.line else None
-        report.findings.append(Finding(path, tell, source, fixed))
+        findings.append(Finding(path, tell, source, fixed))
     opened = open_fence_line(text)
     hidden = sum(opened is not None and number > opened for number in changed)
     if hidden:
-        report.notices.append(
+        notices.append(
             f"{path}: the code fence at line {opened} never closes, "
             f"so {hidden} changed line(s) after it went unscanned"
         )
+    return Report(findings, notices, files=1, lines=len(changed), skipped=0)
 
 
-def scan_diff(root: Path, base: str, head: str, banned: set[str], report: Report) -> None:
-    """Scan each authored prose file that *head* changed since it left *base*."""
+def scan_diff(root: Path, base: str, head: str, banned: set[str]) -> Report:
+    """Scan each authored prose file that *head* changed since it left *base*.
+
+    Args:
+        root: The checkout that holds both commits.
+        base: The target branch.
+        head: The commit to scan.
+        banned: The banned words.
+
+    Returns:
+        One report for all the files.
+    """
     diff = _git(root, "diff", "--unified=0", "--no-color", "--find-renames", f"{base}...{head}")
     prose = {
         path: changed
@@ -181,9 +212,11 @@ def scan_diff(root: Path, base: str, head: str, banned: set[str], report: Report
         if changed and path.endswith(SUFFIXES)
     }
     authored = [path for path in prose if in_scope(path, root)]
-    report.skipped += len(prose) - len(authored)
-    for path in authored:
-        scan_text(path, _git(root, "show", f"{head}:{path}"), prose[path], banned, report)
+    reports = [
+        scan_text(path, _git(root, "show", f"{head}:{path}"), prose[path], banned)
+        for path in authored
+    ]
+    return _merge(reports, skipped=len(prose) - len(authored))
 
 
 def load_pull_request(event: Path) -> PullRequest:
@@ -254,16 +287,14 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
         print("By kind: " + ", ".join(f"{kind}={count}" for kind, count in sorted(kinds.items())))
 
 
-def _scan_event(event: Path, root: Path, report: Report) -> bool:
-    # Scan the pull request in *event*, and tell whether its label lifts the findings.
-    pull = load_pull_request(event)
+def _scan_pull_request(pull: PullRequest, root: Path) -> Report:
     banned = load_banned_words()
+    report = scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned)
     body = pull.get("body") or ""
-    if body and pull["user"]["type"] != "Bot":
-        every_line = set(range(1, len(source_lines(body)) + 1))
-        scan_text(BODY, body, every_line, banned, report)
-    scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned, report)
-    return is_bypassed(pull)
+    if not body or pull["user"]["type"] == "Bot":
+        return report
+    every_line = set(range(1, len(source_lines(body)) + 1))
+    return _merge([scan_text(BODY, body, every_line, banned), report])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -280,13 +311,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
 
-    report = Report()
     bypassed = False
     try:
         if args.event:
-            bypassed = _scan_event(args.event, args.repo_root, report)
+            pull = load_pull_request(args.event)
+            report, bypassed = _scan_pull_request(pull, args.repo_root), is_bypassed(pull)
         else:
-            scan_diff(args.repo_root, args.base_ref, args.head_ref, load_banned_words(), report)
+            report = scan_diff(args.repo_root, args.base_ref, args.head_ref, load_banned_words())
     except VernacularError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return exc.code

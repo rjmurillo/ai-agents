@@ -117,9 +117,7 @@ def test_an_open_fence_is_named_with_the_lines_it_hides(
 
 def test_a_finding_carries_its_line_and_suggestion(repo: Path, change: Change) -> None:
     change({"new.md": "A pivotal line.\n"})
-    report = gate.Report()
-    gate.scan_diff(repo, "origin/main", "HEAD", load_banned_words(), report)
-    (found,) = report.findings
+    (found,) = gate.scan_diff(repo, "origin/main", "HEAD", load_banned_words()).findings
     expect_equal(
         (found.path, found.tell.anchor, found.text, found.suggestion),
         ("new.md", 1, "A pivotal line.", "An important line."),
