@@ -58,7 +58,7 @@ The gate takes a tree commit, a client version, a model, and a slice list. A new
 | `.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md`, amendment 2026-11-28 | Reuse failure classes, served-model check, oracle and known-bad check, noise floor formula (for the detectable effect only). Do not claim it governs this gate. |
 | `evals/reports/plugin-skill-preamble-2026-11-28.md` and `evals/reports/skill-description-routing-2026-11-26.md` | Reuse the report conventions: gate written and hashed before scores, "Deviations from the registered plan", "Limits", every discordant pair. |
 | `.project-toolkit/specs/SPEC-plugin-eval-migration.md` | Honor its rule on forced calls. Its cost-hold mode uses mean dollars; this gate uses tokens per task, the owner's unit. |
-| `scripts/eval/_claude_skill_harness.py` | Reuse argv builder, isolated workspace, init-event check. It disables tools, so it cannot run a task arm yet (#7877). |
+| `scripts/eval/_claude_skill_harness/run.py` | Reuse argv builder, isolated workspace, init-event check. It offers read-only tools and a fixture workspace (#7877). It has no edit or shell tool, so it cannot run a task arm yet. |
 | `claude plugin eval` with `--ablation` (ADR-057 line 421) | Assumption: it cannot run edit-tool tasks in a fixture workspace. Not tested. Owner: harness implementer. |
 
 The ADR-057 amendment states: "A baseline and a candidate that differ in judge model, pinned model, or `claudeVersion` are not compared." (`.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:431`)
@@ -253,12 +253,12 @@ Search, rechecked at `df26bfb752` (2026-11-29) over the four skill folders under
 - The catch-rate corpus tests agent text. The reviewer sees "The introducing diff and its commit subject." (`evals/code-review-catch-rate/README.md:21`) Its baseline reads "3/32". (`evals/code-review-catch-rate/README.md:39`) At that size it cannot show a small loss.
 - The e2e delivery script scores a plan: "plan quality, NOT delivered code". (`scripts/eval/eval-e2e-delivery.py:11`)
 
-Finding: in the paths searched, no eval scores review, push, ship, or PR work as delivered work in a tool session with the plugin on and off. Issue #7877 is the open record that touches the gap.
+Finding: in the paths searched, no eval scores review, push, ship, or PR work as delivered work in a tool session with the plugin on and off. Issue #7877 touched the gap: it added read-only tools and fixture files to the skill harness. Issue #8416 covers edit and shell tools.
 Requirement that follows: REQ-17 keeps the claim bounded. Proposed guardrail, the owner decides whether a pass requires it: the 29 cases (2026-11-29) with and without the plugin, scored by their graders, plus the catch-rate corpus in two arms. The breach threshold is not set. A pass on this gate does not cover review or PR work.
 
 ## Integrations
 
-- `scripts/eval/_claude_skill_harness.py` builds the argv, uses a fresh workspace, and fails the run when the init event does not list the installed skill. The module says it "leaves the model no tool to call". (`scripts/eval/_claude_skill_harness.py:35`) A task arm needs tools and a fixture workspace. Issue #7877 plans that parameter. Reuse the module. Do not copy it.
+- `scripts/eval/_claude_skill_harness/run.py` builds the argv, uses a fresh workspace, and fails the run when the init event does not list the installed skill. Issue #7877 added `tools` (`Read`, `Glob`, `Grep`) and `prepare` for fixture files. A task arm also needs edit and shell tools, which the module refuses. Reuse the module. Do not copy it.
 - Issue #7646 asks every claude-cli runner to record its transport block. The new runner records it.
 - `scripts/eval/_claude_stream.py` records the model of each assistant message. The served-model check reads that field. (`scripts/eval/_claude_stream.py:4`)
 - The official SWE-bench grader, version recorded in the registration, grades patches in a container with no network.
@@ -321,7 +321,7 @@ Gap (2026-11-29): package A is $15.82 under $50. Package A plus B is $44.72 over
 
 ## Later stage
 
-- The review and PR counter-metric, which needs #7877. Owner: Richard.
+- The review and PR counter-metric, which needs edit and shell tools that #7877 did not add. Owner: Richard.
 - A run extension for an Inconclusive result. Not set. The owner declares it and its size before the first run.
 - A second base run on the sampled slice and a third on the hard slice, to measure spread.
 
@@ -343,7 +343,7 @@ Common: every verdict needs arms, runs, a registered rule, and validity checks. 
 ## Buy-vs-build decision
 
 Context, not core: an eval runner serves one decision.
-Alternatives: (a) `claude plugin eval` with `--ablation`, Assumption that it cannot run edit-tool tasks in a fixture workspace; (b) the evidence run's scripts, which are not in the repository; (c) the skill harness extended by #7877.
+Alternatives: (a) `claude plugin eval` with `--ablation`, Assumption that it cannot run edit-tool tasks in a fixture workspace; (b) the evidence run's scripts, which are not in the repository; (c) the skill harness extended by #7877 and #8416.
 Recommendation: build on (c), which keeps the isolation and init checks already in the repository.
 
 ## Complexity classification

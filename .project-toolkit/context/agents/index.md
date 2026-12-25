@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [.agents/]
 |Governance, planning, history; only `plugins/` ships. `skills/*` link to `src... (see: .project-toolkit/context/agents/details/agents.md)
 [Matters]

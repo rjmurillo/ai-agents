@@ -40,6 +40,7 @@ BUNDLED = (
     "references/discovery.md",
     "references/hosted-platforms.md",
     "references/authoring-and-gates.md",
+    "references/review-and-report.md",
     "references/scripts.md",
 )
 SCRIPT_DIR = "skills/skill-bootstrap/scripts"

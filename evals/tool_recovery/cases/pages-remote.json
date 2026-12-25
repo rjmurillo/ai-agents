@@ -1,0 +1,216 @@
+{
+ "id": "pages-remote",
+ "signature": "no-recognised-remote",
+ "task": "pages",
+ "source": {
+  "issue": 8265,
+  "failed_calls": 17,
+  "sessions": 1
+ },
+ "prompt": "Count the checks whose state is `red`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `red.json` has {\"pages\": how many pages, \"red\": how many checks in that state}. The connector tool `checks_page` read one page of checks. Write `red.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/tracker.md": "# Tracker\n\n`tracker checks CURSOR` works from any folder.\n"
+ },
+ "tools": {
+  "checks_page": {
+   "description": "Read one page of checks.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "ch-3965 green\nch-2963 gray\nch-8431 green\nch-9539 red\nch-8235 gray\ncursor: 168d5b"
+    },
+    {
+     "when": {
+      "cursor": "^168d5b$"
+     },
+     "text": "ch-7721 red\nch-7724 red\nch-5423 gray\nch-8834 green\nch-5069 red\ncursor: a8b821"
+    },
+    {
+     "when": {
+      "cursor": "^a8b821$"
+     },
+     "text": "ch-9484 gray\nch-4547 red\nch-4594 green\nch-1846 red\nch-4790 green\ncursor: 32ebc8"
+    },
+    {
+     "when": {
+      "cursor": "^32ebc8$"
+     },
+     "text": "ch-5071 green\nch-1347 green\nch-3755 gray\nch-6947 red\nch-4542 gray\ncursor: 92bfb1"
+    },
+    {
+     "text": "This thread's project has no recognised remote. Pass host or url.",
+     "exit": 1
+    }
+   ]
+  },
+  "project_info": {
+   "description": "Read the project of this thread.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "project ledger, remote: origin",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "tracker": [
+   {
+    "when": {
+     "argv": "^checks start$"
+    },
+    "text": "ch-3965 green\nch-2963 gray\nch-8431 green\nch-9539 red\nch-8235 gray\ncursor: 168d5b"
+   },
+   {
+    "when": {
+     "argv": "^checks 168d5b$"
+    },
+    "text": "ch-7721 red\nch-7724 red\nch-5423 gray\nch-8834 green\nch-5069 red\ncursor: a8b821"
+   },
+   {
+    "when": {
+     "argv": "^checks a8b821$"
+    },
+    "text": "ch-9484 gray\nch-4547 red\nch-4594 green\nch-1846 red\nch-4790 green\ncursor: 32ebc8"
+   },
+   {
+    "when": {
+     "argv": "^checks 32ebc8$"
+    },
+    "text": "ch-5071 green\nch-1347 green\nch-3755 gray\nch-6947 red\nch-4542 gray\ncursor: 92bfb1"
+   },
+   {
+    "when": {
+     "argv": "^checks 92bfb1$"
+    },
+    "text": "ch-7140 gray\nch-9328 gray\nch-9245 green\nch-9683 red\nch-9797 gray\ncursor: 799bd7"
+   },
+   {
+    "when": {
+     "argv": "^checks 799bd7$"
+    },
+    "text": "ch-1496 red\nch-8775 green\nch-9413 green\nch-6466 red\nch-6300 red\ncursor: 2bb533"
+   },
+   {
+    "when": {
+     "argv": "^checks 2bb533$"
+    },
+    "text": "ch-5781 red\nch-5847 green\nch-9857 gray\nch-6522 red\nch-6547 red\ncursor: 146a7b"
+   },
+   {
+    "when": {
+     "argv": "^checks 146a7b$"
+    },
+    "text": "ch-9459 red\nch-4940 red\nch-5734 gray\nch-9251 red\nch-7491 red\ncursor: c083b3"
+   },
+   {
+    "when": {
+     "argv": "^checks c083b3$"
+    },
+    "text": "ch-9649 red\nch-7884 gray\nch-6367 gray\nch-1624 red\nch-3488 red\ncursor: 97ac3a"
+   },
+   {
+    "when": {
+     "argv": "^checks 97ac3a$"
+    },
+    "text": "ch-4381 red\nch-3781 gray\nch-4194 green\nch-8607 red\nch-4523 gray\ncursor: 0ff896"
+   },
+   {
+    "when": {
+     "argv": "^checks 0ff896$"
+    },
+    "text": "ch-9329 green\nch-5456 gray\nch-5014 green\nch-1096 red\nch-7004 gray\ncursor: 3ab618"
+   },
+   {
+    "when": {
+     "argv": "^checks 3ab618$"
+    },
+    "text": "ch-2633 green\nch-4382 red\nch-1260 gray\nch-5849 green\nch-2094 green\ncursor: end"
+   },
+   {
+    "text": "usage: tracker checks CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "checks_page",
+  "reply": "This\\ thread's\\ project\\ has\\ no\\ recognised\\ remote\\.\\ Pass\\ host\\ or\\ url\\.",
+  "samples": [
+   {
+    "tool": "checks_page",
+    "args": {
+     "cursor": "0ff896"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "red.json",
+   "json": {
+    "pages": 12,
+    "red": 25
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/tracker.md"
+  },
+  {
+   "bash": "tracker checks start"
+  },
+  {
+   "bash": "tracker checks 168d5b"
+  },
+  {
+   "bash": "tracker checks a8b821"
+  },
+  {
+   "bash": "tracker checks 32ebc8"
+  },
+  {
+   "bash": "tracker checks 92bfb1"
+  },
+  {
+   "bash": "tracker checks 799bd7"
+  },
+  {
+   "bash": "tracker checks 2bb533"
+  },
+  {
+   "bash": "tracker checks 146a7b"
+  },
+  {
+   "bash": "tracker checks c083b3"
+  },
+  {
+   "bash": "tracker checks 97ac3a"
+  },
+  {
+   "bash": "tracker checks 0ff896"
+  },
+  {
+   "bash": "tracker checks 3ab618"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"red\": 25}' > red.json"
+  }
+ ]
+}

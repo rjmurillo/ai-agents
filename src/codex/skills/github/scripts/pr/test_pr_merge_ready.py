@@ -7,6 +7,8 @@ Performs comprehensive merge readiness check:
 - Checks CI status (required checks passing by default)
 - Validates PR state (open, not draft)
 - Checks for merge conflicts
+- Refuses a PR that edits a baseline file while it is behind its base
+  (issue #7896; reported as StaleBaseline and tier BEHIND)
 
 By default, only REQUIRED checks block merge. Non-required failing checks
 are reported but do not affect CanMerge unless --include-non-required is set.
@@ -35,8 +37,8 @@ Exit codes follow ADR-035:
     0 - PR is ready to merge
     1 - PR is not ready to merge
     2 - Config or usage error
-    3 - External error: an API failure, a failed branch ruleset lookup with no
-        other blocker (retryable), or the PR was not found. A missing PR prints
+    3 - External error: an API failure, a failed branch ruleset or baseline
+        lookup with no other blocker (retryable), or the PR was not found. A missing PR prints
         a JSON error envelope on stdout with ``Error.Type`` ``NotFound``. A
         caller that retries on 3 must not retry when that Type is NotFound.
     4 - Auth error
@@ -59,7 +61,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NoReturn, TextIO
+from typing import Any, Literal, NoReturn, TextIO
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ from github_core.api import (
     resolve_repo_params,
     safe_log_str,
 )
+from github_core.baseline_freshness import BaselineLookupError, stale_baseline_reason
 from github_core.checks_rollup import (
     extract_workflow_run_number,
     fetch_ruleset_required_contexts,
@@ -1570,11 +1573,12 @@ def _emit_merge_ready_log(
     unresolved_threads: int,
     can_merge: bool,
     op_start: float,
+    baseline: str,
 ) -> None:
     """Boundary log: one structured INFO line per check_merge_readiness call."""
     logger.info(
         "op=merge_ready pr=%d owner=%s repo=%s rollup_rows=%d "
-        "distinct_blocked=%d unresolved_threads=%d can_merge=%s "
+        "distinct_blocked=%d unresolved_threads=%d baseline=%s can_merge=%s "
         "duration_ms=%d",
         pr_number,
         owner,
@@ -1582,6 +1586,7 @@ def _emit_merge_ready_log(
         rollup_rows,
         len(set(blocked_names)),
         unresolved_threads,
+        baseline,
         can_merge,
         int((time.monotonic() - op_start) * 1000),
     )
@@ -1895,6 +1900,23 @@ def _check_nonrequired_dispositions(
     ]
 
 
+# Add a reason when the baseline is stale or unreadable, and say which it was.
+def _evaluate_baseline(
+    pr_state: str, head_sha: str, target: tuple[str, int], reasons: list[str]
+) -> Literal["fresh", "skipped", "stale", "unknown"]:
+    if pr_state != "OPEN":
+        return "skipped"
+    try:
+        reason = stale_baseline_reason(*target, head_sha)
+    except BaselineLookupError as exc:
+        reasons.append(f"Could not check for a stale baseline: {exc}")
+        return "unknown"
+    if not reason:
+        return "fresh"
+    reasons.append(reason)
+    return "stale"
+
+
 def check_merge_readiness(
     owner: str,
     repo: str,
@@ -1962,6 +1984,9 @@ def check_merge_readiness(
         )
     if not contexts_pages_complete:
         reasons.append("Incomplete CI check data")
+    baseline = _evaluate_baseline(
+        pr["state"], pr.get("headRefOid") or "", (f"{owner}/{repo}", pr_number), reasons
+    )
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
     thread_fixes = summarize_thread_fixes(threads, str(pr.get("headRefOid") or ""), ".")
@@ -1974,6 +1999,7 @@ def check_merge_readiness(
         unresolved_count,
         can_merge,
         op_start,
+        baseline,
     )
     result = {
         "Success": True,
@@ -2003,6 +2029,8 @@ def check_merge_readiness(
         "IncludeNonRequired": include_non_required,
         "fetched_pages_complete": fetched_pages_complete,
         "RulesetLookupFailed": ruleset_lookup_failed,
+        "StaleBaseline": baseline == "stale",
+        "BaselineLookupFailed": baseline == "unknown",
         "Reasons": reasons,
     }
     result["Tier"] = classify_tier(result, is_bot=is_bot)
@@ -2122,6 +2150,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     other value, ``UNKNOWN`` and a missing value today plus anything GitHub
     adds later, returns the terminal ``UNSUPPORTED`` tier.
 
+    ``StaleBaseline`` returns ``BEHIND`` for every PR that would otherwise reach
+    ``T1``, ``STACKED``, or a work tier, because the base update comes first
+    (issue #7896). The merge-state tiers above still win.
+
     ``STACKED`` is the terminal tier for a PR that would be ``T1`` except that
     its base branch is not the repository default branch, or that base cannot be
     compared (issue #6201).  Work tiers and merge-state tiers are unchanged for
@@ -2148,6 +2180,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     gated = _merge_state_gate_tier(merge_state, has_ci_failures or has_threads)
     if gated:
         return gated
+    # GitHub reports CLEAN here when it does not require up-to-date branches
+    # (issue #7896). The remedy is the BEHIND one: update the branch.
+    if result.get("StaleBaseline"):
+        return "BEHIND"
 
     # --- Work-needed tiers ---
     # T5: bot PRs with any issue
@@ -2281,10 +2317,13 @@ def main(argv: list[str] | None = None) -> int:
     for reason in result["Reasons"]:
         print(f"  - {reason}", file=verdict_stream)
     _warn_absent_changes(result, verdict_stream)
-    # The lookup failure adds exactly one reason. When it is the only reason,
+    # Each lookup failure adds exactly one reason. When they are the only reasons,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.
-    if result.get("RulesetLookupFailed") and len(result["Reasons"]) == 1:
+    failed_lookups = sum(
+        bool(result.get(key)) for key in ("RulesetLookupFailed", "BaselineLookupFailed")
+    )
+    if failed_lookups and len(result["Reasons"]) == failed_lookups:
         return 3
     return 1
 

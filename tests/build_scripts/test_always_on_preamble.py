@@ -35,12 +35,10 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
-# Shipped skills that do not carry the preamble yet (issue #7885).
-# skill-bootstrap: its contract tests pin one full command per subcommand, and
-# the trims tried so far stayed over the size limit. Moving sections into
-# references/ would fit it, and ADR-127 decision 7 gates that on eval evidence.
-# Remove a name here when its skill gains the include.
-DEFERRED = frozenset({"skill-bootstrap"})
+# Every shipped skill carries the preamble (issue #7885). Add a name here only
+# when a new skill cannot carry it yet, with the reason, and remove the name
+# when the skill gains the include.
+DEFERRED: frozenset[str] = frozenset()
 
 # (anchor phrase, source rule file). Each appears verbatim in BOTH the partial
 # and the source rule.

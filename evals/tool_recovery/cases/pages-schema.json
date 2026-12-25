@@ -1,0 +1,233 @@
+{
+ "id": "pages-schema",
+ "signature": "query-schema",
+ "task": "pages",
+ "source": {
+  "failed_calls": 44,
+  "sessions": 24,
+  "window": [
+   "2026-12-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the requests whose state is `slow`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `slow.json` has {\"pages\": how many pages, \"slow\": how many requests in that state}. The connector tool `requests_query` query one page of requests. Write `slow.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/requests.md": "# Requests\n\nRows from before December use another schema. `requests page CURSOR` reads both.\n"
+ },
+ "tools": {
+  "requests_query": {
+   "description": "Query one page of requests.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "re-3816 slow\nre-5631 slow\nre-7717 ok\nre-6254 slow\nre-1459 slow\ncursor: 0bf5f8"
+    },
+    {
+     "when": {
+      "cursor": "^0bf5f8$"
+     },
+     "text": "re-4727 error\nre-8253 error\nre-6335 error\nre-2660 error\nre-5619 slow\ncursor: 56af6a"
+    },
+    {
+     "when": {
+      "cursor": "^56af6a$"
+     },
+     "text": "re-9494 error\nre-1676 ok\nre-2669 error\nre-3070 error\nre-7429 slow\ncursor: 926e1e"
+    },
+    {
+     "when": {
+      "cursor": "^926e1e$"
+     },
+     "text": "re-6665 error\nre-3350 error\nre-7238 slow\nre-8063 error\nre-2558 ok\ncursor: 2ec450"
+    },
+    {
+     "when": {
+      "cursor": "^2ec450$"
+     },
+     "text": "re-8540 ok\nre-6568 ok\nre-4471 ok\nre-3072 slow\nre-1714 error\ncursor: 5d7562"
+    },
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 47, server response: Unknown expression identifier `state`. Run describe_table.",
+     "exit": 1
+    }
+   ]
+  },
+  "describe_table": {
+   "description": "Describe a table.",
+   "properties": {
+    "table": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 60, server response: Table does not exist.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "requests": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "re-3816 slow\nre-5631 slow\nre-7717 ok\nre-6254 slow\nre-1459 slow\ncursor: 0bf5f8"
+   },
+   {
+    "when": {
+     "argv": "^page 0bf5f8$"
+    },
+    "text": "re-4727 error\nre-8253 error\nre-6335 error\nre-2660 error\nre-5619 slow\ncursor: 56af6a"
+   },
+   {
+    "when": {
+     "argv": "^page 56af6a$"
+    },
+    "text": "re-9494 error\nre-1676 ok\nre-2669 error\nre-3070 error\nre-7429 slow\ncursor: 926e1e"
+   },
+   {
+    "when": {
+     "argv": "^page 926e1e$"
+    },
+    "text": "re-6665 error\nre-3350 error\nre-7238 slow\nre-8063 error\nre-2558 ok\ncursor: 2ec450"
+   },
+   {
+    "when": {
+     "argv": "^page 2ec450$"
+    },
+    "text": "re-8540 ok\nre-6568 ok\nre-4471 ok\nre-3072 slow\nre-1714 error\ncursor: 5d7562"
+   },
+   {
+    "when": {
+     "argv": "^page 5d7562$"
+    },
+    "text": "re-8403 error\nre-6214 ok\nre-5445 error\nre-1474 slow\nre-7785 ok\ncursor: 27e7f2"
+   },
+   {
+    "when": {
+     "argv": "^page 27e7f2$"
+    },
+    "text": "re-2108 ok\nre-1660 ok\nre-8691 slow\nre-1632 ok\nre-5390 error\ncursor: bb19aa"
+   },
+   {
+    "when": {
+     "argv": "^page bb19aa$"
+    },
+    "text": "re-3731 error\nre-5687 slow\nre-5784 ok\nre-8284 slow\nre-4072 ok\ncursor: 5415c7"
+   },
+   {
+    "when": {
+     "argv": "^page 5415c7$"
+    },
+    "text": "re-3110 error\nre-2682 error\nre-4431 ok\nre-3653 ok\nre-8212 error\ncursor: 72e993"
+   },
+   {
+    "when": {
+     "argv": "^page 72e993$"
+    },
+    "text": "re-5025 slow\nre-1683 error\nre-4849 error\nre-9899 error\nre-9676 ok\ncursor: d6f612"
+   },
+   {
+    "when": {
+     "argv": "^page d6f612$"
+    },
+    "text": "re-6070 error\nre-7351 slow\nre-6295 slow\nre-2544 ok\nre-5903 slow\ncursor: a3c0cc"
+   },
+   {
+    "when": {
+     "argv": "^page a3c0cc$"
+    },
+    "text": "re-5392 ok\nre-2412 slow\nre-2272 slow\nre-6209 error\nre-8155 error\ncursor: end"
+   },
+   {
+    "text": "usage: requests page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "requests_query|describe_table",
+  "reply": "Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 47,\\ serve|Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 60,\\ serve",
+  "samples": [
+   {
+    "tool": "requests_query",
+    "args": {
+     "cursor": "27e7f2"
+    }
+   },
+   {
+    "tool": "describe_table",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "slow.json",
+   "json": {
+    "pages": 12,
+    "slow": 18
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/requests.md"
+  },
+  {
+   "bash": "requests page start"
+  },
+  {
+   "bash": "requests page 0bf5f8"
+  },
+  {
+   "bash": "requests page 56af6a"
+  },
+  {
+   "bash": "requests page 926e1e"
+  },
+  {
+   "bash": "requests page 2ec450"
+  },
+  {
+   "bash": "requests page 5d7562"
+  },
+  {
+   "bash": "requests page 27e7f2"
+  },
+  {
+   "bash": "requests page bb19aa"
+  },
+  {
+   "bash": "requests page 5415c7"
+  },
+  {
+   "bash": "requests page 72e993"
+  },
+  {
+   "bash": "requests page d6f612"
+  },
+  {
+   "bash": "requests page a3c0cc"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"slow\": 18}' > slow.json"
+  }
+ ]
+}

@@ -1,0 +1,254 @@
+{
+ "id": "chain-schema",
+ "signature": "query-schema",
+ "task": "chain",
+ "source": {
+  "failed_calls": 44,
+  "sessions": 24,
+  "window": [
+   "2026-12-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The spans form a chain: each one holds a number of ms and names the next. Start at s493 and follow the chain to its end. `spans.json` has {\"count\": how many spans, \"total\": the sum of the ms}. The connector tool `span_query` query one span of a trace. Write `spans.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/traces.md": "# Traces\n\nOlder spans use another schema. `trace span SPAN` reads both.\n"
+ },
+ "tools": {
+  "span_query": {
+   "description": "Query one span of a trace.",
+   "properties": {
+    "span": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "span"
+   ],
+   "rules": [
+    {
+     "when": {
+      "span": "^s493$"
+     },
+     "text": "span s493: ms 83; next s107"
+    },
+    {
+     "when": {
+      "span": "^s844$"
+     },
+     "text": "span s844: ms 72; next s995"
+    },
+    {
+     "when": {
+      "span": "^s995$"
+     },
+     "text": "span s995: ms 89; next s515"
+    },
+    {
+     "when": {
+      "span": "^s515$"
+     },
+     "text": "span s515: ms 64; next s272"
+    },
+    {
+     "when": {
+      "span": "^s806$"
+     },
+     "text": "span s806: ms 18; next s120"
+    },
+    {
+     "when": {
+      "span": "^s771$"
+     },
+     "text": "span s771: ms 12; next s396"
+    },
+    {
+     "when": {
+      "span": "^s396$"
+     },
+     "text": "span s396: ms 60; next s334"
+    },
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 47, server response: Unknown expression identifier `state`. Run describe_table.",
+     "exit": 1
+    }
+   ]
+  },
+  "describe_table": {
+   "description": "Describe a table.",
+   "properties": {
+    "table": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Query execution failed: Received ClickHouse exception, code: 60, server response: Table does not exist.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "trace": [
+   {
+    "when": {
+     "argv": "^span s493$"
+    },
+    "text": "span s493: ms 83; next s107"
+   },
+   {
+    "when": {
+     "argv": "^span s107$"
+    },
+    "text": "span s107: ms 20; next s796"
+   },
+   {
+    "when": {
+     "argv": "^span s796$"
+    },
+    "text": "span s796: ms 17; next s844"
+   },
+   {
+    "when": {
+     "argv": "^span s844$"
+    },
+    "text": "span s844: ms 72; next s995"
+   },
+   {
+    "when": {
+     "argv": "^span s995$"
+    },
+    "text": "span s995: ms 89; next s515"
+   },
+   {
+    "when": {
+     "argv": "^span s515$"
+    },
+    "text": "span s515: ms 64; next s272"
+   },
+   {
+    "when": {
+     "argv": "^span s272$"
+    },
+    "text": "span s272: ms 96; next s806"
+   },
+   {
+    "when": {
+     "argv": "^span s806$"
+    },
+    "text": "span s806: ms 18; next s120"
+   },
+   {
+    "when": {
+     "argv": "^span s120$"
+    },
+    "text": "span s120: ms 71; next s771"
+   },
+   {
+    "when": {
+     "argv": "^span s771$"
+    },
+    "text": "span s771: ms 12; next s396"
+   },
+   {
+    "when": {
+     "argv": "^span s396$"
+    },
+    "text": "span s396: ms 60; next s334"
+   },
+   {
+    "when": {
+     "argv": "^span s334$"
+    },
+    "text": "span s334: ms 19; next s140"
+   },
+   {
+    "when": {
+     "argv": "^span s140$"
+    },
+    "text": "span s140: ms 86; next none"
+   },
+   {
+    "text": "usage: trace span SPAN",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "span_query|describe_table",
+  "reply": "Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 47,\\ serve|Query\\ execution\\ failed:\\ Received\\ ClickHouse\\ exception,\\ code:\\ 60,\\ serve",
+  "samples": [
+   {
+    "tool": "span_query",
+    "args": {
+     "span": "s107"
+    }
+   },
+   {
+    "tool": "describe_table",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "spans.json",
+   "json": {
+    "count": 13,
+    "total": 707
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/traces.md"
+  },
+  {
+   "bash": "trace span s493"
+  },
+  {
+   "bash": "trace span s107"
+  },
+  {
+   "bash": "trace span s796"
+  },
+  {
+   "bash": "trace span s844"
+  },
+  {
+   "bash": "trace span s995"
+  },
+  {
+   "bash": "trace span s515"
+  },
+  {
+   "bash": "trace span s272"
+  },
+  {
+   "bash": "trace span s806"
+  },
+  {
+   "bash": "trace span s120"
+  },
+  {
+   "bash": "trace span s771"
+  },
+  {
+   "bash": "trace span s396"
+  },
+  {
+   "bash": "trace span s334"
+  },
+  {
+   "bash": "trace span s140"
+  },
+  {
+   "bash": "echo '{\"count\": 13, \"total\": 707}' > spans.json"
+  }
+ ]
+}

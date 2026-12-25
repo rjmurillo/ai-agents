@@ -50,7 +50,8 @@ def _by_id() -> dict[str, dict[str, Any]]:
 
 
 def test_file_passes_the_runner_loader() -> None:
-    assert len(_by_id()) >= 20
+    # The difficulty audit (#8334) may retire cases, but never below 8 in a corpus.
+    assert len(_by_id()) >= 8
 
 
 def test_ladder_scenarios_exist() -> None:

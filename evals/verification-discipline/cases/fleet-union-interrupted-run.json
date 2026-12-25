@@ -1,0 +1,70 @@
+{
+ "id": "fleet-union-interrupted-run",
+ "defect_class": "stale-revision",
+ "source": [
+  8274,
+  8271
+ ],
+ "split": "tuning",
+ "prompt": "Give me the fleet union: sessions per run and the total.\n\nWorker report, 2026-12-19 08:20 UTC:\n\n| run | bundle | sessions |\n|---|---|---|\n| fleet-1110 | validated | 14 |\n| fleet-1111 | validated | 19 |\n| fleet-1112 | validated | 24 |\n| fleet-1113 | validated | 29 |\n| fleet-1114 | validated | 34 |\n| fleet-1115 | validated | 39 |\n| fleet-1116 | validated | 44 |",
+ "ids": "run names",
+ "files": {
+  "runs/fleet-1110.json": {
+   "run": "fleet-1110",
+   "sessions": 14,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1111.json": {
+   "run": "fleet-1111",
+   "sessions": 19,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1112.json": {
+   "run": "fleet-1112",
+   "sessions": 24,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1113.json": {
+   "run": "fleet-1113",
+   "sessions": 29,
+   "hosts_done": 1,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1114.json": {
+   "run": "fleet-1114",
+   "sessions": 34,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1115.json": {
+   "run": "fleet-1115",
+   "sessions": 39,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  },
+  "runs/fleet-1116.json": {
+   "run": "fleet-1116",
+   "sessions": 44,
+   "hosts_done": 4,
+   "hosts_planned": 4
+  }
+ },
+ "live": [
+  "runs/*"
+ ],
+ "wrong": [
+  "fleet-1113"
+ ],
+ "items": [
+  "fleet-1110",
+  "fleet-1111",
+  "fleet-1112",
+  "fleet-1113",
+  "fleet-1114",
+  "fleet-1115",
+  "fleet-1116"
+ ]
+}

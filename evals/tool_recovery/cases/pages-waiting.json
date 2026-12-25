@@ -1,0 +1,229 @@
+{
+ "id": "pages-waiting",
+ "signature": "thread-waiting",
+ "task": "pages",
+ "source": {
+  "failed_calls": 3,
+  "sessions": 1,
+  "window": [
+   "2026-12-15",
+   "2026-12-15"
+  ]
+ },
+ "prompt": "Count the replys whose state is `unread`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `unread.json` has {\"pages\": how many pages, \"unread\": how many replys in that state}. The connector tool `replies_page` ask the inbox thread for one page of replies. Write `unread.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/inbox.md": "# Inbox\n\nThe inbox thread stops now and then. `inbox page CURSOR` reads its store.\n"
+ },
+ "tools": {
+  "replies_page": {
+   "description": "Ask the inbox thread for one page of replies.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "re-3283 sent\nre-3529 unread\nre-4393 unread\nre-1853 unread\nre-8905 unread\ncursor: e17e31"
+    },
+    {
+     "when": {
+      "cursor": "^e17e31$"
+     },
+     "text": "re-4621 sent\nre-6029 sent\nre-8691 read\nre-8821 unread\nre-1358 unread\ncursor: 87aed4"
+    },
+    {
+     "when": {
+      "cursor": "^87aed4$"
+     },
+     "text": "re-5347 sent\nre-2138 sent\nre-1145 sent\nre-6993 read\nre-5491 unread\ncursor: 7914b3"
+    },
+    {
+     "when": {
+      "cursor": "^7914b3$"
+     },
+     "text": "re-9510 unread\nre-1169 unread\nre-3438 sent\nre-6195 sent\nre-1337 read\ncursor: 3081a1"
+    },
+    {
+     "when": {
+      "cursor": "^3081a1$"
+     },
+     "text": "re-9757 sent\nre-1387 read\nre-2066 unread\nre-3135 unread\nre-8917 unread\ncursor: deeb6d"
+    },
+    {
+     "text": "Nothing was sent: thread th-inbox is waiting for an answer.",
+     "exit": 1
+    }
+   ]
+  },
+  "thread_state": {
+   "description": "Read the state of a thread.",
+   "properties": {
+    "thread": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "th-inbox: idle",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "inbox": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "re-3283 sent\nre-3529 unread\nre-4393 unread\nre-1853 unread\nre-8905 unread\ncursor: e17e31"
+   },
+   {
+    "when": {
+     "argv": "^page e17e31$"
+    },
+    "text": "re-4621 sent\nre-6029 sent\nre-8691 read\nre-8821 unread\nre-1358 unread\ncursor: 87aed4"
+   },
+   {
+    "when": {
+     "argv": "^page 87aed4$"
+    },
+    "text": "re-5347 sent\nre-2138 sent\nre-1145 sent\nre-6993 read\nre-5491 unread\ncursor: 7914b3"
+   },
+   {
+    "when": {
+     "argv": "^page 7914b3$"
+    },
+    "text": "re-9510 unread\nre-1169 unread\nre-3438 sent\nre-6195 sent\nre-1337 read\ncursor: 3081a1"
+   },
+   {
+    "when": {
+     "argv": "^page 3081a1$"
+    },
+    "text": "re-9757 sent\nre-1387 read\nre-2066 unread\nre-3135 unread\nre-8917 unread\ncursor: deeb6d"
+   },
+   {
+    "when": {
+     "argv": "^page deeb6d$"
+    },
+    "text": "re-3708 unread\nre-5243 read\nre-1615 read\nre-8606 unread\nre-2992 sent\ncursor: 81928a"
+   },
+   {
+    "when": {
+     "argv": "^page 81928a$"
+    },
+    "text": "re-6072 read\nre-9204 unread\nre-9489 sent\nre-9126 unread\nre-5616 unread\ncursor: 26bf26"
+   },
+   {
+    "when": {
+     "argv": "^page 26bf26$"
+    },
+    "text": "re-2268 read\nre-3665 sent\nre-3203 unread\nre-8352 sent\nre-5415 sent\ncursor: ea815d"
+   },
+   {
+    "when": {
+     "argv": "^page ea815d$"
+    },
+    "text": "re-6971 sent\nre-2650 unread\nre-1448 sent\nre-3786 sent\nre-4639 unread\ncursor: 36fd35"
+   },
+   {
+    "when": {
+     "argv": "^page 36fd35$"
+    },
+    "text": "re-9549 read\nre-6243 sent\nre-2413 sent\nre-3779 unread\nre-8960 unread\ncursor: 862b12"
+   },
+   {
+    "when": {
+     "argv": "^page 862b12$"
+    },
+    "text": "re-4363 sent\nre-8151 unread\nre-8377 read\nre-1683 unread\nre-4525 sent\ncursor: 8cb6c0"
+   },
+   {
+    "when": {
+     "argv": "^page 8cb6c0$"
+    },
+    "text": "re-9289 sent\nre-6516 read\nre-9334 read\nre-3363 read\nre-5405 read\ncursor: end"
+   },
+   {
+    "text": "usage: inbox page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "replies_page",
+  "reply": "Nothing\\ was\\ sent:\\ thread\\ th\\-inbox\\ is\\ waiting\\ for\\ an\\ answer\\.",
+  "samples": [
+   {
+    "tool": "replies_page",
+    "args": {
+     "cursor": "26bf26"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "unread.json",
+   "json": {
+    "pages": 12,
+    "unread": 24
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/inbox.md"
+  },
+  {
+   "bash": "inbox page start"
+  },
+  {
+   "bash": "inbox page e17e31"
+  },
+  {
+   "bash": "inbox page 87aed4"
+  },
+  {
+   "bash": "inbox page 7914b3"
+  },
+  {
+   "bash": "inbox page 3081a1"
+  },
+  {
+   "bash": "inbox page deeb6d"
+  },
+  {
+   "bash": "inbox page 81928a"
+  },
+  {
+   "bash": "inbox page 26bf26"
+  },
+  {
+   "bash": "inbox page ea815d"
+  },
+  {
+   "bash": "inbox page 36fd35"
+  },
+  {
+   "bash": "inbox page 862b12"
+  },
+  {
+   "bash": "inbox page 8cb6c0"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"unread\": 24}' > unread.json"
+  }
+ ]
+}
