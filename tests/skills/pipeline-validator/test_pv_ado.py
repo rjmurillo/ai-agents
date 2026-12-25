@@ -193,6 +193,7 @@ def test_az_never_runs_from_the_checkout(repo: Checkout, monkeypatch: pytest.Mon
     expect_equal(seen, [Path(ado.__file__).resolve().parent])
 
 
-def test_output_of_a_stopped_command_does_not_name_the_cause() -> None:
-    error = ado.failure(Outcome(124, "", "git: timed out after 500s\nlint: permission denied"))
+@pytest.mark.parametrize("noise", ["lint: permission denied", "x is not installed"])
+def test_output_of_a_stopped_command_does_not_name_the_cause(noise: str) -> None:
+    error = ado.failure(Outcome(124, "", f"git: timed out after 500s\n{noise}"))
     expect_equal((error.reason, error.detail), ("ado-error", "git: timed out after 500s"))

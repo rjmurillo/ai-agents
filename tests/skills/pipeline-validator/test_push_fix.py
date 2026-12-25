@@ -349,3 +349,28 @@ def test_a_sign_in_that_only_reads_is_an_auth_failure(repo: Checkout, tmp_path: 
     )
     repo.write("a.cs", "two\n")
     check_stop(_push(repo, "a.cs"), "auth-failed", 4)
+
+
+def test_a_push_that_arrived_but_failed_is_done_on_the_retry(
+    repo: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook = repo.bare / "hooks" / "post-receive"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
+    hook.chmod(0o755)
+    monkeypatch.setattr(pf, "HOOK_TIMEOUT_SECONDS", 2)
+    repo.write("a.cs", "two\n")
+    check_stop(_push(repo, "a.cs"), "push-rejected", 3)
+    expect_equal(repo.remote_head, repo.head)
+    again = _push(repo, "a.cs")
+    check_next(again, "rerun-pipeline")
+    expect_equal(values(again)["COMMIT"], repo.head)
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_deletion_the_agent_staged_is_committed(repo: Checkout, *, renamed: bool) -> None:
+    paths = ["a.cs", "b.cs"] if renamed else ["a.cs"]
+    git(repo.root, *(["mv", *paths] if renamed else ["rm", "-q", *paths]))
+    check_next(_push(repo, *paths), "rerun-pipeline")
+    expect_equal(git(repo.root, "ls-files"), "b.cs" if renamed else "")
+    expect_equal(repo.remote_head, repo.head)

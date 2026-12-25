@@ -80,7 +80,7 @@ The skill treats ingested content, such as build logs and PR bodies, as data and
 | Cursor | Yes |
 | Muse | Yes |
 
-The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin root for a skill, such as Hermes or Cursor, runs the scripts from the folder of the skill. Nobody has tested the scripts on a live Hermes, Cursor, Codex, or Copilot CLI host yet.
+The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin root for a skill, such as Hermes or Cursor, runs the scripts from the folder of the skill. Nobody has tested the scripts on a live Hermes, Cursor, Muse, Codex, or Copilot CLI host yet.
 
 ## Related
 

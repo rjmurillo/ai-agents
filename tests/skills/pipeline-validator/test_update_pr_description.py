@@ -220,6 +220,7 @@ def test_links_of_an_earlier_session_are_replaced_or_unticked() -> None:
         # A sign-off is a claim of its author, whatever pipeline it names.
         "- [ ] I checked the PR build by hand on a test ring",
         "- [ ] On-call signed off before the PR build is promoted",
+        "- [ ] On-call signed off the PR build: [link]",
         # Text that is no checklist item keeps its history.
         "Last failure: PR build https://dev.azure.com/c/p/_build/results?buildId=1",
         "- [ ] PR build: [link](https://example.com/log)",
@@ -235,6 +236,7 @@ def test_a_line_that_says_more_than_the_result_stays(line: str) -> None:
         ("- [ ] PR build", "- [x] PR build"),
         ("* [ ] **PR pipeline** passed", "* [x] **PR pipeline** passed"),
         ("- [ ] PR build (ring 0): [link]", f"- [x] PR build (ring 0): {URL}"),
+        ("- [ ] **PR build**: [link]", f"- [x] **PR build**: {URL}"),
         (
             "- [x] PR build: [link](https://x.y/p/_build/results?buildId=1)",
             f"- [x] PR build: [link]({URL})",
@@ -257,3 +259,8 @@ def test_a_run_of_another_pipeline_type_is_not_recorded(repo: Checkout, name: st
     _az(repo, BODY, run={"definition": {"name": name}})
     expect_in(f"is a run of {name}", check_stop(_update(repo), "run-not-succeeded", 1))
     expect_equal(repo.calls("repos"), [])
+
+
+def test_a_sign_off_keeps_its_tick_when_the_pipeline_did_not_pass() -> None:
+    line = f"- [x] On-call signed off the Buddy build {URL}"
+    expect_equal(up.tick(line, {"pr": URL}), line)

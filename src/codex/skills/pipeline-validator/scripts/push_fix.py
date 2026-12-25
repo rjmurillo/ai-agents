@@ -181,13 +181,13 @@ def stage(target: Target, paths: list[str], branch: str) -> tuple[int, list[str]
     tracked = file_set(target.git("--literal-pathspecs", "ls-files", "-z", "--", *paths))
     if tracked - set(paths):
         raise StopError(1, "bad-path", "a path names a folder, not a file")
-    # On a retry, a file that the waiting commit deleted is gone from the index too.
+    # A deletion that is staged, or in the commit that waits, is gone from the index too.
     waiting = f"refs/remotes/origin/{branch}...HEAD"
     done = file_set(target.git("diff", "--name-only", "--no-renames", "-z", waiting))
     left = [
         path
         for path in paths
-        if path in tracked or path not in done or os.path.lexists(target.root / path)
+        if path in tracked or path not in done | before or os.path.lexists(target.root / path)
     ]
     if not left:
         return len(before), []
@@ -308,11 +308,15 @@ def push_fix(args: argparse.Namespace, target: Target, result: Result) -> Result
     if staged:
         commit(args, target, result, added)
     head = target.head()
-    if not staged and target.origin_head(branch) == head:
+    arrived = target.origin_head(branch) == head
+    # A push can arrive and still fail here, for example on a slow server hook.
+    subject = target.git("log", "-1", "--format=%s").stdout.strip()
+    if not staged and arrived and subject != args.message:
         raise StopError(1, "nothing-to-commit", "the named files hold no change")
     result.add("COMMITTED_FILES", staged)
     result.add("COMMIT", head)
-    push(target, branch, result)
+    if not arrived:
+        push(target, branch, result)
     return result.next("rerun-pipeline")
 
 

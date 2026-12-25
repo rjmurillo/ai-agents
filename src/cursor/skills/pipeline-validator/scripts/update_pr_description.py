@@ -60,6 +60,7 @@ LINE_PATTERNS = {
 }
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 ITEM_RE = re.compile(r"^(\s*[-*+]\s+)\[[ xX]\]")
+MARKUP = " \t*_`[(<"
 # The placeholder of the PR template, not the text of a Markdown link.
 PLACEHOLDER_RE = re.compile(r"\[link\](?![(\[])", re.IGNORECASE)
 # What may stand beside the pipeline names in an item that only states the result.
@@ -132,10 +133,10 @@ def without_block(body: list[str]) -> list[str]:
 def tick(line: str, urls: dict[str, str]) -> str:
     """Tick a checklist item that names passing pipelines only, and fill its link.
 
-    An item counts when it holds a run link or its placeholder, or states only the
-    result. Any other text is a claim of its author. A run link from an earlier
-    session is replaced. When a named pipeline did not pass this time, the tick
-    beside such a link goes away.
+    An item counts when it states only the result, or when it starts with the name of
+    a pipeline and holds a run link or its placeholder. Any other text is a claim of
+    its author. A run link from an earlier session is replaced. When a named pipeline
+    did not pass this time, the tick beside such a link goes away.
 
     Returns:
         The changed line.
@@ -144,13 +145,15 @@ def tick(line: str, urls: dict[str, str]) -> str:
     item = ITEM_RE.match(line)
     if not named or not item:
         return line
+    text = line[item.end() :].lstrip(MARKUP)
+    leads = any(LINE_PATTERNS[kind].match(text) for kind in named)
     if not all(kind in urls for kind in named):
-        return ITEM_RE.sub(r"\1[ ]", line) if RUN_URL_RE.search(line) else line
-    rest = line[item.end() :]
+        stale = leads and RUN_URL_RE.search(line)
+        return ITEM_RE.sub(r"\1[ ]", line) if stale else line
+    linked = leads and (RUN_URL_RE.search(line) or PLACEHOLDER_RE.search(line))
     for kind in named:
-        rest = LINE_PATTERNS[kind].sub("", rest)
-    linked = RUN_URL_RE.search(line) or PLACEHOLDER_RE.search(line)
-    if not linked and not RESULT_RE.fullmatch(rest):
+        text = LINE_PATTERNS[kind].sub("", text)
+    if not linked and not RESULT_RE.fullmatch(text):
         return line
     if len(named) == 1:
         url = urls[named[0]]

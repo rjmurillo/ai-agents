@@ -397,7 +397,9 @@ def failure(outcome: Outcome) -> Failure:
         The arguments of the StopError to raise.
     """
     output = f"{outcome.stderr}\n{outcome.stdout}"
-    if outcome.code == MISSING_CODE or TOOL_RE.search(output.lower()):
+    if outcome.code == TIMEOUT_CODE:
+        code, reason = 3, "ado-error"
+    elif outcome.code == MISSING_CODE or TOOL_RE.search(output.lower()):
         code, reason = 2, "tool-missing"
     elif is_auth_failure(outcome):
         code, reason = 4, "auth-failed"

@@ -213,6 +213,5 @@ def test_a_pushed_fix_restarts_at_the_first_pipeline() -> None:
 
 
 def test_a_host_without_a_plugin_root_is_told_how_to_run_the_scripts() -> None:
-    lookup_error = "ptk_run: no plugin root holds lib/ptk_run.py"
-    (line,) = [row for row in TEXT.splitlines() if row.startswith(f"`{lookup_error}`")]
-    expect_in("python3 -I '<folder of this SKILL.md>/scripts/<script>.py'", line)
+    (line,) = [row for row in TEXT.splitlines() if "starts with `ptk_run:`" in row]
+    expect_in("python3 -I '<path of the script there>'", line)

@@ -101,3 +101,9 @@ def test_a_stopped_child_keeps_what_it_printed(tmp_path: Path) -> None:
     first, _, rest = done.stderr.partition("\n")
     expect("timed out" in first, first)
     expect_equal(rest, "hook hangs")
+
+
+def test_git_messages_are_never_translated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGUAGE", "de")
+    done = ex.run([sys.executable, "-c", "import os; print(os.environ['LANGUAGE'])"], tmp_path)
+    expect_equal(done.stdout, "C\n")

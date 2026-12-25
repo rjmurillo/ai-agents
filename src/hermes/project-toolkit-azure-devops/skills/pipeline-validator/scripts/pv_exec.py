@@ -180,6 +180,8 @@ def run(argv: list[str], cwd: Path, timeout: float = COMMAND_TIMEOUT_SECONDS) ->
         return Outcome(TIMEOUT_CODE, "", f"{argv[0]}: no time left in this call")
     env = {key: value for key, value in os.environ.items() if key not in CHILD_ENV_DROP}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    # The scripts read messages of git, so they must not be translated.
+    env["LANGUAGE"] = "C"
     try:
         command = windows_command(argv) if on_windows() else argv
         return asyncio.run(run_child(command, cwd, env, limit))

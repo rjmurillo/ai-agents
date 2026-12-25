@@ -1,7 +1,8 @@
 """Find and classify the Azure DevOps pipelines of one repository.
 
-Detection picks pipelines by name. The run and record scripts check an id they are
-given against the same rule, so a wrong id cannot start or report another pipeline.
+Detection picks pipelines by name. The run script checks an id against the same rule
+before it queues, and the record script checks the type of each run, so a wrong id
+cannot start another pipeline or be recorded as a pass of the wrong type.
 """
 
 from __future__ import annotations
