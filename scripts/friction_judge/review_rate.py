@@ -14,6 +14,8 @@ more rows than the API returned or a pull request has more dismissals than one p
 
 from __future__ import annotations
 
+import math
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple, TypedDict
@@ -28,6 +30,9 @@ MAX_PAGES = 10
 # Reads that run at once. Kept low, because GitHub throttles bursts of search calls. Two
 # months took 12.9 s at 4 and 32.3 s at 1 (2026-12-24).
 WORKERS = 4
+# The issue report waits for this read, so a slow GitHub must not hold it. No new page
+# starts after this many seconds. A page that is already running can still retry.
+BUDGET_SECONDS = 90
 AUTH_EXIT = 4
 EXTERNAL_EXIT = 3
 CHANGES_REQUESTED = "CHANGES_REQUESTED"
@@ -160,12 +165,14 @@ def _page(search: str, cursor: str | None) -> _Page:
         raise _failure(search, exc) from exc
 
 
-def _window(repo: str, first: date, last: date) -> _Tally:
+def _window(repo: str, first: date, last: date, stop: float) -> _Tally:
     span = f"{first}T00:00:00Z..{last}T23:59:59Z"
     search = f"repo:{repo} is:pr is:merged merged:{span}"
     pages: list[_Page] = []
     cursor: str | None = None
     while len(pages) < MAX_PAGES:
+        if time.monotonic() >= stop:
+            raise _failure(search, RuntimeError(f"passed the {BUDGET_SECONDS} s time budget"))
         page = _page(search, cursor)
         pages.append(page)
         if not page.has_next:
@@ -178,10 +185,10 @@ def _window(repo: str, first: date, last: date) -> _Tally:
     return _Tally(merged, sum(page.tally.hits for page in pages), short)
 
 
-def _windows(repo: str, first: date, last: date) -> list[_Tally]:
+def _windows(repo: str, first: date, last: date, stop: float) -> list[_Tally]:
     def attempt(window: tuple[date, date]) -> _Tally | GitHubError:
         try:
-            return _window(repo, *window)
+            return _window(repo, *window, stop)
         except GitHubError as exc:
             return exc
 
@@ -194,13 +201,15 @@ def _windows(repo: str, first: date, last: date) -> list[_Tally]:
     return [result for result in results if isinstance(result, _Tally)]
 
 
-def month_rate(repo: str, first: date, last: date) -> MonthRate:
+def month_rate(repo: str, first: date, last: date, stop: float = math.inf) -> MonthRate:
     """Read one month of merged pull requests and count the ones that drew the review.
+
+    No new page starts once ``time.monotonic()`` reaches ``stop``.
 
     Returns:
         The counts and the rate. The rate is None when nothing merged.
     """
-    reads = _windows(repo, first, last)
+    reads = _windows(repo, first, last, stop)
     merged = sum(read.merged for read in reads)
     hits = sum(read.hits for read in reads)
     return {
@@ -215,13 +224,14 @@ def month_rate(repo: str, first: date, last: date) -> MonthRate:
 def monthly_rates(owner: str, repo: str, now: datetime) -> list[MonthRate]:
     """Read the rate for each of the last two finished months.
 
-    A failed search raises ``GitHubError``. Its ``exit_code`` is 4 for an
-    authentication failure, else 3 (ADR-035).
+    A failed search, or one past ``BUDGET_SECONDS``, raises ``GitHubError``. Its
+    ``exit_code`` is 4 for an authentication failure, else 3 (ADR-035).
 
     Returns:
         One record per month, oldest first.
     """
-    return [month_rate(f"{owner}/{repo}", *month) for month in complete_months(now)]
+    stop = time.monotonic() + BUDGET_SECONDS
+    return [month_rate(f"{owner}/{repo}", *month, stop) for month in complete_months(now)]
 
 
 def rate_field(rate: MonthRate) -> str:

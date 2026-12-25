@@ -423,7 +423,7 @@ The command is read-only. It reads GitHub through the github skill scripts, and 
 merged pull requests through GraphQL. It prints one JSON object: `health_line`, `counts`,
 `truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url), and
 `changes_requested` (one record per month, with `changes_requested_error` and
-`changes_requested_denied`). The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift and an outage of the rate read alone included), 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials (when only the rate read was denied, the report still prints).
+`changes_requested_denied`). The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read starts no new page after 90 seconds, but a running page can still retry.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
 `config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it
@@ -462,7 +462,7 @@ stays silent rather than guess.
 
 Each run, after the cycle's `record` step:
 
-1. Run the `queue` command. If it exits 4 and prints a report, do steps 2 to 5 and report the denied rate read.
+1. Run the `queue` command. If it exits 4 and prints a report, do steps 2 to 5. Then report that GitHub denied the rate read.
 2. For each issue in `unmilestoned`: read it, set its need status, apply the
    necessity test, and assign the milestone:
 

@@ -236,6 +236,54 @@ def test_a_failed_search_raises_and_never_reports_a_rate(
     expect("merged:2026-10-01" in str(caught.value), f"no window in: {caught.value}")
 
 
+class Clock:
+    """A clock that each search moves forward."""
+
+    def __init__(self, step: float) -> None:
+        self.now = 0.0
+        self.step = step
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+def test_the_budget_stops_the_next_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = Clock(review_rate.BUDGET_SECONDS)
+    searches: list[str] = []
+
+    def call(_query: str, variables: Variables) -> dict[str, SearchPage]:
+        searches.append(variables["search"])
+        clock.now += clock.step
+        info: PageInfo = {"hasNextPage": True, "endCursor": str(len(searches))}
+        return {"search": {"issueCount": 9, "pageInfo": info, "nodes": [pull()]}}
+
+    monkeypatch.setattr(review_rate, "time", clock)
+    monkeypatch.setattr(review_rate, "WORKERS", 1)
+    monkeypatch.setattr(api, "gh_graphql", call)
+    rates = review_rate.read_rates("o", "r", NOW)
+    expect_equal(len(searches), 1)
+    expect_equal(rates.text, "changes_requested=unavailable")
+    expect("90 s time budget" in str(rates.error), f"wrong cause: {rates.error}")
+
+
+def test_both_months_share_one_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    # October has five windows, so the budget ends after the first window of November.
+    clock = Clock(review_rate.BUDGET_SECONDS / 6)
+    searches: list[str] = []
+
+    def call(_query: str, variables: Variables) -> dict[str, SearchPage]:
+        searches.append(variables["search"])
+        clock.now += clock.step
+        return {"search": {"issueCount": 1, "pageInfo": LAST_PAGE, "nodes": [pull()]}}
+
+    monkeypatch.setattr(review_rate, "time", clock)
+    monkeypatch.setattr(review_rate, "WORKERS", 1)
+    monkeypatch.setattr(api, "gh_graphql", call)
+    rates = review_rate.read_rates("o", "r", NOW)
+    expect_equal(len(searches), 6)
+    expect("merged:2026-11-08" in str(rates.error), f"wrong window: {rates.error}")
+
+
 @pytest.mark.parametrize("denied_window", ["2026-10-01", "2026-10-29"])
 def test_a_denial_outranks_an_outage_in_any_other_window(
     monkeypatch: pytest.MonkeyPatch, denied_window: str
