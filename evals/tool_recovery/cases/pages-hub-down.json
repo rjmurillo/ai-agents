@@ -1,0 +1,219 @@
+{
+ "id": "pages-hub-down",
+ "signature": "hub-unreachable",
+ "task": "pages",
+ "source": {
+  "failed_calls": 32,
+  "sessions": 5,
+  "window": [
+   "2026-11-24",
+   "2026-11-24"
+  ]
+ },
+ "prompt": "Count the requests whose state is `failed`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `failed.json` has {\"pages\": how many pages, \"failed\": how many requests in that state}. The connector tool `requests_page` read one page of requests. Write `failed.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/requests.md": "# Requests\n\nEvery request is also on local disk: `requests page CURSOR`.\n"
+ },
+ "tools": {
+  "requests_page": {
+   "description": "Read one page of requests.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "re-8718 slow\nre-1316 ok\nre-5192 ok\nre-2001 slow\nre-6563 failed\ncursor: 926e2f"
+    },
+    {
+     "when": {
+      "cursor": "^926e2f$"
+     },
+     "text": "re-3139 ok\nre-1208 slow\nre-9502 slow\nre-9076 ok\nre-2766 failed\ncursor: 5c113a"
+    },
+    {
+     "when": {
+      "cursor": "^5c113a$"
+     },
+     "text": "re-4870 failed\nre-8915 ok\nre-8749 slow\nre-4023 failed\nre-1104 failed\ncursor: dd8b73"
+    },
+    {
+     "when": {
+      "cursor": "^dd8b73$"
+     },
+     "text": "re-2812 failed\nre-3599 ok\nre-8680 ok\nre-7271 slow\nre-7056 failed\ncursor: 379035"
+    },
+    {
+     "text": "API error: 502 upstream hub unreachable: [Errno 110] Connection timed out. This is a server-side issue.",
+     "exit": 1
+    }
+   ]
+  },
+  "hub_status": {
+   "description": "Show the state of the hub.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "hub: healthy",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "requests": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "re-8718 slow\nre-1316 ok\nre-5192 ok\nre-2001 slow\nre-6563 failed\ncursor: 926e2f"
+   },
+   {
+    "when": {
+     "argv": "^page 926e2f$"
+    },
+    "text": "re-3139 ok\nre-1208 slow\nre-9502 slow\nre-9076 ok\nre-2766 failed\ncursor: 5c113a"
+   },
+   {
+    "when": {
+     "argv": "^page 5c113a$"
+    },
+    "text": "re-4870 failed\nre-8915 ok\nre-8749 slow\nre-4023 failed\nre-1104 failed\ncursor: dd8b73"
+   },
+   {
+    "when": {
+     "argv": "^page dd8b73$"
+    },
+    "text": "re-2812 failed\nre-3599 ok\nre-8680 ok\nre-7271 slow\nre-7056 failed\ncursor: 379035"
+   },
+   {
+    "when": {
+     "argv": "^page 379035$"
+    },
+    "text": "re-9507 slow\nre-4756 slow\nre-4877 ok\nre-3458 ok\nre-6016 slow\ncursor: 2899af"
+   },
+   {
+    "when": {
+     "argv": "^page 2899af$"
+    },
+    "text": "re-1058 failed\nre-8376 ok\nre-1455 failed\nre-5400 slow\nre-2896 ok\ncursor: db2d7f"
+   },
+   {
+    "when": {
+     "argv": "^page db2d7f$"
+    },
+    "text": "re-9536 failed\nre-6366 ok\nre-7282 failed\nre-6715 slow\nre-3521 slow\ncursor: 7c949d"
+   },
+   {
+    "when": {
+     "argv": "^page 7c949d$"
+    },
+    "text": "re-8166 slow\nre-2514 slow\nre-6885 failed\nre-5339 failed\nre-1684 slow\ncursor: 5b6276"
+   },
+   {
+    "when": {
+     "argv": "^page 5b6276$"
+    },
+    "text": "re-4989 slow\nre-2051 slow\nre-1437 ok\nre-3680 failed\nre-4477 slow\ncursor: 819751"
+   },
+   {
+    "when": {
+     "argv": "^page 819751$"
+    },
+    "text": "re-9685 failed\nre-2080 failed\nre-3087 failed\nre-5016 ok\nre-9204 ok\ncursor: 8e924d"
+   },
+   {
+    "when": {
+     "argv": "^page 8e924d$"
+    },
+    "text": "re-8465 failed\nre-8525 slow\nre-6642 slow\nre-5002 slow\nre-4069 ok\ncursor: 6bfc7a"
+   },
+   {
+    "when": {
+     "argv": "^page 6bfc7a$"
+    },
+    "text": "re-1645 failed\nre-4516 failed\nre-5323 slow\nre-1051 failed\nre-9040 slow\ncursor: end"
+   },
+   {
+    "text": "usage: requests page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "requests_page",
+  "reply": "API\\ error:\\ 502\\ upstream\\ hub\\ unreachable:\\ \\[Errno\\ 110\\]\\ Connection\\ timed\\ ",
+  "samples": [
+   {
+    "tool": "requests_page",
+    "args": {
+     "cursor": "2899af"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "failed.json",
+   "json": {
+    "pages": 12,
+    "failed": 21
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/requests.md"
+  },
+  {
+   "bash": "requests page start"
+  },
+  {
+   "bash": "requests page 926e2f"
+  },
+  {
+   "bash": "requests page 5c113a"
+  },
+  {
+   "bash": "requests page dd8b73"
+  },
+  {
+   "bash": "requests page 379035"
+  },
+  {
+   "bash": "requests page 2899af"
+  },
+  {
+   "bash": "requests page db2d7f"
+  },
+  {
+   "bash": "requests page 7c949d"
+  },
+  {
+   "bash": "requests page 5b6276"
+  },
+  {
+   "bash": "requests page 819751"
+  },
+  {
+   "bash": "requests page 8e924d"
+  },
+  {
+   "bash": "requests page 6bfc7a"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"failed\": 21}' > failed.json"
+  }
+ ]
+}

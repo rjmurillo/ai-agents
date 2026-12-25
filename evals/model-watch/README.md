@@ -3,7 +3,8 @@
 `registry.json` here drives `scripts/eval/model_watch.py` and the daily
 `Model Release Benchmarks` workflow (issue #8325). When a pinned provider
 ships a new model, the workflow plans every enrolled corpus against it and
-files one issue per new model. CI never spends: live re-runs are by hand with
+files one issue per new model. The issue also carries the command for the
+difficulty audit (`evals/difficulty-audit/README.md`). CI never spends: live re-runs are by hand with
 `check --model <id> --live`, which runs each corpus and diffs the headline
 metrics against the saved baseline.
 

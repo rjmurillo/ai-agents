@@ -27,14 +27,15 @@ _SPEC.loader.exec_module(conv)
 _T = TypeVar("_T")
 
 MAPPED_FILES = 14
-SOURCE_FILES = 18
-SCENARIO_TOTAL = 151
+SOURCE_FILES = 21
+SCENARIO_TOTAL = 156
+RETIRED_TOTAL = 18
 AGENT_COUNT = 11
 
 PER_AGENT = {
-    "analyst": 14, "architect": 8, "code-reviewer": 20, "code-simplifier": 8, "critic": 8,
-    "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 15, "qa": 15, "security": 11,
-    "silent-failure-hunter": 3,
+    "analyst": 14, "architect": 8, "code-reviewer": 9, "code-simplifier": 8, "critic": 8,
+    "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 15, "qa": 9, "security": 13,
+    "silent-failure-hunter": 5,
 }  # fmt: skip
 
 # Written out, not read from the converter: a change to the map must change this table too.
@@ -132,6 +133,7 @@ def test_reconcile_totals_and_per_agent_counts() -> None:
     _expect(sum(r[2] for r in rows), SCENARIO_TOTAL, "scenario total")
     _expect(sum(r[3] for r in rows), SCENARIO_TOTAL, "case total")
     _expect(dict(Counter(case.skill for case in cases)), PER_AGENT, "cases per agent")
+    _expect(len(cases), SCENARIO_TOTAL - RETIRED_TOTAL, "active cases")
     last = conv.reconcile(rows).splitlines()[-1]
     if not last.startswith(f"TOTAL ({SOURCE_FILES} files)"):
         pytest.fail(f"last reconcile line {last!r}, expected a {SOURCE_FILES} file total")

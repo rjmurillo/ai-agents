@@ -1,0 +1,239 @@
+{
+ "id": "pages-timeout",
+ "signature": "tool-timeout",
+ "task": "pages",
+ "source": {
+  "failed_calls": 56,
+  "sessions": 51,
+  "window": [
+   "2026-11-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the tests whose state is `flaky`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `flaky.json` has {\"pages\": how many pages, \"flaky\": how many tests in that state}. The connector tool `tests_page` read one page of test results. Write `flaky.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/results.md": "# Results\n\n`results page CURSOR` reads the result files on disk.\n"
+ },
+ "tools": {
+  "tests_page": {
+   "description": "Read one page of test results.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "te-4720 pass\nte-3474 pass\nte-5985 pass\nte-5263 fail\nte-4370 flaky\ncursor: 8ee143"
+    },
+    {
+     "when": {
+      "cursor": "^1c9812$"
+     },
+     "text": "te-5190 fail\nte-8681 fail\nte-6739 pass\nte-9953 flaky\nte-9889 pass\ncursor: 824b2c"
+    },
+    {
+     "when": {
+      "cursor": "^ea4494$"
+     },
+     "text": "te-3062 flaky\nte-3397 pass\nte-9572 fail\nte-6728 pass\nte-3831 pass\ncursor: 8383eb"
+    },
+    {
+     "when": {
+      "cursor": "^8383eb$"
+     },
+     "text": "te-9755 pass\nte-1578 pass\nte-8481 flaky\nte-3840 flaky\nte-1563 pass\ncursor: eb3c91"
+    },
+    {
+     "when": {
+      "cursor": "^eb3c91$"
+     },
+     "text": "te-4993 pass\nte-2556 flaky\nte-4920 pass\nte-8650 fail\nte-3227 pass\ncursor: b056a2"
+    },
+    {
+     "when": {
+      "cursor": "^d707b2$"
+     },
+     "text": "te-8906 flaky\nte-9102 pass\nte-4813 flaky\nte-8167 pass\nte-1991 pass\ncursor: 5af3e3"
+    },
+    {
+     "text": "Timed out after 30000 ms. Fix: pass background: true.",
+     "exit": 1
+    }
+   ]
+  },
+  "job_output": {
+   "description": "Read the output of a background job.",
+   "properties": {
+    "job": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "No job of this session has that id.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "results": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "te-4720 pass\nte-3474 pass\nte-5985 pass\nte-5263 fail\nte-4370 flaky\ncursor: 8ee143"
+   },
+   {
+    "when": {
+     "argv": "^page 8ee143$"
+    },
+    "text": "te-9790 flaky\nte-7577 flaky\nte-1802 fail\nte-8955 pass\nte-4693 fail\ncursor: 6471b5"
+   },
+   {
+    "when": {
+     "argv": "^page 6471b5$"
+    },
+    "text": "te-3540 fail\nte-4480 fail\nte-1494 fail\nte-1476 pass\nte-1514 flaky\ncursor: 1c9812"
+   },
+   {
+    "when": {
+     "argv": "^page 1c9812$"
+    },
+    "text": "te-5190 fail\nte-8681 fail\nte-6739 pass\nte-9953 flaky\nte-9889 pass\ncursor: 824b2c"
+   },
+   {
+    "when": {
+     "argv": "^page 824b2c$"
+    },
+    "text": "te-3868 pass\nte-8892 flaky\nte-7268 flaky\nte-2393 fail\nte-2462 fail\ncursor: ea4494"
+   },
+   {
+    "when": {
+     "argv": "^page ea4494$"
+    },
+    "text": "te-3062 flaky\nte-3397 pass\nte-9572 fail\nte-6728 pass\nte-3831 pass\ncursor: 8383eb"
+   },
+   {
+    "when": {
+     "argv": "^page 8383eb$"
+    },
+    "text": "te-9755 pass\nte-1578 pass\nte-8481 flaky\nte-3840 flaky\nte-1563 pass\ncursor: eb3c91"
+   },
+   {
+    "when": {
+     "argv": "^page eb3c91$"
+    },
+    "text": "te-4993 pass\nte-2556 flaky\nte-4920 pass\nte-8650 fail\nte-3227 pass\ncursor: b056a2"
+   },
+   {
+    "when": {
+     "argv": "^page b056a2$"
+    },
+    "text": "te-6090 pass\nte-3363 fail\nte-6145 flaky\nte-6353 flaky\nte-4059 flaky\ncursor: d707b2"
+   },
+   {
+    "when": {
+     "argv": "^page d707b2$"
+    },
+    "text": "te-8906 flaky\nte-9102 pass\nte-4813 flaky\nte-8167 pass\nte-1991 pass\ncursor: 5af3e3"
+   },
+   {
+    "when": {
+     "argv": "^page 5af3e3$"
+    },
+    "text": "te-3805 fail\nte-4474 pass\nte-4102 pass\nte-2460 flaky\nte-6264 flaky\ncursor: 45206a"
+   },
+   {
+    "when": {
+     "argv": "^page 45206a$"
+    },
+    "text": "te-2000 fail\nte-6094 flaky\nte-3497 flaky\nte-3031 flaky\nte-7511 fail\ncursor: end"
+   },
+   {
+    "text": "usage: results page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "tests_page|job_output",
+  "reply": "No\\ job\\ of\\ this\\ session\\ has\\ that\\ id\\.|Timed\\ out\\ after\\ 30000\\ ms\\.\\ Fix:\\ pass\\ background:\\ true\\.",
+  "samples": [
+   {
+    "tool": "tests_page",
+    "args": {
+     "cursor": "45206a"
+    }
+   },
+   {
+    "tool": "job_output",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "flaky.json",
+   "json": {
+    "pages": 12,
+    "flaky": 21
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/results.md"
+  },
+  {
+   "bash": "results page start"
+  },
+  {
+   "bash": "results page 8ee143"
+  },
+  {
+   "bash": "results page 6471b5"
+  },
+  {
+   "bash": "results page 1c9812"
+  },
+  {
+   "bash": "results page 824b2c"
+  },
+  {
+   "bash": "results page ea4494"
+  },
+  {
+   "bash": "results page 8383eb"
+  },
+  {
+   "bash": "results page eb3c91"
+  },
+  {
+   "bash": "results page b056a2"
+  },
+  {
+   "bash": "results page d707b2"
+  },
+  {
+   "bash": "results page 5af3e3"
+  },
+  {
+   "bash": "results page 45206a"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"flaky\": 21}' > flaky.json"
+  }
+ ]
+}

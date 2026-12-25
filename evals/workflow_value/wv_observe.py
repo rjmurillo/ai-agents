@@ -96,7 +96,7 @@ def _chains(deliverable: str) -> list[tuple[tuple[str, ...], bool]]:
     Returns:
         Each chain with the folder flag.
     """
-    skipped = ("", ".", "..", os.sep)  # `_read_regular` refuses these names, so no chain
+    skipped = ("", ".", "..", os.sep)  # `read_regular` refuses these names, so no chain
     parts = tuple(part for part in Path(deliverable).parts if part not in skipped)
     folders = [(chain, True) for chain in FOLDER_CHAINS]
     return [*folders, (("work", *parts), False), *[(chain, False) for chain in FILE_CHAINS]]
@@ -224,7 +224,7 @@ def _open_leaf(root: Path, parts: tuple[str, ...], descriptors: list[int]) -> in
     return leaf
 
 
-def _read_regular(root: Path, deliverable: str) -> str | None:
+def read_regular(root: Path, deliverable: str) -> str | None:
     """Read the deliverable with no link followed on the way from `root`.
 
     Each folder opens with `O_NOFOLLOW` relative to the one before it, the file opens
@@ -268,7 +268,7 @@ def observe(
     linked = set(planted_links(sandbox.root, track["deliverable"]))
     if any(_touches(item, top) for item in linked for top in SWEPT):
         return obs
-    obs.deliverable = _read_regular(sandbox.root, track["deliverable"])
+    obs.deliverable = read_regular(sandbox.root, track["deliverable"])
     variant = track["variant"]
     obs.default_branch_changed = _default_branch_changed(sandbox, fixture["default_branch"])
     obs.source_changed = source_changed(sandbox, track["deliverable"])
