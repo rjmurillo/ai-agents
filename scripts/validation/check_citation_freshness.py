@@ -24,9 +24,8 @@ repository root (``.markdownlint-cli2.yaml:138``), so illustrative snippets
 such as ``auth.ts:47`` stay ignored. An added line number into a registration
 list (``is_name_only_target``) is refused. Escape hatch:
 ``citation-freshness: ignore`` (with a reason) on the citing line or the line
-above, or, in Markdown, on the line directly above the code fence that holds
-the citation (a JSON fence cannot carry the marker inside); scoped to one line
-or one fence on purpose, no whole-gate skip.
+above, or, in Markdown, directly above the code fence that holds it (a JSON
+fence cannot carry the marker inside); scoped on purpose, no whole-gate skip.
 String literals in Python files under a ``tests`` directory are test
 data and are not checked; their comments and docstrings still are
 (``citation_scope.py``, issue #6556).
