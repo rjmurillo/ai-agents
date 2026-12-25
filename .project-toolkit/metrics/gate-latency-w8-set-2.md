@@ -595,3 +595,43 @@ sizes and rules. The driver keeps each recorded run and does not repeat
 it, so it goes on at pair 20. The person who resumes it read the wall
 times in the session log before the resume. No run is dropped or made
 again because of them. Results state the gap between pairs 19 and 20.
+
+### Stop of the session of set 11 and how it continues, 2026-12-25 UTC
+
+The session of set 11 stopped at 02:49 UTC on 2026-12-25 under "Runs that do
+not exit 0" in `gate-latency-w8.md`: the arm B run of pair 1 of the warm
+`workflows` sample exited 1. This note was committed before any further run.
+Its author read the job times and wall clocks of pairs 0 and 1 of that sample,
+and the wall clocks in the session log. No rule below uses a run time.
+
+- **What failed.** The job `workflow-local-run` failed after 1.39 s. The other
+  jobs passed. `pre-pr-validation` exited 0, and the `worker_pool` object held
+  the three conditions. The job is in the same parallel group as
+  `pre-pr-validation`. The instrument does not save hook output, so the error
+  text is lost.
+- **Cause: not found.** This stop is unexplained. It is not shown to come from
+  outside the branch, and Results list it so.
+- **What was checked.** The branch does not change `git_hook_policy.py` or
+  `run_workflow_local_test.py` between arm A and arm B. The job gets one file,
+  `.github/workflows/pytest.yml`. No crash report, no move of `origin/main` and
+  no shallow clone was found for the time of the run.
+- **What was run on 2026-12-25 in the arm B worktree to repeat it.** The job
+  alone, 123 times. The job 281 times beside one whole hook. The job 1,320
+  times, 8 at once, beside one `pre_pr.py --jobs 8`. All exited 0, and so did
+  the hook and `pre_pr.py`. A forced `actionlint` failure took 0.5 s. None of
+  these is a scored run.
+- **The runs before the stop stand.** They are the whole warm `python` sample,
+  the whole warm `markdown` sample, and the unscored pair 0 of the warm
+  `workflows` sample.
+- **Pair 1 is kept in the records and is not scored.** Results list both runs
+  with their numbers.
+- **The warm `workflows` sample starts again whole.** Pair 2 is the unscored
+  pair, and pairs 3 to 7 are the 5 scored pairs. The cold `python` sample
+  follows, as registered. Every other rule stays.
+- **One addition to the driver.** After an arm B run that does not exit 0, the
+  session runs `workflow-local` once by hand and saves its output, the state of
+  the clone and the times of its ref files. It then stops. This happens after
+  the measured run and changes no figure.
+- **A second unexplained stop ends the attempt.** The workstream then reports
+  the failure as a defect of the branch and starts no further run without a new
+  entry here.
