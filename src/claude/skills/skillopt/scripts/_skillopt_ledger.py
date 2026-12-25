@@ -9,8 +9,10 @@
 The ceiling and the stage caps are parameters in the header. This module holds no
 repository policy. Both are optional: a null value sets no price limit, and the ledger
 only records. A reservation is charged at its cap, or at its projection when it has no
-cap, until its settle line lands, so a killed pass still counts. The lock covers the
-check and the append together, so concurrent passes cannot both pass the same check.
+cap, until its settle line lands, so a killed pass still counts. A killed pass with
+neither one counts as zero: only a pass with no price limit can have neither. The lock
+covers the check and the append together, so concurrent passes cannot both pass the same
+check.
 """
 
 from __future__ import annotations
@@ -125,9 +127,7 @@ def ledger_state(lines: list[dict[str, Any]]) -> dict[str, Any]:
     for pass_id, reserve in reserves.items():
         # An open pass may spend up to the cap it was given, not its projection. With no
         # cap, the projection is the best estimate, and it is optional.
-        open_cost = reserve.get("cap_usd")
-        if open_cost is None:
-            open_cost = reserve.get("projected_usd") or 0.0
+        open_cost = reserve.get("cap_usd") or reserve["projected_usd"] or 0.0
         cost = float(settles[pass_id]["cost_usd"] if pass_id in settles else open_cost)
         total += cost
         by_stage[reserve["stage"]] = by_stage.get(reserve["stage"], 0.0) + cost
@@ -168,33 +168,29 @@ def reserve_pass(
         stages = header.get("stages") or {}
         if stage not in stages:
             raise SkillOptError(f"stage {stage!r} is not in the ledger header")
-        ceiling, stage_cap = header["ceiling_usd"], stages[stage]
-        cap = None
-        if ceiling is not None or stage_cap is not None:
-            if projected_usd is None:
-                raise SkillOptError(
-                    "a price limit is set: pass --projected-usd, or --planned-runs to project "
-                    "from the ledger"
-                )
-            remaining_total = (math.inf if ceiling is None else ceiling) - state["total_usd"]
-            stage_used = state["by_stage"].get(stage, 0.0)
-            remaining_stage = (math.inf if stage_cap is None else stage_cap) - stage_used
-            if projected_usd > remaining_total + 1e-9:
-                raise ExternalError(
-                    f"projected {projected_usd:.2f} USD exceeds the remaining total "
-                    f"{remaining_total:.2f} USD"
-                )
-            if projected_usd > remaining_stage + 1e-9:
-                raise ExternalError(
-                    f"projected {projected_usd:.2f} USD exceeds the remaining stage "
-                    f"{stage!r} balance {remaining_stage:.2f} USD"
-                )
-            allowance = float(header.get("inflight_allowance_usd") or 0.0)
-            # The host may spend up to `cap`, and an open pass counts at `cap`, so two open
-            # passes cannot together authorize more than the balance.
-            cap = min(projected_usd, remaining_total - allowance, remaining_stage - allowance)
-            if cap <= 0:
-                raise ExternalError("no spend left after the in-flight allowance")
+        limits = (
+            ("total", header["ceiling_usd"], state["total_usd"]),
+            (f"stage {stage!r}", stages[stage], state["by_stage"].get(stage, 0.0)),
+        )
+        balances = [(limit - used, name) for name, limit, used in limits if limit is not None]
+        if balances and projected_usd is None:
+            raise SkillOptError(
+                "a price limit is set: pass --projected-usd, or --planned-runs once the ledger "
+                "has a settled pass to project from"
+            )
+        remaining, name = min(balances, default=(math.inf, ""))
+        needed = projected_usd or 0.0
+        if needed > remaining + 1e-9:
+            raise ExternalError(
+                f"projected {needed:.2f} USD exceeds the remaining {name} balance "
+                f"{remaining:.2f} USD"
+            )
+        # The host may spend up to `cap`, and an open pass counts at `cap`, so two open
+        # passes cannot together authorize more than the balance.
+        allowance = float(header.get("inflight_allowance_usd") or 0.0)
+        cap = min(needed, remaining - allowance) if balances else None
+        if balances and remaining <= allowance:
+            raise ExternalError("no spend left after the in-flight allowance")
         _append(
             ledger,
             {
@@ -253,13 +249,13 @@ def close_ledger(ledger: Path) -> None:
         _append(ledger, {"type": "closed"})
 
 
-def project_cost(ledger: Path, planned_runs: int) -> float:
-    """Project a pass from the observed mean cost per run. Refuse with no history."""
+def project_cost(ledger: Path, planned_runs: int) -> float | None:
+    """Project a pass from the observed mean cost per run. None with no history."""
     lines = _read_lines(ledger)
     spent = sum(float(x["cost_usd"]) for x in lines if x.get("type") == "settle" and x.get("runs"))
     runs = sum(int(x["runs"]) for x in lines if x.get("type") == "settle")
     if runs <= 0 or spent <= 0:
-        raise SkillOptError("no settled passes to project from; pass --projected-usd")
+        return None
     return spent / runs * planned_runs
 
 

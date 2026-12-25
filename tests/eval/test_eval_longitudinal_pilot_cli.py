@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 if str(EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(EVAL_DIR))
@@ -80,17 +82,17 @@ def test_max_calls_stops_independent_of_dollars(pilot: dict[str, Any], tmp_path:
     assert sum(1 for r in records if r.get("skipped")) == 7
 
 
-def test_no_ceiling_never_stops_on_dollars_and_keeps_max_calls(
-    pilot: dict[str, Any], tmp_path: Path
-) -> None:
+def test_no_ceiling_never_stops_on_dollars_and_keeps_max_calls(tmp_path: Path) -> None:
+    pilot = lp.load_pilot(PILOT_PATH)
     ledger = lp.Ledger(None, 0.25)
     ledger.charge(1000.0)
     records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), ledger)
-    assert not any(r.get("skipped") for r in records)
-    assert ledger.stopped_reason is None and ledger.overrun_usd == 0.0
+    expect_equal([r for r in records if r.get("skipped")], [])
+    expect_equal((ledger.stopped_reason, ledger.overrun_usd), (None, 0.0))
     capped = lp.Ledger(None, 0.25, max_calls=3)
     records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), capped)
-    assert capped.calls == 3 and "max_calls" in (capped.stopped_reason or "")
+    expect_equal(capped.calls, 3)
+    expect("max_calls" in str(capped.stopped_reason), "max_calls did not stop the run")
 
 
 # ---- CLI ----
@@ -165,9 +167,9 @@ def test_live_missing_claude_cli_is_external(
     assert rc == 3
 
 
-@pytest.mark.parametrize(("ceiling", "complete"), [(["--ceiling-usd", "1.2"], False), ([], True)])
+@pytest.mark.parametrize("ceiling", [["--ceiling-usd", "1.2"], []])
 def test_live_end_to_end_stops_only_at_a_ceiling_that_was_passed(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ceiling: list[str], complete: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ceiling: list[str]
 ) -> None:
     pilot = lp.load_pilot(PILOT_PATH)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/claude")
@@ -197,10 +199,11 @@ def test_live_end_to_end_stops_only_at_a_ceiling_that_was_passed(
         ]
     )
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
-    assert rc == 0 and report["mode"] == "live" and report["complete"] is complete
-    assert report["config"]["harness"] == "claude-cli 9.9.9"
-    assert report["ceiling"]["ceiling_usd"] == (1.2 if ceiling else None)
-    assert (report["ceiling"]["spent_usd"] <= 1.2) is bool(ceiling)
+    expect_equal((rc, report["mode"], report["complete"]), (0, "live", not ceiling))
+    expect_equal(report["config"]["harness"], "claude-cli 9.9.9")
+    limit = float(ceiling[1]) if ceiling else None
+    expect_equal(report["ceiling"]["ceiling_usd"], limit)
+    expect((report["ceiling"]["spent_usd"] <= 1.2) is bool(ceiling), "wrong spend for the ceiling")
 
 
 def test_dry_run_cli_writes_report_with_config(tmp_path: Path) -> None:
