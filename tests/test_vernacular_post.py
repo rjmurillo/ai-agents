@@ -56,7 +56,7 @@ class GitHub:
     def __init__(self, sha: str) -> None:
         head: Branch = {"ref": "feat/x y", "sha": sha, "repo": {"full_name": "fork/r"}}
         self.sha = sha
-        self.pull: PullRequest = {
+        pull: PullRequest = {
             "number": 7,
             "body": "",
             "base": {"ref": "main", "sha": "", "repo": None},
@@ -64,22 +64,27 @@ class GitHub:
             "user": {"login": "someone"},
             "labels": [],
         }
-        self.pulls = [self.pull]
+        self.pulls: list[PullRequest] = [pull]
         self.comments: list[post.PostedComment] = []
         self.reviews: list[Review] = []
         self.urls: list[str] = []
-        self.read_answer = self.answer = GitResult(0, "", "")
+        self.failures: dict[str, GitResult] = {}
+
+    @property
+    def pull(self) -> PullRequest:
+        return self.pulls[0]
 
     def call(self, *args: str) -> GitResult:
         if "POST" in args:
-            if not self.answer.returncode:
-                self.reviews.append(json.loads(Path(args[-1]).read_text(encoding="utf-8")))
-            return self.answer
+            if "POST" in self.failures:
+                return self.failures["POST"]
+            self.reviews.append(json.loads(Path(args[-1]).read_text(encoding="utf-8")))
+            return GitResult(0, "", "")
         self.urls.append(args[-1])
         rows = self.comments if "/comments?" in args[-1] else self.pulls
         # One page for each row, as `gh api --paginate --slurp` nests them.
         pages = json.dumps([[row] for row in rows])
-        return self.read_answer if self.read_answer.returncode else GitResult(0, pages, "")
+        return self.failures.get("GET", GitResult(0, pages, ""))
 
 
 @pytest.fixture
@@ -212,7 +217,7 @@ def test_a_run_from_a_deleted_fork_is_skipped(github: GitHub, clone: Path, field
 def test_a_refused_read_sets_the_exit_code(
     github: GitHub, clone: Path, answer: GitResult, code: int
 ) -> None:
-    github.read_answer = answer
+    github.failures["GET"] = answer
     expect_equal(_main(clone, github), code)
 
 
@@ -300,7 +305,7 @@ def test_a_pull_request_from_a_deleted_fork_is_skipped(github: GitHub, clone: Pa
 def test_a_refused_review_sets_the_exit_code(
     github: GitHub, clone: Path, error: str, code: int
 ) -> None:
-    github.answer = GitResult(1, "", error)
+    github.failures["POST"] = GitResult(1, "", error)
     expect_equal(_main(clone, github), code)
 
 
