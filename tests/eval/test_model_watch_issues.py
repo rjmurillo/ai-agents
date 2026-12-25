@@ -111,6 +111,14 @@ def test_issue_body_has_no_banner_when_no_row_failed(tmp_path: Path) -> None:
     expect("FAILED" not in body, "a clean run carries no failure banner")
 
 
+def test_issue_body_asks_for_the_difficulty_audit_of_the_new_model(tmp_path: Path) -> None:
+    write_baseline(tmp_path)
+    expect_equal(run_main(tmp_path, registry_dict(), NEW, "--file-issues", run=StubRun()), 0)
+    body = (tmp_path / "out" / "issue-claude-opus-5-6.md").read_text(encoding="utf-8")
+    command = "scripts/eval/difficulty_audit.py run --model claude-opus-5-6 "
+    expect(command in body, "the watch issue carries the audit command")
+
+
 @pytest.mark.parametrize("stage", ["dry", "fetch", "baseline"])
 def test_non_live_failure_files_no_issue(tmp_path: Path, stage: str) -> None:
     corpora = (
