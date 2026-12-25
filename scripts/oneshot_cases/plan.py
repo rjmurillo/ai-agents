@@ -10,7 +10,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.oneshot_cases import rules
+from scripts.oneshot_cases import rules, suite
 from scripts.oneshot_cases.sandbox import SandboxError, blob_id, changed_paths, git
 
 if TYPE_CHECKING:
@@ -197,7 +197,7 @@ def names_in(text: str) -> set[str]:
         The names a source file defines, or none when it does not parse.
     """
     try:
-        return rules.defined_names(text)
+        return suite.defined_names(text)
     except SyntaxError:
         return set()
 

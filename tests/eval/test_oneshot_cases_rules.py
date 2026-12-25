@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.oneshot_cases import rules
+from scripts.oneshot_cases import rules, suite
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 PATH = "tests/test_tool.py"
 FIXED = "def load(path, strict=False):\n    raise ValueError('bad header in file')\n"
-NEW = rules.NodeId(PATH, "", "test_new")
+NEW = suite.NodeId(PATH, "", "test_new")
 SUITE = "class TestA:\n" + "".join(
     f"    def test_{name}(self):\n        assert load(path)\n" for name in "abcd"
 )
@@ -25,7 +25,7 @@ FAILED = "assert 1 == 0"
 
 def shown(text: str = "load path", visible: str = "") -> rules.Shown:
     tests = {PATH: visible} if visible else {}
-    return rules.Shown(text, tests, frozenset(rules.defined_names(FIXED)), FIXED)
+    return rules.Shown(text, tests, frozenset(suite.defined_names(FIXED)), FIXED)
 
 
 def reason(body: str, reviewed: str = FAILED, seen: rules.Shown | None = None) -> str | None:
@@ -137,18 +137,18 @@ def test_shown_message_text_is_fair() -> None:
     ],
 )
 def test_names_are_read_through_a_helper_and_a_fixture(source: str) -> None:
-    names, _ = rules.names_and_texts(source, NEW)
+    names, _ = suite.names_and_texts(source, NEW)
     expect("strict" in names, f"{names} lacks the name the helper uses")
 
 
 def test_a_recursive_helper_ends() -> None:
     source = "def go():\n    return go()\ndef test_new():\n    assert go()\n"
-    expect_equal(rules.names_and_texts(source, NEW)[0], {"go"})
+    expect_equal(suite.names_and_texts(source, NEW)[0], {"go"})
 
 
 def test_local_variables_of_the_fix_are_not_names_a_test_needs() -> None:
     source = "LIMIT = 1\ndef load(path):\n    count = LIMIT\n    return count\n"
-    expect_equal(rules.defined_names(source), {"LIMIT", "load", "path"})
+    expect_equal(suite.defined_names(source), {"LIMIT", "load", "path"})
 
 
 def key(name: str) -> str:
@@ -173,20 +173,20 @@ def test_a_passing_test_the_solver_never_sees_is_not_a_regression_test() -> None
 @pytest.mark.parametrize(
     ("classname", "expected"),
     [
-        ("tests.test_tool.TestA", rules.NodeId(PATH, "TestA", "test_a")),
-        ("tests.test_tool", rules.NodeId(PATH, "", "test_a")),
+        ("tests.test_tool.TestA", suite.NodeId(PATH, "TestA", "test_a")),
+        ("tests.test_tool", suite.NodeId(PATH, "", "test_a")),
         ("tests.test_tool_extra", None),
     ],
 )
-def test_a_junit_name_finds_its_file(classname: str, expected: rules.NodeId | None) -> None:
-    expect_equal(rules.parse_test_id(classname, "test_a[x::y]", [PATH]), expected)
+def test_a_junit_name_finds_its_file(classname: str, expected: suite.NodeId | None) -> None:
+    expect_equal(suite.parse_test_id(classname, "test_a[x::y]", [PATH]), expected)
 
 
 def test_a_folder_with_the_name_of_a_test_file_keeps_its_own_tests() -> None:
     inner = "tests/test_tool/test_edges.py"
     for paths in ([PATH, inner], [inner, PATH]):
-        found = rules.parse_test_id("tests.test_tool.test_edges", "test_a", paths)
-        expect_equal(found, rules.NodeId(inner, "", "test_a"))
+        found = suite.parse_test_id("tests.test_tool.test_edges", "test_a", paths)
+        expect_equal(found, suite.NodeId(inner, "", "test_a"))
 
 
 def test_a_test_inside_a_block_is_found_and_one_inside_a_function_is_not() -> None:
@@ -202,7 +202,7 @@ class TestC:
         def test_c(self):
             def test_d(): pass
 """
-    found = rules.functions(ast.parse(source))
+    found = suite.functions(ast.parse(source))
     expect_equal(list(found), [("", "test_a"), ("", "test_b"), ("TestC", "test_c")])
 
 
@@ -290,7 +290,7 @@ def test_an_inherited_test_belongs_to_the_class_that_holds_its_code() -> None:
     expect_equal(rules.changed_tests(keys, after, {PATH: BASE.format(2) + child}), keys)
     seen = shown(visible=after[PATH])
     expect(
-        rules.is_visible(rules.NodeId(PATH, "TestC", "test_a"), seen), "an inherited test is lost"
+        rules.is_visible(suite.NodeId(PATH, "TestC", "test_a"), seen), "an inherited test is lost"
     )
 
 

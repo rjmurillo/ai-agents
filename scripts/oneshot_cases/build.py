@@ -12,7 +12,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from scripts.oneshot_cases import rules
+from scripts.oneshot_cases import rules, suite
 from scripts.oneshot_cases.grade import grade
 from scripts.oneshot_cases.plan import (
     is_source,
@@ -73,9 +73,9 @@ def has_fair_test(shown: Shown, hidden_sources: Mapping[str, str]) -> bool:
         True when some hidden test passes the static rules.
     """
     tests = (
-        (rules.NodeId(path, group, name), source)
+        (suite.NodeId(path, group, name), source)
         for path, source in hidden_sources.items()
-        for group, name in rules.functions(ast.parse(source))
+        for group, name in suite.functions(ast.parse(source))
         if name.startswith("test")
     )
     return any(rules.unfair_reason(test, source, "", shown) is None for test, source in tests)
