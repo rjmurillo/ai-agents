@@ -645,10 +645,10 @@ first for that reason.
    `--group opt` only, and `gate` always reads `sel`. Either implement the
    reveal with its own once-ever record, or drop the third group from the
    design.
-8. **A noise-parameter study before any reusable-holdout work.** See
-   Alternatives Considered. `Thresholdout` is not rejected on merit; it is
-   unadopted because nobody has chosen its parameters for the held-out sizes
-   this loop actually produces.
+8. **A noise-parameter study before any reusable-holdout work.** Closed in the
+   [2026-12-25 amendment](#amendment-2026-12-25). `Thresholdout` stays unadopted
+   at held-out sizes 4 to 200. In simulation, its noise gave no clear power
+   gain over the same mechanism with zero noise.
 9. **A policy for the initial cap.** Resolved for controller-run loops (#7686).
    Both `policy` and `run` reject caps above three at config load. Three matches
    the skill path's default selection budget. See the [debate log](../critique/ADR-087-debate-log-7.md).
@@ -700,12 +700,11 @@ size, then showing the chosen parameters leave usable signal. The task sets this
 loop has actually been pointed at run from 12 tasks in the CLI fixtures to 532
 hook nodes, and held-out size is that count times the selection ratio, so the
 groups vary by more than an order of magnitude and move whenever the ratio does.
-Nobody has done that parameter work here. Shipping a noise-based holdout without it would replace a
+The [2026-12-25 amendment](#amendment-2026-12-25) records that parameter work. Its simulation found no clear power gain from the noise. Shipping a noise-based holdout without it would have replaced a
 budget whose failure mode is visible, refusing to compare, with one whose
 failure mode is a wrong answer that still looks like an answer. The
-consultation cap is the conservative placeholder; the parameter study is listed
-as an open requirement, and this is the first place to revisit if the eval sets
-grow.
+consultation cap stays. The amendment names the conditions that reopen this
+choice.
 
 **Cross-validation instead of a fixed split.** Rotating the held-out group
 across folds uses every task for both purposes and would recover the lost
@@ -977,3 +976,18 @@ reports against launcher-owned task IDs before drawing the split or using a cand
 Decision Requirement 3 accepts the shared budget for identical held-out task IDs
 under one ledger root. A corpus-based key would let legacy reports without
 identities spend a new budget over the same held-out tasks.
+
+## Amendment 2026-12-25
+
+[#7685](https://github.com/rjmurillo/ai-agents/issues/7685) closes Open Requirement 8. `Thresholdout` stays unadopted. The consultation cap stays by decision: the study did not test the shipped gate without it.
+A simulation compared the shipped gate, `Thresholdout`, and two zero-noise controls in 160 cells at held-out sizes 4 to 200. Power counts only at 0.05 false accepts per loop or less:
+
+- Theorem 25 needs at least 6,731 held-out tasks for one query at beta 0.05 and tau 1, an accuracy that says nothing. It needs 26,924 at tau 0.5.
+- Noise gave no clear gain. With the no-loss clause kept, mean power was 0.276, against 0.277 with zero noise. At 3 candidates, the most the controller allows, it was 0.344 against 0.342. Where the better arm was usable (power 0.50 or more), noise won by 0.02 or more in 5 of those 80 cells and lost in 1. With the clause dropped, it won in 0 and lost in 5.
+- Private noise (epsilon at most 2) was usable in 9 cells, all with 80 or more tasks, a deterministic scorer, and the no-loss clause. That clause (Decision Requirement 4) reads exact held-out outcomes, so no epsilon covers the accept decision.
+- With a noisy scorer, the no-loss clause left every arm without power from 80 tasks up. Noise in the answer cannot fix that.
+- Noise clearly helped in one regime: 50 candidates that each see an exact gain, 80 or 120 tasks, a deterministic scorer, and the no-loss clause. Power was 0.82 and 0.99, against 0.65 and 0.93 with zero noise. Zero noise with a one-bit answer reached 0.98 and 1.00. That needs many looks.
+- Without `max_p`, the shipped gate accepted a zero-gain edit in 0.15 to 0.58 of loops at 4 to 20 tasks, and in about 0.30 at 40 tasks with a deterministic scorer. With `max_p` 0.05, every cell stayed under 0.02, and power at 4 to 20 tasks was at most 0.19. This amendment leaves `max_p` optional.
+
+The rates are simulated, and the simulated real edit breaks no task. The [analysis](../analysis/7685-thresholdout-noise-parameter-study.md) holds the settings per size range and the limits.
+Reopen this if a loop shows exact held-out gains to its proposer for more than 10 candidates, or if a held-out group above 200 tasks lacks power without noise for a reason other than the no-loss clause.
