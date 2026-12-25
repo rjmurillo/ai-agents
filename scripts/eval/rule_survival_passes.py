@@ -6,14 +6,16 @@ Exit codes (AGENTS.md): this module has no entry point; `rule_survival.py` owns 
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import yaml
+from difficulty_audit_core import AuditError
 from difficulty_audit_run import load_result
-from rule_survival_core import BASELINE, WHOLE_SKILL, SurvivalError, Tally
+from rule_survival_core import BASELINE, WHOLE_SKILL, Tally
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -27,39 +29,72 @@ META_KEYS = frozenset({
 JsonDict = dict[str, Any]
 
 
-def _trust() -> Any:  # noqa: ANN401 - a script module with no package or stub
-    """Import the skillopt scoring rules, so this check and the rewrite gate score alike."""
+class Scoring(Protocol):
+    """The parts of the skillopt `_skillopt_trust.py` this check calls."""
+
+    def probe_subset(self, result: JsonDict, gated: list[str]) -> list[str]:
+        """Name the cases with a deterministic grader that is not a route grader."""
+
+    def subset_fractions(self, result: JsonDict, subset: list[str]) -> dict[str, JsonDict]:
+        """Count the graded and the passed runs per case."""
+
+
+def scoring() -> Scoring:
+    """Import the skillopt scoring rules, so this check and the rewrite gate score alike.
+
+    Returns:
+        The module.
+    """
     scripts = str(REPO / "src" / "claude" / "skills" / "skillopt" / "scripts")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
-    import _skillopt_trust
-
-    return _skillopt_trust
+    return cast("Scoring", importlib.import_module("_skillopt_trust"))
 
 
 def skill_file(root: Path, skill: str) -> Path:
-    """Return the `SKILL.md` of a shipped skill."""
+    """Return the `SKILL.md` of a shipped skill.
+
+    Returns:
+        The path, which may not exist.
+
+    """
     return root / "src" / "claude" / "skills" / skill / "SKILL.md"
 
 
 def read_text(path: Path) -> str:
+    """Read a UTF-8 file.
+
+    Returns:
+        The text.
+
+    Raises:
+        AuditError: The file cannot be read.
+    """
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         msg = f"cannot read {path}: {exc}"
-        raise SurvivalError(msg) from exc
+        raise AuditError(msg) from exc
 
 
 def _frontmatter(path: Path) -> JsonDict:
-    """Read a grader header with a YAML parser: some graders hold nested keys."""
+    """Read a grader header with a YAML parser: some graders hold nested keys.
+
+    Returns:
+        The header fields.
+
+    Raises:
+        AuditError: The header is missing or is not a mapping.
+
+    """
     try:
         meta = yaml.safe_load(read_text(path).split("---\n", 2)[1])
     except (IndexError, yaml.YAMLError) as exc:
         msg = f"{path} has no readable frontmatter: {exc}"
-        raise SurvivalError(msg) from exc
+        raise AuditError(msg) from exc
     if not isinstance(meta, dict):
         msg = f"{path}: the frontmatter is not a mapping"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     return meta
 
 
@@ -70,14 +105,18 @@ def split_cases(root: Path, skill: str, split: str) -> list[str]:
 
     Returns:
         The case directory names.
+
+    Raises:
+        AuditError: The split is missing, or none of its cases can count.
+
     """
     folder = root / "evals" / "skills" / skill
     try:
         names = json.loads(read_text(folder / "split.json"))["splits"][split]
     except (ValueError, KeyError, TypeError) as exc:
         msg = f"{folder / 'split.json'} has no split {split!r}: {exc!r}"
-        raise SurvivalError(msg) from exc
-    trust = _trust()
+        raise AuditError(msg) from exc
+    trust = scoring()
     kept = []
     for name in names:
         paths = sorted((folder / name / "graders").glob("*.md"))
@@ -86,7 +125,7 @@ def split_cases(root: Path, skill: str, split: str) -> list[str]:
         kept += trust.probe_subset(row, [name])
     if not kept:
         msg = f"{skill}/{split} has no case with a deterministic grader that is not a route grader"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     return kept
 
 
@@ -98,25 +137,35 @@ def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
 
     Returns:
         The passes, in path order.
+
+    Raises:
+        AuditError: A directory is given twice, or a pass has no usable record.
+
     """
     if len({o.expanduser().resolve() for o in outs}) != len(outs):
         msg = "a run directory is given twice; its runs would count twice"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     passes = []
     for out in outs:
         for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
-            if (path.parent / "result.json").is_file():
-                meta = cast("JsonDict", load_result(path))
-                if missing := sorted(META_KEYS - meta.keys()):
-                    msg = f"{path} has no {', '.join(missing)}"
-                    raise SurvivalError(msg)
-                passes.append({**meta, "result": load_result(path.parent / "result.json")})
+            if not (path.parent / "result.json").is_file():
+                continue
+            meta = cast("JsonDict", load_result(path))
+            if missing := sorted(META_KEYS - meta.keys()):
+                msg = f"{path} has no {', '.join(missing)}"
+                raise AuditError(msg)
+            passes.append({**meta, "result": load_result(path.parent / "result.json")})
     return passes
 
 
 def tallies(passes: Sequence[JsonDict]) -> dict[str, Tally]:
-    """Add up the graded runs per case. A selected case with no graded run is 0 of 0, not absent."""
-    trust = _trust()
+    """Add up the graded runs per case. A selected case with no graded run is 0 of 0, not absent.
+
+    Returns:
+        Case name to its runs.
+
+    """
+    trust = scoring()
     total: dict[str, Tally] = {}
     for one in passes:
         prefix = f"{one['skill']}."
@@ -142,12 +191,12 @@ def scope_for(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> 
         The case names.
 
     Raises:
-        SurvivalError: The baseline or whole-skill pass is missing.
+        AuditError: The baseline or whole-skill pass is missing.
     """
     base = tallies(passes_of(passes, skill, split, BASELINE))
     if not base:
         msg = f"run --item {BASELINE} for {skill}/{split} first"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     # A case with no graded run stays in scope, so the verdict is unknown and not unprotected.
     passing = [c for c, t in base.items() if t.passes or not t.scored]
     if item == WHOLE_SKILL:
@@ -155,7 +204,7 @@ def scope_for(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> 
     whole = tallies(passes_of(passes, skill, split, WHOLE_SKILL))
     if not whole:
         msg = f"run --item {WHOLE_SKILL} for {skill}/{split} first"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     both = [c for c, t in whole.items() if t.scored and base[c].scored]
     level = {c for c in both if _rate(whole[c]) >= _rate(base[c])}
     return [c for c in passing if c not in level]

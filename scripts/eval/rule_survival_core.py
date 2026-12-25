@@ -24,6 +24,8 @@ import math
 import re
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
+from difficulty_audit_core import AuditError
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
     from pathlib import Path
@@ -44,10 +46,6 @@ PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN = "protected", "unprotected", "unknown"
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
-
-
-class SurvivalError(Exception):
-    """An input the check cannot use. The CLI exits 2."""
 
 
 class Deletion(NamedTuple):
@@ -84,12 +82,17 @@ def _body_start(lines: list[str]) -> int:
             if line.strip() == "---":
                 return number + 1
         msg = "the frontmatter has no closing ---"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     return 0
 
 
 def _headings(lines: list[str], start: int) -> list[tuple[int, int, str]]:
-    """Find (line, level, title) of each heading outside a code fence."""
+    """Find (line, level, title) of each heading outside a code fence.
+
+    Returns:
+        The headings, in file order.
+
+    """
     heads, fenced = [], False
     for number in range(start, len(lines)):
         if _FENCE.match(lines[number]):
@@ -102,7 +105,12 @@ def _headings(lines: list[str], start: int) -> list[tuple[int, int, str]]:
 def _intro_blocks(
     lines: list[str], start: int, end: int, titles: set[int]
 ) -> list[tuple[int, int]]:
-    """Split the text before the first level 2 heading at blank lines and numbered items."""
+    """Split the text before the first level 2 heading at blank lines and numbered items.
+
+    Returns:
+        The [start, end) line range of each block.
+
+    """
     blocks, block = [], None
     for number in range(start, end + 1):
         line = lines[number] if number < end else ""
@@ -138,7 +146,7 @@ def rule_items(text: str) -> dict[str, tuple[int, int]]:
             continue
         name = base = _slug(title)
         repeat = 2
-        while name in items or name in (WHOLE_SKILL, BASELINE):
+        while name in {*items, WHOLE_SKILL, BASELINE}:
             name, repeat = f"{base}-{repeat}", repeat + 1
         items[name] = (number, end)
     return items
@@ -148,12 +156,16 @@ def item_text(text: str, item: str) -> str:
     """Return the exact text of one rule.
 
     Raises:
-        SurvivalError: The skill has no such rule.
+        AuditError: The skill has no such rule.
+
+    Returns:
+        The text, heading included.
+
     """
     items = rule_items(text)
     if item not in items:
         msg = f"no rule {item!r}; the rules are: {', '.join(items)}"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     start, end = items[item]
     return "".join(text.splitlines(keepends=True)[start:end])
 
@@ -216,8 +228,22 @@ def tree_digest(folder: Path, skip: Collection[str] = (), leave_out: str = "") -
 
 
 def case_digest(folder: Path) -> str:
-    """Hash the prompt and the graders of one case."""
+    """Hash the prompt and the graders of one case.
+
+    Returns:
+        A SHA-256 hex digest.
+
+    """
     return tree_digest(folder, NOT_COPIED)
+
+
+def text_digest(text: str) -> str:
+    """Hash one text.
+
+    Returns:
+        A SHA-256 hex digest.
+    """
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def fall_p(base: Tally, cut: Tally) -> float:
@@ -260,7 +286,7 @@ def judge(
     blank = [c for c in scope if not (cut.get(c, Tally(0, 0)).scored and base[c].scored)]
     scored = [c for c in scope if c not in blank]
     rate = {c: (base[c].passes / base[c].scored, cut[c].passes / cut[c].scored) for c in scored}
-    drop = sum(b - a for b, a in rate.values()) / len(scored) if scored else None
+    drop = round(sum(b - a for b, a in rate.values()) / len(scored), 4) if scored else None
     fell = [c for c in scored if rate[c][1] < rate[c][0]]
     clear = [c for c in fell if fall_p(base[c], cut[c]) <= ALPHA / len(scope)]
     if clear:
@@ -286,5 +312,5 @@ def _verdict(
         "reason": reason,
         "protective_cases": sorted(cases or []),
         "confirm_cases": sorted(confirm or []),
-        "drop": None if drop is None else round(drop, 4),
+        "drop": drop,
     }

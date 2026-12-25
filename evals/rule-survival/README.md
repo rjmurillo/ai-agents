@@ -20,7 +20,7 @@ uv run --frozen python scripts/eval/rule_survival.py check \
 | Exit | Meaning |
 |---|---|
 | 0 | A case protects every rule you named. A level score is evidence |
-| 1 | A rule is not protected, was not measured, or the skill, its cases, or the split changed since the report. Do not cite the score: add a case that falls without the rule, or justify the cut some other way |
+| 1 | A rule is not protected, was not measured, or the `SKILL.md`, its cases, or the split changed since the report. Do not cite the score: add a case that falls without the rule, or justify the cut some other way |
 | 2 | An input cannot be used |
 
 Run it on the tree before the cut. After the cut the rule is gone, and the check
@@ -106,6 +106,7 @@ split. It is unprotected on `sel` (`check` exits 1) and protected on `train`
 - A case that passes without the whole skill is assumed to pass without one rule
   of it.
 - A report holds for one model and one version of the skill and its cases. Any
-  edit to the skill makes `check` report it as stale.
+  edit to `SKILL.md` makes `check` report it as stale. An edit to another file of
+  the skill prints a note only.
 - A confirming run repeats a case because it fell, and the first fall counts, so
   the test leans a little toward `protected`. Confirm with 5 or more runs.

@@ -31,8 +31,9 @@ import json
 import math
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from difficulty_audit_core import AuditError
 from difficulty_audit_run import load_result, load_skills_runner
@@ -45,13 +46,13 @@ from rule_survival_core import (
     UNPROTECTED,
     WHOLE_SKILL,
     Deletion,
-    SurvivalError,
     Tally,
     case_digest,
     delete_rule,
     item_text,
     judge,
     rule_items,
+    text_digest,
     tree_digest,
 )
 from rule_survival_passes import (
@@ -70,8 +71,6 @@ from rule_survival_passes import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from difficulty_audit_run import SkillsRunner
-
 EXIT_OK, EXIT_FAIL, EXIT_CONFIG = 0, 1, 2
 SURVIVAL_DIR = "evals/rule-survival"
 JUDGE_MODEL = "claude-sonnet-5-5"
@@ -82,10 +81,21 @@ GIT_TIMEOUT_S = 30
 # --------------------------------------------------------------------------- #
 # run
 # --------------------------------------------------------------------------- #
-def survival_builder(
-    runner: Any,  # noqa: ANN401 - `evals/skills/run.py`, a script with no stub
-    meta: JsonDict,
-) -> Callable[..., Path]:
+class SurvivalHost(Protocol):
+    """The parts of `evals/skills/run.py` this check calls."""
+
+    EXIT_CONFIG: int
+
+    def run_pass(
+        self, argv: list[str], *, build: Callable[..., Path], ledger: Path
+    ) -> tuple[int, str | None]:
+        """Run one pass and log its cost."""
+
+    def build_root(self, repo: Path, work: Path, *, only: list[str]) -> Path:
+        """Copy the plugin and the named cases into `<work>/root`."""
+
+
+def survival_builder(runner: SurvivalHost, meta: JsonDict) -> Callable[..., Path]:
     """Make the `build` hook `run_pass` calls: the plugin, minus one item, plus untouched cases.
 
     Returns:
@@ -94,7 +104,7 @@ def survival_builder(
     skill, item = meta["skill"], meta["item"]
 
     def build(repo: Path, work: Path, **_: list[str] | None) -> Path:
-        root: Path = runner.build_root(repo, work, only=[f"{skill}/{c}" for c in meta["cases"]])
+        root = runner.build_root(repo, work, only=[f"{skill}/{c}" for c in meta["cases"]])
         target = root / "skills" / skill
         whole = {"plugin_sha256": tree_digest(root, leave_out="evals")}
         whole["skill_sha256"] = tree_digest(target)
@@ -125,30 +135,54 @@ def _head(root: Path) -> str:
     done = run_command(["git", "-C", str(root), "rev-parse", "HEAD"], GIT_TIMEOUT_S)
     if done.returncode != 0:
         msg = f"cannot read HEAD of {root}: {done.stderr.strip()}"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     return str(done.stdout.strip())
 
 
-def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int:
+def _select(args: argparse.Namespace, out: Path) -> list[str]:
+    """Name the cases of this pass.
+
+    Returns:
+        The cases of the split that can fall for the item, narrowed by `--case`.
+
+    Raises:
+        AuditError: The rule does not exist, or a `--case` is not in scope.
+    """
+    if args.item not in {BASELINE, WHOLE_SKILL}:
+        item_text(read_text(skill_file(args.root, args.skill)), args.item)
+    cases: list[str] = split_cases(args.root, args.skill, args.split)
+    if args.item != BASELINE:
+        wanted = set(scope_for(load_passes([out]), args.skill, args.split, args.item))
+        cases = [c for c in cases if c in wanted]
+    if args.case:
+        if unknown := sorted(set(args.case) - set(cases)):
+            msg = f"--case is not in scope for {args.item}: {', '.join(unknown)}"
+            raise AuditError(msg)
+        cases = [c for c in cases if c in args.case]
+    return cases
+
+
+def _host_argv(args: argparse.Namespace, work: Path) -> list[str]:
+    argv = ["--out", str(work), "--max-cost-usd", f"{args.max_cost_usd:.2f}"]
+    argv += ["--judge-model", args.judge_model, "--stage", "0", "--skill", args.skill]
+    argv += ["--kind", "baseline" if args.item == BASELINE else "trust"]
+    argv += ["--note", f"rule survival {args.split}: {args.item}"]
+    argv += ["--", "--ablation", "none", "--runs", str(args.runs), "--model", args.model]
+    return [*argv, "--concurrency", str(CONCURRENCY)]
+
+
+def cmd_run(args: argparse.Namespace) -> int:
     """Run one pass for one item.
 
     Returns:
         0, or 1 when the pass has no usable, complete result.
+
+    Raises:
+        AuditError: The runner refused the pass before any call.
     """
     skill, split, item = args.skill, args.split, args.item
     out = args.out.expanduser().resolve()
-    text = read_text(skill_file(args.root, skill))
-    if item not in (BASELINE, WHOLE_SKILL):
-        item_text(text, item)
-    cases = split_cases(args.root, skill, split)
-    if item != BASELINE:
-        wanted = set(scope_for(load_passes([out]), skill, split, item))
-        cases = [c for c in cases if c in wanted]
-    if args.case:
-        if unknown := sorted(set(args.case) - set(cases)):
-            msg = f"--case is not in scope for {item}: {', '.join(unknown)}"
-            raise SurvivalError(msg)
-        cases = [c for c in cases if c in args.case]
+    cases = _select(args, out)
     calls = len(cases) * args.runs
     print(json.dumps({"skill": skill, "split": split, "item": item, "cases": cases, "runs": calls}))
     if args.dry_run or not cases:
@@ -162,20 +196,16 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
         "model": args.model,
         "cases": {c: case_digest(folder / c) for c in cases},
     }
-    host = cast("Any", runner or load_skills_runner(args.root))
+    host = cast("SurvivalHost", load_skills_runner(args.root))
     work = _next_pass(out / f"{skill}.{split}" / item)
-    argv = ["--out", str(work), "--max-cost-usd", f"{args.max_cost_usd:.2f}"]
-    argv += ["--judge-model", args.judge_model, "--stage", "0", "--skill", skill]
-    argv += ["--kind", "baseline" if item == BASELINE else "trust"]
-    argv += ["--note", f"rule survival {split}: {item}"]
-    argv += ["--", "--ablation", "none", "--runs", str(args.runs), "--model", args.model]
-    argv += ["--concurrency", str(CONCURRENCY)]
     ledger = args.root / SURVIVAL_DIR / "ledger.jsonl"
     ledger.parent.mkdir(parents=True, exist_ok=True)
-    code, timed_out = host.run_pass(argv, build=survival_builder(host, meta), ledger=ledger)
+    code, timed_out = host.run_pass(
+        _host_argv(args, work), build=survival_builder(host, meta), ledger=ledger
+    )
     if code == host.EXIT_CONFIG:
         msg = "the runner refused the pass; its reason is above"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     # The host exits 1 when a case fails, which is what a protective case does here.
     if timed_out or load_result(work / "result.json").get("partial"):
         print(f"INCOMPLETE: {work}: {timed_out or 'partial result'}", file=sys.stderr)
@@ -188,13 +218,13 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
 # --------------------------------------------------------------------------- #
 def _cost(one: JsonDict) -> float:
     runs = [r for c in one["result"]["cases"] for arm in c["arms"].values() for r in arm]
-    return sum(float(r.get("costUsd") or 0) + float(r.get("judgeCostUsd") or 0) for r in runs)
+    return sum(float(r.get(key) or 0) for r in runs for key in ("costUsd", "judgeCostUsd"))
 
 
-def _one(values: set[Any], what: str) -> str:
+def _one(values: set[str | None], what: str) -> str:
     if len(values) != 1 or None in values:
         msg = f"the passes do not share one {what}: {sorted(map(str, values))}"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     return str(values.pop())
 
 
@@ -205,7 +235,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
         The report row.
 
     Raises:
-        SurvivalError: The passes do not share one skill text or one copy of a case.
+        AuditError: The passes do not share one skill text or one copy of a case.
     """
     mine = [p for p in passes if (p["skill"], p["split"]) == (skill, split)]
     path = skill_file(root, skill)
@@ -213,13 +243,13 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     _one({p["plugin_sha256"] for p in mine}, "plugin version")
     if _one({p["skill_sha256"] for p in mine}, "skill version") != tree_digest(path.parent):
         msg = f"the files of {skill} changed after the passes ran"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     frozen: dict[str, str] = {}
     for one in mine:
         for case, digest in one["cases"].items():
             if frozen.setdefault(case, digest) != digest:
                 msg = f"{skill}/{case}: the graders or the prompt changed between passes"
-                raise SurvivalError(msg)
+                raise AuditError(msg)
     base = tallies(passes_of(mine, skill, split, BASELINE))
     needed = scope_for(mine, skill, split, "any rule")
     items = []
@@ -240,6 +270,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     return {
         "skill": skill,
         "split": split,
+        "skill_md_sha256": text_digest(text),
         "skill_sha256": tree_digest(path.parent),
         "case_sha256": frozen,
         "baseline": {c: list(t) for c, t in base.items()},
@@ -256,12 +287,12 @@ def build_report(root: Path, outs: Sequence[Path]) -> JsonDict:
         The report.
 
     Raises:
-        SurvivalError: No pass is usable, or the passes used two models, judges, or hosts.
+        AuditError: No pass is usable, or the passes used two models, judges, or hosts.
     """
     passes = load_passes(outs)
     if not passes:
         msg = "no finished pass under the run directories"
-        raise SurvivalError(msg)
+        raise AuditError(msg)
     suites = [p["result"].get("suite") or {} for p in passes]
     corpora = sorted({(p["skill"], p["split"]) for p in passes})
     return {
@@ -276,9 +307,11 @@ def build_report(root: Path, outs: Sequence[Path]) -> JsonDict:
     }
 
 
-def _cells(row: Mapping[str, Any]) -> str:
+def _cells(row: JsonDict) -> str:
     cases = row["protective_cases"] or row["confirm_cases"]
-    drop = "" if row["drop"] is None else f"{row['drop']:+.2f}"
+    drop = ""
+    if row["drop"] is not None:
+        drop = f"{row['drop']:+.2f}"
     return f"{row['status']} | {drop} | {', '.join(cases)} | {row['reason']}"
 
 
@@ -289,26 +322,25 @@ def render(report: JsonDict) -> str:
         The page text.
     """
     date = report["started_at"][:10]
+    source = f"Model `{report['model']}`, judge `{report['judge_model']}`"
+    host = f"host `{report['claude_version']}`"
     out = [
         "# Delete-the-rule survival report",
         "",
-        f"Model `{report['model']}`, judge `{report['judge_model']}`, host "
-        f"`{report['claude_version']}`, first pass {date}, cost ${report['cost_usd']:.2f}.",
+        f"{source}, {host}, first pass {date}, cost ${report['cost_usd']:.2f}.",
         "",
         "A gate may cite a level score as evidence that a cut is safe only for a `protected` rule.",
         "",
     ]
     for corpus in report["corpora"]:
-        count = {s: 0 for s in (PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN)}
         rules = [i for i in corpus["items"] if i["item"] != WHOLE_SKILL]
-        for item in rules:
-            count[item["status"]] += 1
+        count = Counter(i["status"] for i in rules)
         need, base = corpus["cases_that_need_the_skill"], corpus["baseline"]
         out += [
             f"## {corpus['skill']} ({corpus['split']} split)",
             "",
             f"{len(rules)} rules on {date}: "
-            + ", ".join(f"{n} {status}" for status, n in count.items())
+            + ", ".join(f"{count[s]} {s}" for s in (PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN))
             + f". {len(need)} of {len(base)} scored cases need the skill. "
             f"Cost ${corpus['cost_usd']:.2f}.",
             "",
@@ -325,12 +357,16 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     Returns:
         0.
+
+    Raises:
+        AuditError: A pass holds a result this check cannot read.
+
     """
     try:
         report = build_report(args.root, args.runs_dir)
     except (KeyError, TypeError, AttributeError) as exc:
         msg = f"a pass holds a result this check cannot read: {exc!r}"
-        raise SurvivalError(msg) from exc
+        raise AuditError(msg) from exc
     args.out.mkdir(parents=True, exist_ok=True)
     data = json.dumps(report) + "\n"
     (args.out / "report.json").write_text(data, encoding="utf-8")
@@ -344,18 +380,23 @@ def cmd_report(args: argparse.Namespace) -> int:
 # check and list
 # --------------------------------------------------------------------------- #
 def _refusal(root: Path, corpora: Mapping[str, JsonDict], name: str) -> str:
-    """Say why a level score may not be cited for one `<skill>/<rule>`, or ""."""
+    """Look for a reason not to cite a level score for one `<skill>/<rule>`.
+
+    Returns:
+        The reason, or an empty string.
+    """
     skill, _, item = name.partition("/")
     corpus = corpora.get(skill)
     row = next((i for i in corpus["items"] if i["item"] == item), None) if corpus else None
-    if corpus is None or row is None:
+    if not (corpus and row):
         return "the report does not measure it"
     folder = root / "evals" / "skills" / skill
     stale = [c for c, sha in corpus["case_sha256"].items() if case_digest(folder / c) != sha]
     if stale:
         return f"stale: these cases changed after the report: {', '.join(stale)}"
-    if tree_digest(skill_file(root, skill).parent) != corpus["skill_sha256"]:
-        return "stale: the skill changed after the report; check the version before the cut"
+    path = skill_file(root, skill)
+    if not path.is_file() or text_digest(read_text(path)) != corpus["skill_md_sha256"]:
+        return "stale: SKILL.md changed after the report; check the version before the cut"
     if moved := set(row["protective_cases"]) - set(split_cases(root, skill, corpus["split"])):
         return f"stale: no longer in the {corpus['split']} split: {', '.join(sorted(moved))}"
     return "" if row["status"] == PROTECTED else f"{row['status']}: {row['reason']}"
@@ -366,6 +407,10 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     Returns:
         0 when every named rule is protected, else 1.
+
+    Raises:
+        AuditError: The file is not a survival report.
+
     """
     try:
         rows = cast("JsonDict", load_result(args.report))["corpora"]
@@ -373,8 +418,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         reasons = {name: _refusal(args.root, corpora, name) for name in args.rule}
     except (KeyError, TypeError) as exc:
         msg = f"{args.report} is not a survival report: {exc!r}"
-        raise SurvivalError(msg) from exc
+        raise AuditError(msg) from exc
     for name, reason in reasons.items():
+        skill = name.partition("/")[0]
+        folder = skill_file(args.root, skill).parent
+        if not reason and tree_digest(folder) != corpora[skill]["skill_sha256"]:
+            print(f"note: {name}: another file of the skill changed after the report")
         print(f"{name}: {'FAIL: ' + reason if reason else 'protected'}")
     return EXIT_FAIL if any(reasons.values()) else EXIT_OK
 
@@ -448,7 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return int(args.func(args))
-    except (SurvivalError, AuditError, OSError) as exc:
+    except (AuditError, OSError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 

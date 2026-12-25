@@ -7,10 +7,11 @@ still holds the case's token, so a deletion that does not reach the scratch copy
 from __future__ import annotations
 
 import importlib
+import itertools
 import json
-import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -56,6 +57,8 @@ Say the DELTA token when the work is closed, and only then.
 #: Case name to the token the fake model needs. PRIOR is no part of the skill: the model knows it.
 TOKENS = {"C1": "ALPHA", "C2": "GAMMA", "C3": "PRIOR", "C4": "NEVER", "C5": "DELTA"}
 Tally = core.Tally
+#: The smallest of the three real skills has more rules than this.
+MIN_RULES = 21
 
 
 def write_grader(case: Path, name: str, body: str) -> None:
@@ -99,9 +102,7 @@ class Host:
         self.partial = False
         self.error: str | None = None
 
-    def __call__(
-        self, cmd: list[str], out: Path, _label: str
-    ) -> tuple[subprocess.CompletedProcess[str], None]:
+    def __call__(self, cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
         self.calls.append(cmd)
         root = Path(cmd[3])
         files = sorted((root / "skills").rglob("*.md"))
@@ -127,7 +128,7 @@ class Host:
             "cases": cases,
         }
         (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 1, "", ""), None
+        return SimpleNamespace(returncode=1, stdout="", stderr=""), None
 
 
 @pytest.fixture
@@ -177,8 +178,8 @@ def test_rule_text_is_exact_and_fenced_hash_is_not_a_heading() -> None:
 def test_every_rule_of_the_real_skills_deletes_only_itself(name: str) -> None:
     text = (REPO / "src/claude/skills" / name / "SKILL.md").read_text(encoding="utf-8")
     ranges = list(core.rule_items(text).values())
-    expect(len(ranges) > 20, "the split found the rules")
-    joined = zip(ranges, ranges[1:], strict=False)
+    expect(len(ranges) >= MIN_RULES, "the split found the rules")
+    joined = itertools.pairwise(ranges)
     expect(all(a[1] <= b[0] for a, b in joined), "rules do not overlap")
 
 
@@ -192,7 +193,7 @@ def test_text_without_headings_is_one_rule() -> None:
 
 
 def test_open_frontmatter_is_refused() -> None:
-    with pytest.raises(core.SurvivalError, match="frontmatter"):
+    with pytest.raises(core.AuditError, match="frontmatter"):
         core.rule_items("---\nname: x\n")
 
 
@@ -250,8 +251,8 @@ def test_no_run_and_no_scope() -> None:
 
 
 def test_fall_p_matches_the_hand_count() -> None:
-    expect(abs(core.fall_p(Tally(3, 3), Tally(0, 3)) - 1 / 20) < 1e-12, "1 of C(6,3)")
-    expect(abs(core.fall_p(Tally(3, 3), Tally(3, 3)) - 1) < 1e-12, "no fall")
+    expect_equal(core.fall_p(Tally(3, 3), Tally(0, 3)), 1 / 20)
+    expect_equal(core.fall_p(Tally(3, 3), Tally(3, 3)), 1.0)
 
 
 # --- run and report, end to end with a fake host ---
@@ -385,7 +386,7 @@ def test_check_refuses_stale_and_unmeasured_rules(
 
 @pytest.mark.usefixtures("host")
 def test_check_refuses_a_moved_case_and_a_changed_or_missing_skill(
-    repo: Path, tmp_path: Path
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _, path = measured(repo, tmp_path, "intro-2")
     argv = ["--root", str(repo), "check", str(path), "demo/intro-2"]
@@ -397,6 +398,11 @@ def test_check_refuses_a_moved_case_and_a_changed_or_missing_skill(
     split.write_text(before, encoding="utf-8")
     other = repo / "src/claude/skills/demo/references/more.md"
     other.write_text("changed", encoding="utf-8")
+    capsys.readouterr()
+    expect_equal(rs.main(argv), 0)
+    expect("another file of the skill changed" in capsys.readouterr().out, "the note is printed")
+    skill = repo / "src/claude/skills/demo/SKILL.md"
+    skill.write_text(SKILL + "\nmore\n", encoding="utf-8")
     expect_equal(rs.main(argv), 1)
     (repo / "src/claude/skills/demo").rename(tmp_path / "gone")
     expect_equal(rs.main(argv), 1)
