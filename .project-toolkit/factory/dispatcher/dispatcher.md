@@ -35,6 +35,7 @@ Each cycle:
    [class pick](#worker-model-routing) before the send. If still inactive at the next cycle, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
+   Apply the [retry budget](#retry-budget) to every call in the cycle.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. After cutover, resolve the cycle's fetched `origin/main` to its full commit
@@ -103,6 +104,28 @@ with the scores, changed surfaces, and evidence.
   Only the active worker integrates and merges under the full-send exact-head
   gate. No admin bypass or weakened CI.
 
+**Retry budget.** Three identical failures of one call end the loop. Make no
+fourth identical call. Identical means the same tool, target, and error, apart
+from values that change on each try, such as a timestamp, an ID, or a duration.
+Record each failure and its count in
+`.project-toolkit/scratch/retry-budget.md`, and read the count before the first
+call of a turn. The count survives a new turn and other calls in between. Only
+a success, or a change that the error depends on, resets it: a code edit before
+a test rerun, a repaired binding, or proof from a different call that an outage
+cleared. A poll that reports pending is not a failure. Three is a ceiling: a
+refusal ends the call at the first failure, and no exit goes around a denial.
+After a write with an unknown result, read its target before you send the write
+again. Then take one exit:
+
+- **Change surface.** Get the same result through another permitted tool,
+  script, or source, check it there, and name the dead route, its error, and
+  the count in the PR or your report.
+- **Abandon the step with evidence.** Record the call, the error, the count,
+  and the surfaces tried on the PR or issue, without credentials or private
+  paths. When neither takes a write, put them in your report. Continue the work
+  that does not need the step. A required check that you abandon stays unproved
+  and blocks the merge.
+
 If the work proves wrong or the metric cannot improve, post the evidence and
 numbers on the issue, close the PR unmerged, and report the abandon. Use
 GitHub dependencies, sub-issues, or labels for blockers and prerequisites.
@@ -137,6 +160,27 @@ covering eval again and record the new number. Leave a defect outside the diff
 alone and name it in the PR body, except a vulnerability, which goes only where
 `SECURITY.md` says. With no match left, open the PR. State in the PR body which
 classes matched, or that none did.
+
+## Retry budget
+
+The retry budget in the [worker brief](#worker-brief) also binds each cycle's
+own calls, but its count restarts with each cycle, because a cycle must see
+that an outage cleared. After the third identical failure in a cycle, record
+the call, the step, the count, and the routes tried as a [failure in
+state](README.md#state-contract), without credentials or private paths. Then
+use another permitted route, or continue the cycle without the step. Step 7
+wins when T3 or `gh` is unreachable, and so does every rule in the
+[README](README.md#state) that stops a cycle. These sends are not identical
+retries: the first probe of a new cycle, a replay of a saved request ID after a
+lost response, a nudge retry that the [README](README.md#state) permits after a
+never-started run, and the quota outage canary.
+
+A friction filing that shows a factory run past the budget is a rule defect,
+not a worker defect. June owns the fix: a reviewed PR that changes the wording
+or the reach of this rule. A filing for the overrun names
+`factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
+fix target. A broken tool that the run also retried keeps its own target in
+its own filing.
 
 ## Merge train
 
