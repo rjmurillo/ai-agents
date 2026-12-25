@@ -185,6 +185,15 @@ def score(case: Case) -> Score:
     return Score(case["id"], case["group"], failed, min(1, len(case["fixes"])))
 
 
+def runs_here(case: Case) -> bool:
+    """Tell whether this system can hold the defects of ``case``.
+
+    Returns:
+        False for a file-mode defect on a system without file modes.
+    """
+    return HAS_FILE_MODES or not any("chmod" in change for change in case["fixes"])
+
+
 def render(scores: Sequence[Score]) -> str:
     """Render one line per case and the totals.
 
@@ -217,7 +226,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         for case in json.loads(args.cases.read_text(encoding="utf-8"))["cases"]:
             current = case["id"]
-            if HAS_FILE_MODES or not any("chmod" in change for change in case["fixes"]):
+            if runs_here(case):
                 scores.append(score(case))
             else:
                 print(f"skipped, no file modes on this system: {current}", file=sys.stderr)

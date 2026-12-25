@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 CASES = cast(
     "list[runner.Case]", json.loads(runner.DEFAULT_CASES.read_text(encoding="utf-8"))["cases"]
 )
+RUNNABLE = [case for case in CASES if runner.runs_here(case)]
 NEEDS_BLOCKED_BY: runner.Fix = {
     "named": "--blocked-by is required",
     "set": {"--blocked-by": "Bob on CI"},
@@ -60,7 +61,7 @@ def _use_script(folder: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Non
     monkeypatch.setattr(runner, "NEW_ISSUE", script)
 
 
-@pytest.mark.parametrize("case", CASES, ids=itemgetter("id"))
+@pytest.mark.parametrize("case", RUNNABLE, ids=itemgetter("id"))
 def test_every_case_is_at_its_floor(case: runner.Case) -> None:
     result = runner.score(case)
     expect_equal(result.failed_runs, result.floor)
