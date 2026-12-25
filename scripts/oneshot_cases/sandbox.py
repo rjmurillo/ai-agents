@@ -228,7 +228,7 @@ class Sandbox(NamedTuple):
 def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway, str]:
     """
     Returns:
-        The configured gateway and its host name.
+        The configured gateway and its loopback address.
 
     Raises:
         SandboxError: The environment names no gateway that the sandbox can relay.
@@ -247,7 +247,9 @@ def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway
     if problem:
         raise SandboxError(problem)
     executable = str(Path(claude or "").resolve())
-    return Gateway(socket_path, url.port or 80, url.path.rstrip("/"), executable), str(url.hostname)
+    # A resolver may map the name to another machine, so the address is fixed here.
+    host = "127.0.0.1" if url.hostname == "localhost" else str(url.hostname)
+    return Gateway(socket_path, url.port or 80, url.path.rstrip("/"), executable), host
 
 
 @contextmanager

@@ -71,16 +71,24 @@ def test_a_case_that_rests_on_a_shared_failure_line_is_named() -> None:
     expect_equal(report.summarize(rows, runs, {})["admitted_on_a_shared_line"], ["c0", "c1"])
 
 
-def test_a_second_attempt_on_another_grader_is_ignored() -> None:
-    later = [run_row("a", rules.ONE_SHOT, grader=grader) | {"attempt": 2} for grader in "gh"]
-    expect_equal(report.second_attempts(later, {"a"}, {"a": "g"})["graded"], 1)
+MISS, NONE, SOLVED = rules.SAME_DEFECT, rules.NO_RESULT, rules.ONE_SHOT
 
 
-def test_a_case_has_one_second_attempt() -> None:
-    names = (rules.NO_RESULT, rules.SAME_DEFECT, rules.ONE_SHOT)
-    later = [run_row("a", name) | {"attempt": 2} for name in names]
-    got = report.second_attempts(later, {"a"}, {"a": "g"})
-    expect_equal(got["verdicts"], {rules.SAME_DEFECT: 1})
+@pytest.mark.parametrize(
+    ("ran", "told"),
+    [
+        ([(1, MISS, "g"), (2, SOLVED, "g")], {SOLVED: 1}),
+        ([(1, MISS, "h"), (2, SOLVED, "h")], {}),
+        ([(1, MISS, "g"), (2, NONE, "g"), (1, MISS, "g"), (2, SOLVED, "g")], {NONE: 1}),
+        ([(1, NONE, "g"), (1, MISS, "g"), (2, SOLVED, "g")], {SOLVED: 1}),
+        ([(2, SOLVED, "g")], {}),
+    ],
+)
+def test_a_second_attempt_counts_only_after_the_first_one_the_report_took(
+    ran: list[tuple[int, str, str]], told: dict[str, int]
+) -> None:
+    rows = [run_row("a", name, grader=grader) | {"attempt": n} for n, name, grader in ran]
+    expect_equal(report.second_attempts(rows, {"a"}, {"a": "g"})["verdicts"], told)
 
 
 def test_a_run_on_another_grader_is_ignored() -> None:

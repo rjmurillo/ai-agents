@@ -171,9 +171,32 @@ def test_a_gateway_the_sandbox_cannot_relay_is_refused(
         sandbox.read_gateway(environ, tmp_path / "s")
 
 
-def test_a_silent_gateway_does_not_hold_a_connection_forever(upstream: int) -> None:
+@pytest.mark.parametrize(
+    ("host", "address"), [("localhost", LOOPBACK), (LOOPBACK, LOOPBACK), ("[::1]", "::1")]
+)
+def test_the_relay_connects_to_a_fixed_loopback_address(
+    host: str, address: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda _name: "/usr/bin/true")
+    environ = {"ANTHROPIC_BASE_URL": f"http://{host}:1", "ANTHROPIC_AUTH_TOKEN": "t"}
+    expect_equal(sandbox.read_gateway(environ, tmp_path / "s")[1], address)
+
+
+def test_a_connection_to_a_gateway_has_a_silence_limit(upstream: int) -> None:
     with relay.tcp_connect(LOOPBACK, upstream) as link:
         expect_equal(link.gettimeout(), relay.SILENCE_TIMEOUT_SECONDS)
+
+
+def test_a_silent_gateway_closes_a_client_that_stays_open() -> None:
+    client, left = socket.socketpair()
+    right, gateway = socket.socketpair()
+    right.settimeout(0.05)
+    with client, gateway:
+        both = threading.Thread(target=relay.bridge, args=(left, right), daemon=True)
+        both.start()
+        both.join(10)
+        expect(not both.is_alive(), "the bridge still waits for the client")
+        expect_equal(client.recv(1), b"")
 
 
 def test_git_ignores_the_repository_of_the_caller(

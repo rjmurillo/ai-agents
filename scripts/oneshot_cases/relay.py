@@ -39,12 +39,22 @@ EXIT_USAGE = 2
 
 
 def pump(source: socket.socket, sink: socket.socket) -> None:
-    """Copy bytes one way until the source closes, then half-close the sink."""
-    with contextlib.suppress(OSError):
+    """Copy bytes one way until the source closes, then half-close the sink.
+
+    A timeout or a broken link ends both directions, so neither pump waits on a
+    peer that stays open.
+    """
+    try:
         while data := source.recv(CHUNK):
             sink.sendall(data)
-    with contextlib.suppress(OSError):
-        sink.shutdown(socket.SHUT_WR)
+    except OSError:
+        with contextlib.suppress(OSError):
+            source.shutdown(socket.SHUT_RDWR)
+        with contextlib.suppress(OSError):
+            sink.shutdown(socket.SHUT_RDWR)
+    else:
+        with contextlib.suppress(OSError):
+            sink.shutdown(socket.SHUT_WR)
 
 
 def bridge(left: socket.socket, right: socket.socket) -> None:

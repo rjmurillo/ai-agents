@@ -84,8 +84,8 @@ def check_labels(labels: list[Record], batch: Sequence[Record]) -> str | None:
     """
     if not all(isinstance(label, dict) for label in labels):
         return "the answer is not a list of labels"
-    ids = sorted(str(label.get("id")) for label in labels)
-    if ids != sorted(row["id"] for row in batch):
+    ids = [i for label in labels if isinstance(i := label.get("id"), str)]
+    if len(ids) != len(labels) or sorted(ids) != sorted(row["id"] for row in batch):
         return "the answer does not label the ids it got"
     known = {str(label.get("defect_class")) for label in labels} <= DEFECT_CLASSES
     return None if known else "the answer has an unknown defect class"

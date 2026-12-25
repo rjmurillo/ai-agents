@@ -96,6 +96,12 @@ def test_a_bad_answer_is_refused(stdout: str) -> None:
         intake.parse_labels(stdout, admitted())
 
 
+def test_a_number_is_not_the_id_that_looks_the_same() -> None:
+    batch = [{**admitted()[0], "id": "1"}]
+    with pytest.raises(intake.LabelError, match="does not label the ids"):
+        intake.parse_labels(answer({"id": 1, "defect_class": "security"}), batch)
+
+
 def test_the_labeling_model_gets_the_text_and_no_tools() -> None:
     seen: list[str] = []
 

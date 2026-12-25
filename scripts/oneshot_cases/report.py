@@ -66,16 +66,14 @@ def grouped(pairs: Iterable[tuple[str, str]]) -> dict[str, list[str]]:
     return {name: [value for _, value in same] for name, same in groups}
 
 
-def one_per_case(
-    rows: Iterable[Record], graders: Mapping[str, str], attempt: int = 1
-) -> dict[str, Record]:
+def one_per_case(rows: Iterable[Record], graders: Mapping[str, str]) -> dict[str, Record]:
     """
     Returns:
-        One row per case for an attempt. A run on another grader does not count.
+        The first attempt of each case. A run on another grader does not count.
     """
     out: dict[str, Record] = {}
     for row in rows:
-        if row["attempt"] != attempt or graders.get(row["id"]) != row["grader"]:
+        if row["attempt"] != 1 or graders.get(row["id"]) != row["grader"]:
             continue
         kept = out.get(row["id"])
         if kept is None or kept["verdict"] == rules.NO_RESULT:
@@ -141,12 +139,22 @@ def shared_line_only(ready: Mapping[str, Record], admitted: Iterable[str]) -> li
 def second_attempts(
     rows: Iterable[Record], admitted: set[str], graders: Mapping[str, str]
 ) -> Record:
-    """
+    """A run writes the attempts of a case in order, so a second attempt belongs to
+    the first attempt before it. It counts only when the report took that one.
+
     Returns:
         What pass counts alone buy a model on the cases that count.
     """
-    later = one_per_case(rows, graders, SECOND_ATTEMPT)
-    verdicts = [row["verdict"] for case_id, row in later.items() if case_id in admitted]
+    rows = list(rows)
+    first = one_per_case(rows, graders)
+    before: dict[str, Record] = {}
+    verdicts = []
+    for row in rows:
+        case_id = row["id"]
+        if row["attempt"] == 1:
+            before[case_id] = row
+        elif case_id in admitted and case_id in first and before.pop(case_id, 0) is first[case_id]:
+            verdicts.append(row["verdict"])
     return {**rules.rate_row(verdicts), "attempt": SECOND_ATTEMPT}
 
 
