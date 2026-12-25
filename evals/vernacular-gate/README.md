@@ -37,6 +37,9 @@ One in six em dash findings is kept, because two old handoff files held most of 
 
 An agent wrote the labels before the gate existed. No second reader checked them.
 
+Each excerpt is a copy, except `b027`. That case names a retired tool in other words,
+because `tests/test_forgetful_decommission_scope.py` refuses the name in live files.
+
 `prose_lint.py` found the candidates, so the corpus holds no tell that script cannot
 see. Recall here means "the gate keeps what the engine finds". It does not measure
 tells that the engine misses.
