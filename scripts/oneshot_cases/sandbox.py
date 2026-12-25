@@ -35,6 +35,7 @@ SANDBOX_TMP = Path("/", "tmp").as_posix()
 SKIPPED_FOLDERS = frozenset({".git", "__pycache__"})
 GIT_TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 class SandboxError(RuntimeError):
@@ -45,16 +46,16 @@ class SandboxError(RuntimeError):
 
 
 def run_tool(command: Sequence[str], folder: Path) -> str:
-    """
+    """Git finds the repository from ``folder``, not from a caller's ``GIT_DIR``.
+
     Returns:
         The stdout of a host command.
 
     Raises:
         SandboxError: The command failed or did not finish.
     """
-    code, stdout, stderr, detail = run_process(
-        command, folder, os.environ, timeout=GIT_TIMEOUT_SECONDS
-    )
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    code, stdout, stderr, detail = run_process(command, folder, env, timeout=GIT_TIMEOUT_SECONDS)
     if code != 0:
         reason = detail or stderr.strip()[-ERROR_CHARS:]
         message = f"{' '.join(command[:4])} exited {code}: {reason}"
@@ -230,6 +231,8 @@ def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway
         problem = "export ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN for a live run"
     elif url.scheme != "http" or not url.hostname:
         problem = "the sandbox relays a plain http gateway only, such as a local hub"
+    elif url.hostname not in LOOPBACK:
+        problem = "plain http would show the token to the network: use a gateway on this machine"
     elif claude is None:
         problem = "claude is not on PATH"
     if problem:

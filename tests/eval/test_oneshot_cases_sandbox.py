@@ -158,6 +158,10 @@ def test_only_the_owner_can_open_the_socket(tmp_path: Path) -> None:
             {"ANTHROPIC_BASE_URL": "https://example.invalid", "ANTHROPIC_AUTH_TOKEN": "t"},
             "plain http",
         ),
+        (
+            {"ANTHROPIC_BASE_URL": "http://192.0.2.1:80", "ANTHROPIC_AUTH_TOKEN": "t"},
+            "on this machine",
+        ),
     ],
 )
 def test_a_gateway_the_sandbox_cannot_relay_is_refused(
@@ -165,6 +169,18 @@ def test_a_gateway_the_sandbox_cannot_relay_is_refused(
 ) -> None:
     with pytest.raises(sandbox.SandboxError, match=problem):
         sandbox.read_gateway(environ, tmp_path / "s")
+
+
+def test_a_silent_gateway_does_not_hold_a_connection_forever(upstream: int) -> None:
+    with relay.tcp_connect(LOOPBACK, upstream) as link:
+        expect_equal(link.gettimeout(), relay.SILENCE_TIMEOUT_SECONDS)
+
+
+def test_git_ignores_the_repository_of_the_caller(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other"))
+    expect_equal(sandbox.git(repo, "rev-parse", "--show-toplevel").strip(), str(repo.resolve()))
 
 
 def make_sandbox(tmp_path: Path) -> sandbox.Sandbox:

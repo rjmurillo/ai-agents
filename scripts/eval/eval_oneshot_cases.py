@@ -43,7 +43,7 @@ from scripts.oneshot_cases import intake, report
 from scripts.oneshot_cases.build import READY, RETRY, build_case
 from scripts.oneshot_cases.plan import Candidate, load_candidates
 from scripts.oneshot_cases.rules import NO_RESULT
-from scripts.oneshot_cases.sandbox import SandboxError, open_gateway
+from scripts.oneshot_cases.sandbox import open_gateway
 from scripts.oneshot_cases.solve import Solver, run_case
 
 if TYPE_CHECKING:
@@ -364,7 +364,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.venv = args.venv.absolute()
     try:
         return int(args.call(args))
-    except (OSError, ValueError, KeyError, SandboxError) as exc:
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
         sys.stderr.write(f"error: {type(exc).__name__}: {exc}\n")
         return EXIT_CONFIG
 

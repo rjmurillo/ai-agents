@@ -126,11 +126,15 @@ def test_the_cost_cap_starts_no_further_case(
 
 
 def test_review_text_may_not_land_in_the_repository(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    root = tmp_path / "repo"
+    (root / "evals").mkdir(parents=True)
+    monkeypatch.setattr(cli, "REPO_ROOT", root)
+    monkeypatch.setattr(cli, "IGNORED", root / "scratch")
     source = tmp_path / "dump.json"
     source.write_text(json.dumps(dump()), encoding="utf-8")
-    target = cli.REPO_ROOT / "evals" / "admitted.jsonl"
+    target = root / "evals" / "admitted.jsonl"
     code = cli.main(["admit", "--dump", str(source), "--out", str(target)])
     expect_equal((code, target.exists()), (cli.EXIT_CONFIG, False))
     expect("review text" in capsys.readouterr().err, "the error does not say why")
@@ -159,6 +163,18 @@ def test_admit_then_label_then_resume(tmp_path: Path, monkeypatch: pytest.Monkey
     expect_equal(codes, [cli.EXIT_NO_RESULT, cli.EXIT_OK, cli.EXIT_OK])
     expect_equal(calls, [1, 1])
     expect_equal(cli.read_rows(tmp_path / "findings")[0]["defect_class"], "security")
+
+
+def test_git_that_does_not_answer_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def hang(_args: tuple[str, ...]) -> str:
+        raise RuntimeError(SOURCE)
+
+    (tmp_path / "dump").write_text(json.dumps(dump(thread(SOURCE, 1))), encoding="utf-8")
+    monkeypatch.setattr(intake, "git_run", hang)
+    argv = ["admit", "--dump", str(tmp_path / "dump"), "--out", str(tmp_path / "out")]
+    expect_equal(cli.main(argv), cli.EXIT_CONFIG)
 
 
 def test_the_summary_keeps_one_line_per_key() -> None:

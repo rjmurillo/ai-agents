@@ -86,6 +86,8 @@ def test_a_full_answer_is_read() -> None:
         answer(text='["R1"]'),
         answer({"id": "R2", "defect_class": "security"}),
         answer({"id": "R1", "defect_class": "invented"}),
+        answer({"id": ["R1"], "defect_class": "security"}),
+        answer(SECURITY, {**SECURITY, "defect_class": "logic-error"}),
     ],
 )
 def test_a_bad_answer_is_refused(stdout: str) -> None:

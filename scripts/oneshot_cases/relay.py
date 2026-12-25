@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 CHUNK = 65536
 CONNECT_TIMEOUT_SECONDS = 10.0
+#: A model reply can be silent for minutes. No session lasts longer than this.
+SILENCE_TIMEOUT_SECONDS = 3600.0
 BACKLOG = 64
 OWNER_ONLY = 0o600
 MIN_ARGUMENTS = 3
@@ -100,13 +102,12 @@ def unix_connect(path: str) -> socket.socket:
 
 
 def tcp_connect(host: str, port: int) -> socket.socket:
-    """A model reply can be silent for minutes.
-
+    """
     Returns:
-        A connection made with a deadline that then blocks.
+        A connection that closes after ``SILENCE_TIMEOUT_SECONDS`` without data.
     """
     link = socket.create_connection((host, port), timeout=CONNECT_TIMEOUT_SECONDS)
-    link.settimeout(None)
+    link.settimeout(SILENCE_TIMEOUT_SECONDS)
     return link
 
 
