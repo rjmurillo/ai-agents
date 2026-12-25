@@ -8,7 +8,8 @@ posts review suggestions.
 
 Generated copies are out of scope: the fix belongs in the source, which is scanned.
 ``evals/`` and ``tests/`` hold sample text, so their README files are skipped too.
-The scanner reads no code comments.
+The scanner reads no code comments. The body of a GitHub App's pull request is skipped: an
+App such as Dependabot writes its own body again, so an edit by hand does not last.
 
 A human maintainer can apply the ``ci:skip-vernacular`` label when a finding is a
 literal use. The scan still runs and prints its findings, but it exits 0.
@@ -22,6 +23,7 @@ import argparse
 import json
 import sys
 from collections import Counter
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
@@ -41,10 +43,13 @@ from scripts.ci.vernacular_rules import (
     source_lines,
 )
 from scripts.ci.vernacular_suggest import suggest_line
+from scripts.github_core.api import sanitize_failure_detail
 from scripts.maintenance.prune_branch_config import GitError, run_git
 
 BYPASS_LABEL = "ci:skip-vernacular"
 BODY = "pull request body"
+_TEMPLATES = "templates/skills/"
+_TEMPLATE_SUFFIX = ".SKILL.md.tmpl"
 SUFFIXES = (".md", ".tmpl", ".mustache")
 
 _SKIPPED_PREFIXES = (
@@ -134,12 +139,28 @@ def _git(root: Path, *args: str) -> str:
     except GitError as exc:
         raise VernacularError(EXIT_CONFIG, str(exc)) from exc
     if result.returncode:
-        raise VernacularError(EXIT_CONFIG, f"git {args[0]} failed: {result.stderr.strip()}")
+        # Git quotes paths from the pull request, so its text must stay on one line.
+        detail = sanitize_failure_detail(result.stderr)
+        raise VernacularError(EXIT_CONFIG, f"git {args[0]} failed: {detail}")
     return result.stdout
 
 
-def in_scope(path: str, root: Path) -> bool:
+def _templated_skills(root: Path, head: str) -> set[str]:
+    # Read from the scanned commit, because the poster's checkout is the default branch.
+    names = _git(root, "ls-tree", "--name-only", head, _TEMPLATES).splitlines()
+    return {
+        name.removeprefix(_TEMPLATES).removesuffix(_TEMPLATE_SUFFIX)
+        for name in names
+        if name.endswith(_TEMPLATE_SUFFIX)
+    }
+
+
+def in_scope(path: str, templated: set[str]) -> bool:
     """Decide whether *path* is authored prose rather than a copy or sample text.
+
+    Args:
+        path: The path from the repository root.
+        templated: The skills whose ``SKILL.md`` is rendered from a template.
 
     Returns:
         True when the gate scans the file.
@@ -147,8 +168,13 @@ def in_scope(path: str, root: Path) -> bool:
     if not path.endswith(SUFFIXES) or path.startswith(_SKIPPED_PREFIXES):
         return False
     match path.split("/"):
-        case ["src", "claude", "skills", name, "SKILL.md"]:
-            return not (root / "templates" / "skills" / f"{name}.SKILL.md.tmpl").is_file()
+        case ["src", "claude", "skills", name, "SKILL.md"] | [
+            ".claude",
+            "skills",
+            name,
+            "SKILL.md",
+        ]:
+            return name not in templated
     return True
 
 
@@ -177,12 +203,12 @@ def scan_text(path: str, text: str, changed: set[int], banned: set[str]) -> Repo
     findings: list[Finding] = []
     notices: list[str] = []
     lines = source_lines(text)
-    tells = find_tells(text, changed, banned)
-    for tell in tells:
-        source = lines[tell.anchor - 1]
-        marks = [(other.column, other.match) for other in tells if other.line == tell.line]
-        fixed = suggest_line(source, marks) if tell.anchor == tell.line else None
-        findings.append(Finding(path, tell, source, fixed))
+    for number, group in groupby(find_tells(text, changed, banned), key=lambda tell: tell.line):
+        tells = list(group)
+        fixed = suggest_line(lines[number - 1], [(tell.column, tell.match) for tell in tells])
+        for tell in tells:
+            suggestion = fixed if tell.anchor == number else None
+            findings.append(Finding(path, tell, lines[tell.anchor - 1], suggestion))
     opened = open_fence_line(text)
     hidden = sum(opened is not None and number > opened for number in changed)
     if hidden:
@@ -211,7 +237,8 @@ def scan_diff(root: Path, base: str, head: str, banned: set[str]) -> Report:
         for path, changed in sorted(parse_changed_lines(diff).items())
         if changed and path.endswith(SUFFIXES)
     }
-    authored = [path for path in prose if in_scope(path, root)]
+    templated = _templated_skills(root, head)
+    authored = [path for path in prose if in_scope(path, templated)]
     reports = [
         scan_text(path, _git(root, "show", f"{head}:{path}"), prose[path], banned)
         for path in authored
@@ -246,11 +273,14 @@ def is_bypassed(pull: PullRequest) -> bool:
     return any(label["name"].lower() == BYPASS_LABEL for label in pull.get("labels") or [])
 
 
-def _escape(text: str) -> str:
+def _message(text: str) -> str:
     # Scanned prose must not start a workflow command of its own.
-    for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
-        text = text.replace(char, code)
-    return text
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _property(text: str) -> str:
+    # GitHub decodes these two in a property such as `file=`, but not in a message.
+    return _message(text).replace(":", "%3A").replace(",", "%2C")
 
 
 def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
@@ -261,13 +291,13 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
         if suggestion is not None:
             print(f"  suggestion: {suggestion.strip()}")
         if annotate:
-            where = "" if path == BODY else f" file={_escape(path)},line={tell.anchor}"
-            detail = _escape(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
+            where = "" if path == BODY else f" file={_property(path)},line={tell.anchor}"
+            detail = _message(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
             print(f"::{level}{where}::{detail}")
     for notice in report.notices:
         print(f"NOTICE: {notice}")
         if annotate:
-            print(f"::warning::{_escape(notice)}")
+            print(f"::warning::{_message(notice)}")
     print(
         f"{len(report.findings)} finding(s) in {report.lines} changed line(s) of "
         f"{report.files} text(s); {report.skipped} generated or sample file(s) skipped"
@@ -291,7 +321,10 @@ def _scan_pull_request(pull: PullRequest, root: Path) -> Report:
     banned = load_banned_words()
     report = scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned)
     body = pull.get("body") or ""
-    if not body or pull["user"]["type"] == "Bot":
+    if body and pull["user"]["type"] == "Bot":
+        notice = f"the {BODY} went unscanned, because its author is a GitHub App"
+        return report._replace(notices=[*report.notices, notice])
+    if not body:
         return report
     every_line = set(range(1, len(source_lines(body)) + 1))
     return _merge([scan_text(BODY, body, every_line, banned), report])

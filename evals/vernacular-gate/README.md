@@ -57,7 +57,7 @@ tells that the engine misses.
 ## Iterations
 
 Each row adds one rule to the row above it and scores the `dev` split (2026-12-24).
-`heldout` was scored once, after the last row.
+`heldout` was first scored after the last row.
 
 | # | Rule | Misses | False alarms | F1 |
 |---|---|---|---|---|
@@ -72,11 +72,16 @@ Each row adds one rule to the row above it and scores the `dev` split (2026-12-2
 | 9 | Follow a quote that opens on an earlier line | 1 | 4 | 0.967 |
 
 Rows 8 and 9 brought no gain, so the work stopped at row 7 and neither rule is in the
-gate. A first version of row 8 read the whole sentence and scored 0.897 on a shorter rule set.
+gate. Review then narrowed rules 2, 3, and 4, because dense prose such as "robust, crucial,
+and pivotal" passed. The `dev` score did not change. `heldout` was scored a second time after
+that change, also with no difference, and no rule came from it. A first version of row 8 read the whole sentence and scored 0.897 on a shorter rule set.
 
 ## Replay
 
-The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 86,152 changed
-lines in 4,110 files and would have failed 2 merges. Both hits are literal uses: a quoted
+The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 83,906 changed
+lines in 3,749 files and would have failed 2 merges. Both hits are literal uses: a quoted
 "significant", and a keyword line in a memory index. So on recent merges the gate is
 quiet, and its value is the older kind of change that `fixtures/corpus.jsonl` holds.
+
+To repeat it, run `vernacular_gate.py --base-ref <merge>^ --head-ref <merge>` for each merge
+that `git log --first-parent -n 700 --format=%H 73fb79823f` lists, and add up the summaries.

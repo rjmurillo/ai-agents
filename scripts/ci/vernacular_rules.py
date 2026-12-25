@@ -40,10 +40,9 @@ EXIT_AUTH = 4
 WORD_KIND = "banned_word"
 FENCE_KIND = "unterminated_fence"
 
-# A line that names this many banned words is a list of them, not prose.
-_WORD_LIST_MIN = 3
-# Four or more single words in a row, each split by a comma.
-_WORD_RUN = re.compile(r"\b[\w-]+(?:, [\w-]+){3,}")
+# Four or more single words in a row, each split by a comma. A list starts the line or
+# follows punctuation. A run after a word, as in "a fast, robust, simple", is prose.
+_WORD_RUN = re.compile(r"(?:^|[^\w\s])\s*([\w-]+(?:, [\w-]+){3,})")
 # A token with this many hyphenated parts is a slug or a file name.
 _SLUG_PARTS = 4
 
@@ -83,7 +82,6 @@ class _Context(NamedTuple):
     line: str
     start: int
     match: str
-    banned: set[str]
 
 
 def load_banned_words(root: Path = ROOT) -> set[str]:
@@ -101,7 +99,7 @@ def load_banned_words(root: Path = ROOT) -> set[str]:
     path = root / _VOICE_RULE
     try:
         words: set[str] = _linter.parse_banned_words(path.read_text(encoding="utf-8-sig"))
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         message = f"cannot read {path}: {exc}"
         raise VernacularError(EXIT_CONFIG, message) from exc
     if not words:
@@ -127,22 +125,22 @@ def _is_character_name(ctx: _Context) -> bool:
     if "underscore" not in ctx.match.lower():
         return False
     rest = ctx.line[ctx.start + len(ctx.match) :]
-    return re.match(r"\s+(?:the|how|why|that|this|these|its|our|their)\b", rest) is None
+    verb = r"\s+(?:an?|the|how|why|what|that|this|these|its|our|their)\b"
+    return re.match(verb, rest) is None
 
 
 def _is_quoted(ctx: _Context) -> bool:
     # The match sits between double quotes on its line.
     before, after = ctx.line[: ctx.start], ctx.line[ctx.start + 1 :]
-    curly = before.count("\u201c") > before.count("\u201d")
-    return curly or (before.count('"') % 2 == 1 and '"' in after)
+    if before.count("\u201c") > before.count("\u201d"):
+        return "\u201d" in after
+    # A mark after a digit is an inch sign.
+    straight = re.compile(r'(?<!\d)"')
+    return len(straight.findall(before)) % 2 == 1 and '"' in after
 
 
 def _is_word_list(ctx: _Context) -> bool:
-    # The line lists banned words, or the match is an item in a run of single words.
-    words = {word.lower() for word in re.findall(r"[A-Za-z]+", ctx.line)}
-    return len(words & ctx.banned) >= _WORD_LIST_MIN or any(
-        run.start() <= ctx.start < run.end() for run in _WORD_RUN.finditer(ctx.line)
-    )
+    return any(run.start(1) <= ctx.start < run.end() for run in _WORD_RUN.finditer(ctx.line))
 
 
 def _is_slug(ctx: _Context) -> bool:
@@ -181,16 +179,6 @@ _LITERAL_RULES: dict[str, tuple[Callable[[_Context], bool], ...]] = {
 }
 
 
-def _last_line(lines: list[str], line: int, column: int, match: str) -> int:
-    # The scanner reports only the line a finding starts on.
-    seen = " ".join(lines[line - 1][column - 1 :].split())
-    last = line
-    while len(seen) < len(match) and last < len(lines):
-        seen = f"{seen} {' '.join(lines[last].split())}"
-        last += 1
-    return last
-
-
 def _is_literal(kind: str, ctx: _Context) -> bool:
     return any(rule(ctx) for rule in _LITERAL_RULES.get(kind, ()))
 
@@ -209,10 +197,10 @@ def find_tells(text: str, changed: set[int], banned: set[str]) -> list[Tell]:
     lines = source_lines(text)
     tells: list[Tell] = []
     for found in _linter.scan_prose(text, banned).findings:
-        last = _last_line(lines, found.line, found.column, found.match)
+        last = found.end_line or found.line
         touched = [number for number in range(found.line, last + 1) if number in changed]
         counts = found.severity == _linter.HIGH and found.kind != FENCE_KIND
-        ctx = _Context(lines[found.line - 1], found.column - 1, found.match, banned)
+        ctx = _Context(lines[found.line - 1], found.column - 1, found.match)
         if touched and counts and not _is_literal(found.kind, ctx):
             tells.append(
                 Tell(found.line, found.column, found.kind, found.match, found.note, touched[0])

@@ -2,8 +2,9 @@
 """Build the replacement text for a line the vernacular gate reported.
 
 Issue #8342. A dash and a stock word have a mechanical replacement. A sentence
-shape, such as a contrast frame, needs a rewrite, so it gets no suggestion. A
-replacement is a starting point: the voice rule asks for the specific fact.
+shape, such as a contrast frame, needs a rewrite, so it gets no suggestion. Neither
+does a dash whose replacement could break the Markdown around it. A replacement is a
+starting point: the voice rule asks for the specific fact.
 
 Stdlib only: CI runs it with a bare ``python3``.
 """
@@ -43,6 +44,18 @@ _SPAN = r"(?:\*\*[^*]+\*\*|`[^`]+`|\[[^]]+\]\S*)"
 _LABEL = re.compile(rf"^\s*(?:#{{1,6}} [^.]*|(?:[-*+] |\d+\. |\| *)?{_SPAN})$")
 
 
+def _is_fragile(line: str, index: int) -> bool:
+    # A dash that opens the line, sits in a URL, or touches a closing mark or another dash.
+    before, after = line[:index], line[index + 1 :]
+    token = re.split(r"\s", before)[-1] + re.split(r"\s", after)[0]
+    return (
+        not before.strip(" >-*+#")
+        or "://" in token
+        or after[:1] in tuple("*_)]")
+        or bool({before.rstrip()[-1:], after.lstrip()[:1]} & {EM_DASH, EN_DASH})
+    )
+
+
 def _replace_dash(line: str, index: int) -> str:
     before, after = line[:index].rstrip(), line[index + 1 :].lstrip()
     tight = (
@@ -50,10 +63,12 @@ def _replace_dash(line: str, index: int) -> str:
     )
     if line[index] == EN_DASH and tight and " " not in line[index - 1] + line[index + 1]:
         return f"{line[:index]}-{line[index + 1 :]}"
-    if not before.strip(" >") or before.endswith("|") or not after or after.startswith("|"):
+    if before.endswith("|") or after.startswith("|"):
         return f"{line[:index]}-{line[index + 1 :]}"
+    if line[index] == EN_DASH and before[-1].isdigit() and after[:1].isdigit():
+        return f"{before}-{after}"
     joiner = ":" if _LABEL.match(before) else ","
-    return f"{before}{joiner} {after}"
+    return f"{before}{joiner} {after}".rstrip()
 
 
 def _replace_word(line: str, index: int, word: str) -> str:
@@ -88,7 +103,7 @@ def suggest_line(line: str, marks: Iterable[tuple[int, str]]) -> str | None:
         if fixed[index : index + len(match)] != match:
             continue
         if match in {EM_DASH, EN_DASH}:
-            fixed = _replace_dash(fixed, index)
+            fixed = fixed if _is_fragile(line, index) else _replace_dash(fixed, index)
         elif match.lower() in PLAIN_WORDS:
             fixed = _replace_word(fixed, index, match)
     return fixed if fixed != line else None

@@ -9,14 +9,15 @@ from typing import TYPE_CHECKING, TypedDict
 import pytest
 
 from scripts.ci import vernacular_post as post
-from scripts.ci.vernacular_gate import BYPASS_LABEL, Finding
+from scripts.ci.vernacular_gate import BYPASS_LABEL, Finding, Report
 from scripts.ci.vernacular_rules import EXIT_CONFIG, Tell
 from scripts.factory.loop_paths import GitResult
+from scripts.maintenance.prune_branch_config import GitError
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.review.codeql_repo_fixture import git
 
 if TYPE_CHECKING:
-    from scripts.ci.vernacular_gate import Branch, PullRequest
+    from scripts.ci.vernacular_gate import Branch, PullRequest, User
 
 
 class Review(TypedDict):
@@ -67,31 +68,33 @@ class GitHub:
         self.comments: list[post.PostedComment] = []
         self.reviews: list[Review] = []
         self.urls: list[str] = []
-        self.answer = GitResult(0, "", "")
+        self.read_answer = self.answer = GitResult(0, "", "")
 
-    def get(self, endpoint: str) -> list[PullRequest] | list[post.PostedComment]:
-        self.urls.append(endpoint)
-        return self.comments if endpoint.endswith("/comments") else self.pulls
-
-    def send(self, *args: str) -> GitResult:
-        if not self.answer.returncode:
-            self.reviews.append(json.loads(Path(args[-1]).read_text(encoding="utf-8")))
-        return self.answer
+    def call(self, *args: str) -> GitResult:
+        if "POST" in args:
+            if not self.answer.returncode:
+                self.reviews.append(json.loads(Path(args[-1]).read_text(encoding="utf-8")))
+            return self.answer
+        self.urls.append(args[-1])
+        rows = self.comments if "/comments?" in args[-1] else self.pulls
+        # One page for each row, as `gh api --paginate --slurp` nests them.
+        pages = json.dumps([[row] for row in rows])
+        return self.read_answer if self.read_answer.returncode else GitResult(0, pages, "")
 
 
 @pytest.fixture
 def github(monkeypatch: pytest.MonkeyPatch, clone: Path) -> GitHub:
     fake = GitHub(git(clone.parent / "origin", "rev-parse", "refs/pull/7/head"))
-    monkeypatch.setattr(post, "gh_api_paginated", fake.get)
-    monkeypatch.setattr(post, "run_gh", fake.send)
+    monkeypatch.setattr(post, "run_gh", fake.call)
     return fake
 
 
-def _main(clone: Path, github: GitHub) -> int:
+def _main(clone: Path, github: GitHub, **changes: None) -> int:
     run = {
         "head_branch": "feat/x y",
         "head_sha": github.sha,
         "head_repository": {"full_name": "fork/r", "owner": {"login": "fork"}},
+        **changes,
     }
     event = clone.parent / "event.json"
     event.write_text(json.dumps({"workflow_run": run}), encoding="utf-8")
@@ -104,8 +107,9 @@ def _finding(text: str) -> Finding:
     return Finding("a.md", tell, text, text.replace("pivotal", "important"))
 
 
-def _comment(login: str, body: str) -> post.PostedComment:
-    return {"user": {"login": login, "type": "Bot"}, "body": body}
+def _comment(login: str, body: str, commit: str = "an older commit") -> post.PostedComment:
+    user: User = {"login": login, "type": "Bot"}
+    return {"user": user, "body": body, "original_commit_id": commit}
 
 
 def test_the_pull_request_is_scanned_again_and_gets_one_review(github: GitHub, clone: Path) -> None:
@@ -144,13 +148,94 @@ def test_comments_stop_at_the_limit(
     monkeypatch.setattr(post, "MAX_COMMENTS", 1)
     expect_equal(_main(clone, github), 0)
     expect_equal(len(github.reviews[0]["comments"]), 1)
+    summary = github.reviews[0]["body"]
+    expect("found 2 new line(s) to rewrite. This review shows 1." in summary, summary)
     out = capsys.readouterr().out
     expect("1 new comment(s) posted, 1 over the limit" in out, out)
 
 
-def test_nothing_is_posted_without_a_current_pull_request(github: GitHub, clone: Path) -> None:
+def test_one_commit_gets_one_review(
+    github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A retry after a lost answer finds the review of the first attempt.
+    monkeypatch.setattr(post, "MAX_COMMENTS", 1)
+    _main(clone, github)
+    (first,) = github.reviews[0]["comments"]
+    github.comments = [_comment(post.BOT, first["body"], github.sha)]
+    expect_equal(_main(clone, github), 0)
+    expect_equal(len(github.reviews), 1)
+    expect("already has its review" in capsys.readouterr().out, "no reason named")
+
+
+def test_a_skill_the_pull_request_templates_gets_no_comment(github: GitHub, clone: Path) -> None:
+    # The template exists in the scanned commit only, not in the poster's checkout.
+    origin = clone.parent / "origin"
+    git(origin, "checkout", "-q", "--detach")
+    for name in ("templates/skills/x.SKILL.md.tmpl", "src/claude/skills/x/SKILL.md"):
+        (origin / name).parent.mkdir(parents=True)
+        (origin / name).write_text("A pivotal line.\n", encoding="utf-8")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-q", "-m", "a templated skill")
+    git(origin, "update-ref", "refs/pull/7/head", "HEAD")
+    github.sha = github.pull["head"]["sha"] = git(origin, "rev-parse", "HEAD")
+    expect_equal(_main(clone, github), 0)
+    paths = [comment["path"] for comment in github.reviews[0]["comments"]]
+    expect_equal(paths, ["templates/skills/x.SKILL.md.tmpl"])
+
+
+@pytest.mark.parametrize("field", ["head_repository", "head_branch"])
+def test_a_run_from_a_deleted_fork_is_skipped(github: GitHub, clone: Path, field: str) -> None:
+    expect_equal(_main(clone, github, **{field: None}), 0)
+    expect_equal((github.urls, github.reviews), ([], []))
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (GitResult(1, "", "HTTP 502: Bad Gateway"), 3),
+        (GitResult(124, "", "gh command timed out after 60s"), 3),
+        (GitResult(1, "", "HTTP 403: Resource not accessible by integration"), 4),
+    ],
+)
+def test_a_refused_read_sets_the_exit_code(
+    github: GitHub, clone: Path, answer: GitResult, code: int
+) -> None:
+    github.read_answer = answer
+    expect_equal(_main(clone, github), code)
+
+
+def test_an_answer_that_is_no_list_is_transient(
+    github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(post, "run_gh", lambda *_: GitResult(0, "<html>", ""))
+    expect_equal(_main(clone, github), 3)
+
+
+def test_a_git_that_cannot_run_is_transient(
+    github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: str | Path) -> GitResult:
+        raise GitError(args)
+
+    monkeypatch.setattr(post, "run_git", fail)
+    expect_equal(_main(clone, github), 3)
+
+
+def test_the_scan_notices_reach_the_log(
+    github: GitHub, clone: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = Report([], ["a fence never closes"], files=1, lines=2, skipped=0)
+    monkeypatch.setattr(post, "scan_diff", lambda *_: report)
+    expect_equal(_main(clone, github), 0)
+    expect("NOTICE: a fence never closes\nPull request 7:" in capsys.readouterr().out, "no notice")
+
+
+def test_nothing_is_posted_without_a_current_pull_request(
+    github: GitHub, clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     github.pull["head"]["sha"] = "b" * 40
     expect_equal(_main(clone, github), 0)
+    expect(f"feat/x y at {github.sha}" in capsys.readouterr().out, "the commit is not named")
     github.pulls.clear()
     expect_equal(_main(clone, github), 0)
     expect_equal(github.reviews, [])

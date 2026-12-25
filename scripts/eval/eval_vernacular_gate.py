@@ -5,7 +5,7 @@ Each case is an excerpt of one Markdown file at one merged commit, the lines tha
 commit changed, and labels: ``expect`` lists the tells an author should fix, and
 ``literal`` lists matches a gate should stay quiet on, each with the reason.
 
-The runner calls ``find_tells`` from the gate module and compares ``(line, kind)``
+The runner calls ``find_tells`` of ``vernacular_rules.py`` and compares ``(line, kind)``
 pairs. A tree with no gate module reports nothing, so it scores every tell as a
 miss. That is the before number. No model and no network call is used.
 
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "evals" / "vernacular-gate" / "fixtures" / "corpus.jsonl"
-GATE = Path("scripts") / "ci" / "vernacular_gate.py"
+GATE = Path("scripts") / "ci" / "vernacular_rules.py"
 SPLITS = ("dev", "heldout")
 EXIT_CONFIG = 2
 

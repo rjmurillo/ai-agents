@@ -27,6 +27,10 @@ def _kinds(text: str, changed: set[int] | None = None) -> list[str]:
         ("This is a crucial step.", "banned_word"),
         ("These results underscore the need for care.", "banned_word"),
         ("A fast, robust design wins.", "banned_word"),
+        ("It is a fast, robust, simple, clean design.", "banned_word"),
+        ("The results underscore a need.", "banned_word"),
+        ('A 5" disk is a crucial part, see "x".', "banned_word"),
+        ("They wrote \u201ca crucial step.", "banned_word"),
         ("The gap is not semantic understanding, it is time.", "contrast_framing"),
         ("Want me to fix this?", "trailing_offer"),
         (f"One thing {EM_DASH} then another.", "em_dash"),
@@ -47,7 +51,7 @@ def test_a_tell_on_a_changed_line_is_reported(text: str, kind: str) -> None:
         'The paper reports "significant compatibility" here.',
         "The paper reports \u201csignificant compatibility\u201d here.",
         "Cut stock words: delve, harness, utilize, leverage as a verb.",
-        "| Era | foster, multifaceted, pivotal |",
+        "| Era | foster, multifaceted, pivotal, quietly |",
         "See decision-a-parsed-judge-passed-a-significant-mcnemar for it.",
         "An architecturally significant requirement needs an ADR.",
         "The effect is not statistically significant.",
@@ -64,6 +68,10 @@ def test_a_literal_use_is_not_reported(text: str) -> None:
     expect_equal(_kinds(text), [])
 
 
+def test_prose_dense_with_banned_words_is_reported() -> None:
+    expect_equal(_kinds("This robust and pivotal change is crucial."), ["banned_word"] * 3)
+
+
 def test_only_changed_lines_are_reported() -> None:
     text = "A crucial line.\nA pivotal line.\n"
     expect_equal([t.line for t in rules.find_tells(text, {2}, BANNED)], [2])
@@ -76,16 +84,38 @@ def test_a_wrapped_tell_is_anchored_on_its_changed_line() -> None:
     expect_equal((tell.line, tell.anchor), (1, 2))
 
 
+def test_a_wrapped_tell_with_inline_code_reaches_its_last_line() -> None:
+    text = "The gap is not `a_long_name` semantic understanding,\nit is time.\n"
+    (tell,) = rules.find_tells(text, {2}, BANNED)
+    expect_equal((tell.line, tell.anchor), (1, 2))
+
+
+def test_a_signpost_is_placed_on_its_own_line() -> None:
+    text = "Intro.\n\nHonestly, it works.\n"
+    (tell,) = rules.find_tells(text, {2, 3}, BANNED)
+    expect_equal((tell.line, tell.anchor), (3, 3))
+    expect_equal(_kinds(text, {2}), [])
+
+
 def test_an_open_fence_is_found_by_its_first_line() -> None:
     expect_equal(rules.open_fence_line("plain\n```\nA crucial line.\n"), 2)
     expect_equal(rules.open_fence_line("```\ncode\n```\n"), None)
 
 
-def test_a_rule_file_with_no_word_list_is_an_error(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("content", "cause"), [(b"# Voice\n", "Banned Vocabulary"), (b"\xff\xfe\xff", "cannot read")]
+)
+def test_an_unusable_rule_file_is_an_error(tmp_path: Path, content: bytes, cause: str) -> None:
     rule = tmp_path / "src/claude/rules/voice.md"
     rule.parent.mkdir(parents=True)
-    rule.write_text("# Voice\n", encoding="utf-8")
-    with pytest.raises(rules.VernacularError, match="Banned Vocabulary"):
+    rule.write_bytes(content)
+    with pytest.raises(rules.VernacularError, match=cause) as caught:
+        rules.load_banned_words(tmp_path)
+    expect(caught.value.code == rules.EXIT_CONFIG, "wrong exit code")
+
+
+def test_a_missing_rule_file_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(rules.VernacularError, match="cannot read"):
         rules.load_banned_words(tmp_path)
 
 
@@ -123,7 +153,8 @@ def _suggest(line: str) -> str | None:
         (f"# Title {EM_DASH} part", "# Title: part"),
         (f"Pages 3{EN_DASH}4.", "Pages 3-4."),
         (f"| a | {EM_DASH} | b |", "| a | - | b |"),
-        (f"{EM_DASH} an item", "- an item"),
+        (f"In 2019{EN_DASH}2021 and 2022 {EN_DASH} 2024.", "In 2019-2021 and 2022-2024."),
+        (f"One thing {EM_DASH}", "One thing,"),
         (f"A crucial thing {EM_DASH} and a robust one.", "An important thing, and a reliable one."),
     ],
 )
@@ -138,6 +169,20 @@ def test_a_suggestion_clears_the_line_it_rewrites() -> None:
 
 @pytest.mark.parametrize("line", ["The security landscape moves.", "Want me to fix this?"])
 def test_a_tell_with_no_plain_word_has_no_suggestion(line: str) -> None:
+    expect_equal(_suggest(line), None)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"{EM_DASH} an item",
+        f"> {EM_DASH} a name",
+        f"**Bold {EM_DASH}** text",
+        f"See https://example.com/a{EM_DASH}b here.",
+        f"Use {EM_DASH} {EM_DASH} now",
+    ],
+)
+def test_a_dash_that_holds_the_markdown_together_has_no_suggestion(line: str) -> None:
     expect_equal(_suggest(line), None)
 
 
