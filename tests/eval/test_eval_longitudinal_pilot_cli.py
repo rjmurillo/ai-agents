@@ -10,8 +10,6 @@ from typing import Any
 
 import pytest
 
-from tests.lib.expectations import expect, expect_equal
-
 EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 if str(EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(EVAL_DIR))
@@ -87,12 +85,11 @@ def test_no_ceiling_never_stops_on_dollars_and_keeps_max_calls(tmp_path: Path) -
     ledger = lp.Ledger(None, 0.25)
     ledger.charge(1000.0)
     records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), ledger)
-    expect_equal([r for r in records if r.get("skipped")], [])
-    expect_equal((ledger.stopped_reason, ledger.overrun_usd), (None, 0.0))
+    skipped = [r for r in records if r.get("skipped")]
+    assert (skipped, ledger.stopped_reason, ledger.overrun_usd) == ([], None, 0.0)
     capped = lp.Ledger(None, 0.25, max_calls=3)
     records, _ = runs(pilot, tmp_path, cli.scripted_runner(pilot), capped)
-    expect_equal(capped.calls, 3)
-    expect("max_calls" in str(capped.stopped_reason), "max_calls did not stop the run")
+    assert (capped.calls, "max_calls" in str(capped.stopped_reason)) == (3, True)
 
 
 # ---- CLI ----
@@ -199,11 +196,10 @@ def test_live_end_to_end_stops_only_at_a_ceiling_that_was_passed(
         ]
     )
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
-    expect_equal((rc, report["mode"], report["complete"]), (0, "live", not ceiling))
-    expect_equal(report["config"]["harness"], "claude-cli 9.9.9")
-    limit = float(ceiling[1]) if ceiling else None
-    expect_equal(report["ceiling"]["ceiling_usd"], limit)
-    expect((report["ceiling"]["spent_usd"] <= 1.2) is bool(ceiling), "wrong spend for the ceiling")
+    got = (rc, report["mode"], report["complete"], report["config"]["harness"])
+    assert got == (0, "live", not ceiling, "claude-cli 9.9.9")
+    spend, limit = report["ceiling"], float(ceiling[1]) if ceiling else None
+    assert (spend["ceiling_usd"], spend["spent_usd"] <= 1.2) == (limit, bool(ceiling))
 
 
 def test_dry_run_cli_writes_report_with_config(tmp_path: Path) -> None:

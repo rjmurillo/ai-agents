@@ -658,8 +658,20 @@ def test_no_ceiling_stops_when_cells_keep_failing(
     _expect_equal(stopped, not good_every, "streak stop")
 
 
-def test_one_hard_task_does_not_stop_the_run(
-    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("only", "started"),
+    [
+        ([], [task for task in TASK_IDS for _ in range(3)]),
+        # With that task alone, the first cell of the second repetition stops the run.
+        (["--task", TASK_IDS[0], "--reps", "3"], [TASK_IDS[0]] * 4),
+    ],
+)
+def test_one_hard_task_does_not_stop_the_other_tasks(
+    clone: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    only: list[str],
+    started: list[str],
 ) -> None:
     seen: list[str] = []
 
@@ -671,8 +683,9 @@ def test_one_hard_task_does_not_stop_the_run(
 
     monkeypatch.setattr(wd, "invoke_cli", fake)
     conditions = [x for name in ("no_skill", "map", "gps") for x in ("--condition", name)]
-    _expect_equal(wd.main(_run_args(clone, tmp_path, "--reps", "1", *conditions)), 1, "exit")
-    _expect_equal(seen, [task for task in TASK_IDS for _ in range(wd.ERROR_STREAK)], "cells")
+    args = _run_args(clone, tmp_path, "--reps", "1", *conditions, *only)
+    _expect_equal(wd.main(args), 1, "exit")
+    _expect_equal(seen, started, "cells started")
 
 
 def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(
@@ -724,7 +737,7 @@ def test_a_marker_needs_a_real_amount(tmp_path: Path, value: Field) -> None:
     # With no ceiling, only a cost that nobody filled in may stay unknown.
     for need_cost in {True, value is None}:
         refusal = str(wd.reconcile_in_flight(tmp_path, need_cost=need_cost))
-        _expect_in(f"cost_usd is {value!r}, which is not an amount", refusal, "refusal")
+        _expect_in(f"no valid cost_usd (found {value!r})", refusal, "refusal")
     _expect("marker kept", ok=(tmp_path / wd.IN_FLIGHT_FILE).exists())
 
 

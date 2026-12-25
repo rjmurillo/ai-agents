@@ -70,9 +70,9 @@ For pipeline_hybrid the trace terms come from its one model sub-step.
 Exit codes:
     0 ok
     1 logic (a cell errored, 3 or more cells in a row errored over more than
-      one task and stopped the run, or `score` found an errored or incomplete
-      matrix; with --ceiling-usd also: the ceiling stopped the run, or a cost
-      was not reported)
+      one task or repetition and stopped the run, or `score` found an errored
+      or incomplete matrix; with --ceiling-usd also: the ceiling stopped the
+      run, or a cost was not reported)
     2 config (bad tasks file, gold exposure, HEAD not base_commit, local
       changes, a held lock, unreadable or confounded runs, bad ceiling, an
       in-flight marker with a bad cost; with --ceiling-usd also: an in-flight
@@ -169,8 +169,8 @@ IN_FLIGHT_FILE = "in_flight.json"
 # Charges of interrupted cells. They are not records. A budget counts them. A run with no
 # ceiling can write one with a null cost, and a later run with a ceiling refuses it.
 CHARGES_FILE = "charges.jsonl"
-# This many errored cells in a row, over more than one task, point at the CLI or the
-# login. One hard task can error in each condition, and those cells run back to back.
+# This many errored cells in a row, over more than one task or repetition, point at the
+# CLI or the login. One hard task can error in each condition, back to back.
 ERROR_STREAK = 3
 # Changed paths named in a dirty-checkout refusal.
 SHOWN_CHANGES = 5
@@ -962,7 +962,7 @@ class _Budget:
 def _cells(
     reps: int, tasks: list[JsonObject], conditions: list[str], done: set[tuple[str, str, int]]
 ) -> list[tuple[int, JsonObject, str]]:
-    # Conditions vary fastest, so a ceiling stop leaves every condition at almost the same depth.
+    # Conditions vary fastest, so an early stop leaves every condition at almost the same depth.
     return [
         (rep, task, condition)
         for rep in range(reps)
@@ -1089,7 +1089,7 @@ def reconcile_in_flight(run_dir: Path, *, need_cost: bool = True) -> str | None:
         return None
     return (
         f"{marker} names a cell that started and has no record, so it may have "
-        f"billed. Its cost_usd is {cost!r}, which is not an amount. "
+        f"billed. It has no valid cost_usd (found {cost!r}). "
         'Add "cost_usd": <amount> from the account usage to that file, '
         "then run again. Do not remove the file."
     )
@@ -1146,7 +1146,7 @@ def _run_locked(
         return 2
     budget = _Budget(args.ceiling_usd, [*prior, *charges])
     errored = any(r["is_error"] for r in prior)
-    streak: list[str] = []
+    streak: list[tuple[str, int]] = []
     done = {(r["condition"], r["task"], r["rep"]) for r in prior}
     with out_path.open("a", encoding="utf-8") as out:
         for rep, task, condition in _cells(args.reps, tasks, conditions, done):
@@ -1165,7 +1165,7 @@ def _run_locked(
                 return _stop(
                     "the CLI reported no cost for this cell, so the ceiling cannot bound it."
                 )
-            streak = [*streak, record["task"]] if record["is_error"] else []
+            streak = [*streak, (record["task"], rep)] if record["is_error"] else []
             if len(streak) >= ERROR_STREAK and len(set(streak)) > 1:
                 return _stop(
                     f"{len(streak)} cells in a row errored, the last with {record['error_kind']}. "
