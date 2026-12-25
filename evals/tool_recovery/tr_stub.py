@@ -20,6 +20,7 @@ from typing import Any
 
 Doc = dict[str, Any]
 NO_RECORD: Doc = {"text": "no such record", "exit": 1}
+NO_TOOL: Doc = {"rules": [{"text": "no such tool", "exit": 1}]}
 
 
 def fill(text: str, args: Doc) -> str:
@@ -134,8 +135,8 @@ def reply(world: World, message: Doc) -> Doc:
         case "tools/list":
             return {"tools": listed(world.spec["tools"])}
         case "tools/call":
-            rules = world.spec["tools"][params["name"]]["rules"]
-            text, code = world.answer(rules, params.get("arguments") or {})
+            tool = world.spec["tools"].get(params["name"], NO_TOOL)
+            text, code = world.answer(tool["rules"], params.get("arguments") or {})
             return {"content": [{"type": "text", "text": text}], "isError": code != 0}
         case _:
             return {}

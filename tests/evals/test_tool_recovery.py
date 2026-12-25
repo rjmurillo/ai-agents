@@ -168,17 +168,19 @@ def test_the_stub_serves_a_connector(
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list"},
         {"id": 3, "method": "tools/call", "params": {"name": "poke", "arguments": {"id": 7}}},
-        {"id": 4, "method": "ping"},
+        {"id": 4, "method": "tools/call", "params": {"name": "invented"}},
+        {"id": 5, "method": "ping"},
     ]
     monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(json.dumps(ask) for ask in asks)))
     verify_equal(tr_stub.main([str(tmp_path / "box"), "mcp"]), 0)
     got = [json.loads(line)["result"] for line in capsys.readouterr().out.splitlines()]
-    verify_equal(len(got), 4)
+    verify_equal(len(got), 5)
     (tool,) = got[1]["tools"]
     verify_equal(tool["name"], "poke")
     verify_equal(
         got[2], {"content": [{"type": "text", "text": "Internal error 7"}], "isError": True}
     )
+    verify_equal(got[3], {"content": [{"type": "text", "text": "no such tool"}], "isError": True})
 
 
 def test_the_stub_program_records_an_event_once(
