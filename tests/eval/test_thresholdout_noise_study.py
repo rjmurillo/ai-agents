@@ -210,6 +210,20 @@ class TestSimulation:
         assert climbing < 0.05
         assert study.measure(world, blind, loops=200, seed=1).false_accept > 0.9
 
+    def test_the_restarting_proposer_gets_more_tries_past_a_one_bit_gate(self) -> None:
+        # Hiding the gain pins the climbing proposer to its first edit, so on
+        # its own it makes the one-bit arm look safer than it is.
+        world = study.World(held=40, opt=60, scorer_flip=0.0, horizon=50)
+        spec = study.Spec("one_bit", cap=50, bar=0.1, no_loss=False)
+        rates = {
+            keep: study._loop_rate(
+                study.replace(world, climb_keep=keep), spec, loops=300, seed=1, with_real=False
+            )
+            for keep in (0.0, study.CLIMB_KEEP)
+        }
+        assert rates[0.0] > rates[study.CLIMB_KEEP] + 0.1
+        assert study.measure(world, spec, loops=300, seed=1).false_accept >= rates[0.0] - 0.08
+
     def test_a_ceiling_skips_the_power_run(self) -> None:
         world = study.World(held=8, opt=12, scorer_flip=5 / 24)
         rates = study.measure(world, study.Spec("gate"), loops=50, seed=1, ceiling=0.0)

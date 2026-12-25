@@ -10,9 +10,11 @@ al., arXiv:1506.02629. The control arm is the same mechanism with zero noise, so
 gap between the two is what the noise buys. A second control has zero noise and
 shows the proposer one bit, as the ADR-087 controller does.
 
-Every rate is the worst case over two proposers. A climbing proposer reuses its
-best-scoring edit. A memorizing proposer lifts the optimize group as much as a
-real edit does and lifts nothing else, which is the threat ADR-087 names.
+Every rate is the worst of three proposers. A climbing proposer reuses its
+best-scoring edit. A memorizing proposer also lifts the optimize group as much as
+a real edit does and lifts nothing else, which is the threat ADR-087 names. A
+restarting proposer memorizes too, but drafts each candidate from scratch, which
+gives the most independent tries.
 
 Run this file with ``uv run python <file> --output rows.csv``.
 """
@@ -281,6 +283,7 @@ class World:
     horizon: int = HORIZON
     drafts: int = DRAFTS
     memorizes: bool = False
+    climb_keep: float = CLIMB_KEEP
 
 
 @dataclass(frozen=True)
@@ -352,7 +355,7 @@ def run_loop(rng: random.Random, world: World, spec: Spec, *, with_real: bool) -
         real = step == real_at
         edit = _draft(rng, world.held, world, real=real)
         if best is not None and not real:
-            keep = bernoulli_mask(rng, world.held, CLIMB_KEEP)
+            keep = bernoulli_mask(rng, world.held, world.climb_keep)
             edit = _Edit(
                 best.fixes & keep | edit.fixes & ~keep,
                 best.breaks & keep | edit.breaks & ~keep,
@@ -393,14 +396,19 @@ def _loop_rate(world: World, spec: Spec, *, loops: int, seed: int, with_real: bo
     return ends.count("real" if with_real else "false") / loops
 
 
+# (memorizes, climb_keep): restarting, climbing, memorizing. The restarting one
+# goes first because it breaks the ceiling most often, which ends a run early.
+PROPOSERS = ((True, 0.0), (False, CLIMB_KEEP), (True, CLIMB_KEEP))
+
+
 def measure(
     world: World, spec: Spec, *, loops: int, seed: int, ceiling: float | None = None
 ) -> Rates:
-    """Estimate the worst rates over both proposers.
+    """Estimate the worst rates over ``PROPOSERS``.
 
     With a ``ceiling``, power is not simulated for a setting that breaks it.
     """
-    worlds = [replace(world, memorizes=memorizes) for memorizes in (False, True)]
+    worlds = [replace(world, memorizes=memorizes, climb_keep=keep) for memorizes, keep in PROPOSERS]
     false = 0.0
     for each in worlds:
         false = max(false, _loop_rate(each, spec, loops=loops, seed=seed, with_real=False))
