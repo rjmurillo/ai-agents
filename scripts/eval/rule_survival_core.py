@@ -25,7 +25,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
 #: The item that deletes the whole skill, and the pass that deletes nothing.
@@ -33,11 +33,11 @@ WHOLE_SKILL = "skill"
 BASELINE = "baseline"
 #: One-sided error rate for one rule, shared over the cases it is scored on.
 ALPHA = 0.05
-#: A fall that is still not clear after this many runs without the rule counts as no protection.
+#: A fall with p above `ALPHA` after this many runs without the rule counts as no protection.
 RESOLVE_RUNS = 6
 #: A shorter line (a list marker, a table rule) can repeat by chance, so it is not a copy.
 MIN_COPY_CHARS = 40
-#: File types the scratch root never holds, so no run can depend on them.
+#: Case files that `build_root` in `evals/skills/run.py` leaves out, so no run can depend on them.
 NOT_COPIED = frozenset({".json", ".jsonl", ".py", ".pyc"})
 
 PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN = "protected", "unprotected", "unknown", "not-run"
@@ -180,27 +180,31 @@ def delete_rule(skill_dir: Path, item: str) -> Deletion:
     return Deletion(len(block), copies)
 
 
-def tree_digest(folder: Path) -> str:
-    """Hash the names and bytes of each case file the host reads: the prompt and the graders.
+def tree_digest(folder: Path, skip: Collection[str] = (), leave_out: str = "") -> str:
+    """Hash the names and bytes of the files under `folder`.
 
-    `build_root` in `evals/skills/run.py` leaves the `NOT_COPIED` files out of the scratch root.
+    Args:
+        folder: The directory to hash.
+        skip: File suffixes to leave out.
+        leave_out: One top-level directory to leave out.
 
     Returns:
         A SHA-256 hex digest.
     """
     digest = hashlib.sha256()
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-        if path.suffix in NOT_COPIED:
+        parts = path.relative_to(folder).parts
+        if path.suffix in skip or "__pycache__" in parts or parts[0] == leave_out:
             continue
         data = path.read_bytes()
-        digest.update(f"{path.relative_to(folder).as_posix()}\0{len(data)}\0".encode())
+        digest.update(f"{'/'.join(parts)}\0{len(data)}\0".encode())
         digest.update(data)
     return digest.hexdigest()
 
 
-def text_digest(text: str) -> str:
-    """Return the SHA-256 hex digest of a text."""
-    return hashlib.sha256(text.encode()).hexdigest()
+def case_digest(folder: Path) -> str:
+    """Hash the prompt and the graders of one case."""
+    return tree_digest(folder, NOT_COPIED)
 
 
 def fall_p(base: Tally, cut: Tally) -> float:
@@ -240,7 +244,7 @@ def judge(
         return _verdict(UNPROTECTED, why)
     if not any(cut.get(c, Tally(0, 0)).scored for c in scope):
         return _verdict(NOT_RUN, "the rule was not deleted on this corpus")
-    blank = [c for c in scope if not cut.get(c, Tally(0, 0)).scored or not base[c].scored]
+    blank = [c for c in scope if not (cut.get(c, Tally(0, 0)).scored and base[c].scored)]
     scored = [c for c in scope if c not in blank]
     rate = {c: (base[c].passes / base[c].scored, cut[c].passes / cut[c].scored) for c in scored}
     drop = sum(b - a for b, a in rate.values()) / len(scored) if scored else None
@@ -248,7 +252,9 @@ def judge(
     clear = [c for c in fell if fall_p(base[c], cut[c]) <= ALPHA / len(scope)]
     if clear:
         return _verdict(PROTECTED, f"{len(clear)} case(s) fall", clear, drop=drop)
-    unsure = blank + [c for c in fell if cut[c].scored < RESOLVE_RUNS]
+    # A fall between the two thresholds stays open: it is too large to call the rule unprotected.
+    few = [c for c in fell if cut[c].scored < RESOLVE_RUNS or fall_p(base[c], cut[c]) <= ALPHA]
+    unsure = blank + few
     if unsure:
         return _verdict(UNKNOWN, "needs more runs", confirm=unsure, drop=drop)
     return _verdict(UNPROTECTED, "no case clearly falls", drop=drop)

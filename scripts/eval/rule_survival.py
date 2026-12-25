@@ -7,7 +7,7 @@
     check   the gate step: may a level score be cited as evidence that these rules are safe to cut?
 
 `run` spends model calls; `--dry-run` prints the plan and spends none. The cases and graders are
-copied byte for byte into each pass, and `report` refuses passes whose copies differ. Run the
+copied unchanged into each pass, and `report` refuses passes whose copies differ. Run the
 baseline first, then `skill` (the whole skill), then rules. A case that fails the baseline, or
 that still passes without the whole skill, cannot fall for one rule, so later passes leave it out.
 
@@ -48,11 +48,11 @@ from rule_survival_core import (
     Deletion,
     SurvivalError,
     Tally,
+    case_digest,
     delete_rule,
     item_text,
     judge,
     rule_items,
-    text_digest,
     tree_digest,
 )
 
@@ -68,6 +68,10 @@ JUDGE_MODEL = "claude-sonnet-5-5"
 CONCURRENCY = 8
 GIT_TIMEOUT_S = 30
 META = "survival.json"
+
+META_KEYS = frozenset({
+    "skill", "split", "item", "commit", "cases", "plugin_sha256", "skill_sha256", "deleted_copies"
+})  # fmt: skip
 
 JsonDict = dict[str, Any]
 
@@ -151,19 +155,25 @@ def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
     for out in outs:
         for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
             if (path.parent / "result.json").is_file():
-                meta = json.loads(_read(path))
+                meta = cast("JsonDict", load_result(path))
+                if missing := sorted(META_KEYS - meta.keys()):
+                    msg = f"{path} has no {', '.join(missing)}"
+                    raise SurvivalError(msg)
                 passes.append({**meta, "result": load_result(path.parent / "result.json")})
     return passes
 
 
 def _tallies(passes: Sequence[JsonDict]) -> dict[str, Tally]:
+    """Add up the graded runs per case. A selected case with no graded run is 0 of 0, not absent."""
     trust = _trust()
     total: dict[str, Tally] = {}
     for one in passes:
         prefix = f"{one['skill']}."
         names = [prefix + case for case in one["cases"]]
+        for case in one["cases"]:
+            total.setdefault(case, Tally(0, 0))
         for name, stats in trust.subset_fractions(one["result"], names).items():
-            old = total.get(name.removeprefix(prefix), Tally(0, 0))
+            old = total[name.removeprefix(prefix)]
             new = Tally(old.passes + stats["passes"], old.scored + stats["scored"])
             total[name.removeprefix(prefix)] = new
     return total
@@ -187,15 +197,16 @@ def scope_for(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> 
     if not base:
         msg = f"run --item {BASELINE} for {skill}/{split} first"
         raise SurvivalError(msg)
-    passing = [c for c, t in base.items() if t.passes]
+    # A case with no graded run stays in scope, so the verdict is unknown and not unprotected.
+    passing = [c for c, t in base.items() if t.passes or not t.scored]
     if item == WHOLE_SKILL:
         return passing
     whole = _tallies(_of(passes, skill, split, WHOLE_SKILL))
     if not whole:
         msg = f"run --item {WHOLE_SKILL} for {skill}/{split} first"
         raise SurvivalError(msg)
-    # An unscored case stays in scope: it is not known to pass without the skill.
-    level = {c for c, t in whole.items() if t.scored and _rate(t) >= _rate(base[c])}
+    both = [c for c, t in whole.items() if t.scored and base[c].scored]
+    level = {c for c in both if _rate(whole[c]) >= _rate(base[c])}
     return [c for c in passing if c not in level]
 
 
@@ -220,16 +231,18 @@ def survival_builder(
     def build(repo: Path, work: Path, **_: list[str] | None) -> Path:
         root: Path = runner.build_root(repo, work, only=[f"{skill}/{c}" for c in meta["cases"]])
         target = root / "skills" / skill
+        whole = {"plugin_sha256": tree_digest(root, leave_out="evals")}
+        whole["skill_sha256"] = tree_digest(target)
         gone = Deletion(0, 0)
         if item == WHOLE_SKILL:
             shutil.rmtree(target)
         elif item != BASELINE:
             gone = delete_rule(target, item)
-        copied = {c: tree_digest(root / "evals" / skill / c) for c in meta["cases"]}
+        copied = {c: case_digest(root / "evals" / skill / c) for c in meta["cases"]}
         if copied != meta["cases"]:
             msg = "the copied cases differ from the frozen cases"
             raise ValueError(msg)
-        record = {**meta, "deleted_chars": gone.chars, "deleted_copies": gone.copies}
+        record = {**meta, **whole, "deleted_chars": gone.chars, "deleted_copies": gone.copies}
         (work / META).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         return root
 
@@ -282,8 +295,7 @@ def cmd_run(args: argparse.Namespace, runner: SkillsRunner | None = None) -> int
         "item": item,
         "commit": _head(args.root),
         "model": args.model,
-        "skill_sha256": text_digest(text),
-        "cases": {c: tree_digest(folder / c) for c in cases},
+        "cases": {c: case_digest(folder / c) for c in cases},
     }
     host = cast("Any", runner or load_skills_runner(args.root))
     work = _next_pass(out / f"{skill}.{split}" / item)
@@ -331,9 +343,11 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
         SurvivalError: The passes do not share one skill text or one copy of a case.
     """
     mine = [p for p in passes if (p["skill"], p["split"]) == (skill, split)]
-    text = _read(skill_file(root, skill))
-    if _one({p["skill_sha256"] for p in mine}, "skill text") != text_digest(text):
-        msg = f"{skill}/SKILL.md changed after the passes ran"
+    path = skill_file(root, skill)
+    text = _read(path)
+    _one({p["plugin_sha256"] for p in mine}, "plugin version")
+    if _one({p["skill_sha256"] for p in mine}, "skill version") != tree_digest(path.parent):
+        msg = f"the files of {skill} changed after the passes ran"
         raise SurvivalError(msg)
     frozen: dict[str, str] = {}
     for one in mine:
@@ -352,7 +366,6 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
         items.append(
             {
                 "item": item,
-                "sha256": text_digest(text if item == WHOLE_SKILL else item_text(text, item)),
                 **verdict,
                 "cases": {c: [*base[c], *cut.get(c, Tally(0, 0))] for c in scope},
                 "deleted_copies": max((p["deleted_copies"] for p in ran), default=0),
@@ -362,7 +375,7 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     return {
         "skill": skill,
         "split": split,
-        "skill_sha256": text_digest(text),
+        "skill_sha256": tree_digest(path.parent),
         "case_sha256": frozen,
         "baseline": {c: list(t) for c, t in base.items()},
         "cases_that_need_the_skill": needed,
@@ -448,7 +461,11 @@ def cmd_report(args: argparse.Namespace) -> int:
     Returns:
         0.
     """
-    report = build_report(args.root, args.runs_dir)
+    try:
+        report = build_report(args.root, args.runs_dir)
+    except (KeyError, TypeError, AttributeError) as exc:
+        msg = f"a pass holds a result this check cannot read: {exc!r}"
+        raise SurvivalError(msg) from exc
     args.out.mkdir(parents=True, exist_ok=True)
     data = json.dumps(report, indent=2) + "\n"
     (args.out / "report.json").write_text(data, encoding="utf-8")
@@ -469,14 +486,13 @@ def _refusal(root: Path, corpora: Mapping[str, JsonDict], name: str) -> str:
     if corpus is None or row is None:
         return "the report does not measure it"
     folder = root / "evals" / "skills" / skill
-    stale = [c for c, sha in corpus["case_sha256"].items() if tree_digest(folder / c) != sha]
+    stale = [c for c, sha in corpus["case_sha256"].items() if case_digest(folder / c) != sha]
     if stale:
         return f"stale: these cases changed after the report: {', '.join(stale)}"
-    text = _read(skill_file(root, skill))
-    if item != WHOLE_SKILL and item not in rule_items(text):
-        return "stale: the skill no longer has this rule; check the version before the cut"
-    if text_digest(text if item == WHOLE_SKILL else item_text(text, item)) != row["sha256"]:
-        return "stale: the text changed after the report"
+    if tree_digest(skill_file(root, skill).parent) != corpus["skill_sha256"]:
+        return "stale: the skill changed after the report; check the version before the cut"
+    if moved := set(row["protective_cases"]) - set(split_cases(root, skill, corpus["split"])):
+        return f"stale: no longer in the {corpus['split']} split: {', '.join(sorted(moved))}"
     return "" if row["status"] == PROTECTED else f"{row['status']}: {row['reason']}"
 
 
@@ -567,7 +583,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return int(args.func(args))
-    except (SurvivalError, AuditError) as exc:
+    except (SurvivalError, AuditError, OSError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
 

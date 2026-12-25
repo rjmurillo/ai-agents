@@ -234,6 +234,12 @@ def test_an_unscored_case_is_unknown_not_a_pass_or_a_fall() -> None:
     expect_equal((row["status"], row["confirm_cases"]), ("unknown", ["B"]))
 
 
+def test_a_large_fall_between_the_thresholds_stays_open() -> None:
+    base = {f"C{i}": Tally(6, 6) for i in range(7)}
+    row = core.judge(base, {**base, "C0": Tally(1, 6)}, list(base))
+    expect_equal((row["status"], row["confirm_cases"]), ("unknown", ["C0"]))
+
+
 def test_no_run_and_no_scope() -> None:
     expect_equal(core.judge({"C": Tally(6, 6)}, {}, ["C"])["status"], "not-run")
     expect_equal(core.judge({}, {}, [], whole=True)["status"], "unprotected")
@@ -296,6 +302,32 @@ def test_partial_pass_is_incomplete(repo: Path, tmp_path: Path, host: Host) -> N
     expect_equal(run(repo, tmp_path / "o", "baseline"), 1)
 
 
+def test_an_errored_baseline_case_makes_each_rule_unknown(
+    repo: Path, tmp_path: Path, host: Host
+) -> None:
+    out = tmp_path / "o"
+    host.error = "boom"
+    run(repo, out, "baseline", "--case", "C1")
+    host.error = None
+    run(repo, out, "baseline", "--case", "C2")
+    run(repo, out, "skill")
+    run(repo, out, "intro-3")
+    rows = {r["item"]: r for r in report(repo, out, tmp_path / "p")["corpora"][0]["items"]}
+    expect_equal((rows["intro-3"]["status"], rows["intro-3"]["confirm_cases"]), ("unknown", ["C1"]))
+
+
+@pytest.mark.usefixtures("host")
+def test_screening_and_confirming_passes_are_pooled(repo: Path, tmp_path: Path) -> None:
+    out = tmp_path / "o"
+    for item in ("baseline", "skill"):
+        run(repo, out, item, "--runs", "6")
+    run(repo, out, "intro-2", "--runs", "1")
+    run(repo, out, "intro-2", "--runs", "5", "--case", "C1")
+    rows = {r["item"]: r for r in report(repo, out, tmp_path / "p")["corpora"][0]["items"]}
+    expect_equal(rows["intro-2"]["cases"]["C1"], [6, 6, 0, 6])
+    expect_equal(rows["intro-2"]["status"], "protected")
+
+
 def test_errored_runs_do_not_protect(repo: Path, tmp_path: Path, host: Host) -> None:
     out = tmp_path / "o"
     for item in ("baseline", "skill"):
@@ -345,6 +377,42 @@ def test_check_refuses_stale_and_unmeasured_rules(
     skill.write_text(SKILL, encoding="utf-8")
     write_grader(repo / "evals/skills/demo/C1", "token", 'type: "regex"\npattern: "new"')
     expect_equal(rs.main([*argv, "demo/intro-2"]), 1)
+
+
+@pytest.mark.usefixtures("host")
+def test_check_refuses_a_moved_case_and_a_changed_or_missing_skill(
+    repo: Path, tmp_path: Path
+) -> None:
+    _, path = measured(repo, tmp_path, "intro-2")
+    argv = ["--root", str(repo), "check", str(path), "demo/intro-2"]
+    expect_equal(rs.main(argv), 0)
+    split = repo / "evals/skills/demo/split.json"
+    before = split.read_text(encoding="utf-8")
+    split.write_text(json.dumps({"splits": {"sel": ["C2"], "train": ["C1"]}}), encoding="utf-8")
+    expect_equal(rs.main(argv), 1)
+    split.write_text(before, encoding="utf-8")
+    other = repo / "src/claude/skills/demo/references/more.md"
+    other.write_text("changed", encoding="utf-8")
+    expect_equal(rs.main(argv), 1)
+    (repo / "src/claude/skills/demo").rename(tmp_path / "gone")
+    expect_equal(rs.main(argv), 1)
+
+
+@pytest.mark.usefixtures("host")
+def test_a_plugin_change_between_passes_and_broken_files_are_refused(
+    repo: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "o"
+    run(repo, out, "baseline")
+    argv = ["--root", str(repo), "report", str(out), "--out"]
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    (repo / "src/claude/hook.py").write_text("new", encoding="utf-8")
+    run(repo, out, "skill")
+    expect_equal(rs.main([*argv, str(tmp_path / "p")]), 2)
+    meta = out / "demo.sel/skill/1/survival.json"
+    for broken in ("{", "{}"):
+        meta.write_text(broken, encoding="utf-8")
+        expect_equal(rs.main([*argv, str(tmp_path / "p")]), 2)
 
 
 def test_check_refuses_a_file_that_is_not_a_report(repo: Path, tmp_path: Path) -> None:
