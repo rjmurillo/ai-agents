@@ -35,11 +35,10 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
-# Shipped skills that do not carry the preamble yet (issue #7885).
-# skillopt: the gap audit rules it a driver (G-101), so decision 7 gates any
-# change to its prompt surface. Remove a name here when its skill gains the
-# include.
-DEFERRED = frozenset({"skillopt"})
+# Every shipped skill carries the preamble (issue #7885). A new name here needs
+# an ADR-130 record edit that gives the reason. Remove the name when the skill
+# gains the include.
+DEFERRED: frozenset[str] = frozenset()
 
 # (anchor phrase, source rule file). Each appears verbatim in BOTH the partial
 # and the source rule.

@@ -1101,6 +1101,30 @@ For PRs where the contextual section allowlist does not fit (e.g. a bold or bull
 4. When run in CI, the bypass also appends a structured record to `GITHUB_STEP_SUMMARY` (marker: `<!-- DESCRIPTION-VALIDATION-BYPASS -->`) so audit tooling can count usage without parsing logs
 5. Use this sparingly; prefer rewriting the description to use a contextual section
 
+#### Bypassing the Vernacular Gate
+
+The `Vernacular Gate` check scans the lines a PR changes in Markdown files and templates, and the PR description, for AI vernacular and banned words. It skips generated copies, `.agents/archive/`, `evals/`, and `tests/`. When it fails, `Vernacular Suggestions` scans the same commit and posts a review:
+
+- A banned word on its own with a plain synonym gets a suggestion you can apply, unless the word looks like a flag (`--word`) or a key (`word:`). So does a dash, unless the change could break the Markdown around it.
+- Any other finding, such as contrast framing, gets a comment only, because it needs a rewrite.
+- A finding in the PR description is an annotation on the check, because GitHub has no line to comment on.
+- One review holds at most 30 comments. The check log lists every finding.
+
+The check ignores `comprehensive`, `nuanced`, `moreover`, and `additionally`, which `prose_lint.py` rates as low signal. It also ignores a PR description that Renovate or Dependabot wrote.
+
+Scan the changed files before you push. This does not read the PR description:
+
+```bash
+python3 scripts/ci/vernacular_gate.py --base-ref origin/main
+```
+
+Rewrite the line, or put a literal use in backticks. When a finding is a false positive, ask a human maintainer for the `ci:skip-vernacular` label. Do not apply it yourself.
+
+1. A human maintainer MUST add the `ci:skip-vernacular` label (case-insensitive match)
+2. The check re-runs when the label is added or removed, and the job summary records how many findings the label lifted
+3. The scan still prints each finding, but it exits 0 and no suggestion is posted
+4. The label does not lift the PR description check, which rejects dashes on its own
+
 ### Spec Reference Best Practices
 
 For traceability and AI-assisted validation:
