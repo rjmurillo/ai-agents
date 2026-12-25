@@ -178,7 +178,7 @@ Nothing to adopt. aspire.dev declares `.mcp.json`, `.agents/skills`, and
 
 - The owner changes ADR-114 to let a scheduled job call a model without a reviewer.
   An organization with central Copilot billing, or identity federation, then removes
-  the stored token. Neither is enough alone.
+  the stored token. Central billing or federation is not enough without the ADR change.
 - Even then, the chore must need a model's judgment and have no script.
 
 ## Limits
