@@ -49,3 +49,14 @@ The gate, budget, fence guard, and buffer must be exact and reproducible, so
 they live in the bundled `skillopt.py`. The agent supplies rollouts and
 reflection. Keeping the decision in a script stops the author from grading
 its own edit.
+
+## What it does not measure
+
+SkillOpt compares incumbent against candidate. It never measures skill against
+no skill. That baseline lives in `skill-bootstrap`'s `bootstrap_eval.py score`.
+
+## Extension Points
+
+- A new acceptance rule belongs in `pair-gate`, with a test, not in prose.
+- A new session source belongs in `mine_sessions.py sources` and its table
+  in `references/cross-machine-mining.md`.

@@ -234,6 +234,11 @@ the whole batch.
   still be well formed.
 - CRLF documents keep their line endings.
 
+`skillopt.py apply` exits 2 on a usage or validation error, not a gate loss:
+an empty `sel` split, an incumbent `--out`, budget overflow, a bad anchor, a
+protected fence, marker text in a patch, or a new MUST failure from
+skillforge's `lint_skill_frontmatter.py`.
+
 ## 3. Results (`*_results.json`)
 
 Per-task outcomes recorded after one rollout. The incumbent, the candidate,
