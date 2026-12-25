@@ -99,7 +99,7 @@ passes.
 | Keep the `O_EXCL` lock | 2/9 | No change | Needs a hand; the hand can buy a free consultation | It is the defect |
 | Expiry with no fence | 4/9 | Small | A paused holder writes after a takeover | It automates the free consultation |
 | Operating-system lock held for the whole gate | 4/9 | Smallest; a killed holder blocks nobody for even a second | A stopped holder blocks every gate, and clearing its file reopens the race | Removing the file still buys a free consultation |
-| The same lock, with the file checked at the ledger write | 6/9 | No clock; no guard file; a killed holder blocks nobody; clearing by hand is safe except in a short window between the check and the write | A stopped or hung holder blocks every gate until someone acts | It has no expiry, which ADR-087 and issue #7688 require |
+| The same lock, with the file checked at the ledger write | 6/9 | No clock; no guard file; a killed holder blocks nobody; clearing by hand is safe except in a short window between the check and the write | A stopped or hung holder blocks every gate until someone acts | It has no expiry, which ADR-087 and issue #7688 (2026-11-26) require |
 | Lease, renewal, fence | 9/9 | Covers killed, paused, racing, and hand-cleared holders | A guard file and a record file per group; up to 60 seconds of waiting | Chosen |
 
 The fourth row is the closest call. Two of its three misses follow from having

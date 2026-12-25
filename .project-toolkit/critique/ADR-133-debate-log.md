@@ -6,9 +6,9 @@
 - Outcome: consensus in round 1. Three accept, three disagree-and-commit, no
   block. Status moves to `accepted`.
 - Factual checks are in the [claims ledger](ADR-133-claims-ledger.md).
-- Related work: PR #3430 added the lock, PR #7784 added the operating-system
-  lock, PR #8289 pinned the ledger root for controller runs. No open PR claims
-  the issue.
+- Related work: PR #3430 (2026-07-27) added the lock, PR #7784 (2026-11-27)
+  added the operating-system lock, PR #8289 (2026-12-20) pinned the ledger root
+  for controller runs. No open PR claims the issue.
 
 ## Round 1
 
