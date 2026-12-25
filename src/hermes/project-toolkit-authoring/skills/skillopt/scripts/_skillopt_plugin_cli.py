@@ -283,12 +283,12 @@ def _cmd_ledger_init(args: argparse.Namespace) -> int:
     stages: dict[str, float | None] = {}
     for item in args.stage:
         name, has_cap, cap = item.partition("=")
+        if not name or name in stages:
+            raise SkillOptError("--stage must be NAME or NAME=CAP_USD, once for each NAME")
         try:
             stages[name] = float(cap) if has_cap else None
         except ValueError as exc:
             raise SkillOptError("--stage must be NAME or NAME=CAP_USD") from exc
-        if not name:
-            raise SkillOptError("--stage must be NAME or NAME=CAP_USD")
     init_ledger(Path(args.ledger), args.ceiling_usd, stages, args.inflight_allowance_usd)
     return 0
 

@@ -79,6 +79,12 @@ def test_ledger_init_refuses_a_bad_stage(ledger: Path, stage: str) -> None:
     expect_equal(_init(ledger, "--stage", stage), 2)
 
 
+@pytest.mark.parametrize("again", ["a", "a=9"])
+def test_ledger_init_refuses_a_repeated_stage(ledger: Path, again: str) -> None:
+    expect_equal(_init(ledger, "--stage", "a=5", "--stage", again), 2)
+    expect(not ledger.exists(), "a refused header reached the ledger")
+
+
 # The first pass has no history to project from, and that refuses only under a limit.
 @pytest.mark.parametrize("projection", [(), ("--planned-runs", "3")])
 def test_no_limit_needs_no_projection_and_sends_no_host_cap(
