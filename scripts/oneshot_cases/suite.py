@@ -9,10 +9,12 @@ import ast
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 #: A shorter expected text is too common to say what a test needs.
 MIN_TEXT = 4
+#: The name of a stand-in for a base class that the file does not define.
+ELSEWHERE = "?"
 
 
 class NodeId(NamedTuple):
@@ -44,7 +46,8 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
         class also holds what it inherits from a class of the same file.
     """
     found: dict[tuple[str, str], ast.AST] = {}
-    whole: dict[str, bool] = {}  # per class: are all its ancestors in this file
+    methods: dict[str, dict[str, ast.AST]] = {}  # per class: what its own body defines
+    shadows: dict[str, type] = {"object": object}  # empty classes, for Python's method order
 
     def visit(parent: ast.AST, group: str) -> None:
         for node in ast.iter_child_nodes(parent):
@@ -58,18 +61,19 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
                 visit(node, group)
 
     def inherit(node: ast.ClassDef, group: str, own: str) -> None:
-        whole[own] = False
-        for base in node.bases:
-            name = ast.unparse(base)
-            holder = next((at for at in (f"{group}.{name}", name) if at in whole), "")
-            taken = {
-                (own, name): code for (at, name), code in found.items() if holder and at == holder
-            }
-            for key, code in taken.items():
-                found.setdefault(key, code)
-            if not whole.get(holder):
-                return  # a class of another file can win over the bases after it
-        whole[own] = True
+        methods[own] = {name: code for (at, name), code in found.items() if at == own}
+        names = [ast.unparse(base) for base in node.bases]
+        near = [shadows.get(f"{group}.{name}", shadows.get(name)) for name in names]
+        bases = [base or type(ELSEWHERE, (), {}) for base in near]
+        try:
+            shadows[own] = type(own, tuple(bases), {})
+        except TypeError:  # Python would refuse this class too
+            shadows[own] = type(own, (type(ELSEWHERE, (), {}),), {})
+        for ancestor in shadows[own].__mro__[1:-1]:
+            if ancestor.__name__ == ELSEWHERE:
+                return  # its methods are unknown, and they win over what follows
+            for name, code in methods[ancestor.__name__].items():
+                found.setdefault((own, name), code)
 
     visit(tree, "")
     return found
@@ -136,17 +140,30 @@ def import_time_names(source: str) -> set[str]:
     return names
 
 
-def _named_texts(body: Iterable[ast.AST]) -> dict[str, ast.Constant]:
+def _statements(body: Iterable[ast.AST]) -> Iterator[ast.AST]:
+    """
+    Yields:
+        The statements of a module or class body, also inside its blocks.
+    """
+    for node in body:
+        yield node
+        if isinstance(node, _BLOCKS):
+            yield from _statements(ast.iter_child_nodes(node))
+
+
+def _named_texts(nodes: Iterable[ast.AST]) -> dict[str, list[ast.Constant]]:
     """
     Returns:
-        The names that statements bind to one plain constant.
+        Per name, every plain constant that a statement binds to it.
     """
-    found: dict[str, ast.Constant] = {}
-    for node in body:
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            found |= {item.id: node.value for item in targets if isinstance(item, ast.Name)}
-    return found
+    bound = [
+        (item.id, node.value)
+        for node in nodes
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant)
+        for item in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(item, ast.Name)
+    ]
+    return {name: [text for other, text in bound if other == name] for name, _ in bound}
 
 
 def _asserted_text(node: ast.AST, tree: ast.Module) -> set[str]:
@@ -156,9 +173,9 @@ def _asserted_text(node: ast.AST, tree: ast.Module) -> set[str]:
         name stands for its constant in the test or the module, and an attribute
         for the constant of that name in any class of the file.
     """
-    known = {**_named_texts(tree.body), **_named_texts(ast.walk(node))}
+    known = {**_named_texts(_statements(tree.body)), **_named_texts(ast.walk(node))}
     classes = [item for item in ast.walk(tree) if isinstance(item, ast.ClassDef)]
-    held = [_named_texts(item.body) for item in classes]
+    held = [_named_texts(_statements(item.body)) for item in classes]
     asserts = [item.test for item in ast.walk(node) if isinstance(item, ast.Assert)]
     keywords = [item for item in ast.walk(node) if isinstance(item, ast.keyword)]
     roots = [*asserts, *(item.value for item in keywords if item.arg == "match")]
@@ -166,8 +183,9 @@ def _asserted_text(node: ast.AST, tree: ast.Module) -> set[str]:
     constants = [item for item in used if isinstance(item, ast.Constant)]
     names = {item.id for item in used if isinstance(item, ast.Name)}
     attributes = {item.attr for item in used if isinstance(item, ast.Attribute)}
-    constants += [known[name] for name in names & known.keys()]
-    constants += [texts[name] for texts in held for name in attributes & texts.keys()]
+    constants += [text for name in names & known.keys() for text in known[name]]
+    for bound in held:
+        constants += [text for name in attributes & bound.keys() for text in bound[name]]
     texts = {item.value.strip() for item in constants if isinstance(item.value, str)}
     return {text for text in texts if len(text) >= MIN_TEXT}
 

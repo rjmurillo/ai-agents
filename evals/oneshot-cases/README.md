@@ -232,6 +232,11 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   behind a constant. The code now follows the name, and a rebuild drops one of the
   185 ready rows, `PR7115-4d628c64` (2026-12-25). Its run ended as
   `other-failure`, so it is not a counted case, and its row stays as it ran.
+- **The screen reads the test code, it does not run it.** It follows a name to a
+  plain constant. It does not follow a computed text, an import, or a
+  `parametrize` row. In 3 ready cases, such a row holds an unseen message
+  (2026-12-25). One of them is counted, `PR6360-6a696fd6`. There, 8 hidden tests
+  repeated the reviewed failure, and only 4 rows of that test are among the 14.
 - **A long number reads as an object id.** The failure line drops tokens of 7 to
   40 hex characters that hold a digit, so 2 long decimal numbers look the same.
   That touches 2 of the 861 frozen lines (2026-12-24), both in the counted case

@@ -90,6 +90,7 @@ def test_a_test_inside_a_block_does_not_spoil_the_file() -> None:
 
 
 OTHER = "class A:\n    TEXT = 'load path'\n"
+NAMED = "def test_new():\n    assert TEXT in load()\n"
 USES = "def test_new():\n    assert B.TEXT in load()\n"
 
 
@@ -108,6 +109,13 @@ USES = "def test_new():\n    assert B.TEXT in load()\n"
             "hidden-text",
         ),
         (f"TEXT = 'bad header'\n{OTHER}def test_new():\n    load(match=TEXT)\n", "hidden-text"),
+        (
+            f"if load:\n    TEXT = 'bad header'\nelse:\n    TEXT = 'load path'\n{NAMED}",
+            "hidden-text",
+        ),
+        (f"try:\n    TEXT = 'bad header'\nexcept OSError:\n    pass\n{NAMED}", "hidden-text"),
+        (f"class B:\n    if load:\n        TEXT = 'bad header'\n{USES}", "hidden-text"),
+        (f"def test_other():\n    TEXT = 'bad header'\n{NAMED}", None),
         (f"{OTHER}class B:\n    TEXT = 'bad header'\n{USES}", "hidden-text"),
         (f"class B:\n    TEXT = 'bad header'\n{OTHER}{USES}", "hidden-text"),
         ("TEXT = 'load path'\ndef test_new():\n    assert TEXT in load(path)\n", None),
@@ -306,6 +314,16 @@ def test_a_test_whose_code_is_in_another_file_is_not_claimed() -> None:
     expect_equal(rules.changed_tests(["tests.test_tool.TestB::test_a"], source, {}), [])
 
 
+def test_a_diamond_follows_the_method_order_of_python() -> None:
+    right = "class Right(Base):\n    def test_a(self):\n        assert 3\n"
+    diamond = f"class Left(Base): pass\n{right}class TestB(Left, Right): pass\n"
+    keys = ["tests.test_tool.TestB::test_a"]
+    after, before = ({PATH: BASE.format(n) + diamond} for n in (1, 2))
+    expect_equal(rules.changed_tests(keys, after, before), [])
+    moved = {PATH: after[PATH].replace("assert 3", "assert 4")}
+    expect_equal(rules.changed_tests(keys, moved, after), keys)
+
+
 @pytest.mark.parametrize(
     ("classes", "claimed"),
     [
@@ -313,6 +331,8 @@ def test_a_test_whose_code_is_in_another_file_is_not_claimed() -> None:
         ("class Mid(External): pass\nclass TestB(Mid, Base): pass\n", False),
         ("class TestB(Base, External): pass\n", True),
         ("class Mid: pass\nclass TestB(Mid, Base): pass\n", True),
+        ("class Mid(object): pass\nclass TestB(Mid, Base): pass\n", True),
+        ("class TestB(Base, Base): pass\n", False),
     ],
 )
 def test_a_base_from_another_file_can_win_over_the_bases_after_it(
