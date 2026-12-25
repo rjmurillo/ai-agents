@@ -240,6 +240,7 @@ class TestStructuralLayer:
         [
             ("Intro line.\nHonestly, the queue drains.\n", 2, 2, "signposting"),
             ("Intro line.\n\n\nHonestly, the queue drains.\n", 4, 4, "signposting"),
+            ("Intro line.\n>\nHonestly, the queue drains.\n", 3, 3, "signposting"),
             ("It is not `a_long_name` cosmetic,\nit is time.\n", 1, 2, "contrast_framing"),
         ],
     )

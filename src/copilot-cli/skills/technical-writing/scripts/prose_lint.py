@@ -149,7 +149,7 @@ _STRUCTURAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             # Horizontal space only: `\s` also took the blank lines above the opener,
             # so the finding named a blank line.
-            r"(?:^|\n)[^\S\n]*(?:>\s*|[-*+]\s+|\d+\.\s+)?"
+            r"(?:^|\n)[^\S\n]*(?:>[^\S\n]*|(?:[-*+]|\d+\.)[^\S\n]+)?"
             r"(?:Honestly,|Look,|Let's dive in|It's worth noting that|In today's landscape)",
         ),
     ),
