@@ -8,7 +8,8 @@ issues only through ``GitHub.call`` (the github skill scripts), never raw ``gh``
 The line also carries the factory quality number: the share of merged pull requests
 that drew a changes-requested review, for the last two finished months
 (``review_rate.py``). When only that read fails, the line says
-``changes_requested=unavailable`` and ``changes_requested_error`` holds the cause.
+``changes_requested=unavailable``, or ``changes_requested=denied`` when GitHub rejected
+the credentials, and ``changes_requested_error`` holds the cause.
 
 Every list the module reads carries a ``truncated`` flag from ``list_issues.py``.
 A truncated list holds a lower bound, never an exact count. The health line marks
@@ -72,6 +73,7 @@ class QueueReport(TypedDict):
     orphan_candidates: list[IssueRef]
     changes_requested: list[MonthRate]
     changes_requested_error: str | None
+    changes_requested_denied: bool
 
 
 class Listing(NamedTuple):
@@ -261,4 +263,5 @@ def report(
         "orphan_candidates": orphans,
         "changes_requested": rates.months,
         "changes_requested_error": rates.error,
+        "changes_requested_denied": rates.denied,
     }

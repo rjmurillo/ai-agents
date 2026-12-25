@@ -32,6 +32,7 @@ AUTH_EXIT = 4
 EXTERNAL_EXIT = 3
 CHANGES_REQUESTED = "CHANGES_REQUESTED"
 UNAVAILABLE = "changes_requested=unavailable"
+DENIED = "changes_requested=denied"
 
 _QUERY = """\
 query($search: String!, $cursor: String) {
@@ -177,14 +178,29 @@ def _window(repo: str, first: date, last: date) -> _Tally:
     return _Tally(merged, sum(page.tally.hits for page in pages), short)
 
 
+def _windows(repo: str, first: date, last: date) -> list[_Tally]:
+    def attempt(window: tuple[date, date]) -> _Tally | GitHubError:
+        try:
+            return _window(repo, *window)
+        except GitHubError as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        results = list(pool.map(attempt, _slices(first, last)))
+    failures = [result for result in results if isinstance(result, GitHubError)]
+    if failures:
+        # A denial outranks an outage in an earlier window: a retry does not clear it.
+        raise next((exc for exc in failures if exc.exit_code == AUTH_EXIT), failures[0])
+    return [result for result in results if isinstance(result, _Tally)]
+
+
 def month_rate(repo: str, first: date, last: date) -> MonthRate:
     """Read one month of merged pull requests and count the ones that drew the review.
 
     Returns:
         The counts and the rate. The rate is None when nothing merged.
     """
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        reads = list(pool.map(lambda window: _window(repo, *window), _slices(first, last)))
+    reads = _windows(repo, first, last)
     merged = sum(read.merged for read in reads)
     hits = sum(read.hits for read in reads)
     return {
@@ -225,26 +241,23 @@ class Rates(NamedTuple):
 
     months: list[MonthRate]
     error: str | None = None
+    denied: bool = False
 
     @property
     def text(self) -> str:
-        return " ".join(map(rate_field, self.months)) or UNAVAILABLE
+        failed = DENIED if self.denied else UNAVAILABLE
+        return " ".join(map(rate_field, self.months)) or failed
 
 
 def read_rates(owner: str, repo: str, now: datetime) -> Rates:
-    """Read the monthly rates and turn an outage into a named result.
+    """Read the monthly rates and turn a failure into a named result.
 
     The caller also reports issue counts, and those stay true when this read fails.
 
     Returns:
-        The months, or no month and the error.
-
-    Raises:
-        GitHubError: GitHub rejected the credentials. ``exit_code`` is 4.
+        The months, or no month and the error. ``denied`` marks rejected credentials.
     """
     try:
         return Rates(monthly_rates(owner, repo, now))
     except GitHubError as exc:
-        if exc.exit_code == AUTH_EXIT:
-            raise
-        return Rates([], str(exc))
+        return Rates([], str(exc), denied=exc.exit_code == AUTH_EXIT)

@@ -11,7 +11,8 @@ Run from the repository root:
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
 queue health line, the drift findings, the unmilestoned issues, the orphan candidates, and
 the monthly changes-requested rate of merged pull requests. Drift is a finding in the JSON,
-not an exit code. So is a failed rate read, unless GitHub rejected the credentials.
+not an exit code. So is a failed rate read. When GitHub rejects the credentials for the rate
+read only, ``queue`` prints the report and exits 4.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -144,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0
+    return queue_health.AUTH_EXIT if result.get("changes_requested_denied") else 0
 
 
 if __name__ == "__main__":

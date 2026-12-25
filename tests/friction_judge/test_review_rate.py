@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, TypeAlias, TypedDict
 
 import pytest
 
-from scripts.friction_judge import cycle, queue_health, review_rate
+from scripts.friction_judge import __main__ as cli
+from scripts.friction_judge import queue_health, review_rate
 from scripts.friction_judge.github_io import GitHubError
 from scripts.github_core import api
 from tests.friction_judge.test_queue_health import FakeQueue, issue
@@ -234,6 +236,20 @@ def test_a_failed_search_raises_and_never_reports_a_rate(
     expect("merged:2026-10-01" in str(caught.value), f"no window in: {caught.value}")
 
 
+def test_a_denial_outranks_an_outage_in_an_earlier_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def call(_query: str, variables: Variables) -> dict[str, SearchPage]:
+        first = "merged:2026-10-01" in variables["search"]
+        message = "HTTP 502" if first else "Bad credentials"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(api, "gh_graphql", call)
+    rates = review_rate.read_rates("o", "r", NOW)
+    expect(rates.denied, f"the denial was lost: {rates.error}")
+    expect("Bad credentials" in str(rates.error), f"wrong cause: {rates.error}")
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -330,10 +346,15 @@ def test_an_outage_of_the_rate_read_is_named_and_keeps_the_queue_report(
 
 
 @pytest.mark.usefixtures("_live_rates")
-def test_rejected_credentials_on_the_rate_read_stop_the_report(
-    monkeypatch: pytest.MonkeyPatch,
+def test_rejected_credentials_on_the_rate_read_keep_the_report_and_exit_4(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(api, "gh_graphql", _raising(RuntimeError("Bad credentials")))
-    with pytest.raises(cycle.CycleError) as caught:
-        queue_health.report(FakeQueue().github(), NOW)
-    expect_equal(caught.value.code, 4)
+    queue = FakeQueue()
+    queue.unmilestoned = [issue(7)]
+    monkeypatch.setattr(cli, "GitHub", lambda *_args, **_kwargs: queue.github())
+    expect_equal(cli.main(["queue"]), 4)
+    result = json.loads(capsys.readouterr().out)
+    expect(result["health_line"].endswith(" changes_requested=denied"), result["health_line"])
+    expect("Bad credentials" in result["changes_requested_error"], "the error lost its cause")
+    expect_equal([row["number"] for row in result["unmilestoned"]], [7])
