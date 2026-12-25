@@ -6,8 +6,8 @@ arm follows Figure 1 of arXiv:1506.02629, and the base arm is the shipped gate.
 
 from __future__ import annotations
 
+import csv
 import importlib.util
-import json
 import math
 import random
 import statistics
@@ -180,6 +180,21 @@ class TestSimulation:
         assert chosen == useful
         assert rates.power > 0.5
 
+    def test_unsafe_settings_cannot_fill_every_finalist_place(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        unsafe = [study.Spec("bar", cap=1, bar=i / 100) for i in range(study.FINALISTS + 5)]
+        useful = study.Spec("bar", cap=2, bar=0.1)
+
+        def fake(world, spec, *, loops, seed, ceiling):
+            if spec == useful:
+                return study.Rates(0.03, 0.5)
+            return study.Rates(0.07, 0.9) if loops < 100 else study.Rates(0.10, 0.0)
+
+        monkeypatch.setattr(study, "measure", fake)
+        chosen, rates = study.tune(None, [*unsafe, useful], loops=100)
+        assert (chosen, rates.power) == (useful, 0.5)
+
     @pytest.mark.parametrize("lifts", [True, False])
     def test_count_draws_match_the_task_by_task_model(self, lifts: bool) -> None:
         world = study.World(held=40, opt=60, scorer_flip=5 / 24, drafts=1)
@@ -207,18 +222,22 @@ class TestSimulation:
 
 class TestCli:
     def test_the_run_is_reproducible(self, tmp_path: Path) -> None:
-        out = tmp_path / "rows.json"
+        out = tmp_path / "rows.csv"
         argv = [sys.executable, str(STUDY_PATH), "--horizon", "2", "--sizes", "4", "8"]
         argv += ["--tune-loops", "1", "--confirm-loops", "2", "--output", str(out)]
         runs = []
         # A real process per run: worker processes import the file by path.
         for workers in ("1", "2"):
             subprocess.run([*argv, "--workers", workers], check=True, timeout=120)
-            runs.append(json.loads(out.read_text(encoding="utf-8")))
+            runs.append(out.read_text(encoding="utf-8"))
         assert runs[0] == runs[1]
-        assert len(runs[0]) == 2 * 2 * len(study.SCORER_FLIP_RATES)
+        rows = list(csv.DictReader(runs[0].splitlines()))
+        assert len(rows) == 2 * 2 * len(study.SCORER_FLIP_RATES)
+        assert {row["held"] for row in rows} == {"4", "8"}
+        assert all(float(row["private_epsilon"]) <= 2 for row in rows)
 
-    def test_a_non_positive_count_exits_2(self) -> None:
+    @pytest.mark.parametrize("bad", [["--tune-loops", "0"], ["--true-gain", "0.6"]])
+    def test_a_value_out_of_range_exits_2(self, bad: list[str], tmp_path: Path) -> None:
         with pytest.raises(SystemExit) as stop:
-            study.main(["--tune-loops", "0"])
+            study.main([*bad, "--output", str(tmp_path / "rows.csv")])
         assert stop.value.code == 2

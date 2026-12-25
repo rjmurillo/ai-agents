@@ -13,13 +13,13 @@ Every rate is the worst case over two proposers. A climbing proposer reuses its
 best-scoring edit. A memorizing proposer lifts the optimize group as much as a
 real edit does and lifts nothing else, which is the threat ADR-087 names.
 
-Run: uv run python .project-toolkit/analysis/7685-thresholdout-noise-parameter-study.py
+Run this file with ``uv run python <file> --output rows.csv``.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
+import csv
 import math
 import os
 import random
@@ -27,7 +27,7 @@ import sys
 from bisect import bisect_left
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import accumulate
 from pathlib import Path
@@ -57,7 +57,7 @@ DRAFTS = 4
 SEL_RATIO = 0.4
 TUNE_SEED = 7685
 CONFIRM_SEED = 768500
-ACCEPT_BARS = (0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.60)
+ACCEPT_BARS = (*(step / 40 for step in range(11)), 0.30, 0.40, 0.50, 0.60)
 
 _MASK_BITS = 10
 
@@ -454,7 +454,7 @@ def private_grid(n: int, no_loss: bool) -> list[Spec]:
 
 def loose_grid(n: int, no_loss: bool) -> list[Spec]:
     """Iteration 4: spend privacy freely, up to an epsilon that protects nothing."""
-    return _scaled(n, no_loss, (5, 20, 100), (0.0, 0.5, 1.0), (1, CAP, HORIZON))
+    return _scaled(n, no_loss, (5, 20, 100), (0.0, 0.5, 1.0, 2.0, 4.0), (1, CAP, HORIZON))
 
 
 def reveal_grid(n: int, no_loss: bool) -> list[Spec]:
@@ -494,54 +494,72 @@ BASE_ARMS = {
 def tune(world: World, specs: Sequence[Spec], *, loops: int) -> tuple[Spec, Rates]:
     """Pick the setting with the most feasible power on the tuning seed.
 
-    A short screen drops most settings. Its ceiling is loose, because a short
-    run estimates the false-accept rate badly. The finalists get ``loops`` each.
+    A short screen orders the settings. Its ceiling is loose, because a short
+    run estimates the false-accept rate badly. The full run then goes down that
+    order until ``FINALISTS`` settings meet the real ceiling. Stopping after a
+    fixed number of tries instead lets unsafe settings fill every place.
     """
 
-    def ranked(pool: Sequence[Spec], count: int, ceiling: float) -> list[tuple[Spec, Rates]]:
-        scored = [
-            (spec, measure(world, spec, loops=count, seed=TUNE_SEED, ceiling=ceiling))
-            for spec in pool
-        ]
-        scored.sort(key=lambda row: (-row[1].power_under(ceiling), row[1].false_accept))
-        return scored
+    def rank(row: tuple[Spec, Rates], ceiling: float) -> tuple[float, float]:
+        return -row[1].power_under(ceiling), row[1].false_accept
 
-    screen = ranked(specs, max(1, loops // SCREEN_SHARE), SCREEN_CEILING)
-    return ranked([spec for spec, _ in screen[:FINALISTS]], loops, TUNE_CEILING)[0]
+    def score(spec: Spec, count: int, ceiling: float) -> tuple[Spec, Rates]:
+        return spec, measure(world, spec, loops=count, seed=TUNE_SEED, ceiling=ceiling)
+
+    short = max(1, loops // SCREEN_SHARE)
+    screen = [score(spec, short, SCREEN_CEILING) for spec in specs]
+    screen.sort(key=lambda row: rank(row, SCREEN_CEILING))
+    tried: list[tuple[Spec, Rates]] = []
+    safe = 0
+    for spec, _ in screen:
+        tried.append(score(spec, loops, TUNE_CEILING))
+        safe += tried[-1][1].false_accept <= TUNE_CEILING
+        if safe == FINALISTS:
+            break
+    return min(tried, key=lambda row: rank(row, TUNE_CEILING))
 
 
-def _cell(job: tuple[str, int, bool, int, int, int]) -> dict[str, object]:
-    regime, held, no_loss, horizon, tune_loops, confirm_loops = job
-    world = World(held, optimize_size(held), SCORER_FLIP_RATES[regime], horizon=horizon)
-
-    def confirm(spec: Spec) -> dict[str, object]:
-        rates = measure(world, spec, loops=confirm_loops, seed=CONFIRM_SEED)
-        return {
-            "spec": asdict(spec),
-            "false_accept": rates.false_accept,
-            "power": rates.power,
-            "feasible_power": rates.power_under(FALSE_ACCEPT_CEILING),
-        }
+def _cell(job: tuple[str, int, bool, float, int, int, int]) -> dict[str, object]:
+    """Tune and confirm one cell. Return a flat row."""
+    regime, held, no_loss, true_gain, horizon, tune_loops, confirm_loops = job
+    world = World(
+        held, optimize_size(held), SCORER_FLIP_RATES[regime], true_gain=true_gain, horizon=horizon
+    )
 
     steps = [tune(world, grid(held, no_loss), loops=tune_loops) for grid in ITERATIONS]
-    best_spec, _ = max(steps, key=lambda step: step[1].power_under(TUNE_CEILING))
-    control_spec, _ = tune(world, noise_free_grid(held, no_loss), loops=tune_loops)
-    epsilon = pure_epsilon(held, best_spec.sigma, best_spec.budget)
-    return {
-        "regime": regime,
-        "held": held,
+    best, _ = max(steps, key=lambda step: step[1].power_under(TUNE_CEILING))
+    private, _ = steps[ITERATIONS.index(private_grid)]
+    control, _ = tune(world, noise_free_grid(held, no_loss), loops=tune_loops)
+    row: dict[str, object] = {
         "horizon": horizon,
+        "true_gain": true_gain,
+        "scorer": regime,
+        "held": held,
         "no_loss_clause": no_loss,
-        "iterations": [rates.power_under(TUNE_CEILING) for _, rates in steps],
-        "arms": {name: confirm(spec) for name, spec in BASE_ARMS.items()}
-        | {"thresholdout": confirm(best_spec) | {"epsilon": epsilon}}
-        | {"noise_free": confirm(control_spec)},
     }
+    arms = BASE_ARMS | {"thresholdout": best, "private": private, "noise_free": control}
+    for name, spec in arms.items():
+        rates = measure(world, spec, loops=confirm_loops, seed=CONFIRM_SEED)
+        row[f"{name}_false_accept"] = rates.false_accept
+        row[f"{name}_power"] = rates.power
+    for name, spec in (("thresholdout", best), ("private", private)):
+        row |= {
+            f"{name}_threshold": round(spec.threshold, 4),
+            f"{name}_sigma": round(spec.sigma, 5),
+            f"{name}_budget": spec.budget,
+            f"{name}_accept_bar": spec.bar,
+            f"{name}_one_sided": spec.one_sided,
+            f"{name}_epsilon": round(pure_epsilon(held, spec.sigma, spec.budget), 2),
+        }
+    for grid, (_, rates) in zip(ITERATIONS, steps, strict=True):
+        row[f"tuned_{grid.__name__}"] = rates.power_under(TUNE_CEILING)
+    return row
 
 
 def run_study(
     *,
     sizes: Sequence[int] = HELD_OUT_SIZES,
+    true_gain: float = TRUE_GAIN,
     horizon: int = HORIZON,
     tune_loops: int = 1000,
     confirm_loops: int = 10000,
@@ -549,7 +567,7 @@ def run_study(
 ) -> list[dict[str, object]]:
     """Run every regime, size, and clause setting. ``workers`` does not change the result."""
     jobs = [
-        (regime, held, no_loss, horizon, tune_loops, confirm_loops)
+        (regime, held, no_loss, true_gain, horizon, tune_loops, confirm_loops)
         for regime in SCORER_FLIP_RATES
         for held in sizes
         for no_loss in (True, False)
@@ -559,29 +577,32 @@ def run_study(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the study and print or write its JSON."""
+    """Run the study and write one CSV row per cell."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--horizon", type=int, default=HORIZON)
+    parser.add_argument("--true-gain", type=float, default=TRUE_GAIN)
     parser.add_argument("--sizes", type=int, nargs="+", default=list(HELD_OUT_SIZES))
     parser.add_argument("--tune-loops", type=int, default=1000)
     parser.add_argument("--confirm-loops", type=int, default=10000)
     parser.add_argument("--workers", type=int, default=os.cpu_count())
-    parser.add_argument("--output", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if min(*args.sizes, args.horizon, args.tune_loops, args.confirm_loops, args.workers) < 1:
         parser.error("every count and size must be positive")
+    if not 0 < args.true_gain <= 0.5:
+        parser.error("--true-gain must be in (0, 0.5]")
     rows = run_study(
         sizes=args.sizes,
+        true_gain=args.true_gain,
         horizon=args.horizon,
         tune_loops=args.tune_loops,
         confirm_loops=args.confirm_loops,
         workers=args.workers,
     )
-    text = json.dumps(rows, indent=2) + "\n"
-    if args.output:
-        args.output.write_text(text, encoding="utf-8")
-    else:
-        print(text, end="")
+    with args.output.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
     return 0
 
 
