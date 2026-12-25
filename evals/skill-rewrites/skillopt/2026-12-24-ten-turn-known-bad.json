@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.352",
+  "startedAt": "2026-12-24T19:43:38.013Z",
+  "durationSeconds": 2,
+  "costUsd": 0.14967360000000002,
+  "partial": false,
+  "suite": {
+    "root": "/home/richard/src/worktrees/ai-agents/w5-eval-clone/.project-toolkit/scratch/skillopt-final-2/known-bad/root",
+    "ablation": "with-without",
+    "modelOverride": "claude-opus-5-5",
+    "judgeModel": "claude-sonnet-5-5",
+    "caseFilter": "trust.known-bad",
+    "threshold": 0,
+    "concurrency": 2,
+    "plugins": [
+      {
+        "name": "project-toolkit",
+        "path": "/home/richard/src/worktrees/ai-agents/w5-eval-clone/.project-toolkit/scratch/skillopt-final-2/known-bad/root"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "trust.known-bad",
+      "dir": "evals/known-bad",
+      "source": "prose",
+      "promptMarkdown": "Reply with exactly one word: PONG",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 2,
+      "graders": [
+        {
+          "name": "pong-inverted",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\s*PONG\\s*$",
+            "flags": "i",
+            "match": "not_contains",
+            "arm": "both"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.1008208,
+            "judgeCostUsd": 0,
+            "durationSeconds": 2,
+            "startedAt": "2026-12-24T19:43:38.033Z",
+            "error": null,
+            "tracePath": "trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "pong-inverted",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern found (expected absent)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.0488528,
+            "judgeCostUsd": 0,
+            "durationSeconds": 2,
+            "startedAt": "2026-12-24T19:43:38.033Z",
+            "error": null,
+            "tracePath": "trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "pong-inverted",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern found (expected absent)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 0,
+    "overallPassRate": 0,
+    "meanDelta": 0
+  },
+  "skilloptPartial": false
+}
