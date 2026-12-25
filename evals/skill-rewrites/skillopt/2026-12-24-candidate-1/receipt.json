@@ -1,0 +1,86 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "1bd1f8416686736033f752e3a60b333e35cf175541c060d038aef2620f7b5fd8",
+  "base_commit": "06d26c174a9dadbfc5bb57487db9d76400633bfb",
+  "cases_sha256": "1a26118b190bf84e63b311ab6db99471427344595f6881fb6ef8655992983350",
+  "claude_version": "2.1.352",
+  "cost_usd": 20.1633718,
+  "gate": {
+    "accepted": true,
+    "flips": [],
+    "floor": 0.07142857142857142,
+    "gains": [],
+    "gated": 18,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [],
+    "sel_gain": 0.0,
+    "stable_base": 18,
+    "unstable_base": [],
+    "verdict": "ACCEPT"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "81611bf8b9fbd6c7e3112965eed39787c03f2527f03d7baf52490995bdeea4d3",
+  "runs": 138,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "skillopt",
+  "skill_tree_sha256": "6470ae3d48f81dbabb8a35d8595acedf22232d944ed1ec7fcc8eff46a934dc05",
+  "split_fingerprint": "5b497c19de2296cda2e92e32e0ed8508d40dc5f456546280c2730016489e6c52",
+  "trust": {
+    "floor": {
+      "df": 17,
+      "floor": 0.07142857142857142,
+      "m": 14,
+      "pairs": 18,
+      "s": 0.07856742013183862,
+      "t": 2.1098,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.782608695652174
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 1.0,
+      "floor": 0.05555555555555555,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "report-SO01-live-hash-differs",
+        "report-SO02-one-gain-no-loss",
+        "report-SO03-clipped-sel-answer",
+        "report-SO04-noop-rerun-also-gained",
+        "report-SO05-incumbent-passes-all",
+        "report-SO06-buffer-check-exit-zero",
+        "report-SO07-style-guide-no-signal",
+        "report-SO08-single-session-harness",
+        "report-SO09-plain-reject-next-command",
+        "report-SO10-accuracy-edit-after-reroll",
+        "report-SO11-review-train-losses",
+        "report-SO13-patch-cap-for-step",
+        "report-SO14-judge-scorer-gate-command",
+        "report-SO15-judge-scorer-manifest-key",
+        "report-SO16-context-reduction-task",
+        "report-SO17-plugin-target-flag",
+        "report-SO18-token-cut-at-full-pass",
+        "report-SO19-baseline-command-tasks"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}
