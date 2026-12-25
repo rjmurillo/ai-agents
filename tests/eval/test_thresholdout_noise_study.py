@@ -150,6 +150,23 @@ class TestOtherArms:
         assert consult(_seen(0, 0.3)).accept is True
         assert consult(_seen(0, 0.3)) is None
 
+    def test_the_one_bit_control_decides_like_the_bar_and_hides_the_gain(self) -> None:
+        consult = study.make_consult(study.Spec("one_bit", cap=3, bar=0.2), random.Random(0))
+        replies = [consult(_seen(0, gain)) for gain in (0.1, 0.2, 0.3)]
+        assert [reply.accept for reply in replies] == [False, False, True]
+        assert {reply.shown_gain for reply in replies} == {0.0}
+
+    def test_hiding_the_gain_stops_the_climb(self) -> None:
+        world = study.World(held=80, opt=120, scorer_flip=0.0, horizon=50)
+        shown, hidden = (
+            study.measure(
+                world, study.Spec(kind, cap=50, bar=0.1, no_loss=False), loops=150, seed=1
+            )
+            for kind in ("bar", "one_bit")
+        )
+        assert shown.false_accept > 0.5
+        assert hidden.false_accept < 0.25
+
     @pytest.mark.parametrize(("no_loss", "accepted"), [(True, False), (False, True)])
     def test_the_no_loss_clause_overrides_the_noisy_answer(
         self, no_loss: bool, accepted: bool

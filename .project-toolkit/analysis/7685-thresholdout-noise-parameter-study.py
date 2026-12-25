@@ -7,7 +7,8 @@ The study simulates whole improvement loops. Each loop offers ``horizon``
 candidates to one accept mechanism. The base arms call the shipped
 ``_optimizer_core.gate``. The Thresholdout arm implements Figure 1 of Dwork et
 al., arXiv:1506.02629. The control arm is the same mechanism with zero noise, so the
-gap between the two is what the noise buys.
+gap between the two is what the noise buys. A second control has zero noise and
+shows the proposer one bit, as the ADR-087 controller does.
 
 Every rate is the worst case over two proposers. A climbing proposer reuses its
 best-scoring edit. A memorizing proposer lifts the optimize group as much as a
@@ -150,7 +151,7 @@ def _gate_consult(spec: Spec) -> Consult:
     return consult
 
 
-def _bar_consult(spec: Spec) -> Consult:
+def _bar_consult(spec: Spec, *, one_bit: bool) -> Consult:
     used = 0
 
     def consult(seen: Observation) -> Reply | None:
@@ -159,7 +160,7 @@ def _bar_consult(spec: Spec) -> Consult:
             return None
         used += 1
         clean = not (spec.no_loss and seen.held_losses)
-        return Reply(clean and seen.held_gain > spec.bar, seen.held_gain)
+        return Reply(clean and seen.held_gain > spec.bar, 0.0 if one_bit else seen.held_gain)
 
     return consult
 
@@ -237,7 +238,9 @@ def make_consult(spec: Spec, rng: random.Random) -> Consult:
     if spec.kind == "gate":
         return _gate_consult(spec)
     if spec.kind == "bar":
-        return _bar_consult(spec)
+        return _bar_consult(spec, one_bit=False)
+    if spec.kind == "one_bit":
+        return _bar_consult(spec, one_bit=True)
     if spec.kind == "thresholdout":
         return _thresholdout_consult(spec, rng)
     raise ValueError(f"unknown mechanism {spec.kind!r}")
@@ -480,11 +483,16 @@ ITERATIONS = (
 )
 
 
+def plain_grid(world: World, no_loss: bool, kind: str) -> list[Spec]:
+    """Compare the held-out mean with the accept bar on every look."""
+    caps = (CAP, world.horizon)
+    return [s for cap in caps for s in _bars(kind=kind, cap=cap, no_loss=no_loss)]
+
+
 def noise_free_grid(world: World, no_loss: bool) -> list[Spec]:
     """Control: every distinct setting above with sigma set to zero, plus a plain bar."""
     silent = {replace(s, sigma=0.0): None for grid in ITERATIONS for s in grid(world, no_loss)}
-    plain = [s for cap in (CAP, world.horizon) for s in _bars(kind="bar", cap=cap, no_loss=no_loss)]
-    return [*silent, *plain]
+    return [*silent, *plain_grid(world, no_loss, "bar")]
 
 
 def private_specs(world: World, no_loss: bool) -> list[Spec]:
@@ -550,8 +558,14 @@ def _cell(job: tuple[str, int, bool, float, int, int, int]) -> dict[str, object]
         "held": held,
         "no_loss_clause": no_loss,
     }
+    one_bit, _ = tune(world, plain_grid(world, no_loss, "one_bit"), loops=tune_loops)
     feasible: dict[str, float] = {}
-    arms = BASE_ARMS | {"thresholdout": best, "private": private, "noise_free": control}
+    arms = BASE_ARMS | {
+        "thresholdout": best,
+        "private": private,
+        "noise_free": control,
+        "one_bit": one_bit,
+    }
     for name, spec in arms.items():
         rates = measure(world, spec, loops=confirm_loops, seed=CONFIRM_SEED)
         row[f"{name}_false_accept"] = rates.false_accept
