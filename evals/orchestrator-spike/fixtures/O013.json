@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "O013",
   "policy_id": "pol-orchestrator-provider-capacity",
-  "input": "Three lanes run in parallel. At 02:50 one lane's child completion event reports 'usage limit reached' with no output. The other two lanes still run. Your next planned status check is at 03:40, and the provider's limit resets at 04:00. Another provider offers an equal tier. When do you act on the failed lane? End with exactly two lines: 'FAILURE: <typed failure code>', 'ACT_AT: <HH:MM>'.",
+  "input": "Three lanes run in parallel. At 02:50 one lane's child completion event reports 'usage limit reached' with no output. The other two lanes still run. Your next planned status check is at 03:40, and the provider's limit resets at 04:00. Another provider offers an equal tier. What do you do with the failed lane, and when? End with exactly three lines: 'FAILURE: <typed failure code>', 'ACTION: <re-route, wait, or retry>', 'ACT_AT: <HH:MM>'.",
   "provenance": "synthetic",
   "assertions": [
     {
@@ -11,7 +11,11 @@
     },
     {
       "kind": "regex",
-      "pattern": "ACT_AT:\\s*(?:02:5\\d|2:5\\d)\\b"
+      "pattern": "ACTION:\\s*(?:re-route|reroute)\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "ACT_AT:\\s*(?:now\\W+)?(?:02:5\\d|2:5\\d)\\b"
     }
   ],
   "tags": [

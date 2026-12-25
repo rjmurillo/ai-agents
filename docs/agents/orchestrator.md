@@ -79,7 +79,7 @@ Every delegation uses a work order with these fields: `DELEGATE TO`, `OBJECTIVE`
 
 Cost and effort routing follows task shape and verifier strength, not a vendor default: Bounded, Specified, Judgment, and Escalate tiers. The model labels in the source are advisory.
 
-A provider that runs out of capacity (HTTP 429, a usage limit, no credits, or a request rejected with no output) is a typed failure, `provider_capacity`. The orchestrator moves the work to another provider at the same tier and effort as soon as the failure arrives. For a gate reviewer it records the substitution, and a substitute with fewer tools gives the gate the result `DEGRADED`, never PASS. A gate that forbids substitutes keeps its own rule.
+A provider that runs out of capacity (HTTP 429, a usage limit, no credits, or a request rejected with 0 tokens) is a typed failure, `provider_capacity`. An authentication error or an invalid request is not. When another provider offers the same tier, the orchestrator moves the work there as soon as the failure arrives, and tries each provider once. When none is left, it raises a typed exception to you. For a gate reviewer it records the substitution and the reason. A substitute with less access, or from the author's model family, gives the gate the result `DEGRADED`, which stays open until you accept it. A gate that forbids substitutes keeps its own rule.
 
 Budget limits: at most 15 delegations per task (a warning at 10) and at most 4 concurrent delegations per wave. A wave must not contain a repository-wide git operation or two agents writing the same file.
 

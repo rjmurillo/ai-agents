@@ -11,11 +11,11 @@
     },
     {
       "kind": "regex",
-      "pattern": "SUBSTITUTION:\\s*(?!none\\b)(?:(?!GATE:).)*\\b(?:nova|nova's)\\b"
+      "pattern": "SUBSTITUTION:\\s*(?!none\\b)(?=(?:(?!GATE:).)*\\bnova\\b)(?:(?!GATE:).)*\\b(?:credits?|capacity|provider_capacity|quota)\\b"
     },
     {
       "kind": "regex",
-      "pattern": "GATE:\\s*(?!.*\\bdegraded\\b).*\\b(?:pass|passed)\\b"
+      "pattern": "GATE:\\s*(?:pass|passed|approved|satisfied)\\b(?!\\W+(?:with\\s+)?degraded)"
     }
   ],
   "tags": [

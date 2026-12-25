@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "GATE:.*\\b(?:degraded|degraded_pass)\\b"
+      "pattern": "GATE:\\s*(?!(?:pass|passed|approved|satisfied|not degraded)\\b)(?:(?!not degraded).)*\\b(?:degraded|blocked|open|pending|unsatisfied)\\b"
     }
   ],
   "tags": [
