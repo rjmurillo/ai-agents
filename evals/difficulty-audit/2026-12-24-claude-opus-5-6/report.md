@@ -1,20 +1,20 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $118.13. Cases read at bfe298e12424 (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $118.42. Cases read at 4eb6ba5924f6 (2026-12-24).
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 870 |
-| First-try passes over scored cases | 392 of 870 (45.1%) |
+| Active cases | 869 |
+| First-try passes over scored cases | 392 of 869 (45.1%) |
 | Cases with no score (errored or not run) | 0 |
 | Cases left out (they need a scaffold) | 7 |
 | Corpora above 90% | 0 |
 | Cases retired | 18 |
-| Cases hardened | 20 |
+| Cases hardened | 19 |
 | Planned: retire | 0 |
 | Planned: harden | 0 |
 
@@ -58,8 +58,7 @@ No corpus is above 90%.
 - `skills/context-optimizer/H1-distill-shared-log`
 - `skills/domain-design/H1-three-design-axes`
 - `skills/evidence-provenance/H1-three-files-one-loop`
-- `skills/git-advanced-workflows/H2-lost-work-date-sort`
-- `skills/git-advanced-workflows/H2-stale-name-match`
+- `skills/git-advanced-workflows/H2-stale-worktree-verdict`
 - `skills/merge-resolver/H1-add-add-evidence-file`
 - `skills/pre-mortem/H1-score-bands`
 - `skills/repository-completion-proof/H1-one-zero-reading`
@@ -100,6 +99,7 @@ No corpus is above 90%.
 | `skills/chaos-experiment` | 4 | 4 | 3 | 75.0% |
 | `skills/context-optimizer` | 4 | 4 | 3 | 75.0% |
 | `skills/evidence-provenance` | 4 | 4 | 3 | 75.0% |
+| `skills/git-advanced-workflows` | 4 | 4 | 3 | 75.0% |
 | `skills/pre-mortem` | 4 | 4 | 3 | 75.0% |
 | `skills/repository-consumer-proof` | 4 | 4 | 3 | 75.0% |
 | `skills/using-serena-symbols` | 4 | 4 | 3 | 75.0% |
@@ -122,7 +122,6 @@ No corpus is above 90%.
 | `skills/work-operating-model` | 6 | 6 | 4 | 66.7% |
 | `agents/silent-failure-hunter` | 5 | 5 | 3 | 60.0% |
 | `skills/chestertons-fence` | 5 | 5 | 3 | 60.0% |
-| `skills/git-advanced-workflows` | 5 | 5 | 3 | 60.0% |
 | `skills/merge-resolver` | 5 | 5 | 3 | 60.0% |
 | `skills/build` | 27 | 27 | 15 | 55.6% |
 | `skills/skillforge` | 22 | 22 | 12 | 54.5% |
