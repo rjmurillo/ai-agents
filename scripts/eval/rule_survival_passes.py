@@ -146,13 +146,16 @@ def complete_result(folder: Path) -> JsonDict | None:
     """Read the host result of one pass.
 
     Returns:
-        The result, or None when it is missing, unreadable, partial, or holds no case.
+        The result, or None when it is missing, unreadable, partial, or holds no usable case.
     """
     try:
         result = cast("JsonDict", load_result(folder / "result.json"))
     except AuditError:
         return None
-    return result if result.get("cases") and not result.get("partial") else None
+    cases = result.get("cases")
+    if result.get("partial") or not cases or not isinstance(cases, list):
+        return None
+    return result if all(isinstance(c, dict) and c.get("arms") for c in cases) else None
 
 
 def load_passes(outs: Sequence[Path]) -> list[JsonDict]:

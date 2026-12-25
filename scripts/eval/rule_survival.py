@@ -267,7 +267,8 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
     needed = scope_for(mine, skill, split, "any rule")
     # A case the baseline left out could still fall, so it counts as unscored and not as absent.
     skipped = [c for c in split_cases(root, skill, split) if c not in base]
-    base |= dict.fromkeys(skipped, Tally(0, 0))
+    for case in skipped:
+        base.setdefault(case, Tally(0, 0))
     items = []
     for item in (WHOLE_SKILL, *rule_items(text)):
         scope = (passing if item == WHOLE_SKILL else needed) + skipped

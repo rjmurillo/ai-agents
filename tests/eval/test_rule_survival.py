@@ -98,7 +98,7 @@ class Host:
         self.calls: list[list[str]] = []
         self.partial = False
         self.error: str | None = None
-        self.raw: str | None = None
+        self.raw: list[str] = []
 
     def __call__(self, cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
         self.calls.append(cmd)
@@ -125,7 +125,7 @@ class Host:
             "suite": {"modelOverride": cmd[cmd.index("--model") + 1], "judgeModel": "j"},
             "cases": cases,
         }
-        text = json.dumps(result) if self.raw is None else self.raw
+        text = self.raw.pop() if self.raw else json.dumps(result)
         if text:
             (out / "result.json").write_text(text, encoding="utf-8")
         return SimpleNamespace(returncode=1, stdout="", stderr=""), None
@@ -252,23 +252,25 @@ def test_a_partial_pass_is_incomplete_and_never_scored(
     expect_equal(rows["intro-2"]["status"], "not-run")
 
 
-@pytest.mark.parametrize("raw", ["", "{", '{"cases": null}', '{"cases": []}'])
+@pytest.mark.parametrize(
+    "raw", ["", "{", '{"cases": null}', '{"cases": ["x"]}', '{"cases": [{"name": "C1"}]}']
+)
 def test_a_host_that_dies_is_incomplete_and_not_a_config_error(
     repo: Path, tmp_path: Path, host: Host, raw: str
 ) -> None:
     out = tmp_path / "o"
-    host.raw = raw
+    host.raw = [raw]
     expect_equal(run(repo, out, "baseline"), 1)
-    host.raw = None
     for item in ("baseline", "skill"):
         expect_equal(run(repo, out, item), 0)
-    expect_equal(report(repo, out, tmp_path / "p")["corpora"][0]["baseline"]["C1"], [3, 3])
+    row = report(repo, out, tmp_path / "p")["corpora"][0]
+    expect_equal(row["baseline"]["C1"], [3, 3])
 
 
 def test_a_result_with_an_odd_shape_is_refused_without_a_traceback(
     repo: Path, tmp_path: Path, host: Host
 ) -> None:
-    host.raw = '{"cases": ["x"]}'
+    host.raw = ['{"cases": [{"name": "demo.C1", "arms": "x"}]}']
     expect_equal(run(repo, tmp_path / "o", "baseline"), 2)
 
 
@@ -330,11 +332,14 @@ def test_the_scoring_import_leaves_no_trace(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.usefixtures("host")
-def test_a_missing_run_directory_is_refused(repo: Path, tmp_path: Path) -> None:
+def test_a_run_directory_that_is_missing_or_given_twice_is_refused(
+    repo: Path, tmp_path: Path
+) -> None:
     measured(repo, tmp_path)
     argv = ["--root", str(repo), "report", str(tmp_path / "runs"), "--out", str(tmp_path / "p")]
     expect_equal(rs.main(argv), 0)
-    expect_equal(rs.main([*argv[:4], str(tmp_path / "typo"), *argv[4:]]), 2)
+    for more in ("typo", "runs"):
+        expect_equal(rs.main([*argv[:4], str(tmp_path / more), *argv[4:]]), 2)
 
 
 def test_an_errored_baseline_case_makes_each_rule_unknown(
@@ -448,20 +453,28 @@ def test_check_refuses_a_moved_case_and_a_changed_or_missing_skill(
 
 
 @pytest.mark.usefixtures("host")
-def test_a_plugin_change_between_passes_and_broken_files_are_refused(
-    repo: Path, tmp_path: Path
-) -> None:
+def test_a_plugin_change_between_passes_is_refused(repo: Path, tmp_path: Path) -> None:
     out = tmp_path / "o"
     run(repo, out, "baseline")
-    argv = ["--root", str(repo), "report", str(out), "--out"]
-    (tmp_path / "file").write_text("x", encoding="utf-8")
+    argv = ["--root", str(repo), "report", str(out), "--out", str(tmp_path / "p")]
     (repo / "src/claude/hook.py").write_text("new", encoding="utf-8")
     run(repo, out, "skill")
-    expect_equal(rs.main([*argv, str(tmp_path / "p")]), 2)
-    meta = out / "demo.sel/skill/1/survival.json"
-    for broken in ("{", "{}"):
+    expect_equal(rs.main(argv), 2)
+
+
+@pytest.mark.usefixtures("host")
+def test_a_broken_pass_record_or_a_bad_output_path_is_refused(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    measured(repo, tmp_path)
+    argv = ["--root", str(repo), "report", str(tmp_path / "runs"), "--out"]
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    expect_equal(rs.main([*argv, str(tmp_path / "file")]), 2)
+    meta = tmp_path / "runs/demo.sel/skill/1/survival.json"
+    for broken, reason in (("{", "cannot read"), ("{}", "has no cases")):
         meta.write_text(broken, encoding="utf-8")
         expect_equal(rs.main([*argv, str(tmp_path / "p")]), 2)
+        expect(reason in capsys.readouterr().err, reason)
 
 
 def test_check_refuses_a_file_that_is_not_a_report(repo: Path, tmp_path: Path) -> None:
