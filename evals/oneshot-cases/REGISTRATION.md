@@ -93,8 +93,9 @@ held-out failure was read before this file was committed.
 
 All date from 2026-12-24. The first 2 precede every case but the first 8. At that
 point 4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
-No amendment changes the grader of a case that stays, a prompt, or a verdict
-rule, so the run file and rules version 1 stay.
+The first 4 change no grader of a case that stays. The fifth does, and a run on
+an old grader no longer counts. None changes a prompt or a verdict rule, so rules
+version 1 stays.
 
 1. **Spend.** The limit went from 300 to 600 USD. The first 4 graded cases cost
    2.50 USD each, against 0.86 USD in the pilot.
@@ -113,6 +114,14 @@ rule, so the run file and rules version 1 stay.
    and this one. A case now needs 2 tests that its own fix commit added or
    changed (`tests-of-an-earlier-fix`). The screen took 6 of 193 ready cases and
    lowered the count from 98 to 96. No other row changed.
+5. **Stricter graders, after the run.** Reviews of the pull request found that a
+   grader could hold tests of an earlier fix (8 cases), a failure line that moves
+   between two runs of the same code (4 cases), and a test that no solver could
+   pass (1 of those 4). The build now drops such tests. 10 cases have a new
+   grader, 2 became `unstable-grader`, and the other 175 ready rows are the same.
+   The count went from 96 to 88. In 6 of the 8 lost cases the model also failed a
+   test of the case's own fix, but no run is edited or repeated to get them back,
+   because amendment 3 was the last raise.
 
 ## Pilot
 

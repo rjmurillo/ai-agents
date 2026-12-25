@@ -268,6 +268,17 @@ def test_a_miss_needs_results_from_two_gradings(
     expect_equal((row["verdict"], row["cost_usd"]), (expected, 0.5))
 
 
+def test_a_failure_needs_the_same_line_in_two_gradings() -> None:
+    known, moved = "assert 1 == 2", "assert 3 == 4"
+    digest = rules.failure_digest(known)
+    hidden = {"a": digest, "b": digest, "c": digest, "d": digest}
+    first = {"a": known, "b": known, "c": known, "d": moved, "e": rules.PASSED}
+    again = {"a": known, "b": moved, "d": known}
+    expect_equal(
+        solve.agreed(first, again, hidden), {"a": known, "b": moved, "d": moved, "e": rules.PASSED}
+    )
+
+
 def test_a_refused_sandbox_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Path) -> Outcomes:
         raise sandbox.SandboxError(SOURCE)

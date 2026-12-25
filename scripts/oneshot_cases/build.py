@@ -7,6 +7,7 @@ name of the screen that dropped it, so the discard report is complete.
 from __future__ import annotations
 
 import ast
+import shutil
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
@@ -14,16 +15,23 @@ from typing import TYPE_CHECKING
 from scripts.oneshot_cases import rules
 from scripts.oneshot_cases.grade import grade
 from scripts.oneshot_cases.plan import (
+    is_source,
     make_plan,
     read_at,
     solution_leak,
     source_lines,
     what_is_shown,
 )
-from scripts.oneshot_cases.sandbox import SandboxError, blob_id
+from scripts.oneshot_cases.sandbox import (
+    SandboxError,
+    blob_id,
+    changed_paths,
+    export_tree,
+    put_files,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
     from scripts.oneshot_cases.plan import Candidate, Plan
@@ -89,13 +97,20 @@ def judge_controls(
     return (READY if fair else TOO_FEW), chosen
 
 
-def settle(chosen: Selection, gold: Outcomes, reviewed: Outcomes) -> Selection:
-    """
+def settle(chosen: Selection, before: Outcomes, gold: Outcomes, reviewed: Outcomes) -> Selection:
+    """``before`` holds the first run of the reviewed code. A failure line that
+    moves between two runs of the same code cannot identify a defect.
+
     Returns:
         The tests that a second run of each control sorts the same way.
     """
     steady = {key for key, outcome in gold.items() if outcome == rules.PASSED}
-    fails = {key for key, outcome in reviewed.items() if outcome != rules.PASSED}
+    fails = {
+        key
+        for key in before.keys() & reviewed.keys()
+        if reviewed[key] != rules.PASSED
+        and rules.failure_digest(before[key]) == rules.failure_digest(reviewed[key])
+    }
     hidden = [key for key in chosen.hidden if key in steady and key in fails]
     regression = [key for key in chosen.regression if key in steady]
     dropped = Counter(chosen.dropped)
@@ -103,17 +118,48 @@ def settle(chosen: Selection, gold: Outcomes, reviewed: Outcomes) -> Selection:
     return rules.Selection(hidden=hidden, regression=regression, dropped=+dropped)
 
 
+def keep_own(chosen: Selection, own: Collection[str]) -> Selection:
+    """
+    Returns:
+        The selection without the hidden tests that came with an earlier fix.
+    """
+    hidden = [key for key in chosen.hidden if key in own]
+    dropped = Counter(chosen.dropped)
+    dropped["earlier-fix"] = len(chosen.hidden) - len(hidden)
+    return rules.Selection(hidden=hidden, regression=chosen.regression, dropped=+dropped)
+
+
+def hand_over(repo: Path, plan: Plan, workspace: Path) -> Path:
+    """
+    Returns:
+        A workspace that holds the author's fix, as if a solver had written it.
+    """
+    case = plan.case
+    export_tree(repo, case.commit, workspace)
+    changed = changed_paths(repo, case.commit, case.fix, deleted=True)
+    put_files(repo, case.fix, [path for path in changed if is_source(path)], workspace)
+    return workspace
+
+
 def run_controls(
     repo: Path, venv: Path, plan: Plan, scratch: Path, turn: int
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """
+    """The first run puts the fix in place directly. The second one hands it over
+    like a solver's work, so a test that no solver could pass drops out.
+
     Returns:
         The outcomes on the author's fix and on the reviewed code.
     """
-    with ThreadPoolExecutor(2) as pool:
-        gold = pool.submit(grade, repo, venv, plan, scratch / f"gold{turn}", "gold")
-        reviewed = pool.submit(grade, repo, venv, plan, scratch / f"reviewed{turn}", "reviewed")
-        return gold.result(), reviewed.result()
+    workspace = scratch / "fix"
+    try:
+        state = "gold" if turn == 1 else hand_over(repo, plan, workspace)
+        name = "gold1" if turn == 1 else "handed2"
+        with ThreadPoolExecutor(2) as pool:
+            gold = pool.submit(grade, repo, venv, plan, scratch / name, state)
+            reviewed = pool.submit(grade, repo, venv, plan, scratch / f"reviewed{turn}", "reviewed")
+            return gold.result(), reviewed.result()
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
 
 
 def freeze(repo: Path, venv: Path, plan: Plan, scratch: Path, shown: Shown) -> Record:
@@ -127,12 +173,15 @@ def freeze(repo: Path, venv: Path, plan: Plan, scratch: Path, shown: Shown) -> R
     gold, reviewed = run_controls(repo, venv, plan, scratch, 1)
     status, chosen = judge_controls(shown, sources, gold, reviewed)
     if status == READY:
-        chosen = settle(chosen, *run_controls(repo, venv, plan, scratch, 2))
+        chosen = settle(chosen, reviewed, *run_controls(repo, venv, plan, scratch, 2))
         earlier = read_at(repo, f"{plan.case.fix}^", plan.hidden_files)
+        own = rules.changed_tests(chosen.hidden, sources, earlier)
         if len(chosen.hidden) < rules.MIN_HIDDEN_TESTS:
             status = "unstable-grader"
-        elif len(rules.changed_tests(chosen.hidden, sources, earlier)) < rules.MIN_HIDDEN_TESTS:
+        elif len(own) < rules.MIN_HIDDEN_TESTS:
             status = "tests-of-an-earlier-fix"
+        else:
+            chosen = keep_own(chosen, own)
     dropped = {"dropped_tests": dict(sorted(chosen.dropped.items()))}
     if status != READY:
         return {**dropped, "status": status}

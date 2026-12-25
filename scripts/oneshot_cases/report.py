@@ -66,14 +66,16 @@ def grouped(pairs: Iterable[tuple[str, str]]) -> dict[str, list[str]]:
     return {name: [value for _, value in same] for name, same in groups}
 
 
-def first_attempts(rows: Iterable[Record], graders: Mapping[str, str]) -> dict[str, Record]:
+def one_per_case(
+    rows: Iterable[Record], graders: Mapping[str, str], attempt: int = 1
+) -> dict[str, Record]:
     """
     Returns:
-        The graded first attempt per case. A run on another grader does not count.
+        One row per case for an attempt. A run on another grader does not count.
     """
     out: dict[str, Record] = {}
     for row in rows:
-        if row["attempt"] != 1 or graders.get(row["id"]) != row["grader"]:
+        if row["attempt"] != attempt or graders.get(row["id"]) != row["grader"]:
             continue
         kept = out.get(row["id"])
         if kept is None or kept["verdict"] == rules.NO_RESULT:
@@ -108,7 +110,7 @@ def run_cost(rows: Sequence[Record]) -> Record:
 def model_summary(
     rows: Sequence[Record], corpus: Mapping[str, Record], class_of: Mapping[str, str]
 ) -> Record:
-    first = first_attempts(rows, {case_id: row["grader"] for case_id, row in corpus.items()})
+    first = one_per_case(rows, {case_id: row["grader"] for case_id, row in corpus.items()})
     splits = {
         split: rules.rate_row(r["verdict"] for i, r in first.items() if corpus[i]["split"] == split)
         for split in SPLITS
@@ -143,14 +145,9 @@ def second_attempts(
     Returns:
         What pass counts alone buy a model on the cases that count.
     """
-    later = [
-        r
-        for r in rows
-        if r["attempt"] == SECOND_ATTEMPT
-        and r["id"] in admitted
-        and graders[r["id"]] == r["grader"]
-    ]
-    return {**rules.rate_row(row["verdict"] for row in later), "attempt": SECOND_ATTEMPT}
+    later = one_per_case(rows, graders, SECOND_ATTEMPT)
+    verdicts = [row["verdict"] for case_id, row in later.items() if case_id in admitted]
+    return {**rules.rate_row(verdicts), "attempt": SECOND_ATTEMPT}
 
 
 def summarize(
@@ -168,7 +165,7 @@ def summarize(
     models = sorted({ADMITTING_MODEL, *(row["model"] for row in kept)})
     per_model = {name: [row for row in kept if row["model"] == name] for name in models}
     graders = {case_id: row["grader"] for case_id, row in ready.items()}
-    first = first_attempts(per_model[ADMITTING_MODEL], graders)
+    first = one_per_case(per_model[ADMITTING_MODEL], graders)
     verdicts = grouped((row["verdict"], case_id) for case_id, row in first.items())
     failed = sum(len(ids) for name, ids in verdicts.items() if name in FAILED)
     admitted = verdicts.pop(rules.SAME_DEFECT, [])
@@ -189,7 +186,7 @@ def summarize(
             name: {
                 **model_summary(rows, ready, class_of),
                 "on_admitted": rules.rate_row(
-                    r["verdict"] for i, r in first_attempts(rows, graders).items() if i in chosen
+                    r["verdict"] for i, r in one_per_case(rows, graders).items() if i in chosen
                 ),
                 "second_attempt": second_attempts(rows, chosen, graders),
             }

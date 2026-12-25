@@ -146,6 +146,25 @@ def count_passes(outcomes: Mapping[str, str], row: Record) -> Record:
     return score(outcomes, row["hidden"], row["excused"], row["regression"])
 
 
+def agreed(
+    first: Mapping[str, str], again: Mapping[str, str], hidden: Mapping[str, str]
+) -> dict[str, str]:
+    """A pass in either run stands, and a failure needs both. When the runs disagree
+    on the failure line, the line that differs from the reviewed one stands.
+
+    Returns:
+        The outcomes that two gradings of one workspace support.
+    """
+
+    def line(key: str) -> str:
+        told = [run[key] for run in (first, again)]
+        return next((t for t in told if rules.failure_digest(t) != hidden.get(key)), told[0])
+
+    failed = {key: line(key) for key in first.keys() & again.keys()}
+    passed = {k: v for run in (first, again) for k, v in run.items() if v == rules.PASSED}
+    return failed | passed
+
+
 def outcomes_of(
     solver: Solver, plan: Plan, row: Record, workspace: Path, scratch: Path
 ) -> dict[str, str]:
@@ -163,8 +182,7 @@ def outcomes_of(
     if solved(first):
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
-    passed = {key: value for key, value in first.items() if value == rules.PASSED}
-    merged = first | again | passed
+    merged = agreed(first, again, row["hidden"])
     return merged if (first and again) or solved(merged) else {}
 
 

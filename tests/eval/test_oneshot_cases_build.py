@@ -9,6 +9,7 @@ import pytest
 from scripts.oneshot_cases import build, grade, plan, rules
 from tests.eval.oneshot_cases_support import (
     COPY,
+    DEFECT,
     FIXED,
     HIDDEN,
     ONE_HIDDEN,
@@ -68,6 +69,28 @@ def test_tests_that_came_with_an_earlier_fix_do_not_make_a_case(repo: Path, tmp_
     expect_equal(row["status"], "tests-of-an-earlier-fix")
 
 
+def test_a_grader_leaves_out_the_tests_of_an_earlier_fix(repo: Path, tmp_path: Path) -> None:
+    case = pull_request(repo, tests=ONE_HIDDEN)
+    own = "\n\ndef test_empty():\n    assert halve('') == 0\n"
+    own += "\n\ndef test_list():\n    assert halve([]) == 0\n"
+    later = commit(repo, {SOURCE: FIXED + "\n", TESTS: ONE_HIDDEN + own}, "fix: another finding")
+    row = built(repo, case._replace(fix=later), tmp_path)
+    expect_equal([key.split("::")[1] for key in row["hidden"]], ["test_empty", "test_list"])
+    expect_equal([key.split("::")[1] for key in row["excused"]], ["test_none"])
+    expect_equal(row["dropped_tests"], {"earlier-fix": 1})
+
+
+def test_a_test_that_no_solver_can_pass_is_dropped(repo: Path, tmp_path: Path) -> None:
+    case = pull_request(repo)
+    gone = "\n\ndef test_copy():\n    from pathlib import Path\n\n"
+    gone += f"    assert not (Path(__file__).parents[1] / {COPY!r}).exists()\n"
+    commit(repo, {SOURCE: DEFECT, COPY: DEFECT, TESTS: SEEN}, "back to the reviewed code")
+    fix = commit(repo, {SOURCE: FIXED, COPY: None, TESTS: HIDDEN + gone}, "fix: no copy")
+    row = built(repo, case._replace(fix=fix), tmp_path)
+    expect_equal([key.split("::")[1] for key in row["hidden"]], ["test_empty", "test_none"])
+    expect_equal(row["dropped_tests"], {"unstable": 1})
+
+
 def test_a_change_too_large_for_one_session_is_screened(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -83,11 +106,12 @@ def test_a_missing_commit_is_named_not_raised(repo: Path, tmp_path: Path) -> Non
 
 
 def test_a_test_that_flips_on_the_second_run_does_not_count() -> None:
-    chosen = rules.Selection(["a", "b", "c"], ["d", "e"], {})
-    gold = {"a": "pass", "b": "pass", "c": FAILED, "d": "pass", "e": FAILED}
-    kept = build.settle(chosen, gold, {"a": FAILED, "b": rules.PASSED, "c": FAILED})
+    chosen = rules.Selection(["a", "b", "c", "f"], ["d", "e"], {})
+    gold = {"a": "pass", "b": "pass", "c": FAILED, "d": "pass", "e": FAILED, "f": "pass"}
+    before = {"a": FAILED, "b": FAILED, "c": FAILED, "f": FAILED}
+    kept = build.settle(chosen, before, gold, {**before, "b": rules.PASSED, "f": "assert 1"})
     expect_equal((kept.hidden, kept.regression), (["a"], ["d"]))
-    expect_equal(dict(kept.dropped), {"unstable": 2})
+    expect_equal(dict(kept.dropped), {"unstable": 3})
 
 
 @pytest.mark.parametrize(

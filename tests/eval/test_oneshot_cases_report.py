@@ -76,6 +76,13 @@ def test_a_second_attempt_on_another_grader_is_ignored() -> None:
     expect_equal(report.second_attempts(later, {"a"}, {"a": "g"})["graded"], 1)
 
 
+def test_a_case_has_one_second_attempt() -> None:
+    names = (rules.NO_RESULT, rules.SAME_DEFECT, rules.ONE_SHOT)
+    later = [run_row("a", name) | {"attempt": 2} for name in names]
+    got = report.second_attempts(later, {"a"}, {"a": "g"})
+    expect_equal(got["verdicts"], {rules.SAME_DEFECT: 1})
+
+
 def test_a_run_on_another_grader_is_ignored() -> None:
     runs = {"x": [run_row("a", rules.SAME_DEFECT, grader="old")]}
     expect_equal(report.summarize(CORPUS, runs, {})["admitted"], [])
@@ -83,7 +90,7 @@ def test_a_run_on_another_grader_is_ignored() -> None:
 
 def test_a_rerun_replaces_only_a_run_with_no_result() -> None:
     rows = [run_row("a", name) for name in (rules.NO_RESULT, rules.ONE_SHOT, rules.SAME_DEFECT)]
-    expect_equal(report.first_attempts(rows, {"a": "g"})["a"]["verdict"], rules.ONE_SHOT)
+    expect_equal(report.one_per_case(rows, {"a": "g"})["a"]["verdict"], rules.ONE_SHOT)
 
 
 def test_tables_say_no_data_for_a_class_with_no_reviewer_rate() -> None:
