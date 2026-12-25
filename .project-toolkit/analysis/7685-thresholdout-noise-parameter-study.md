@@ -241,7 +241,7 @@ The 50-candidate gain is real. Noise blurs the number that the proposer climbs o
 - The noise is Laplace, as in Figure 1. The paper's own experiment used Gaussian noise.
 - Other proposers can do worse than these three, so the false-accept rates are not upper bounds.
 - Small gaps between arms are not a ranking. The tuner picks among many settings, and one task moves a small group by up to 25 points.
-- The accept-bar search stops one task step past 0.65, so the private arm breaks the ceiling at 4 tasks. A reviewer's probe with higher bars found at most 0.006 power there.
+- The accept-bar search stops within half a task step of 0.65 (0.625 at 4 tasks), so the private arm breaks the ceiling at 4 tasks. Reviewers' probes with higher bars stayed under 0.02 power there.
 - A cell scores zero when its confirmed false-accept rate is just above 0.05. Read a single cell with that in mind.
 - The controls' accept bars were tuned on simulated loops. This study does not propose them as a gate change.
 

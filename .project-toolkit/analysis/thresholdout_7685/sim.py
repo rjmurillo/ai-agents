@@ -195,8 +195,18 @@ class Thresholdout:
         self._sigma = sigma
         self._rng = rng
         self._one_sided = one_sided
-        self.budget = budget
-        self.noisy_threshold = threshold + laplace(rng, 2 * sigma)
+        self._budget = budget
+        self._noisy_threshold = threshold + laplace(rng, 2 * sigma)
+
+    @property
+    def budget(self) -> int:
+        """Holdout answers left."""
+        return self._budget
+
+    @property
+    def noisy_threshold(self) -> float:
+        """The threshold after its current noise draw."""
+        return self._noisy_threshold
 
     def answer(self, train_mean: float, held_mean: float) -> float | None:
         """Answer one query.
@@ -204,15 +214,15 @@ class Thresholdout:
         Returns:
             The answer, or None (the paper's bottom) once the budget is gone.
         """
-        if self.budget < 1:
+        if self._budget < 1:
             return None
         eta = laplace(self._rng, 4 * self._sigma)
         # Rounding removes float error, so a gap equal to the threshold is no trip.
         gap = round(train_mean - held_mean, 12)
-        if (gap if self._one_sided else abs(gap)) <= self.noisy_threshold + eta:
+        if (gap if self._one_sided else abs(gap)) <= self._noisy_threshold + eta:
             return train_mean
-        self.budget -= 1
-        self.noisy_threshold = self._threshold + laplace(self._rng, 2 * self._sigma)
+        self._budget -= 1
+        self._noisy_threshold = self._threshold + laplace(self._rng, 2 * self._sigma)
         return held_mean + laplace(self._rng, self._sigma)
 
 
