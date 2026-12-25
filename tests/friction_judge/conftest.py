@@ -6,12 +6,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.friction_judge import queue_health
 from scripts.friction_judge.findings import Cost, Finding, write_findings
+from scripts.friction_judge.review_rate import Rates
 from tests.friction_judge.fake_github import KNOWN_TOKENS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.friction_judge.review_rate import MonthRate
     from scripts.friction_judge.schema import ScanMeta
 
 
@@ -30,6 +33,20 @@ def make_finding(key: str, terms: list[str], tokens: int | None = None) -> Findi
         last_seen="2026-12-13T00:00:00Z",
         search_terms=terms,
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_merged_pull_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ``queue`` searches merged pull requests through ``gh``, past the injected runner.
+    # ``test_review_rate.py`` covers that read.
+    november: MonthRate = {
+        "month": "2026-11",
+        "merged": 10,
+        "changes_requested": 1,
+        "rate": 0.1,
+        "truncated": False,
+    }
+    monkeypatch.setattr(queue_health, "read_rates", lambda _owner, _repo, _now: Rates([november]))
 
 
 @pytest.fixture

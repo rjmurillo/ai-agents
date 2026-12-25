@@ -148,7 +148,8 @@ brief as the working loop.
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
 while the metric improves and stop after two consecutive iterations without
-improvement. Open a PR with the scores, changed surfaces, and evidence.
+improvement. Then do the [pre-PR self-review](#pre-pr-self-review). Open a PR
+with the scores, changed surfaces, and evidence.
 
 - **Before cutover.** The local worker refreshes its branch against `main`
   and owns integration and merge under the full-send exact-head gate.
@@ -187,6 +188,35 @@ numbers on the issue, close the PR unmerged, and report the abandon. Use
 GitHub dependencies, sub-issues, or labels for blockers and prerequisites.
 Decide reversible choices and record them in the PR. Route unresolved choices
 to June under the factory protocol.
+
+### Pre-PR self-review
+
+Copy this step into every worker brief. After the last eval run and before the
+PR opens, the worker reads its complete diff once against these classes. They
+are the nine largest classes of accepted review findings in the 90-day corpus,
+[`evals/review-feedback-90d/README.md`](../../../evals/review-feedback-90d/README.md#opportunities-by-theme),
+largest first.
+
+| Finding class | Try to break the lines the diff adds or changes |
+| --- | --- |
+| Documentation and code drift | Trace each sentence, count, path, flag, exit code, and example to the code that decides it. Look for two statements that disagree. |
+| Unhandled input | Feed empty, missing, malformed, and non-UTF-8 input to each reader. Look for a traceback, a decode on a changed line whose handler catches only `OSError`, a failed read or lookup reported as empty, absent, or clean, and a value with a space or quote put into a command. |
+| Parsing too narrow or broad | Write one real form each regex, glob, and parser misses, and one near miss it accepts. |
+| Contract mismatch | Compare each caller with its callee: arguments, output format, return value, and exit code. Follow an edited command to its last argument. |
+| Weak or vacuous tests | Break the behavior each new test names and ask whether the test fails. Look for a changed entry point that no test calls and a branch with no test. |
+| State or ordering | Replay each path after a failure, a resume, and a second run. Look for stale or lost state. |
+| Repository convention | Compare the diff with `AGENTS.md` and the `.claude/rules/` files for its paths. Look for a test that changes `sys.path` or `sys.modules` and never restores it, and a shipped file that points to a path its consumer does not get. |
+| Sibling path missed | Search for each caller, twin function, flag, and entry point that needs the same change. |
+| Platform portability | Run it on Windows in your head: text I/O with no encoding, a symlink with no skip, a POSIX-only path or command. |
+
+When the code that decides a case is outside the diff, open it before you
+judge. When you cannot open it, record the question in the PR body: a guess is
+not a match. A match names a line and the case that breaks it. Fix each match
+in the same run. When a fix changes behavior, run the relevant tests and the
+covering eval again and record the new number. Leave a defect outside the diff
+alone and name it in the PR body, except a vulnerability, which goes only where
+`SECURITY.md` says. With no match left, open the PR. State in the PR body which
+classes matched, or that none did.
 
 ## Retry budget
 
