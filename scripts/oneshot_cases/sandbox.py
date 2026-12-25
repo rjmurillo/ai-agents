@@ -156,14 +156,16 @@ def borrow_history(repo: Path, sha: str, tree: Path) -> Path:
     """The repository's own test harness refuses to run without a readable HEAD.
 
     Returns:
-        The git dir to mount read-only, after the tree borrows its objects.
+        The object store to mount read-only, after the tree borrows it. The rest of
+        the git dir stays out: its config can hold a credential.
     """
-    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    objects = Path(common) / "objects"
     git(tree, "init", "-q")
-    (tree / ".git/objects/info/alternates").write_text(f"{common}/objects\n", encoding="utf-8")
+    (tree / ".git/objects/info/alternates").write_text(f"{objects}\n", encoding="utf-8")
     git(tree, "update-ref", "HEAD", sha)
     git(tree, "read-tree", sha)
-    return common
+    return objects
 
 
 class Gateway(NamedTuple):
@@ -187,8 +189,14 @@ class Sandbox(NamedTuple):
         """
         Returns:
             The command line that runs ``command`` inside the sandbox.
+
+        Raises:
+            SandboxError: The mount for Python would hold the home directory.
         """
         python_root = (self.venv / "bin/python").resolve().parents[1]
+        if Path.home().resolve().is_relative_to(python_root):
+            detail = f"Python lives in {python_root}, which holds the home directory"
+            raise SandboxError(detail)
         argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session"]
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]

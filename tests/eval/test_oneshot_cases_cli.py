@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from contextlib import nullcontext
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,8 +19,6 @@ from tests.eval.test_oneshot_cases_intake import dump, git, thread
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from scripts.oneshot_cases.plan import Candidate
     from scripts.oneshot_cases.rules import Record
     from scripts.oneshot_cases.solve import Solver
@@ -123,6 +122,42 @@ def test_the_cost_cap_starts_no_further_case(
     expect_equal(cli.main(argv), cli.EXIT_NO_RESULT)
     told = {"attempts": 2, "cost_usd": 2 * CASE_COST, "no_result": [], "over_cost_cap": 1}
     expect_equal(last_line(capsys), told)
+
+
+def test_only_a_row_the_report_can_use_skips_a_case(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [
+        {"id": name, "pr": pr, "status": "ready", "split": "derive", "grader": "new"}
+        for pr, name in enumerate(("done", "old-grader", "other-model"))
+    ]
+    (tmp_path / cli.CORPUS).write_text(cli.render_rows(rows), encoding="utf-8")
+    ran = [
+        {"id": "done", "model": "m", "grader": "new"},
+        {"id": "old-grader", "model": "m", "grader": "old"},
+        {"id": "other-model", "model": "n", "grader": "new"},
+    ]
+    (tmp_path / "x.jsonl").write_text(cli.render_rows(ran), encoding="utf-8")
+    argv = ["--dir", str(tmp_path), "run", "--model", "m", "--venv", "v", "--dry-run"]
+    expect_equal(cli.main([*argv, "--out", "x.jsonl", "--max-cost-usd", "1"]), cli.EXIT_OK)
+    expect_equal(last_line(capsys)["cases"], 2)
+
+
+def test_a_stop_during_the_final_write_keeps_the_corpus(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = tmp_path / cli.CORPUS
+    corpus.write_text(cli.render_rows([{"pr": 1, "fix": "f1", "status": "old"}]), encoding="utf-8")
+    (tmp_path / "found").write_text("", encoding="utf-8")
+    before = corpus.read_text("utf-8")
+
+    def stop(_path: Path, _text: str, **_: str) -> int:
+        raise OSError
+
+    monkeypatch.setattr(Path, "write_text", stop)
+    argv = ["--dir", str(tmp_path), "build", "--venv", "v", "--findings", str(tmp_path / "found")]
+    expect_equal(cli.main(argv), cli.EXIT_CONFIG)
+    expect_equal(corpus.read_text("utf-8"), before)
 
 
 def test_review_text_may_not_land_in_the_repository(

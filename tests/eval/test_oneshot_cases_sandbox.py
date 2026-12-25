@@ -117,7 +117,7 @@ def test_borrowed_history_resolves_head_without_changes(repo: Path, tmp_path: Pa
     sha = commit(repo, {"a.py": "1\n"}, "one")
     tree = tmp_path / "tree"
     sandbox.export_tree(repo, sha, tree)
-    expect_equal(sandbox.borrow_history(repo, sha, tree), repo / ".git")
+    expect_equal(sandbox.borrow_history(repo, sha, tree), repo / ".git/objects")
     expect_equal(sandbox.git(tree, "rev-parse", "HEAD").strip(), sha)
     expect_equal(sandbox.git(tree, "diff", "--name-only"), "")
 
@@ -196,6 +196,34 @@ def test_argv_never_carries_the_token(tmp_path: Path, monkeypatch: pytest.Monkey
     expect("sentinel-token" not in " ".join(argv), "the token is on the command line")
     expect("http://127.0.0.1:8317/v1x" in argv, "the model URL is not the relay")
     expect_equal(argv[-3:], ["/opt/claude", "--print", "hi"])
+
+
+def test_a_python_above_the_home_directory_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    box = make_sandbox(tmp_path)
+    root = (Path(sys.prefix) / "bin/python").resolve().parents[1]
+    monkeypatch.setattr(Path, "home", lambda: root / "someone")
+    with pytest.raises(sandbox.SandboxError, match="holds the home directory"):
+        box.argv(["true"])
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "broken"),
+    [
+        ({"a": "pass", "b": "pass"}, 0),
+        ({"a": "pass", "b": "pass", "new": "pass"}, 0),
+        ({"a": "pass"}, 1),
+        ({"a": "pass", "b": "assert 0"}, 1),
+        ({"a": "pass", "b": "assert 0", "new": "pass"}, 1),
+        ({"a": "pass", "b": "pass", "set-aside": "assert 0"}, 0),
+    ],
+)
+def test_a_new_passing_test_cannot_hide_a_broken_visible_one(
+    outcomes: dict[str, str], broken: int
+) -> None:
+    counts = grade.score({"h": "pass", **outcomes}, {"h": "digest"}, ["set-aside"], 2)
+    expect_equal((counts["hidden_pass"], counts["regression_fail"]), (1, broken))
 
 
 def usable_bwrap() -> bool:

@@ -91,11 +91,11 @@ held-out failure was read before this file was committed.
 
 ## Amendments
 
-All date from 2026-12-24. The first 2 precede every case but the first 8. At that
+The first 5 date from 2026-12-24. The first 2 precede every case but the first 8. At that
 point 4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
 The first 4 change no grader of a case that stays. The fifth does, and a run on
-an old grader no longer counts. None changes a prompt or a verdict rule, so rules
-version 1 stays.
+an old grader no longer counts. The sixth is from 2026-12-25 and changes how a
+broken visible test is counted. None changes a prompt.
 
 1. **Spend.** The limit went from 300 to 600 USD. The first 4 graded cases cost
    2.50 USD each, against 0.86 USD in the pilot.
@@ -122,6 +122,13 @@ version 1 stays.
    The count went from 96 to 88. In 6 of the 8 lost cases the model also failed a
    test of the case's own fix, but no run is edited or repeated to get them back,
    because amendment 3 was the last raise.
+6. **Broken visible tests, after the run.** The grader compared the number of
+   visible tests that passed with a frozen number, so a new passing test could
+   make up for a broken one. A visible test that fails now counts on its own.
+   This can only turn a `one-shot` into an `unrelated-failure`. It cannot touch a
+   hidden test, so the count of 88 stands. The workspaces of the 15 `one-shot`
+   rows are gone, so they were not graded again. Rules version 1 stays, because a
+   new version would void every paid run and change no counted case.
 
 ## Pilot
 

@@ -6,9 +6,9 @@ pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a defect is found. These cases ask whether it is made.
 The decisions were pinned in [REGISTRATION.md](REGISTRATION.md) before the first
-scored run. It has 5 amendments, and each one names the results that were known. The
-second was committed before the main run and reached GitHub after it. The fourth
-and the fifth came after the run and can only lower the count.
+scored run. It has 6 amendments, and each one names the results that were known. The
+second was committed before the main run and reached GitHub after it. The last 3
+came after the run. None of them can raise the count.
 
 ## Results
 
@@ -168,8 +168,8 @@ uv run python scripts/eval/eval_oneshot_cases.py report
 `run` needs Linux with `bwrap`, the pull request commits in the local clone, the
 `claude` CLI, and `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a gateway
 on plain HTTP on the same machine. `VENV` is a virtual environment with this repository's test
-dependencies and without this project installed. A run resumes: a case that has
-a row in the run file is skipped. To repeat a `no-result` case, put its id in a
+dependencies and without this project installed. A run resumes: a case is skipped when
+the run file has a row for it with the same model and the current grader. To repeat a `no-result` case, put its id in a
 file, pass that file with `--ids`, and use a new `--out` file whose name extends
 the old one, such as `NAME-retry.jsonl`. `report` reads files in name order and takes the first
 attempt that has a result. `--max-cost-usd` covers one call, and sessions in
@@ -224,6 +224,12 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
 - **The published run compared one failure line.** A miss had to fail in both
   gradings, but only the second message was compared with the reviewed one. The
   code now compares both.
+- **A masked break can sit in the published one-shot rows.** The published run
+  counted the visible tests that passed. So a test that was new to the grader
+  could make up for one that broke. The code now counts a visible test that fails
+  on its own. The fault cannot change a hidden test, so the 88 stand. At most it
+  turns some of the 15 `one-shot` rows into `unrelated-failure` (2026-12-25). A
+  visible test that is skipped or missing can still be masked.
 - **Deleted test files stay in the grading tree.** 7 ready cases have a fix that
   removes a file under `tests/` or another file that is not Python source
   (2026-12-24). The fix passes in all 7, so this can only cost cases.

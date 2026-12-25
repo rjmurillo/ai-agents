@@ -184,11 +184,15 @@ def score(
     reviewed code. A hidden test without an outcome was skipped, or its file did not
     import. It showed no behavior, so ``behavior_fail`` leaves it out.
 
+    ``regression`` is how many visible tests must pass. A visible test that fails
+    counts on its own, so a test that is new to the grader cannot make up for it.
+
     Returns:
         Counts only: no test name, no assertion text (issue #8331 amendment).
     """
     aside = {*hidden, *excused}
-    kept = sum(value == rules.PASSED for key, value in outcomes.items() if key not in aside)
+    visible = [value == rules.PASSED for key, value in outcomes.items() if key not in aside]
+    broken = visible.count(False)
     failed = {k: outcomes[k] for k in hidden if outcomes.get(k, rules.PASSED) != rules.PASSED}
     behavior = {k: text for k, text in failed.items() if not rules.is_interface_failure(text)}
     return {
@@ -198,6 +202,6 @@ def score(
         "same_as_reviewed": sum(
             rules.failure_digest(text) == hidden[key] for key, text in behavior.items()
         ),
-        "regression_fail": max(0, regression - kept),
+        "regression_fail": max(broken, regression - visible.count(True)),
         "regression_total": regression,
     }
