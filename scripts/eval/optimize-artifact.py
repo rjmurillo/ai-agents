@@ -1124,7 +1124,7 @@ def _refuse_degraded_agent_report(report: Mapping[str, object]) -> None:
     if json.dumps(incomplete) != "false":
         message = (
             "refusing to extract incomplete agent report: the spend ceiling stopped "
-            "the run before every planned call; rerun with a higher --ceiling-usd"
+            "the run before every planned call; rerun with a higher --ceiling-usd or none"
         )
         raise ConfigError(message)
     if "error_count" not in report:

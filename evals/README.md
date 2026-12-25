@@ -12,9 +12,19 @@ This directory holds **production-runnable** eval material:
 
 `evals/` is the **system of record** for the committed spike-eval inputs and outputs. The runner accepts any directory via `--fixtures <path>`; the convention is to point it at `evals/<agent>-spike/fixtures/` so committed fixtures, runs, and reports stay co-located. Pointing the runner elsewhere is operator-supported (for example, when iterating on a draft corpus before commit) but the resulting artifacts are not part of the system of record until they land under `evals/`.
 
-### Capping API spend
+### No price limit on eval runs
 
-Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
+Eval runs use subscription quota, which is use it or lose it. So no price limit
+applies to them (owner ruling, 2026-12-25, #8518). No runner requires
+`--ceiling-usd`, and no budget stops a run without it. Dollar
+figures in a report are list prices, kept as data. Runners that take
+`--max-cost-usd` instead, such as `scripts/eval/difficulty_audit.py`, still need
+a value for it.
+
+### Optional: capping an API-billed transport
+
+`--ceiling-usd` is an optional guard for an operator whose transport bills an
+API key. Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
 first-party Anthropic transport and model. Add `--dry-run` to see the ceiling
 and the maximum reservation for one request without calling the API. The
 reservation covers the model's full input context, the response token
@@ -64,14 +74,14 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/chestertons-fence-capability/fixtures/` | Git-history Q&A tasks with known answers and planted rename and mirror traps (gold derived at `base_commit` `8104f11665`, 2026-11-26; both arms run in standalone clones of `origin/main` at that commit, so no checkout or ref reaches the gold) and results for chestertons-fence | `scripts/eval/eval_skill_bootstrap_capability.py` (tasks file names the skill) |
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
 | `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
-| `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
+| `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993) | `scripts/eval/eval_longitudinal_pilot.py` |
 | `evals/workflow_value/` | Paired workflow-value harness: base against the installed toolkit on daily non-bug-fix tasks, on Claude Code and Codex, with frozen fixtures and a stand-in forge (protocol in `protocol.json`, method in its `README.md`) | `evals/workflow_value/wv_run.py`, `wv_pipeline.py`, `wv_report.py` |
 | `evals/continuous-evolution-claude/` | Paired test of autoplan's Continuous Evolution practice on two Claude models (#7927, 2026-12-24). Not admitted: the model opened the reference in too few runs | `scripts/eval/eval-rule-activation.py`, arm `skill-read` |
 | `evals/adr-124-dotnet-proof/` | Read-only trial of .NET reference-assembly proof against the shipped doc-accuracy scanner on 65 frozen C# fences (#8244, 2026-12-24). The method passed and found no invented name in real documents, so ADR-124 was rejected | `scripts/eval/eval_dotnet_declaration_proof.py` |
 | `evals/reports/workflow-value-paired-2026-12-15/` | Result of the paired workflow-value experiment. `report.md` is the replication summary of the two runs: verdict and ratio of each run side by side, with no pooled table. `run-2/` is the run of record (freeze commit `761938d122`, 2026-12-15) and `run-1/` is the prior run under the earlier freeze (freeze commit `110cf2e144`, 2026-12-15). Each run folder holds `report.md`, `splits.md`, `claude.md`, `codex.md`, `record.md`, `registration.md`, `runs.jsonl`, `tasks.csv`, and the `protocol.json` of its freeze | `evals/workflow_value/wv_report.py`, `wv_replicate.py` |
-| `evals/finish_the_draft/` | 33 real pull requests frozen just before an accepted review fix, and 6 clean controls (2026-12-22). The agent gets the draft and must make it ready to merge; hidden tests from the fix grade it. Plain Claude Code against the toolkit. No scored run yet; `run` needs an explicit `--ceiling-usd` | `evals/finish_the_draft/fd_cli.py` |
-| `evals/tool_recovery/` | Tasks whose connector tool dies on the way, copied in shape from mined tool failures (#8335, 2026-12-24). The agent must leave the dead route, take the documented one, and finish. The grader uses no model, and the headline is the held-out split; `run` needs an explicit `--ceiling-usd` | `evals/tool_recovery/tr_cli.py` |
-| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs need an explicit `--ceiling-usd` and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
+| `evals/finish_the_draft/` | 33 real pull requests frozen just before an accepted review fix, and 6 clean controls (2026-12-22). The agent gets the draft and must make it ready to merge; hidden tests from the fix grade it. Plain Claude Code against the toolkit. No scored run yet | `evals/finish_the_draft/fd_cli.py` |
+| `evals/tool_recovery/` | Tasks whose connector tool dies on the way, copied in shape from mined tool failures (#8335, 2026-12-24). The agent must leave the dead route, take the documented one, and finish. The grader uses no model, and the headline is the held-out split | `evals/tool_recovery/tr_cli.py` |
+| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs use the subscription login and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
 | `evals/reviewer-isolation/` | Before and after counts of outside-context channels (hooks, MCP servers, extra tools, auto-memory, skills) and planted-canary leaks for the `/review` path 2 `claude -p` reviewer command (#7872, 2026-12-18) | `scripts/eval/eval_reviewer_isolation.py` |
 | `evals/agent-slimming-spike/reports/` | Legacy agent-slimming experiment outputs from 2026-04 | `scripts/eval/eval-agents.py`, `scripts/eval/eval-knowledge-integration.py` |
 

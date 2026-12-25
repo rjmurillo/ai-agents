@@ -164,21 +164,30 @@ silent model fallback also counts as mixed models.
   refuses runs that mix sources. Managed (policy)
   settings still apply to the CLI; if `auth status` reports another method,
   stop and fix the profile before the smoke run.
-- `--ceiling-usd` is required, and it is a best-effort stop, not a hard limit.
-  Before each cell, the run stops (exit 1) when the spend so far plus the most
+- A run uses the subscription login, so no price limit applies and no
+  budget stops it. `--ceiling-usd` is optional. It is a best-effort stop, not a
+  hard limit. With it, the run stops before a cell (exit 1) when the spend so
+  far plus the most
   expensive cell so far would pass the ceiling. One cell can still cost more
   than that estimate, and the first cell has no estimate, so the total can pass
   the ceiling by up to one cell. The run also stops when a cell reports no
-  cost. Completed records stay in `runs.jsonl`, and the same `--run-id`
-  resumes and skips the recorded cells. A resume refuses (exit 2) while a
-  record has no cost: set its `cost_usd` from the account usage, or use a new
-  run id.
+  cost, and a resume with a ceiling refuses (exit 2) while a record or a charge
+  has no cost: set its `cost_usd` from the account usage, use a new run id, or
+  drop the flag.
+- Completed records stay in `runs.jsonl`, and the same `--run-id` resumes and
+  skips the recorded cells.
+- After 3 or more errored cells in a row over more than one task or repetition,
+  `run` stops (exit 1), with or without a ceiling. That mostly points at the CLI
+  or the login. One hard task that errors in each condition of one repetition is
+  not enough to stop the run. A resume does not run errored cells again, so fix
+  the cause and use a new run id.
 - Before each cell, `run` writes `runs/<RUN_ID>/in_flight.json` naming the
   cell, and removes it after the record is written. If the run dies mid-cell,
-  the file stays, and a resume refuses (exit 2): that cell may have billed.
-  Add `"cost_usd": <amount>` from the account usage to that file. Do not
-  remove it. The next run moves the charge to `charges.jsonl`, every later
-  budget counts it, and the cell runs again. A timed-out cell keeps the
+  the file stays. The next run moves it to `charges.jsonl` and runs the cell
+  again. With `--ceiling-usd`, that run first refuses (exit 2), because the
+  cell may have billed: add `"cost_usd": <amount>` from the account usage to
+  the file, so every later budget counts it. A `cost_usd` that is there but is
+  not an amount refuses in both modes. A timed-out cell keeps the
   stream events it wrote before the timeout in its trace file.
 - Ctrl+C kills the CLI's whole process group before the runner exits, so no
   model call keeps running after you stop the run.
@@ -197,7 +206,7 @@ silent model fallback also counts as mixed models.
 - The checkout HEAD must equal `base_commit`, with no changed tracked file and
   no untracked file that git does not ignore (exit 2). This also covers a
   reused clone on resume.
-- Conditions vary fastest in the run loop, so a ceiling stop leaves all
+- Conditions vary fastest in the run loop, so an early stop leaves all
   conditions at almost the same depth.
 
 ## Run it
@@ -233,7 +242,7 @@ Step 4. Run one task as a smoke run, then check the trace fields:
 ```bash
 unset ANTHROPIC_API_KEY
 python3 scripts/eval/eval_who_drives.py run --checkout ~/src/who-drives-clone \
-  --run-id smoke --task T1-commands-context --reps 1 --ceiling-usd 2
+  --run-id smoke --task T1-commands-context --reps 1
 ```
 
 The smoke run runs T1, because its fixed pipeline step calls `claims`. Read
@@ -267,7 +276,7 @@ then score it:
 
 ```bash
 python3 scripts/eval/eval_who_drives.py run --checkout ~/src/who-drives-clone \
-  --run-id <RUN_ID> --reps 3 --ceiling-usd 20
+  --run-id <RUN_ID> --reps 3
 python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 ```
 
@@ -276,7 +285,7 @@ python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 | Code | Meaning |
 |---|---|
 | 0 | ok |
-| 1 | A cell errored, the ceiling stopped the run, a cost was missing, or `score` found errors or a gap |
-| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, an in-flight marker, a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
+| 1 | A cell errored, errored cells in a row stopped the run, a ceiling you passed stopped the run or could not count a cell with no cost, or `score` found errors or a gap |
+| 2 | Bad tasks file, gold exposure, HEAD not `base_commit`, local changes, a held lock, an in-flight marker with a malformed cost, with a ceiling an in-flight marker or a resume with unknown cost, bad ceiling, or unreadable or confounded runs |
 | 3 | Claude CLI missing, or git HEAD unreadable |
 | 4 | A metered credential is set, or `claude auth status` reports no claude.ai subscription login |

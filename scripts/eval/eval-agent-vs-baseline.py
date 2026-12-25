@@ -568,6 +568,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--ceiling-usd",
         type=plan_runner.parse_ceiling,
         help=(
+            "optional guard for a transport that bills an API key (default: no limit): "
             "maximum spend for this invocation on supported first-party Anthropic models; "
             "stop before a request that could exceed it, report completed grades, and exit "
             "0 (1 when a recorded call errored)"
