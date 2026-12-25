@@ -436,11 +436,6 @@ def test_inputs_sha_ignores_gold_but_not_guidance() -> None:
     _expect("guidance change", ok=wd.inputs_sha(guidance) != base)
 
 
-def test_run_requires_a_ceiling(clone: Path, tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="2"):
-        wd.main(_run_args(clone, tmp_path))
-
-
 @pytest.mark.parametrize("ceiling", ["0", "-1", "nan", "inf"])
 def test_run_refuses_a_bad_ceiling(clone: Path, tmp_path: Path, ceiling: str) -> None:
     _expect_equal(wd.main(_run_args(clone, tmp_path, "--ceiling-usd", ceiling)), 2, "exit")
@@ -604,6 +599,95 @@ def _interrupt(_command: list[str], _checkout: Path) -> JsonObject:
     raise KeyboardInterrupt
 
 
+def test_no_ceiling_runs_every_cell_without_a_reported_cost_and_resumes(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake(command: list[str], _checkout: Path) -> JsonObject:
+        return _cli_result(_gold_answer(_task_for(command)), cost=None)
+
+    monkeypatch.setattr(wd, "invoke_cli", fake)
+    args = _run_args(clone, tmp_path, "--condition", "no_skill", "--reps", "1")
+    _expect_equal(wd.main(args), 0, "exit")
+    path = tmp_path / "runs" / "r1" / "runs.jsonl"
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    _expect_equal([r["cost_usd"] for r in records], [None] * len(TASK_IDS), "costs")
+    _expect_equal(wd.main(args), 0, "resume exit")
+
+
+def test_no_ceiling_resumes_after_an_interrupted_cell(
+    clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(wd, "invoke_cli", _interrupt)
+    args = _run_args(clone, tmp_path, "--condition", "no_skill", "--reps", "1")
+    with pytest.raises(KeyboardInterrupt):
+        wd.main(args)
+    monkeypatch.setattr(wd, "invoke_cli", _gold_cli)
+    _expect_equal(wd.main(args), 0, "resume exit")
+    run_dir = tmp_path / "runs" / "r1"
+    _expect("marker consumed", ok=not (run_dir / wd.IN_FLIGHT_FILE).exists())
+    _expect_in(f"{wd.CHARGES_FILE} has no cost", capsys.readouterr().err, "note")
+    lines = (run_dir / "runs.jsonl").read_text(encoding="utf-8").splitlines()
+    _expect_equal(len(lines), len(TASK_IDS), "records")
+    # A later run that does pass a ceiling still cannot bound the unknown spend.
+    _expect_equal(wd.main([*args, "--ceiling-usd", "5"]), 2, "exit with a ceiling")
+    _expect_in(wd.CHARGES_FILE, capsys.readouterr().err, "message")
+
+
+@pytest.mark.parametrize("good_every", [0, wd.ERROR_STREAK])
+def test_no_ceiling_stops_when_cells_keep_failing(
+    clone: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    good_every: int,
+) -> None:
+    seen: list[str] = []
+
+    def fake(command: list[str], checkout: Path) -> JsonObject:
+        seen.append(command[2])
+        if good_every and not len(seen) % good_every:
+            return _gold_cli(command, checkout)
+        return _cli_result("", cost=None) | {"is_error": True, "error_kind": "cli_error"}
+
+    monkeypatch.setattr(wd, "invoke_cli", fake)
+    args = _run_args(clone, tmp_path, "--condition", "no_skill", "--reps", "2")
+    _expect_equal(wd.main(args), 1, "exit")
+    every_cell = 2 * len(TASK_IDS)
+    _expect_equal(len(seen), every_cell if good_every else wd.ERROR_STREAK, "cells started")
+    stopped = "cells in a row errored, the last with cli_error" in capsys.readouterr().err
+    _expect_equal(stopped, not good_every, "streak stop")
+
+
+@pytest.mark.parametrize(
+    ("only", "started"),
+    [
+        ([], [task for task in TASK_IDS for _ in range(3)]),
+        # With that task alone, the first cell of the second repetition stops the run.
+        (["--task", TASK_IDS[0], "--reps", "3"], [TASK_IDS[0]] * 4),
+    ],
+)
+def test_one_hard_task_does_not_stop_the_other_tasks(
+    clone: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    only: list[str],
+    started: list[str],
+) -> None:
+    seen: list[str] = []
+
+    def fake(command: list[str], checkout: Path) -> JsonObject:
+        seen.append(_task_for(command)["id"])
+        if seen[-1] == TASK_IDS[0]:
+            return _cli_result("", cost=None) | {"is_error": True, "error_kind": "timeout"}
+        return _gold_cli(command, checkout)
+
+    monkeypatch.setattr(wd, "invoke_cli", fake)
+    conditions = [x for name in ("no_skill", "map", "gps") for x in ("--condition", name)]
+    args = _run_args(clone, tmp_path, "--reps", "1", *conditions, *only)
+    _expect_equal(wd.main(args), 1, "exit")
+    _expect_equal(seen, started, "cells started")
+
+
 def test_an_interrupted_cell_leaves_its_marker_and_blocks_resume(
     clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -650,7 +734,10 @@ def test_a_marker_already_in_charges_is_not_counted_twice(tmp_path: Path) -> Non
 def test_a_marker_needs_a_real_amount(tmp_path: Path, value: Field) -> None:
     marker = {"condition": "no_skill", "cost_usd": value}
     (tmp_path / wd.IN_FLIGHT_FILE).write_text(json.dumps(marker), encoding="utf-8")
-    _expect_in('Add "cost_usd"', str(wd.reconcile_in_flight(tmp_path)), "refusal")
+    # With no ceiling, only a cost that nobody filled in may stay unknown.
+    for need_cost in {True, value is None}:
+        refusal = str(wd.reconcile_in_flight(tmp_path, need_cost=need_cost))
+        _expect_in(f"no valid cost_usd (found {value!r})", refusal, "refusal")
     _expect("marker kept", ok=(tmp_path / wd.IN_FLIGHT_FILE).exists())
 
 

@@ -20,7 +20,7 @@ FALSIFIED, or INCONCLUSIVE verdict on the Post 8 claim.
 
 Usage:
     python3 scripts/eval/eval_who_drives.py run --checkout <standalone clone> \\
-        --run-id <RUN_ID> --ceiling-usd 20 [--reps 3] [--task ID] [--condition C]
+        --run-id <RUN_ID> [--reps 3] [--task ID] [--condition C]
     python3 scripts/eval/eval_who_drives.py score --run-id <RUN_ID>
 
 Guards on `run`:
@@ -33,16 +33,18 @@ Guards on `run`:
     - The cells need a subscription credential before the first cell (exit 4):
       CLAUDE_CODE_OAUTH_TOKEN, or a claude.ai login in `claude auth status`.
       Each record stores which one in `login_source`.
-    - `--ceiling-usd` is required and is a best-effort stop. Before each cell,
-      stop (exit 1) when the spend so far, plus the most expensive cell so
-      far, would pass it. One cell can still cost more than that estimate.
-      A cell whose cost the CLI does not report also stops the run, and a
-      resume refuses until that record has a cost.
+    - A run uses subscription quota, so it has no price limit. `--ceiling-usd`
+      is an optional best-effort stop. When it is set, stop before a cell
+      (exit 1) when the spend so far, plus the most expensive cell so far,
+      would pass it. One cell can still cost more than that estimate. A cell
+      whose cost the CLI does not report also stops the run, and a resume
+      refuses until that record has a cost.
     - One writer per run id: a lock file next to runs.jsonl (exit 2 if held).
     - Before each cell, `run` writes in_flight.json naming it, and removes it
-      after the record. A resume refuses (exit 2) until the operator adds the
-      cell's `cost_usd`; then the charge moves to charges.jsonl, the budget
-      counts it, and the cell runs again.
+      after the record. A resume moves a marker that is left to charges.jsonl
+      and runs the cell again. With `--ceiling-usd`, the resume first refuses
+      (exit 2) until the operator adds the cell's `cost_usd`, so the budget
+      counts it.
     - Ctrl+C kills the CLI's process group before the runner exits.
     - Each cell's raw stream-json goes to `<RUN_ID>/traces/`, and the record
       names it in `trace_file`.
@@ -67,11 +69,14 @@ For pipeline_hybrid the trace terms come from its one model sub-step.
 
 Exit codes:
     0 ok
-    1 logic (a cell errored, the ceiling stopped the run, a cost was not
-      reported, or `score` found an errored or incomplete matrix)
+    1 logic (a cell errored, 3 or more cells in a row errored over more than
+      one task or repetition and stopped the run, or `score` found an errored
+      or incomplete matrix; with --ceiling-usd also: the ceiling stopped the
+      run, or a cost was not reported)
     2 config (bad tasks file, gold exposure, HEAD not base_commit, local
-      changes, a held lock, an in-flight marker, a resume with unknown cost,
-      bad ceiling, unreadable or confounded runs)
+      changes, a held lock, unreadable or confounded runs, bad ceiling, an
+      in-flight marker with a bad cost; with --ceiling-usd also: an in-flight
+      marker with no cost, or a resume with unknown cost)
     3 external (Claude CLI missing, or git HEAD unreadable)
     4 auth (a metered credential is set, or no claude.ai subscription login)
 """
@@ -161,8 +166,12 @@ GOLD_FIELDS = ("gold", "gold_derivation")
 # Run-directory names: the raw stream per cell, and the cell that is running now.
 TRACES_DIR = "traces"
 IN_FLIGHT_FILE = "in_flight.json"
-# Reconciled charges of interrupted cells. The budget counts them; they are not records.
+# Charges of interrupted cells. They are not records. A budget counts them. A run with no
+# ceiling can write one with a null cost, and a later run with a ceiling refuses it.
 CHARGES_FILE = "charges.jsonl"
+# This many errored cells in a row, over more than one task or repetition, point at the
+# CLI or the login. One hard task can error in each condition, back to back.
+ERROR_STREAK = 3
 # Changed paths named in a dirty-checkout refusal.
 SHOWN_CHANGES = 5
 
@@ -824,7 +833,8 @@ def _preflight(args: argparse.Namespace) -> tuple[int, str]:
             ),
         ),
         (
-            not (math.isfinite(args.ceiling_usd) and args.ceiling_usd > 0),
+            args.ceiling_usd is not None
+            and not (math.isfinite(args.ceiling_usd) and args.ceiling_usd > 0),
             2,
             "--ceiling-usd must be a positive, finite number",
         ),
@@ -928,16 +938,21 @@ def inputs_sha(data: JsonObject) -> str:
 
 
 class _Budget:
-    """Spend so far against the ceiling. The largest cell so far estimates the next one."""
+    """Spend so far against the ceiling. The largest cell so far estimates the next one.
 
-    def __init__(self, ceiling: float, prior: list[JsonObject]) -> None:
-        costs = [float(r["cost_usd"]) for r in prior]
+    With no ceiling, nothing blocks a cell and an unreported cost is left out.
+    """
+
+    def __init__(self, ceiling: float | None, prior: list[JsonObject]) -> None:
+        costs = [float(r["cost_usd"]) for r in prior if r["cost_usd"] is not None]
         self.ceiling = ceiling
         self.spent = sum(costs)
         self.largest = max(costs, default=0.0)
 
     def blocks_next_cell(self) -> bool:
-        return self.spent >= self.ceiling or self.spent + self.largest > self.ceiling
+        return self.ceiling is not None and (
+            self.spent >= self.ceiling or self.spent + self.largest > self.ceiling
+        )
 
     def add(self, cost: float) -> None:
         self.spent += cost
@@ -947,7 +962,7 @@ class _Budget:
 def _cells(
     reps: int, tasks: list[JsonObject], conditions: list[str], done: set[tuple[str, str, int]]
 ) -> list[tuple[int, JsonObject, str]]:
-    # Conditions vary fastest, so a ceiling stop leaves every condition at almost the same depth.
+    # Conditions vary fastest, so an early stop leaves every condition at almost the same depth.
     return [
         (rep, task, condition)
         for rep in range(reps)
@@ -1014,15 +1029,25 @@ def _run_matrix(args: argparse.Namespace, checkout: Path, data: JsonObject, head
         lock.unlink(missing_ok=True)
 
 
-def _resume_problem(prior: list[JsonObject], current: JsonObject) -> str | None:
+def _unknown_spend(spends: list[JsonObject]) -> str | None:
+    """Refuse a ceiling over cells with no reported cost, because it cannot bound them.
+
+    Returns:
+        The refusal, or None when each cell has a cost.
+    """
     unknown = [
-        f"{r['task']}/{r['condition']}/rep{r['rep']}" for r in prior if r["cost_usd"] is None
+        f"{r['task']}/{r['condition']}/rep{r['rep']}" for r in spends if r["cost_usd"] is None
     ]
-    if unknown:
-        return (
-            f"record(s) {', '.join(unknown)} have no reported cost, so the spend is unknown. "
-            "Set their cost_usd from the account usage, or use a new run id."
-        )
+    if not unknown:
+        return None
+    return (
+        f"cell(s) {', '.join(unknown)} have no reported cost, so the spend is unknown. "
+        f"Set their cost_usd here or in {CHARGES_FILE} from the account usage, use a new run "
+        "id, or run without --ceiling-usd."
+    )
+
+
+def _resume_problem(prior: list[JsonObject], current: JsonObject) -> str | None:
     confound = confound_error([*prior, current], check_reps=False)
     return f"the runs file already holds other runs: {confound}" if confound else None
 
@@ -1032,12 +1057,14 @@ def _is_amount(value: JsonValue) -> bool:
     return isinstance(value, (int, float)) and not str(value).isalpha() and value >= 0
 
 
-def reconcile_in_flight(run_dir: Path) -> str | None:
-    """Turn a reconciled in-flight marker into a charge the budget counts.
+def reconcile_in_flight(run_dir: Path, *, need_cost: bool = True) -> str | None:
+    """Turn an in-flight marker into a charge, so its cell can run again.
 
-    The marker names a cell that started and has no record. The operator adds
-    `"cost_usd": <amount>` from the account usage. That charge moves to
-    charges.jsonl, so every later budget counts it, and the cell runs again.
+    The marker names a cell that started and has no record. A run with a
+    ceiling needs its cost: the operator adds `"cost_usd": <amount>` from the
+    account usage, and every later budget counts it. A run with no ceiling
+    keeps the charge with a null cost. A cost that is present and is not an
+    amount refuses in both cases, so the operator's figure is not lost.
 
     Returns:
         None when no marker is left, else the refusal message.
@@ -1046,7 +1073,8 @@ def reconcile_in_flight(run_dir: Path) -> str | None:
     if not marker.exists():
         return None
     entry: JsonObject = json.loads(marker.read_text(encoding="utf-8"))
-    if _is_amount(entry.get("cost_usd")):
+    cost = entry.setdefault("cost_usd", None)
+    if _is_amount(cost) or (cost is None and not need_cost):
         charges_path = run_dir / CHARGES_FILE
         # A run that stopped after the append and before the unlink leaves the
         # same entry in both files. Each marker has its own attempt id, so an
@@ -1055,10 +1083,14 @@ def reconcile_in_flight(run_dir: Path) -> str | None:
             with charges_path.open("a", encoding="utf-8") as charges:
                 charges.write(json.dumps(entry) + "\n")
         marker.unlink()
+        if cost is None:
+            cell = f"{entry['task']}/{entry['condition']}/rep{entry['rep']}"
+            print(f"NOTE: {cell} was interrupted; {charges_path} has no cost.", file=sys.stderr)
         return None
     return (
         f"{marker} names a cell that started and has no record, so it may have "
-        'billed. Add "cost_usd": <amount> from the account usage to that file, '
+        f"billed. It has no valid cost_usd (found {cost!r}). "
+        'Add "cost_usd": <amount> from the account usage to that file, '
         "then run again. Do not remove the file."
     )
 
@@ -1069,8 +1101,9 @@ def _record_cell(
     """Run one cell between an in-flight marker and its record.
 
     The marker names the cell before the CLI starts. It goes away only after
-    the record is written, so a run that dies mid-cell leaves it behind, and
-    the next resume refuses until the operator reconciles that spend.
+    the record is written, so a run that dies mid-cell leaves it behind. The
+    next resume then calls reconcile_in_flight, which needs the cost of that
+    cell only when the run has a ceiling.
 
     Returns:
         The record written to runs.jsonl.
@@ -1102,15 +1135,18 @@ def _run_locked(
         "inputs_sha": inputs_sha(data),
         "login_source": login_source(str(shutil.which("claude"))),
     }
-    if problem := reconcile_in_flight(out_path.parent):
+    capped = args.ceiling_usd is not None
+    if problem := reconcile_in_flight(out_path.parent, need_cost=capped):
         print(f"ERROR: {problem}", file=sys.stderr)
         return 2
-    if problem := _resume_problem(prior, identity):
+    charges = _prior_records(out_path.with_name(CHARGES_FILE))
+    problem = _unknown_spend([*prior, *charges]) if capped else None
+    if problem := problem or _resume_problem(prior, identity):
         print(f"ERROR: {out_path}: {problem}", file=sys.stderr)
         return 2
-    charges = _prior_records(out_path.with_name(CHARGES_FILE))
     budget = _Budget(args.ceiling_usd, [*prior, *charges])
     errored = any(r["is_error"] for r in prior)
+    streak: list[tuple[str, int]] = []
     done = {(r["condition"], r["task"], r["rep"]) for r in prior}
     with out_path.open("a", encoding="utf-8") as out:
         for rep, task, condition in _cells(args.reps, tasks, conditions, done):
@@ -1123,11 +1159,18 @@ def _run_locked(
             record = _record_cell(args, checkout, data, out, cell | {"rep": rep} | identity)
             _print_cell(record)
             errored = errored or record["is_error"]
-            if record["cost_usd"] is None:
+            if record["cost_usd"] is not None:
+                budget.add(record["cost_usd"])
+            elif capped:
                 return _stop(
                     "the CLI reported no cost for this cell, so the ceiling cannot bound it."
                 )
-            budget.add(record["cost_usd"])
+            streak = [*streak, (record["task"], rep)] if record["is_error"] else []
+            if len(streak) >= ERROR_STREAK and len(set(streak)) > 1:
+                return _stop(
+                    f"{len(streak)} cells in a row errored, the last with {record['error_kind']}. "
+                    "A resume does not run them again. Fix the cause, then use a new run id."
+                )
     return int(errored)
 
 
@@ -1586,8 +1629,7 @@ def _parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--ceiling-usd",
         type=float,
-        required=True,
-        help="best-effort spend ceiling; one cell can pass it",
+        help="optional best-effort spend ceiling; one cell can pass it (default: no limit)",
     )
     p_run.add_argument("--tasks", default=str(DEFAULT_TASKS))
     p_run.add_argument("--task", action="append", help="limit to these task ids")

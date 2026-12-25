@@ -1,7 +1,8 @@
 """Run the arms: one jailed Claude Code session for each case, arm, and repetition.
 
-The runner spends money, so each guard here is about that. A cell starts only when its full cap
-still fits under the ceiling. A cell that was interrupted is charged at its full cap.
+A run uses subscription quota, so it has no price limit and goes on to the last cell. An operator
+whose transport bills an API key can pass a ceiling. Then a cell starts only when its full cap
+still fits under it, and a cell that was interrupted is charged at its full cap.
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ class Setup(NamedTuple):
     model: str
     effort: str
     toolkit_ref: str
-    ceiling: float
+    ceiling: float | None
 
 
 def cells(cases: list[Case], reps: int) -> list[Cell]:
@@ -306,7 +307,7 @@ def unfinished(setup: Setup, wanted: list[Cell]) -> list[Cell]:
 class Budget:
     """What the cells of one run share: the money, the void streak, and why to stop."""
 
-    def __init__(self, ceiling: float, cap: float, used: float) -> None:
+    def __init__(self, ceiling: float | None, cap: float, used: float) -> None:
         self.ceiling = ceiling
         self.cap = cap
         self.used = used
@@ -316,13 +317,14 @@ class Budget:
         self._gate = threading.Condition()
 
     def _fits(self) -> bool:
-        return self.used + self.cap * (self.flying + 1) <= self.ceiling
+        return self.ceiling is None or self.used + self.cap * (self.flying + 1) <= self.ceiling
 
     def admit(self) -> bool:
         """Take a cell in when the known spend and a full cap for each cell in flight fit.
 
         A cell in flight often costs less than its cap. So a cell that does not fit waits for
-        one to end, and the ceiling stops the run only when no cell is in flight.
+        one to end, and the ceiling stops the run only when no cell is in flight. With no
+        ceiling, every cell fits.
 
         Returns:
             Whether the cell may start.
@@ -359,8 +361,8 @@ class Budget:
 def drive(setup: Setup, wanted: list[Cell], workers: int) -> str | None:
     """Run the pending cells, and try a void one again after the others.
 
-    The ceiling holds even when every cell hits its cap. An interrupt starts no further cell
-    and waits for the ones in flight.
+    A ceiling, when the setup has one, holds even when every cell hits its cap. An interrupt
+    starts no further cell and waits for the ones in flight.
 
     Returns:
         Why the run is not complete, or None when every cell has a result.

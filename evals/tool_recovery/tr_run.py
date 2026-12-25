@@ -1,4 +1,4 @@
-"""Run and prove the cases: jailed sessions under a dollar ceiling, and a proof with no model."""
+"""Run and prove the cases: jailed sessions, and a proof with no model."""
 
 from __future__ import annotations
 
@@ -116,8 +116,12 @@ def attempt(setup: Setup, case: Case, rep: int) -> Doc:
     return out
 
 
-def drive(setup: Setup, wanted: list[tuple[Case, int]], ceiling: float, workers: int) -> str | None:
-    """Run each wanted cell that has no record yet, while its full cap fits under the ceiling.
+def drive(
+    setup: Setup, wanted: list[tuple[Case, int]], ceiling: float | None, workers: int
+) -> str | None:
+    """Run each wanted cell that has no record yet.
+
+    With a ceiling, a cell starts only while its full cap fits under it.
 
     Returns:
         Why the run stopped early, or None.
@@ -156,7 +160,9 @@ def close_open(out: Path) -> None:
     shutil.rmtree(out / "sandboxes", ignore_errors=True)
 
 
-def spend(setup: Setup, wanted: list[tuple[Case, int]], ceiling: float, workers: int) -> str | None:
+def spend(
+    setup: Setup, wanted: list[tuple[Case, int]], ceiling: float | None, workers: int
+) -> str | None:
     """Run the cells that `drive` found open.
 
     Returns:
