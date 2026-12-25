@@ -72,7 +72,13 @@ For when to use REST or GraphQL under these scripts, read [GitHub API capabiliti
    {"Message":"--blocked-by is required when --source=agent","Code":2,"Type":"InvalidParams"}
    ```
 
-   Leaving out `--signal` gives the same shape, with the message `--signal is required when --source=agent`. Pass both and the dry run succeeds:
+   Leaving out `--signal` gives the same shape, with the message `--signal is required when --source=agent`. Leave out both and one run names both:
+
+   ```text
+   {"Message":"2 usage errors: [1] --blocked-by is required when --source=agent [2] --signal is required when --source=agent","Code":2,"Type":"InvalidParams"}
+   ```
+
+   Pass both and the dry run succeeds:
 
    ```bash
    uv run python "$SCRIPTS_DIR/issue/new_issue.py" --title "Docs: example" --source agent --body "Example body" --blocked-by "New contributors need a script how-to" --signal "Issue 7214" --labels documentation --dry-run --output-format json | jq -c .Data

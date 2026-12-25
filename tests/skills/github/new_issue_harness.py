@@ -25,6 +25,10 @@ ISSUE_URL = "https://github.com/owner/repo/issues/42\n"
 BLOCKED_BY = "Alice on Payments, blocked on the webhook retry"
 SIGNAL = "error count spiked to 40/min per PR #1234"
 AGENT_ARGS = ["--source", "agent", "--blocked-by", BLOCKED_BY, "--signal", SIGNAL]
+BOTH_FLAGS_REQUIRED = (
+    "2 usage errors: [1] --blocked-by is required when --source=agent "
+    "[2] --signal is required when --source=agent"
+)
 STEP0_BODY = (
     "Context line.\n\n## Step 0\n\n### Q3\n\nBob on CI, blocked on red main\n\n"
     "### Q5\n\nrun 123 failed 4 times today\n"

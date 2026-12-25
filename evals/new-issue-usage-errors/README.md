@@ -31,6 +31,7 @@ order, because a file that does not exist has no mode.
 ## Results
 
 - Before: 31 failed runs, floor 14 (commit 76500ebbd6, 2026-12-25).
+- After: 14 failed runs, floor 14 (2026-12-25, the change for issue 7814).
 
 ## Run
 

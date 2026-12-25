@@ -15,7 +15,8 @@ login, a human-started session, or a user approving publication is not that.
 ``agent`` covers everything else and needs Step 0 evidence: ``--blocked-by``
 (Q3, who is blocked on what) and ``--signal`` (Q5, the signal that proves it),
 or a body that already carries a ``## Step 0`` block with ``### Q3`` and
-``### Q5``. Every input check runs before any network call. The
+``### Q5``. Every input check runs before any network call, and one error names
+every problem the checks find (issue #7814). The
 ``source:<value>`` label is created in the target repository when missing and
 passed to ``gh issue create`` itself, so an issue never exists without it.
 ``--source human`` also appends ``<!-- source:human -->`` to the body, the
@@ -51,6 +52,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -204,43 +206,49 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _usage_error(message: str, fmt: str) -> int:
+class _UsageError(NamedTuple):
+    message: str
+    error_type: str = "InvalidParams"
+
+
+def _report_usage_errors(errors: list[_UsageError], fmt: str) -> int:
+    """Write one envelope that names every usage error (issue #7814).
+
+    A single error keeps its own message and type. Several errors share one
+    line, numbered, with the type InvalidParams.
+    """
+    error = errors[0]
+    if len(errors) > 1:
+        numbered = " ".join(f"[{n}] {e.message}" for n, e in enumerate(errors, start=1))
+        error = _UsageError(f"{len(errors)} usage errors: {numbered}")
     write_skill_error(
-        message,
+        error.message,
         2,
-        error_type="InvalidParams",
+        error_type=error.error_type,
         output_format=fmt,
         script_name="new_issue.py",
     )
     return 2
 
 
-def _read_body(args: argparse.Namespace, fmt: str) -> str | int:
+def _read_body(args: argparse.Namespace) -> str | _UsageError:
     if not args.body_file:
         return str(args.body)
     body_path = Path(args.body_file)
     # Containment first, so a path outside every root gets the same answer
     # whether or not it exists (matches close_issue.py and reopen_issue.py).
     if not is_allowed_body_file_path(args.body_file):
-        return _usage_error(
-            f"Body file must be under the repo root, a temp directory, or the git dir: {args.body_file}",
-            fmt,
+        return _UsageError(
+            f"Body file must be under the repo root, a temp directory, or the git dir: {args.body_file}"
         )
     if not body_path.exists():
-        write_skill_error(
-            f"Body file not found: {args.body_file}",
-            2,
-            error_type="NotFound",
-            output_format=fmt,
-            script_name="new_issue.py",
-        )
-        return 2
+        return _UsageError(f"Body file not found: {args.body_file}", "NotFound")
     try:
         # The strict shared reader (issue #6919). The issue scripts keep the
         # documented linked-worktree git-dir reply flow.
         return read_body_file_text(args.body_file, allow_git_dir=True)
     except (OSError, ValueError) as exc:
-        return _usage_error(f"Failed to read body file {args.body_file}: {exc}", fmt)
+        return _UsageError(f"Failed to read body file {args.body_file}: {exc}")
 
 
 def _validate_request(args: argparse.Namespace, fmt: str) -> tuple[str, str] | int:
@@ -248,32 +256,37 @@ def _validate_request(args: argparse.Namespace, fmt: str) -> tuple[str, str] | i
 
     Returns:
         ``(body, caller_labels)`` with any Step 0 block appended, or an int
-        exit code after writing the error envelope.
+        exit code after writing one error envelope for all the errors found.
     """
+    errors: list[_UsageError] = []
     if not args.title or not args.title.strip():
-        return _usage_error("Title cannot be empty.", fmt)
-
+        errors.append(_UsageError("Title cannot be empty."))
     if args.milestone is not None and not args.milestone:
-        return _usage_error("Milestone cannot be empty.", fmt)
+        errors.append(_UsageError("Milestone cannot be empty."))
 
-    body = _read_body(args, fmt)
-    if isinstance(body, int):
-        return body
+    read = _read_body(args)
+    if isinstance(read, _UsageError):
+        errors.append(read)
+        body, structured_body = "", None
+    else:
+        # The escaped-newline check runs on the caller's body before the Step 0
+        # block is appended; the block's real newlines would otherwise mask it.
+        # Such a body has no line structure, so its headings cannot be read.
+        body = read
+        escape_error = escaped_newline_body_error(body)
+        structured_body = None if escape_error else body
+        found = (escape_error, provenance.marker_error(args.source, body))
+        errors.extend(_UsageError(message) for message in found if message)
 
-    # The escaped-newline check runs on the caller's body before the Step 0
-    # block is appended; the block's real newlines would otherwise mask it.
     label_error, caller_labels = provenance.split_source_labels(args.labels, args.source)
-    evidence_error, step0_block = provenance.step0_evidence(
-        args.source, body, args.blocked_by, args.signal
+    if label_error:
+        errors.append(_UsageError(label_error))
+    evidence_errors, step0_block = provenance.step0_evidence(
+        args.source, structured_body, args.blocked_by, args.signal
     )
-    error = (
-        escaped_newline_body_error(body)
-        or provenance.marker_error(args.source, body)
-        or label_error
-        or evidence_error
-    )
-    if error:
-        return _usage_error(error, fmt)
+    errors.extend(_UsageError(message) for message in evidence_errors)
+    if errors:
+        return _report_usage_errors(errors, fmt)
     if step0_block:
         body = f"{body.rstrip()}\n\n{step0_block}" if body.strip() else step0_block
     return provenance.with_human_marker(args.source, body), caller_labels
