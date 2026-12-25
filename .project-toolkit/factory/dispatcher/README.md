@@ -33,7 +33,7 @@ The state record holds five things:
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
    the reservation only after verifying its checkout. A worker launched on a quota policy route records that
-   provider instance, model and effort in `quota_route`, and a [Claude fallback](dispatcher.md#claude-fallback) switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
+   provider instance, model and effort in `quota_route`. Any worker that takes the [Claude fallback](dispatcher.md#claude-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or

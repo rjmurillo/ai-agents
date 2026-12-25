@@ -29,11 +29,13 @@ Each cycle:
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
-   the closed PR as evidence, so the issue can be picked again. For a
-   worker that ended without a handoff, merge or abandon report, send one stall
-   nudge naming where it stopped. If its run ended on a provider failure, apply
-   the [Claude fallback](#claude-fallback) instead. Configure the idle thread to its
-   [saved route](#saved-routes) before the send. If still inactive at the next cycle, record it
+   the closed PR as evidence, so the issue can be picked again.
+   If the last run of any active worker, a train grant included, ended on a
+   provider failure, apply the [Claude fallback](#claude-fallback) and skip the
+   stall handling below for that worker.
+   For a worker that ended without a handoff, merge or abandon report, send one stall
+   nudge naming where it stopped. Configure the idle thread to its
+   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
    Apply the [retry budget](#retry-budget) to every call in the cycle.
@@ -72,6 +74,7 @@ Every other task takes the default pick.
 
 Before any nudge, including a quota canary or recovery nudge, configure the
 idle thread to its [saved route](#saved-routes) with `t3_thread_configure`. Then send the nudge.
+A canary leaves out `fallback_route`, as the full outage rule below says.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
@@ -91,27 +94,30 @@ OpenAI route that failed to start, or that ended on a provider error such as a
    thread for the issue. Add the returned run ID to `fallback_route`, and reuse
    the saved request ID if the reply was lost.
 
-This nudge replaces the never-started retry, so send only one of them. After a
-failed merge train grant, do steps 1 and 2 only. Save no send arguments on that
-path. The [merge train](#merge-train) then sends its next grant on the saved
-route, because a nudge never carries merge authority. Before each grant,
-configure the thread to its saved route. Send no grant in a cycle where that
-call fails.
+This nudge replaces the never-started retry, so send only one of them. If the
+configure call fails, or the Claude run never starts, repeat steps 2 and 3 in the
+next cycle that permits a nudge. Use a new request ID only after a verified
+never-started run or a confirmed rejection. If the Claude run starts and then
+ends on an error, the step 2 stall rules apply.
 
 A provider failure is not a stall or a failed run. It does not make the task
 harder, and its nudge does not spend the stall nudge. Switch a worker at most
-once. If the configure call fails, or the Claude run never starts, repeat steps
-2 and 3 in the next cycle that permits a nudge. Use a new request ID only after a
-verified never-started run or a confirmed rejection. If the Claude run starts and
-then ends on an error, the step 2 stall rules apply.
+once.
 
-This covers failures short of a full outage. An active
-[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence, and no
-switch starts while it parks the workers. A canary or recovery nudge to a worker
-with a pending switch is that switch nudge. Save its run ID in `fallback_route`.
-New launches still take their class
-pick or quota route. Leave a `pending_launch` unchanged: a switch needs the
-thread ID of an active worker.
+**Merge train.** The worker in the active train slot gets no switch nudge. Do
+step 1 without the send arguments, then step 2. The [merge train](#merge-train)
+sends its next grant on the saved route, because a nudge never carries merge
+authority. Before each grant, configure the thread to its saved route. Send no
+grant in a cycle where that call fails, and repeat step 2 in the next cycle.
+
+**Full outage.** An active [quota outage mode](../protocol.md#quota-outage-mode)
+keeps precedence, and no switch starts while it parks the workers. A canary
+tests the route that failed, so configure its thread to the saved route without
+`fallback_route`. If that canary starts, clear the worker's `fallback_route`. A
+recovery nudge to a worker with a pending switch is that switch nudge.
+
+New launches still take their class pick or quota route. Leave a
+`pending_launch` unchanged: a switch needs the thread ID of an active worker.
 
 ### Saved routes
 

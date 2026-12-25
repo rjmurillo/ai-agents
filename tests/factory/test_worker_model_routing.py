@@ -93,9 +93,10 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "does not spend the stall nudge",
         "Switch a worker at most once",
         "This nudge replaces the never-started retry, so send only one of them.",
-        "After a failed merge train grant, do steps 1 and 2 only.",
-        "Send no grant in a cycle where that call fails.",
-        "nudge to a worker with a pending switch is that switch nudge.",
+        "The worker in the active train slot gets no switch nudge.",
+        "Send no grant in a cycle where that call fails, and repeat step 2",
+        "configure its thread to the saved route without `fallback_route`",
+        "recovery nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
 def test_dispatcher_states_the_ruling(phrase: str) -> None:
@@ -120,17 +121,24 @@ def test_fallback_survives_the_next_nudge() -> None:
         "a nudge can undo the switch",
     )
     step = _read(DISPATCHER).split(HEADING)[0]
-    expect("apply the [Claude fallback](#claude-fallback) instead" in step, "step 2 skips it")
+    expect(
+        "a train grant included, ended on a provider failure, apply the" in step, "step 2 skips it"
+    )
+    expect("inactive at the cycle after a stall nudge" in step, "a switch counts as a stall")
     expect("idle thread to its [saved route](#saved-routes) before" in step, "step 2 undoes it")
     expect("Leave a `pending_launch` unchanged" in section, "a switch can rewrite a launch")
     runner = _read("dispatcher/README.md")
-    expect("switch in `fallback_route`" in runner, "the worker entry has no field for the switch")
+    expect(
+        "Any worker that takes the [Claude fallback]" in runner,
+        "the worker entry has no field for the switch",
+    )
     expect("`quota_route` and `fallback_route` when recorded" in runner, "cutover drops the switch")
 
 
 def test_every_surface_names_the_fallback() -> None:
     director = _read("director.md")
     expect("`worker_fallback` row" in director, "the director does not read the fallback row")
+    expect("Except for a fallback switch, if the table" in director, "the director defers a switch")
     expect("| worker_fallback |" in _read("router/ANALYSIS.md"), "the analysis lost the row")
 
 
