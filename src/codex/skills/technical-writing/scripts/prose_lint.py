@@ -147,7 +147,9 @@ _STRUCTURAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "signposting",
         re.compile(
-            r"(?:^|\n)\s*(?:>\s*|[-*+]\s+|\d+\.\s+)?"
+            # Horizontal space only: `\s` also took the blank lines above the opener,
+            # so the finding named a blank line.
+            r"(?:^|\n)[^\S\n]*(?:>\s*|[-*+]\s+|\d+\.\s+)?"
             r"(?:Honestly,|Look,|Let's dive in|It's worth noting that|In today's landscape)",
         ),
     ),
@@ -170,6 +172,8 @@ class Finding:
     severity: str
     match: str
     note: str
+    # The last line of a finding that can wrap. None when it cannot.
+    end_line: int | None = None
 
 
 def _plugin_install_root() -> Path | None:
@@ -452,6 +456,7 @@ def _structural_findings(masked: str) -> list[Finding]:
                     severity=HIGH,
                     match=" ".join(match.group(0).split()),
                     note=_NOTES[kind],
+                    end_line=_locate(match.end() - 1, starts)[0],
                 ),
             )
     return findings

@@ -235,11 +235,21 @@ class TestStructuralLayer:
     def test_model_identity_phrase_is_flagged(self) -> None:
         assert kinds("As an AI language model, I cannot.\n") == ["model_identity"]
 
-    def test_signposting_on_a_later_line_reports_that_line(self) -> None:
-        # The pattern consumes the preceding newline, so the reported offset
-        # must be advanced past it or every hit lands one line early.
-        findings = lint_prose("Intro line.\nHonestly, the queue drains.\n", BANNED)
-        assert [(f.line, f.column, f.kind) for f in findings] == [(2, 1, "signposting")]
+    @pytest.mark.parametrize(
+        ("text", "first", "last", "kind"),
+        [
+            ("Intro line.\nHonestly, the queue drains.\n", 2, 2, "signposting"),
+            ("Intro line.\n\n\nHonestly, the queue drains.\n", 4, 4, "signposting"),
+            ("It is not `a_long_name` cosmetic,\nit is time.\n", 1, 2, "contrast_framing"),
+        ],
+    )
+    def test_a_structural_tell_reports_its_own_lines(
+        self, text: str, first: int, last: int, kind: str
+    ) -> None:
+        # The signposting pattern consumes the preceding newline, so the reported
+        # offset must be advanced past it or every hit lands one line early.
+        found = [(f.line, f.column, f.end_line, f.kind) for f in lint_prose(text, BANNED)]
+        assert found == [(first, 1, last, kind)]
 
     def test_findings_are_sorted_by_position(self) -> None:
         text = "Honestly, a robust plan.\nThis is not a bug, it's a feature.\n"
