@@ -98,7 +98,7 @@ from citation_head_state import (  # noqa: E402
     _ChangeSet as _ChangeSet,
 )
 from citation_reverse_judge import _judge_one  # noqa: E402
-from citation_scope import string_literal_lines  # noqa: E402
+from citation_scope import is_name_only_target, string_literal_lines  # noqa: E402
 
 _PREFIX = "[citation-reverse-pass]"
 
@@ -314,7 +314,8 @@ def _line_cites(
     cites: list[tuple[_Cite, str]] = []
     for index, match in enumerate(matches):
         cited = match.group("path").removeprefix("./")
-        forward_reads = cited not in base_only_aliases and ("/" in cited or cited in head_tracked)
+        named = "/" in cited or cited in head_tracked or is_name_only_target(cited)
+        forward_reads = cited not in base_only_aliases and named
         if line_number in added and forward_reads:
             continue
         target = resolve.get(cited)
