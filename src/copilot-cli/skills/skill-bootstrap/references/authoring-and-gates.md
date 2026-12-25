@@ -1,6 +1,6 @@
-# Authoring Brief, Optimization Gates, and Report
+# Authoring Brief and Capability Gates
 
-Load this reference in Phases 3 to 6.
+Load this reference in Phases 3 to 5. The optimization order, review, report, limits, and checks are in [review-and-report.md](review-and-report.md).
 
 ## Contents
 
@@ -12,9 +12,6 @@ Load this reference in Phases 3 to 6.
 - [Advanced campaigns](#advanced-campaigns)
 - [Capability eval](#capability-eval)
 - [Past-bug replay](#past-bug-replay)
-- [context-optimizer then skillopt](#context-optimizer-then-skillopt)
-- [Review](#review)
-- [Bootstrap report](#bootstrap-report)
 
 ## Plan file
 
@@ -124,7 +121,7 @@ outcome is a write.
 The rejected alternative is "add a script only for repeated deterministic
 work". It was dropped because a claim computed once is still a claim the model
 can miscompute, and the repeat count is unknowable before the skill ships.
-The SKILL.md Limits entry records that run `20261017T164000Z-2e1e279c` did not
+The [skill limits](review-and-report.md#skill-limits) entry records that run `20261017T164000Z-2e1e279c` did not
 show a capability gain from the script-first rule, so this rationale is a
 design argument, not a measured result.
 
@@ -207,7 +204,7 @@ frozen cases. Build it in every run.
    - in `knowledge` mode, one per covered lens (`source: lens:<name>`).
 2. **Grade deterministically.** Use `contains_all`, `regex`, or
    `json_set_f1` with gold you derived from the repository before authoring.
-   A case with no deterministic gold is not a case; record it under Limits.
+   A case with no deterministic gold is not a case; record it in the report's Limits row.
    When you have a realistic prompt but have not seen an answer yet, keep it
    as a draft: `expected_output` in prose, no `grader`. `bootstrap_eval.py
    check --cases FILE` validates drafts and lists the ones still waiting;
@@ -230,7 +227,7 @@ frozen cases. Build it in every run.
    | `no_gap` | Baseline already passes | The knowledge is not missing. In `knowledge` mode, a skill whose cases are all `no_gap` fails the gate, enforced by `score --mode knowledge` (exit 1, cases listed in `failing_cases`): drop the skill |
    | `flat` | Equal pass rates, below 1.0 | The skill does not transfer. Fix the skill or the case. `score` exits 1 when every case of a skill is `flat`, names the skill under `flat_skills`, and lists its cases in `failing_cases`. One `flat` case among other statuses does not fail |
    | `regression` | The skill lowers the pass rate | Blocking finding |
-   | `incomplete` | A condition has no runs, or a run is ungraded (regex timeout) | Run it, or report it under Limits |
+   | `incomplete` | A condition has no runs, or a run is ungraded (regex timeout) | Run it, or report it in the report's Limits row |
 
    Each case row also carries `signals`:
 
@@ -259,6 +256,8 @@ When no agent runner is available, freeze the cases anyway and report
 `capability: NOT RUN (no runner)` with the frozen file. The next run scores
 them.
 
+context-optimizer ran before this eval (Phase 5 step 1). After the eval and any required [past-bug replay](#past-bug-replay), run skillopt only under the preconditions in [context-optimizer then skillopt](review-and-report.md#context-optimizer-then-skillopt).
+
 ## Past-bug replay
 
 After the ordinary capability comparison, run [past-bug replay](replay-eval.md)
@@ -266,99 +265,3 @@ for eligible skills. The evaluator keeps held-out prompts, transcripts and
 grades private. Give authors training feedback only. A required replay
 must show `generalized` before optimization. Block regressions even on an
 advisory run. Cheaper output that loses quality fails.
-
-## context-optimizer then skillopt
-
-The order is fixed. Each stage reads the previous stage's output.
-
-1. **context-optimizer.** Run it on each authored skill and its composition.
-   - Inspect duplication, placement, retrieval cost, and the first useful
-     action.
-   - Delete redundant content before compressing.
-   - Keep trigger-critical decisions and essential hints in `SKILL.md`.
-   - Preserve scope, commands, prerequisites, branches, authority, and
-     acceptance conditions.
-   - Check that every reference link resolves after a move.
-   - Add no always-on context. Change no instruction outside the boundary.
-2. **skillopt.** Run it only when all preconditions hold. Otherwise
-   report `skillopt: NOT RUN` and name the missing precondition.
-   - context-optimizer completed on this skill.
-   - The capability eval froze this skill's cases. They are the held-out
-     set; never tune on them and then report them as held out.
-   - Any required replay passed for the incumbent. Before accepting a
-     changed candidate, rerun the required replay on that exact candidate
-     and frozen split. Verify its prompt digests and verdict. Use only those
-     results for `export-skillopt`. Majority votes cannot override a failure.
-
-   Follow the `skillopt` acceptance gate as well as these constraints.
-   - The context-optimized draft is the incumbent.
-   - Freeze the evaluation cases before any candidate exists. Verified
-     session failures may select tasks. They never become fabricated gold
-     answers.
-
-   Reporting rule: an accepted candidate is not installed. Report it as
-   accepted but not deployed until the canonical source and its mirrors
-   carry it.
-3. **Description trigger check.** The capability eval installs the skill
-   for every `with_skill` run, so it never tests whether the description
-   makes the agent load the skill. For each authored skill, run `skillopt`'s
-   `references/description-optimization.md`: trigger queries with near-miss
-   negatives, three runs per query, and a fixed train and validation split.
-   Otherwise report `description-trigger: NOT RUN` with the reason. Source:
-   <https://agentskills.io/skill-creation/optimizing-descriptions>.
-
-## Review
-
-1. Run three independent reviews on the final workflows. Independent means
-   a separate agent context that receives only the artifacts and the
-   requirements, never the author's reasoning.
-   - Factual: run `bootstrap_mine.py claims` and `bootstrap_drift.py check --require`
-     (without `--allow-commands` unless the user approved the argv list) first, then check what the scripts cannot: provider semantics, and
-     whether each claim is true, not only whether its path exists.
-   - Doctrine: the repository's instruction files, rules, and authority
-     limits.
-   - Usability: a zero-context engineer or a smaller model reaches the
-     outcome from the skill alone. The capability eval is the measured
-     form of this review. Inspect the replay verdict and diagnostics too,
-     including the train and held-out deltas, near misses and warnings.
-   - Tool form: every computable claim is backed by a script, and no
-     script hides a judgment that needs prose.
-2. Follow `skillforge`'s own review requirements.
-3. Check that every referenced sibling skill and script exists in the
-   supported installation.
-4. Judge the composition by outcome, not by the number of features invoked.
-5. Fix blocking and important findings by returning to Phase 4. Run
-   context-optimizer, capability, replay and eligible skillopt gates
-   again on changed workflows. Replace any exposed held-out cases.
-6. Never write an approval marker yourself in place of an independent review.
-7. Offer a human review. The user may read each case's `with_skill` and
-   `baseline` outputs and record feedback per case, as
-   `{"<case_id>": "<specific complaint>"}`, where an empty string means the
-   output was fine. Feedback shapes the next Phase 4 edit. It never replaces
-   an independent review or the capability gate. Source:
-   <https://agentskills.io/skill-creation/evaluating-skills> (human review).
-
-## Bootstrap report
-
-Return these sections. Use `UNAVAILABLE`, `NOT RUN`, or `UNMEASURED` instead
-of a guess.
-
-| Section | Content |
-| --- | --- |
-| Mode | `workflow` or `knowledge`, and the gate evidence per skill |
-| Workflows | Name, accepted outcome, state: authored (files written), evaluated (capability eval scored), or installed (a fresh harness session lists it) |
-| Tool forms | Per skill: counts of scaffold, instrument, and both items; scripts shipped; `bootstrap_forms.py` exit code |
-| Capability | Per skill: baseline and with-skill pass rates, capability delta, case statuses, model, runs per condition; else `NOT RUN` with the frozen cases path |
-| Past-bug replay | Decision and reason, confirmed count, split sizes and hashes, model, trials, train and held-out catch rates and deltas against baseline and any incumbent, noise floor, overfit gap, warnings, verdict, cost or `NOT RUN` with reason |
-| Description trigger | Per skill: validation trigger pass rate and fresh-query pass rate from the description check; else `description-trigger: NOT RUN` with the reason |
-| Provenance | Per skill: `reverify.json` check count; `bootstrap_drift.py` and `claims` exit codes |
-| Reused features | Existing skills and scripts each workflow composes |
-| Verified shortcuts | Each hint with its evidence label and source reference |
-| Source coverage | Repository, discourse, each session client, memory, and one row per sweep source class: read, partial, declined, not connected, or `UNAVAILABLE`, with items read and what was not read |
-| Friction map | The sweep's `friction-map.md` table by system, `pattern_counts`, incidents used and dropped, `single_reader` and `incomplete` counts; else `NOT RUN` with the reason |
-| Knowledge gaps | Each `knowledge_gaps` row: incident key, disposition, and the skill, document finding, or owner question it became |
-| Stages | skill-doctor, candidates, skillforge, context-optimizer, capability eval, past-bug replay, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
-| Evaluation | Accepted results, human corrections, rejected attempts, recovery, unnecessary discovery; tokens, tool calls, context size, elapsed time where measured, else `UNMEASURED` |
-| Boundary | Output root, authorized names, `bootstrap_boundary.py verify` exit code |
-| Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run |
-| Handoff | Uncommitted files and the commands the user runs next, such as the repository's build and validation gates |

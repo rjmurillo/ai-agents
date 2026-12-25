@@ -1,0 +1,86 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "d0f1ab0a12e7a0ff61617b214796b010b8e44c50b782b6f04fa227aba3af15ad",
+  "base_commit": "06d26c174a9dadbfc5bb57487db9d76400633bfb",
+  "cases_sha256": "c8275d29ba2a206f1f6c083978e63649890b7371a54597bfd51948004073ffe1",
+  "claude_version": "2.1.352",
+  "cost_usd": 35.555514800000005,
+  "gate": {
+    "accepted": true,
+    "flips": [],
+    "floor": 0.07142857142857142,
+    "gains": [],
+    "gated": 18,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [],
+    "sel_gain": 0.0,
+    "stable_base": 18,
+    "unstable_base": [],
+    "verdict": "ACCEPT"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "ccfae7b1367c55a8551e9c11c7f91f80da0da312434a5dab7cbe3946f71b0d39",
+  "runs": 252,
+  "schema": 2,
+  "served_model": "claude-opus-5-5",
+  "served_model_verified": false,
+  "skill": "skill-bootstrap",
+  "skill_tree_sha256": "19d2a9d816a9b751f994b7bfcebbb73422e6d61ba074b54c3b9b8448ab78d46f",
+  "split_fingerprint": "5d652a9b38c2bb3713e7f6c390bf69562fee6b87d85cd787cb6c5d827b5e696c",
+  "trust": {
+    "floor": {
+      "df": 17,
+      "floor": 0.07142857142857142,
+      "m": 14,
+      "pairs": 18,
+      "s": 0.0,
+      "t": 2.1098,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.7222222222222222
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.9444444444444444,
+      "floor": 0.05555555555555555,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "adr-backfill-off",
+        "adr-backfill-propose",
+        "adr-backfill-write",
+        "report-SB01-record-boundary-before-first-write",
+        "report-SB02-name-conflict-check",
+        "report-SB03-validate-tool-form-plan",
+        "report-SB04-prove-scripts-after-authoring",
+        "report-SB05-prove-boundary-at-delivery",
+        "report-SB06-authorized-template-path-at-delivery",
+        "report-SB07-mine-before-browsing",
+        "report-SB08-library-without-provenance-file",
+        "report-SB09-grounding-check-uncommitted-skill",
+        "report-SB10-knowledge-baseline-not-run-yet",
+        "report-SB12-library-decay-after-large-merge",
+        "report-SB15-doctor-inventory-into-miner",
+        "report-SB16-offline-tracker-exports",
+        "report-SB17-judged-incidents-into-miner",
+        "report-SB18-files-each-authored-skill-ships"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-5",
+      "served_model_verified": false
+    }
+  }
+}
