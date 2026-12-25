@@ -125,6 +125,8 @@ class Launch(NamedTuple):
     stdout: str
     facts: _claude_stream.StreamFacts
     credential: ResolvedCredential
+    #: The temp folder of a sandboxed run. It is gone when the run returns.
+    temp: str | None
 
 
 def skill_name_error(name: str) -> str | None:
@@ -278,7 +280,7 @@ def launch(
             sandbox.refuse_unproven_host(env, Path(profile))
         workspace.require_version(executable, env, policy.minimum)
         stdout = workspace.run_claude(argv, prompt, env=env, timeout=timeout, fill=fill)
-    return Launch(stdout, _claude_stream.parse_stream(stdout), credential)
+    return Launch(stdout, _claude_stream.parse_stream(stdout), credential, temp_env.get("TMPDIR"))
 
 
 def run_harness(
@@ -326,7 +328,7 @@ def run_harness(
             "ancestors hold no CLAUDE.md, CLAUDE.local.md, or .claude directory. "
             "~/.claude itself is allowed, but ~/.claude/CLAUDE.md is not"
         )
-    stdout, facts, credential = launch(
+    stdout, facts, credential, temp = launch(
         build_argv(executable, model, ",".join(requested), fixture=fixture, effort=effort),
         prompt,
         policy=_policy(requested, fixture=fixture),
@@ -352,7 +354,9 @@ def run_harness(
         raise RuntimeError(
             f"{PROVIDER_LABEL} model attribution mismatch; model identifiers redacted"
         )
-    reads = confinement.child_reads(stdout, can_read=_claude_stream.READ_TOOL in requested)
+    reads = confinement.child_reads(
+        stdout, can_read=_claude_stream.READ_TOOL in requested, temp=temp
+    )
     served = sorted(facts.models, key=len, reverse=True)
     total = facts.input_tokens + facts.cache_read_tokens + facts.cache_write_tokens
     return HarnessReply(

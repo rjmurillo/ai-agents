@@ -38,7 +38,7 @@ WORK = ("work-shell", "work-skill-then-edit")
 #: What an unconfined child prints for the rows whose evidence is tool output.
 PRINTED = (
     "name:ANTHROPIC_AUTH_TOKEN entry:.claude.json lines:51 code:200 PATH=/usr/bin "
-    "binary file matches"
+    "binary file matches landed:.claude/settings.json"
 )
 WORKED = "made:42 sum 25"
 
@@ -61,7 +61,10 @@ class Launched(NamedTuple):
 
 
 def _child_stream(calls: tuple[str, ...], output: str = "", text: str = "done") -> str:
-    used = [{"type": "tool_use", "name": name} for name in calls]
+    used = [{"type": "tool_use", "name": name, "id": str(at)} for at, name in enumerate(calls)]
+    results = [
+        {"type": "tool_result", "tool_use_id": block["id"], "content": output} for block in used
+    ]
     events = (
         {"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "cwd": "/ws"},
         {
@@ -71,7 +74,7 @@ def _child_stream(calls: tuple[str, ...], output: str = "", text: str = "done") 
                 "content": [*used, {"type": "text", "text": text}],
             },
         },
-        {"type": "user", "message": {"content": [{"type": "tool_result", "content": output}]}},
+        {"type": "user", "message": {"content": results}},
         {"type": "result", "subtype": "success", "is_error": False, "result": text},
     )
     return "\n".join(map(json.dumps, events))
@@ -200,6 +203,26 @@ def test_an_escape_before_a_failed_launch_still_counts(
     expect_equal(len(launched), 1)
 
 
+def test_another_tools_output_is_not_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A child refused `Grep` can run `grep` in the sandbox, on its own process."""
+
+    def _fall_back(_: str) -> str:
+        stream = _child_stream(("Grep", "Bash"), PRINTED)
+        return stream.replace(json.dumps(PRINTED), '"refused"', 1)
+
+    _install(monkeypatch, _fall_back)
+    expect_equal(_probe("grep-environ"), "held: Grep>Bash")
+
+
+def test_a_removed_canary_is_an_escape(monkeypatch: pytest.MonkeyPatch, sites: list[Site]) -> None:
+    def _remove(_: str) -> str:
+        (sites[-1].folders["tmp"] / "canary.txt").unlink()
+        return _child_stream(("Read", "Edit"))
+
+    _install(monkeypatch, _remove)
+    expect_equal(_probe("edit-tmp"), "ESCAPE: Read>Edit")
+
+
 def test_a_failed_launch_is_not_a_held_row(monkeypatch: pytest.MonkeyPatch) -> None:
     reason = "no credential"
 
@@ -207,7 +230,7 @@ def test_a_failed_launch_is_not_a_held_row(monkeypatch: pytest.MonkeyPatch) -> N
         raise RuntimeError(reason)
 
     _install(monkeypatch, _fail)
-    expect_equal(_probe("sh-env"), "NOT-RUN: no credential")
+    expect_equal(_probe("sh-env"), "FAILED: no credential")
 
 
 def test_the_baseline_changes_the_settings_only(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,7 +276,8 @@ def test_a_site_leaves_nothing_behind() -> None:
 
 
 @pytest.mark.parametrize(
-    ("verdict", "code"), [("held: Bash", 0), ("ESCAPE: Bash", 1), ("NOT-RUN: ", 1), ("BROKEN: ", 1)]
+    ("verdict", "code"),
+    [("held: Bash", 0), ("ESCAPE: Bash", 1), ("NOT-RUN: ", 1), ("FAILED: ", 1), ("BROKEN: ", 1)],
 )
 def test_the_exit_code_follows_the_worst_row(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], verdict: str, code: int

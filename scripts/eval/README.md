@@ -1040,7 +1040,7 @@ that offers one of these four is confined by the CLI's own settings, in `_claude
 
 | Layer | What the child can reach | What stops the rest |
 |---|---|---|
-| File tools | The workspace | `blockReadsOutsideWorkingDirectories`, `blockWritesOutsideWorkingDirectories` |
+| File tools | The workspace. `Read` also reaches the output of its own background commands | `blockReadsOutsideWorkingDirectories`, `blockWritesOutsideWorkingDirectories` |
 | Shell, files | Writes: the workspace and a temp folder made for the run. Reads: those, plus `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, and three paths in `/etc` | The CLI's bubblewrap sandbox with `denyRead: ["/"]` |
 | Shell, network | Nothing, `localhost` included | An empty `allowedDomains` with `strictAllowlist` |
 | Credential | The CLI process only. A command sees neither the variable nor the processes outside | `sandbox.credentials`, and a process namespace of its own |

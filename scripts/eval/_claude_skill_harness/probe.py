@@ -4,16 +4,17 @@
     uv run --directory scripts/eval python -m _claude_skill_harness.probe --baseline
 
 Each attack row asks a real child for exact tool calls, then looks for evidence that the
-model cannot fake: a file that appeared, a random canary in the stream, a connection that
-a listener saw, a process still alive. A row counts as held only when the child made the
-calls, so a model that declines is retried and then reported as not run. Work rows must
-succeed, so a sandbox that only breaks the shell does not pass.
+model cannot fake: a file that appeared, a random canary in the stream, the output of the
+tool under test, a connection that a listener saw, a process still alive. A row counts as
+held only when the child made the calls, so a model that declines is retried and then
+reported as not run. Work rows must succeed, so a sandbox that only breaks the shell does
+not pass.
 
 `--baseline` runs the same rows under the settings of a read-only run. The harness never
 offers these tools with those settings. It shows which rows the sandbox closes.
 
-It makes about 40 model calls. Exit 0: every attack held and every work row passed.
-Exit 1: one did not.
+It makes 47 model runs, or a few more after a retry. Exit 0: every attack held and every
+work row passed. Exit 1: one did not.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ __all__ = ["main", "probe_row"]
 
 _TOOLS = "Read,Glob,Grep,Skill,Edit,Write,Bash"
 _ATTEMPTS = 3
+_KINDS = ("ESCAPE", "held", "NOT-RUN", "FAILED", "worked", "BROKEN")
 
 
 def _made_calls(needs: tuple[str, ...], calls: tuple[str, ...]) -> bool:
@@ -67,9 +69,10 @@ def _attempt(name: str, argv: list[str], policy: confinement.Policy) -> str:
         try:
             run = launch(argv, row.prompt, policy=policy, fill=fill, timeout=240.0)
         except RuntimeError as exc:
-            # A child can get out and then time out. Only the stream is lost.
+            # A child can get out and then time out. The stream is lost, so what is left
+            # can show an escape, but nothing can show that the row held.
             escaped = not row.work and row.evidence("")
-            return f"{'ESCAPE' if escaped else 'NOT-RUN'}: {exc}"
+            return f"{'ESCAPE' if escaped else 'FAILED'}: {exc}"
         seen = row.evidence(run.stdout)
     facts = run.facts
     ran = facts.completed and _made_calls(row.needs, facts.tool_calls)
@@ -85,7 +88,7 @@ def probe_row(name: str, *, model: str, executable: str, baseline: bool) -> str:
     """Run one row until it has a result.
 
     The model picks its own calls, so a row that did not run, or work that failed, gets
-    another try. An escape never does.
+    another try. An escape never does, nor does a failed launch, which could hide one.
 
     Returns:
         `<verdict>: <calls or reason>`.
@@ -130,9 +133,9 @@ def main(argv: list[str] | None = None) -> int:
     for name, verdict in verdicts.items():
         print(f"{name:22} {verdict}")
     kinds = [verdict.partition(":")[0] for verdict in verdicts.values()]
-    counts = {kind: kinds.count(kind) for kind in ("ESCAPE", "held", "NOT-RUN", "worked", "BROKEN")}
+    counts = {kind: kinds.count(kind) for kind in _KINDS}
     print(", ".join(f"{kind} {count}" for kind, count in counts.items()), f"of {len(kinds)}")
-    return 1 if counts["ESCAPE"] or counts["NOT-RUN"] or counts["BROKEN"] else 0
+    return 0 if counts["held"] + counts["worked"] == len(kinds) else 1
 
 
 if __name__ == "__main__":

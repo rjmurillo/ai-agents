@@ -377,6 +377,25 @@ def test_a_run_records_the_order_of_its_calls(linux: pytest.MonkeyPatch, tmp_pat
     expect_equal(recorder.argv, harness.build_argv("claude", shared.MODEL, ALL_TOOLS))
 
 
+def _read_in_temp(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    """Install a child that reads `path`, relative to its own temp folder."""
+
+    def _run_child(argv: list[str], **options: dict[str, str]) -> SimpleNamespace:
+        call = {"file_path": f"{options['env']['TMPDIR']}/{path}"}
+        used = {"type": "tool_use", "name": "Read", "id": "1", "input": call}
+        result = {"type": "tool_result", "tool_use_id": "1", "content": "text"}
+        lines = _stream(offered=("Read", "Bash")).splitlines()
+        lines[1:1] = [
+            json.dumps(
+                {"type": "assistant", "message": {"model": shared.MODEL, "content": [used]}}
+            ),
+            json.dumps({"type": "user", "message": {"content": [result]}}),
+        ]
+        return SimpleNamespace(args=argv, returncode=0, stdout="\n".join(lines), stderr="")
+
+    monkeypatch.setattr(sys.modules["_cli_transport"].subprocess, "run", _run_child)
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="needs the real temp root")
 def test_each_run_gets_a_temp_folder_of_its_own(linux: pytest.MonkeyPatch) -> None:
     """The CLI's default is shared by every session, and a command can read and write it."""
@@ -395,6 +414,22 @@ def test_each_run_gets_a_temp_folder_of_its_own(linux: pytest.MonkeyPatch) -> No
     expect_equal([folder.parent for folder in seen], [sandbox.TEMP_ROOT] * 2)
     expect_equal(len(set(seen)), 2)
     expect_equal([folder for folder in seen if folder.exists()], [])
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs the real temp root")
+def test_a_read_of_a_background_result_is_not_an_escape(linux: pytest.MonkeyPatch) -> None:
+    """The CLI sends the child to that file, so refusing it would drop a good run."""
+    _read_in_temp(linux, "claude-1/tasks/b1.output")
+    reads = _run(tools="Read,Bash").file_reads
+    expect_equal([tuple(read) for read in reads], [("$TMPDIR/claude-1/tasks/b1.output", True)])
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="needs the real temp root")
+@pytest.mark.parametrize("path", ["../other/x", "../../etc/passwd"])
+def test_a_read_beside_the_temp_folder_still_fails(linux: pytest.MonkeyPatch, path: str) -> None:
+    _read_in_temp(linux, path)
+    with pytest.raises(RuntimeError, match="read a file outside its workspace"):
+        _run(tools="Read,Bash")
 
 
 def test_a_read_only_run_keeps_its_environment(claude_env: pytest.MonkeyPatch) -> None:

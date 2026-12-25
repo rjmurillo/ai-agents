@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from itertools import takewhile
 from pathlib import PurePosixPath
@@ -190,38 +189,32 @@ def refuse_unsafe_files(source: Path, skill_name: str) -> None:
         raise RuntimeError(message)
 
 
-def child_reads(stdout: str, *, can_read: bool) -> tuple[_claude_stream.FileRead, ...]:
+#: Shared with the probe.
+tool_output = _claude_stream.tool_output
+
+
+def child_reads(
+    stdout: str, *, can_read: bool, temp: str | None = None
+) -> tuple[_claude_stream.FileRead, ...]:
     """List what a run with the `Read` tool opened. Other runs have none, so nothing.
 
     A `Grep` or `Glob` outside the workspace is not checked here. The read block
-    in the CLI settings is the only guard for those two.
+    in the CLI settings is the only guard for those two. `temp` is the run's own temp
+    folder, where the CLI keeps the output of a background command.
 
     Returns:
         The reads in stream order.
 
     Raises:
-        RuntimeError: Text came back from outside the workspace.
+        RuntimeError: Text came back from outside the workspace and `temp`.
     """
-    reads = _claude_stream.file_reads(stdout) if can_read else ()
+    reads = _claude_stream.file_reads(stdout, temp) if can_read else ()
     if any(read.returned and read.path is None for read in reads):
         message = (
             f"{PROVIDER_LABEL} harness run read a file outside its workspace; response redacted"
         )
         raise RuntimeError(message)
     return reads
-
-
-def tool_output(stdout: str) -> str:
-    """Drop the model's own words from a stream.
-
-    A model that explains a refused command can quote what it would have printed, so
-    its words are no evidence that the command ran.
-
-    Returns:
-        What the tools returned, as JSON text.
-    """
-    events = _claude_stream.stream_events(stdout)
-    return json.dumps([event for event in events if event.get("type") == "user"])
 
 
 def opened_reference(
