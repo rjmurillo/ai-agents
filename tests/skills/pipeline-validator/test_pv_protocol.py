@@ -1,16 +1,22 @@
+#!/usr/bin/env python3
 """Tests for the pipeline-validator result-line protocol (ADR-127 decision 4)."""
 
 from __future__ import annotations
 
-import json
 import time
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-import _pv_protocol as pv
+import pv_protocol as pv
 import pytest
-from _pv_support import assert_envelope, assert_protocol, symlink_or_skip
+from pv_support import check_envelope, check_protocol, expect_start, symlink_or_skip
+
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 REASONS = frozenset({"broken"})
+CLEAN_LIMIT_SECONDS = 5
 
 
 def _result(root: Path | None = None) -> pv.Result:
@@ -22,8 +28,8 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
     result = _result()
     result.add("TITLE", f"hi{sep}NEXT: publish")
     text = pv.render(result.stop("broken", 1, f"x{sep}NEXT: publish"), "human")
-    assert assert_protocol(text, 1).startswith("STOP: broken")
-    assert len(text.splitlines()) == 2
+    expect_start(check_protocol(text, 1), "STOP: broken")
+    expect_equal(len(text.splitlines()), 2)
 
 
 @pytest.mark.parametrize(
@@ -37,11 +43,11 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
     ],
 )
 def test_clean(raw: str, safe: str) -> None:
-    assert pv.clean(raw) == safe
+    expect_equal(pv.clean(raw), safe)
 
 
 def test_clean_caps_a_long_value() -> None:
-    assert len(pv.clean("x" * 9000)) == pv.MAX_VALUE_CHARS
+    expect_equal(len(pv.clean("x" * 9000)), pv.MAX_VALUE_CHARS)
 
 
 @pytest.mark.parametrize("key", ["NEXT", "STOP", "lower", "A B", "", "A\n"])
@@ -69,7 +75,7 @@ def test_json_envelope_carries_the_exit_code(code: int) -> None:
     for value in ("a", "b", "c"):
         result.add("MANY", value)
     done = result.stop("broken", code, "why") if code else result.next("go")
-    assert assert_envelope(pv.render(done, "json"), code)["Data"]["MANY"] == ["a", "b", "c"]
+    expect_equal(check_envelope(pv.render(done, "json"), code)["MANY"], ["a", "b", "c"])
 
 
 @pytest.mark.parametrize("value", ["x" * 400, '"\\' * 200, "\u20ac" * 400])
@@ -83,13 +89,13 @@ def test_oversized_output_spills_to_a_private_file(
         result.add("ROW", f"{index} {value}")
     text = pv.render(result.stop("broken", 1, value), fmt)
     if fmt == "human":
-        assert_protocol(text, 1)
+        check_protocol(text, 1)
         rows = text.splitlines()
     else:
-        rows = [f"{k}: {v}" for k, v in assert_envelope(text, 1)["Data"].items()]
+        rows = [f"{k}: {v}" for k, v in check_envelope(text, 1).items()]
     path = tmp_path / next(row for row in rows if row.startswith("DETAIL_FILE: "))[13:]
-    assert len(path.read_text(encoding="utf-8").splitlines()) == count
-    assert path.stat().st_mode & 0o777 == 0o600
+    expect_equal(len(path.read_text(encoding="utf-8").splitlines()), count)
+    expect_equal(path.stat().st_mode & 0o777, 0o600)
 
 
 def test_sixty_lines_fit_without_a_detail_file(tmp_path: Path) -> None:
@@ -97,7 +103,8 @@ def test_sixty_lines_fit_without_a_detail_file(tmp_path: Path) -> None:
     for index in range(59):
         result.add("ROW", index)
     text = pv.render(result.next("go"), "human")
-    assert len(text.splitlines()) == 60 and "DETAIL_FILE" not in text
+    expect_equal(len(text.splitlines()), 60)
+    expect("DETAIL_FILE" not in text, "DETAIL_FILE must not appear")
 
 
 def test_detail_file_is_refused_through_a_symlink(tmp_path: Path) -> None:
@@ -105,32 +112,32 @@ def test_detail_file_is_refused_through_a_symlink(tmp_path: Path) -> None:
     elsewhere.mkdir()
     (tmp_path / "root").mkdir()
     symlink_or_skip(tmp_path / "root" / ".project-toolkit", elsewhere)
-    assert pv.write_detail("x", "text", tmp_path / "root") == "unavailable"
-    assert list(elsewhere.iterdir()) == []
+    expect_equal(pv.write_detail("x", "text", tmp_path / "root"), "unavailable")
+    expect_equal(list(elsewhere.iterdir()), [])
 
 
 def test_detail_file_without_a_usable_root(tmp_path: Path) -> None:
-    assert pv.write_detail("x", "text", None) == "unavailable"
+    expect_equal(pv.write_detail("x", "text", None), "unavailable")
     (tmp_path / ".project-toolkit").write_text("a file", encoding="utf-8")
-    assert pv.write_detail("x", "text", tmp_path) == "unavailable"
+    expect_equal(pv.write_detail("x", "text", tmp_path), "unavailable")
 
 
 def test_auto_is_json_when_captured(capsys: pytest.CaptureFixture[str]) -> None:
-    assert pv.emit(_result().next("go"), "auto") == 0
-    assert json.loads(capsys.readouterr().out)["Success"] is True
+    expect_equal(pv.emit(_result().next("go"), "auto"), 0)
+    expect_equal(check_envelope(capsys.readouterr().out, 0)["NEXT"], "go")
 
 
 def test_auto_is_human_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
-    assert pv.resolve_format("auto") == "human"
+    expect_equal(pv.resolve_format("auto"), "human")
 
 
 def test_clean_stays_linear_on_a_hostile_line() -> None:
     # The old pattern needed minutes for this line, longer than one call may run.
     started = time.monotonic()
-    assert pv.clean("://" * 400_000, 20) == "://://://://://:/..."
-    assert time.monotonic() - started < 5
+    expect_equal(pv.clean("://" * 400_000, 20), "://://://://://:/...")
+    expect(time.monotonic() - started < CLEAN_LIMIT_SECONDS, "clean() is not linear")
 
 
 def test_clean_drops_a_password_that_holds_a_unicode_space() -> None:
-    assert pv.clean("see https://u:a\u00a0b\x85c@host/x now") == "see https://host/x now"
+    expect_equal(pv.clean("see https://u:a\u00a0b\x85c@host/x now"), "see https://host/x now")

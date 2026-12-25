@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Tests for the Azure DevOps target checks and failure mapping."""
 
 from __future__ import annotations
@@ -5,11 +6,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import _pv_ado as ado
 import detect_pipeline_context as detect
+import pv_ado as ado
 import pytest
-from _pv_exec import MISSING_CODE, Outcome
-from _pv_support import ORIGIN, REPO, Checkout, assert_stop, git
+from pv_exec import MISSING_CODE, Outcome
+from pv_support import ORIGIN, REPO, Checkout, check_stop, expect_in, git
+
+from tests.lib.expectations import expect_equal
 
 WANT = ("contoso", "Fabrikam Fiber", REPO)
 
@@ -30,14 +33,17 @@ WANT = ("contoso", "Fabrikam Fiber", REPO)
     ],
 )
 def test_parse_remote_reads_each_clone_form(url: str) -> None:
-    assert ado.parse_remote(url) == WANT
+    expect_equal(ado.parse_remote(url), WANT)
 
 
 def test_parse_remote_reads_the_short_form() -> None:
-    assert ado.parse_remote("https://contoso.visualstudio.com/_git/Shop") == (
-        "contoso",
-        "Shop",
-        "Shop",
+    expect_equal(
+        ado.parse_remote("https://contoso.visualstudio.com/_git/Shop"),
+        (
+            "contoso",
+            "Shop",
+            "Shop",
+        ),
     )
 
 
@@ -66,33 +72,33 @@ def test_parse_remote_reads_the_short_form() -> None:
     ],
 )
 def test_parse_remote_refuses_everything_else(url: str) -> None:
-    assert ado.parse_remote(url) is None
+    expect_equal(ado.parse_remote(url), None)
 
 
 def test_origin_must_be_azure_devops(repo: Checkout) -> None:
     git(repo.root, "remote", "set-url", "origin", "https://github.com/contoso/shop.git")
-    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+    check_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
     git(repo.root, "remote", "remove", "origin")
-    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+    check_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
 
 
 def test_a_push_url_that_differs_stops(repo: Checkout) -> None:
     git(repo.root, "remote", "set-url", "--push", "origin", ORIGIN + "-fork")
-    assert_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
+    check_stop(repo.call(detect, "detect"), "not-azure-devops", 2)
 
 
 @pytest.mark.parametrize("argv", [("--org", "https://dev.azure.com/other"), ("--project", "Other")])
 def test_a_target_other_than_origin_stops_before_az(repo: Checkout, argv: tuple[str, str]) -> None:
     repo.az()
-    detail = assert_stop(repo.call(detect, "detect", *argv), "target-mismatch", 2)
-    assert "org https://dev.azure.com/contoso project Fabrikam Fiber" in detail
-    assert repo.calls() == []
+    detail = check_stop(repo.call(detect, "detect", *argv), "target-mismatch", 2)
+    expect_in("org https://dev.azure.com/contoso project Fabrikam Fiber", detail)
+    expect_equal(repo.calls(), [])
 
 
 def test_the_visualstudio_org_url_names_the_same_org(repo: Checkout) -> None:
     repo.az()
     result = repo.call(detect, "detect", "--org", "https://CONTOSO.visualstudio.com/")
-    assert dict(result.lines)["REPO"] == REPO
+    expect_equal(dict(result.lines)["REPO"], REPO)
 
 
 @pytest.mark.parametrize(
@@ -110,26 +116,26 @@ def test_the_visualstudio_org_url_names_the_same_org(repo: Checkout) -> None:
 )
 def test_bad_shared_arguments_stop(repo: Checkout, argv: tuple[str, str]) -> None:
     repo.az()
-    assert_stop(repo.call(detect, "detect", *argv), "invalid-args", 2)
-    assert repo.calls() == []
+    check_stop(repo.call(detect, "detect", *argv), "invalid-args", 2)
+    expect_equal(repo.calls(), [])
 
 
 def test_outside_a_repository_and_on_a_detached_head(repo: Checkout) -> None:
     parser = ado.Parser("x.py")
     outside = ado.build_result([], parser, detect.REASONS, detect.detect, repo.root.parent)
-    assert_stop(outside, "not-a-repo", 2)
+    check_stop(outside, "not-a-repo", 2)
     git(repo.root, "checkout", "-q", "--detach")
-    assert_stop(repo.call(detect, "detect"), "detached-head", 1)
+    check_stop(repo.call(detect, "detect"), "detached-head", 1)
 
 
 def test_a_repository_with_no_commit_stops(repo: Checkout) -> None:
     git(repo.root, "checkout", "-q", "--orphan", "empty")
-    assert_stop(repo.call(detect, "detect"), "not-a-repo", 2)
+    check_stop(repo.call(detect, "detect"), "not-a-repo", 2)
 
 
 def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", str(repo.bin_dir))
-    assert_stop(repo.call(detect, "detect"), "tool-missing", 2)
+    check_stop(repo.call(detect, "detect"), "tool-missing", 2)
 
 
 @pytest.mark.parametrize(
@@ -147,9 +153,9 @@ def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyP
     ],
 )
 def test_failure_mapping(code: int, stderr: str, reason: str, exit_code: int) -> None:
-    error = ado.stop_for(Outcome(code, "", stderr))
-    assert (error.reason, error.code) == (reason, exit_code)
-    assert error.detail == (stderr or f"exit {code}")
+    error = ado.StopError(*ado.failure(Outcome(code, "", stderr)))
+    expect_equal((error.reason, error.code), (reason, exit_code))
+    expect_equal(error.detail, stderr or f"exit {code}")
 
 
 @pytest.mark.parametrize("raw", ["0", "11", "-1", "1.0", "x", "", "\u0661", "99999999999"])
@@ -169,7 +175,7 @@ def test_bounded_int_refuses(raw: str) -> None:
     ],
 )
 def test_format_hint(argv: list[str], want: str) -> None:
-    assert ado._format_hint(argv) == want
+    expect_equal(ado.format_hint(argv), want)
 
 
 def test_az_never_runs_from_the_checkout(repo: Checkout, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -181,5 +187,6 @@ def test_az_never_runs_from_the_checkout(repo: Checkout, monkeypatch: pytest.Mon
         return Outcome(0, "{}", "")
 
     monkeypatch.setattr(ado, "run", spy)
-    ado.Target("https://dev.azure.com/contoso", "p", "r", repo.root).az(["x"])
-    assert seen == [Path(ado.__file__).resolve().parent]
+    monkeypatch.chdir(repo.root)
+    ado.az(["x"])
+    expect_equal(seen, [Path(ado.__file__).resolve().parent])

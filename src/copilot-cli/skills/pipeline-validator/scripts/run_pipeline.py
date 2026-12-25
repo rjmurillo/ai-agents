@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run one Azure DevOps pipeline on the current commit and watch it.
 
 Phase 2 of the pipeline-validator driver (ADR-127), called once per pipeline.
@@ -13,26 +12,41 @@ run, so it holds across calls.
 
 Exit codes (ADR-035): 0 ``NEXT: next-pipeline`` or ``NEXT: wait``; 1 a logic
 STOP (run failed, pipeline file not valid, retries exhausted, HEAD not pushed,
-detached HEAD, run of another commit); 2 a config STOP; 3 an Azure DevOps STOP (run canceled, time
-limit, API error); 4 an auth failure.
+detached HEAD, run of another commit); 2 a config STOP; 3 an Azure DevOps STOP
+(run canceled, time limit, API error); 4 an auth failure.
 """
 
 from __future__ import annotations
 
-import argparse
+import calendar
 import re
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 # The locator runs this under python3 -I, which leaves the script folder out of sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import _pv_exec
-from _pv_ado import COMMON_REASONS, RUN_ID, Parser, StopError, Target, bounded_int, script_main
-from _pv_protocol import MAX_LOG_LINE_CHARS, Result, clean, write_detail
+from pv_ado import (
+    COMMON_REASONS,
+    RUN_ID,
+    Parser,
+    StopError,
+    Target,
+    as_dict,
+    as_list,
+    az,
+    az_dict,
+    bounded_int,
+    int_field,
+    script_main,
+)
+from pv_exec import Budget
+from pv_protocol import MAX_LOG_LINE_CHARS, Json, JsonValue, Result, clean, write_detail
+
+if TYPE_CHECKING:
+    import argparse
 
 SCRIPT = "run_pipeline.py"
 MAX_ATTEMPTS = 4  # the first run plus three retries
@@ -52,11 +66,16 @@ LOG_TAIL_LINES = 100
 # Time kept free for one more status query and the failure report.
 END_MARGIN_SECONDS = 60
 # How Azure DevOps words a pipeline file it refuses to queue.
-_INVALID_RE = re.compile(r"pipeline is not valid|\(line: \d+, col: \d+", re.IGNORECASE)
-_TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
+INVALID_RE = re.compile(r"pipeline is not valid|\(line: \d+, col: \d+", re.IGNORECASE)
+TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 
 
 def build_parser() -> Parser:
+    """Declare the arguments.
+
+    Returns:
+        The parser.
+    """
     parser = Parser(SCRIPT)
     parser.add_argument("--pipeline-id", type=RUN_ID, required=True)
     parser.add_argument("--run-id", type=RUN_ID)
@@ -67,9 +86,13 @@ def build_parser() -> Parser:
     return parser
 
 
-def _head_run(args: argparse.Namespace, target: Target, branch: str, head: str) -> dict[str, Any]:
-    """Return the newest run of the pipeline on ``head``, or an empty dict."""
-    runs = target.az(
+def head_run(args: argparse.Namespace, target: Target, branch: str, head: str) -> Json:
+    """Find the newest run of the pipeline on ``head``.
+
+    Returns:
+        The run, or an empty dict.
+    """
+    runs = az(
         [
             "pipelines",
             "runs",
@@ -81,48 +104,55 @@ def _head_run(args: argparse.Namespace, target: Target, branch: str, head: str) 
             *target.scope,
         ]
     )
-    for run in runs if isinstance(runs, list) else []:
-        if isinstance(run, dict) and run.get("sourceVersion") == head:
-            return run
-    return {}
+    on_head = (run for run in map(as_dict, as_list(runs)) if run.get("sourceVersion") == head)
+    return next(on_head, {})
 
 
-def _show(target: Target, run_id: int) -> dict[str, Any]:
-    return target.az_dict(["pipelines", "runs", "show", f"--id={run_id}", *target.scope])
+def show_run(target: Target, run_id: int) -> Json:
+    """Read one run.
+
+    Returns:
+        The run.
+    """
+    return az_dict(["pipelines", "runs", "show", f"--id={run_id}", *target.scope])
 
 
-def _id_of(run: dict[str, Any]) -> int:
-    value = run.get("id")
-    if not isinstance(value, int):
-        raise StopError("ado-error", 3, "the run entry has no integer id")
-    return value
-
-
-def _choose_run(
+def choose_run(
     args: argparse.Namespace, target: Target, branch: str, head: str
-) -> tuple[dict[str, Any], str]:
-    """Return (run, action): skip, resume, adopt an automatic trigger, or queue."""
-    latest = _head_run(args, target, branch, head)
+) -> tuple[Json, str]:
+    """Skip, resume, adopt an automatic trigger, or queue.
+
+    Returns:
+        The run and the action.
+    """
+    latest = head_run(args, target, branch, head)
     if latest and latest.get("status") != "completed":
         return latest, "resumed"
     if latest.get("result") == "succeeded":
         return latest, "skipped"
     waited = 0
     spare = args.poll_interval + END_MARGIN_SECONDS
-    while waited < args.auto_trigger_wait and _pv_exec.remaining_seconds() > spare:
+    while waited < args.auto_trigger_wait and Budget.remaining() > spare:
         step = min(args.poll_interval, args.auto_trigger_wait - waited)
         time.sleep(step)
         waited += step
-        found = _head_run(args, target, branch, head)
+        found = head_run(args, target, branch, head)
         if found and found.get("id") != latest.get("id"):
             return found, "auto-triggered"
-    return _queue(args, target, branch, head), "queued"
+    return queue_run(args, target, branch, head), "queued"
 
 
-def _queue(args: argparse.Namespace, target: Target, branch: str, head: str) -> dict[str, Any]:
-    """Queue one run on ``head``. A pipeline file that is not valid is a failed attempt."""
+def queue_run(args: argparse.Namespace, target: Target, branch: str, head: str) -> Json:
+    """Queue one run on ``head``. A pipeline file that is not valid is a failed attempt.
+
+    Returns:
+        The queued run.
+
+    Raises:
+        StopError: Azure DevOps refused the run.
+    """
     try:
-        return target.az_dict(
+        return az_dict(
             [
                 "pipelines",
                 "run",
@@ -134,52 +164,66 @@ def _queue(args: argparse.Namespace, target: Target, branch: str, head: str) -> 
         )
     except StopError as exc:
         # Read before the mapped reason: "Line: 403" in a YAML error looks like an auth failure.
-        errors = [line.strip() for line in exc.output.splitlines() if _INVALID_RE.search(line)]
+        errors = [line.strip() for line in exc.output.splitlines() if INVALID_RE.search(line)]
         if not errors:
             raise
-        last = args.attempt == MAX_ATTEMPTS
-        raise StopError("retries-exhausted" if last else "pipeline-invalid", 1, errors[0]) from None
+        reason = "retries-exhausted" if args.attempt == MAX_ATTEMPTS else "pipeline-invalid"
+        raise StopError(1, reason, errors[0]) from None
 
 
-def _watched_run(args: argparse.Namespace, target: Target, head: str) -> dict[str, Any]:
-    """Return the run ``--run-id`` names, or raise StopError when it is not this one's."""
-    run = _show(target, args.run_id)
-    definition = run.get("definition")
-    pipeline = definition.get("id") if isinstance(definition, dict) else None
+def watched_run(args: argparse.Namespace, target: Target, head: str) -> Json:
+    """Read the run that ``--run-id`` names.
+
+    Returns:
+        The run.
+
+    Raises:
+        StopError: It belongs to another pipeline or commit.
+    """
+    run = show_run(target, args.run_id)
+    pipeline = as_dict(run.get("definition")).get("id")
     if pipeline != args.pipeline_id or run.get("sourceVersion") != head:
-        raise StopError(
-            "run-mismatch",
-            1,
-            f"run {args.run_id} is pipeline {pipeline} on commit {run.get('sourceVersion')}",
-        )
+        detail = f"run {args.run_id} is pipeline {pipeline} on commit {run.get('sourceVersion')}"
+        raise StopError(1, "run-mismatch", detail)
     return run
 
 
-def _age_seconds(run: dict[str, Any]) -> float:
-    """Seconds since Azure DevOps queued the run. Its times are in UTC."""
-    match = _TIME_RE.match(str(run.get("queueTime") or ""))
+def age_seconds(run: Json) -> float:
+    """Measure the time since Azure DevOps queued the run. Its times are in UTC.
+
+    Returns:
+        The seconds.
+
+    Raises:
+        StopError: The run carries no queue time.
+    """
+    match = TIME_RE.match(str(run.get("queueTime") or ""))
     if not match:
-        raise StopError("ado-error", 3, "the run entry has no queueTime")
-    queued = datetime.fromisoformat(match.group()).replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - queued).total_seconds()
+        raise StopError(3, "ado-error", "the run entry has no queueTime")
+    return time.time() - calendar.timegm(time.strptime(match.group(), "%Y-%m-%dT%H:%M:%S"))
 
 
-def _watch(args: argparse.Namespace, target: Target, run: dict[str, Any]) -> dict[str, Any] | None:
-    """Poll until the run completes. Return None when this call's time is spent."""
-    run_id = _id_of(run)
+def watch(args: argparse.Namespace, target: Target, run: Json) -> Json:
+    """Poll until the run completes or this call's time is spent.
+
+    Returns:
+        The completed run, or an empty dict when the time is spent.
+
+    Raises:
+        StopError: The run is past its time limit, or its state cannot be read.
+    """
+    run_id = int_field(run, "id", "the run entry")
     errors = 0
     while run.get("status") != "completed":
-        if _age_seconds(run) > args.timeout_minutes * 60:
-            raise StopError(
-                "poll-timeout",
-                3,
-                f"run {run_id} is still {run.get('status')} after {args.timeout_minutes} minutes",
-            )
-        if _pv_exec.remaining_seconds() < args.poll_interval + END_MARGIN_SECONDS:
-            return None
+        if age_seconds(run) > args.timeout_minutes * 60:
+            state = run.get("status")
+            detail = f"run {run_id} is still {state} after {args.timeout_minutes} minutes"
+            raise StopError(3, "poll-timeout", detail)
+        if Budget.remaining() < args.poll_interval + END_MARGIN_SECONDS:
+            return {}
         time.sleep(args.poll_interval)
         try:
-            run = _show(target, run_id)
+            run = show_run(target, run_id)
             errors = 0
         except StopError as exc:
             errors += 1
@@ -188,10 +232,14 @@ def _watch(args: argparse.Namespace, target: Target, run: dict[str, Any]) -> dic
     return run
 
 
-def _invoke(target: Target, resource: str, run_id: int, *route: str) -> dict[str, Any]:
-    """Read one build resource. A failed read returns an empty dict."""
+def invoke(target: Target, resource: str, run_id: int, *route: str) -> Json:
+    """Read one build resource.
+
+    Returns:
+        Its JSON object, or an empty dict when the read fails.
+    """
     try:
-        return target.az_dict(
+        return az_dict(
             [
                 "devops",
                 "invoke",
@@ -208,100 +256,126 @@ def _invoke(target: Target, resource: str, run_id: int, *route: str) -> dict[str
         return {}
 
 
-def _log_tail(target: Target, run_id: int, record: dict[str, Any]) -> list[str]:
-    log = record.get("log")
-    log_id = log.get("id") if isinstance(log, dict) else None
-    if not isinstance(log_id, int):
+def log_tail(target: Target, run_id: int, record: Json) -> list[str]:
+    """Read the last lines of a task log.
+
+    Returns:
+        The cleaned lines, or one line that says why there are none.
+    """
+    log_id = as_dict(record.get("log")).get("id")
+    if not log_id:
         return ["(this task has no log)"]
-    lines = _invoke(target, "logs", run_id, f"logId={log_id}").get("value")
-    if not isinstance(lines, list):
-        return ["(the log could not be read)"]
-    return [clean(line, MAX_LOG_LINE_CHARS) for line in lines[-LOG_TAIL_LINES:]]
+    lines = as_list(invoke(target, "logs", run_id, f"logId={log_id}").get("value"))
+    tail = [clean(line, MAX_LOG_LINE_CHARS) for line in lines[-LOG_TAIL_LINES:]]
+    return tail or ["(the log could not be read)"]
 
 
-def _validation_errors(run: dict[str, Any]) -> list[str]:
-    """Return why Azure DevOps refused the pipeline file of a run that never started a task."""
-    return [
-        f"error: {clean(item.get('message', ''), MAX_LOG_LINE_CHARS)}"
-        for item in run.get("validationResults") or []
-        if isinstance(item, dict) and item.get("result") == "error"
-    ]
+def issue_line(kind: JsonValue, issue: Json) -> str:
+    """Format one error or warning that Azure DevOps recorded.
+
+    Returns:
+        The cleaned line.
+    """
+    return f"{clean(kind)}: {clean(issue.get('message', ''), MAX_LOG_LINE_CHARS)}"
 
 
-def _report_failure(target: Target, run: dict[str, Any], result: Result) -> None:
+def failed_tasks(records: list[JsonValue]) -> list[Json]:
+    """Pick the failed tasks of a run timeline, or its failed jobs when no task failed.
+
+    Returns:
+        The records, first started first.
+    """
+    failed = [record for record in map(as_dict, records) if record.get("result") == "failed"]
+    tasks = [record for record in failed if record.get("type") == "Task"] or failed
+    return sorted(tasks, key=lambda record: str(record.get("startTime") or ""))
+
+
+def report_failure(target: Target, run: Json, result: Result) -> None:
     """Print the failed tasks, and write their errors and log tails to a detail file."""
-    run_id = _id_of(run)
-    detail = _validation_errors(run)
-    records = _invoke(target, "timeline", run_id).get("records")
-    if not isinstance(records, list):
-        if not detail:
-            result.add("FAILURE_FILE", "unavailable")
-            return
-        records = []
-    failed = [r for r in records if isinstance(r, dict) and r.get("result") == "failed"]
-    tasks = [r for r in failed if r.get("type") == "Task"] or failed
-    tasks.sort(key=lambda record: str(record.get("startTime") or ""))
+    run_id = int_field(run, "id", "the run entry")
+    # Set when Azure DevOps refused the pipeline file of a run that never started a task.
+    refusals = [
+        issue_line("error", item)
+        for item in map(as_dict, as_list(run.get("validationResults")))
+        if item.get("result") == "error"
+    ]
+    records = invoke(target, "timeline", run_id).get("records")
+    if not isinstance(records, list) and not refusals:
+        result.add("FAILURE_FILE", "unavailable")
+        return
+    tasks = failed_tasks(as_list(records))
     result.add("FAILED_TASK_COUNT", len(tasks))
+    detail = list(refusals)
     for index, record in enumerate(tasks):
         name = clean(record.get("name", ""))
         if index < MAX_FAILED_TASK_LINES:
             result.add("FAILED_TASK", name)
         detail.append(f"== failed task {index + 1}: {name}")
-        for issue in record.get("issues") or []:
-            if isinstance(issue, dict):
-                text = clean(issue.get("message", ""), MAX_LOG_LINE_CHARS)
-                detail.append(f"{clean(issue.get('type', ''))}: {text}")
+        issues = map(as_dict, as_list(record.get("issues")))
+        detail.extend(issue_line(issue.get("type", ""), issue) for issue in issues if issue)
         if index < MAX_LOGS:
             detail.append(f"-- last {LOG_TAIL_LINES} log lines")
-            detail.extend(_log_tail(target, run_id, record))
-    result.add(
-        "FAILURE_FILE", write_detail("pipeline-failure", "\n".join(detail) + "\n", target.root)
-    )
+            detail.extend(log_tail(target, run_id, record))
+    path = write_detail("pipeline-failure", "\n".join(detail) + "\n", target.root)
+    result.add("FAILURE_FILE", path)
 
 
-def _check_pushed(target: Target, branch: str, head: str) -> None:
+def check_pushed(target: Target, branch: str, head: str) -> None:
+    """Refuse to run pipelines on a commit that ``origin`` does not hold.
+
+    Raises:
+        StopError: ``origin`` holds another commit.
+    """
     pushed = target.git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}")
     if pushed.code != 0 or pushed.stdout.strip() != head:
-        raise StopError("head-not-pushed", 1, f"origin/{branch} does not point at HEAD")
+        raise StopError(1, "head-not-pushed", f"origin/{branch} does not point at HEAD")
+
+
+def end_failed(args: argparse.Namespace, target: Target, run: Json, result: Result) -> Result:
+    """End on the STOP of a run that completed without success.
+
+    Returns:
+        The ended result.
+    """
+    summary = f"run {run.get('id')} {run.get('result') or 'unknown'}"
+    if run.get("result") == "canceled":
+        return result.stop("run-canceled", 3, summary)
+    report_failure(target, run, result)
+    result.add("RETRIES_LEFT", MAX_ATTEMPTS - args.attempt)
+    if args.attempt == MAX_ATTEMPTS:
+        return result.stop("retries-exhausted", 1, f"{summary} on the last attempt")
+    return result.stop("run-failed", 1, summary)
 
 
 def run_pipeline(args: argparse.Namespace, target: Target, result: Result) -> Result:
+    """Get a run on HEAD and watch it.
+
+    Returns:
+        The ended result.
+    """
     branch = target.branch()
     head = target.head()
     result.add("PIPELINE_ID", args.pipeline_id)
     result.add("HEAD_SHA", head)
     result.add("ATTEMPT", args.attempt)
-    _check_pushed(target, branch, head)
+    check_pushed(target, branch, head)
     if args.run_id:
-        run, action = _watched_run(args, target, head), "watched"
+        run, action = watched_run(args, target, head), "watched"
     else:
-        run, action = _choose_run(args, target, branch, head)
-    run_id = _id_of(run)
+        run, action = choose_run(args, target, branch, head)
+    run_id = int_field(run, "id", "the run entry")
     result.add("ACTION", action)
     result.add("RUN_ID", run_id)
     result.add("RUN_URL", target.run_url(run_id))
-    done = _watch(args, target, run)
-    if done is None:
+    done = watch(args, target, run)
+    if not done:
         return result.next("wait")
     result.add("RUN_REASON", done.get("reason") or "unknown")
-    outcome = str(done.get("result") or "unknown")
-    result.add("RESULT", outcome)
-    if outcome == "succeeded":
+    result.add("RESULT", done.get("result") or "unknown")
+    if done.get("result") == "succeeded":
         return result.next("next-pipeline")
-    if outcome == "canceled":
-        raise StopError("run-canceled", 3, f"run {run_id} was canceled")
-    _report_failure(target, done, result)
-    result.add("RETRIES_LEFT", MAX_ATTEMPTS - args.attempt)
-    if args.attempt == MAX_ATTEMPTS:
-        raise StopError("retries-exhausted", 1, f"run {run_id} {outcome} on the last attempt")
-    raise StopError("run-failed", 1, f"run {run_id} {outcome}")
-
-
-def main(argv: list[str] | None = None) -> int:
-    return script_main(
-        sys.argv[1:] if argv is None else argv, build_parser(), REASONS, run_pipeline
-    )
+    return end_failed(args, target, done, result)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(script_main(build_parser(), REASONS, run_pipeline, sys.argv[1:]))

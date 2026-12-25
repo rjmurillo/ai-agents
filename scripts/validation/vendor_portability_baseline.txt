@@ -90,7 +90,7 @@ src/claude/skills/ship/scripts/ship_pr_checks.py
 # The pipeline-validator driver scripts write failure logs and output overflow to
 # the consumer's .project-toolkit/scratch/ directory, the path the ship entry above
 # uses, for the same ADR-127 reason. Added for issue #7598 on 2026-12-25.
-src/claude/skills/pipeline-validator/scripts/_pv_protocol.py
+src/claude/skills/pipeline-validator/scripts/pv_protocol.py
 
 # citation_preflight.py names the reviewed repository's own
 # scripts/validation/citation_reverse_pass.py on its base branch. It reads the

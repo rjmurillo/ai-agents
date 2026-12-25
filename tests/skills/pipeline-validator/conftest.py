@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Fixtures for the pipeline-validator driver-script tests."""
 
 from __future__ import annotations
@@ -13,8 +14,8 @@ _HERE = Path(__file__).resolve().parent
 _SCRIPTS = _HERE.parents[2] / "src" / "claude" / "skills" / "pipeline-validator" / "scripts"
 sys.path[:0] = [str(_HERE), str(_HERE.parent), str(_SCRIPTS)]
 
-import _pv_exec
-from _pv_support import BRANCH, ORIGIN, REPO, Checkout, git
+from pv_exec import CHILD_ENV_DROP, RUN_BUDGET_SECONDS, Budget
+from pv_support import BRANCH, ORIGIN, REPO, Checkout, git
 
 _SSH_STUB = """#!/bin/sh
 # git calls this as: <stub> [options] <host> "<service> '<path>'"
@@ -26,13 +27,17 @@ exec "${last%% *}" "@BARE@"
 @pytest.fixture(autouse=True)
 def fresh_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each test gets a full call budget, whenever the module was imported."""
-    monkeypatch.setattr(_pv_exec, "_DEADLINE", time.monotonic() + _pv_exec.RUN_BUDGET_SECONDS)
+    monkeypatch.setattr(Budget, "deadline", time.monotonic() + RUN_BUDGET_SECONDS)
 
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
-    """A pushed feature branch in a folder that is not named after the repository."""
-    for name in _pv_exec.CHILD_ENV_DROP:
+    """A pushed feature branch in a folder that is not named after the repository.
+
+    Returns:
+        The checkout.
+    """
+    for name in CHILD_ENV_DROP:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -58,6 +63,5 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Checkout:
     git(root, "commit", "-q", "-m", "init")
     git(root, "push", "-q", "origin", BRANCH, f"{BRANCH}:main")
     bin_dir = tmp_path / "bin"
-    path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
-    monkeypatch.setenv("PATH", path)
-    return Checkout(root, bare, bin_dir, tmp_path / "calls.jsonl", path)
+    monkeypatch.setenv("PATH", str(bin_dir), prepend=os.pathsep)
+    return Checkout(root, bare, bin_dir, tmp_path / "calls.jsonl", [])

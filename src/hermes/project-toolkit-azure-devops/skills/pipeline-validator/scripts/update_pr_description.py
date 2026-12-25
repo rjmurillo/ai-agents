@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Record passing pipeline runs in the PR description's Validation section.
 
 Phase 4 of the pipeline-validator driver (ADR-127). It re-reads each named run
@@ -19,12 +18,25 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 # The locator runs this under python3 -I, which leaves the script folder out of sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _pv_ado import COMMON_REASONS, RUN_ID, Parser, StopError, Target, script_main
-from _pv_protocol import Result
+from pv_ado import (
+    COMMON_REASONS,
+    RUN_ID,
+    Parser,
+    StopError,
+    Target,
+    as_dict,
+    az,
+    az_dict,
+    script_main,
+)
+
+if TYPE_CHECKING:
+    from pv_protocol import Result
 
 SCRIPT = "update_pr_description.py"
 REASONS = COMMON_REASONS | {
@@ -43,42 +55,63 @@ LINE_PATTERNS = {
     "buddy-build": re.compile(r"\bbuddy\s+build\b", re.IGNORECASE),
     "buddy-release": re.compile(r"\bbuddy\s+release\b", re.IGNORECASE),
 }
-_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-_UNCHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[ \]")
-_CHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[[xX]\]")
-_RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+")
+HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
+UNCHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[ \]")
+CHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[[xX]\]")
+RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+")
 
 
 def run_arg(value: str) -> tuple[str, int]:
+    """Check a ``--run`` value for argparse.
+
+    Returns:
+        The pipeline type and the run id.
+
+    Raises:
+        argparse.ArgumentTypeError: ``value`` names no known type.
+    """
     kind, _, run_id = value.partition("=")
     if kind not in LABELS:
-        raise argparse.ArgumentTypeError(
-            "run must be pr=<id>, buddy-build=<id>, or buddy-release=<id>"
-        )
+        message = "run must be pr=<id>, buddy-build=<id>, or buddy-release=<id>"
+        raise argparse.ArgumentTypeError(message)
     return kind, RUN_ID(run_id)
 
 
 def build_parser() -> Parser:
+    """Declare the arguments.
+
+    Returns:
+        The parser.
+    """
     parser = Parser(SCRIPT)
     parser.add_argument("--pr-id", type=RUN_ID, required=True)
     parser.add_argument("--run", type=run_arg, action="append", required=True, dest="runs")
     return parser
 
 
-def _split_section(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
-    """Return (up to and including the Validation heading, its body, the rest)."""
+def split_section(lines: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Cut the description around its Validation section.
+
+    Returns:
+        Everything up to and including the heading, the section body, and the rest.
+    """
     heads = [
-        (i, m.group(1).lower()) for i, line in enumerate(lines) if (m := _HEADING_RE.match(line))
+        (i, m.group(1).lower()) for i, line in enumerate(lines) if (m := HEADING_RE.match(line))
     ]
-    start = next((i for i, name in heads if name == "validation"), None)
-    if start is None:
+    starts = [i for i, name in heads if name == "validation"]
+    if not starts:
         return [*lines, *([""] if lines else []), "## Validation"], [], []
+    start = starts[0]
     end = next((i for i, _ in heads if i > start), len(lines))
     return lines[: start + 1], lines[start + 1 : end], lines[end:]
 
 
-def _without_block(body: list[str]) -> list[str]:
-    """Drop the earlier marked block. Without both marks in order, drop only the marks."""
+def without_block(body: list[str]) -> list[str]:
+    """Drop the earlier marked block. Without both marks in order, drop only the marks.
+
+    Returns:
+        The other lines.
+    """
     marks = [line.strip() for line in body]
     if MARK_START in marks and MARK_END in marks[marks.index(MARK_START) :]:
         start = marks.index(MARK_START)
@@ -86,25 +119,34 @@ def _without_block(body: list[str]) -> list[str]:
     return [line for line in body if line.strip() not in {MARK_START, MARK_END}]
 
 
-def _tick(line: str, urls: dict[str, str]) -> str:
+def tick(line: str, urls: dict[str, str]) -> str:
     """Tick a checklist line that names passing pipelines only, and fill its link.
 
     A run link from an earlier session is replaced. When a named pipeline did not
     pass this time, the tick beside such a link goes away.
+
+    Returns:
+        The changed line.
     """
     named = [kind for kind, pattern in LINE_PATTERNS.items() if pattern.search(line)]
-    if not named or not all(kind in urls for kind in named):
-        stale = named and _RUN_URL_RE.search(line)
-        return _CHECKED_RE.sub(r"\1[ ]", line) if stale else line
-    if len(named) == 1:
-        line = _RUN_URL_RE.sub(lambda _: urls[named[0]], line)
-    return _UNCHECKED_RE.sub(r"\1[x]", line).replace("[link]", urls[named[0]])
+    if not named:
+        return line
+    if not all(kind in urls for kind in named):
+        return CHECKED_RE.sub(r"\1[ ]", line) if RUN_URL_RE.search(line) else line
+    url = urls[named[0]]
+    if named == named[:1]:
+        line = RUN_URL_RE.sub(lambda _: url, line)
+    return UNCHECKED_RE.sub(r"\1[x]", line).replace("[link]", url)
 
 
 def rewrite(description: str, urls: dict[str, str]) -> str:
-    """Return ``description`` with the Validation section updated for ``urls``."""
-    before, body, after = _split_section(description.splitlines())
-    kept = "\n".join(_tick(line, urls) for line in _without_block(body)).rstrip()
+    """Update the Validation section for ``urls``.
+
+    Returns:
+        The new description.
+    """
+    before, body, after = split_section(description.splitlines())
+    kept = "\n".join(tick(line, urls) for line in without_block(body)).rstrip()
     block = [
         MARK_START,
         *(f"- [x] {LABELS[kind]}: {url} (succeeded)" for kind, url in urls.items()),
@@ -114,66 +156,92 @@ def rewrite(description: str, urls: dict[str, str]) -> str:
     return "\n".join([*before, *middle, "", *block, *(["", *after] if after else [])])
 
 
-def _run_urls(args: argparse.Namespace, target: Target, result: Result) -> dict[str, str]:
-    """Re-read each named run. Raise StopError unless every one succeeded on HEAD."""
-    runs = dict(args.runs)
-    if len(runs) != len(args.runs):
-        raise StopError("invalid-args", 2, "a pipeline type is given twice")
+def run_urls(args: argparse.Namespace, target: Target, result: Result) -> dict[str, str]:
+    """Read each named run again.
+
+    Returns:
+        The web address of each run, by pipeline type.
+
+    Raises:
+        StopError: A type is given twice, or a run did not succeed on HEAD.
+    """
+    named = dict(args.runs)
+    if len(named) < len(args.runs):
+        detail = "a pipeline type is given twice"
+        raise StopError(2, "invalid-args", detail)
+    runs = {kind: named[kind] for kind in LABELS if kind in named}
     head = target.head()
-    urls: dict[str, str] = {}
-    stale: list[str] = []
-    for kind in (name for name in LABELS if name in runs):
-        run_id = runs[kind]
-        run = target.az_dict(["pipelines", "runs", "show", f"--id={run_id}", *target.scope])
+    stale = []
+    for kind, run_id in runs.items():
+        run = az_dict(["pipelines", "runs", "show", f"--id={run_id}", *target.scope])
         state = f"{run.get('status')}/{run.get('result')}"
         result.add("RUN", f"{kind} {run_id} {state}")
         if state != "completed/succeeded" or run.get("sourceVersion") != head:
             stale.append(f"{kind} run {run_id} is {state} on commit {run.get('sourceVersion')}")
-        urls[kind] = target.run_url(run_id)
     if stale:
-        raise StopError("run-not-succeeded", 1, "; ".join(stale))
-    return urls
+        raise StopError(1, "run-not-succeeded", "; ".join(stale))
+    return {kind: target.run_url(run_id) for kind, run_id in runs.items()}
 
 
-def _read_description(target: Target, pr_scope: list[str], branch: str) -> str:
-    details = target.az_dict(["repos", "pr", "show", *pr_scope])
-    repository = details.get("repository")
-    repo = repository.get("name") if isinstance(repository, dict) else None
+def read_description(target: Target, pr_scope: list[str], branch: str) -> str:
+    """Read the PR description.
+
+    Returns:
+        The text with plain line ends.
+
+    Raises:
+        StopError: The PR is not the one of ``branch`` in this repository.
+    """
+    details = az_dict(["repos", "pr", "show", *pr_scope])
+    repo = as_dict(details.get("repository")).get("name")
     source = details.get("sourceRefName")
     same = source == f"refs/heads/{branch}" and str(repo).lower() == target.repo.lower()
     if not same or details.get("forkSource"):
-        raise StopError("pr-mismatch", 1, f"the PR comes from {source} in {repo}")
+        raise StopError(1, "pr-mismatch", f"the PR comes from {source} in {repo}")
     return str(details.get("description") or "").replace("\r\n", "\n")
 
 
+def check_writable(description: str) -> None:
+    """Refuse a description that Azure DevOps or its CLI would not store as it is.
+
+    Raises:
+        StopError: The description is too long, or starts with ``@``.
+    """
+    size = len(description)
+    # The Azure CLI reads a value that starts with @ as a file name.
+    unsafe = description.startswith("@")
+    if unsafe or size > MAX_DESCRIPTION_CHARS:
+        reason = "description-unsafe" if unsafe else "description-too-long"
+        detail = f"{size} characters, limit {MAX_DESCRIPTION_CHARS}, starts with @: {unsafe}"
+        raise StopError(1, reason, detail)
+
+
 def update(args: argparse.Namespace, target: Target, result: Result) -> Result:
+    """Write the run links into the PR, and read them back.
+
+    Returns:
+        The ended result.
+
+    Raises:
+        StopError: The PR does not hold what was written.
+    """
     result.add("PR_ID", args.pr_id)
     branch = target.branch()
-    urls = _run_urls(args, target, result)
+    urls = run_urls(args, target, result)
     # `az repos pr show` and `update` are scoped by PR id: they reject --project.
     pr_scope = [f"--id={args.pr_id}", f"--organization={target.org}"]
-    before = _read_description(target, pr_scope, branch)
+    before = read_description(target, pr_scope, branch)
     after = rewrite(before, urls)
     if after == before:
         result.add("UPDATED", "no-change")
         return result.next("report")
-    if len(after) > MAX_DESCRIPTION_CHARS:
-        raise StopError(
-            "description-too-long", 1, f"{len(after)} characters, limit {MAX_DESCRIPTION_CHARS}"
-        )
-    if after.startswith("@"):
-        # The Azure CLI reads a value that starts with @ as a file name.
-        raise StopError("description-unsafe", 1, "the description starts with @")
-    target.az(["repos", "pr", "update", *pr_scope, f"--description={after}"])
-    if _read_description(target, pr_scope, branch).rstrip() != after.rstrip():
-        raise StopError("readback-mismatch", 3, "the PR does not hold the written description")
+    check_writable(after)
+    az(["repos", "pr", "update", *pr_scope, f"--description={after}"])
+    if read_description(target, pr_scope, branch).rstrip() != after.rstrip():
+        raise StopError(3, "readback-mismatch", "the PR does not hold the written description")
     result.add("UPDATED", "yes")
     return result.next("report")
 
 
-def main(argv: list[str] | None = None) -> int:
-    return script_main(sys.argv[1:] if argv is None else argv, build_parser(), REASONS, update)
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(script_main(build_parser(), REASONS, update, sys.argv[1:]))
