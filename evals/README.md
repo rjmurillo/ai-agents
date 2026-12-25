@@ -17,7 +17,9 @@ This directory holds **production-runnable** eval material:
 Eval runs use subscription quota, which is use it or lose it. So no price limit
 applies to them (owner ruling, 2026-12-25, #8518). No runner requires
 `--ceiling-usd`, and a run without it goes on to the last planned call. Dollar
-figures in a report are list prices, kept as data.
+figures in a report are list prices, kept as data. Runners that take
+`--max-cost-usd` instead, such as `scripts/eval/difficulty_audit.py`, still need
+a value for it.
 
 ### Optional: capping an API-billed transport
 
