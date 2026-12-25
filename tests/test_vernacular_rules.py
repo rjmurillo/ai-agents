@@ -178,6 +178,7 @@ def test_a_suggestion_clears_the_line_it_rewrites() -> None:
         "The security landscape moves.",
         "Want me to fix this?",
         "Set robust: true here.",
+        "Pass --robust to it.",
         "Caf\ufffd is a robust choice.",
     ],
 )

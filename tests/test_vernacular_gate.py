@@ -24,6 +24,12 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _no_job_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    # In CI, a bypass test would add a false record to the summary of the real job.
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
@@ -163,6 +169,8 @@ def test_a_lifted_failure_is_recorded_in_the_job_summary(
     _run_event(repo, labels=label)
     expect(not summary.exists(), "a clean pull request has nothing to lift")
     change({"new.md": "A pivotal line.\n"})
+    _run_event(repo)
+    expect(not summary.exists(), "a failure without the label is not a bypass")
     _run_event(repo, labels=label)
     expect("lifted 1 finding(s)" in summary.read_text(encoding="utf-8"), "no record")
 

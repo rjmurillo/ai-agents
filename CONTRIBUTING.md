@@ -1105,7 +1105,7 @@ For PRs where the contextual section allowlist does not fit (e.g. a bold or bull
 
 The `Vernacular Gate` check scans the lines a PR changes in Markdown files and templates, and the PR description, for AI vernacular and banned words. It skips generated copies, `.agents/archive/`, `evals/`, and `tests/`. When it fails, `Vernacular Suggestions` scans the same commit and posts a review:
 
-- A banned word on its own with a plain synonym gets a suggestion you can apply. So does a dash, unless the change could break the Markdown around it.
+- A banned word on its own with a plain synonym gets a suggestion you can apply, unless the word looks like a flag (`--word`) or a key (`word:`). So does a dash, unless the change could break the Markdown around it.
 - Any other finding, such as contrast framing, gets a comment only, because it needs a rewrite.
 - A finding in the PR description is an annotation on the check, because GitHub has no line to comment on.
 - One review holds at most 30 comments. The check log lists every finding.
