@@ -419,25 +419,24 @@ The status is an evidence class, not the action. Only `Demonstrated` supports
 uv run --frozen python -m scripts.friction_judge queue
 ```
 
-The command is read-only. It reads GitHub through the github skill scripts and
-prints one JSON object: `health_line`, `counts`, `truncated`, `drift`,
-`unmilestoned` (number, url), and `orphan_candidates` (number, url). The
-report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success (drift included), 2 unreadable
-config, 3 GitHub failed, 4 GitHub rejected the credentials.
+The command is read-only. It reads GitHub through the github skill scripts, and the
+merged pull requests through GraphQL. It prints one JSON object: `health_line`, `counts`,
+`truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url),
+`changes_requested` (one record per month), `changes_requested_error` and
+`changes_requested_denied`. The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds. The line then says `changes_requested=unavailable`, or `changes_requested=denied` when GitHub denied another search.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
-`config.json`, `v0.7.0` now) with no assignee and no open pull
-request that claims it with a closing keyword (the rules of
-`check_existing_pr_for_issue.py`). A candidate is a lead, not proof: a T3 thread
-or a workstream can own an issue with neither signal.
+`config.json`, `v0.7.0` now) with no assignee and no open pull request that claims it
+with a closing keyword (the rules of `check_existing_pr_for_issue.py`). A candidate is a
+lead, not proof: a T3 thread or a workstream can own an issue with neither signal.
 
 ### Health line
 
 ```text
-queue 2026-12-18T16:11Z: open=209 unmilestoned=0 opened_7d=40 closed_7d=11 median_age_days=20.5 v0.7.0=8 DRIFT=growing_queue
+queue 2026-12-24T22:35Z: open=171 unmilestoned=0 opened_7d=115 closed_7d=127 median_age_days=6.8 v0.7.0=0 changes_requested_2026-10=45/752(6.0%) changes_requested_2026-11=56/570(9.8%)
 ```
 
-That line is the live output of 2026-12-18T16:11Z. Fields:
+That line is the live output of 2026-12-24T22:35Z. Fields:
 
 | Field | Source |
 |---|---|
@@ -447,6 +446,7 @@ That line is the live output of 2026-12-18T16:11Z. Fields:
 | `closed_7d` | search `is:issue closed:>=<now minus 7 days>`, any state |
 | `median_age_days` | median of `now - createdAt` over the open issues |
 | `<release_milestone>` (`v0.7.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
+| `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, a dismissed one included, over all pull requests merged in it. The last two finished months print. `>=` and `~` mark a month GitHub did not return in full. No target exists, so no drift finding. `changes_requested=unavailable` prints when only this read fails, or `=denied` when GitHub rejected the credentials, and `changes_requested_error` in the JSON holds the cause |
 
 `DRIFT=` appears only when a drift finding fires:
 
@@ -462,7 +462,7 @@ stays silent rather than guess.
 
 Each run, after the cycle's `record` step:
 
-1. Run the `queue` command.
+1. Run the `queue` command. If it exits 4 and prints a report, do steps 2 to 5. Then report that GitHub denied the rate read.
 2. For each issue in `unmilestoned`: read it, set its need status, apply the
    necessity test, and assign the milestone:
 
