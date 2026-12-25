@@ -37,7 +37,8 @@ reports it as stale.
 
 A deletion also removes each exact copy of the rule's prose lines (40 or more
 characters, outside a code fence) from the Markdown files of the skill, because a
-control that still holds the rule cannot show its effect.
+control that still holds the rule cannot show its effect. A line that another
+rule of `SKILL.md` also holds stays, so a case for that rule does not count here.
 
 ## How a rule is scored
 
@@ -96,6 +97,16 @@ split:
 The control is `build/handoff`, a good rule whose only case is in the `train`
 split. It is unprotected on `sel` (`check` exits 1) and protected on `train`
 (`check` exits 0).
+
+How far to trust it:
+
+- 93 of the 96 unprotected verdicts (2026-12-25) rest on one screening run per
+  case. The other 3 fell once and did not fall clearly in 5 more runs.
+- 42 of the 100 rules (2026-12-25) are `intro-N` blocks, mostly the always-on
+  preamble. Other skills in the plugin hold the same text. A run does not load
+  them, but it could read them.
+- The passes cost $115.89 (2026-12-25), about $1.16 per rule. A case that passes
+  without the whole skill is never run per rule, and that keeps the cost down.
 
 ## Limits
 

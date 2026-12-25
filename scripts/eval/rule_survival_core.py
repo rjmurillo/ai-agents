@@ -183,8 +183,9 @@ def _prose_lines(block: str) -> set[str]:
 def delete_rule(skill_dir: Path, item: str) -> Deletion:
     """Delete one rule from a scratch skill, and each exact copy of its lines in the skill.
 
-    A control that still carries the rule elsewhere cannot show its effect, so a repeated line
-    goes too. A reworded copy is not found; the report states that limit.
+    A control that still carries the rule elsewhere cannot show its effect, so a line repeated in
+    a reference file goes too, unless another rule of `SKILL.md` holds it. A reworded copy is not
+    found; the README states that limit.
 
     Returns:
         The size of the rule and the number of copied lines removed.
@@ -194,8 +195,10 @@ def delete_rule(skill_dir: Path, item: str) -> Deletion:
     block = item_text(text, item)
     start, end = rule_items(text)[item]
     lines = text.splitlines(keepends=True)
-    main.write_text("".join(lines[:start] + lines[end:]), encoding="utf-8")
-    wanted, copies = _prose_lines(block), 0
+    kept = "".join(lines[:start] + lines[end:])
+    main.write_text(kept, encoding="utf-8")
+    # A line that another rule holds belongs to that rule too. Its case must not count for this one.
+    wanted, copies = _prose_lines(block) - {line.strip() for line in kept.splitlines()}, 0
     for path in sorted(skill_dir.rglob("*.md")):
         before = path.read_text(encoding="utf-8").splitlines(keepends=True)
         after = [line for line in before if line.strip() not in wanted]

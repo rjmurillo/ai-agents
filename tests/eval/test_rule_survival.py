@@ -206,6 +206,16 @@ def test_delete_removes_the_rule_and_its_copies(repo: Path) -> None:
     expect("BETA" in left, "the next rule stays")
 
 
+def test_a_line_that_another_rule_holds_is_kept(repo: Path) -> None:
+    """A neighbour's case must not make this rule read as protected."""
+    skill = repo / "src/claude/skills/demo"
+    shared = "Say the DELTA token when the work is closed, and only then."
+    main = skill / "SKILL.md"
+    main.write_text(SKILL + f"\n## Other\n\n{shared}\n", encoding="utf-8")
+    expect_equal(core.delete_rule(skill, "other").copies, 0)
+    expect_equal(main.read_text(encoding="utf-8").count(shared), 1)
+
+
 # --- the verdict ---
 
 
