@@ -124,7 +124,8 @@ def test_fallback_survives_the_next_nudge() -> None:
     )
     step = _read(DISPATCHER).split(HEADING)[0]
     expect(
-        "a train grant included, ended on a provider failure, apply the" in step, "step 2 skips it"
+        "never started or ended on an OpenAI provider error, and no Claude fallback run" in step,
+        "step 2 skips it",
     )
     expect("inactive at the cycle after a stall nudge" in step, "a switch counts as a stall")
     expect("idle thread to its [saved route](#saved-routes) before" in step, "step 2 undoes it")

@@ -30,8 +30,9 @@ Each cycle:
    the waiting entry and release the worker slot.
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
    the closed PR as evidence, so the issue can be picked again.
-   If the last run of any active worker, a train grant included, ended on a
-   provider failure, apply the [Claude fallback](#claude-fallback) and skip the
+   If the last run of any active worker, a train grant included, never started
+   or ended on an OpenAI provider error, and no Claude fallback run of that
+   worker started, apply the [Claude fallback](#claude-fallback) and skip the
    stall handling below for that worker.
    For a worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. Configure the idle thread to its
