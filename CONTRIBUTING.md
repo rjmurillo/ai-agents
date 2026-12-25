@@ -1103,7 +1103,13 @@ For PRs where the contextual section allowlist does not fit (e.g. a bold or bull
 
 #### Bypassing the Vernacular Gate
 
-The `Vernacular Gate` check scans the Markdown lines a PR changes, and the PR description, for AI vernacular and banned words. `Vernacular Suggestions` posts the findings as review suggestions. Run the same scan before you push:
+The `Vernacular Gate` check scans the Markdown lines a PR changes, and the PR description, for AI vernacular and banned words. It skips generated copies and everything under `evals/` and `tests/`. When it fails, `Vernacular Suggestions` scans the same commit and posts a review:
+
+- A dash, or a banned word with a plain synonym, gets a suggestion you can apply.
+- Any other finding, such as contrast framing, gets a comment only, because it needs a rewrite.
+- A finding in the PR description is an annotation on the check, because GitHub has no line to comment on.
+
+Run the same scan before you push:
 
 ```bash
 python3 scripts/ci/vernacular_gate.py --base-ref origin/main

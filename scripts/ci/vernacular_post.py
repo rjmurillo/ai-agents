@@ -7,6 +7,8 @@ branch, with a write token, after a ``Vernacular Gate`` run of a pull request fa
 That run executed pull request code, so this script takes nothing from it but the event.
 It finds the pull request through the GitHub API, fetches the head commit as git objects,
 and scans it again with the default branch's own rules. It never checks the commit out.
+A pull request that changes the scanner or the word list can therefore get comments that
+differ from its own gate run.
 
 A hidden marker in each comment names the path, the line text, and the kinds. A later
 run skips a finding whose marker is already on the pull request.

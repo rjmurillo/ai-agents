@@ -7,7 +7,7 @@ When this check fails, the ``Vernacular Suggestions`` workflow scans the same co
 posts review suggestions.
 
 Generated copies are out of scope: the fix belongs in the source, which is scanned.
-``evals/`` and ``tests/`` hold sample text. The scanner reads no code comments.
+``evals/`` and ``tests/`` hold sample text, so their README files are skipped too. The scanner reads no code comments.
 
 A human maintainer can apply the ``ci:skip-vernacular`` label when a finding is a
 literal use. The scan still runs and prints its findings, but it exits 0.
