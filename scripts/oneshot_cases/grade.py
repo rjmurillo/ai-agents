@@ -181,8 +181,8 @@ def score(
     outcomes: Mapping[str, str], hidden: Mapping[str, str], excused: Iterable[str], regression: int
 ) -> Record:
     """``hidden`` maps each hidden test to the digest of its failure on the
-    reviewed code. A hidden test without an outcome did not run, because its file
-    did not import. That is an interface failure, so ``behavior_fail`` leaves it out.
+    reviewed code. A hidden test without an outcome was skipped, or its file did not
+    import. It showed no behavior, so ``behavior_fail`` leaves it out.
 
     Returns:
         Counts only: no test name, no assertion text (issue #8331 amendment).

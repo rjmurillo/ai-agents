@@ -161,9 +161,9 @@ uv run python scripts/eval/eval_oneshot_cases.py report
 `claude` CLI, and `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a gateway
 on plain HTTP. `VENV` is a virtual environment with this repository's test
 dependencies and without this project installed. A run resumes: a case that has
-a row in the run file is skipped. To repeat a `no-result` case, pass its id with
-`--ids` and a new `--out` file whose name extends the old one, such as
-`NAME-retry.jsonl`. `report` reads files in name order and takes the first
+a row in the run file is skipped. To repeat a `no-result` case, put its id in a
+file, pass that file with `--ids`, and use a new `--out` file whose name extends
+the old one, such as `NAME-retry.jsonl`. `report` reads files in name order and takes the first
 attempt that has a result. `--max-cost-usd` covers one call, and sessions in
 flight can pass it.
 
