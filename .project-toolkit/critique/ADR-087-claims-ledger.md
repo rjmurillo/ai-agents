@@ -122,3 +122,21 @@ Claims in ADR-087 Amendment 2026-11-28, read from the working tree on 2026-11-28
 | The policy preserves scope, the fixed split, bounded consultations, regression refusal, and corpus identity rules. | Quote | Read Decision Requirements 1 to 5, What This Does Not Require, and Amendment 2026-11-28 alongside the policy. | The policy keeps one-time evaluation out of scope and distinguishes the artifact and skill paths. VERIFIED |
 | Unseen-task claims require enforced isolation. | Quote | Read ADR-087 Open Requirement 1 and the controller amendment. | The controller boundary depends on launcher enforcement. VERIFIED |
 | Noisy single-run evidence needs a control. The threshold remains optional where the sample supports it. | Quote | Read ADR-087 Validation Status and What This Does Not Require. | The policy requires the control to cite a claim and recommends the optional threshold where powered. VERIFIED |
+
+## Amendment 2026-12-25 (Thresholdout parameter study)
+
+Checked 2026-12-25 for issue #7685. The analysis file is `.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.md`.
+
+| Claim | Kind | Check | Result |
+| --- | --- | --- | --- |
+| Theorem 25 needs at least 6,731 held-out tasks at tau 1. | Quote | Read Lemma 24 and Theorem 25 in [arXiv:1506.02629](https://arxiv.org/abs/1506.02629), then `theorem25_min_n(1.0, 1, 1, 0.05)` | `n0 = 1536 ln(80) = 6731`. The other bound of Lemma 24 is larger. At tau 0.5 the function gives 26,924. `test_theorem_25_needs_thousands_of_tasks_at_the_loosest_accuracy` pins it. VERIFIED |
+| The mechanism arm follows Figure 1 of the paper. | Behavior | Read Figure 1 beside `Thresholdout.answer`. An independent reviewer read both. | Noise scales, threshold refresh, and the empty answer match. A closed-form trip-rate test pins the scales. VERIFIED |
+| The base arm is the shipped gate. | Behavior | `_gate_consult` calls `_optimizer_core.gate` | The tail helper equals `mcnemar_exact` on five count pairs. VERIFIED |
+| Private noise was usable in 9 of 160 cells, all with 80 or more tasks, a deterministic scorer, and the no-loss clause. | Count | `private_usable` in the committed CSV | 9 true rows, each with those three values. VERIFIED |
+| Mean power is 0.275 with noise and 0.272 without when the no-loss clause stays, and 0.304 and 0.309 over all 160 cells. Where the better arm was usable, noise won 4 and lost 1 with the clause, and won 2 and lost 7 without it. | Count | Recomputed from the committed CSV, with a rate over 0.05 false accepts scored as zero | Match. VERIFIED |
+| The shipped gate accepted a zero-gain edit in 0.15 to 0.58 of loops at 4 to 20 tasks, in about 0.30 at 40 tasks with a deterministic scorer, and in under 0.02 with `max_p` 0.05. | Count | `gate_false_accept` and `gate_max_p_false_accept` in the committed CSV | 0.150 to 0.580, 0.295 to 0.315, and at most 0.0135. VERIFIED |
+| An accept bar that tuning rejected gives zero noise 0.64 power at 50 candidates and 80 tasks. | Behavior | Probe at zero noise with bar 0.175 on the confirm seed, 4,000 loops | 0.638 power at 0.028 false accepts. The 500-loop tuning run measured 0.046, over its 0.04 ceiling. VERIFIED |
+| The controller shows the proposer one bit per gated candidate. | Behavior | ADR-087 amendment of 2026-11-25, and `last_decision` in `scripts/eval/eval_controller.py` | A gated candidate returns only its decision. `None` and `NO_CHANGE` mark steps with no gated candidate. VERIFIED |
+| Decision Requirement 4 reads exact held-out outcomes. | Behavior | `gate` in `scripts/eval/_optimizer_core.py`, `discordant_loss` | Any loss rejects, with no noise on the count. VERIFIED |
+| The simulated edit churn, draft count, and loop length match real loops. | Behavior | None available | NOT RUN. The analysis lists them as assumptions. |
+| The false-accept rates are worst case over all proposers. | Behavior | Three proposers simulated | NOT VERIFIED. The analysis says other proposers can do worse. |
