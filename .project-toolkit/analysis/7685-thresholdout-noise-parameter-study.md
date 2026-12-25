@@ -16,7 +16,7 @@ The consultation cap stays. That is a decision, not a result: the study did not 
 
 ## Method
 
-The [study script](7685-thresholdout-noise-parameter-study.py) simulates whole improvement loops.
+The [simulator](thresholdout_sim_7685.py) runs whole improvement loops. The [study script](thresholdout_study_7685.py) tunes and compares the arms.
 Its [tests](../../tests/eval/test_thresholdout_noise_study.py) pin the mechanism to Figure 1 of [arXiv:1506.02629](https://arxiv.org/abs/1506.02629) and the base arm to the shipped `gate`.
 
 ### The query
@@ -205,7 +205,7 @@ The standalone gate returns both scores today, so the first condition depends on
 ## Reproduce
 
 ```bash
-S=.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.py
+S=.project-toolkit/analysis/thresholdout_study_7685.py
 uv run python $S --output h10.csv
 uv run python $S --horizon 3 --output h3.csv
 uv run python $S --horizon 50 --tune-loops 500 --confirm-loops 4000 --output h50.csv

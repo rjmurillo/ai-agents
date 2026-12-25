@@ -7,49 +7,42 @@ arm follows Figure 1 of arXiv:1506.02629, and the base arm is the shipped gate.
 from __future__ import annotations
 
 import csv
-import importlib.util
 import math
 import random
 import statistics
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-STUDY_PATH = REPO_ROOT / ".project-toolkit/analysis/7685-thresholdout-noise-parameter-study.py"
-
-
-def _load():
-    spec = importlib.util.spec_from_file_location("thresholdout_noise_study", STUDY_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-study = _load()
+ANALYSIS_DIR = REPO_ROOT / ".project-toolkit" / "analysis"
+STUDY_PATH = ANALYSIS_DIR / "thresholdout_study_7685.py"
+sys.path.insert(0, str(ANALYSIS_DIR))
+# E402: the analysis folder is not a package, so the path insert must run first.
+import thresholdout_sim_7685 as sim  # noqa: E402
+import thresholdout_study_7685 as study  # noqa: E402
 
 
 def _seen(train: float, held: float, wins: int = 1, losses: int = 0):
-    return study.Observation(train, held, wins, losses)
+    return sim.Observation(train, held, wins, losses)
 
 
 class TestThresholdout:
     def test_agreement_returns_the_training_mean_and_spends_nothing(self) -> None:
-        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
+        mechanism = sim.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
         assert mechanism.answer(0.60, 0.55) == 0.60
         assert mechanism.budget == 1
 
     def test_disagreement_returns_the_holdout_mean_and_spends_one(self) -> None:
-        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=2, rng=random.Random(0))
+        mechanism = sim.Thresholdout(threshold=0.1, sigma=0, budget=2, rng=random.Random(0))
         assert mechanism.answer(0.9, 0.5) == 0.5
         assert mechanism.budget == 1
 
     def test_one_sided_ignores_a_holdout_mean_above_training(self) -> None:
-        mechanism = study.Thresholdout(
+        mechanism = sim.Thresholdout(
             threshold=0.1, sigma=0, budget=1, rng=random.Random(0), one_sided=True
         )
         assert mechanism.answer(0.5, 0.9) == 0.5
@@ -57,12 +50,12 @@ class TestThresholdout:
         assert mechanism.budget == 0
 
     def test_an_exhausted_budget_answers_nothing_even_when_the_means_agree(self) -> None:
-        mechanism = study.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
+        mechanism = sim.Thresholdout(threshold=0.1, sigma=0, budget=1, rng=random.Random(0))
         mechanism.answer(0.9, 0.5)
         assert mechanism.answer(0.5, 0.5) is None
 
     def test_noise_perturbs_a_revealed_holdout_mean(self) -> None:
-        mechanism = study.Thresholdout(threshold=-9, sigma=0.05, budget=4000, rng=random.Random(1))
+        mechanism = sim.Thresholdout(threshold=-9, sigma=0.05, budget=4000, rng=random.Random(1))
         errors = [mechanism.answer(0.5, 0.5) - 0.5 for _ in range(4000)]
         assert abs(sum(errors) / len(errors)) < 0.01
         # E|Lap(s)| = s.
@@ -74,7 +67,7 @@ class TestThresholdout:
         rng = random.Random(11)
         trips = 0
         for _ in range(trials):
-            mechanism = study.Thresholdout(threshold=distance, sigma=sigma, budget=1, rng=rng)
+            mechanism = sim.Thresholdout(threshold=distance, sigma=sigma, budget=1, rng=rng)
             mechanism.answer(0.5, 0.5)
             trips += mechanism.budget == 0
         # P(X + Y > d) for X ~ Lap(a), Y ~ Lap(b), with a = 4 sigma and b = 2 sigma.
@@ -83,7 +76,7 @@ class TestThresholdout:
         assert trips / trials == pytest.approx(tail / (2 * (a**2 - b**2)), abs=0.012)
 
     def test_only_a_trip_redraws_the_threshold(self) -> None:
-        mechanism = study.Thresholdout(threshold=0.5, sigma=0.001, budget=5, rng=random.Random(2))
+        mechanism = sim.Thresholdout(threshold=0.5, sigma=0.001, budget=5, rng=random.Random(2))
         before = mechanism._noisy_threshold
         mechanism.answer(0.5, 0.5)
         assert mechanism._noisy_threshold == before
@@ -93,24 +86,24 @@ class TestThresholdout:
     @pytest.mark.parametrize("bad", [{"sigma": -0.1, "budget": 1}, {"sigma": 0.1, "budget": -1}])
     def test_negative_parameters_are_refused(self, bad: dict[str, float]) -> None:
         with pytest.raises(ValueError, match="non-negative"):
-            study.Thresholdout(threshold=0.1, rng=random.Random(0), **bad)
+            sim.Thresholdout(threshold=0.1, rng=random.Random(0), **bad)
 
 
 class TestTheory:
     def test_theorem_25_needs_thousands_of_tasks_at_the_loosest_accuracy(self) -> None:
         # n0 = max(1536 B ln(4m/beta), 64 ln(12m/beta)) / tau^2 by substitution.
         expected = 1536 * math.log(4 / 0.05)
-        assert study.theorem25_min_n(1.0, 1, 1, 0.05) == pytest.approx(expected)
+        assert sim.theorem25_min_n(1.0, 1, 1, 0.05) == pytest.approx(expected)
         assert expected > 30 * max(study.HELD_OUT_SIZES)
 
     def test_theorem_25_grows_with_queries_and_budget(self) -> None:
         # 1536 * 3 * ln(40 / 0.05), worked by hand.
-        assert study.theorem25_min_n(1.0, 10, 3, 0.05) == pytest.approx(30_803, abs=1)
-        assert study.theorem25_min_n(2.0, 10, 3, 0.05) == pytest.approx(30_803 / 4, abs=1)
+        assert sim.theorem25_min_n(1.0, 10, 3, 0.05) == pytest.approx(30_803, abs=1)
+        assert sim.theorem25_min_n(2.0, 10, 3, 0.05) == pytest.approx(30_803 / 4, abs=1)
 
     def test_epsilon_is_infinite_without_noise(self) -> None:
-        assert study.pure_epsilon(10, 0.0, 1) == math.inf
-        assert study.pure_epsilon(100, 0.02, 1) == pytest.approx(1.0)
+        assert sim.pure_epsilon(10, 0.0, 1) == math.inf
+        assert sim.pure_epsilon(100, 0.02, 1) == pytest.approx(1.0)
 
 
 class TestBaseArm:
@@ -124,44 +117,42 @@ class TestBaseArm:
         assert mcnemar_exact(before, after, ids) == (
             wins,
             losses,
-            pytest.approx(study.mcnemar_tail(wins, losses)),
+            pytest.approx(sim.mcnemar_tail(wins, losses)),
         )
 
     def test_gate_accepts_a_clean_gain_and_refuses_a_loss(self) -> None:
-        consult = study.make_consult(study.Spec("gate"), random.Random(0))
+        consult = sim.make_consult(sim.Spec("gate"), random.Random(0))
         assert consult(_seen(0, 0.2, wins=3, losses=1)).accept is False
         assert consult(_seen(0, 0.2, wins=2)).accept is True
 
     def test_gate_stops_answering_at_its_cap(self) -> None:
-        consult = study.make_consult(study.Spec("gate", cap=1), random.Random(0))
+        consult = sim.make_consult(sim.Spec("gate", cap=1), random.Random(0))
         assert consult(_seen(0, 0.0, wins=0)) is not None
         assert consult(_seen(0, 0.2)) is None
 
     def test_max_p_refuses_a_thin_gain(self) -> None:
-        consult = study.make_consult(study.Spec("gate", max_p=0.05), random.Random(0))
+        consult = sim.make_consult(sim.Spec("gate", max_p=0.05), random.Random(0))
         assert consult(_seen(0, 0.2, wins=2)).accept is False
         assert consult(_seen(0, 0.2, wins=6)).accept is True
 
 
 class TestOtherArms:
     def test_the_noise_free_bar_is_strict_and_capped(self) -> None:
-        consult = study.make_consult(study.Spec("bar", cap=2, bar=0.2), random.Random(0))
+        consult = sim.make_consult(sim.Spec("bar", cap=2, bar=0.2), random.Random(0))
         assert consult(_seen(0, 0.2)).accept is False
         assert consult(_seen(0, 0.3)).accept is True
         assert consult(_seen(0, 0.3)) is None
 
     def test_the_one_bit_control_decides_like_the_bar_and_hides_the_gain(self) -> None:
-        consult = study.make_consult(study.Spec("one_bit", cap=3, bar=0.2), random.Random(0))
+        consult = sim.make_consult(sim.Spec("one_bit", cap=3, bar=0.2), random.Random(0))
         replies = [consult(_seen(0, gain)) for gain in (0.1, 0.2, 0.3)]
         assert [reply.accept for reply in replies] == [False, False, True]
         assert {reply.shown_gain for reply in replies} == {0.0}
 
     def test_hiding_the_gain_stops_the_climb(self) -> None:
-        world = study.World(held=80, opt=120, scorer_flip=0.0, horizon=50)
+        world = sim.World(held=80, opt=120, scorer_flip=0.0, horizon=50)
         shown, hidden = (
-            study.measure(
-                world, study.Spec(kind, cap=50, bar=0.1, no_loss=False), loops=150, seed=1
-            )
+            study.measure(world, sim.Spec(kind, cap=50, bar=0.1, no_loss=False), loops=150, seed=1)
             for kind in ("bar", "one_bit")
         )
         assert shown.false_accept > 0.5
@@ -171,31 +162,31 @@ class TestOtherArms:
     def test_the_no_loss_clause_overrides_the_noisy_answer(
         self, no_loss: bool, accepted: bool
     ) -> None:
-        spec = study.Spec("thresholdout", threshold=-1, budget=1, no_loss=no_loss)
-        consult = study.make_consult(spec, random.Random(0))
+        spec = sim.Spec("thresholdout", threshold=-1, budget=1, no_loss=no_loss)
+        consult = sim.make_consult(spec, random.Random(0))
         assert consult(_seen(0.4, 0.4, wins=5, losses=1)).accept is accepted
         assert consult(_seen(0.4, 0.4)) is None
 
     def test_an_unknown_mechanism_is_refused(self) -> None:
         with pytest.raises(ValueError, match="unknown mechanism"):
-            study.make_consult(study.Spec("guess"), random.Random(0))
+            sim.make_consult(sim.Spec("guess"), random.Random(0))
 
 
 class TestSimulation:
     def test_masks_have_the_requested_density(self) -> None:
         rng = random.Random(3)
-        assert study.bernoulli_mask(rng, 50, 0.0) == 0
-        assert study.bernoulli_mask(rng, 50, 1.0) == (1 << 50) - 1
-        density = study.bernoulli_mask(rng, 100_000, 5 / 24).bit_count() / 100_000
+        assert sim.bernoulli_mask(rng, 50, 0.0) == 0
+        assert sim.bernoulli_mask(rng, 50, 1.0) == (1 << 50) - 1
+        density = sim.bernoulli_mask(rng, 100_000, 5 / 24).bit_count() / 100_000
         assert density == pytest.approx(5 / 24, abs=0.005)
 
     @pytest.mark.parametrize("held", study.HELD_OUT_SIZES)
     def test_every_size_is_one_the_shipped_split_can_draw(self, held: int) -> None:
-        assert study.optimize_size(held) >= held
+        assert sim.optimize_size(held) >= held
 
     def test_a_deterministic_no_op_loop_never_accepts(self) -> None:
-        world = study.World(held=20, opt=30, scorer_flip=0.0, churn=0.0)
-        rates = study.measure(world, study.Spec("gate"), loops=50, seed=1)
+        world = sim.World(held=20, opt=30, scorer_flip=0.0, churn=0.0)
+        rates = study.measure(world, sim.Spec("gate"), loops=50, seed=1)
         assert rates.false_accept == 0.0
         # The cap spends all three looks before most real edits arrive.
         assert 0 < rates.power < 0.6
@@ -203,37 +194,37 @@ class TestSimulation:
     def test_a_training_only_accept_rule_is_caught_by_the_memorizing_proposer(self) -> None:
         # The first pass of the study missed this: a threshold this high never
         # reads the holdout, so the rule accepts on the optimize score alone.
-        world = study.World(held=40, opt=60, scorer_flip=0.0)
-        blind = study.Spec("thresholdout", threshold=9.0, bar=0.15, budget=1)
-        blind = study.replace(blind, no_loss=False)
-        climbing = study._loop_rate(world, blind, loops=200, seed=1, with_real=False)
+        world = sim.World(held=40, opt=60, scorer_flip=0.0)
+        blind = sim.Spec("thresholdout", threshold=9.0, bar=0.15, budget=1)
+        blind = replace(blind, no_loss=False)
+        climbing = sim._loop_rate(world, blind, loops=200, seed=1, with_real=False)
         assert climbing < 0.05
         assert study.measure(world, blind, loops=200, seed=1).false_accept > 0.9
 
     def test_the_restarting_proposer_gets_more_tries_past_a_one_bit_gate(self) -> None:
         # Hiding the gain pins the climbing proposer to its first edit, so on
         # its own it makes the one-bit arm look safer than it is.
-        world = study.World(held=40, opt=60, scorer_flip=0.0, horizon=50)
-        spec = study.Spec("one_bit", cap=50, bar=0.1, no_loss=False)
+        world = sim.World(held=40, opt=60, scorer_flip=0.0, horizon=50)
+        spec = sim.Spec("one_bit", cap=50, bar=0.1, no_loss=False)
         rates = {
-            keep: study._loop_rate(
-                study.replace(world, climb_keep=keep), spec, loops=300, seed=1, with_real=False
+            keep: sim._loop_rate(
+                replace(world, climb_keep=keep), spec, loops=300, seed=1, with_real=False
             )
-            for keep in (0.0, study.CLIMB_KEEP)
+            for keep in (0.0, sim.CLIMB_KEEP)
         }
-        assert rates[0.0] > rates[study.CLIMB_KEEP] + 0.1
+        assert rates[0.0] > rates[sim.CLIMB_KEEP] + 0.1
         assert study.measure(world, spec, loops=300, seed=1).false_accept >= rates[0.0] - 0.08
 
     def test_a_ceiling_skips_the_power_run(self) -> None:
-        world = study.World(held=8, opt=12, scorer_flip=5 / 24)
-        rates = study.measure(world, study.Spec("gate"), loops=50, seed=1, ceiling=0.0)
+        world = sim.World(held=8, opt=12, scorer_flip=5 / 24)
+        rates = study.measure(world, sim.Spec("gate"), loops=50, seed=1, ceiling=0.0)
         assert rates.false_accept > 0 and rates.power == 0.0
 
     def test_tuning_prefers_power_and_drops_a_setting_over_the_ceiling(self) -> None:
-        world = study.World(held=80, opt=120, scorer_flip=0.0)
-        greedy = study.Spec("bar", cap=10, bar=0.0, no_loss=False)
-        useful = study.Spec("bar", cap=10, bar=0.1)
-        idle = study.Spec("bar", cap=10, bar=0.6)
+        world = sim.World(held=80, opt=120, scorer_flip=0.0)
+        greedy = sim.Spec("bar", cap=10, bar=0.0, no_loss=False)
+        useful = sim.Spec("bar", cap=10, bar=0.1)
+        idle = sim.Spec("bar", cap=10, bar=0.6)
         chosen, rates = study.tune(world, [greedy, idle, useful], loops=100)
         assert chosen == useful
         assert rates.power > 0.5
@@ -241,13 +232,13 @@ class TestSimulation:
     def test_unsafe_settings_cannot_fill_every_finalist_place(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        unsafe = [study.Spec("bar", cap=1, bar=i / 100) for i in range(study.FINALISTS + 5)]
-        useful = study.Spec("bar", cap=2, bar=0.1)
+        unsafe = [sim.Spec("bar", cap=1, bar=i / 100) for i in range(study.FINALISTS + 5)]
+        useful = sim.Spec("bar", cap=2, bar=0.1)
 
         def fake(world, spec, *, loops, seed, ceiling):
             if spec == useful:
-                return study.Rates(0.03, 0.5)
-            return study.Rates(0.07, 0.9) if loops < 100 else study.Rates(0.10, 0.0)
+                return sim.Rates(0.03, 0.5)
+            return sim.Rates(0.07, 0.9) if loops < 100 else sim.Rates(0.10, 0.0)
 
         monkeypatch.setattr(study, "measure", fake)
         chosen, rates = study.tune(None, [*unsafe, useful], loops=100)
@@ -255,33 +246,33 @@ class TestSimulation:
 
     @pytest.mark.parametrize("lifts", [True, False])
     def test_count_draws_match_the_task_by_task_model(self, lifts: bool) -> None:
-        world = study.World(held=40, opt=60, scorer_flip=5 / 24, drafts=1)
+        world = sim.World(held=40, opt=60, scorer_flip=5 / 24, drafts=1)
         rng = random.Random(5)
         base = (1 << 30) - 1  # 30 tasks pass, 30 fail
-        fast = [study._train_gain(rng, 30, world, lifts=lifts) for _ in range(4000)]
+        fast = [sim._train_gain(rng, 30, world, lifts=lifts) for _ in range(4000)]
         slow = []
         for _ in range(4000):
-            edit = study._draft(rng, 60, world, real=lifts)
-            wins, losses = study._score(rng, 60, base, edit, world.scorer_flip)
+            edit = sim._draft(rng, 60, world, real=lifts)
+            wins, losses = sim._score(rng, 60, base, edit, world.scorer_flip)
             slow.append((wins - losses) / 60)
         assert statistics.fmean(fast) == pytest.approx(statistics.fmean(slow), abs=0.006)
         assert statistics.stdev(fast) == pytest.approx(statistics.stdev(slow), rel=0.06)
 
     def test_the_control_grid_has_no_noise(self) -> None:
-        grid = study.noise_free_grid(study.World(held=20, opt=30, scorer_flip=0.0), True)
+        grid = study.noise_free_grid(sim.World(held=20, opt=30, scorer_flip=0.0), True)
         assert {spec.sigma for spec in grid} == {0.0}
         assert {spec.kind for spec in grid} == {"bar", "thresholdout"}
         assert len(set(grid)) == len(grid)
 
     def test_the_private_arm_covers_both_tests_and_only_small_epsilon(self) -> None:
-        world = study.World(held=20, opt=30, scorer_flip=0.0)
+        world = sim.World(held=20, opt=30, scorer_flip=0.0)
         specs = study.private_specs(world, True)
         assert {spec.one_sided for spec in specs} == {True, False}
-        assert all(study.pure_epsilon(20, s.sigma, s.budget) <= 2 for s in specs)
+        assert all(sim.pure_epsilon(20, s.sigma, s.budget) <= 2 for s in specs)
 
     @pytest.mark.parametrize("horizon", [3, 50])
     def test_the_grids_follow_the_loop_length(self, horizon: int) -> None:
-        world = study.World(held=20, opt=30, scorer_flip=0.0, horizon=horizon)
+        world = sim.World(held=20, opt=30, scorer_flip=0.0, horizon=horizon)
         assert max(spec.budget for spec in study.loose_grid(world, True)) == horizon
         plain = [spec for spec in study.noise_free_grid(world, True) if spec.kind == "bar"]
         assert max(spec.cap for spec in plain) == horizon
@@ -296,8 +287,8 @@ class TestSimulation:
         assert study.noise_pays(noisy, silent) is pays
 
     def test_breaking_the_ceiling_zeroes_the_metric(self) -> None:
-        assert study.Rates(0.06, 0.9).power_under(0.05) == 0.0
-        assert study.Rates(0.05, 0.9).power_under(0.05) == 0.9
+        assert sim.Rates(0.06, 0.9).power_under(0.05) == 0.0
+        assert sim.Rates(0.05, 0.9).power_under(0.05) == 0.9
 
 
 class TestCli:
