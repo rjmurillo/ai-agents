@@ -635,3 +635,21 @@ and the wall clocks in the session log. No rule below uses a run time.
 - **A second unexplained stop ends the attempt.** The workstream then reports
   the failure as a defect of the branch and starts no further run without a new
   entry here.
+
+### Second interruption of the session of set 11, 2026-12-25 UTC
+
+The session stopped at 23:02:17 UTC on 2026-12-25 with no end line. The
+journal of the host shows that the user service manager stopped the service
+then, and that the manager started again at 23:25:16 UTC. The cause is the
+host, not a run of the hook. The rule on a second unexplained stop does not
+apply.
+
+The warm `workflows` sample was complete at 22:43:48 UTC. Pairs 1 and 2 of the
+cold `python` sample have both records. The arm A run of pair 3 was in
+progress and left no record, so no figure of it was seen. Its partial cache
+folder is moved out of the way, not used.
+
+The resume runs only the cold `python` sample with the same driver and rules.
+The driver keeps each recorded run, so it runs pair 3. The person who resumes
+it read the wall times in the session log before the resume. No run is
+dropped or made again because of them.
