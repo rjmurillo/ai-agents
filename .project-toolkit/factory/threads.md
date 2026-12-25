@@ -55,18 +55,20 @@ hard-block proof, and quota outage handling.
 
 ### Worker model routing (Richard, 2026-12-25)
 
-- The default worker pick is `codex / gpt-6.2-sol / reasoningEffort high`.
-- Harder tasks take `codex / gpt-6.2-sol / reasoningEffort high`, with the
+- The default worker pick is `claudeAgent / claude-opus-5-6 / effort high`.
+- Harder tasks take `claudeAgent / claude-opus-5-6 / effort high`, with the
   `sol-loop` skill as the working loop.
-- When the OpenAI route fails for a worker, short of a full quota outage, that
-  worker switches to `claudeAgent / claude-opus-5-6 / effort high`. A provider
+- When the Anthropic route fails for a worker, short of a full quota outage, that
+  worker switches to `codex / gpt-6.2-sol / reasoningEffort high`. A provider
   failure is a route switch, never a park.
 - The dispatcher's [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
   defines a harder task, the fallback, and the nudge rule.
 - History: on 2026-12-19 Richard switched the default worker to
   `codex / gpt-6.2-sol / reasoningEffort high` as a quota stand-in. On
   2026-12-23 he made `claudeAgent / claude-opus-5-6 / effort high` the default.
-  The 2026-12-25 ruling supersedes both.
+  Early on 2026-12-25 he moved the default back to OpenAI, and at about 10:35 CT
+  that day he [reversed it](https://github.com/rjmurillo/ai-agents/issues/8500#issuecomment-8071281487).
+  The reversal is the ruling in force.
 
 ### Lights-out escalation (Richard, 2026-12-17)
 
