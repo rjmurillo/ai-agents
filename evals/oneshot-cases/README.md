@@ -5,8 +5,8 @@ defect a reviewer later caught in that change? Each case replays one merged
 pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a defect is found. These cases ask whether it is made.
-The decisions were pinned in [REGISTRATION.md](REGISTRATION.md) before the first
-scored run. It has 6 amendments, and each one names the results that were known. The
+[REGISTRATION.md](REGISTRATION.md) pinned the decisions before the first scored
+run. It has 6 amendments, and each one names the results that were known. The
 second was committed before the main run and reached GitHub after it. The last 3
 came after the run, and none can raise the count.
 
@@ -83,9 +83,9 @@ amendment 4 and 2 by amendment 5 (2026-12-24).
 | `no-result`: timed out | 4 |
 
 `summary.json` lists the case ids under `discarded`. 12 more attempts belong to
-cases that a later screen removed or gave a new grader: 10 repeated the reviewed
-failure, 1 timed out, and 1 was denied a tool call. The reruns of 2 timeouts hit
-the rate limit too.
+cases that a later screen removed or gave a new grader. Of these, 10 repeated the
+reviewed failure, 1 timed out, and 1 had no permission for a tool call. The reruns
+of 2 timeouts hit the rate limit too.
 
 ### Cost and signal
 
@@ -150,7 +150,7 @@ or an expected value.
 
 | File | Content |
 |---|---|
-| `corpus.jsonl` | Every candidate with its status. A ready row holds the frozen grader: a digest, the hidden test ids with their failure digests, and a short digest of the name of each visible test that must pass |
+| `corpus.jsonl` | Every candidate with its status. A ready row holds the frozen grader. That is a digest, the hidden test ids with their failure digests, and the visible tests that must pass. A short digest stands for the name of each visible test |
 | `runs/*.jsonl` | One row per attempt: verdict, pass counts, tokens, cost, and time. No test name |
 | `summary.json` | What `report` derives from the two above. `report --check` compares it |
 | `REGISTRATION.md` | Pinned decisions, fairness rules, verdicts, and the stop rule |
@@ -173,7 +173,7 @@ uv run python scripts/eval/eval_oneshot_cases.py report
 on plain HTTP on the same machine. `VENV` is a virtual environment with this repository's test
 dependencies and without this project installed. A run resumes: a case is skipped when
 the run file has a row for it with the same model and the current grader. To repeat a `no-result` case, put its id in a
-file, pass that file with `--ids`, and use a new `--out` file whose name extends
+file and pass that file with `--ids`. Use a new `--out` file whose name extends
 the old one, such as `NAME-retry.jsonl`. `report` reads files in name order and takes the first
 attempt that has a result. `--max-cost-usd` covers one call, and sessions in
 flight can pass it. It adds up what finished sessions report, so it does not see the
@@ -228,6 +228,10 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   has not happened: none of the 379 frozen hidden tests with a parameter belongs
   to a function that an earlier fix added (2026-12-25). A
   change in a shared constant or helper goes unseen.
+- **One frozen case asks for an unseen text.** The screen missed an expected text
+  behind a constant. The code now follows the name, and a rebuild drops one of the
+  185 ready rows, `PR7115-4d628c64` (2026-12-25). Its run ended as
+  `other-failure`, so it is not a counted case, and its row stays as it ran.
 - **A long number reads as an object id.** The failure line drops tokens of 7 to
   40 hex characters that hold a digit, so 2 long decimal numbers look the same.
   That touches 2 of the 861 frozen lines (2026-12-24), both in the counted case

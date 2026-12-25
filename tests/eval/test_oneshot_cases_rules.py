@@ -59,6 +59,8 @@ def test_only_a_failure_on_an_interface_is_unfair(message: str, expected: str | 
         "from tool import strict\n",
         "class TestB:\n    value = tool.strict\n",
         "def helper(x=tool.strict):\n    pass\n",
+        "try:\n    from tool import strict\nexcept ImportError:\n    pass\n",
+        "if tool.strict:\n    pass\n",
     ],
 )
 def test_an_unseen_name_at_import_time_spoils_the_file(head: str) -> None:
@@ -78,6 +80,32 @@ def test_an_unseen_name_at_import_time_spoils_the_file(head: str) -> None:
 )
 def test_a_test_may_need_only_what_the_solver_can_see(body: str, expected: str | None) -> None:
     expect_equal(reason(body), expected)
+
+
+def test_a_test_inside_a_block_does_not_spoil_the_file() -> None:
+    source = (
+        "if True:\n    def test_other():\n        tool.strict\ndef test_new():\n    assert load\n"
+    )
+    expect_equal(rules.unfair_reason(NEW, source, "assert 0", shown()), None)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("TEXT = 'bad header'\ndef test_new():\n    assert TEXT in load(path)\n", "hidden-text"),
+        ("TEXT: str = 'bad header'\ndef test_new():\n    load(match=TEXT)\n", "hidden-text"),
+        ("def test_new():\n    text = 'bad header'\n    assert load() == text\n", "hidden-text"),
+        (
+            "class A:\n    T = 'bad header'\ndef test_new():\n    assert A.T in load()\n",
+            "hidden-text",
+        ),
+        ("TEXT = 'load path'\ndef test_new():\n    assert TEXT in load(path)\n", None),
+        ("TEXT = 'bad header'\ndef test_new():\n    assert load(path)\n", None),
+        ("def test_new():\n    text = load('bad header')\n    assert text\n", None),
+    ],
+)
+def test_an_expected_text_behind_a_name_counts(source: str, expected: str | None) -> None:
+    expect_equal(rules.unfair_reason(NEW, source, FAILED, shown()), expected)
 
 
 def test_a_test_the_solver_already_sees_is_a_changed_expectation() -> None:
@@ -238,6 +266,33 @@ def test_a_test_from_an_earlier_fix_is_not_a_test_of_this_fix() -> None:
     keys = [f"tests.test_tool::test_{name}" for name in ("a", "b[1]", "c")]
     expect_equal(rules.changed_tests(keys, after, before), keys[1:])
     expect_equal(rules.changed_tests(keys, after, {}), keys)
+
+
+BASE = "class Base:\n    def test_a(self):\n        assert {}\n"
+
+
+def test_an_inherited_test_belongs_to_the_class_that_holds_its_code() -> None:
+    child = "class TestB(Base):\n    def test_b(self): pass\nclass TestC(TestB): pass\n"
+    keys = [f"tests.test_tool.{name}::test_a" for name in ("TestB", "TestC")]
+    after = {PATH: BASE.format(1) + child}
+    expect_equal(rules.changed_tests(keys, after, after), [])
+    expect_equal(rules.changed_tests(keys, after, {PATH: BASE.format(2) + child}), keys)
+    seen = shown(visible=after[PATH])
+    expect(
+        rules.is_visible(rules.NodeId(PATH, "TestC", "test_a"), seen), "an inherited test is lost"
+    )
+
+
+def test_a_method_of_the_child_wins_over_the_inherited_one() -> None:
+    child = "class TestB(Base):\n    def test_a(self):\n        assert 3\n"
+    keys = ["tests.test_tool.TestB::test_a"]
+    after, before = ({PATH: BASE.format(n) + child} for n in (1, 2))
+    expect_equal(rules.changed_tests(keys, after, before), [])
+
+
+def test_a_test_whose_code_is_in_another_file_is_not_claimed() -> None:
+    source = {PATH: "from base import Base\nclass TestB(Base): pass\n"}
+    expect_equal(rules.changed_tests(["tests.test_tool.TestB::test_a"], source, {}), [])
 
 
 def test_solution_share_ignores_short_lines() -> None:

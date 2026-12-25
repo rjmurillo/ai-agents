@@ -79,7 +79,8 @@ def parse_test_id(classname: str, name: str, paths: Iterable[str]) -> NodeId | N
 def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
     """
     Returns:
-        Every function in a test file, keyed by its dotted class path and name.
+        Every function in a test file, keyed by its dotted class path and name. A
+        class also holds what it inherits from a class of the same file.
     """
     found: dict[tuple[str, str], ast.AST] = {}
 
@@ -88,9 +89,19 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 found[group, node.name] = node
             elif isinstance(node, ast.ClassDef):
-                visit(node, f"{group}.{node.name}" if group else node.name)
+                own = f"{group}.{node.name}" if group else node.name
+                visit(node, own)
+                inherit(node, group, own)
             else:  # an ``if`` or a ``try`` can hold a test too
                 visit(node, group)
+
+    def inherit(node: ast.ClassDef, group: str, own: str) -> None:
+        for base in node.bases:
+            name = ast.unparse(base)
+            holders = {name, f"{group}.{name}"}
+            taken = {(own, name): code for (at, name), code in found.items() if at in holders}
+            for key, code in taken.items():
+                found.setdefault(key, code)
 
     visit(tree, "")
     return found
@@ -149,6 +160,12 @@ def failure_digest(message: str) -> str:
     return hashlib.sha256(line.encode()).hexdigest()[:8]
 
 
+_BLOCKS = (
+    *(ast.If, ast.For, ast.While, ast.With, ast.Try, ast.TryStar, ast.Match),
+    *(ast.ExceptHandler, ast.match_case),
+)
+
+
 def import_time_names(source: str) -> set[str]:
     """
     Returns:
@@ -156,7 +173,7 @@ def import_time_names(source: str) -> set[str]:
     """
     names: set[str] = set()
 
-    def visit(body: Sequence[ast.stmt]) -> None:
+    def visit(body: Iterable[ast.AST]) -> None:
         for node in body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 defaults = [d for d in node.args.kw_defaults if d is not None]
@@ -168,6 +185,8 @@ def import_time_names(source: str) -> set[str]:
                 visit(node.body)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 names.update(alias.name for alias in node.names)
+            elif isinstance(node, _BLOCKS):
+                visit(ast.iter_child_nodes(node))
             else:
                 names.update(_names(node))
 
@@ -175,17 +194,36 @@ def import_time_names(source: str) -> set[str]:
     return names
 
 
-def _asserted_text(node: ast.AST) -> set[str]:
+def _named_texts(body: Iterable[ast.AST]) -> dict[str, ast.Constant]:
     """
     Returns:
-        The string constants inside an ``assert`` or a ``match=`` argument.
+        The names that statements bind to one plain constant.
     """
+    found: dict[str, ast.Constant] = {}
+    for node in body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Constant):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            found |= {item.id: node.value for item in targets if isinstance(item, ast.Name)}
+        elif isinstance(node, ast.ClassDef):
+            found |= _named_texts(node.body)
+    return found
+
+
+def _asserted_text(node: ast.AST, shared: Mapping[str, ast.Constant]) -> set[str]:
+    """``shared`` holds the named constants of the file.
+
+    Returns:
+        The strings inside an ``assert`` or a ``match=`` argument, also by name.
+    """
+    known = {**shared, **_named_texts(ast.walk(node))}
     asserts = [item.test for item in ast.walk(node) if isinstance(item, ast.Assert)]
     keywords = [item for item in ast.walk(node) if isinstance(item, ast.keyword)]
     roots = [*asserts, *(item.value for item in keywords if item.arg == "match")]
-    constants = [
-        item for root in roots for item in ast.walk(root) if isinstance(item, ast.Constant)
-    ]
+    used = [item for root in roots for item in ast.walk(root)]
+    constants = [item for item in used if isinstance(item, ast.Constant)]
+    for item in used:
+        name = item.id if isinstance(item, ast.Name) else getattr(item, "attr", None)
+        constants += [known[name]] if name in known else []
     texts = {item.value.strip() for item in constants if isinstance(item.value, str)}
     return {text for text in texts if len(text) >= MIN_TEXT}
 
@@ -195,7 +233,9 @@ def names_and_texts(source: str, test: NodeId) -> tuple[set[str], set[str]]:
     Returns:
         The names and asserted text of a test and the same-file helpers it reaches.
     """
-    known = functions(ast.parse(source))
+    tree = ast.parse(source)
+    known = functions(tree)
+    shared = _named_texts(tree.body)
     exact = (test.group, test.name)
     queue = [node for key, node in known.items() if key == exact]
     queue = queue or [node for (_, name), node in known.items() if name == test.name]
@@ -209,7 +249,7 @@ def names_and_texts(source: str, test: NodeId) -> tuple[set[str], set[str]]:
         seen.add(id(node))
         found = _names(node)
         names |= found
-        texts |= _asserted_text(node)
+        texts |= _asserted_text(node, shared)
         reached = found | _parameters(node)  # a parameter can name a fixture in this file
         queue += [helper for (_, name), helper in known.items() if name in reached]
     return names, texts
@@ -355,14 +395,15 @@ def changed_tests(
     its parent.
 
     Returns:
-        The tests this fix added or changed. The others came with an earlier fix.
+        The tests this fix added or changed. The others came with an earlier fix,
+        or their code is not in the file.
     """
     now, old = function_bodies(after), function_bodies(before)
     changed = []
     for key in keys:
         classname, _, name = key.partition("::")
         test = parse_test_id(classname, name, after)
-        if test not in now or now[test] != old.get(test):
+        if test in now and now[test] != old.get(test):
             changed.append(key)
     return changed
 
