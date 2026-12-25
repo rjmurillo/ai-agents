@@ -14,7 +14,9 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 GATE = WORKFLOWS / "vernacular-gate.yml"
 POSTER = WORKFLOWS / "vernacular-suggestions.yml"
 
-Step = TypedDict("Step", {"uses": str, "with": dict[str, object], "run": str}, total=False)
+Step = TypedDict(
+    "Step", {"if": str, "uses": str, "with": dict[str, object], "run": str}, total=False
+)
 Job = TypedDict("Job", {"if": str, "permissions": dict[str, str], "steps": list[Step]})
 
 
@@ -44,6 +46,12 @@ def test_the_gate_reruns_on_label_and_body_changes() -> None:
 
 def test_the_gate_holds_a_read_only_token() -> None:
     expect_equal(_job(GATE, "scan")["permissions"], {"contents": "read"})
+
+
+def test_only_a_local_run_skips_the_scan() -> None:
+    guards = [step["if"] for step in _job(GATE, "scan")["steps"] if "if" in step]
+    expect_equal(guards, ["env.ACT != 'true'"])
+    expect("if" not in _job(GATE, "scan"), "the job itself has a condition")
 
 
 def test_the_poster_follows_the_gate_by_name() -> None:

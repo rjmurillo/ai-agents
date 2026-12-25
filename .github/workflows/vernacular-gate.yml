@@ -45,4 +45,6 @@ jobs:
           persist-credentials: false
 
       - name: Scan changed prose
+        # A local `gh act` run sends an event that names no pull request.
+        if: env.ACT != 'true'
         run: python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH"
