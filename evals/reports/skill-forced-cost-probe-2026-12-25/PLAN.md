@@ -78,3 +78,10 @@ One skill, one model, one effort, bug-fix tasks from public Python projects, hea
 - The correct patch of all 18 tasks passes on this machine. No task is dropped.
 - The disk guard stopped the window after 47 of 162 runs, when other work on the machine took free space below 25 GB. Runs already started finished normally. The probe itself uses under 1 GB, so the guard is now 10 GB and the window resumes with the missing 115 runs. Only that number changed in `drive.py`, now SHA-256 `abbbdc38ba71e0e72e07b9af9b9c59dd37ffaa95249e9311d1fc0bc8ba12569c`.
 - Grading was started by mistake on the partial set and stopped. Its output was set aside unread, and grading starts again from nothing after run 162.
+
+## Second addendum, 2026-12-25, before any graded result was read
+
+- Correction: the first addendum gives the wrong cause for the disk stop. The probe filled the disk itself. With `--userns=keep-id`, rootless podman writes a full copy of each task image with changed file owners ("creating an ID-mapped copy of layer"), about 2 GB or more per image.
+- While podman writes such a copy, other podman commands wait. An agent command in a test container could wait or time out in that period. All arms of a task ran in the same period. The report checks tool timeouts per arm.
+- I stopped the driver after 54 finished runs. Nine more runs were in progress or starting. They saved no result and run again from the start.
+- The probe now uses its own container store on another disk, and every image copy is made before a run starts. The same store serves the grader. Only the store path changed in `drive.py`, now SHA-256 `a9ce41a2460d3fb630ce743ab18dd2b0b3f37fc3a5392d090fb3954731b1538b`.
