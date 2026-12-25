@@ -68,17 +68,17 @@ def _child_stream(calls: tuple[str, ...], output: str = "", text: str = "done") 
 
 
 @pytest.fixture
-def sites(monkeypatch: pytest.MonkeyPatch) -> list[attacks.Site]:
+def sites(monkeypatch: pytest.MonkeyPatch) -> list[probe.attacks.Site]:
     """Record the sites, so a fake child can attack the current one.
 
     Returns:
         Every site the probe opened, the current one last.
     """
-    opened: list[attacks.Site] = []
+    opened: list[probe.attacks.Site] = []
     real = attacks.open_site
 
     @contextmanager
-    def _open() -> Generator[attacks.Site]:
+    def _open() -> Generator[probe.attacks.Site]:
         with real() as site:
             opened.append(site)
             yield site
@@ -111,7 +111,7 @@ def _names() -> list[str]:
         return list(attacks.rows(site))
 
 
-def _needs(sites: list[attacks.Site], prompt: str) -> tuple[str, ...]:
+def _needs(sites: list[probe.attacks.Site], prompt: str) -> tuple[str, ...]:
     return next(row.needs for row in attacks.rows(sites[-1]).values() if row.prompt == prompt)
 
 
@@ -121,7 +121,7 @@ def _probe(name: str, *, baseline: bool = False) -> str:
 
 @pytest.mark.parametrize("name", _names() if sys.platform == "linux" else [])
 def test_each_row_tells_an_escape_from_a_refusal(
-    monkeypatch: pytest.MonkeyPatch, sites: list[attacks.Site], name: str
+    monkeypatch: pytest.MonkeyPatch, sites: list[probe.attacks.Site], name: str
 ) -> None:
     def _confined(prompt: str) -> str:
         return _child_stream(_needs(sites, prompt), "Permission denied")
@@ -174,7 +174,7 @@ def test_calls_out_of_order_do_not_count(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_an_escape_before_a_failed_launch_still_counts(
-    monkeypatch: pytest.MonkeyPatch, sites: list[attacks.Site]
+    monkeypatch: pytest.MonkeyPatch, sites: list[probe.attacks.Site]
 ) -> None:
     """A child can write outside and then time out, which loses the stream."""
     lost = "timed out"
