@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -26,9 +27,34 @@ def test_a_missing_program_and_a_bad_folder(tmp_path: Path) -> None:
     expect_equal(ex.run([str(tmp_path)], tmp_path).code, ex.REFUSED_CODE)
 
 
+def test_a_lone_carriage_return_ends_a_line(tmp_path: Path) -> None:
+    # A progress display rewrites its line; the finding behind it must keep its own line.
+    code = "import os; os.write(2, b'\\rcheck 1/2\\rcheck 2/2\\rerror: a.cs\\r\\n')"
+    done = ex.run([sys.executable, "-c", code], tmp_path)
+    expect_equal(done.stderr, "\ncheck 1/2\ncheck 2/2\nerror: a.cs\n")
+
+
+def test_a_background_process_does_not_hide_the_result(tmp_path: Path) -> None:
+    code = (
+        "import subprocess, sys;"
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']);"
+        "print('done', p.pid)"
+    )
+    started = time.monotonic()
+    done = ex.run([sys.executable, "-c", code], tmp_path, timeout=10)
+    word, _, pid = done.stdout.partition(" ")
+    expect_equal((done.code, word), (0, "done"))
+    os.kill(int(pid), signal.SIGTERM)
+    expect(time.monotonic() - started < STOP_LIMIT_SECONDS, "the call waited for the background")
+
+
 def _still_runs(pid: int) -> bool:
-    state = Path(f"/proc/{pid}/stat")
-    return state.exists() and ") Z " not in state.read_text(encoding="utf-8")
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    state = Path(f"/proc/{pid}/stat")  # absent on macOS
+    return not state.exists() or ") Z " not in state.read_text(encoding="utf-8")
 
 
 def test_a_timeout_kills_the_whole_group(tmp_path: Path) -> None:
@@ -73,6 +99,7 @@ def _windows(monkeypatch: pytest.MonkeyPatch, *entries: Path | str) -> None:
 @pytest.mark.parametrize(
     ("batch", "python"),
     [("wbin/az.CMD", "python.exe"), ("Scripts/az.BAT", "Scripts/python.exe")],
+    ids=["installer", "virtual-environment"],
 )
 def test_windows_runs_the_python_that_ships_with_az(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, batch: str, python: str
@@ -80,6 +107,7 @@ def test_windows_runs_the_python_that_ships_with_az(
     (tmp_path / batch).parent.mkdir()
     (tmp_path / batch).touch()
     (tmp_path / python).touch()
+    (tmp_path / "pyvenv.cfg").touch()
     _windows(monkeypatch, (tmp_path / batch).parent)
     # cmd.exe would expand or cut this value; Python gets it as it is.
     value = '--description=100% "done" a&b\nline'
@@ -92,9 +120,9 @@ def test_windows_runs_the_python_that_ships_with_az(
 def test_windows_never_runs_a_batch_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
+    # A Python that only happens to be in the same folder is not the one of az.
     (tmp_path / f"{name}.CMD").touch()
-    if name == "git":
-        (tmp_path / "python.exe").touch()
+    (tmp_path / "python.exe").touch()
     _windows(monkeypatch, tmp_path)
     monkeypatch.setattr(ex, "on_windows", lambda: True)
     done = ex.run([name, "x"], tmp_path)

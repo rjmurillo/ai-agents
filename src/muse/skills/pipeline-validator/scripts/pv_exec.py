@@ -21,7 +21,8 @@ import signal
 import time
 from contextlib import suppress
 from pathlib import Path
-from typing import NamedTuple
+from tempfile import TemporaryFile
+from typing import IO, NamedTuple
 
 RUN_BUDGET_SECONDS = 540
 COMMAND_TIMEOUT_SECONDS = 120
@@ -109,7 +110,8 @@ def windows_command(argv: list[str]) -> list[str]:
         return [str(found), *argv[1:]]
     # The installer puts python.exe above az.cmd. A virtual environment puts it beside az.bat.
     folder = found.resolve().parent
-    for python in (folder.parent / "python.exe", folder / "python.exe"):
+    homes = [folder.parent, folder] if (folder.parent / "pyvenv.cfg").is_file() else [folder.parent]
+    for python in (home / "python.exe" for home in homes):
         if argv[0] == "az" and python.is_file():
             return [str(python), "-IBm", "azure.cli", *argv[1:]]
     message = f"{found} has no Python beside it"
@@ -125,32 +127,44 @@ def stop_process(proc: asyncio.subprocess.Process) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
 
 
+def read_back(stream: IO[bytes]) -> str:
+    """Read what a child wrote. Each line end, a lone carriage return too, becomes a newline.
+
+    Returns:
+        The text.
+    """
+    stream.seek(0)
+    text = stream.read().decode("utf-8", "replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 async def run_child(command: list[str], cwd: Path, env: dict[str, str], limit: float) -> Outcome:
     """Run ``command`` and wait at most ``limit`` seconds for it.
+
+    The output goes to files. A process that a git hook leaves in the background would hold
+    a pipe open, and a finished commit or push would then read as a timeout.
 
     Returns:
         Its exit code and output, or ``TIMEOUT_CODE``.
     """
-    pipe = asyncio.subprocess.PIPE
-    proc = await asyncio.create_subprocess_exec(
-        *command,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=pipe,
-        stderr=pipe,
-        cwd=cwd,
-        env=env,
-        start_new_session=not on_windows(),
-    )
-    talk = asyncio.ensure_future(proc.communicate())
-    await asyncio.wait({talk}, timeout=limit)
-    if not talk.done():
-        stop_process(proc)
-        # A grandchild on Windows can hold the pipes open, so this wait has a limit too.
-        await asyncio.wait({talk}, timeout=KILL_WAIT_SECONDS)
-        talk.cancel()
-        return Outcome(TIMEOUT_CODE, "", f"{command[0]}: timed out after {limit:.0f}s")
-    texts = [part.decode("utf-8", "replace").replace("\r\n", "\n") for part in talk.result()]
-    return Outcome(proc.returncode or 0, *texts)
+    with TemporaryFile() as out, TemporaryFile() as err:
+        proc = await asyncio.create_subprocess_exec(
+            *command,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=out,
+            stderr=err,
+            cwd=cwd,
+            env=env,
+            start_new_session=not on_windows(),
+        )
+        ended = asyncio.ensure_future(proc.wait())
+        await asyncio.wait({ended}, timeout=limit)
+        if not ended.done():
+            stop_process(proc)
+            await asyncio.wait({ended}, timeout=KILL_WAIT_SECONDS)
+            ended.cancel()
+            return Outcome(TIMEOUT_CODE, "", f"{command[0]}: timed out after {limit:.0f}s")
+        return Outcome(ended.result(), read_back(out), read_back(err))
 
 
 def run(argv: list[str], cwd: Path, timeout: float = COMMAND_TIMEOUT_SECONDS) -> Outcome:

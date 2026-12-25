@@ -275,6 +275,16 @@ def test_a_failed_commit_leaves_nothing_staged(repo: Checkout) -> None:
     expect_equal(git(repo.root, "status", "--porcelain", "--", "ci.yml"), "?? ci.yml")
 
 
+def test_a_hook_that_leaves_a_process_behind_does_not_fail_the_push(
+    repo: Checkout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pf, "HOOK_TIMEOUT_SECONDS", 2)
+    _hook(repo, "post-commit", "sleep 4 &")
+    repo.write("a.cs", "two\n")
+    check_next(_push(repo, "a.cs"), "rerun-pipeline")
+    expect_equal(repo.remote_head, repo.head)
+
+
 def test_a_failed_commit_keeps_what_the_user_staged(repo: Checkout) -> None:
     _hook(repo, "pre-commit", "exit 1")
     repo.write("a.cs", "two\n")

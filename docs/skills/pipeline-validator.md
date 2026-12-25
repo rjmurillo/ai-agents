@@ -23,7 +23,7 @@ Start this skill yourself. Its routing is explicit-only, so the `autoplan` route
 Use the pipeline-validator skill to validate the Azure DevOps pipelines for my current branch.
 ```
 
-The skill reads the repo from the `origin` remote, finds the active PR of your branch, checks the PR description, and finds the enabled pipelines that build this repo and carry its name. It then runs and watches them in order. After it pushes a fix, it starts again at the PR build, because a pass counts only on the current commit. Your branch must be pushed. Expect 30 to 180 minutes. You need Git, the Azure CLI with the `azure-devops` extension, and the .NET SDK, plus permission to push and trigger pipelines.
+The skill reads the repo from the `origin` remote, finds the active PR of your branch, checks the PR description, and finds the enabled pipelines that build this repo and carry its name. It then runs and watches them in order. After it pushes a fix, it starts again at the PR build, because a pass counts only on the current commit. Your branch must be pushed. Expect 30 to 180 minutes. You need Git, the Azure CLI with the `azure-devops` extension, and the .NET SDK, plus permission to push and trigger pipelines. On Windows, use an Azure CLI that ships its own Python (the Microsoft installer) or one in a Python environment; the scripts do not run a bare `az.cmd` wrapper.
 
 ## What you get
 
