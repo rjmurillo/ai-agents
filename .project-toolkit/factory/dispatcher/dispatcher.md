@@ -31,8 +31,8 @@ Each cycle:
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
    the closed PR as evidence, so the issue can be picked again.
    If the last run of any active worker, a train grant included, never started
-   or ended on an OpenAI provider error, and no Claude fallback run of that
-   worker started, apply the [Claude fallback](#claude-fallback) and skip the
+   or ended on a provider error, and no fallback run of that
+   worker started, apply the [OpenAI fallback](#openai-fallback) and skip the
    stall handling below for that worker.
    For a worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. Configure the idle thread to its
@@ -55,15 +55,17 @@ Each cycle:
 
 ## Worker model routing
 
-Richard set this routing on 2026-12-25: workers start on OpenAI, and Claude and
-the sol-loop are used only when needed. It supersedes his 2026-12-23 ruling,
-which made `claudeAgent / claude-opus-5-6 / effort high` the default.
+Richard set this routing on [2026-12-25 at about 10:35 CT](https://github.com/rjmurillo/ai-agents/issues/8500#issuecomment-8071281487):
+workers start on Anthropic, and OpenAI is the fallback. It supersedes his ruling
+from earlier that day, which made `codex / gpt-6.2-sol / reasoningEffort high` the
+default. Every OpenAI worker start that day had failed about 10 minutes in with
+no output.
 
 | Class | Pick | Working loop |
 | --- | --- | --- |
-| Default | `codex / gpt-6.2-sol / reasoningEffort high` | The [worker brief](#worker-brief) |
-| Harder | `codex / gpt-6.2-sol / reasoningEffort high` | The worker brief, which names the `sol-loop` skill as the working loop |
-| Claude fallback | `claudeAgent / claude-opus-5-6 / effort high` | The loop of the worker's class |
+| Default | `claudeAgent / claude-opus-5-6 / effort high` | The [worker brief](#worker-brief) |
+| Harder | `claudeAgent / claude-opus-5-6 / effort high` | The worker brief, which names the `sol-loop` skill as the working loop |
+| OpenAI fallback | `codex / gpt-6.2-sol / reasoningEffort high` | The loop of the worker's class |
 
 A task is harder when at least one of these is true:
 
@@ -79,26 +81,32 @@ A canary takes its route from the full outage rule below instead.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
 
-### Claude fallback
+### OpenAI fallback
 
-A provider failure is a route switch, never a park. It is a worker run on the
-OpenAI route that failed to start, or that ended on a provider error such as a
-429, a usage limit, or no credits. When one worker's run fails this way:
+A provider failure is a route switch, never a park. It is a worker run that
+failed to start, or that ended on a provider error such as a 429, a usage limit,
+or no credits. The fallback pick is always on the other provider:
+
+- For a route on Anthropic, it is the OpenAI fallback row above.
+- For a route on OpenAI, it is the worker's class pick. A `quota_route` or a
+  launch under the earlier ruling can put a worker there.
+
+When one worker's run fails this way:
 
 1. Record the failed run in `dispatch_cycles`. Save the switch as
    `fallback_route` in the [worker entry](README.md#state-contract): the
    fallback pick, the failed run ID, and the exact send arguments with a new
    `clientRequestId`. If the failed run was a stall nudge, clear `stall_nudge`
    and its `nudged_at` in the same write.
-2. Configure the same thread to the Claude fallback pick.
+2. Configure the same thread to the fallback pick.
 3. Send one nudge that names where the worker stopped. Do not launch a second
    thread for the issue. Add the returned run ID to `fallback_route`, and reuse
    the saved request ID if the reply was lost.
 
 This nudge replaces the never-started retry, so send only one of them. If the
-configure call fails, or the Claude run never starts, repeat steps 2 and 3 in the
+configure call fails, or the fallback run never starts, repeat steps 2 and 3 in the
 next cycle that permits a nudge. Use a new request ID only after a verified
-never-started run or a confirmed rejection. If the Claude run starts and then
+never-started run or a confirmed rejection. If the fallback run starts and then
 ends on an error, the step 2 stall rules apply.
 
 A provider failure is not a stall or a failed run. It does not make the task
@@ -117,10 +125,10 @@ canary by cycle, so that either provider can end the outage:
 
 - First, the saved route without `fallback_route`. If this canary starts, clear
   the worker's `fallback_route`.
-- Next, the Claude fallback pick. If this canary starts, save the pick and the
-  run ID as the worker's `fallback_route`.
+- Next, the fallback pick for the route of the first canary. If this canary
+  starts, save the pick and the run ID as the worker's `fallback_route`.
 
-Recovery nudges use saved routes. A worker whose OpenAI run still fails then
+Recovery nudges use saved routes. A worker whose run still fails then
 switches in the normal way. A recovery nudge to a worker with a pending switch is
 that switch nudge.
 
