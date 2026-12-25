@@ -309,8 +309,7 @@ class TestCheckMergeReadiness:
 
     def test_blocked_state_blocks_by_default(self):
         # issue #2326 (supersedes the prior #2157 BLOCKED-is-ready behavior):
-        # BLOCKED means GitHub's branch protection still refuses the merge
-        # (missing review decision / unmet protection rule). Treating it as
+        # BLOCKED means GitHub still refuses the merge. Treating it as
         # ready produced a false ready signal observed on PR #2323 and
         # contradicted the repo's own four-condition merge gate. BLOCKED must
         # make CanMerge False by default, with the blocker named in Reasons,
@@ -323,7 +322,7 @@ class TestCheckMergeReadiness:
         assert result["MergeStateStatus"] == "BLOCKED"
         # issue #7817: nothing in this payload names a cause, so the reason must
         # say the cause is unknown instead of blaming a review or a rule.
-        assert any("BLOCKED and the cause is unknown" in r for r in result["Reasons"]), (
+        assert any("did not identify the cause" in r for r in result["Reasons"]), (
             f"a BLOCKED merge state must keep a reason; reasons: {result['Reasons']}"
         )
 

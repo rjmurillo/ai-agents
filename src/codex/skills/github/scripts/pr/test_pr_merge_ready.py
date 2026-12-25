@@ -767,9 +767,9 @@ def _evaluate_pr_state(pr: dict, reasons: list[str]) -> str:
     auto-merge (issue #2048 concrete failure), so it must block.
 
     ``mergeStateStatus == BLOCKED`` blocks (issue #2326). A BLOCKED state
-    means GitHub's branch protection still refuses the merge: a missing
-    required review decision, an unmet branch-protection rule, or another
-    protection gate. The previous behavior treated BLOCKED as a pass on the
+    means GitHub still refuses the merge: a required check that failed or has
+    not finished, a missing required review decision, an unresolved thread, or
+    another protection gate. The previous behavior treated BLOCKED as a pass on the
     theory that "awaiting required review" is when enabling auto-merge is
     correct; that produced a false ready signal for PRs that branch protection
     actually refused (observed on PR #2323) and conflicted with this repo's
@@ -851,9 +851,9 @@ def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_listed: bool) 
 
     GitHub reports BLOCKED while a required check still runs, so BLOCKED alone
     does not prove that a review or a protection rule is unmet (issue #7817).
-    ``cause_listed`` means ``reasons`` already names a draft, a failed or
-    pending required check, or an unresolved thread. Without any known cause
-    the reason says so, because a BLOCKED PR must never reach ``CanMerge``.
+    ``cause_listed`` means ``reasons`` already names a draft, a conflict, a
+    failed or pending required check, or an unresolved thread. Without any known
+    cause the reason says so, because a BLOCKED PR must never reach ``CanMerge``.
     """
     if _merge_state_status(pr) != "BLOCKED":
         return
@@ -862,8 +862,7 @@ def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_listed: bool) 
         reasons.append(decision_reason)
     elif not cause_listed:
         reasons.append(
-            "Merge state is BLOCKED and the cause is unknown: nothing this run read explains it. "
-            "Run why_pr_blocked.py"
+            "Merge state is BLOCKED and this run did not identify the cause. Run why_pr_blocked.py"
         )
 
 
@@ -2002,7 +2001,11 @@ def check_merge_readiness(
         pr,
         reasons,
         cause_listed=bool(
-            pr.get("isDraft") or failed_required or pending_required or unresolved_count
+            pr.get("isDraft")
+            or mergeable == "CONFLICTING"
+            or failed_required
+            or pending_required
+            or unresolved_count
         ),
     )
     # Non-required disposition check: undisposed failures block merge

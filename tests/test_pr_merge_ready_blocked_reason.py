@@ -27,10 +27,8 @@ _FAILED = "1 required CI check(s) failed: required-thing"
 _THREAD = "1 unresolved review thread(s)"
 _CHANGES = "A reviewer requested changes (review decision CHANGES_REQUESTED)"
 _REVIEW = "A required review is missing (review decision REVIEW_REQUIRED)"
-_UNKNOWN = (
-    "Merge state is BLOCKED and the cause is unknown: nothing this run read explains it. "
-    "Run why_pr_blocked.py"
-)
+_UNKNOWN = "Merge state is BLOCKED and this run did not identify the cause. Run why_pr_blocked.py"
+_OPTIONAL = "1 non-required check(s) failed without disposition: lint"
 _NO_RULESET = "Failed to read required checks from branch ruleset for 'main'"
 
 
@@ -60,6 +58,12 @@ def _payload(
         )
     if "failed" in work:
         _add_failed_required_check(pr_data)
+    if "optional-failed" in work:
+        _add_failed_required_check(pr_data, name="lint")
+        rollup = node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
+        rollup["contexts"]["nodes"][-1]["isRequired"] = False
+    if "conflict" in work:
+        node["mergeable"] = "CONFLICTING"
     if "thread" in work:
         _add_unresolved_thread(pr_data)
     return pr_data
@@ -78,6 +82,10 @@ def _readiness(pr_data: dict, **kwargs) -> dict:
         pytest.param(_payload("thread"), [_THREAD], id="open-thread"),
         pytest.param(_payload("pending", "thread"), [_THREAD, _PENDING], id="pending-and-thread"),
         pytest.param(_payload(draft=True), ["PR is in draft state"], id="draft"),
+        pytest.param(_payload("conflict"), ["PR has merge conflicts"], id="conflict"),
+        pytest.param(
+            _payload("optional-failed"), [_UNKNOWN, _OPTIONAL], id="optional-check-is-no-cause"
+        ),
         pytest.param(_payload(decision="CHANGES_REQUESTED"), [_CHANGES], id="changes-requested"),
         pytest.param(_payload(decision="REVIEW_REQUIRED"), [_REVIEW], id="review-required"),
         pytest.param(
