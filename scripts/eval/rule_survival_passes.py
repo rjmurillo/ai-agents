@@ -142,10 +142,23 @@ def split_cases(root: Path, skill: str, split: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 # Passes on disk
 # --------------------------------------------------------------------------- #
+def complete_result(folder: Path) -> JsonDict | None:
+    """Read the host result of one pass.
+
+    Returns:
+        The result, or None when it is missing, unreadable, partial, or holds no case.
+    """
+    try:
+        result = cast("JsonDict", load_result(folder / "result.json"))
+    except AuditError:
+        return None
+    return result if result.get("cases") and not result.get("partial") else None
+
+
 def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
     """Load each finished pass: its `survival.json` with the host result under `result`.
 
-    A pass with no result, or with a partial one, is named on stderr and left out.
+    A pass with no complete result is named on stderr and left out, so a new pass can replace it.
 
     Returns:
         The passes, in path order.
@@ -163,9 +176,8 @@ def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
     passes = []
     for out in outs:
         for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
-            found = path.with_name("result.json")
-            result = load_result(found) if found.is_file() else None
-            if result is None or result.get("partial"):
+            result = complete_result(path.parent)
+            if result is None:
                 print(f"left out, no complete result: {path.parent}", file=sys.stderr)
                 continue
             meta = cast("JsonDict", load_result(path))

@@ -55,6 +55,7 @@ from rule_survival_passes import (
     META,
     REPO,
     JsonDict,
+    complete_result,
     load_passes,
     passes_of,
     read_text,
@@ -174,13 +175,10 @@ def _shortfall(meta: JsonDict, work: Path) -> str:
     Returns:
         The reason, or an empty string.
     """
-    try:
-        result = load_result(work / "result.json")
-        if result.get("partial"):
-            return "partial result"
-        runs = tallies([{**meta, "result": result}])
-    except (AuditError, KeyError, TypeError, AttributeError) as exc:
-        return f"no usable result: {exc}"
+    result = complete_result(work)
+    if result is None:
+        return "no complete result"
+    runs = tallies([{**meta, "result": result}])
     blank = [case for case, tally in runs.items() if not tally.scored]
     return f"no scored run for {', '.join(blank)}" if blank else ""
 
@@ -331,16 +329,8 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     Returns:
         0.
-
-    Raises:
-        AuditError: A pass holds a result this check cannot read.
-
     """
-    try:
-        report = build_report(args.root, args.runs_dir)
-    except (KeyError, TypeError, AttributeError) as exc:
-        msg = f"a pass holds a result this check cannot read: {exc!r}"
-        raise AuditError(msg) from exc
+    report = build_report(args.root, args.runs_dir)
     args.out.mkdir(parents=True, exist_ok=True)
     data = json.dumps(report) + "\n"
     (args.out / "report.json").write_text(data, encoding="utf-8")
@@ -385,18 +375,10 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     Returns:
         0 when every named rule is protected, else 1.
-
-    Raises:
-        AuditError: The file is not a survival report.
-
     """
-    try:
-        rows = cast("JsonDict", load_result(args.report))["corpora"]
-        corpora = {c["skill"]: c for c in rows if c["split"] == args.split}
-        reasons = {name: _refusal(args.root, corpora, name) for name in args.rule}
-    except (KeyError, TypeError, AttributeError) as exc:
-        msg = f"{args.report} is not a survival report: {exc!r}"
-        raise AuditError(msg) from exc
+    rows = cast("JsonDict", load_result(args.report))["corpora"]
+    corpora = {c["skill"]: c for c in rows if c["split"] == args.split}
+    reasons = {name: _refusal(args.root, corpora, name) for name in args.rule}
     for name, reason in reasons.items():
         skill = name.partition("/")[0]
         folder = skill_file(args.root, skill).parent
@@ -477,7 +459,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return int(args.func(args))
     except (AuditError, OSError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
-        return EXIT_CONFIG
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        # A traceback exits 1, and 1 means "not protected" here.
+        print(f"config error: an input file has an unexpected shape: {exc!r}", file=sys.stderr)
+    return EXIT_CONFIG
 
 
 if __name__ == "__main__":

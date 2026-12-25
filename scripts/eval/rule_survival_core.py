@@ -295,8 +295,11 @@ def judge(
     if clear:
         return _verdict(PROTECTED, f"{len(clear)} case(s) fall", clear, drop=drop)
     # A fall between the two thresholds stays open: it is too large to call the rule unprotected.
-    runs = {c: min(base[c].scored, cut[c].scored) for c in fell}
-    few = [c for c in fell if runs[c] < RESOLVE_RUNS or fall_p(base[c], cut[c]) <= ALPHA]
+    few = [
+        c
+        for c in fell
+        if min(base[c].scored, cut[c].scored) < RESOLVE_RUNS or fall_p(base[c], cut[c]) <= ALPHA
+    ]
     unsure = blank + few
     if unsure:
         return _verdict(UNKNOWN, "needs more runs", confirm=unsure, drop=drop)

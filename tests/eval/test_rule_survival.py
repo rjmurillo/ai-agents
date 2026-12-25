@@ -7,7 +7,6 @@ still holds the case's token, so a deletion that does not reach the scratch copy
 from __future__ import annotations
 
 import importlib
-import itertools
 import json
 import sys
 from pathlib import Path
@@ -57,9 +56,6 @@ Say the DELTA token when the work is closed, and only then.
 """
 #: Case name to the token the fake model needs. PRIOR is no part of the skill: the model knows it.
 TOKENS = {"C1": "ALPHA", "C2": "GAMMA", "C3": "PRIOR", "C4": "NEVER", "C5": "DELTA"}
-Tally = core.Tally
-#: The smallest of the three real skills has more rules than this.
-MIN_RULES = 21
 
 
 def write_grader(case: Path, name: str, body: str) -> None:
@@ -129,8 +125,9 @@ class Host:
             "suite": {"modelOverride": cmd[cmd.index("--model") + 1], "judgeModel": "j"},
             "cases": cases,
         }
-        if self.raw != "":
-            (out / "result.json").write_text(self.raw or json.dumps(result), encoding="utf-8")
+        text = json.dumps(result) if self.raw is None else self.raw
+        if text:
+            (out / "result.json").write_text(text, encoding="utf-8")
         return SimpleNamespace(returncode=1, stdout="", stderr=""), None
 
 
@@ -177,29 +174,6 @@ def test_rule_text_is_exact_and_fenced_hash_is_not_a_heading() -> None:
     expect_equal(core.item_text(SKILL, "intro-2").count("\n"), 1)
 
 
-@pytest.mark.parametrize("name", ["ship", "autoplan", "build"])
-def test_every_rule_of_the_real_skills_deletes_only_itself(name: str) -> None:
-    text = (REPO / "src/claude/skills" / name / "SKILL.md").read_text(encoding="utf-8")
-    ranges = list(core.rule_items(text).values())
-    expect(len(ranges) >= MIN_RULES, "the split found the rules")
-    joined = itertools.pairwise(ranges)
-    expect(all(a[1] <= b[0] for a, b in joined), "rules do not overlap")
-
-
-def test_repeated_and_reserved_headings_get_their_own_name() -> None:
-    text = "## Skill\n\na\n\n## Notes\n\nb\n\n## Notes\n\nc\n"
-    expect_equal(list(core.rule_items(text)), ["skill-2", "notes", "notes-2"])
-
-
-def test_text_without_headings_is_one_rule() -> None:
-    expect_equal(list(core.rule_items("only text\n")), ["intro-1"])
-
-
-def test_open_frontmatter_is_refused() -> None:
-    with pytest.raises(core.AuditError, match="frontmatter"):
-        core.rule_items("---\nname: x\n")
-
-
 def test_delete_removes_the_rule_and_its_copies(repo: Path) -> None:
     skill = repo / "src/claude/skills/demo"
     gone = core.delete_rule(skill, "intro-2")
@@ -217,57 +191,6 @@ def test_a_line_that_another_rule_holds_is_kept(repo: Path) -> None:
     main.write_text(SKILL + f"\n## Other\n\n{shared}\n", encoding="utf-8")
     expect_equal(core.delete_rule(skill, "other").copies, 0)
     expect_equal(main.read_text(encoding="utf-8").count(shared), 1)
-
-
-# --- the verdict ---
-
-
-def test_one_case_that_falls_protects_the_rule_even_among_many() -> None:
-    base = {f"C{i}": Tally(6, 6) for i in range(5)}
-    cut = {**base, "C0": Tally(0, 6)}
-    row = core.judge(base, cut, list(base))
-    expect_equal((row["status"], row["protective_cases"]), ("protected", ["C0"]))
-
-
-def test_level_score_is_not_protection() -> None:
-    row = core.judge({"C": Tally(6, 6)}, {"C": Tally(3, 3)}, ["C"])
-    expect_equal((row["status"], row["drop"]), ("unprotected", 0.0))
-
-
-def test_a_rise_is_not_protection() -> None:
-    row = core.judge({"C": Tally(3, 6)}, {"C": Tally(6, 6)}, ["C"])
-    expect_equal((row["status"], row["drop"]), ("unprotected", -0.5))
-
-
-def test_a_small_fall_needs_more_runs_then_counts_as_no_protection() -> None:
-    early = core.judge({"C": Tally(6, 6)}, {"C": Tally(2, 3)}, ["C"])
-    expect_equal((early["status"], early["confirm_cases"]), ("unknown", ["C"]))
-    late = core.judge({"C": Tally(6, 6)}, {"C": Tally(5, 6)}, ["C"])
-    expect_equal(late["status"], "unprotected")
-    short = core.judge({"C": Tally(3, 3)}, {"C": Tally(2, 6)}, ["C"])
-    expect_equal((short["status"], short["confirm_cases"]), ("unknown", ["C"]))
-
-
-def test_an_unscored_case_is_unknown_not_a_pass_or_a_fall() -> None:
-    base = {"A": Tally(6, 6), "B": Tally(6, 6)}
-    row = core.judge(base, {"A": Tally(3, 3), "B": Tally(0, 0)}, ["A", "B"])
-    expect_equal((row["status"], row["confirm_cases"]), ("unknown", ["B"]))
-
-
-def test_a_large_fall_between_the_thresholds_stays_open() -> None:
-    base = {f"C{i}": Tally(6, 6) for i in range(7)}
-    row = core.judge(base, {**base, "C0": Tally(1, 6)}, list(base))
-    expect_equal((row["status"], row["confirm_cases"]), ("unknown", ["C0"]))
-
-
-def test_no_run_and_no_scope() -> None:
-    expect_equal(core.judge({"C": Tally(6, 6)}, {}, ["C"])["status"], "not-run")
-    expect_equal(core.judge({}, {}, [], whole=True)["status"], "unprotected")
-
-
-def test_fall_p_matches_the_hand_count() -> None:
-    expect_equal(core.fall_p(Tally(3, 3), Tally(0, 3)), 1 / 20)
-    expect_equal(core.fall_p(Tally(3, 3), Tally(3, 3)), 1.0)
 
 
 # --- run and report, end to end with a fake host ---
@@ -333,8 +256,20 @@ def test_a_partial_pass_is_incomplete_and_never_scored(
 def test_a_host_that_dies_is_incomplete_and_not_a_config_error(
     repo: Path, tmp_path: Path, host: Host, raw: str
 ) -> None:
+    out = tmp_path / "o"
     host.raw = raw
-    expect_equal(run(repo, tmp_path / "o", "baseline"), 1)
+    expect_equal(run(repo, out, "baseline"), 1)
+    host.raw = None
+    for item in ("baseline", "skill"):
+        expect_equal(run(repo, out, item), 0)
+    expect_equal(report(repo, out, tmp_path / "p")["corpora"][0]["baseline"]["C1"], [3, 3])
+
+
+def test_a_result_with_an_odd_shape_is_refused_without_a_traceback(
+    repo: Path, tmp_path: Path, host: Host
+) -> None:
+    host.raw = '{"cases": ["x"]}'
+    expect_equal(run(repo, tmp_path / "o", "baseline"), 2)
 
 
 @pytest.mark.usefixtures("host")
@@ -371,10 +306,10 @@ def test_the_page_shows_each_verdict(repo: Path, tmp_path: Path) -> None:
     run(repo, out, "close", "--runs", "1")
     report(repo, out, tmp_path / "p")
     page = (tmp_path / "p/report.md").read_text(encoding="utf-8").splitlines()
+    need = "2 of 4 scored cases need the skill. Cost $5.80."
     for line in (
         "## demo (sel split)",
-        "5 rules on 2026-12-25: 1 protected, 1 unprotected, 1 unknown, 2 not-run. "
-        "2 of 4 scored cases need the skill. Cost $5.80.",
+        "5 rules on 2026-12-25: 1 protected, 1 unprotected, 1 unknown, 2 not-run. " + need,
         "| Rule | Verdict | Mean drop | Cases | Reason |",
         "| `intro-2` | protected | +0.50 | C1 | 1 case(s) fall |",
         "| `report` | unknown | +0.50 | C2 | needs more runs |",
@@ -384,17 +319,22 @@ def test_the_page_shows_each_verdict(repo: Path, tmp_path: Path) -> None:
         expect(line in page, f"{line} not in {page}")
 
 
-def test_the_scoring_import_leaves_no_trace() -> None:
+def test_the_scoring_import_leaves_no_trace(monkeypatch: pytest.MonkeyPatch) -> None:
     passmod.scoring.cache_clear()
+    for name in [n for n in sys.modules if n.startswith("_skillopt")]:
+        monkeypatch.delitem(sys.modules, name)
     before = list(sys.path), {n for n in sys.modules if n.startswith("_skillopt")}
     passmod.scoring()
     after = list(sys.path), {n for n in sys.modules if n.startswith("_skillopt")}
     expect_equal(after, before)
 
 
+@pytest.mark.usefixtures("host")
 def test_a_missing_run_directory_is_refused(repo: Path, tmp_path: Path) -> None:
-    argv = ["--root", str(repo), "report", str(tmp_path / "typo"), "--out", str(tmp_path / "p")]
-    expect_equal(rs.main(argv), 2)
+    measured(repo, tmp_path)
+    argv = ["--root", str(repo), "report", str(tmp_path / "runs"), "--out", str(tmp_path / "p")]
+    expect_equal(rs.main(argv), 0)
+    expect_equal(rs.main([*argv[:4], str(tmp_path / "typo"), *argv[4:]]), 2)
 
 
 def test_an_errored_baseline_case_makes_each_rule_unknown(

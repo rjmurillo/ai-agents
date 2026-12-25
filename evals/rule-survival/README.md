@@ -20,7 +20,7 @@ uv run --frozen python scripts/eval/rule_survival.py check \
 | Exit | Meaning |
 |---|---|
 | 0 | A case protects every rule you named. A level score is evidence |
-| 1 | A rule is not protected, was not measured, or the report is stale: `SKILL.md` or a measured case changed, or a protective case left the split. Do not cite the score: add a case that falls without the rule, or justify the cut some other way |
+| 1 | A rule is not protected, was not measured, or the report is stale: `SKILL.md` or a measured case changed, a protective case left the split, or the split has no case to score. Do not cite the score: add a case that falls without the rule, or justify the cut some other way |
 | 2 | An input cannot be used |
 
 Run it on the tree before the cut. After the cut the rule is gone, and the check
@@ -64,7 +64,7 @@ mix passes whose copies differ.
 
 A case of the split that the baseline left out counts as unscored: the report
 names it, and it takes a share of the 0.05. `report` leaves out a pass with no
-result or a partial one, and names it on stderr. Run that pass again.
+complete result, and names it on stderr. Run that pass again.
 
 The verdict is per case and not on the mean. One protective case among ten moves
 the mean by 0.1, which is not above the noise floor of the mechanism probe.
