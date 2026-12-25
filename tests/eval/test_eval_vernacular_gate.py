@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -75,6 +76,17 @@ def test_a_bad_corpus_is_a_config_error(tmp_path: Path, text: str) -> None:
     corpus = tmp_path / "c.jsonl"
     corpus.write_text(text, encoding="utf-8")
     expect(runner.main(["--corpus", str(corpus)]) == runner.EXIT_CONFIG, "the corpus loaded")
+
+
+def test_a_gate_with_no_word_list_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    gate = tmp_path / runner.GATE
+    gate.parent.mkdir(parents=True)
+    gate.write_text("", encoding="utf-8")
+    expect(runner.main(["--root", str(tmp_path)]) == runner.EXIT_CONFIG, "it scored")
+    expect("cannot read" in capsys.readouterr().err, "no cause named")
 
 
 def test_show_lists_wrong_answers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

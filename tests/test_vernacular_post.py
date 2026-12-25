@@ -233,7 +233,7 @@ def test_the_scan_notices_reach_the_log(
     monkeypatch.setattr(post, "scan_diff", lambda *_: report)
     expect_equal(_main(clone, github), 0)
     out = capsys.readouterr().out
-    expect("NOTICE: x%0A::error::forged.md: a fence never closes\nPull request 7:" in out, out)
+    expect("NOTICE: x\\n::error::forged.md: a fence never closes\nPull request 7:" in out, out)
 
 
 def test_nothing_is_posted_without_a_current_pull_request(

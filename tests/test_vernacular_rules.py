@@ -186,6 +186,7 @@ def test_a_tell_with_no_plain_word_has_no_suggestion(line: str) -> None:
         f"\u00a0{EN_DASH} an item",
         f"1. {EM_DASH} an item",
         f"- [ ] {EM_DASH} a task",
+        f"> [!NOTE] {EM_DASH} a title",
         f"Done. {EM_DASH} Next step",
         f"Note: {EM_DASH} the rest",
         f'The "{EM_DASH}" mark',
@@ -196,6 +197,11 @@ def test_a_tell_with_no_plain_word_has_no_suggestion(line: str) -> None:
 )
 def test_a_dash_that_holds_the_markdown_together_has_no_suggestion(line: str) -> None:
     expect_equal(_suggest(line), None)
+
+
+def test_a_long_run_of_spaces_does_not_stall_a_suggestion() -> None:
+    line = f"{' ' * 20_000}x {EM_DASH} y"
+    expect_equal(suggest_line(line, [(20_003, EM_DASH)]), f"{' ' * 20_000}x, y")
 
 
 def test_a_mark_that_does_not_match_the_line_is_ignored() -> None:

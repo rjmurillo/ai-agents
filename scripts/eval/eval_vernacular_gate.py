@@ -95,12 +95,18 @@ def load_finder(root: Path) -> Finder | None:
 
     Returns:
         A function from a text and its changed lines to tells, or None with no gate.
+
+    Raises:
+        ValueError: When the checkout has a gate but no usable word list.
     """
     if not (root / GATE).is_file():
         return None
     sys.path.insert(0, str(root))
     rules = importlib.import_module("scripts.ci.vernacular_rules")
-    banned = rules.load_banned_words(root)
+    try:
+        banned = rules.load_banned_words(root)
+    except rules.VernacularError as exc:
+        raise ValueError(str(exc)) from exc
     return lambda text, changed: [
         (tell.line, tell.kind) for tell in rules.find_tells(text, changed, banned)
     ]

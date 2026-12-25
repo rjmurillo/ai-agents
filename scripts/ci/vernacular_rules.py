@@ -10,7 +10,8 @@ that name a thing instead of dressing up a claim, such as "underscore" for the
 Stricter/looser/different than canonical: the gate is looser than ``prose_lint.py``.
 A person reads each skill finding, but nobody adjudicates a red check, so a literal
 use must not fail one. Dash findings are never dropped, because ``universal.md``
-bans the character itself.
+bans the character itself. A fence that never closes hides the lines after it. The gate
+prints a notice for them and does not fail, because the fault is not in the prose.
 
 Stdlib only: CI runs it with a bare ``python3``.
 """

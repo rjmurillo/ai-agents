@@ -190,9 +190,14 @@ def is_bypassed(pull: PullRequest) -> bool:
     return any(label["name"].lower() == BYPASS_LABEL for label in pull.get("labels") or [])
 
 
+def _message(text: str) -> str:
+    # GitHub decodes `%25` in an annotation.
+    return one_line(text.replace("%", "%25"))
+
+
 def _property(text: str) -> str:
     # GitHub decodes these two in a property such as `file=`, but not in a message.
-    return one_line(text).replace(":", "%3A").replace(",", "%2C")
+    return _message(text).replace(":", "%3A").replace(",", "%2C")
 
 
 def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
@@ -200,18 +205,18 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
     level = "notice" if bypassed else "error"
     for path, tell, _, suggestion in report.findings:
         # The leading mark keeps a path that starts with `::` from being a command.
-        place = f"{one_line(path)}:{tell.line}:{tell.column}"
-        print(f"- {place}: {tell.kind}: {tell.match!r} ({tell.note})")
+        place = f"{path}:{tell.line}:{tell.column}"
+        print(one_line(f"- {place}: {tell.kind}: {tell.match!r} ({tell.note})"))
         if suggestion is not None:
-            print(f"  suggestion: {suggestion.strip()}")
+            print(one_line(f"  suggestion: {suggestion.strip()}"))
         if annotate:
             where = "" if path == BODY else f" file={_property(path)},line={tell.anchor}"
-            detail = one_line(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
+            detail = _message(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
             print(f"::{level}{where}::{detail}")
     for notice in report.notices:
         print(f"NOTICE: {one_line(notice)}")
         if annotate:
-            print(f"::warning::{one_line(notice)}")
+            print(f"::warning::{_message(notice)}")
     print(
         f"{len(report.findings)} finding(s) in {report.lines} changed line(s) of "
         f"{report.files} text(s); {report.skipped} generated or sample file(s) skipped"

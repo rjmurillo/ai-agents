@@ -42,8 +42,8 @@ PLAIN_WORDS = {
 _ARTICLE = re.compile(r"\b(an?)( +[*_]{0,3})$", re.IGNORECASE)
 # A label that a colon can end: a heading, or one bold, code, or link span that opens an item.
 _SPAN = r"(?:\*\*[^*]+\*\*|`[^`]+`|\[[^]]+\]\S*)"
-# What can stand before the text of a line: quote, heading, list, and task marks.
-_OPENING = re.compile(r"[\s>*+#-]*(?:\d+[.)])?\s*(?:\[[ xX]\])?\s*")
+# What can stand before the text of a line: quote, heading, list, task, and alert marks.
+_OPENING = re.compile(r"[\s>*+#-]*(?:\d+[.)]\s*)?(?:\[(?:[ xX]|![A-Za-z]+)\]\s*)?")
 _LINK_TARGET = re.compile(r"\]\([^)]*$")
 _LABEL = re.compile(rf"^\s*(?:#{{1,6}} [^.]*|(?:[-*+] |\d+\. |\| *)?{_SPAN})$")
 

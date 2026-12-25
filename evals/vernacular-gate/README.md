@@ -78,8 +78,8 @@ that change, also with no difference, and no rule came from it. A first version 
 
 ## Replay
 
-The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 83,876 changed
-lines in 3,711 files and would have failed 2 merges. Both hits are literal uses: a quoted
+The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 83,880 changed
+lines in 3,712 files and would have failed 2 merges. Both hits are literal uses: a quoted
 "significant", and a keyword line in a memory index. So on recent merges the gate is
 quiet, and its value is the older kind of change that `fixtures/corpus.jsonl` holds.
 

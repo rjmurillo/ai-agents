@@ -13,7 +13,7 @@ differ from its own gate run.
 A hidden marker in each comment names the path, the line text, and the kinds. A later
 run skips a finding whose marker is already on the pull request. One commit gets one
 review, so a retry after a lost answer posts nothing more. GitHub takes a review whole or
-not at all. When it refuses one, the gate's annotations still name every finding.
+not at all. When it refuses one, the gate's log still names every finding.
 
 Exit codes: 0 posted or nothing to post, 1 GitHub refused the review, 2 bad event, git,
 or rule-file error, 3 transient GitHub failure, 4 authentication or permission failure.
@@ -158,7 +158,7 @@ def find_pull_request(run: WorkflowRun, repository: str) -> PullRequest | None:
     return matches[0] if len(matches) == 1 else None
 
 
-def scan_pull_request(root: Path, pull: PullRequest, head: str) -> Report:
+def fetch_and_scan(root: Path, pull: PullRequest, head: str) -> Report:
     """Fetch the commit *head* as data and scan it with the trusted rules.
 
     Args:
@@ -306,7 +306,7 @@ def post_new(event: Path, repository: str, root: Path) -> str:
     posted = posted_markers(repository, pull["number"])
     if run["head_sha"] in posted.values():
         return f"Commit {run['head_sha']} already has its review; nothing to post."
-    report = scan_pull_request(root, pull, run["head_sha"])
+    report = fetch_and_scan(root, pull, run["head_sha"])
     comments = new_comments(report.findings, set(posted))
     if comments:
         post_review(repository, pull["number"], run["head_sha"], comments)

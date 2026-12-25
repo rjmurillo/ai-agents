@@ -14,14 +14,8 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 GATE = WORKFLOWS / "vernacular-gate.yml"
 POSTER = WORKFLOWS / "vernacular-suggestions.yml"
 
-Step = TypedDict("Step", {"uses": str, "with": dict[str, object]}, total=False)
-
-
-class Job(TypedDict):
-    """The part of a workflow job that these tests read."""
-
-    permissions: dict[str, str]
-    steps: list[Step]
+Step = TypedDict("Step", {"uses": str, "with": dict[str, object], "run": str}, total=False)
+Job = TypedDict("Job", {"if": str, "permissions": dict[str, str], "steps": list[Step]})
 
 
 class Trigger(TypedDict, total=False):
@@ -55,6 +49,19 @@ def test_the_gate_holds_a_read_only_token() -> None:
 def test_the_poster_follows_the_gate_by_name() -> None:
     name = yaml.safe_load(GATE.read_text(encoding="utf-8"))["name"]
     expect_equal(_trigger(POSTER, "workflow_run")["workflows"], [name])
+
+
+def test_each_workflow_runs_its_script_on_the_event() -> None:
+    gate = " ".join(step.get("run", "") for step in _job(GATE, "scan")["steps"])
+    expect('python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH"' in gate, gate)
+    poster = " ".join(step.get("run", "") for step in _job(POSTER, "suggest")["steps"])
+    expect('python3 scripts/ci/vernacular_post.py --event "$GITHUB_EVENT_PATH"' in poster, poster)
+
+
+def test_the_poster_runs_only_after_a_failed_pull_request_run() -> None:
+    guard = _job(POSTER, "suggest")["if"]
+    expect("workflow_run.event == 'pull_request'" in guard, guard)
+    expect("&& github.event.workflow_run.conclusion == 'failure'" in guard, guard)
 
 
 def test_the_poster_never_checks_out_pull_request_code() -> None:

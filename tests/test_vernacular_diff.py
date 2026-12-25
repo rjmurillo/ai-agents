@@ -84,6 +84,21 @@ def test_a_deletion_and_a_rename_change_no_line(repo: Path) -> None:
     expect_equal(_read(repo, {}), [])
 
 
+def test_a_rename_from_another_suffix_changes_only_the_edited_line(repo: Path) -> None:
+    text = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n"
+    _read(repo, {"notes.txt": text})
+    git(repo, "tag", "-f", "base")
+    git(repo, "mv", "notes.txt", "notes [1].md")
+    expect_equal(_read(repo, {}), [])
+    (change,) = _read(repo, {"notes [1].md": text + b"nine\n"})
+    expect_equal((change.path, change.lines), ("notes [1].md", {9}))
+
+
+def test_a_byte_order_mark_is_not_text(repo: Path) -> None:
+    (change,) = _read(repo, {"a.md": b"\xef\xbb\xbf```\ncode\n```\n"})
+    expect_equal(change.text, "```\ncode\n```")
+
+
 def test_a_shorter_file_changes_no_line(repo: Path) -> None:
     expect_equal(_read(repo, {"old.md": b"one\nfour\n"}), [])
 
@@ -115,7 +130,7 @@ def test_git_error_text_stays_on_one_line(repo: Path) -> None:
     # Git repeats a name from the pull request, and it keeps the line break.
     with pytest.raises(VernacularError) as caught:
         reader.templated_skills(repo, "HEAD:x\n::error::forged")
-    expect("\n" not in str(caught.value) and "%0A" in str(caught.value), str(caught.value))
+    expect("\n" not in str(caught.value) and "x\\n::error" in str(caught.value), str(caught.value))
 
 
 @pytest.mark.parametrize(
@@ -125,6 +140,7 @@ def test_git_error_text_stays_on_one_line(repo: Path) -> None:
         "templates/skills/x.SKILL.md.tmpl",
         "src/claude/skills/y/SKILL.md",
         "src/muse/README.md",
+        "src/vs-code-agents/copilot-instructions.md",
         "src/hermes/README.md",
     ],
 )
@@ -138,6 +154,7 @@ def test_authored_prose_is_in_scope(path: str) -> None:
         "src/claude/skills/x/SKILL.md",
         ".claude/skills/x/SKILL.md",
         "src/muse/skills/y/references/a.md",
+        "src/vs-code-agents/qa.agent.md",
         "src/hermes/project-toolkit-quality/skills/y/SKILL.md",
         ".project-toolkit/architecture/README.md",
         "tests/fixtures/a.md",

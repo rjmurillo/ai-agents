@@ -14,6 +14,7 @@ Stdlib only: CI runs it with a bare ``python3``.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -44,13 +45,13 @@ _SKIPPED_PREFIXES = (
     "src/hermes/project-toolkit-",
     "src/muse/agents/",
     "src/muse/skills/",
-    "src/vs-code-agents/",
     # Sample text, archives, and vendored files.
     ".agents/archive/",
     "evals/",
     "node_modules/",
     "tests/",
 )
+_BYTE_ORDER_MARK = "\ufeff"
 _HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 # More context than any file has lines, so a diff holds each file whole.
 _WHOLE_FILE = "--unified=1000000000"
@@ -65,12 +66,13 @@ class Change(NamedTuple):
 
 
 def one_line(text: str) -> str:
-    """Escape *text* so that printing it cannot start a workflow command.
+    """Escape *text* so that it cannot start a workflow command inside a printed line.
 
     Returns:
-        The text on one line. GitHub shows an escaped annotation as it was.
+        The text on one line. GitHub reads ``::name`` at the start of a line only, but
+        it reads the older ``##[name]`` form anywhere.
     """
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return text.replace("\r", "\\r").replace("\n", "\\n").replace("##[", "#\\x23[")
 
 
 def _git(root: Path, *args: str) -> str:
@@ -106,19 +108,44 @@ def parse_whole_files(diff: str) -> list[Change]:
             mark = line[:1]
             if mark == "\\":
                 continue
-            old -= mark != "+"
-            new -= mark != "-"
+            if mark != "+":
+                old -= 1
             if mark != "-":
+                new -= 1
                 lines.append(_source(line[1:]))
             if mark == "+":
                 changed.add(len(lines))
             if not (old or new) and path is not None:
-                changes.append(Change(path, "\n".join(lines), changed))
+                changes.append(
+                    Change(path, "\n".join(lines).removeprefix(_BYTE_ORDER_MARK), changed)
+                )
         elif header:
             path, lines, changed = file_header_path(header["path"]), [], set()
         elif hunk:
             old, new = (int(count or 1) for count in hunk.groups())
     return changes
+
+
+def _diff(root: Path, *args: str) -> bytes:
+    # A file keeps the carriage returns that a text-mode pipe would turn into newlines.
+    with TemporaryDirectory() as folder:
+        target = Path(folder) / "diff"
+        _git(root, "diff", "--find-renames", f"--output={target}", *args)
+        return target.read_bytes()
+
+
+def _prose_paths(root: Path, commits: str) -> list[str]:
+    # Each changed prose file, and its old name after a rename. Git sees a rename only
+    # when it may read both names, and the old one can have any suffix.
+    paths: list[str] = []
+    fields = iter(os.fsdecode(_diff(root, "--name-status", "-z", commits)).split("\0"))
+    while status := next(fields):
+        names = [next(fields)]
+        if status.startswith("R"):
+            names.append(next(fields))
+        if names[-1].lower().endswith(SUFFIXES):
+            paths += names
+    return paths
 
 
 def read_changes(root: Path, base: str, head: str) -> list[Change]:
@@ -132,17 +159,14 @@ def read_changes(root: Path, base: str, head: str) -> list[Change]:
     Returns:
         The files with an added or edited line, by path.
     """
-    options = ("--text", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames")
+    commits = f"{base}...{head}"
+    paths = [f":(literal){path}" for path in _prose_paths(root, commits)]
+    if not paths:
+        return []
+    options = ("--text", "--no-ext-diff", "--no-textconv", "--no-color")
     prefixes = ("--src-prefix=a/", "--dst-prefix=b/")
-    prose = [f":(icase)*{suffix}" for suffix in SUFFIXES]
-    with TemporaryDirectory() as folder:
-        # A file keeps the carriage returns that a text-mode pipe would turn into newlines.
-        target = Path(folder) / "diff"
-        output = f"--output={target}"
-        _git(
-            root, "diff", *options, *prefixes, _WHOLE_FILE, output, f"{base}...{head}", "--", *prose
-        )
-        diff = target.read_bytes().decode("utf-8", "replace")
+    raw = _diff(root, *options, *prefixes, _WHOLE_FILE, commits, "--", *paths)
+    diff = raw.decode("utf-8", "replace")
     changes = [change for change in parse_whole_files(diff) if change.lines]
     return sorted(changes, key=lambda change: change.path)
 
@@ -175,6 +199,9 @@ def in_scope(path: str, templated: set[str]) -> bool:
     if path.startswith(_SKIPPED_PREFIXES):
         return False
     match path.split("/"):
+        case ["src", "vs-code-agents", name]:
+            # One file there is written by hand: copilot-instructions.md.
+            return not name.endswith(".agent.md")
         case [("src" | ".claude"), *_, "skills", name, "SKILL.md"]:
             return name not in templated
     return True

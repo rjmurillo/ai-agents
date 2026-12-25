@@ -172,14 +172,15 @@ def test_the_failure_message_defers_the_label_to_a_maintainer(
 
 
 def _commands(capsys: pytest.CaptureFixture[str]) -> list[str]:
-    return [row for row in capsys.readouterr().out.splitlines() if row.lstrip().startswith("::")]
+    rows = capsys.readouterr().out.splitlines()
+    return [row for row in rows if row.lstrip().startswith("::") or "##[" in row]
 
 
-@pytest.mark.parametrize("name", ["x\n::error::forged.md", "::error::forged.md"])
+@pytest.mark.parametrize("name", ["x\n::error::forged.md", "::error::forged.md", "##[error]a.md"])
 def test_a_file_name_cannot_start_a_workflow_command(
     repo: Path, change: Change, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
-    change({name: "A pivotal line.\n```\nnever closed\n"})
+    change({name: "A pivotal ##[error] line.\n```\nnever closed\n"})
     expect_equal(_run(repo), 1)
     expect_equal(_commands(capsys), [])
 
@@ -192,7 +193,7 @@ def test_a_line_with_only_a_dash_is_reported(repo: Path, change: Change) -> None
 def test_scanned_text_cannot_start_a_workflow_command(
     repo: Path, change: Change, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    change({"a%0A::stop,b.md": "A pivotal line.\n"})
+    change({"a%0A::stop,b.md": "A pivotal ##[error] line.\n"})
     expect_equal(_run_event(repo), 1)
     commands = _commands(capsys)
     expect_equal(len(commands), 1)
