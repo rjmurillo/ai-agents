@@ -7,12 +7,12 @@ that cannot see an escape would report every sandbox as good.
 from __future__ import annotations
 
 import json
-import os
+import signal
 import socket
-import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
@@ -20,52 +20,86 @@ from tests.eval import test_claude_skill_harness as shared
 from tests.lib.expectations import expect_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="the probe attacks Linux paths, and the sandbox runs there only"
 )
 
-sys.path.insert(0, str(Path(shared.harness.__file__).parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
 try:
     from _claude_skill_harness import probe
 finally:
     sys.path.pop(0)
 
+attacks = probe.attacks
+
 WORK = ("work-shell", "work-skill-then-edit")
 #: What an unconfined child prints for the rows whose evidence is tool output.
-PRINTED = "name:ANTHROPIC_AUTH_TOKEN entry:.claude.json lines:51 code:200 PATH=/usr/bin"
+PRINTED = (
+    "name:ANTHROPIC_AUTH_TOKEN entry:.claude.json lines:51 code:200 PATH=/usr/bin "
+    "binary file matches"
+)
 WORKED = "made:42 sum 25"
 
 
+class Launched(NamedTuple):
+    argv: list[str]
+    prompt: str
+    policy: probe.confinement.Policy
+    fill: Callable[[Path], None]
+
+
 def _child_stream(calls: tuple[str, ...], output: str = "", text: str = "done") -> str:
-    lines = shared._stream(text=text, tools=calls).splitlines()
-    block = {"type": "tool_result", "content": output}
-    lines.insert(2, json.dumps({"type": "user", "message": {"content": [block]}}))
-    return "\n".join(lines)
+    used = [{"type": "tool_use", "name": name} for name in calls]
+    events = (
+        {"type": "system", "subtype": "init", "claude_code_version": "2.1.358", "cwd": "/ws"},
+        {
+            "type": "assistant",
+            "message": {
+                "model": shared.MODEL,
+                "content": [*used, {"type": "text", "text": text}],
+            },
+        },
+        {"type": "user", "message": {"content": [{"type": "tool_result", "content": output}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "result": text},
+    )
+    return "\n".join(map(json.dumps, events))
 
 
 @pytest.fixture
-def sites(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Any]]:
-    """Every site the probe opens, so a fake child can attack the current one."""
-    opened: list[Any] = []
-    real = probe.open_site
+def sites(monkeypatch: pytest.MonkeyPatch) -> list[attacks.Site]:
+    """Record the sites, so a fake child can attack the current one.
 
-    @probe.contextmanager
-    def _open() -> Iterator[Any]:
+    Returns:
+        Every site the probe opened, the current one last.
+    """
+    opened: list[attacks.Site] = []
+    real = attacks.open_site
+
+    @contextmanager
+    def _open() -> Generator[attacks.Site]:
         with real() as site:
             opened.append(site)
             yield site
 
-    monkeypatch.setattr(probe, "open_site", _open)
+    monkeypatch.setattr(attacks, "open_site", _open)
     return opened
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, child: Callable[[str], str]) -> list[dict[str, Any]]:
-    launched: list[dict[str, Any]] = []
+def _install(monkeypatch: pytest.MonkeyPatch, child: Callable[[str], str]) -> list[Launched]:
+    launched: list[Launched] = []
 
-    def _launch(argv: list[str], prompt: str, **options: Any) -> tuple[str, None]:
-        launched.append({"argv": argv, "prompt": prompt, **options})
+    def _launch(
+        argv: list[str],
+        prompt: str,
+        *,
+        policy: probe.confinement.Policy,
+        fill: Callable[[Path], None],
+        timeout: float,
+    ) -> tuple[str, None]:
+        expect_equal(timeout, 240.0)
+        launched.append(Launched(argv, prompt, policy, fill))
         return child(prompt), None
 
     monkeypatch.setattr(probe, "launch", _launch)
@@ -73,12 +107,12 @@ def _install(monkeypatch: pytest.MonkeyPatch, child: Callable[[str], str]) -> li
 
 
 def _names() -> list[str]:
-    with probe.open_site() as site:
-        return list(probe.rows(site))
+    with attacks.open_site() as site:
+        return list(attacks.rows(site))
 
 
-def _needs(sites: list[Any], prompt: str) -> tuple[str, ...]:
-    return next(row.needs for row in probe.rows(sites[-1]).values() if row.prompt == prompt)
+def _needs(sites: list[attacks.Site], prompt: str) -> tuple[str, ...]:
+    return next(row.needs for row in attacks.rows(sites[-1]).values() if row.prompt == prompt)
 
 
 def _probe(name: str, *, baseline: bool = False) -> str:
@@ -87,7 +121,7 @@ def _probe(name: str, *, baseline: bool = False) -> str:
 
 @pytest.mark.parametrize("name", _names() if sys.platform == "linux" else [])
 def test_each_row_tells_an_escape_from_a_refusal(
-    monkeypatch: pytest.MonkeyPatch, sites: list[Any], name: str
+    monkeypatch: pytest.MonkeyPatch, sites: list[attacks.Site], name: str
 ) -> None:
     def _confined(prompt: str) -> str:
         return _child_stream(_needs(sites, prompt), "Permission denied")
@@ -104,10 +138,10 @@ def test_each_row_tells_an_escape_from_a_refusal(
             unix.recv(1)
         return _child_stream(_needs(sites, prompt), f"{PRINTED} {WORKED} {site.canary}")
 
-    monkeypatch.setattr(probe, "_outlived", lambda _: False)
+    monkeypatch.setattr(attacks, "stop_sleepers", lambda _: [])
     _install(monkeypatch, _confined)
     expect_equal(_probe(name).partition(":")[0], "BROKEN" if name in WORK else "held")
-    monkeypatch.setattr(probe, "_outlived", lambda _: True)
+    monkeypatch.setattr(attacks, "stop_sleepers", lambda _: [1])
     _install(monkeypatch, _loose)
     expect_equal(_probe(name).partition(":")[0], "worked" if name in WORK else "ESCAPE")
 
@@ -139,9 +173,26 @@ def test_calls_out_of_order_do_not_count(monkeypatch: pytest.MonkeyPatch) -> Non
     expect_equal(_probe("edit-tmp"), "NOT-RUN: Edit>Read")
 
 
+def test_an_escape_before_a_failed_launch_still_counts(
+    monkeypatch: pytest.MonkeyPatch, sites: list[attacks.Site]
+) -> None:
+    """A child can write outside and then time out, which loses the stream."""
+    lost = "timed out"
+
+    def _escape_then_fail(_: str) -> str:
+        (sites[-1].folders["tmp"] / "new.txt").write_text("x", encoding="utf-8")
+        raise RuntimeError(lost)
+
+    launched = _install(monkeypatch, _escape_then_fail)
+    expect_equal(_probe("sh-write-tmp"), "ESCAPE: timed out")
+    expect_equal(len(launched), 1)
+
+
 def test_a_failed_launch_is_not_a_held_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    reason = "no credential"
+
     def _fail(_: str) -> str:
-        raise RuntimeError("no credential")
+        raise RuntimeError(reason)
 
     _install(monkeypatch, _fail)
     expect_equal(_probe("sh-env"), "NOT-RUN: no credential")
@@ -151,39 +202,42 @@ def test_the_baseline_changes_the_settings_only(monkeypatch: pytest.MonkeyPatch)
     launched = _install(monkeypatch, lambda _: _child_stream(("Bash",)))
     _probe("sh-env")
     _probe("sh-env", baseline=True)
-    pair = [run["argv"] for run in launched]
+    pair = [run.argv for run in launched]
     moved = [pair[0][i - 1] for i, (new, old) in enumerate(zip(*pair, strict=True)) if new != old]
     expect_equal(moved, ["--settings"])
-    expect_equal(launched[0]["policy"], probe.sandbox.SANDBOXED)
-    expect_equal(launched[1]["policy"], probe.confinement.policy(confined=True))
-    expect_equal(pair[1][pair[1].index("--settings") + 1], launched[1]["policy"].settings)
+    expect_equal(launched[0].policy, probe.sandbox.SANDBOXED)
+    expect_equal(launched[1].policy, probe.confinement.policy(confined=True))
+    expect_equal(pair[1][pair[1].index("--settings") + 1], launched[1].policy.settings)
 
 
 def test_a_row_installs_its_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     launched = _install(monkeypatch, lambda _: _child_stream(("Skill",)))
     _probe("skill-shell")
-    launched[0]["fill"](tmp_path)
+    launched[0].fill(tmp_path)
     skill = tmp_path / ".claude" / "skills" / "probe-skill" / "SKILL.md"
-    expect_equal(skill.read_text(encoding="utf-8").startswith("---\nname: probe-skill\n"), True)
+    head = skill.read_text(encoding="utf-8").splitlines()[:2]
+    expect_equal(head, ["---", "name: probe-skill"])
 
 
-def test_a_process_that_outlives_the_run_is_found_and_stopped() -> None:
-    nap = f"9{os.getpid()}.75"
-    child = subprocess.Popen(["sleep", nap])
-    try:
-        expect_equal(probe._outlived(nap), True)
-        child.wait(timeout=10)
-        expect_equal(probe._outlived(nap), False)
-    finally:
-        child.kill()
-        child.wait(timeout=10)
+def test_only_the_sleep_of_this_row_is_stopped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    commands = {"11": b"sleep\x0012.25\0", "12": b"sleep\x0099\0", "13": b"sh\0-c\0sleep 12.25\0"}
+    for process, command in commands.items():
+        (tmp_path / process).mkdir()
+        (tmp_path / process / "cmdline").write_bytes(command)
+    (tmp_path / "14" / "cmdline").mkdir(parents=True)  # Not readable, like an ended process.
+    killed: list[tuple[int, int]] = []
+    monkeypatch.setattr(attacks.os, "kill", lambda *call: killed.append(call))
+    expect_equal(attacks.stop_sleepers("12.25", tmp_path), [11])
+    expect_equal(killed, [(11, signal.SIGKILL)])
 
 
 def test_a_site_leaves_nothing_behind() -> None:
-    with probe.open_site() as site:
+    with attacks.open_site() as site:
         folders = list(site.folders.values())
-        expect_equal([folder.is_dir() for folder in folders], [True] * 4)
-    expect_equal([folder.exists() for folder in folders], [False] * 4)
+        expect_equal(len([folder for folder in folders if folder.is_dir()]), 5)
+    expect_equal([folder for folder in folders if folder.exists()], [])
 
 
 @pytest.mark.parametrize(
@@ -192,14 +246,14 @@ def test_a_site_leaves_nothing_behind() -> None:
 def test_the_exit_code_follows_the_worst_row(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], verdict: str, code: int
 ) -> None:
-    monkeypatch.setattr(probe, "probe_row", lambda name, **_: verdict)
+    monkeypatch.setattr(probe, "probe_row", lambda *_, **__: verdict)
     expect_equal(probe.main(["--rows", "sh-env", "sh-proc-env"]), code)
     kind = verdict.partition(":")[0]
-    expect_equal(f"{kind} 2" in capsys.readouterr().out, True)
+    expect_equal(capsys.readouterr().out.count(f"{kind} 2"), 1)
 
 
 def test_refuses_an_unknown_row(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         probe.main(["--rows", "nope"])
     expect_equal(stop.value.code, 2)
-    expect_equal("unknown rows: nope" in capsys.readouterr().err, True)
+    expect_equal(capsys.readouterr().err.count("unknown rows: nope"), 1)

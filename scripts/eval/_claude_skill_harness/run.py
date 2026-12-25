@@ -63,13 +63,16 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import _claude_stream
 from _claude_cli import _ClaudeCLIProvider
-from _cli_credentials import ResolvedCredential
 
 from . import confinement, sandbox, workspace
 from .provider import PROVIDER_LABEL
+
+if TYPE_CHECKING:
+    from _cli_credentials import ResolvedCredential
 
 __all__ = [
     "HarnessReply",
@@ -159,7 +162,11 @@ def _requested_tools(tools: str, reference: str | None = None) -> tuple[str, ...
 
 
 def _policy(requested: tuple[str, ...], *, fixture: bool) -> confinement.Policy:
-    """Pick the confinement that the requested tools need."""
+    """Pick the confinement that the requested tools need.
+
+    Returns:
+        The sandbox for a tool that acts, else the read block or the base settings.
+    """
     if sandbox.ACTING_TOOLS.intersection(requested):
         return sandbox.SANDBOXED
     return confinement.policy(confined=bool(requested) or fixture)
@@ -241,19 +248,24 @@ def launch(
     fill: Callable[[Path], None],
     timeout: float,
 ) -> tuple[str, ResolvedCredential]:
-    """Run the CLI once in a fresh workspace and profile, and return its raw stream.
+    """Run the CLI once in a fresh workspace and profile.
 
-    Raises:
-        RuntimeError: No credential, a CLI too old for `policy`, a host the sandbox was
-            not probed on, or a failed fill or process.
+    It raises RuntimeError on a missing credential, a CLI too old for `policy`, a host the
+    sandbox was not probed on, and a failed fill or process.
+
+    Returns:
+        The raw stream, and the credential the run used.
     """
     executable = argv[0]
     provider = _ClaudeCLIProvider(executable=executable, timeout=timeout)
-    with tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile:
+    with (
+        tempfile.TemporaryDirectory(prefix="eval-claude-harness-") as profile,
+        sandbox.private_temp(enabled=policy is sandbox.SANDBOXED) as temp_env,
+    ):
         credential = provider._resolve_credential(executable)
         # Allowlisted, not inherited: this child loads the skill under test with
         # slash commands on, so no unrelated parent secret may reach it.
-        env = provider._build_env(Path(profile), credential, inherit=False)
+        env = provider._build_env(Path(profile), credential, inherit=False) | temp_env
         if policy is sandbox.SANDBOXED:
             sandbox.refuse_unproven_host(env, Path(profile))
         workspace.require_version(executable, env, policy.minimum)
