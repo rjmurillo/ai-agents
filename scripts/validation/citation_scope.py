@@ -27,13 +27,17 @@ _CLOSING_FENCE = re.compile(r"^\s*(?P<run>`{3,}|~{3,})\s*$")
 # Registration lists: one new entry shifts every later line, so a line number
 # into one goes stale on each addition and taxes unrelated documents (issue
 # #7844). Cite the entry or symbol by name instead.
-_NAME_ONLY_TARGETS = ("scripts/validation/pre_pr_sequence.py",)
+NAME_ONLY_TARGETS = ("scripts/validation/pre_pr_sequence.py",)
 NAME_ONLY_REASON = "line numbers here shift on every new entry; cite the gate or symbol by name"
 
 
 def is_name_only_target(cited: str) -> bool:
-    """Return whether cited, a repo path or a bare filename, must be cited by name."""
-    return any(cited in (path, path.rsplit("/", 1)[-1]) for path in _NAME_ONLY_TARGETS)
+    """Decide whether a cited file must be cited by gate or symbol name.
+
+    Returns:
+        True when cited, a repo path or a bare filename, is a registration list.
+    """
+    return any(cited in {path, path.rsplit("/", 1)[-1]} for path in NAME_ONLY_TARGETS)
 
 
 def _closes_fence(line: str, opener: str) -> bool:

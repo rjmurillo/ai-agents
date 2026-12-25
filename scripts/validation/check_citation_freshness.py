@@ -242,6 +242,7 @@ def _check_citation(
     match: re.Match[str],
     tracked: set[str],
     head_files: _HeadFileCache,
+    *,
     authored: bool,
 ) -> Finding | None:
     """Check one citation match; return a Finding or None.
@@ -264,23 +265,17 @@ def _check_citation(
     cited_lines, finding = _resolve_cited_range(
         citing_file, line_number, citation_text, cited_path, start, end, tracked, head_files
     )
+    anchors = _citation_anchors(
+        citation_text, line_text, segment, citing_lines, line_number, markdown
+    )
+    # Only a refusal comes back without lines, and it has nothing to relocate.
+    cited_lines = cited_lines or []
     if finding is not None:
         # A range refusal on a readable file is the moved-content case;
         # the hint that names the new line is what makes the repair
         # mechanical, so it is appended here too.
-        if cited_lines is not None:
-            anchors = _citation_anchors(
-                citation_text, line_text, segment, citing_lines, line_number, markdown
-            )
-            hint = _relocation_hint(anchors, cited_lines)
-            if hint:
-                finding = Finding(citing_file, line_number, citation_text, finding.reason + hint)
-        return finding
-    if cited_lines is None:
-        return None
-    anchors = _citation_anchors(
-        citation_text, line_text, segment, citing_lines, line_number, markdown
-    )
+        hint = _relocation_hint(anchors, cited_lines)
+        return Finding(citing_file, line_number, citation_text, finding.reason + hint)
     finding = _anchor_finding(
         citing_file, line_number, citation_text, anchors, cited_lines, start, end
     )
@@ -418,7 +413,7 @@ def _scan_added_lines(
                     match,
                     tracked,
                     head_files,
-                    authored,
+                    authored=authored,
                 )
                 if finding is not None:
                     findings.append(finding)

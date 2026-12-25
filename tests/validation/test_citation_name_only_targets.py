@@ -12,6 +12,7 @@ import pytest
 
 from scripts.validation import citation_reverse_pass as reverse
 from scripts.validation import citation_scope
+from tests.lib.expectations import expect, expect_equal
 from tests.validation.citation_freshness_helpers import (
     TARGET,
     _add_doc,
@@ -28,7 +29,7 @@ BY_NAME = "cite the gate or symbol by name"
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    """Return a repo whose base tracks a two-row registration list."""
+    # The base tracks a two-row registration list.
     repo = _repo(tmp_path)
     _git(repo, "checkout", "-q", "main")
     _add_doc(repo, SEQUENCE, '_SEQUENCE = (\n    _Gate("Alpha"),\n    _Gate("Beta"),\n)\n')
@@ -45,14 +46,13 @@ def test_line_citation_is_refused_even_when_it_is_accurate(
 
     code, out = _run(root, capsys)
 
-    assert code == 1
-    assert out.count(BY_NAME) == 1
+    expect_equal((code, out.count(BY_NAME)), (1, 1))
 
 
 def test_citation_by_name_passes(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _add_doc(root, "docs/notes.md", f'The "Alpha" gate in `{SEQUENCE}`.\n')
 
-    assert _run(root, capsys)[0] == 0
+    expect_equal(_run(root, capsys)[0], 0)
 
 
 def test_reasoned_ignore_marker_still_exempts(
@@ -61,7 +61,7 @@ def test_reasoned_ignore_marker_still_exempts(
     marker = f"<!-- {checker.IGNORE_MARKER} -- quotes a past review -->"
     _add_doc(root, "docs/notes.md", f"{marker}\nSee `{SEQUENCE}:2`.\n")
 
-    assert _run(root, capsys)[0] == 0
+    expect_equal(_run(root, capsys)[0], 0)
 
 
 @pytest.mark.parametrize("cited", [TARGET, f"other/{BARE}"])
@@ -72,7 +72,7 @@ def test_other_files_keep_line_citations(
         _add_doc(root, cited, "first = 1\nsecond = 2\n")
     _add_doc(root, "docs/notes.md", f"See `{cited}:2`.\n")
 
-    assert _run(root, capsys)[0] == 0
+    expect_equal(_run(root, capsys)[0], 0)
 
 
 def test_bare_name_is_reported_by_one_gate_only(
@@ -82,8 +82,8 @@ def test_bare_name_is_reported_by_one_gate_only(
     _add_doc(root, SEQUENCE, '_SEQUENCE = (\n    _Gate("New"),\n    _Gate("Alpha"),\n)\n')
     _add_doc(root, "docs/notes.md", f'The "Alpha" gate is at `{BARE}:2`.\n')
 
-    assert _run(root, capsys)[0] == 1
-    assert reverse.find_reverse_stale_citations(root, "main") == []
+    expect_equal(_run(root, capsys)[0], 1)
+    expect_equal(reverse.find_reverse_stale_citations(root, "main"), [])
 
 
 @pytest.mark.parametrize("cited", [SEQUENCE, BARE])
@@ -98,7 +98,7 @@ def test_unchanged_line_beside_an_edit_is_not_refused(
 
     code, out = _run(root, capsys)
 
-    assert (code, BY_NAME in out) == (0, False)
+    expect_equal((code, out.count(BY_NAME)), (0, 0))
 
 
 def test_citation_inside_a_fence_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -106,11 +106,11 @@ def test_citation_inside_a_fence_is_refused(root: Path, capsys: pytest.CaptureFi
 
     code, out = _run(root, capsys)
 
-    assert (code, out.count(BY_NAME)) == (1, 1)
+    expect_equal((code, out.count(BY_NAME)), (1, 1))
 
 
 def test_name_only_targets_exist() -> None:
     """A renamed registration list must not leave the rule pointing at nothing."""
     repo_root = Path(__file__).resolve().parents[2]
-    for path in citation_scope._NAME_ONLY_TARGETS:
-        assert (repo_root / path).is_file()
+    for path in citation_scope.NAME_ONLY_TARGETS:
+        expect((repo_root / path).is_file(), f"{path} is not in the repository")
