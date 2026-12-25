@@ -83,13 +83,15 @@ failure and keep the worker active.
 
 ### OpenAI fallback
 
-A provider failure is a route switch, never a park. It is a worker run on the
-Anthropic route that failed to start, or that ended on a provider error such as a
-429, a usage limit, or no credits. The fallback pick is the OpenAI fallback row
-above. A worker can already run on OpenAI, through a `quota_route` or a launch
-under the earlier ruling. A provider failure there is the same kind of switch,
-and that worker's fallback pick is its class pick. When one worker's run fails
-this way:
+A provider failure is a route switch, never a park. It is a worker run that
+failed to start, or that ended on a provider error such as a 429, a usage limit,
+or no credits. The fallback pick is always on the other provider:
+
+- For a route on Anthropic, it is the OpenAI fallback row above.
+- For a route on OpenAI, it is the worker's class pick. A `quota_route` or a
+  launch under the earlier ruling can put a worker there.
+
+When one worker's run fails this way:
 
 1. Record the failed run in `dispatch_cycles`. Save the switch as
    `fallback_route` in the [worker entry](README.md#state-contract): the
@@ -123,8 +125,8 @@ canary by cycle, so that either provider can end the outage:
 
 - First, the saved route without `fallback_route`. If this canary starts, clear
   the worker's `fallback_route`.
-- Next, the fallback pick. If this canary starts, save the pick and the
-  run ID as the worker's `fallback_route`.
+- Next, the fallback pick for the route of the first canary. If this canary
+  starts, save the pick and the run ID as the worker's `fallback_route`.
 
 Recovery nudges use saved routes. A worker whose run still fails then
 switches in the normal way. A recovery nudge to a worker with a pending switch is
