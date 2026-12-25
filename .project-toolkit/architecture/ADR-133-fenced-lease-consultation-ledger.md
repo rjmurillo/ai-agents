@@ -18,7 +18,7 @@ Accepted. The [review panel](../critique/ADR-133-debate-log.md) closed on
 2026-12-25 with three accepts, three disagree-and-commits, and no block. This
 record discharges Open Requirement 11 of
 [ADR-087](ADR-087-held-out-validated-improvement.md), which asked for it
-(issue #7688).
+(issue #7688, 2026-11-26).
 
 ## Context
 
@@ -70,8 +70,8 @@ number, because the protected resource remembers only the highest one it saw.
 Here the lock file itself is read inside the same guarded step as the write, so
 there is no older value to order against and no counter to persist.
 
-The rejection buffer keeps the old lock. Issue #7688 names the ledger, and a
-buffer race loses a rejection entry, not a consultation.
+The rejection buffer keeps the old lock. Issue #7688 (2026-11-26) names the
+ledger, and a buffer race loses a rejection entry, not a consultation.
 
 ## Prior Art Investigation
 
@@ -171,6 +171,6 @@ code ignores the guard and record files.
 
 ## References
 
-- Issue #7688.
+- Issue #7688 (2026-11-26).
 - [Claims ledger](../critique/ADR-133-claims-ledger.md) and
   [debate log](../critique/ADR-133-debate-log.md).

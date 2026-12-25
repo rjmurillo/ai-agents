@@ -19,7 +19,7 @@ Each Open Requirement now has a sub-issue of #7642:
 | 8, Thresholdout study | #7685 | Open |
 | 9, initial-cap policy | #7686 | Open; the controller path takes the cap from launcher config |
 | 10, fixed ledger root | #7687 | Open; the controller path takes the root from launcher config |
-| 11, expiring lock | #7688 | Closed by ADR-133 |
+| 11, expiring lock | #7688 (2026-11-26) | Closed by ADR-133 |
 | 12, corpus namespace | #7689 | Open |
 
 ## The controller

@@ -661,8 +661,8 @@ first for that reason.
     Closing it means requirement 1's controller, or a root pinned by whatever
     launches the loop.
 11. **A lock that expires rather than being cleared by hand.** Closed by
-    [ADR-133](ADR-133-fenced-lease-consultation-ledger.md) (#7688). A lock left
-    by a killed gate expires after 60 seconds, and the takeover is recorded. A
+    [ADR-133](ADR-133-fenced-lease-consultation-ledger.md) (#7688, 2026-11-26).
+    A lock left by a killed gate expires after 60 seconds, and the takeover is recorded. A
     ledger write renews the lock and is refused once another gate has taken it,
     so a holder paused before its write cannot charge after a takeover.
 12. **A corpus namespace with a trusted source.** Closed in the

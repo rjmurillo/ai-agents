@@ -2,7 +2,7 @@
 
 ## Summary
 
-- Issue #7688, ADR-087 Open Requirement 11. Reviewed 2026-12-25.
+- Issue #7688 (2026-11-26), ADR-087 Open Requirement 11. Reviewed 2026-12-25.
 - Outcome: consensus in round 1. Three accept, three disagree-and-commit, no
   block. Status moves to `accepted`.
 - Factual checks are in the [claims ledger](ADR-133-claims-ledger.md).
