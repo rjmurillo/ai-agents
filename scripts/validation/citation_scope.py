@@ -28,6 +28,7 @@ _CLOSING_FENCE = re.compile(r"^\s*(?P<run>`{3,}|~{3,})\s*$")
 # into one goes stale on each addition and taxes unrelated documents (issue
 # #7844). Cite the entry or symbol by name instead.
 _NAME_ONLY_TARGETS = ("scripts/validation/pre_pr_sequence.py",)
+NAME_ONLY_REASON = "line numbers here shift on every new entry; cite the gate or symbol by name"
 
 
 def is_name_only_target(cited: str) -> bool:

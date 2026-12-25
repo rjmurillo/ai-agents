@@ -86,6 +86,29 @@ def test_bare_name_is_reported_by_one_gate_only(
     assert reverse.find_reverse_stale_citations(root, "main") == []
 
 
+@pytest.mark.parametrize("cited", [SEQUENCE, BARE])
+def test_unchanged_line_beside_an_edit_is_not_refused(
+    root: Path, capsys: pytest.CaptureFixture[str], cited: str
+) -> None:
+    """The author did not write the neighbor line, so its citation is not theirs."""
+    _git(root, "checkout", "-q", "main")
+    _add_doc(root, "docs/notes.md", f'Old text.\nThe "Alpha" gate is at `{cited}:2`.\n')
+    _git(root, "checkout", "-q", "-B", "feature")
+    _add_doc(root, "docs/notes.md", f'New text.\nThe "Alpha" gate is at `{cited}:2`.\n')
+
+    code, out = _run(root, capsys)
+
+    assert (code, BY_NAME in out) == (0, False)
+
+
+def test_citation_inside_a_fence_is_refused(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _add_doc(root, "docs/notes.md", f"```text\n{SEQUENCE}:2\n```\n")
+
+    code, out = _run(root, capsys)
+
+    assert (code, out.count(BY_NAME)) == (1, 1)
+
+
 def test_name_only_targets_exist() -> None:
     """A renamed registration list must not leave the rule pointing at nothing."""
     repo_root = Path(__file__).resolve().parents[2]
