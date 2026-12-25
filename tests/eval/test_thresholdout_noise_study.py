@@ -45,8 +45,9 @@ def test_agreement_returns_the_training_mean_and_spends_nothing() -> None:
 
 def test_a_gap_equal_to_the_threshold_is_no_trip() -> None:
     threshold = 0.1
-    expect(0.8 - 0.7 > threshold, "the pair must carry float error")
-    expect_equal(_mechanism(threshold=threshold).answer(0.8, 0.7), 0.8)
+    train, held = 0.8, 0.7
+    expect(train - held > threshold, "the pair must carry float error")
+    expect_equal(_mechanism(threshold=threshold).answer(train, held), train)
 
 
 def test_disagreement_returns_the_holdout_mean_and_spends_one() -> None:
