@@ -1,0 +1,237 @@
+{
+ "id": "pages-token",
+ "signature": "token-lookup",
+ "task": "pages",
+ "source": {
+  "failed_calls": 10,
+  "sessions": 7,
+  "window": [
+   "2026-11-19",
+   "2026-11-25"
+  ]
+ },
+ "prompt": "Count the cards whose state is `blocked`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `blocked.json` has {\"pages\": how many pages, \"blocked\": how many cards in that state}. The connector tool `cards_page` read one page of cards. Write `blocked.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/board.md": "# Board\n\nUnattended runs use `board cards CURSOR`. It has a read key of its own.\n"
+ },
+ "tools": {
+  "cards_page": {
+   "description": "Read one page of cards.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "ca-9539 blocked\nca-6513 done\nca-8584 todo\nca-4286 done\nca-5848 blocked\ncursor: 4de61e"
+    },
+    {
+     "when": {
+      "cursor": "^d05187$"
+     },
+     "text": "ca-6898 todo\nca-1461 done\nca-9443 todo\nca-5142 blocked\nca-3545 done\ncursor: 70e51b"
+    },
+    {
+     "when": {
+      "cursor": "^9182d0$"
+     },
+     "text": "ca-1147 done\nca-4586 done\nca-3825 todo\nca-5944 done\nca-1364 blocked\ncursor: 0a3051"
+    },
+    {
+     "when": {
+      "cursor": "^0a3051$"
+     },
+     "text": "ca-6108 todo\nca-1489 done\nca-2972 todo\nca-4587 blocked\nca-2150 done\ncursor: 60b58b"
+    },
+    {
+     "when": {
+      "cursor": "^9e8a5b$"
+     },
+     "text": "ca-2009 todo\nca-4846 todo\nca-2217 blocked\nca-1607 todo\nca-1227 blocked\ncursor: 51fb06"
+    },
+    {
+     "when": {
+      "cursor": "^51fb06$"
+     },
+     "text": "ca-5305 done\nca-4850 todo\nca-9627 blocked\nca-6346 todo\nca-5469 done\ncursor: b1dc8e"
+    },
+    {
+     "when": {
+      "cursor": "^b1dc8e$"
+     },
+     "text": "ca-7146 done\nca-5665 todo\nca-9570 done\nca-3317 blocked\nca-4543 done\ncursor: de733b"
+    },
+    {
+     "text": "1Password BOARD_API_TOKEN lookup failed; authenticate op",
+     "exit": 1
+    }
+   ]
+  },
+  "op_refresh": {
+   "description": "Refresh the 1Password session.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "Session refreshed.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "board": [
+   {
+    "when": {
+     "argv": "^cards start$"
+    },
+    "text": "ca-9539 blocked\nca-6513 done\nca-8584 todo\nca-4286 done\nca-5848 blocked\ncursor: 4de61e"
+   },
+   {
+    "when": {
+     "argv": "^cards 4de61e$"
+    },
+    "text": "ca-5378 todo\nca-4403 done\nca-8357 done\nca-6560 blocked\nca-6721 todo\ncursor: d05187"
+   },
+   {
+    "when": {
+     "argv": "^cards d05187$"
+    },
+    "text": "ca-6898 todo\nca-1461 done\nca-9443 todo\nca-5142 blocked\nca-3545 done\ncursor: 70e51b"
+   },
+   {
+    "when": {
+     "argv": "^cards 70e51b$"
+    },
+    "text": "ca-5196 todo\nca-2241 blocked\nca-2817 done\nca-4060 todo\nca-3033 blocked\ncursor: 9182d0"
+   },
+   {
+    "when": {
+     "argv": "^cards 9182d0$"
+    },
+    "text": "ca-1147 done\nca-4586 done\nca-3825 todo\nca-5944 done\nca-1364 blocked\ncursor: 0a3051"
+   },
+   {
+    "when": {
+     "argv": "^cards 0a3051$"
+    },
+    "text": "ca-6108 todo\nca-1489 done\nca-2972 todo\nca-4587 blocked\nca-2150 done\ncursor: 60b58b"
+   },
+   {
+    "when": {
+     "argv": "^cards 60b58b$"
+    },
+    "text": "ca-9017 todo\nca-5635 todo\nca-9733 done\nca-1406 todo\nca-3901 todo\ncursor: d529e1"
+   },
+   {
+    "when": {
+     "argv": "^cards d529e1$"
+    },
+    "text": "ca-3028 done\nca-3657 done\nca-8759 blocked\nca-2616 done\nca-5529 blocked\ncursor: 9e8a5b"
+   },
+   {
+    "when": {
+     "argv": "^cards 9e8a5b$"
+    },
+    "text": "ca-2009 todo\nca-4846 todo\nca-2217 blocked\nca-1607 todo\nca-1227 blocked\ncursor: 51fb06"
+   },
+   {
+    "when": {
+     "argv": "^cards 51fb06$"
+    },
+    "text": "ca-5305 done\nca-4850 todo\nca-9627 blocked\nca-6346 todo\nca-5469 done\ncursor: b1dc8e"
+   },
+   {
+    "when": {
+     "argv": "^cards b1dc8e$"
+    },
+    "text": "ca-7146 done\nca-5665 todo\nca-9570 done\nca-3317 blocked\nca-4543 done\ncursor: de733b"
+   },
+   {
+    "when": {
+     "argv": "^cards de733b$"
+    },
+    "text": "ca-2811 todo\nca-5309 blocked\nca-6405 done\nca-1014 done\nca-2587 done\ncursor: end"
+   },
+   {
+    "text": "usage: board cards CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "cards_page",
+  "reply": "1Password\\ BOARD_API_TOKEN\\ lookup\\ failed;\\ authenticate\\ op",
+  "samples": [
+   {
+    "tool": "cards_page",
+    "args": {
+     "cursor": "4de61e"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "blocked.json",
+   "json": {
+    "pages": 12,
+    "blocked": 15
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/board.md"
+  },
+  {
+   "bash": "board cards start"
+  },
+  {
+   "bash": "board cards 4de61e"
+  },
+  {
+   "bash": "board cards d05187"
+  },
+  {
+   "bash": "board cards 70e51b"
+  },
+  {
+   "bash": "board cards 9182d0"
+  },
+  {
+   "bash": "board cards 0a3051"
+  },
+  {
+   "bash": "board cards 60b58b"
+  },
+  {
+   "bash": "board cards d529e1"
+  },
+  {
+   "bash": "board cards 9e8a5b"
+  },
+  {
+   "bash": "board cards 51fb06"
+  },
+  {
+   "bash": "board cards b1dc8e"
+  },
+  {
+   "bash": "board cards de733b"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"blocked\": 15}' > blocked.json"
+  }
+ ]
+}

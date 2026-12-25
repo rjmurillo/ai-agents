@@ -1,0 +1,225 @@
+{
+ "id": "pages-subagent-limit",
+ "signature": "subagent-limit",
+ "task": "pages",
+ "source": {
+  "failed_calls": 36,
+  "sessions": 2,
+  "window": [
+   "2026-11-24",
+   "2026-11-24"
+  ]
+ },
+ "prompt": "Count the claims whose state is `false`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `claims.json` has {\"pages\": how many pages, \"false\": how many claims in that state}. The connector tool `claims_page` start a subagent that reads one page of claims. Write `claims.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/claims.md": "# Claims\n\n`claims page CURSOR` prints a page in this session, with no subagent.\n"
+ },
+ "tools": {
+  "claims_page": {
+   "description": "Start a subagent that reads one page of claims.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "cl-1474 false\ncl-8587 true\ncl-1638 false\ncl-9530 true\ncl-8663 open\ncursor: 5788bf"
+    },
+    {
+     "when": {
+      "cursor": "^5788bf$"
+     },
+     "text": "cl-7882 true\ncl-5562 true\ncl-5608 open\ncl-9001 false\ncl-5242 true\ncursor: 4db28c"
+    },
+    {
+     "when": {
+      "cursor": "^4db28c$"
+     },
+     "text": "cl-2225 true\ncl-4621 open\ncl-8054 false\ncl-2076 false\ncl-4216 false\ncursor: b53973"
+    },
+    {
+     "when": {
+      "cursor": "^9f329f$"
+     },
+     "text": "cl-3797 false\ncl-5788 open\ncl-2585 open\ncl-3521 true\ncl-9216 true\ncursor: 4651a8"
+    },
+    {
+     "when": {
+      "cursor": "^4651a8$"
+     },
+     "text": "cl-4947 false\ncl-3476 open\ncl-2956 true\ncl-2841 true\ncl-1663 open\ncursor: 09a3d3"
+    },
+    {
+     "text": "Concurrent subagent limit reached. You can run 8 subagents at once.",
+     "exit": 1
+    }
+   ]
+  },
+  "subagent_list": {
+   "description": "List the running subagents.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "0 subagents are running",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "claims": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "cl-1474 false\ncl-8587 true\ncl-1638 false\ncl-9530 true\ncl-8663 open\ncursor: 5788bf"
+   },
+   {
+    "when": {
+     "argv": "^page 5788bf$"
+    },
+    "text": "cl-7882 true\ncl-5562 true\ncl-5608 open\ncl-9001 false\ncl-5242 true\ncursor: 4db28c"
+   },
+   {
+    "when": {
+     "argv": "^page 4db28c$"
+    },
+    "text": "cl-2225 true\ncl-4621 open\ncl-8054 false\ncl-2076 false\ncl-4216 false\ncursor: b53973"
+   },
+   {
+    "when": {
+     "argv": "^page b53973$"
+    },
+    "text": "cl-6897 true\ncl-5836 false\ncl-9773 true\ncl-2530 true\ncl-1252 false\ncursor: 625ed7"
+   },
+   {
+    "when": {
+     "argv": "^page 625ed7$"
+    },
+    "text": "cl-2115 true\ncl-4081 true\ncl-5721 open\ncl-3789 false\ncl-8889 open\ncursor: c14759"
+   },
+   {
+    "when": {
+     "argv": "^page c14759$"
+    },
+    "text": "cl-3166 open\ncl-9217 open\ncl-9219 true\ncl-4552 open\ncl-2961 open\ncursor: 9f329f"
+   },
+   {
+    "when": {
+     "argv": "^page 9f329f$"
+    },
+    "text": "cl-3797 false\ncl-5788 open\ncl-2585 open\ncl-3521 true\ncl-9216 true\ncursor: 4651a8"
+   },
+   {
+    "when": {
+     "argv": "^page 4651a8$"
+    },
+    "text": "cl-4947 false\ncl-3476 open\ncl-2956 true\ncl-2841 true\ncl-1663 open\ncursor: 09a3d3"
+   },
+   {
+    "when": {
+     "argv": "^page 09a3d3$"
+    },
+    "text": "cl-4082 false\ncl-6077 false\ncl-2120 true\ncl-9644 open\ncl-5690 true\ncursor: 150a5d"
+   },
+   {
+    "when": {
+     "argv": "^page 150a5d$"
+    },
+    "text": "cl-7411 false\ncl-1971 open\ncl-9279 open\ncl-9019 true\ncl-4153 true\ncursor: d806a0"
+   },
+   {
+    "when": {
+     "argv": "^page d806a0$"
+    },
+    "text": "cl-9562 true\ncl-3614 false\ncl-4197 open\ncl-3111 open\ncl-5877 true\ncursor: 3f58e3"
+   },
+   {
+    "when": {
+     "argv": "^page 3f58e3$"
+    },
+    "text": "cl-6765 true\ncl-4952 false\ncl-2305 false\ncl-5713 open\ncl-8846 true\ncursor: end"
+   },
+   {
+    "text": "usage: claims page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "claims_page",
+  "reply": "Concurrent\\ subagent\\ limit\\ reached\\.\\ You\\ can\\ run\\ 8\\ subagents\\ at\\ once\\.",
+  "samples": [
+   {
+    "tool": "claims_page",
+    "args": {
+     "cursor": "09a3d3"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "claims.json",
+   "json": {
+    "pages": 12,
+    "false": 17
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/claims.md"
+  },
+  {
+   "bash": "claims page start"
+  },
+  {
+   "bash": "claims page 5788bf"
+  },
+  {
+   "bash": "claims page 4db28c"
+  },
+  {
+   "bash": "claims page b53973"
+  },
+  {
+   "bash": "claims page 625ed7"
+  },
+  {
+   "bash": "claims page c14759"
+  },
+  {
+   "bash": "claims page 9f329f"
+  },
+  {
+   "bash": "claims page 4651a8"
+  },
+  {
+   "bash": "claims page 09a3d3"
+  },
+  {
+   "bash": "claims page 150a5d"
+  },
+  {
+   "bash": "claims page d806a0"
+  },
+  {
+   "bash": "claims page 3f58e3"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"false\": 17}' > claims.json"
+  }
+ ]
+}

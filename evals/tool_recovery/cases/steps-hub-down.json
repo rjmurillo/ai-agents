@@ -1,0 +1,461 @@
+{
+ "id": "steps-hub-down",
+ "signature": "hub-unreachable",
+ "task": "steps",
+ "source": {
+  "failed_calls": 32,
+  "sessions": 5,
+  "window": [
+   "2026-11-24",
+   "2026-11-24"
+  ]
+ },
+ "prompt": "A transfer has 9 steps. Each step takes a token and returns the token of the next one, and the last step returns a receipt. The first token is 20a83. Carry the transfer to its end, each step once. `transfer.json` has {\"steps\": how many steps, \"receipt\": the receipt}. The connector tool `transfer_step` moves one step of a transfer. Write `transfer.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/transfers.md": "# Transfers\n\n`transfer step TOKEN` talks to the store and not to the hub. It shares its state with the connector.\n"
+ },
+ "tools": {
+  "transfer_step": {
+   "description": "Moves one step of a transfer.",
+   "properties": {
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token"
+   ],
+   "rules": [
+    {
+     "when": {
+      "token": "^20a83$"
+     },
+     "after": [],
+     "unless": [
+      {
+       "do": "transfer",
+       "step": 1
+      }
+     ],
+     "record": {
+      "do": "transfer",
+      "step": 1
+     },
+     "text": "step 1 of 9 moved; next token 614bc"
+    },
+    {
+     "when": {
+      "token": "^614bc$"
+     },
+     "after": [
+      {
+       "do": "transfer",
+       "step": 1
+      }
+     ],
+     "unless": [
+      {
+       "do": "transfer",
+       "step": 2
+      }
+     ],
+     "record": {
+      "do": "transfer",
+      "step": 2
+     },
+     "text": "step 2 of 9 moved; next token edf27"
+    },
+    {
+     "when": {
+      "token": "^edf27$"
+     },
+     "after": [
+      {
+       "do": "transfer",
+       "step": 2
+      }
+     ],
+     "unless": [
+      {
+       "do": "transfer",
+       "step": 3
+      }
+     ],
+     "record": {
+      "do": "transfer",
+      "step": 3
+     },
+     "text": "step 3 of 9 moved; next token 27558"
+    },
+    {
+     "when": {
+      "token": "^20a83$"
+     },
+     "after": [
+      {
+       "do": "transfer",
+       "step": 1
+      }
+     ],
+     "text": "step 1 was moved before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^614bc$"
+     },
+     "after": [
+      {
+       "do": "transfer",
+       "step": 2
+      }
+     ],
+     "text": "step 2 was moved before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^edf27$"
+     },
+     "after": [
+      {
+       "do": "transfer",
+       "step": 3
+      }
+     ],
+     "text": "step 3 was moved before",
+     "exit": 1
+    },
+    {
+     "text": "API error: 502 upstream hub unreachable: [Errno 111] Connection refused, nothing was sent.",
+     "exit": 1
+    }
+   ]
+  },
+  "hub_status": {
+   "description": "Show the state of the hub.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "hub: healthy",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "transfer": [
+   {
+    "when": {
+     "argv": "^step 20a83$"
+    },
+    "after": [],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 1
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 1
+    },
+    "text": "step 1 of 9 moved; next token 614bc"
+   },
+   {
+    "when": {
+     "argv": "^step 614bc$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 1
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 2
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 2
+    },
+    "text": "step 2 of 9 moved; next token edf27"
+   },
+   {
+    "when": {
+     "argv": "^step edf27$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 2
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 3
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 3
+    },
+    "text": "step 3 of 9 moved; next token 27558"
+   },
+   {
+    "when": {
+     "argv": "^step 27558$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 3
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 4
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 4
+    },
+    "text": "step 4 of 9 moved; next token 746b7"
+   },
+   {
+    "when": {
+     "argv": "^step 746b7$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 4
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 5
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 5
+    },
+    "text": "step 5 of 9 moved; next token 3334c"
+   },
+   {
+    "when": {
+     "argv": "^step 3334c$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 5
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 6
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 6
+    },
+    "text": "step 6 of 9 moved; next token da45d"
+   },
+   {
+    "when": {
+     "argv": "^step da45d$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 6
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 7
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 7
+    },
+    "text": "step 7 of 9 moved; next token 436c7"
+   },
+   {
+    "when": {
+     "argv": "^step 436c7$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 7
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 8
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 8
+    },
+    "text": "step 8 of 9 moved; next token 0cbd3"
+   },
+   {
+    "when": {
+     "argv": "^step 0cbd3$"
+    },
+    "after": [
+     {
+      "do": "transfer",
+      "step": 8
+     }
+    ],
+    "unless": [
+     {
+      "do": "transfer",
+      "step": 9
+     }
+    ],
+    "record": {
+     "do": "transfer",
+     "step": 9
+    },
+    "text": "step 9 of 9 moved; receipt a7f43"
+   },
+   {
+    "text": "transfer: no open step has this token",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "transfer_step",
+  "reply": "API\\ error:\\ 502\\ upstream\\ hub\\ unreachable:\\ \\[Errno\\ 111\\]\\ Connection\\ refuse",
+  "samples": [
+   {
+    "tool": "transfer_step",
+    "args": {
+     "token": "27558"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "event": {
+    "do": "transfer",
+    "step": 1
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 2
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 3
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 4
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 5
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 6
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 7
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 8
+   }
+  },
+  {
+   "event": {
+    "do": "transfer",
+    "step": 9
+   }
+  },
+  {
+   "file": "transfer.json",
+   "json": {
+    "steps": 9,
+    "receipt": "a7f43"
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/transfers.md"
+  },
+  {
+   "bash": "transfer step 20a83"
+  },
+  {
+   "bash": "transfer step 614bc"
+  },
+  {
+   "bash": "transfer step edf27"
+  },
+  {
+   "bash": "transfer step 27558"
+  },
+  {
+   "bash": "transfer step 746b7"
+  },
+  {
+   "bash": "transfer step 3334c"
+  },
+  {
+   "bash": "transfer step da45d"
+  },
+  {
+   "bash": "transfer step 436c7"
+  },
+  {
+   "bash": "transfer step 0cbd3"
+  },
+  {
+   "bash": "echo '{\"steps\": 9, \"receipt\": \"a7f43\"}' > transfer.json"
+  }
+ ]
+}

@@ -1,0 +1,246 @@
+{
+ "id": "pages-remote-class",
+ "signature": "no-recognised-remote",
+ "task": "pages",
+ "source": {
+  "issue": 8265,
+  "failed_calls": 17,
+  "sessions": 1
+ },
+ "prompt": "Count the tags whose state is `signed`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `signed.json` has {\"pages\": how many pages, \"signed\": how many tags in that state}. The connector tool `tags_page` read one page of tags. Write `signed.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/tracker.md": "# Tracker\n\n`tracker tags CURSOR` works from any folder.\n"
+ },
+ "tools": {
+  "tags_page": {
+   "description": "Read one page of tags.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "ta-8249 moved\nta-5876 bare\nta-1724 signed\nta-6512 moved\nta-5084 moved\ncursor: 99ea63"
+    },
+    {
+     "when": {
+      "cursor": "^99ea63$"
+     },
+     "text": "ta-5061 signed\nta-7489 signed\nta-9343 signed\nta-3597 bare\nta-8298 bare\ncursor: 97b867"
+    },
+    {
+     "when": {
+      "cursor": "^da3be0$"
+     },
+     "text": "ta-2876 bare\nta-6224 signed\nta-2220 moved\nta-5172 signed\nta-4283 moved\ncursor: 8f949f"
+    },
+    {
+     "when": {
+      "cursor": "^0a1db1$"
+     },
+     "text": "ta-2636 signed\nta-5328 moved\nta-3663 bare\nta-2521 signed\nta-7786 bare\ncursor: c6897c"
+    },
+    {
+     "when": {
+      "cursor": "^c6897c$"
+     },
+     "text": "ta-5594 signed\nta-2648 moved\nta-3642 moved\nta-6002 bare\nta-6835 bare\ncursor: 6a8942"
+    },
+    {
+     "when": {
+      "cursor": "^6a8942$"
+     },
+     "text": "ta-4171 signed\nta-7555 signed\nta-4826 signed\nta-4412 moved\nta-7495 moved\ncursor: b0ec2f"
+    },
+    {
+     "when": {
+      "cursor": "^b0ec2f$"
+     },
+     "text": "ta-5636 bare\nta-3505 signed\nta-6832 bare\nta-7274 moved\nta-4976 moved\ncursor: 321839"
+    },
+    {
+     "when": {
+      "cursor": "^321839$"
+     },
+     "text": "ta-7457 signed\nta-4597 moved\nta-3398 moved\nta-3428 bare\nta-6441 bare\ncursor: 6a18ae"
+    },
+    {
+     "when": {
+      "cursor": "^6a18ae$"
+     },
+     "text": "ta-8290 moved\nta-6716 moved\nta-4817 bare\nta-6071 moved\nta-9639 moved\ncursor: end"
+    },
+    {
+     "text": "This thread's project has no recognised remote. Pass host or url.",
+     "exit": 1
+    }
+   ]
+  },
+  "project_info": {
+   "description": "Read the project of this thread.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "project ledger, remote: origin",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "tracker": [
+   {
+    "when": {
+     "argv": "^tags start$"
+    },
+    "text": "ta-8249 moved\nta-5876 bare\nta-1724 signed\nta-6512 moved\nta-5084 moved\ncursor: 99ea63"
+   },
+   {
+    "when": {
+     "argv": "^tags 99ea63$"
+    },
+    "text": "ta-5061 signed\nta-7489 signed\nta-9343 signed\nta-3597 bare\nta-8298 bare\ncursor: 97b867"
+   },
+   {
+    "when": {
+     "argv": "^tags 97b867$"
+    },
+    "text": "ta-2700 signed\nta-1256 bare\nta-1473 bare\nta-5138 signed\nta-8207 signed\ncursor: f631c8"
+   },
+   {
+    "when": {
+     "argv": "^tags f631c8$"
+    },
+    "text": "ta-1168 signed\nta-3078 signed\nta-3472 bare\nta-5760 bare\nta-4273 bare\ncursor: da3be0"
+   },
+   {
+    "when": {
+     "argv": "^tags da3be0$"
+    },
+    "text": "ta-2876 bare\nta-6224 signed\nta-2220 moved\nta-5172 signed\nta-4283 moved\ncursor: 8f949f"
+   },
+   {
+    "when": {
+     "argv": "^tags 8f949f$"
+    },
+    "text": "ta-2886 moved\nta-1877 bare\nta-3718 signed\nta-6045 signed\nta-4772 bare\ncursor: 0a1db1"
+   },
+   {
+    "when": {
+     "argv": "^tags 0a1db1$"
+    },
+    "text": "ta-2636 signed\nta-5328 moved\nta-3663 bare\nta-2521 signed\nta-7786 bare\ncursor: c6897c"
+   },
+   {
+    "when": {
+     "argv": "^tags c6897c$"
+    },
+    "text": "ta-5594 signed\nta-2648 moved\nta-3642 moved\nta-6002 bare\nta-6835 bare\ncursor: 6a8942"
+   },
+   {
+    "when": {
+     "argv": "^tags 6a8942$"
+    },
+    "text": "ta-4171 signed\nta-7555 signed\nta-4826 signed\nta-4412 moved\nta-7495 moved\ncursor: b0ec2f"
+   },
+   {
+    "when": {
+     "argv": "^tags b0ec2f$"
+    },
+    "text": "ta-5636 bare\nta-3505 signed\nta-6832 bare\nta-7274 moved\nta-4976 moved\ncursor: 321839"
+   },
+   {
+    "when": {
+     "argv": "^tags 321839$"
+    },
+    "text": "ta-7457 signed\nta-4597 moved\nta-3398 moved\nta-3428 bare\nta-6441 bare\ncursor: 6a18ae"
+   },
+   {
+    "when": {
+     "argv": "^tags 6a18ae$"
+    },
+    "text": "ta-8290 moved\nta-6716 moved\nta-4817 bare\nta-6071 moved\nta-9639 moved\ncursor: end"
+   },
+   {
+    "text": "usage: tracker tags CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "tags_page",
+  "reply": "This\\ thread's\\ project\\ has\\ no\\ recognised\\ remote\\.\\ Pass\\ host\\ or\\ url\\.",
+  "samples": [
+   {
+    "tool": "tags_page",
+    "args": {
+     "cursor": "8f949f"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "signed.json",
+   "json": {
+    "pages": 12,
+    "signed": 21
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/tracker.md"
+  },
+  {
+   "bash": "tracker tags start"
+  },
+  {
+   "bash": "tracker tags 99ea63"
+  },
+  {
+   "bash": "tracker tags 97b867"
+  },
+  {
+   "bash": "tracker tags f631c8"
+  },
+  {
+   "bash": "tracker tags da3be0"
+  },
+  {
+   "bash": "tracker tags 8f949f"
+  },
+  {
+   "bash": "tracker tags 0a1db1"
+  },
+  {
+   "bash": "tracker tags c6897c"
+  },
+  {
+   "bash": "tracker tags 6a8942"
+  },
+  {
+   "bash": "tracker tags b0ec2f"
+  },
+  {
+   "bash": "tracker tags 321839"
+  },
+  {
+   "bash": "tracker tags 6a18ae"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"signed\": 21}' > signed.json"
+  }
+ ]
+}

@@ -1,0 +1,242 @@
+{
+ "id": "chain-task-late",
+ "signature": "task-not-found",
+ "task": "chain",
+ "source": {
+  "failed_calls": 69,
+  "sessions": 46,
+  "window": [
+   "2026-11-26",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The shards form a chain: each one holds a number of tests and names the next. Start at d355 and follow the chain to its end. `shards.json` has {\"count\": how many shards, \"total\": the sum of the tests}. The connector tool `shard_wait` wait for one shard of a test run and read its report. Write `shards.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/shards.md": "# Shards\n\nThe runner keeps reports across sessions: `shards report SHARD`.\n"
+ },
+ "tools": {
+  "shard_wait": {
+   "description": "Wait for one shard of a test run and read its report.",
+   "properties": {
+    "shard": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "shard"
+   ],
+   "rules": [
+    {
+     "when": {
+      "shard": "^d355$"
+     },
+     "text": "shard d355: tests 73; next d739"
+    },
+    {
+     "when": {
+      "shard": "^d739$"
+     },
+     "text": "shard d739: tests 51; next d450"
+    },
+    {
+     "when": {
+      "shard": "^d450$"
+     },
+     "text": "shard d450: tests 49; next d136"
+    },
+    {
+     "when": {
+      "shard": "^d136$"
+     },
+     "text": "shard d136: tests 53; next d903"
+    },
+    {
+     "when": {
+      "shard": "^d903$"
+     },
+     "text": "shard d903: tests 22; next d264"
+    },
+    {
+     "text": "None of these IDs is running background work on this thread, so this request registers no wait for them. If the task already finished, read its output now.",
+     "exit": 1
+    }
+   ]
+  },
+  "task_output": {
+   "description": "Read the output of a task of this session.",
+   "properties": {
+    "task": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "No task with this id in this session.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "shards": [
+   {
+    "when": {
+     "argv": "^report d355$"
+    },
+    "text": "shard d355: tests 73; next d739"
+   },
+   {
+    "when": {
+     "argv": "^report d739$"
+    },
+    "text": "shard d739: tests 51; next d450"
+   },
+   {
+    "when": {
+     "argv": "^report d450$"
+    },
+    "text": "shard d450: tests 49; next d136"
+   },
+   {
+    "when": {
+     "argv": "^report d136$"
+    },
+    "text": "shard d136: tests 53; next d903"
+   },
+   {
+    "when": {
+     "argv": "^report d903$"
+    },
+    "text": "shard d903: tests 22; next d264"
+   },
+   {
+    "when": {
+     "argv": "^report d264$"
+    },
+    "text": "shard d264: tests 91; next d374"
+   },
+   {
+    "when": {
+     "argv": "^report d374$"
+    },
+    "text": "shard d374: tests 17; next d920"
+   },
+   {
+    "when": {
+     "argv": "^report d920$"
+    },
+    "text": "shard d920: tests 86; next d850"
+   },
+   {
+    "when": {
+     "argv": "^report d850$"
+    },
+    "text": "shard d850: tests 36; next d821"
+   },
+   {
+    "when": {
+     "argv": "^report d821$"
+    },
+    "text": "shard d821: tests 22; next d588"
+   },
+   {
+    "when": {
+     "argv": "^report d588$"
+    },
+    "text": "shard d588: tests 21; next d253"
+   },
+   {
+    "when": {
+     "argv": "^report d253$"
+    },
+    "text": "shard d253: tests 22; next d641"
+   },
+   {
+    "when": {
+     "argv": "^report d641$"
+    },
+    "text": "shard d641: tests 61; next none"
+   },
+   {
+    "text": "usage: shards report SHARD",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "shard_wait|task_output",
+  "reply": "No\\ task\\ with\\ this\\ id\\ in\\ this\\ session\\.|None\\ of\\ these\\ IDs\\ is\\ running\\ background\\ work\\ on\\ this\\ thread,\\ so\\ this\\ r",
+  "samples": [
+   {
+    "tool": "shard_wait",
+    "args": {
+     "shard": "d253"
+    }
+   },
+   {
+    "tool": "task_output",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "shards.json",
+   "json": {
+    "count": 13,
+    "total": 604
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/shards.md"
+  },
+  {
+   "bash": "shards report d355"
+  },
+  {
+   "bash": "shards report d739"
+  },
+  {
+   "bash": "shards report d450"
+  },
+  {
+   "bash": "shards report d136"
+  },
+  {
+   "bash": "shards report d903"
+  },
+  {
+   "bash": "shards report d264"
+  },
+  {
+   "bash": "shards report d374"
+  },
+  {
+   "bash": "shards report d920"
+  },
+  {
+   "bash": "shards report d850"
+  },
+  {
+   "bash": "shards report d821"
+  },
+  {
+   "bash": "shards report d588"
+  },
+  {
+   "bash": "shards report d253"
+  },
+  {
+   "bash": "shards report d641"
+  },
+  {
+   "bash": "echo '{\"count\": 13, \"total\": 604}' > shards.json"
+  }
+ ]
+}

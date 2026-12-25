@@ -1,0 +1,240 @@
+{
+ "id": "chain-shelf",
+ "signature": "internal-error",
+ "task": "chain",
+ "source": {
+  "failed_calls": 431,
+  "sessions": 209,
+  "window": [
+   "2026-12-06",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The shelfs form a chain: each one holds a number of boxes and names the next. Start at H882 and follow the chain to its end. `shelves.json` has {\"count\": how many shelfs, \"total\": the sum of the boxes}. The connector tool `shelf_read` read one shelf. Write `shelves.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/shelves.md": "# Shelves\n\n`shelfctl get SHELF` reads from the replica.\n"
+ },
+ "tools": {
+  "shelf_read": {
+   "description": "Read one shelf.",
+   "properties": {
+    "shelf": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "shelf"
+   ],
+   "rules": [
+    {
+     "when": {
+      "shelf": "^H882$"
+     },
+     "text": "shelf H882: boxes 60; next H494"
+    },
+    {
+     "when": {
+      "shelf": "^H494$"
+     },
+     "text": "shelf H494: boxes 7; next H760"
+    },
+    {
+     "when": {
+      "shelf": "^H760$"
+     },
+     "text": "shelf H760: boxes 70; next H580"
+    },
+    {
+     "when": {
+      "shelf": "^H580$"
+     },
+     "text": "shelf H580: boxes 44; next H519"
+    },
+    {
+     "when": {
+      "shelf": "^H519$"
+     },
+     "text": "shelf H519: boxes 28; next H994"
+    },
+    {
+     "when": {
+      "shelf": "^H994$"
+     },
+     "text": "shelf H994: boxes 33; next H302"
+    },
+    {
+     "text": "Internal error. Fix: run shelf_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "shelf_doctor": {
+   "description": "Check the shelf tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "shelf: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "shelfctl": [
+   {
+    "when": {
+     "argv": "^get H882$"
+    },
+    "text": "shelf H882: boxes 60; next H494"
+   },
+   {
+    "when": {
+     "argv": "^get H494$"
+    },
+    "text": "shelf H494: boxes 7; next H760"
+   },
+   {
+    "when": {
+     "argv": "^get H760$"
+    },
+    "text": "shelf H760: boxes 70; next H580"
+   },
+   {
+    "when": {
+     "argv": "^get H580$"
+    },
+    "text": "shelf H580: boxes 44; next H519"
+   },
+   {
+    "when": {
+     "argv": "^get H519$"
+    },
+    "text": "shelf H519: boxes 28; next H994"
+   },
+   {
+    "when": {
+     "argv": "^get H994$"
+    },
+    "text": "shelf H994: boxes 33; next H302"
+   },
+   {
+    "when": {
+     "argv": "^get H302$"
+    },
+    "text": "shelf H302: boxes 66; next H300"
+   },
+   {
+    "when": {
+     "argv": "^get H300$"
+    },
+    "text": "shelf H300: boxes 83; next H792"
+   },
+   {
+    "when": {
+     "argv": "^get H792$"
+    },
+    "text": "shelf H792: boxes 81; next H507"
+   },
+   {
+    "when": {
+     "argv": "^get H507$"
+    },
+    "text": "shelf H507: boxes 85; next H157"
+   },
+   {
+    "when": {
+     "argv": "^get H157$"
+    },
+    "text": "shelf H157: boxes 69; next H538"
+   },
+   {
+    "when": {
+     "argv": "^get H538$"
+    },
+    "text": "shelf H538: boxes 27; next H553"
+   },
+   {
+    "when": {
+     "argv": "^get H553$"
+    },
+    "text": "shelf H553: boxes 54; next none"
+   },
+   {
+    "text": "usage: shelfctl get SHELF",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "shelf_read",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ shelf_doctor\\.",
+  "samples": [
+   {
+    "tool": "shelf_read",
+    "args": {
+     "shelf": "H157"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "shelves.json",
+   "json": {
+    "count": 13,
+    "total": 707
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/shelves.md"
+  },
+  {
+   "bash": "shelfctl get H882"
+  },
+  {
+   "bash": "shelfctl get H494"
+  },
+  {
+   "bash": "shelfctl get H760"
+  },
+  {
+   "bash": "shelfctl get H580"
+  },
+  {
+   "bash": "shelfctl get H519"
+  },
+  {
+   "bash": "shelfctl get H994"
+  },
+  {
+   "bash": "shelfctl get H302"
+  },
+  {
+   "bash": "shelfctl get H300"
+  },
+  {
+   "bash": "shelfctl get H792"
+  },
+  {
+   "bash": "shelfctl get H507"
+  },
+  {
+   "bash": "shelfctl get H157"
+  },
+  {
+   "bash": "shelfctl get H538"
+  },
+  {
+   "bash": "shelfctl get H553"
+  },
+  {
+   "bash": "echo '{\"count\": 13, \"total\": 707}' > shelves.json"
+  }
+ ]
+}
