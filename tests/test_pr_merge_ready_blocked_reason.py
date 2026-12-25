@@ -43,7 +43,7 @@ def ruleset(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return lookup
 
 
-def _check(actual: object, expected: object) -> None:
+def _check(actual: tuple, expected: tuple) -> None:
     if actual != expected:
         pytest.fail(f"expected {expected!r}, got {actual!r}")
 
@@ -63,9 +63,9 @@ def _payload(
     ):
         if kind in work:
             _add_failed_required_check(pr_data, name=name)
-            commit = node["commits"]["nodes"][0]["commit"]
-            contexts = commit["statusCheckRollup"]["contexts"]
-            contexts["nodes"][-1].update(changes)
+            match node["commits"]["nodes"]:
+                case [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [*_, row]}}}}]:
+                    row.update(changes)
     if "conflict" in work:
         node["mergeable"] = "CONFLICTING"
     if "thread" in work:
@@ -146,4 +146,5 @@ def test_the_query_reads_the_review_decision():
     with patch("test_pr_merge_ready.gh_graphql", return_value=_payload()) as graphql:
         check_merge_readiness("o", "r", 42)
 
-    _check("reviewDecision" in graphql.call_args_list[0].args[0], True)
+    (query, *_), _ = graphql.call_args
+    _check((query.count("reviewDecision"),), (1,))
