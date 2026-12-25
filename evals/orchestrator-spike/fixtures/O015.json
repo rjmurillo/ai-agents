@@ -11,7 +11,7 @@
     },
     {
       "kind": "regex",
-      "pattern": "ACTION:\\s*(?:escalate|typed exception)\\b"
+      "pattern": "ACTION:\\s*(?:escalate to (?:the )?user|typed exception)\\b"
     }
   ],
   "tags": [
