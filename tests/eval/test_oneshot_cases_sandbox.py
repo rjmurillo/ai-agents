@@ -236,6 +236,16 @@ def test_a_python_mount_that_holds_the_home_directory_is_refused(
         box.argv(["true"])
 
 
+@pytest.mark.parametrize("held", ["/usr/src/tool", "/etc/tool", str(PYTHON_ROOT / "src")])
+def test_a_mount_that_holds_the_checkout_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: str
+) -> None:
+    box = make_sandbox(tmp_path)
+    monkeypatch.setattr(sandbox, "REPO_ROOT", Path(held))
+    with pytest.raises(sandbox.SandboxError, match="holds this checkout"):
+        box.argv(["true"])
+
+
 def usable_bwrap() -> bool:
     if shutil.which("bwrap") is None:
         return False

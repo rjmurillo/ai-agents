@@ -105,10 +105,12 @@ def test_a_missing_commit_is_named_not_raised(repo: Path, tmp_path: Path) -> Non
 
 
 def test_a_test_that_flips_on_the_second_run_does_not_count() -> None:
-    chosen = rules.Selection(["a", "b", "c", "f"], ["d", "e"], {})
+    chosen = rules.Selection(["a", "b", "c", "f"], ["d", "e", "g", "h"], {})
     gold = {"a": "pass", "b": "pass", "c": FAILED, "d": "pass", "e": FAILED, "f": "pass"}
+    gold |= {"g": "pass", "h": "pass"}
     before = {"a": FAILED, "b": FAILED, "c": FAILED, "f": FAILED}
-    kept = build.settle(chosen, before, gold, {**before, "b": rules.PASSED, "f": "assert 1"})
+    again = {"b": rules.PASSED, "f": "assert 1", "d": rules.PASSED, "e": rules.PASSED, "g": FAILED}
+    kept = build.settle(chosen, before, gold, {**before, **again})
     expect_equal((kept.hidden, kept.regression), (["a"], ["d"]))
     expect_equal(dict(kept.dropped), {"unstable": 3})
 

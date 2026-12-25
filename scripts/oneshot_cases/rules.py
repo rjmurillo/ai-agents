@@ -67,7 +67,7 @@ def parse_test_id(classname: str, name: str, paths: Iterable[str]) -> NodeId | N
     Returns:
         The file in ``paths`` that a junit ``classname`` and ``name`` belong to.
     """
-    for path in paths:
+    for path in sorted(paths, key=len, reverse=True):  # a folder can share a file's name
         module = path.removesuffix(".py").replace("/", ".")
         if classname == module or classname.startswith(module + "."):
             break
@@ -83,14 +83,16 @@ def functions(tree: ast.Module) -> dict[tuple[str, str], ast.AST]:
     """
     found: dict[tuple[str, str], ast.AST] = {}
 
-    def visit(body: Sequence[ast.stmt], group: str) -> None:
-        for node in body:
+    def visit(parent: ast.AST, group: str) -> None:
+        for node in ast.iter_child_nodes(parent):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 found[group, node.name] = node
             elif isinstance(node, ast.ClassDef):
-                visit(node.body, f"{group}.{node.name}" if group else node.name)
+                visit(node, f"{group}.{node.name}" if group else node.name)
+            else:  # an ``if`` or a ``try`` can hold a test too
+                visit(node, group)
 
-    visit(tree.body, "")
+    visit(tree, "")
     return found
 
 

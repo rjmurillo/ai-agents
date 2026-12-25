@@ -112,7 +112,8 @@ def settle(chosen: Selection, before: Outcomes, gold: Outcomes, reviewed: Outcom
         and rules.failure_digest(before[key]) == rules.failure_digest(reviewed[key])
     }
     hidden = [key for key in chosen.hidden if key in steady and key in fails]
-    regression = [key for key in chosen.regression if key in steady]
+    kept = {key for key in steady if reviewed.get(key) == rules.PASSED}
+    regression = [key for key in chosen.regression if key in kept]
     dropped = Counter(chosen.dropped)
     dropped["unstable"] = len(chosen.hidden) - len(hidden)
     return rules.Selection(hidden=hidden, regression=regression, dropped=+dropped)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from itertools import starmap
 from typing import TYPE_CHECKING
 
@@ -140,6 +141,30 @@ def test_a_passing_test_the_solver_never_sees_is_not_a_regression_test() -> None
 )
 def test_a_junit_name_finds_its_file(classname: str, expected: rules.NodeId | None) -> None:
     expect_equal(rules.parse_test_id(classname, "test_a[x::y]", [PATH]), expected)
+
+
+def test_a_folder_with_the_name_of_a_test_file_keeps_its_own_tests() -> None:
+    inner = "tests/test_tool/test_edges.py"
+    for paths in ([PATH, inner], [inner, PATH]):
+        found = rules.parse_test_id("tests.test_tool.test_edges", "test_a", paths)
+        expect_equal(found, rules.NodeId(inner, "", "test_a"))
+
+
+def test_a_test_inside_a_block_is_found_and_one_inside_a_function_is_not() -> None:
+    source = """
+if True:
+    def test_a(): pass
+try:
+    import tool
+except ImportError:
+    def test_b(): pass
+class TestC:
+    with tool:
+        def test_c(self):
+            def test_d(): pass
+"""
+    found = rules.functions(ast.parse(source))
+    expect_equal(list(found), [("", "test_a"), ("", "test_b"), ("TestC", "test_c")])
 
 
 @pytest.mark.parametrize(

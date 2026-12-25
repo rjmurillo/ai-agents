@@ -196,6 +196,11 @@ The dump, the admitted rows, and the labels hold review text. `admit` and
 row it has, so an old case keeps its grader. `build --retry` repeats only the
 statuses a busy machine can cause.
 
+Run one build per corpus folder at a time. Two builds could drop each other's
+rows. A crash in the middle of a write can leave half a row at the end of
+`corpus.jsonl`: every command then stops with an error until you remove that
+line. The next build makes that row again. Git holds the committed rows.
+
 A new best model needs a new run: change `ADMITTING_MODEL` in
 `scripts/oneshot_cases/report.py`, run it, and the cases it solves leave the set.
 

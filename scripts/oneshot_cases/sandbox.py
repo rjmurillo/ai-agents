@@ -32,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 WORK = "/work"
 OUT = "/out"
 SANDBOX_TMP = Path("/", "tmp").as_posix()
+SYSTEM = ("/usr", "/etc")
 SKIPPED_FOLDERS = frozenset({".git", "__pycache__"})
 GIT_TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
@@ -174,13 +175,16 @@ def python_root(venv: Path) -> Path:
         The installation behind a virtual environment, which the sandbox mounts too.
 
     Raises:
-        SandboxError: One of the two mounts would hold the home directory.
+        SandboxError: A mount would hold the home directory or this checkout, whose
+            history has the answers.
     """
     root = (venv / "bin/python").resolve().parents[1]
-    for held in (root, venv):
-        if Path.home().resolve().is_relative_to(held.resolve()):
-            detail = f"the sandbox would mount {held}, which holds the home directory"
-            raise SandboxError(detail)
+    private = {"the home directory": Path.home().resolve(), "this checkout": REPO_ROOT}
+    for held in (*SYSTEM, root, venv):
+        for name, path in private.items():
+            if path.is_relative_to(Path(held).resolve()):
+                detail = f"the sandbox would mount {held}, which holds {name}"
+                raise SandboxError(detail)
     return root
 
 
@@ -210,7 +214,7 @@ class Sandbox(NamedTuple):
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]
         argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SANDBOX_TMP]
-        for mount in ("/usr", "/etc", python_root(self.venv), self.venv, *self.read_only):
+        for mount in (*SYSTEM, python_root(self.venv), self.venv, *self.read_only):
             argv += ["--ro-bind", str(mount), str(mount)]
         argv += ["--bind", str(self.workspace), WORK, "--bind", str(self.out_dir), OUT]
         env = {
