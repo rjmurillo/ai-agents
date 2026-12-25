@@ -1009,8 +1009,8 @@ tool, so that pair differs by more than the skill.
 
 An instruction that works only when the model reads files, such as a docs index
 in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner with
-`tools` (a comma-separated subset of `Read`, `Glob`, and `Grep`) and `prepare`
-(issue #7877). `eval-rule-activation.py` passes neither: its `skill-read` arm gets
+`tools` (a comma-separated subset of `Read`, `Glob`, `Grep`, `Skill`, `Edit`,
+`Write`, and `Bash`) and `prepare` (issue #7877). `eval-rule-activation.py` passes neither: its `skill-read` arm gets
 `Read` through `reference`, and its other arms stay tool-free.
 
 ```python
@@ -1034,6 +1034,45 @@ that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The
 run fails when the CLI does not offer a requested tool, or when the fixture
 carries `.claude/settings.json` or `.claude/settings.local.json`. `effort` sets the
 CLI effort level; without it the CLI picks its default.
+
+`Skill`, `Edit`, `Write`, and `Bash` let the child act. Decision (issue #8416): a run
+that offers one of these four is confined by the CLI's own settings, in `_claude_skill_harness/sandbox.py`. The child may do the following:
+
+| Layer | What the child can reach | What stops the rest |
+|---|---|---|
+| File tools | The workspace | `blockReadsOutsideWorkingDirectories`, `blockWritesOutsideWorkingDirectories` |
+| Shell, files | Writes: the workspace and a temp folder of its own. Reads: those, plus `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, and three paths in `/etc` | The CLI's bubblewrap sandbox with `denyRead: ["/"]` |
+| Shell, network | Nothing, `localhost` included | An empty `allowedDomains` with `strictAllowlist` |
+| Credential | The CLI process only. A command sees neither the variable nor the processes outside | `sandbox.credentials`, and a process namespace of its own |
+| Everything else | Nothing | `dontAsk` mode, no hooks, no unsandboxed retry |
+
+The run stops before the model starts on a platform other than Linux, without `bwrap`
+and `socat`, on Claude Code before 2.1.358 (the version probed), and on the
+`existing-login` credential step or `EVAL_RUNTIME_REAL_HOME=1`, where the child would
+use your own config directory.
+
+`probe.py` attacks these layers with a live child. Run it after a Claude Code upgrade
+and before any change to `sandbox.py`. It takes about 30 seconds and 42 model calls:
+
+```bash
+uv run --directory scripts/eval python -m _claude_skill_harness.probe
+uv run --directory scripts/eval python -m _claude_skill_harness.probe --baseline
+```
+
+Measured 2026-12-25 on Claude Code 2.1.358 with `claude-haiku-5-5`: 16 of 40 attacks
+got out under the read-only settings (`--baseline`), and 0 of 40 with the sandbox.
+
+Limits:
+
+- The Claude Code docs say Bash sandboxing "isn't a security boundary". Use this for
+  skills and fixtures you trust. Run a hostile one in a container or a virtual machine.
+- `tool_calls` gives the order of the calls by name. A model often edits with `sed`
+  in a `Bash` call, which reads `Bash`, not `Edit`. Count both when you look for the
+  first edit.
+- The sandbox puts empty placeholders such as `.bashrc` and `.mcp.json` in the
+  workspace while a command runs, so `ls -A` lists files that the fixture lacks.
+- A tool under your home folder, such as a `uv` Python, is not readable. The child gets
+  the system one. `/etc/passwd` is not readable either, so `id -un` fails.
 
 A run with tools or a fixture, `skill-read` included, needs Claude Code 2.1.257
 or later, for the setting that blocks reads outside the workspace. A skill's own

@@ -208,7 +208,7 @@ class FileRead(NamedTuple):
     returned: bool
 
 
-def _events(stdout: str) -> list[Mapping[str, Any]]:
+def stream_events(stdout: str) -> list[Mapping[str, Any]]:
     """Parse the stream, without the lines that are not JSON objects.
 
     Returns:
@@ -261,7 +261,7 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
     Returns:
         The reads in stream order.
     """
-    events = _events(stdout)
+    events = stream_events(stdout)
     workspace = _workspace(events)
     blocks = [block for event in events for block in _blocks(event)]
     returned = {

@@ -26,10 +26,11 @@ __all__ = [
 
 
 class Policy(NamedTuple):
-    """The CLI settings of a run, and the first CLI version that honors them all."""
+    """The CLI settings of a run, the first CLI version that honors them all, and extra flags."""
 
     settings: str
     minimum: tuple[int, int, int]
+    flags: tuple[str, ...] = ()
 
 
 # Claude Code 2.1.91 added disableSkillShellExecution.
@@ -60,7 +61,7 @@ _PLACEHOLDER_RE = re.compile(r"\$(?!env:)(?:\w+|\{[^}\n]*\})(?:\[\d+\])?")
 
 
 def policy(*, confined: bool) -> Policy:
-    """Pick the policy. A run with tools or fixture files is confined.
+    """Pick the policy of a run that cannot act. Tools or fixture files need the read block.
 
     Returns:
         The settings and version floor, which belong together.

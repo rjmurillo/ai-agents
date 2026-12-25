@@ -124,21 +124,22 @@ def test_a_fixture_without_tools_changes_only_the_read_block() -> None:
 @pytest.mark.parametrize(
     "tools",
     [
-        "Bash",
-        "Read,Write",
-        "Edit",
-        "Skill",
         "WebFetch",
+        "Read,WebSearch",
         "Agent",
+        "Monitor",
+        "NotebookEdit",
+        "Bash(git *)",
         "default",
         "Read, Grep",
         "Read,",
         ",",
     ],
 )
-def test_refuses_a_tool_that_is_not_read_only(tools: str) -> None:
+def test_refuses_a_tool_that_is_not_offered(tools: str) -> None:
     """The message names the whole allowlist, so a wider list fails here."""
-    allowed = r"comma-separated subset of \['Glob', 'Grep', 'Read'\]"
+    names = "'Bash', 'Edit', 'Glob', 'Grep', 'Read', 'Skill', 'Write'"
+    allowed = rf"comma-separated subset of \[{names}\]"
     with pytest.raises(ValueError, match=allowed):
         harness.build_argv("claude", shared.MODEL, tools)
 
@@ -149,7 +150,7 @@ def test_refuses_an_unsafe_tool_before_any_process_starts(claude_env: pytest.Mon
     claude_env.setattr(MODULE, "require_version", lambda *_: pytest.fail("version probe ran"))
     with pytest.raises(ValueError, match="comma-separated subset"):
         harness.run_harness(
-            "do X", model=shared.MODEL, skill_dir=None, skill_name=None, tools="Bash"
+            "do X", model=shared.MODEL, skill_dir=None, skill_name=None, tools="WebFetch"
         )
 
 
