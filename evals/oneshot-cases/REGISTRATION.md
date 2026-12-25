@@ -91,11 +91,12 @@ held-out failure was read before this file was committed.
 
 ## Amendments
 
-All date from 2026-12-24. The first 2 precede every case but the first 8. At that
-point 4 verdicts were `same-defect`, 1 was `other-failure`, and 3 runs had timed out.
-The first 4 change no grader of a case that stays. The fifth does, and a run on
-an old grader no longer counts. None changes a prompt or a verdict rule, so rules
-version 1 stays.
+The first 5 date from 2026-12-24, the sixth from 2026-12-25. The first 2 precede
+every case but the first 8. At that point 4 verdicts were `same-defect`, 1 was
+`other-failure`, and 3 runs had timed out. The first 4 change no grader of a case
+that stays. The fifth does, and a run on an old grader no longer counts. None
+changes a prompt. The sixth corrects how the code applies one verdict that does
+not count, so rules version 1 stays.
 
 1. **Spend.** The limit went from 300 to 600 USD. The first 4 graded cases cost
    2.50 USD each, against 0.86 USD in the pilot.
@@ -122,6 +123,14 @@ version 1 stays.
    The count went from 96 to 88. In 6 of the 8 lost cases the model also failed a
    test of the case's own fix, but no run is edited or repeated to get them back,
    because amendment 3 was the last raise.
+6. **Visible failures, after the run.** `one-shot` needs that no visible test
+   breaks. The code compared the number of visible passes with the frozen number,
+   so a new test that passes could hide one that fails. It now counts the
+   failures too, and a failure of a new test is one of them. No run is graded
+   again, because the workspaces are gone. At most the 15 one-shot runs could
+   change, to `unrelated-failure`. Neither verdict counts, so the count stays 88
+   (2026-12-25). Later runs are a little stricter on `one-shot` than the
+   published one.
 
 ## Pilot
 

@@ -6,9 +6,9 @@ pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a defect is found. These cases ask whether it is made.
 The decisions were pinned in [REGISTRATION.md](REGISTRATION.md) before the first
-scored run. It has 5 amendments, and each one names the results that were known. The
-second was committed before the main run and reached GitHub after it. The fourth
-and the fifth came after the run and can only lower the count.
+scored run. It has 6 amendments, and each one names the results that were known. The
+second was committed before the main run and reached GitHub after it. The last 3
+came after the run, and none can raise the count.
 
 ## Results
 
@@ -226,8 +226,11 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   code now compares both.
 - **The published run counted visible passes.** A test whose name comes from the
   solver's source could add a pass and hide a visible failure. The code now
-  counts the failures too. This can only turn some of the 15 one-shot runs
-  (2026-12-24) into `unrelated-failure`. It cannot change a counted case.
+  counts the failures too (amendment 6). An extra pass can still hide a visible
+  test that gave no result, because a row freezes the number of such tests and
+  not their names. Both faults can only make a one-shot out of an
+  `unrelated-failure`, so they touch at most the 15 one-shot runs (2026-12-24)
+  and no counted case. The workspaces of those runs are gone.
 - **Deleted test files stay in the grading tree.** 7 ready cases have a fix that
   removes a file under `tests/` or another file that is not Python source
   (2026-12-24). The fix passes in all 7, so this can only cost cases.
