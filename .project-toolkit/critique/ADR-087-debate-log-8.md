@@ -75,6 +75,10 @@ Both seats read the rewritten amendment at commit 3f736b8f9f (2026-12-25) and re
 
 The amendment now names 80 and 120 tasks. The analysis states the look-cap probe and limits the epsilon range to the best settings.
 
+## After round 3
+
+Review of PR #8521 found that rows held rounded settings and that the tuner ranked unsafe settings on incomplete rates. Both were fixed, and all five runs were repeated from commit 8c1b4702db (2026-12-25). Only the private arm changed, at 4 and 8 tasks. No figure in the amendment changed.
+
 ## Outcome
 
 Consensus: two votes to accept in round 3, and no block. The amendment stands with the text above. The ADR remains proposed.

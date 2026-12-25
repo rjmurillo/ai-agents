@@ -78,7 +78,7 @@ Each cell shows false accepts / power. This is the primary run: 10 candidates, t
 
 | Scorer | Held-out | Shipped gate | Gate, `max_p` 0.05 | Best Thresholdout | Private Thresholdout, epsilon at most 2 | Zero-noise control | Zero noise, one-bit answer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| noisy | 4 | 0.560 / 0.087 | 0.000 / 0.000 | 0.032 / 0.012 | 0.149 / 0.021 | 0.022 / 0.009 | 0.014 / 0.004 |
+| noisy | 4 | 0.560 / 0.087 | 0.000 / 0.000 | 0.032 / 0.012 | 0.154 / 0.019 | 0.022 / 0.009 | 0.014 / 0.004 |
 | noisy | 8 | 0.513 / 0.081 | 0.000 / 0.000 | 0.041 / 0.026 | 0.038 / 0.007 | 0.020 / 0.011 | 0.022 / 0.012 |
 | noisy | 12 | 0.388 / 0.061 | 0.004 / 0.004 | 0.026 / 0.013 | 0.033 / 0.008 | 0.035 / 0.018 | 0.014 / 0.010 |
 | noisy | 20 | 0.160 / 0.031 | 0.013 / 0.011 | 0.030 / 0.029 | 0.032 / 0.010 | 0.046 / 0.037 | 0.040 / 0.037 |
@@ -86,8 +86,8 @@ Each cell shows false accepts / power. This is the primary run: 10 candidates, t
 | noisy | 80 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
 | noisy | 120 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
 | noisy | 200 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 |
-| deterministic | 4 | 0.387 / 0.148 | 0.000 / 0.000 | 0.051 / 0.059 | 0.184 / 0.028 | 0.037 / 0.055 | 0.035 / 0.051 |
-| deterministic | 8 | 0.525 / 0.193 | 0.000 / 0.000 | 0.041 / 0.190 | 0.030 / 0.008 | 0.046 / 0.196 | 0.014 / 0.060 |
+| deterministic | 4 | 0.387 / 0.148 | 0.000 / 0.000 | 0.051 / 0.059 | 0.168 / 0.027 | 0.037 / 0.055 | 0.035 / 0.051 |
+| deterministic | 8 | 0.525 / 0.193 | 0.000 / 0.000 | 0.041 / 0.190 | 0.026 / 0.006 | 0.046 / 0.196 | 0.014 / 0.060 |
 | deterministic | 12 | 0.580 / 0.219 | 0.000 / 0.005 | 0.034 / 0.203 | 0.022 / 0.009 | 0.014 / 0.199 | 0.015 / 0.198 |
 | deterministic | 20 | 0.532 / 0.235 | 0.001 / 0.060 | 0.037 / 0.470 | 0.036 / 0.019 | 0.013 / 0.367 | 0.010 / 0.366 |
 | deterministic | 40 | 0.303 / 0.264 | 0.006 / 0.249 | 0.038 / 0.769 | 0.040 / 0.073 | 0.024 / 0.826 | 0.020 / 0.828 |
@@ -104,14 +104,14 @@ Each mean covers the 16 cells of one run. The number in parentheses counts the u
 
 | Candidates per loop | True gain | No-loss clause | Shipped gate | Gate, `max_p` 0.05 | Best Thresholdout | Private Thresholdout, epsilon at most 2 | Zero-noise control | Zero noise, one-bit answer |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.20 | kept | 0.055 (0) | 0.076 (0) | 0.294 (4) | 0.107 (2) | 0.295 (4) | 0.285 (4) |
+| 10 | 0.20 | kept | 0.055 (0) | 0.076 (0) | 0.294 (4) | 0.106 (2) | 0.295 (4) | 0.285 (4) |
 | 10 | 0.20 | dropped | 0.055 (0) | 0.076 (0) | 0.372 (5) | 0.027 (0) | 0.383 (5) | 0.381 (5) |
 | 3 | 0.20 | kept | 0.187 (3) | 0.257 (4) | 0.344 (5) | 0.212 (3) | 0.342 (5) | 0.342 (5) |
 | 3 | 0.20 | dropped | 0.187 (3) | 0.257 (4) | 0.463 (7) | 0.087 (0) | 0.468 (7) | 0.461 (7) |
 | 50 | 0.20 | kept | 0.011 (0) | 0.015 (0) | 0.188 (3) | 0.022 (0) | 0.185 (3) | 0.251 (4) |
 | 50 | 0.20 | dropped | 0.011 (0) | 0.015 (0) | 0.223 (3) | 0.003 (0) | 0.229 (3) | 0.309 (4) |
 | 10 | 0.10 | kept | 0.056 (0) | 0.055 (0) | 0.193 (3) | 0.095 (2) | 0.191 (3) | 0.202 (3) |
-| 10 | 0.10 | dropped | 0.056 (0) | 0.055 (0) | 0.162 (2) | 0.009 (0) | 0.167 (2) | 0.176 (3) |
+| 10 | 0.10 | dropped | 0.056 (0) | 0.055 (0) | 0.162 (2) | 0.010 (0) | 0.167 (2) | 0.176 (3) |
 | 10 | 0.30 | kept | 0.056 (0) | 0.088 (0) | 0.361 (6) | 0.078 (2) | 0.372 (5) | 0.367 (5) |
 | 10 | 0.30 | dropped | 0.056 (0) | 0.088 (0) | 0.527 (8) | 0.030 (0) | 0.537 (8) | 0.527 (8) |
 | all | all | kept | 0.073 (3) | 0.098 (4) | 0.276 (21) | 0.103 (9) | 0.277 (20) | 0.289 (21) |
@@ -149,7 +149,7 @@ With 10 candidates:
 | noisy | 120 | none |  |  | none |  |  |
 | noisy | 200 | none |  |  | none |  |  |
 | deterministic | 4 | none |  |  | none |  |  |
-| deterministic | 8 | -0.354, 0.0025, 10, 0.3 | 1000 | no | 0.000, 0.12, 1, 0.6875 | 2 | no |
+| deterministic | 8 | -0.354, 0.0025, 10, 0.3 | 1000 | no | 0.354, 0.12, 1, 0.6875 | 2 | no |
 | deterministic | 12 | -0.577, 0.017, 10, 0.3 | 100 | no | 0.289, 0.083, 1, 0.5 | 2 | no |
 | deterministic | 20 | -0.447, 0.001, 10, 0.2 | 1000 | no | 0.000, 0.1, 1, 0.4 | 1 | no |
 | deterministic | 40 | 0.000, 0.005, 10, 0.15 | 100 | yes | 0.000, 0.025, 1, 0.2 (one-sided) | 2 | no |
@@ -227,6 +227,7 @@ The 50-candidate gain is real. Noise blurs the number that the proposer climbs o
 - **Independent review.** The climbing proposer was too weak, the private arm left out one-sided settings, and the loop length did not reach the grids. All three are fixed.
 - **ADR review.** The one-bit arm hides the gain, so the climbing proposer kept repeating its first edit. That made few independent tries and understated false accepts. The restarting proposer closes the gap.
 - **Final review.** The zero-noise twin got one tuning call against six for the noisy arm, and its accept bars skipped task steps. Noise filled those gaps and looked useful. A float error also moved some gains across an equal bar. All three are fixed, and all five runs were repeated.
+- **PR review.** Rows held rounded settings, which draw other random numbers in a replay. When no setting was safe, the tuner ranked rates that stop at the first proposer over the ceiling. Both are fixed, and all five runs were repeated. Only the private arm changed, at 4 and 8 tasks, where it is never usable.
 
 ## Two costs the simulation does not price
 
@@ -265,4 +266,4 @@ uv run python -m thresholdout_7685.study --true-gain 0.3 --tune-loops 500 --conf
 uv run python -m thresholdout_7685.summary rows.csv
 ```
 
-The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit f87bada24b (2026-12-25) produced them.
+The committed [result rows](7685-thresholdout-noise-parameter-study.csv) hold all five runs in that order. Commit 8c1b4702db (2026-12-25) produced them. Each row holds the exact settings, so a replay on the confirm seed gives the same rates.
