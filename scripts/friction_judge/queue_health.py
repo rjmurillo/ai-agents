@@ -3,7 +3,13 @@
 Counts the open issue queue, finds the issues with no milestone, and lists the
 release-milestone issues that nobody visibly owns. The scheduled agent does the judgment:
 maintainer review, release necessity, and thread ownership. This module reads
-GitHub only through ``GitHub.call`` (the github skill scripts), never raw ``gh``.
+issues only through ``GitHub.call`` (the github skill scripts), never raw ``gh``.
+
+The line also carries the factory quality number: the share of merged pull requests
+that drew a changes-requested review, for the last two finished months
+(``review_rate.py``). When only that read fails, the line says
+``changes_requested=unavailable``, or ``changes_requested=denied`` when GitHub rejected
+the credentials, and ``changes_requested_error`` holds the cause.
 
 Every list the module reads carries a ``truncated`` flag from ``list_issues.py``.
 A truncated list holds a lower bound, never an exact count. The health line marks
@@ -23,11 +29,12 @@ from statistics import median
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.friction_judge.cycle import CycleError
-from scripts.friction_judge.github_io import GitHubError
-from scripts.github_core.api import is_rate_limit_refusal
+from scripts.friction_judge.github_io import GitHubError, token_denied
+from scripts.friction_judge.review_rate import read_rates
 
 if TYPE_CHECKING:
     from scripts.friction_judge.github_io import GitHub
+    from scripts.friction_judge.review_rate import MonthRate
     from scripts.friction_judge.schema import IssueRow
 
 DEFAULT_RELEASE_MILESTONE = "v0.7.0"
@@ -64,6 +71,9 @@ class QueueReport(TypedDict):
     drift: list[str]
     unmilestoned: list[IssueRef]
     orphan_candidates: list[IssueRef]
+    changes_requested: list[MonthRate]
+    changes_requested_error: str | None
+    changes_requested_denied: bool
 
 
 class Listing(NamedTuple):
@@ -210,7 +220,8 @@ def report(
 
     Returns:
         The health line, the counts, the truncation flags, the drift findings,
-        the unmilestoned issues, and the orphan candidates.
+        the unmilestoned issues, the orphan candidates, and the monthly
+        changes-requested rates.
 
     Raises:
         CycleError: GitHub failed. Exit code 4 when the script reported an
@@ -219,12 +230,10 @@ def report(
     try:
         lists = _reads(gh, now, release_milestone)
         orphans = orphan_candidates(gh, lists["release"].issues)
+        rates = read_rates(gh.owner, gh.repo, now)
     except GitHubError as exc:
         detail = str(exc)
-        token_denied = "resource not accessible by personal access token" in detail.lower()
-        auth_failure = exc.exit_code == AUTH_EXIT or (
-            token_denied and not is_rate_limit_refusal(detail)
-        )
+        auth_failure = exc.exit_code == AUTH_EXIT or token_denied(detail)
         message = f"GitHub failed while reading the queue: {detail}"
         raise CycleError(message, AUTH_EXIT if auth_failure else 3) from exc
     counts: Counts = {
@@ -243,12 +252,16 @@ def report(
         "closed_7d": lists["closed"].truncated,
     }
     findings = drift(counts, closed_truncated=truncated["closed_7d"])
+    line = health_line(now, counts, truncated, findings, release_milestone)
     return {
         "generated_at": _stamp(now),
-        "health_line": health_line(now, counts, truncated, findings, release_milestone),
+        "health_line": f"{line} {rates.text}",
         "counts": counts,
         "truncated": truncated,
         "drift": findings,
         "unmilestoned": [_ref(i) for i in lists["unmilestoned"].issues],
         "orphan_candidates": orphans,
+        "changes_requested": rates.months,
+        "changes_requested_error": rates.error,
+        "changes_requested_denied": rates.denied,
     }

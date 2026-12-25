@@ -156,7 +156,7 @@ REQ-10. Report. Each run set SHALL publish thresholds before scores, a method bl
 ## Integrations
 
 - Claude Code CLI (headless, `claude -p`), hub or gateway: a 429 for the pinned model is a stop condition, not a retry-with-another-model. Failure mode: silent serving by another model reads as activation.
-- Skill harness `scripts/eval/_claude_skill_harness/run.py` offers no tool by default. Issue #7877 added `Read`, `Glob`, and `Grep` as options. It offers none of `Skill`, `Edit`, `Write`, or `Bash`, so it cannot serve REQ-1 yet (issue #8416).
+- Skill harness `scripts/eval/_claude_skill_harness/run.py` offers no tool by default. Issue #7877 added `Read`, `Glob`, and `Grep` as options. Issue #8416 added `Skill`, `Edit`, `Write`, and `Bash` in a sandbox, so it can serve REQ-1. An edit made with `sed` shows as a `Bash` call.
 - SWE-bench Verified grader (swebench 5.0.2) for the forced-fire probe resolved count. The runner scripts are not in the repository (Limits of the evidence of record).
 
 ## Failure modes
@@ -201,7 +201,7 @@ Only the owner can answer these. Topic names refer to "Owner inputs" in `.projec
 5. Which models and modes count (interactive or headless)? Owner: Richard. Topic: the owner input on target user, models, and mode.
 6. What values replace the provisional defaults: activation entry condition, runs per arm, comparable cost? Owner: Richard. Topic: the owner input on thresholds.
 7. What spend covers the probe and later runs? Owner: Richard. Topic: the owner input on spend.
-8. Which owner runs REQ-1, and who adds the `Skill`, edit, and shell tools (issue #8416)? Owner: not set.
+8. Which owner runs REQ-1? The harness has the `Skill`, edit, and shell tools (issue #8416). Owner: not set.
 
 Assumptions: A1 the benchmark proxy stands for a plain-request installer (owner: Richard). A2 the tier counts hold on the shipped tree at `df26bfb752` (2026-11-29): not run (owner: implementing thread). A3 an opted-out skill leaves the listing (owner: implementing thread).
 

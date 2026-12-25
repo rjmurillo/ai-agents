@@ -203,7 +203,8 @@ def _facts(collector: _Collector) -> StreamFacts:
 class FileRead(NamedTuple):
     """One `Read` call: its workspace-relative path, and whether the text came back."""
 
-    #: None when the path is outside the workspace.
+    #: None when the path is outside the workspace. A path in the run's own temp folder
+    #: starts with `$TMPDIR/`: the CLI sends a child there for a background command.
     path: str | None
     returned: bool
 
@@ -250,13 +251,64 @@ def _inside(workspace: Path | None, path: str | None) -> str | None:
     return target.relative_to(workspace).as_posix() if target.is_relative_to(workspace) else None
 
 
-def file_reads(stdout: str) -> tuple[FileRead, ...]:
+def _place(workspace: Path | None, temp: str | None, path: str | None) -> str | None:
+    """Place a path in the workspace, or else in the run's own temp folder.
+
+    Returns:
+        The relative path, or None when it is outside both.
+    """
+    placed = _inside(workspace, path)
+    if placed is None and temp and isinstance(path, str) and Path(path).is_absolute():
+        own = _inside(Path(temp).resolve(), path)
+        return own and f"$TMPDIR/{own}"
+    return placed
+
+
+def tool_output(stdout: str, tool: str) -> str:
+    """Collect what one tool returned, without the model's own words.
+
+    A model that explains a refused command can quote what it would have printed, and
+    one that is refused a tool can try another, so neither is evidence about `tool`.
+
+    Returns:
+        The results of the calls to `tool`, as JSON text.
+    """
+    blocks = [block for event in _events(stdout) for block in _blocks(event)]
+    calls = {block.get("id") for block in blocks if block.get("name") == tool}
+    return json.dumps([block for block in blocks if block.get("tool_use_id") in calls])
+
+
+def run_folder(stdout: str) -> Path | None:
+    """Find the folder the run worked in.
+
+    Returns:
+        The resolved folder, or None when the stream names none.
+    """
+    return _workspace(_events(stdout))
+
+
+def tool_inputs(stdout: str) -> tuple[tuple[str, Mapping[str, str | bool]], ...]:
+    """List every tool call with the input the model gave it.
+
+    Returns:
+        The tool name and the input of each call, in stream order.
+    """
+    return tuple(
+        (str(block.get("name")), block["input"])
+        for event in _events(stdout)
+        for block in _blocks(event)
+        if block.get("type") == "tool_use" and isinstance(block.get("input"), dict)
+    )
+
+
+def file_reads(stdout: str, temp: str | None = None) -> tuple[FileRead, ...]:
     """List every `Read` call in the stream, with whether its text came back.
 
     The call alone is not proof: a denied or missing read also leaves a
     `tool_use` block. Only a matching `tool_result` with no error shows the text
     arrived. A path outside the workspace is recorded as None, so this record
-    names no host path. The response text is not filtered.
+    names no host path. The response text is not filtered. `temp` is the temp folder
+    of the run, when it had its own.
 
     Returns:
         The reads in stream order.
@@ -274,5 +326,7 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
         if block.get("type") == "tool_use" and block.get("name") == READ_TOOL:
             call = block.get("input")
             path = call.get("file_path") if isinstance(call, dict) else None
-            reads.append(FileRead(_inside(workspace, path), returned=block.get("id") in returned))
+            reads.append(
+                FileRead(_place(workspace, temp, path), returned=block.get("id") in returned)
+            )
     return tuple(reads)

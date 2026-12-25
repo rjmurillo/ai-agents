@@ -1,4 +1,4 @@
-"""Pin Richard's 2026-12-23 worker model routing on every factory surface that states it.
+"""Pin Richard's 2026-12-25 worker model routing on every factory surface that states it.
 
 The dispatcher section owns the rule. The router rows and the standing ruling
 repeat the picks, so these tests fail when one of them changes alone.
@@ -18,8 +18,9 @@ FACTORY = Path(__file__).resolve().parents[2] / ".project-toolkit" / "factory"
 DISPATCHER = "dispatcher/dispatcher.md"
 HEADING = "## Worker model routing"
 ANCHOR = "#worker-model-routing"
-DEFAULT_PICK = "claudeAgent / claude-opus-5-6 / effort high"
+DEFAULT_PICK = "codex / gpt-6.2-sol / reasoningEffort high"
 HARDER_PICK = "codex / gpt-6.2-sol / reasoningEffort high"
+FALLBACK_PICK = "claudeAgent / claude-opus-5-6 / effort high"
 EFFORT_OPTION = {"claudeAgent": "effort", "codex": "reasoningEffort"}
 
 
@@ -46,7 +47,12 @@ def _section() -> str:
 
 
 @pytest.mark.parametrize(
-    ("row", "pick"), [("worker", DEFAULT_PICK), ("worker_harder", HARDER_PICK)]
+    ("row", "pick"),
+    [
+        ("worker", DEFAULT_PICK),
+        ("worker_harder", HARDER_PICK),
+        ("worker_fallback", FALLBACK_PICK),
+    ],
 )
 def test_router_row_matches_the_ruling(row: str, pick: str) -> None:
     raw = (FACTORY / "router/router.yaml").read_text(encoding="utf-8")
@@ -68,6 +74,7 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
     section = _section()
     expect(f"| Default | `{DEFAULT_PICK}` |" in section, "the default pick changed")
     expect(f"| Harder | `{HARDER_PICK}` |" in section, "the harder pick changed")
+    expect(f"| Claude fallback | `{FALLBACK_PICK}` |" in section, "the fallback pick changed")
 
 
 @pytest.mark.parametrize(
@@ -77,8 +84,21 @@ def test_dispatcher_maps_each_class_to_its_pick() -> None:
         "It is a repeat attempt after a stall or a failed run.",
         "It is a takeover or modernize pickup of an existing PR.",
         "names the `sol-loop` skill as the working loop",
-        "configure the idle thread to its class pick",
-        "supersedes his 2026-12-19 switch",
+        "configure the idle thread to its [saved route](#saved-routes)",
+        "repeat steps 2 and 3 in the next cycle that permits a nudge",
+        "supersedes his 2026-12-23 ruling",
+        "A provider failure is a route switch, never a park.",
+        "[quota outage mode](../protocol.md#quota-outage-mode) keeps precedence",
+        "It does not make the task harder",
+        "does not spend the stall nudge",
+        "Switch a worker at most once",
+        "This nudge replaces the never-started retry, so send only one of them.",
+        "The worker in the active train slot gets no switch nudge.",
+        "Send no grant in a cycle where that call fails, and repeat step 2",
+        "Alternate the canary by cycle, so that either provider can end the outage",
+        "First, the saved route without `fallback_route`.",
+        "Next, the Claude fallback pick. If this canary starts, save the pick",
+        "recovery nudge to a worker with a pending switch is that switch nudge.",
     ],
 )
 def test_dispatcher_states_the_ruling(phrase: str) -> None:
@@ -88,7 +108,6 @@ def test_dispatcher_states_the_ruling(phrase: str) -> None:
 def test_nudge_keeps_the_quota_route_saved_at_launch() -> None:
     section = _section()
     expect("Save it as `quota_route`" in section, "the launch does not save the route")
-    expect("configure the thread to its saved `quota_route`" in section, "a nudge drops the route")
     runner = _read("dispatcher/README.md")
     expect(
         "with the returned thread ID and any `quota_route` in one state write" in runner,
@@ -96,10 +115,42 @@ def test_nudge_keeps_the_quota_route_saved_at_launch() -> None:
     )
 
 
-def test_standing_ruling_repeats_both_picks() -> None:
+def test_fallback_survives_the_next_nudge() -> None:
+    section = _section()
+    expect("Save the switch as `fallback_route`" in section, "the switch is not saved")
+    expect(
+        "saved `fallback_route` first, then its `quota_route`, then its class pick" in section,
+        "a nudge can undo the switch",
+    )
+    step = _read(DISPATCHER).split(HEADING)[0]
+    expect(
+        "never started or ended on an OpenAI provider error, and no Claude fallback run" in step,
+        "step 2 skips it",
+    )
+    expect("inactive at the cycle after a stall nudge" in step, "a switch counts as a stall")
+    expect("idle thread to its [saved route](#saved-routes) before" in step, "step 2 undoes it")
+    expect("Leave a `pending_launch` unchanged" in section, "a switch can rewrite a launch")
+    runner = _read("dispatcher/README.md")
+    expect(
+        "Any worker that takes the [Claude fallback]" in runner,
+        "the worker entry has no field for the switch",
+    )
+    expect("`quota_route` and `fallback_route` when recorded" in runner, "cutover drops the switch")
+
+
+def test_every_surface_names_the_fallback() -> None:
+    director = _read("director.md")
+    expect("`worker_fallback` row" in director, "the director does not read the fallback row")
+    expect("Except for a fallback switch, if the table" in director, "the director defers a switch")
+    expect("| worker_fallback |" in _read("router/ANALYSIS.md"), "the analysis lost the row")
+
+
+def test_standing_ruling_repeats_every_pick() -> None:
     ruling = _read("threads.md").split("### Worker model routing")[1].split("### ")[0]
     expect(f"The default worker pick is `{DEFAULT_PICK}`" in ruling, "wrong default pick")
     expect(f"Harder tasks take `{HARDER_PICK}`" in ruling, "wrong harder pick")
+    expect("with the `sol-loop` skill as the working loop" in ruling, "the sol-loop is lost")
+    expect(f"switches to `{FALLBACK_PICK}`" in ruling, "wrong fallback pick")
 
 
 @pytest.mark.parametrize(

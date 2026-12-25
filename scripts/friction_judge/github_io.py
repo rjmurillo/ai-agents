@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeAlias
 
 from scripts.friction_judge.findings import scrub_home
+from scripts.github_core.api import is_rate_limit_refusal
 from scripts.validation.subprocess_runner import _run_subprocess
 
 if TYPE_CHECKING:
@@ -69,6 +70,16 @@ class _Completed(NamedTuple):
 
 
 Runner: TypeAlias = "Callable[[Sequence[str]], ProcessResult]"
+
+
+def token_denied(detail: str) -> bool:
+    """Tell whether GitHub refused what the token may do, and not how often it asks.
+
+    Returns:
+        True for a personal access token denial that is not a rate limit.
+    """
+    denied = "resource not accessible by personal access token" in detail.lower()
+    return denied and not is_rate_limit_refusal(detail)
 
 
 def identity_marker(text: str) -> str | None:
