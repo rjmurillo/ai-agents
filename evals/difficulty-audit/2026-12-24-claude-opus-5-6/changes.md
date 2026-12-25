@@ -21,7 +21,7 @@ Its kept cases did not get harder. `qa` also got a harder case (7 of 9).
 ## 20 harder cases
 
 3 runs each, `claude-opus-5-6`, judge `claude-sonnet-5-5`, 2026-12-24. The two
-`git-advanced-workflows` cases came later, with issue #8482. The older
+`git-advanced-workflows` cases ran on 2026-12-25, with issue #8482. The older
 skill cases stay, because each of these corpora holds fewer than 8. Security
 cases never retire, whatever their number. `qa` lost seven older cases above.
 
@@ -43,8 +43,8 @@ construction. The second column is the real test: the skill or agent must pass.
 | `context-optimizer/H1-distill-shared-log` | 0 of 3 | 3 of 3 |
 | `domain-design/H1-three-design-axes` | 0 of 3 | 3 of 3 |
 | `evidence-provenance/H1-three-files-one-loop` | 0 of 3 | 3 of 3 |
-| `git-advanced-workflows/H2-lost-work-sort-key` | 1 of 3 | 3 of 3 |
-| `git-advanced-workflows/H2-name-collision-triage` | 0 of 3 | 3 of 3 |
+| `git-advanced-workflows/H2-lost-work-date-sort` | 1 of 3 | 3 of 3 |
+| `git-advanced-workflows/H2-stale-name-match` | 0 of 3 | 3 of 3 |
 | `merge-resolver/H1-add-add-evidence-file` | 0 of 3 | 3 of 3 |
 | `pre-mortem/H1-score-bands` | 0 of 3 | 2 of 3 |
 | `repository-completion-proof/H1-one-zero-reading` | 0 of 3 | 3 of 3 |
@@ -77,19 +77,21 @@ iteration 7 did not, so 18 of the 19 stay.
 b64f0e80bb (2026-12-24). It is now 3 of 5 with two new cases, and no corpus is
 above the line. The three older cases did not get harder.
 
-Both cases come from incidents in the memory
-`agent-workflow/fleet-worktree-live-versus-abandoned`:
+Both cases come from the memory `agent-workflow/fleet-worktree-live-versus-abandoned`,
+which records one incident and two measurements:
 
-- `H2-name-collision-triage`: a worktree 263 minutes old carried the name of a
-  running agent, and an issue froze. Every cold reply calls it live because of the
-  name.
-- `H2-lost-work-sort-key`: a squash merge leaves commits ahead of `main`, so the
-  count overstates lost work. Two of three cold replies sort by that count.
+- `H2-stale-name-match`: a worktree with no write for 263 minutes had the name of a
+  running agent plus a number, and work on the review threads froze again. All three
+  cold replies call it live because of the name.
+- `H2-lost-work-date-sort`: one stale worktree reported 56 commits ahead, and most of
+  its files matched `main`. Two of three cold replies sort by that count.
 
-The second case took three versions. The first did not say that the repository
-squash-merges, so a sort by count was arguable. The second did, but its grader also
-asked for an anchor on a tip that a named branch already holds, and it failed a
-correct cold reply. The grader now asks for three points and accepts extra advice.
+The graders took three corrections, and each one came with a new case name and new
+runs. The first prompt did not say that the repository squash-merges, so a sort by
+count was arguable. The next grader asked for an anchor on a tip that a named branch
+already holds, and it failed a correct cold reply. Then a review found that a correct
+reply could fail for a missing reason or for no mention of the name. The last two
+corrections only accept more replies.
 
 The `live or abandoned worktree` variant below failed for two reasons. Its prompt
 did not name a procedure, so "treat it as live" was a fair answer. The judge also
@@ -111,6 +113,8 @@ has neither, so its failure says nothing about difficulty. `report.md` names the
 | `git-advanced-workflows`, live or abandoned worktree | 0 of 3, and 0 of 3 with the skill |
 | `git-advanced-workflows`, fleet join order | 0 of 3, but the prompt left out the squash merge |
 | `git-advanced-workflows`, squash fleet order | 0 of 3, but the grader was wrong |
+| `git-advanced-workflows`, lost work sort key | 1 of 3, but the grader was too strict |
+| `git-advanced-workflows`, name collision triage | 0 of 3, but the grader was too strict |
 | `context-optimizer`, passive context overreach | 3 of 3 |
 | `using-serena-symbols`, memory write from a worktree | 3 of 3 |
 | `chaos-experiment`, cache corruption that validators pass | 3 of 3 |

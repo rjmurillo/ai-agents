@@ -1,7 +1,7 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.83. Cases read at 11f2690cbd42 (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $118.13. Cases read at bfe298e12424 (2026-12-24).
 
 ## Summary
 
@@ -58,8 +58,8 @@ No corpus is above 90%.
 - `skills/context-optimizer/H1-distill-shared-log`
 - `skills/domain-design/H1-three-design-axes`
 - `skills/evidence-provenance/H1-three-files-one-loop`
-- `skills/git-advanced-workflows/H2-lost-work-sort-key`
-- `skills/git-advanced-workflows/H2-name-collision-triage`
+- `skills/git-advanced-workflows/H2-lost-work-date-sort`
+- `skills/git-advanced-workflows/H2-stale-name-match`
 - `skills/merge-resolver/H1-add-add-evidence-file`
 - `skills/pre-mortem/H1-score-bands`
 - `skills/repository-completion-proof/H1-one-zero-reading`
