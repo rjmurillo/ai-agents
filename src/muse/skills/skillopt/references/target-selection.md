@@ -33,6 +33,13 @@ pool and writes the candidate has seen every verifier, so list those tasks
 under `exposed` unless a separate author wrote the `sel` side (Precondition 4
 in SKILL.md).
 
+Deterministic tasks taken from a written spec before any candidate exists
+are frozen once their list and verifiers stop changing. Freezing is not
+isolation. If the agent that wrote them also writes the candidate, it has
+seen every verifier, so list them under `exposed` and keep them in `train`.
+They still catch regressions. They count as `sel` only when a different
+author or session wrote them and kept them from the candidate author.
+
 ## Author patches that apply
 
 - An anchor is an exact, unique line copied from the target. Re-read the file
