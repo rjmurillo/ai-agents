@@ -119,8 +119,11 @@ The marker is `<!-- doc-accuracy: external-sdk <name> -- <reason> -->`.
   high `invalid_external_sdk_marker` finding.
 - `claims.json` records `sdk`, `reason`, and `line`. Phase 3 counts suppressed
   symbols, and `summary` and `markdown` print one exemption line per file.
-- **Exit.** Remove a marker when its exemption line ends with "so remove the
-  marker": it hides nothing today and would hide drift tomorrow.
+- **Keep or remove.** Keep a marker while its exemption line counts names that
+  belong to the SDK. Remove it when that line ends with "so remove the marker".
+  No planned check replaces the marker.
+- The marker also hides a stale name from your own repository. Do not mark a
+  file that documents your own code. Move the SDK example to its own file.
 - The scanner does not report `System` in a `using System...;` directive, and
   does not check that the namespace after it exists. It still reports the alias
   name in `using Name = System...;`.
