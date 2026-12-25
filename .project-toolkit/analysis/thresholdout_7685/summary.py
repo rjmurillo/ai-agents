@@ -67,7 +67,7 @@ def wins(rows: Iterable[CsvRow], arm: str, other: str) -> int:
     """
     return sum(
         feasible(row, arm) >= POWER_FLOOR
-        and feasible(row, arm) - feasible(row, other) >= IMPROVEMENT_MARGIN
+        and round(feasible(row, arm) - feasible(row, other), 9) >= IMPROVEMENT_MARGIN
         for row in rows
     )
 
@@ -155,7 +155,7 @@ def _setting(row: CsvRow, arm: str) -> list[str]:
         return ["none", "", ""]
     sided = " (one-sided)" if row[f"{arm}_one_sided"] == "True" else ""
     text = (
-        f"{float(row[f'{arm}_threshold']):.3f}, {float(row[f'{arm}_sigma']):.4f}, "
+        f"{float(row[f'{arm}_threshold']):.3f}, {float(row[f'{arm}_sigma']):.2g}, "
         f"{row[f'{arm}_budget']}, {float(row[f'{arm}_accept_bar']):g}{sided}"
     )
     usable = "yes" if power >= POWER_FLOOR else "no"

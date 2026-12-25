@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import importlib
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -76,10 +77,31 @@ def test_a_cell_gives_the_control_as_many_tries_as_the_noisy_arm(monkeypatch) ->
     silent = [specs for specs in calls.tuned if not any(spec.sigma for spec in specs)]
     noisy = [specs for specs in calls.tuned if all(spec.sigma for spec in specs)]
     expect_equal(len(silent) + len(noisy), len(calls.tuned))
+    # One call per grid, and one more for the finer settings near the best one.
+    grids = len(study.ITERATIONS)
     kinds = [{spec.kind for spec in specs} for specs in silent]
-    expect_equal(kinds, [{"thresholdout"}] * len(study.ITERATIONS) + [{"bar"}, {"one_bit"}])
+    silent_calls = [{"thresholdout"}] * grids + [{"bar"}, {"thresholdout"}]
+    expect_equal(kinds, [*silent_calls, {"one_bit"}, {"one_bit"}])
+    expect(len(noisy) > grids, "the noisy arm gets its finer settings too")
     expect_equal(row["noise_free_sigma"], 0)
     expect(row["private_epsilon"] <= study.PRIVATE_EPSILON, "the private arm must be private")
+
+
+@pytest.mark.parametrize("held", study.HELD_OUT_SIZES)
+def test_the_finer_bars_leave_no_task_step_untried(held: int) -> None:
+    bars = sorted({spec.bar for spec in study.nearby(sim.Spec("bar", cap=10, bar=0.1), held)})
+    steps = [bar * held - 0.5 for bar in bars]
+    first = max(0, math.floor((0.1 - study.BAR_REACH) * held))
+    expect_equal(steps, pytest.approx(range(first, first + len(bars))))
+    expect(bars[-1] >= 0.1 + study.BAR_REACH - 1 / held, f"the bars stop at {bars[-1]}")
+
+
+def test_the_finer_settings_keep_the_mechanism_and_never_add_looks() -> None:
+    noisy = sim.Spec("thresholdout", bar=0.2, sigma=0.01, budget=10)
+    near = study.nearby(noisy, 80)
+    expect_equal({(spec.sigma, spec.budget) for spec in near}, {(0.01, 10), (0.01, 8)})
+    plain = study.nearby(sim.Spec("one_bit", cap=10, bar=0.2), 80)
+    expect_equal({(spec.kind, spec.cap) for spec in plain}, {("one_bit", 10), ("one_bit", 8)})
 
 
 def test_a_power_tie_goes_to_the_safer_setting() -> None:

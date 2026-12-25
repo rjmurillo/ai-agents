@@ -207,7 +207,8 @@ class Thresholdout:
         if self.budget < 1:
             return None
         eta = laplace(self._rng, 4 * self._sigma)
-        gap = train_mean - held_mean
+        # Rounding removes float error, so a gap equal to the threshold is no trip.
+        gap = round(train_mean - held_mean, 12)
         if (gap if self._one_sided else abs(gap)) <= self.noisy_threshold + eta:
             return train_mean
         self.budget -= 1

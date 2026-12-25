@@ -57,6 +57,9 @@ MAX_TRUE_GAIN = 0.5
 TUNE_SEED = 7685
 CONFIRM_SEED = 768500
 ACCEPT_BARS = (*(step / 40 for step in range(11)), 0.30, 0.40, 0.50, 0.60)
+# The second pass tries every task step this close to the best bar.
+BAR_REACH = 0.05
+SHORTER = 0.8
 
 Row = dict[str, str | float]
 
@@ -273,13 +276,34 @@ def tune(world: World, specs: Iterable[Spec], *, loops: int) -> Tuned:
     return best_of(_finalists(world, (row.spec for row in screen), loops))
 
 
+def nearby(spec: Spec, held: int) -> list[Spec]:
+    """List finer settings around one setting.
+
+    A bar halfway between two task steps is the only kind that can change a
+    zero-noise verdict. Without these bars, noise looks useful because it fills
+    the gaps between coarse bars. A slightly lower limit on looks or on budget
+    does the same job, so both arms get it too.
+
+    Returns:
+        The settings to try.
+    """
+    first = max(0, math.floor((spec.bar - BAR_REACH) * held))
+    last = math.ceil((spec.bar + BAR_REACH) * held)
+    bars = [(step + 0.5) / held for step in range(first, last)]
+    if spec.kind == "thresholdout":
+        limits = [spec, spec._replace(budget=max(1, round(SHORTER * spec.budget)))]
+    else:
+        limits = [spec, spec._replace(cap=max(1, round(SHORTER * spec.cap)))]
+    return [limit._replace(bar=bar) for limit in limits for bar in bars]
+
+
 def noise_pays(noisy: float, noise_free: float) -> bool:
     """Apply the frozen adoption rule to two feasible powers.
 
     Returns:
         True when noise is usable and beats its zero-noise twin by the margin.
     """
-    return noisy >= POWER_FLOOR and noisy - noise_free >= IMPROVEMENT_MARGIN
+    return noisy >= POWER_FLOOR and round(noisy - noise_free, 9) >= IMPROVEMENT_MARGIN
 
 
 def _outcome(name: str, rates: Rates) -> Row:
@@ -321,12 +345,16 @@ def run_cell(cell: Cell) -> Row:
     def tuned(grids: Iterable[list[Spec]]) -> list[Tuned]:
         return [tune(world, specs, loops=plan.tune_loops) for specs in grids]
 
+    def refined(rows: Iterable[Tuned]) -> Spec:
+        best = best_of(rows)
+        return best_of([best, *tuned([nearby(best.spec, cell.held)])]).spec
+
     steps = tuned(grid(world, no_loss=no_loss) for grid in ITERATIONS)
     chosen = {
-        "thresholdout": best_of(steps).spec,
-        "private": best_of(tuned(private_grids(world, no_loss=no_loss))).spec,
-        "noise_free": best_of(tuned(noise_free_grids(world, no_loss=no_loss))).spec,
-        "one_bit": best_of(tuned([plain_grid(world, "one_bit", no_loss=no_loss)])).spec,
+        "thresholdout": refined(steps),
+        "private": refined(tuned(private_grids(world, no_loss=no_loss))),
+        "noise_free": refined(tuned(noise_free_grids(world, no_loss=no_loss))),
+        "one_bit": refined(tuned([plain_grid(world, "one_bit", no_loss=no_loss)])),
     }
     rates = {
         name: measure(world, spec, loops=plan.confirm_loops, seed=CONFIRM_SEED)
