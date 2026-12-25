@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.ci import vernacular_gate as gate
-from scripts.ci.vernacular_rules import load_banned_words
+from scripts.ci.vernacular_rules import EXIT_CONFIG, VernacularError, load_banned_words
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.review.codeql_repo_fixture import git as _git
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-Change = Callable[[dict[str, str]], None]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    Change = Callable[[dict[str, str]], None]
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -46,7 +49,7 @@ def _run(repo: Path, *args: str) -> int:
     return gate.main(["--repo-root", str(repo), "--base-ref", "origin/main", *args])
 
 
-def _event(repo: Path, **changes: Any) -> str:
+def _event(repo: Path, **changes: str | dict[str, str] | list[dict[str, str]]) -> str:
     pull = {
         "base": {"ref": "main"},
         "head": {"sha": _git(repo, "rev-parse", "HEAD")},
@@ -60,7 +63,9 @@ def _event(repo: Path, **changes: Any) -> str:
     return str(path)
 
 
-def _run_event(repo: Path, *args: str, **changes: Any) -> int:
+def _run_event(
+    repo: Path, *args: str, **changes: str | dict[str, str] | list[dict[str, str]]
+) -> int:
     return gate.main(["--repo-root", str(repo), "--event", _event(repo, **changes), *args])
 
 
@@ -116,7 +121,7 @@ def test_a_finding_carries_its_line_and_suggestion(repo: Path, change: Change) -
     gate.scan_diff(repo, "origin/main", "HEAD", load_banned_words(), report)
     (found,) = report.findings
     expect_equal(
-        (found.path, found.anchor, found.text, found.suggestion),
+        (found.path, found.tell.anchor, found.text, found.suggestion),
         ("new.md", 1, "A pivotal line.", "An important line."),
     )
 
@@ -168,20 +173,22 @@ def test_scanned_text_cannot_start_a_workflow_command(
 
 
 def test_a_missing_base_ref_exits_2(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    expect(gate.main(["--repo-root", str(repo), "--base-ref", "origin/none"]) == 2, "not 2")
+    expect(
+        gate.main(["--repo-root", str(repo), "--base-ref", "origin/none"]) == EXIT_CONFIG, "it ran"
+    )
     expect("git diff failed" in capsys.readouterr().err, "no error text")
 
 
 @pytest.mark.parametrize("text", ["{}", "not json", '{"pull_request": {"base": null}}'])
-def test_a_bad_event_exits_2(repo: Path, tmp_path: Path, text: str) -> None:
+def test_a_bad_event_exits_2(tmp_path: Path, text: str) -> None:
     event = tmp_path / "bad.json"
     event.write_text(text, encoding="utf-8")
-    expect_equal(gate.main(["--repo-root", str(repo), "--event", str(event)]), 2)
+    expect_equal(gate.main(["--event", str(event)]), 2)
 
 
 def test_a_missing_word_list_exits_2(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail() -> set[str]:
-        raise ValueError("no words")
+        raise VernacularError(EXIT_CONFIG, "no words")
 
     monkeypatch.setattr(gate, "load_banned_words", fail)
     expect_equal(_run(repo), 2)

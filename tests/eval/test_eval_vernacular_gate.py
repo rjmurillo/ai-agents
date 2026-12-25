@@ -3,28 +3,32 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.eval import eval_vernacular_gate as runner
 from tests.lib.expectations import expect, expect_equal
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-def _case(**changes: Any) -> dict[str, Any]:
-    case = {
+# The scores in evals/vernacular-gate/README.md.
+FLOORS = {"dev": 0.967, "heldout": 0.99}
+
+
+def _case(split: str = "dev") -> runner.Case:
+    return {
         "id": "c1",
-        "split": "dev",
+        "split": split,
         "text": "A crucial line.\n",
         "changed": [1],
-        "expect": [[1, "banned_word"]],
+        "expect": [(1, "banned_word")],
         "literal": [],
     }
-    return {**case, **changes}
 
 
-def _write(path: Path, cases: list[dict[str, Any]]) -> str:
+def _write(path: Path, cases: list[runner.Case]) -> str:
     path.write_text("".join(json.dumps(case) + "\n" for case in cases), encoding="utf-8")
     return str(path)
 
@@ -33,8 +37,10 @@ def test_score_counts_hits_misses_and_false_alarms() -> None:
     def finder(_text: str, _changed: set[int]) -> list[tuple[int, str]]:
         return [(1, "banned_word"), (1, "banned_word")]
 
-    row = runner.score([_case(expect=[[1, "banned_word"], [2, "em_dash"]])], finder)
-    expect_equal((row["hits"], row["misses"], row["false_alarms"], row["f1"]), (1, 1, 1, 0.5))
+    case = _case()
+    case["expect"] = [(1, "banned_word"), (2, "em_dash")]
+    row = runner.score([case], finder)
+    expect_equal((row.hits, row.misses, row.false_alarms, row.f1), (1, 1, 1, 0.5))
 
 
 def test_a_checkout_with_no_gate_misses_every_tell(
@@ -47,21 +53,28 @@ def test_a_checkout_with_no_gate_misses_every_tell(
 
 
 def test_the_gate_holds_its_recorded_score() -> None:
-    """The floors are the scores in evals/vernacular-gate/README.md."""
     cases = runner.load_corpus(runner.CORPUS)
     finder = runner.load_finder(runner.ROOT)
-    rows = {s: runner.score([c for c in cases if c["split"] == s], finder) for s in runner.SPLITS}
-    expect(rows["dev"]["f1"] >= 0.967, str(rows["dev"]))
-    expect(rows["heldout"]["f1"] >= 0.99, str(rows["heldout"]))
+    for split, floor in FLOORS.items():
+        row = runner.score([case for case in cases if case["split"] == split], finder)
+        expect(row.f1 >= floor, f"{split}: {row}")
 
 
 @pytest.mark.parametrize(
-    "cases",
-    [[], [_case(split="other")], [_case(), _case()], [{"id": "c1"}]],
-    ids=["empty", "split", "repeat", "fields"],
+    "text",
+    [
+        "",
+        json.dumps(_case(split="other")),
+        f"{json.dumps(_case())}\n{json.dumps(_case())}",
+        '{"id": "c1"}',
+        "not json",
+    ],
+    ids=["empty", "split", "repeat", "fields", "json"],
 )
-def test_a_bad_corpus_exits_2(tmp_path: Path, cases: list[dict[str, Any]]) -> None:
-    expect_equal(runner.main(["--corpus", _write(tmp_path / "c.jsonl", cases)]), 2)
+def test_a_bad_corpus_is_a_config_error(tmp_path: Path, text: str) -> None:
+    corpus = tmp_path / "c.jsonl"
+    corpus.write_text(text, encoding="utf-8")
+    expect(runner.main(["--corpus", str(corpus)]) == runner.EXIT_CONFIG, "the corpus loaded")
 
 
 def test_show_lists_wrong_answers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -19,24 +19,28 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from collections import Counter
-from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import NamedTuple, TypedDict
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.ci.diff_line_scope import parse_changed_lines  # noqa: E402
-from scripts.ci.vernacular_rules import (  # noqa: E402
+from scripts.ci.diff_line_scope import parse_changed_lines
+from scripts.ci.vernacular_rules import (
+    EXIT_CONFIG,
+    EXIT_LOGIC,
+    EXIT_OK,
+    ROOT,
+    Tell,
+    VernacularError,
     find_tells,
     load_banned_words,
+    open_fence_line,
     source_lines,
-    unscanned_lines,
 )
-from scripts.ci.vernacular_suggest import suggest_line  # noqa: E402
+from scripts.ci.vernacular_suggest import suggest_line
+from scripts.maintenance.prune_branch_config import GitError, run_git
 
 BYPASS_LABEL = "ci:skip-vernacular"
 BODY = "pull request body"
@@ -66,58 +70,85 @@ _SKIPPED_PREFIXES = (
 )
 
 
-class GateError(Exception):
-    """The gate could not run, so it has no verdict."""
+class Repository(TypedDict):
+    """The part of a GitHub repository object that the scripts read."""
+
+    full_name: str
 
 
-@dataclass(frozen=True)
-class Finding:
-    """One finding, with the changed line a review comment goes on."""
+class Branch(TypedDict):
+    """The base or head of a pull request."""
+
+    ref: str
+    sha: str
+    repo: Repository | None
+
+
+class Label(TypedDict):
+    """A pull request label."""
+
+    name: str
+
+
+class User(TypedDict):
+    """An author. ``type`` is ``Bot`` for a GitHub App."""
+
+    login: str
+    type: str
+
+
+class PullRequest(TypedDict):
+    """The part of a GitHub pull request object that the scripts read."""
+
+    number: int
+    body: str | None
+    base: Branch
+    head: Branch
+    user: User
+    labels: list[Label]
+
+
+class Finding(NamedTuple):
+    """One finding, with the source text and the replacement for its anchor line."""
 
     path: str
-    line: int
-    column: int
-    kind: str
-    match: str
-    note: str
-    anchor: int
+    tell: Tell
     text: str
     suggestion: str | None
 
 
-@dataclass
 class Report:
     """What the run read and what it found."""
 
-    findings: list[Finding] = field(default_factory=list)
-    notices: list[str] = field(default_factory=list)
-    files: int = 0
-    lines: int = 0
-    skipped: int = 0
+    def __init__(self) -> None:
+        self.findings: list[Finding] = []
+        self.notices: list[str] = []
+        self.files = 0
+        self.lines = 0
+        self.skipped = 0
 
 
 def _git(root: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(root), "-c", "core.quotePath=false", *args],
-        capture_output=True,
-        check=False,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-    )
-    if result.returncode != 0:
-        raise GateError(f"git {args[0]} failed: {result.stderr.strip()}")
+    try:
+        result = run_git(root, "-c", "core.quotePath=false", *args)
+    except GitError as exc:
+        raise VernacularError(EXIT_CONFIG, str(exc)) from exc
+    if result.returncode:
+        raise VernacularError(EXIT_CONFIG, f"git {args[0]} failed: {result.stderr.strip()}")
     return result.stdout
 
 
 def in_scope(path: str, root: Path) -> bool:
-    """Return whether *path* is authored prose rather than a copy or sample text."""
+    """Decide whether *path* is authored prose rather than a copy or sample text.
+
+    Returns:
+        True when the gate scans the file.
+    """
     if not path.endswith(SUFFIXES) or path.startswith(_SKIPPED_PREFIXES):
         return False
-    parts = path.split("/")
-    rendered = len(parts) == 5 and parts[:3] == ["src", "claude", "skills"]
-    if rendered and parts[4] == "SKILL.md":
-        return not (root / "templates" / "skills" / f"{parts[3]}.SKILL.md.tmpl").is_file()
+    match path.split("/"):
+        case ["src", "claude", "skills", name, "SKILL.md"]:
+            return not (root / "templates" / "skills" / f"{name}.SKILL.md.tmpl").is_file()
     return True
 
 
@@ -127,15 +158,14 @@ def scan_text(path: str, text: str, changed: set[int], banned: set[str], report:
     report.lines += len(changed)
     lines = source_lines(text)
     tells = find_tells(text, changed, banned)
-    marks: dict[int, list[tuple[int, str]]] = {}
-    for tell in tells:
-        marks.setdefault(tell.line, []).append((tell.column, tell.match))
     for tell in tells:
         source = lines[tell.anchor - 1]
-        fixed = suggest_line(source, marks[tell.line]) if tell.anchor == tell.line else None
-        report.findings.append(Finding(path=path, text=source, suggestion=fixed, **asdict(tell)))
-    opened, hidden = unscanned_lines(text, changed)
-    if opened is not None and hidden:
+        marks = [(other.column, other.match) for other in tells if other.line == tell.line]
+        fixed = suggest_line(source, marks) if tell.anchor == tell.line else None
+        report.findings.append(Finding(path, tell, source, fixed))
+    opened = open_fence_line(text)
+    hidden = sum(opened is not None and number > opened for number in changed)
+    if hidden:
         report.notices.append(
             f"{path}: the code fence at line {opened} never closes, "
             f"so {hidden} changed line(s) after it went unscanned"
@@ -145,32 +175,46 @@ def scan_text(path: str, text: str, changed: set[int], banned: set[str], report:
 def scan_diff(root: Path, base: str, head: str, banned: set[str], report: Report) -> None:
     """Scan each authored prose file that *head* changed since it left *base*."""
     diff = _git(root, "diff", "--unified=0", "--no-color", "--find-renames", f"{base}...{head}")
-    for path, changed in sorted(parse_changed_lines(diff).items()):
-        if not changed or not path.endswith(SUFFIXES):
-            continue
-        if not in_scope(path, root):
-            report.skipped += 1
-            continue
-        scan_text(path, _git(root, "show", f"{head}:{path}"), changed, banned, report)
+    prose = {
+        path: changed
+        for path, changed in sorted(parse_changed_lines(diff).items())
+        if changed and path.endswith(SUFFIXES)
+    }
+    authored = [path for path in prose if in_scope(path, root)]
+    report.skipped += len(prose) - len(authored)
+    for path in authored:
+        scan_text(path, _git(root, "show", f"{head}:{path}"), prose[path], banned, report)
 
 
-def load_pull_request(event: Path) -> dict[str, Any]:
-    """Return the ``pull_request`` object of a GitHub event file."""
+def load_pull_request(event: Path) -> PullRequest:
+    """Read the pull request from a GitHub event file.
+
+    Returns:
+        The ``pull_request`` object.
+
+    Raises:
+        VernacularError: Exit 2 when the file holds no usable pull request.
+    """
     try:
-        pull = json.loads(event.read_text(encoding="utf-8"))["pull_request"]
+        pull: PullRequest = json.loads(event.read_text(encoding="utf-8"))["pull_request"]
         pull["base"]["ref"], pull["head"]["sha"], pull["user"]["type"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise GateError(f"{event} is not a pull_request event: {exc!r}") from exc
-    return dict(pull)
+        message = f"{event} is not a pull_request event: {exc!r}"
+        raise VernacularError(EXIT_CONFIG, message) from exc
+    return pull
 
 
-def is_bypassed(pull: dict[str, Any]) -> bool:
-    """Return whether the bypass label is on the pull request. Case does not matter."""
+def is_bypassed(pull: PullRequest) -> bool:
+    """Look for the bypass label on the pull request. Case does not matter.
+
+    Returns:
+        True when the label is there.
+    """
     return any(label["name"].lower() == BYPASS_LABEL for label in pull.get("labels") or [])
 
 
 def _escape(text: str) -> str:
-    """Escape text for a workflow command, so scanned prose cannot start one."""
+    # Scanned prose must not start a workflow command of its own.
     for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
         text = text.replace(char, code)
     return text
@@ -179,14 +223,13 @@ def _escape(text: str) -> str:
 def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
     """Print each finding, each notice, and what the run read."""
     level = "notice" if bypassed else "error"
-    for item in report.findings:
-        place = f"{item.path}:{item.line}:{item.column}"
-        print(f"{place}: {item.kind}: {item.match!r} ({item.note})")
-        if item.suggestion is not None:
-            print(f"  suggestion: {item.suggestion.strip()}")
+    for path, tell, _, suggestion in report.findings:
+        print(f"{path}:{tell.line}:{tell.column}: {tell.kind}: {tell.match!r} ({tell.note})")
+        if suggestion is not None:
+            print(f"  suggestion: {suggestion.strip()}")
         if annotate:
-            where = "" if item.path == BODY else f" file={_escape(item.path)},line={item.anchor}"
-            detail = _escape(f"{item.path} line {item.line}: {item.match!r}: {item.note}")
+            where = "" if path == BODY else f" file={_escape(path)},line={tell.anchor}"
+            detail = _escape(f"{path} line {tell.line}: {tell.match!r}: {tell.note}")
             print(f"::{level}{where}::{detail}")
     for notice in report.notices:
         print(f"NOTICE: {notice}")
@@ -206,10 +249,29 @@ def print_report(report: Report, *, bypassed: bool, annotate: bool) -> None:
             f"positive, a human maintainer can lift it with the {BYPASS_LABEL} label; "
             "do not apply it yourself (CONTRIBUTING.md, Bypassing the Vernacular Gate)."
         )
+    kinds = Counter(item.tell.kind for item in report.findings)
+    if kinds:
+        print("By kind: " + ", ".join(f"{kind}={count}" for kind, count in sorted(kinds.items())))
+
+
+def _scan_event(event: Path, root: Path, report: Report) -> bool:
+    # Scan the pull request in *event*, and tell whether its label lifts the findings.
+    pull = load_pull_request(event)
+    banned = load_banned_words()
+    body = pull.get("body") or ""
+    if body and pull["user"]["type"] != "Bot":
+        every_line = set(range(1, len(source_lines(body)) + 1))
+        scan_text(BODY, body, every_line, banned, report)
+    scan_diff(root, f"origin/{pull['base']['ref']}", pull["head"]["sha"], banned, report)
+    return is_bypassed(pull)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Run the gate.
+
+    Returns:
+        The process exit code.
+    """
     parser = argparse.ArgumentParser(description="Scan changed prose for AI vernacular")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--base-ref", help="Scan HEAD against this ref")
@@ -221,25 +283,15 @@ def main(argv: list[str] | None = None) -> int:
     report = Report()
     bypassed = False
     try:
-        banned = load_banned_words()
-        base, head = args.base_ref, args.head_ref
         if args.event:
-            pull = load_pull_request(args.event)
-            base, head = f"origin/{pull['base']['ref']}", pull["head"]["sha"]
-            bypassed = is_bypassed(pull)
-            body = pull.get("body") or ""
-            if body and pull["user"]["type"] != "Bot":
-                every_line = set(range(1, len(source_lines(body)) + 1))
-                scan_text(BODY, body, every_line, banned, report)
-        scan_diff(args.repo_root, base, head, banned, report)
-    except (GateError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            bypassed = _scan_event(args.event, args.repo_root, report)
+        else:
+            scan_diff(args.repo_root, args.base_ref, args.head_ref, load_banned_words(), report)
+    except VernacularError as exc:
         print(f"Error: {exc}", file=sys.stderr)
-        return 2
+        return exc.code
     print_report(report, bypassed=bypassed, annotate=args.event is not None)
-    kinds = Counter(item.kind for item in report.findings)
-    if kinds:
-        print("By kind: " + ", ".join(f"{kind}={count}" for kind, count in sorted(kinds.items())))
-    return 1 if report.findings and not bypassed else 0
+    return EXIT_LOGIC if report.findings and not bypassed else EXIT_OK
 
 
 if __name__ == "__main__":

@@ -11,7 +11,10 @@ Stdlib only: CI runs it with a bare ``python3``.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 EM_DASH = "\u2014"
 EN_DASH = "\u2013"
@@ -70,16 +73,21 @@ def _replace_word(line: str, index: int, word: str) -> str:
 
 
 def suggest_line(line: str, marks: Iterable[tuple[int, str]]) -> str | None:
-    """Return *line* with each mark replaced, or None when no mark has a replacement.
+    """Replace each mark in *line* that has a plain replacement.
 
-    A mark is a 1-based column and the text the gate matched there.
+    Args:
+        line: The source line.
+        marks: Each mark is a 1-based column and the text the gate matched there.
+
+    Returns:
+        The new line, or None when no mark has a replacement.
     """
     fixed = line
     for column, match in sorted(marks, reverse=True):
         index = column - 1
         if fixed[index : index + len(match)] != match:
             continue
-        if match in (EM_DASH, EN_DASH):
+        if match in {EM_DASH, EN_DASH}:
             fixed = _replace_dash(fixed, index)
         elif match.lower() in PLAIN_WORDS:
             fixed = _replace_word(fixed, index, match)

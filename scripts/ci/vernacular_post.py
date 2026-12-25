@@ -21,30 +21,43 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import sys
+from itertools import groupby
 from pathlib import Path
-from typing import Any
+from tempfile import TemporaryDirectory
+from typing import TypedDict, cast
 from urllib.parse import quote
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.ci.vernacular_gate import (  # noqa: E402
+from scripts.ci.vernacular_gate import (
     BYPASS_LABEL,
     Finding,
-    GateError,
+    PullRequest,
     Report,
+    Repository,
+    User,
     is_bypassed,
     scan_diff,
 )
-from scripts.ci.vernacular_rules import load_banned_words  # noqa: E402
-from scripts.github_core.api import (  # noqa: E402
+from scripts.ci.vernacular_rules import (
+    EXIT_AUTH,
+    EXIT_CONFIG,
+    EXIT_EXTERNAL,
+    EXIT_LOGIC,
+    EXIT_OK,
+    ROOT,
+    VernacularError,
+    load_banned_words,
+)
+from scripts.github_core.api import (
     GhAuthStatus,
     classify_gh_failure_text,
     gh_api_paginated,
     sanitize_failure_detail,
 )
+from scripts.invoke_batch_pr_review import run_gh
+from scripts.maintenance.prune_branch_config import GitError, run_git
 
 BOT = "github-actions[bot]"
 # GitHub rejects very large reviews, and a reader stops well before this many.
@@ -54,59 +67,98 @@ _MARKER = re.compile(r"<!-- vernacular-gate:([0-9a-f]{16}) -->")
 _DENIED = re.compile(r"HTTP 40[13]\b")
 
 
-class PostError(Exception):
-    """The run cannot post. ``code`` is the process exit code."""
+class HeadRepository(Repository):
+    """The repository that the pull request branch lives in."""
 
-    def __init__(self, message: str, code: int) -> None:
-        super().__init__(message)
-        self.code = code
+    owner: User
 
 
-def find_pull_request(run: dict[str, Any], repository: str) -> dict[str, Any] | None:
-    """Return the one open pull request whose head is still the commit *run* checked."""
-    head = f"{run['head_repository']['owner']['login']}:{run['head_branch']}"
-    pulls = gh_api_paginated(f"repos/{repository}/pulls?state=open&head={quote(head, safe='')}")
+class WorkflowRun(TypedDict):
+    """The part of a ``workflow_run`` event that the poster reads."""
+
+    head_branch: str
+    head_sha: str
+    head_repository: HeadRepository
+
+
+class ReviewComment(TypedDict):
+    """One line comment of a pull request review."""
+
+    path: str
+    line: int
+    side: str
+    body: str
+
+
+class PostedComment(TypedDict):
+    """A review comment that is already on the pull request."""
+
+    user: User | None
+    body: str | None
+
+
+def find_pull_request(run: WorkflowRun, repository: str) -> PullRequest | None:
+    """Find the one open pull request whose head is still the commit *run* checked.
+
+    Returns:
+        The pull request, or None when no single one matches.
+    """
+    source = run["head_repository"]
+    head = quote(f"{source['owner']['login']}:{run['head_branch']}", safe="")
+    pulls = cast(
+        "list[PullRequest]", gh_api_paginated(f"repos/{repository}/pulls?state=open&head={head}")
+    )
     matches = [
         pull
         for pull in pulls
         if pull["head"]["sha"] == run["head_sha"]
-        and (pull["head"].get("repo") or {}).get("full_name") == run["head_repository"]["full_name"]
+        and pull["head"]["repo"] is not None
+        and pull["head"]["repo"]["full_name"] == source["full_name"]
     ]
     return matches[0] if len(matches) == 1 else None
 
 
-def scan_pull_request(root: Path, pull: dict[str, Any], head: str) -> list[Finding]:
-    """Fetch the commit *head* as data and return what the trusted rules find in it."""
+def scan_pull_request(root: Path, pull: PullRequest, head: str) -> list[Finding]:
+    """Fetch the commit *head* as data and scan it with the trusted rules.
+
+    Args:
+        root: The default-branch checkout.
+        pull: The pull request to fetch.
+        head: The commit the gate checked.
+
+    Returns:
+        The findings on the lines the pull request changed.
+
+    Raises:
+        VernacularError: Exit 3 when the fetch fails, or 2 when git cannot diff.
+    """
     ref = f"refs/pull/{int(pull['number'])}/head"
     try:
-        fetched = subprocess.run(
-            ["git", "-C", str(root), "fetch", "--quiet", "--no-tags", "origin", ref],
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise PostError(f"git timed out on {ref}", 3) from exc
-    if fetched.returncode != 0:
+        fetched = run_git(root, "fetch", "--quiet", "--no-tags", "origin", ref)
+    except GitError as exc:
+        raise VernacularError(EXIT_EXTERNAL, f"could not fetch {ref}: {exc}") from exc
+    if fetched.returncode:
         detail = sanitize_failure_detail(fetched.stderr.strip())
-        raise PostError(f"git could not fetch {ref}: {detail}", 3)
+        raise VernacularError(EXIT_EXTERNAL, f"could not fetch {ref}: {detail}")
     report = Report()
     scan_diff(root, f"origin/{pull['base']['ref']}", head, load_banned_words(), report)
     return report.findings
 
 
 def _code(text: str) -> str:
-    """Show *text* in a code span that it cannot close."""
+    # A code span that *text* cannot close.
     return f"`{' '.join(text.replace('`', ' ').split())[:120]}`"
 
 
-def build_comment(path: str, line: int, items: list[Finding]) -> dict[str, Any]:
-    """Return one review comment for every finding on one line."""
-    kinds = sorted({item.kind for item in items})
+def build_comment(path: str, line: int, items: list[Finding]) -> ReviewComment:
+    """Build one review comment for every finding on one line.
+
+    Returns:
+        The comment, with a suggestion block when a replacement exists.
+    """
+    kinds = sorted({item.tell.kind for item in items})
     digest = hashlib.sha256("\0".join([path, items[0].text, *kinds]).encode()).hexdigest()[:16]
-    body = [f"- {_code(item.match)}: {item.note}" for item in items]
+    body = [f"- {_code(item.tell.match)}: {item.tell.note}" for item in items]
     fixed = next((item.suggestion for item in items if item.suggestion is not None), None)
     if fixed is not None:
         longest = max((len(run) for run in re.findall(r"`+", fixed)), default=0)
@@ -116,17 +168,57 @@ def build_comment(path: str, line: int, items: list[Finding]) -> dict[str, Any]:
     return {"path": path, "line": line, "side": "RIGHT", "body": "\n".join(body)}
 
 
-def new_comments(findings: list[Finding], posted: set[str]) -> list[dict[str, Any]]:
-    """Return a comment for each line with a finding that has no marker yet."""
-    by_line: dict[tuple[str, int], list[Finding]] = {}
-    for item in findings:
-        by_line.setdefault((item.path, item.anchor), []).append(item)
-    comments = [build_comment(path, line, items) for (path, line), items in sorted(by_line.items())]
+def _place(item: Finding) -> tuple[str, int]:
+    return item.path, item.tell.anchor
+
+
+def new_comments(findings: list[Finding], posted: set[str]) -> list[ReviewComment]:
+    """Build a comment for each line with a finding that has no marker yet.
+
+    Returns:
+        The comments, by path and line.
+    """
+    comments = [
+        build_comment(path, line, list(items))
+        for (path, line), items in groupby(sorted(findings, key=_place), key=_place)
+    ]
     return [c for c in comments if not posted & set(_MARKER.findall(c["body"]))]
 
 
-def post_review(repository: str, number: int, commit: str, comments: list[dict[str, Any]]) -> None:
-    """Post one review that holds *comments*."""
+def posted_markers(repository: str, number: int) -> set[str]:
+    """Read the markers of the comments this poster left on the pull request.
+
+    Returns:
+        The markers. A marker in another author's comment does not count.
+    """
+    endpoint = f"repos/{repository}/pulls/{number}/comments"
+    earlier = cast("list[PostedComment]", gh_api_paginated(endpoint))
+    return {
+        marker
+        for comment in earlier
+        if comment["user"] is not None and comment["user"]["login"] == BOT
+        for marker in _MARKER.findall(comment["body"] or "")
+    }
+
+
+def _refusal_code(text: str) -> int:
+    if classify_gh_failure_text(text) is not GhAuthStatus.INVALID_CREDENTIALS:
+        return EXIT_EXTERNAL
+    return EXIT_AUTH if _DENIED.search(text) else EXIT_LOGIC
+
+
+def post_review(repository: str, number: int, commit: str, comments: list[ReviewComment]) -> None:
+    """Post one review that holds *comments*.
+
+    Args:
+        repository: The ``owner/name`` of the base repository.
+        number: The pull request number.
+        commit: The commit the comments are about.
+        comments: The line comments.
+
+    Raises:
+        VernacularError: Exit 1, 3, or 4 when GitHub does not accept the review.
+    """
     review = {
         "commit_id": commit,
         "event": "COMMENT",
@@ -137,75 +229,79 @@ def post_review(repository: str, number: int, commit: str, comments: list[dict[s
         "comments": comments,
     }
     endpoint = f"repos/{repository}/pulls/{number}/reviews"
-    try:
-        result = subprocess.run(
-            ["gh", "api", endpoint, "-X", "POST", "--input", "-"],
-            input=json.dumps(review),
-            capture_output=True,
-            check=False,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise PostError("GitHub timed out on the review", 3) from exc
-    if result.returncode == 0:
-        return
-    text = result.stderr.strip() or result.stdout.strip()
-    code = 1
-    if classify_gh_failure_text(text) is not GhAuthStatus.INVALID_CREDENTIALS:
-        code = 3
-    elif _DENIED.search(text):
-        code = 4
-    raise PostError(f"GitHub refused the review: {sanitize_failure_detail(text)}", code)
+    with TemporaryDirectory() as folder:
+        payload = Path(folder) / "review.json"
+        payload.write_text(json.dumps(review), encoding="utf-8")
+        result = run_gh("api", endpoint, "-X", "POST", "--input", str(payload))
+    if result.returncode:
+        text = result.stderr.strip() or result.stdout.strip()
+        message = f"GitHub refused the review: {sanitize_failure_detail(text)}"
+        raise VernacularError(_refusal_code(text), message)
 
 
-def run(event_path: Path, repository: str, root: Path) -> str:
-    """Post what is new and return a one-line result."""
+def load_run(event: Path) -> WorkflowRun:
+    """Read the finished gate run from a GitHub event file.
+
+    Returns:
+        The ``workflow_run`` object.
+
+    Raises:
+        VernacularError: Exit 2 when the file holds no usable run.
+    """
     try:
-        workflow_run = json.loads(event_path.read_text(encoding="utf-8"))["workflow_run"]
-        pull = find_pull_request(workflow_run, repository)
+        run: WorkflowRun = json.loads(event.read_text(encoding="utf-8"))["workflow_run"]
+        run["head_sha"], run["head_branch"], run["head_repository"]["owner"]["login"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise PostError(f"{event_path} is not a workflow_run event: {exc!r}", 2) from exc
+        message = f"{event} is not a workflow_run event: {exc!r}"
+        raise VernacularError(EXIT_CONFIG, message) from exc
+    return run
+
+
+def post_new(event: Path, repository: str, root: Path) -> str:
+    """Post a comment for each finding that has none yet.
+
+    Args:
+        event: The ``workflow_run`` event file.
+        repository: The ``owner/name`` of the base repository.
+        root: The default-branch checkout.
+
+    Returns:
+        A one-line result.
+    """
+    run = load_run(event)
+    pull = find_pull_request(run, repository)
     if pull is None:
         return "No single open pull request is still at the checked commit; nothing to post."
     if is_bypassed(pull):
         return f"The {BYPASS_LABEL} label is on the pull request; nothing to post."
-    number, head = int(pull["number"]), workflow_run["head_sha"]
-    findings = scan_pull_request(root, pull, head)
-    earlier = gh_api_paginated(f"repos/{repository}/pulls/{number}/comments")
-    posted = {
-        marker
-        for comment in earlier
-        if (comment.get("user") or {}).get("login") == BOT
-        for marker in _MARKER.findall(comment.get("body") or "")
-    }
-    comments = new_comments(findings, posted)
+    findings = scan_pull_request(root, pull, run["head_sha"])
+    comments = new_comments(findings, posted_markers(repository, pull["number"]))
     if comments:
-        post_review(repository, number, head, comments[:MAX_COMMENTS])
+        post_review(repository, pull["number"], run["head_sha"], comments[:MAX_COMMENTS])
     return (
-        f"Pull request {number}: {len(findings)} finding(s) in the diff, "
+        f"Pull request {pull['number']}: {len(findings)} finding(s) in the diff, "
         f"{min(len(comments), MAX_COMMENTS)} new comment(s) posted, "
         f"{max(0, len(comments) - MAX_COMMENTS)} over the limit."
     )
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Run the poster.
+
+    Returns:
+        The process exit code.
+    """
     parser = argparse.ArgumentParser(description="Post vernacular findings as suggestions")
     parser.add_argument("--event", type=Path, required=True, help="workflow_run event file")
     parser.add_argument("--repository", required=True, help="owner/name")
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     try:
-        print(run(args.event, args.repository, args.repo_root))
-    except PostError as exc:
+        print(post_new(args.event, args.repository, args.repo_root))
+    except VernacularError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return exc.code
-    except (GateError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 2
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":

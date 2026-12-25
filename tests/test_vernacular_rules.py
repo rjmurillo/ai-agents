@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.ci import vernacular_rules as rules
 from scripts.ci.vernacular_suggest import EM_DASH, EN_DASH, PLAIN_WORDS, suggest_line
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 BANNED = rules.load_banned_words()
 
@@ -73,17 +76,27 @@ def test_a_wrapped_tell_is_anchored_on_its_changed_line() -> None:
     expect_equal((tell.line, tell.anchor), (1, 2))
 
 
-def test_an_open_fence_reports_the_changed_lines_it_hides() -> None:
-    expect_equal(rules.unscanned_lines("```\ncode\nA crucial line.\n", {1, 2, 3}), (1, 2))
-    expect_equal(rules.unscanned_lines("plain\n", {1}), (None, 0))
+def test_an_open_fence_is_found_by_its_first_line() -> None:
+    expect_equal(rules.open_fence_line("plain\n```\nA crucial line.\n"), 2)
+    expect_equal(rules.open_fence_line("```\ncode\n```\n"), None)
 
 
 def test_a_rule_file_with_no_word_list_is_an_error(tmp_path: Path) -> None:
     rule = tmp_path / "src/claude/rules/voice.md"
     rule.parent.mkdir(parents=True)
     rule.write_text("# Voice\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Banned Vocabulary"):
+    with pytest.raises(rules.VernacularError, match="Banned Vocabulary"):
         rules.load_banned_words(tmp_path)
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize("inner", ["", "\x0b", "\x0c", "\x85", "\u2028"])
+def test_lines_are_numbered_as_the_scanner_numbers_them(end: str, inner: str) -> None:
+    text = f"one{inner}two{end}{end}A crucial line.{end}"
+    lines = rules.source_lines(text)
+    (tell,) = rules.find_tells(text, set(range(1, len(lines) + 1)), BANNED)
+    expect_equal(lines[tell.line - 1], "A crucial line.")
+    expect_equal(len(lines), 3)
 
 
 def test_every_plain_word_replaces_a_word_the_rule_bans() -> None:

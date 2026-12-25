@@ -3,7 +3,7 @@
 This eval scores the CI gate that scans pull request diffs for AI vernacular and
 banned words (issue #8342). It calls no model and no network.
 
-Each line of `corpus.jsonl` is one case: an excerpt of one Markdown file at one merged
+Each line of `fixtures/corpus.jsonl` is one case: an excerpt of one Markdown file at one merged
 commit, with the lines that commit changed. `expect` lists the tells an author should fix.
 `literal` lists matches the gate should stay quiet on, each with the reason:
 
@@ -79,4 +79,4 @@ gate. A first version of row 8 read the whole sentence and scored 0.897 on a sho
 The gate ran on the 700 merges before `73fb79823f` (2026-12-24). It read 86,152 changed
 lines in 4,110 files and would have failed 2 merges. Both hits are literal uses: a quoted
 "significant", and a keyword line in a memory index. So on recent merges the gate is
-quiet, and its value is the older kind of change that `corpus.jsonl` holds.
+quiet, and its value is the older kind of change that `fixtures/corpus.jsonl` holds.
