@@ -114,4 +114,6 @@ The gate compares incumbent against candidate. It never measures skill against n
 - Eval authoring: [`eval-authoring.md`](../../src/claude/skills/skillopt/references/eval-authoring.md)
 - Evidence files and read-only pins: [`evidence-manifesto.md`](../../src/claude/skills/skillopt/references/evidence-manifesto.md)
 - Judge grading discipline: [`judge-grading-discipline.md`](../../src/claude/skills/skillopt/references/judge-grading-discipline.md)
+- Edits and reports to avoid: [`anti-patterns.md`](../../src/claude/skills/skillopt/references/anti-patterns.md)
+- Setup with PowerShell and no Bash: [`windows-powershell-setup.md`](../../src/claude/skills/skillopt/references/windows-powershell-setup.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
