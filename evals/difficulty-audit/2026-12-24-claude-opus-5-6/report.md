@@ -1,32 +1,26 @@
 # Eval difficulty audit: claude-opus-5-6, 2026-12-24
 
 Each case ran cold: the model alone, with an empty plugin and no repository rules.
-Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.44. Cases read at b64f0e80bb (2026-12-24).
+Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $118.42. Cases read at 4eb6ba5924f6 (2026-12-24).
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Active corpora | 93 |
-| Active cases | 868 |
-| First-try passes over scored cases | 392 of 868 (45.2%) |
+| Active cases | 869 |
+| First-try passes over scored cases | 392 of 869 (45.1%) |
 | Cases with no score (errored or not run) | 0 |
 | Cases left out (they need a scaffold) | 7 |
-| Corpora above 90% | 1 |
+| Corpora above 90% | 0 |
 | Cases retired | 18 |
-| Cases hardened | 18 |
+| Cases hardened | 19 |
 | Planned: retire | 0 |
-| Planned: harden | 2 |
+| Planned: harden | 0 |
 
 ## Hardening plan
 
-### skills/git-advanced-workflows: 3 of 3 (100.0%)
-
-| Case | Action | Cold passes | Reason |
-|---|---|---|---|
-| `N1` | keep | 3 of 3 | guard case: a cold pass is its expected result |
-| `S1` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
-| `S2` | harden | 3 of 3 | the corpus keeps at least 8 cases: add a harder variant, drop nothing |
+No corpus is above 90%.
 
 ## Retired cases
 
@@ -64,6 +58,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.44. Cases read at b64f0
 - `skills/context-optimizer/H1-distill-shared-log`
 - `skills/domain-design/H1-three-design-axes`
 - `skills/evidence-provenance/H1-three-files-one-loop`
+- `skills/git-advanced-workflows/H2-stale-worktree-verdict`
 - `skills/merge-resolver/H1-add-add-evidence-file`
 - `skills/pre-mortem/H1-score-bands`
 - `skills/repository-completion-proof/H1-one-zero-reading`
@@ -84,7 +79,6 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.44. Cases read at b64f0
 
 | Corpus | Cases | Scored | First-try passes | Rate |
 |---|---|---|---|---|
-| `skills/git-advanced-workflows` | 3 | 3 | 3 | 100.0% |
 | `agents/code-reviewer` | 9 | 9 | 8 | 88.9% |
 | `agents/architect` | 8 | 8 | 7 | 87.5% |
 | `agents/code-simplifier` | 8 | 8 | 7 | 87.5% |
@@ -105,6 +99,7 @@ Judge: claude-sonnet-5-5. Claude Code 2.1.358. Cost $117.44. Cases read at b64f0
 | `skills/chaos-experiment` | 4 | 4 | 3 | 75.0% |
 | `skills/context-optimizer` | 4 | 4 | 3 | 75.0% |
 | `skills/evidence-provenance` | 4 | 4 | 3 | 75.0% |
+| `skills/git-advanced-workflows` | 4 | 4 | 3 | 75.0% |
 | `skills/pre-mortem` | 4 | 4 | 3 | 75.0% |
 | `skills/repository-consumer-proof` | 4 | 4 | 3 | 75.0% |
 | `skills/using-serena-symbols` | 4 | 4 | 3 | 75.0% |
