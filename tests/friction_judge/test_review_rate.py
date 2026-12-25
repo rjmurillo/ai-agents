@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, TypeAlias, TypedDict
 
@@ -16,7 +18,7 @@ from tests.friction_judge.test_queue_health import FakeQueue, issue
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from scripts.friction_judge.review_rate import MonthRate, MorePages, PullRow
 
@@ -81,7 +83,8 @@ def _search(monkeypatch: pytest.MonkeyPatch) -> FakeSearch:
 
 
 def november(_search: FakeSearch) -> review_rate.MonthRate:
-    return review_rate.month_rate("o/r", date(2026, 11, 1), date(2026, 11, 30))
+    stop = time.monotonic() + review_rate.BUDGET_SECONDS
+    return review_rate.month_rate("o/r", date(2026, 11, 1), date(2026, 11, 30), stop)
 
 
 @pytest.mark.parametrize(
@@ -282,6 +285,43 @@ def test_both_months_share_one_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     rates = review_rate.read_rates("o", "r", NOW)
     expect_equal(len(searches), 6)
     expect("merged:2026-11-08" in str(rates.error), f"wrong window: {rates.error}")
+
+
+@pytest.fixture(name="hang")
+def _hang(monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event]:
+    # A hanging search waits for this event. The teardown frees it.
+    monkeypatch.setattr(review_rate, "BUDGET_SECONDS", 0.3)
+    release = threading.Event()
+    yield release
+    release.set()
+
+
+def test_a_long_retry_holds_neither_the_report_nor_the_exit(
+    monkeypatch: pytest.MonkeyPatch, hang: threading.Event
+) -> None:
+    before = set(threading.enumerate())
+    monkeypatch.setattr(api, "gh_graphql", lambda _query, _variables: hang.wait(20))
+    rates = review_rate.read_rates("o", "r", NOW)
+    left = set(threading.enumerate()) - before
+    expect_equal(rates.text, "changes_requested=unavailable")
+    expect("0.3 s time budget" in str(rates.error), f"wrong cause: {rates.error}")
+    expect(bool(left), "the read waited for the hanging searches")
+    # Python waits for each thread that is not a daemon before it exits.
+    expect_equal([thread for thread in left if not thread.daemon], [])
+
+
+def test_a_hanging_search_does_not_hide_a_denial(
+    monkeypatch: pytest.MonkeyPatch, hang: threading.Event
+) -> None:
+    def call(_query: str, variables: Variables) -> dict[str, SearchPage]:
+        if "merged:2026-10-01" in variables["search"]:
+            hang.wait(20)
+        message = "Bad credentials"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(api, "gh_graphql", call)
+    rates = review_rate.read_rates("o", "r", NOW)
+    expect(rates.denied, f"the denial was lost: {rates.error}")
 
 
 @pytest.mark.parametrize("denied_window", ["2026-10-01", "2026-10-29"])

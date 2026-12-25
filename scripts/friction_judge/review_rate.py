@@ -14,10 +14,10 @@ more rows than the API returned or a pull request has more dismissals than one p
 
 from __future__ import annotations
 
-import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
+from threading import Thread
 from typing import NamedTuple, TypedDict
 
 from scripts.friction_judge.github_io import GitHubError, token_denied
@@ -30,8 +30,8 @@ MAX_PAGES = 10
 # Reads that run at once. Kept low, because GitHub throttles bursts of search calls. Two
 # months took 12.9 s at 4 and 32.3 s at 1 (2026-12-24).
 WORKERS = 4
-# The issue report waits for this read, so a slow GitHub must not hold it. No new page
-# starts after this many seconds. A page that is already running can still retry.
+# The issue report waits for this read, so a slow GitHub must not hold it. The
+# read ends after this many seconds, also when a search still waits for a retry.
 BUDGET_SECONDS = 90
 AUTH_EXIT = 4
 EXTERNAL_EXIT = 3
@@ -165,15 +165,38 @@ def _page(search: str, cursor: str | None) -> _Page:
         raise _failure(search, exc) from exc
 
 
+def _page_before(stop: float, search: str, cursor: str | None) -> _Page:
+    # gh_graphql sleeps as long as a Retry-After header asks, so the read leaves it when
+    # the budget ends. A daemon thread that was left does not hold the process exit either.
+    answers: list[_Page | GitHubError] = []
+
+    def run() -> None:
+        try:
+            answers.append(_page(search, cursor))
+        except GitHubError as exc:
+            answers.append(exc)
+
+    thread = Thread(target=run, daemon=True)
+    left = stop - time.monotonic()
+    if left > 0:
+        thread.start()
+        thread.join(left)
+    if left <= 0 or thread.is_alive():
+        late = RuntimeError(f"passed the {BUDGET_SECONDS} s time budget")
+        raise _failure(search, late)
+    [answer] = answers
+    if isinstance(answer, GitHubError):
+        raise answer
+    return answer
+
+
 def _window(repo: str, first: date, last: date, stop: float) -> _Tally:
     span = f"{first}T00:00:00Z..{last}T23:59:59Z"
     search = f"repo:{repo} is:pr is:merged merged:{span}"
     pages: list[_Page] = []
     cursor: str | None = None
     while len(pages) < MAX_PAGES:
-        if time.monotonic() >= stop:
-            raise _failure(search, RuntimeError(f"passed the {BUDGET_SECONDS} s time budget"))
-        page = _page(search, cursor)
+        page = _page_before(stop, search, cursor)
         pages.append(page)
         if not page.has_next:
             break
@@ -201,10 +224,10 @@ def _windows(repo: str, first: date, last: date, stop: float) -> list[_Tally]:
     return [result for result in results if isinstance(result, _Tally)]
 
 
-def month_rate(repo: str, first: date, last: date, stop: float = math.inf) -> MonthRate:
+def month_rate(repo: str, first: date, last: date, stop: float) -> MonthRate:
     """Read one month of merged pull requests and count the ones that drew the review.
 
-    No new page starts once ``time.monotonic()`` reaches ``stop``.
+    The read fails once ``time.monotonic()`` reaches ``stop``.
 
     Returns:
         The counts and the rate. The rate is None when nothing merged.
