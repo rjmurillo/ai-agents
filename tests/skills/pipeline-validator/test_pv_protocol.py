@@ -37,6 +37,13 @@ def test_a_value_cannot_forge_a_control_line(sep: str) -> None:
     [
         ("https://user:pw@host/x", "https://host/x"),
         ("https://user:p@s/w@host/x", "https://host/x"),
+        ("https://user:p/w@host/x", "https://host/x"),
+        ("https://token@host/x", "https://host/x"),
+        ("https://a.b/x,https://u:pw@host/y", "https://a.b/x,https://host/y"),
+        # An @ in a path is a feed view or a package scope, and names the real source.
+        ("https://a.b/_packaging/Feed@Local/v3", "https://a.b/_packaging/Feed@Local/v3"),
+        ("http://a.b:8080/@types/node", "http://a.b:8080/@types/node"),
+        ('"https://a.b/v3","x@corp.com"', '"https://a.b/v3","x@corp.com"'),
         ("see https://host/x", "see https://host/x"),
         ("mail a@b.c", "mail a@b.c"),
         ("a \t b", "a b"),

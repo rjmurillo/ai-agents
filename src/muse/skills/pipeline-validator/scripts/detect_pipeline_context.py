@@ -24,12 +24,12 @@ from pv_ado import (
     StopError,
     Target,
     as_dict,
-    as_list,
     az,
     az_dict,
     int_field,
     script_main,
 )
+from pv_pipelines import PIPELINE_TYPES, classify_pipeline, list_pipelines
 
 if TYPE_CHECKING:
     import argparse
@@ -38,7 +38,6 @@ if TYPE_CHECKING:
 
 SCRIPT = "detect_pipeline_context.py"
 REASONS = COMMON_REASONS | {"no-active-pr", "no-pipelines"}
-PIPELINE_TYPES = ("PR", "BUDDY_BUILD", "BUDDY_RELEASE")
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 # What each required section must hold.
 SECTION_NEEDS = {
@@ -46,12 +45,6 @@ SECTION_NEEDS = {
     "Changes": re.compile(r"^\s*[-*+]\s+\S", re.MULTILINE),
     "Validation": re.compile(r"^\s*[-*+]\s+\[[ xX]\]", re.MULTILINE),
 }
-# "PR" as a word in any case, or as a capital pair inside a joined name such as
-# TelemetryPR or PRBuild. Not the "PR" in EXPRESS or PRODUCT.
-PR_NAME_RE = re.compile(
-    r"(?i:(?<![a-z0-9])pr(?![a-z0-9])|pull[ ._-]?request)"
-    r"|(?<![A-Z])PR(?=[A-Z][a-z]|[^A-Za-z]|$)"
-)
 
 
 def missing_sections(description: str) -> list[str]:
@@ -73,18 +66,6 @@ def missing_sections(description: str) -> list[str]:
         for name, need in SECTION_NEEDS.items()
         if not need.search(sections.get(name.lower(), ""))
     ]
-
-
-def classify_pipeline(name: str) -> str | None:
-    """Classify a pipeline by its name.
-
-    Returns:
-        ``PR``, ``BUDDY_BUILD``, ``BUDDY_RELEASE``, or None.
-    """
-    lowered = name.lower()
-    if "buddy" in lowered:
-        return "BUDDY_RELEASE" if "release" in lowered else "BUDDY_BUILD"
-    return "PR" if PR_NAME_RE.search(name) else None
 
 
 def active_pr(target: Target, branch: str, result: Result) -> int:
@@ -132,31 +113,6 @@ def add_pr_details(target: Target, pr_id: int, result: Result) -> None:
     result.add("DESCRIPTION_MISSING", ",".join(missing) or "none")
 
 
-def list_pipelines(target: Target) -> list[tuple[int, str]]:
-    """List the enabled pipelines that build this repository and carry its name.
-
-    Returns:
-        The id and name of each, by id.
-    """
-    # The filter matters: a name alone can belong to a pipeline of any other repository.
-    listed = az(
-        [
-            "pipelines",
-            "list",
-            f"--repository={target.repo}",
-            "--repository-type=tfsgit",
-            *target.scope,
-        ]
-    )
-    return sorted(
-        (number, str(entry.get("name", "")))
-        for entry in map(as_dict, as_list(listed))
-        if isinstance(number := entry.get("id"), int)
-        and entry.get("queueStatus") != "disabled"
-        and target.repo.lower() in str(entry.get("name", "")).lower()
-    )
-
-
 def add_pipelines(target: Target, result: Result) -> None:
     """Print the pipeline with the lowest id for each type, then any second match.
 
@@ -164,7 +120,8 @@ def add_pipelines(target: Target, result: Result) -> None:
         StopError: No pipeline matches a type.
     """
     typed = [
-        (classify_pipeline(name), f"{number} {name}") for number, name in list_pipelines(target)
+        (classify_pipeline(name, target.repo), f"{number} {name}")
+        for number, name in list_pipelines(target)
     ]
     chosen = {kind: [text for found, text in typed if found == kind] for kind in PIPELINE_TYPES}
     if not any(chosen.values()):

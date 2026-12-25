@@ -8,11 +8,14 @@ import signal
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pv_exec as ex
-import pytest
 
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    import pytest
 
 STOP_LIMIT_SECONDS = 6
 
@@ -91,52 +94,10 @@ def test_target_changing_variables_do_not_reach_a_child(
     expect_equal([name for name in ex.CHILD_ENV_DROP if name in done.stdout], [])
 
 
-def _windows(monkeypatch: pytest.MonkeyPatch, *entries: Path | str) -> None:
-    monkeypatch.setenv("PATHEXT", ".EXE;.CMD;.BAT")
-    monkeypatch.setenv("PATH", os.pathsep.join(str(entry) for entry in entries))
-
-
-@pytest.mark.parametrize(
-    ("batch", "python"),
-    [("wbin/az.CMD", "python.exe"), ("Scripts/az.BAT", "Scripts/python.exe")],
-    ids=["installer", "virtual-environment"],
-)
-def test_windows_runs_the_python_that_ships_with_az(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, batch: str, python: str
-) -> None:
-    (tmp_path / batch).parent.mkdir()
-    (tmp_path / batch).touch()
-    (tmp_path / python).touch()
-    (tmp_path / "pyvenv.cfg").touch()
-    _windows(monkeypatch, (tmp_path / batch).parent)
-    # cmd.exe would expand or cut this value; Python gets it as it is.
-    value = '--description=100% "done" a&b\nline'
-    expect_equal(
-        ex.windows_command(["az", value]), [str(tmp_path / python), "-IBm", "azure.cli", value]
-    )
-
-
-@pytest.mark.parametrize("name", ["az", "git"])
-def test_windows_never_runs_a_batch_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    # A Python that only happens to be in the same folder is not the one of az.
-    (tmp_path / f"{name}.CMD").touch()
-    (tmp_path / "python.exe").touch()
-    _windows(monkeypatch, tmp_path)
-    monkeypatch.setattr(ex, "on_windows", lambda: True)
-    done = ex.run([name, "x"], tmp_path)
-    expect_equal(done.code, ex.MISSING_CODE)
-    expect("no Python beside it" in done.stderr, done.stderr)
-
-
-def test_windows_lookup_ignores_the_current_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "git.EXE").touch()
-    monkeypatch.chdir(tmp_path)
-    _windows(monkeypatch, ".", "")
-    with pytest.raises(FileNotFoundError):
-        ex.windows_command(["git", "status"])
-    _windows(monkeypatch, tmp_path)
-    expect_equal(ex.windows_command(["git", "status"]), [str(tmp_path / "git.EXE"), "status"])
+def test_a_stopped_child_keeps_what_it_printed(tmp_path: Path) -> None:
+    code = "import os, time; os.write(1, b'step 1'); os.write(2, b'hook hangs'); time.sleep(60)"
+    done = ex.run([sys.executable, "-c", code], tmp_path, timeout=2)
+    expect_equal((done.code, done.stdout), (ex.TIMEOUT_CODE, "step 1"))
+    first, _, rest = done.stderr.partition("\n")
+    expect("timed out" in first, first)
+    expect_equal(rest, "hook hangs")

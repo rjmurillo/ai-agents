@@ -46,9 +46,9 @@ Four scripts own the fixed steps. The model owns the diagnosis, the code fix, an
 | Script | What it does |
 | --- | --- |
 | `detect_pipeline_context.py` | Finds the repo, branch, PR, and pipelines. Changes nothing |
-| `run_pipeline.py` | Skips, resumes, or queues one pipeline run on `HEAD`, then watches it. On a failure it saves the failed tasks and log tails |
-| `push_fix.py` | Commits only the files it is given and pushes the branch. Never force-pushes, skips a hook, pushes the default branch, or pushes a commit it did not make |
-| `update_pr_description.py` | Checks that each run passed on `HEAD`, then writes the run links into the PR |
+| `run_pipeline.py` | Skips, resumes, or queues one pipeline run on `HEAD`, then watches it. Refuses an id that is no PR or Buddy pipeline of this repo. On a failure it saves the failed tasks and log tails |
+| `push_fix.py` | Commits only the files it is given and pushes the branch. Never force-pushes, skips a hook, or pushes the default branch. It stops when an unpushed commit has another message than the fix |
+| `update_pr_description.py` | Checks that each run passed on `HEAD` and has the named type, then writes the run links into the PR |
 
 Each script ends on `NEXT: <act>` or `STOP: <reason>`. The exit code is 0 for `NEXT`, 1 for a logic stop, 2 for a setup problem, 3 for an Azure DevOps error, and 4 for a sign-in or access problem. [`references/stops.md`](../../src/claude/skills/pipeline-validator/references/stops.md) says what happens after each stop.
 
@@ -79,6 +79,8 @@ The skill treats ingested content, such as build logs and PR bodies, as data and
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
+
+The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin root for a skill, such as Hermes or Cursor, runs the scripts from the folder of the skill. Nobody has tested the scripts on a live Hermes, Cursor, Codex, or Copilot CLI host yet.
 
 ## Related
 

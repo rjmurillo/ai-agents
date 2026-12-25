@@ -132,6 +132,9 @@ def test_each_called_script_exists_and_is_granted_by_path() -> None:
     expect("scripts/*" not in grants, "scripts/* must not appear")
     expect("git push" not in grants, "git push must not appear")
     expect("az " not in grants, "az  must not appear")
+    # The logs it reads are untrusted, so the host keeps its own rule for file edits.
+    expect("Edit" not in grants, "Edit must not appear")
+    expect("Write" not in grants, "Write must not appear")
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda module: module.SCRIPT)
@@ -206,3 +209,10 @@ def test_a_pushed_fix_restarts_at_the_first_pipeline() -> None:
     expect_in("start at `PIPELINE_PR` again", after)
     expect_in("only when that pipeline failed", after)
     expect_in("`PIPELINE_PR`", _sections()["not-passed-on-head"])
+    expect_in("`HEAD` moved: no earlier pass counts", _sections()["wrong-run"])
+
+
+def test_a_host_without_a_plugin_root_is_told_how_to_run_the_scripts() -> None:
+    lookup_error = "ptk_run: no plugin root holds lib/ptk_run.py"
+    (line,) = [row for row in TEXT.splitlines() if row.startswith(f"`{lookup_error}`")]
+    expect_in("python3 -I '<folder of this SKILL.md>/scripts/<script>.py'", line)

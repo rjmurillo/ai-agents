@@ -147,6 +147,7 @@ def test_missing_git_is_tool_missing(repo: Checkout, monkeypatch: pytest.MonkeyP
         (1, "ERROR: Please run 'az login' to setup account.", "auth-failed", 4),
         (1, "ERROR: TF400813: The user is not authorized", "auth-failed", 4),
         (1, "HTTP 403 Forbidden", "auth-failed", 4),
+        (1, "The requested resource requires user authentication: https://x", "auth-failed", 4),
         (1, "ERROR: TF401444: queue failed", "ado-error", 3),
         (124, "az: timed out after 120s", "ado-error", 3),
         (1, "", "ado-error", 3),
@@ -190,3 +191,8 @@ def test_az_never_runs_from_the_checkout(repo: Checkout, monkeypatch: pytest.Mon
     monkeypatch.chdir(repo.root)
     ado.az(["x"])
     expect_equal(seen, [Path(ado.__file__).resolve().parent])
+
+
+def test_output_of_a_stopped_command_does_not_name_the_cause() -> None:
+    error = ado.failure(Outcome(124, "", "git: timed out after 500s\nlint: permission denied"))
+    expect_equal((error.reason, error.detail), ("ado-error", "git: timed out after 500s"))

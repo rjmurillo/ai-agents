@@ -6,8 +6,8 @@ failed run (ADR-127). It stages only the paths it is given, commits with a
 
 It never force-pushes, never skips hooks, and never pushes ``main`` or
 ``master`` or the default branch of ``origin``. When the push fails after the
-commit, the same call again pushes the commit that is already there. It pushes
-no other commit.
+commit, the same call again pushes the commit that is already there. It finds
+that commit by its message, and refuses to push one with another message.
 
 Exit codes (ADR-035): 0 ``NEXT: rerun-pipeline``; 1 a logic STOP (protected or
 detached branch, path outside the repository, nothing to commit, unrelated
@@ -163,7 +163,7 @@ def staged_files(target: Target) -> set[str]:
     return file_set(target.git("diff", "--cached", "--name-only", "--no-renames", "-z"))
 
 
-def stage(target: Target, paths: list[str]) -> tuple[int, list[str]]:
+def stage(target: Target, paths: list[str], branch: str) -> tuple[int, list[str]]:
     """Stage only the named paths.
 
     Returns:
@@ -178,10 +178,21 @@ def stage(target: Target, paths: list[str]) -> tuple[int, list[str]]:
         detail = f"{len(unrelated)} other staged file(s), first {unrelated[0]}"
         raise StopError(1, "unrelated-staged", detail)
     # A deleted folder is no folder on disk, but git would stage every file under it.
-    if file_set(target.git("--literal-pathspecs", "ls-files", "-z", "--", *paths)) - set(paths):
+    tracked = file_set(target.git("--literal-pathspecs", "ls-files", "-z", "--", *paths))
+    if tracked - set(paths):
         raise StopError(1, "bad-path", "a path names a folder, not a file")
+    # On a retry, a file that the waiting commit deleted is gone from the index too.
+    waiting = f"refs/remotes/origin/{branch}...HEAD"
+    done = file_set(target.git("diff", "--name-only", "--no-renames", "-z", waiting))
+    left = [
+        path
+        for path in paths
+        if path in tracked or path not in done or os.path.lexists(target.root / path)
+    ]
+    if not left:
+        return len(before), []
     # Literal: a path such as ":(top)*" must not act as a pathspec.
-    added = target.git("--literal-pathspecs", "add", "--all", "--", *paths)
+    added = target.git("--literal-pathspecs", "add", "--all", "--", *left)
     if added.code != 0:
         raise StopError(1, "bad-path", error_line(added))
     staged = staged_files(target)
@@ -227,6 +238,7 @@ def check_unpushed(message: str, target: Target, branch: str) -> None:
     Raises:
         StopError: Such a commit exists.
     """
+    target.fetch(branch)
     ahead = target.git("log", "--format=%s", f"refs/remotes/origin/{branch}..HEAD")
     others = [subject for subject in ahead.stdout.splitlines() if subject != message]
     if ahead.code != 0 or others:
@@ -292,12 +304,11 @@ def push_fix(args: argparse.Namespace, target: Target, result: Result) -> Result
     result.add("BRANCH", branch)
     check_branch(target, branch)
     check_unpushed(args.message, target, branch)
-    staged, added = stage(target, [confine(target.root, raw) for raw in args.paths])
+    staged, added = stage(target, [confine(target.root, raw) for raw in args.paths], branch)
     if staged:
         commit(args, target, result, added)
     head = target.head()
-    remote = target.git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}")
-    if not staged and remote.stdout.strip() == head:
+    if not staged and target.origin_head(branch) == head:
         raise StopError(1, "nothing-to-commit", "the named files hold no change")
     result.add("COMMITTED_FILES", staged)
     result.add("COMMIT", head)

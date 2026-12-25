@@ -14,8 +14,10 @@ The checkout, the tools, or the arguments cannot be used as they are.
 
 ## No target
 
-`no-active-pr`, `no-pipelines`.
-There is nothing to validate. A PR must exist first, and the calling skill or the user creates it. A repository can have no PR or Buddy pipeline that builds it and carries its name. Stop. Never create a PR here.
+`no-active-pr`, `no-pipelines`, `pipeline-not-listed`.
+
+- `no-active-pr`, `no-pipelines`: there is nothing to validate. A PR must exist first, and the calling skill or the user creates it. A repository can have no PR or Buddy pipeline that builds it and carries its name. Stop. Never create a PR here.
+- `pipeline-not-listed`: the `--pipeline-id` is not an id that the detect call prints, and no run was queued. Rerun detect, then use its id.
 
 ## Access
 
@@ -29,19 +31,21 @@ Rerun the same call once. When the call printed `RUN_ID`, add `--run-id` with it
 
 ## Not pushed
 
-`head-not-pushed`. This checkout holds commits that `origin` lacks, and this skill did not make them. The detail of a push call names one.
-Stop. Tell the user which branch to push. Never push commits this run did not make.
+`head-not-pushed`. The branch on `origin` does not point at `HEAD`: a commit is not pushed, or `origin` holds a newer one. The detail of a push call names a commit this skill did not make.
+Stop. Tell the user which branch to push or pull. Never push commits this run did not make.
 
 ## Wrong run
 
 `run-mismatch`. The `--run-id` belongs to another pipeline, or `HEAD` moved after the run started.
-Rerun the call without `--run-id`, with the same `--attempt`.
+
+- `HEAD` moved: no earlier pass counts. Go back to phase 2 at `PIPELINE_PR`, and keep the attempt count of each pipeline.
+- Another pipeline: rerun the call without `--run-id`, with the same `--attempt`.
 
 ## Run failed
 
 `run-failed`, `pipeline-invalid`. Go to phase 3 of the driver.
 
-- `run-failed`: the errors are in `FAILURE_FILE`. When it is `unavailable`, rerun the call once with `--run-id` and the same `--attempt`. When it stays `unavailable`, no error is known: stop and give the user `RUN_URL`.
+- `run-failed`: the errors are in `FAILURE_FILE`. When it is `unavailable`, rerun the call once with `--run-id` and the same `--attempt`. When it stays `unavailable`, no error is known: stop and give the user `RUN_URL` and `FAILURE_REASON`.
 - `pipeline-invalid`: Azure DevOps refused the pipeline file, so no run exists. The detail is the error. It is pattern 8. It counts as a failed attempt of this pipeline.
 
 ## Retries spent

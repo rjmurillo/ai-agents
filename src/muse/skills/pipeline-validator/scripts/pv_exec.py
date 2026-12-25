@@ -113,7 +113,8 @@ def windows_command(argv: list[str]) -> list[str]:
     homes = [folder.parent, folder] if (folder.parent / "pyvenv.cfg").is_file() else [folder.parent]
     for python in (home / "python.exe" for home in homes):
         if argv[0] == "az" and python.is_file():
-            return [str(python), "-IBm", "azure.cli", *argv[1:]]
+            # Into a file, Python on Windows writes the ANSI code page unless told otherwise.
+            return [str(python), "-X", "utf8", "-IBm", "azure.cli", *argv[1:]]
     message = f"{found} has no Python beside it"
     raise FileNotFoundError(message)
 
@@ -163,7 +164,8 @@ async def run_child(command: list[str], cwd: Path, env: dict[str, str], limit: f
             stop_process(proc)
             await asyncio.wait({ended}, timeout=KILL_WAIT_SECONDS)
             ended.cancel()
-            return Outcome(TIMEOUT_CODE, "", f"{command[0]}: timed out after {limit:.0f}s")
+            note = f"{command[0]}: timed out after {limit:.0f}s"
+            return Outcome(TIMEOUT_CODE, read_back(out), f"{note}\n{read_back(err)}")
         return Outcome(ended.result(), read_back(out), read_back(err))
 
 

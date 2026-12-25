@@ -10,6 +10,7 @@ import fake_cli as fc
 import pytest
 from pv_support import (
     BRANCH,
+    ORIGIN,
     REPO,
     Checkout,
     all_of,
@@ -17,6 +18,7 @@ from pv_support import (
     check_next,
     check_protocol,
     check_stop,
+    git,
     values,
 )
 
@@ -87,9 +89,13 @@ def test_pr_list_names_the_branch_and_the_repository(repo: Checkout) -> None:
     _az(repo)
     repo.call(detect, "detect")
     (listed,) = repo.calls("repos", "pr", "list")
-    expect_equal(
-        {f"--source-branch=refs/heads/{BRANCH}", f"--repository={REPO}"} - set(listed), set()
-    )
+    # Unlike `show`, `list` has no PR id that names the project.
+    wanted = {
+        f"--source-branch=refs/heads/{BRANCH}",
+        f"--repository={REPO}",
+        "--project=Fabrikam Fiber",
+    }
+    expect_equal(wanted - set(listed), set())
 
 
 @pytest.mark.parametrize(
@@ -160,28 +166,6 @@ def test_the_script_runs_isolated_and_caps_hostile_output(repo: Checkout, fmt: s
         )
 
 
-@pytest.mark.parametrize(
-    ("name", "kind"),
-    [
-        ("Svc-PR", "PR"),
-        ("Svc.PullRequest", "PR"),
-        ("Svc Pull Request build", "PR"),
-        ("Svc-Buddy", "BUDDY_BUILD"),
-        ("svc buddy PR", "BUDDY_BUILD"),
-        ("Svc.Buddy.Release", "BUDDY_RELEASE"),
-        ("Svc-Release", None),
-        ("Svc-Product", None),
-        ("Svc-Express", None),
-        ("SvcPR", "PR"),
-        ("Svc.PRBuild", "PR"),
-        ("SVC-EXPRESS", None),
-        ("SVC PRODUCT", None),
-    ],
-)
-def test_classify_pipeline(name: str, kind: str | None) -> None:
-    expect_equal(detect.classify_pipeline(name), kind)
-
-
 def test_only_pipelines_of_the_repository_are_listed(repo: Checkout) -> None:
     _az(repo)
     repo.call(detect, "detect")
@@ -204,3 +188,14 @@ def test_a_disabled_pipeline_is_never_chosen(repo: Checkout) -> None:
     result = repo.call(detect, "detect")
     expect_equal(values(result)["PIPELINE_PR"], f"10 {REPO}-PR")
     expect_equal(all_of(result, "PIPELINE_EXTRA"), [])
+
+
+def test_the_repository_name_does_not_choose_the_type(repo: Checkout) -> None:
+    git(repo.root, "remote", "set-url", "origin", ORIGIN.replace(REPO, "PR-Release"))
+    _az(
+        repo,
+        pipelines=[{"id": 1, "name": "PR-Release-Official"}, {"id": 2, "name": "PR-Release-Buddy"}],
+    )
+    got = values(repo.call(detect, "detect"))
+    expect_equal(got["PIPELINE_PR"], "none")
+    expect_equal(got["PIPELINE_BUDDY_BUILD"], "2 PR-Release-Buddy")

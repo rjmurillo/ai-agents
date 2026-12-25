@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import NamedTuple, NoReturn
 from urllib.parse import quote, unquote
 
-from pv_exec import MISSING_CODE, Outcome, run
+from pv_exec import MISSING_CODE, TIMEOUT_CODE, Outcome, run
 from pv_protocol import OUTPUT_FORMATS, Json, JsonValue, Result, emit
 
 # az runs from here, never from the checkout: some installs start it with
@@ -69,7 +69,8 @@ REMOTE_RES = tuple(
 # Word-bounded: a bare 401 would match inside an error code such as TF401444.
 AUTH_RE = re.compile(
     r"az (?:devops )?login|\btf400813\b|(?<![a-z0-9])40[13](?![0-9])|\bunauthorized\b"
-    r"|\bauthentication (?:failed|required)\b|could not read username|permission denied"
+    r"|\bauthentication (?:failed|required)\b|requires user authentication"
+    r"|could not read username|permission denied"
 )
 TOOL_RE = re.compile(r"az extension add|is not installed|misspelled or not recognized")
 
@@ -257,6 +258,29 @@ class Target(NamedTuple):
             raise StopError(1, "detached-head", "HEAD is not on a branch")
         return name
 
+    def origin_head(self, branch: str) -> str:
+        """Read the commit this checkout last saw at ``branch`` of ``origin``.
+
+        Returns:
+            Its id, or an empty string when the checkout does not track the branch.
+        """
+        ref = f"refs/remotes/origin/{branch}"
+        seen: str = self.git("rev-parse", "--verify", "--quiet", ref).stdout.strip()
+        return seen
+
+    def fetch(self, branch: str) -> None:
+        """Ask ``origin`` for ``branch``. A single-branch clone tracks no other branch.
+
+        Raises:
+            StopError: ``origin`` has no such branch, or gave no answer.
+        """
+        refs = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+        got = self.git("fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin", refs)
+        if got.code != 0:
+            absent = "couldn't find remote ref" in got.stderr
+            detail = f"origin has no branch {branch}"
+            raise StopError(*(Failure(1, "head-not-pushed", detail) if absent else failure(got)))
+
 
 def git(cwd: Path, *args: str, timeout: float = 120) -> Outcome:
     """Run ``git`` in ``cwd``.
@@ -386,9 +410,10 @@ def is_auth_failure(outcome: Outcome) -> bool:
     """Tell whether the command output names a sign-in or access problem.
 
     Returns:
-        True for such a problem.
+        True for such a problem. A stopped command names no reason.
     """
-    return bool(AUTH_RE.search(f"{outcome.stderr}\n{outcome.stdout}".lower()))
+    text = f"{outcome.stderr}\n{outcome.stdout}".lower()
+    return outcome.code != TIMEOUT_CODE and bool(AUTH_RE.search(text))
 
 
 def error_line(outcome: Outcome) -> str:

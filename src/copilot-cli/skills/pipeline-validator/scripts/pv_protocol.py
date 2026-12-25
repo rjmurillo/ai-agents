@@ -50,22 +50,39 @@ CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 # The rest of a URL token. It ends at ASCII whitespace only, so a password that
 # holds another space character stays in one token. No backtracking: linear.
 URL_TAIL_RE = re.compile(r"://([^ \t\r\n\f\v]*)")
+# A host part that holds userinfo: an "@", or a ":" that no port number follows. The
+# second form is a password with a "/" in it, which ends the host part too early.
+USERINFO_RE = re.compile(r"[^/?#]*(?:@|:(?![0-9]*(?:[/?#]|$)))")
 OUTPUT_FORMATS = ("json", "human", "auto")
 ERROR_TYPES = {1: "VerificationFailed", 2: "InvalidParams", 3: "ApiError", 4: "AuthError"}
 VERSION = "1.0.0"
 SCRATCH_PARTS = (".project-toolkit", "scratch")
 
 
+def without_userinfo(url: re.Match[str]) -> str:
+    """Drop the userinfo of a URL, and keep an ``@`` in its path (a feed view, a scope).
+
+    A URL with userinfo loses everything up to its last ``@``, so a password that
+    holds an ``@`` or a ``/`` goes too.
+
+    Returns:
+        The URL from ``://`` on.
+    """
+    # One token can hold more than one URL, for example in minified JSON.
+    parts = url[1].split("://")
+    first = next((i for i, part in enumerate(parts) if USERINFO_RE.match(part)), len(parts))
+    kept = "".join("://" + part for part in parts[:first])
+    rest = "://".join(parts[first:]).rpartition("@")[2]
+    return f"{kept}://{rest}" if first < len(parts) else kept
+
+
 def clean(value: JsonValue | Path, limit: int = MAX_VALUE_CHARS) -> str:
     """Make ``value`` one safe line: no control characters, no URL userinfo.
-
-    A URL loses everything up to its last ``@``, so a password that holds an
-    ``@`` or a ``/`` goes too.
 
     Returns:
         The line, cut to ``limit`` characters.
     """
-    text = URL_TAIL_RE.sub(lambda url: "://" + url[1].rpartition("@")[2], str(value))
+    text = URL_TAIL_RE.sub(without_userinfo, str(value))
     text = " ".join(CONTROL_RE.sub(" ", text).split())
     return text if len(text) <= limit else text[: limit - 3] + "..."
 

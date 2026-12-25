@@ -312,3 +312,40 @@ def test_a_retry_finds_its_commit_when_the_message_ends_in_a_space(repo: Checkou
     _hook(repo, "pre-push", "exit 0")
     expect_equal(_push(repo, "a.cs", message="fix: x ").exit_code, 0)
     expect_equal(repo.remote_head, repo.head)
+
+
+def test_a_retry_sends_a_commit_that_deleted_a_file(repo: Checkout) -> None:
+    repo.write("b.cs", "one\n")
+    expect_equal(_push(repo, "b.cs").exit_code, 0)
+    _hook(repo, "pre-push", "exit 1")
+    (repo.root / "a.cs").unlink()
+    repo.write("b.cs", "two\n")
+    check_stop(_push(repo, "a.cs", "b.cs"), "push-rejected", 3)
+    _hook(repo, "pre-push", "exit 0")
+    # Nothing but the deletion: with no path left, git add would stage every file.
+    repo.write("other.txt", "mine\n")
+    expect_equal(_push(repo, "a.cs").exit_code, 0)
+    expect_equal(repo.remote_head, repo.head)
+    expect_equal(git(repo.root, "ls-files"), "b.cs")
+
+
+def test_a_single_branch_clone_can_push(repo: Checkout) -> None:
+    git(repo.root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+    git(repo.root, "update-ref", "-d", f"refs/remotes/origin/{BRANCH}")
+    repo.write("a.cs", "two\n")
+    check_next(_push(repo, "a.cs"), "rerun-pipeline")
+    expect_equal(repo.remote_head, repo.head)
+
+
+def test_a_sign_in_that_only_reads_is_an_auth_failure(repo: Checkout, tmp_path: Path) -> None:
+    stub = tmp_path / "ssh-stub"
+    stub.write_text(
+        stub.read_text(encoding="utf-8").replace(
+            "exec ",
+            'case "$last" in git-receive-pack*) echo "Permission denied" >&2; exit 255;; '
+            "esac\nexec ",
+        ),
+        encoding="utf-8",
+    )
+    repo.write("a.cs", "two\n")
+    check_stop(_push(repo, "a.cs"), "auth-failed", 4)

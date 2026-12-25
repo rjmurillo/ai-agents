@@ -14,6 +14,7 @@ from pv_exec import Budget
 from pv_support import (
     BRANCH,
     OLD,
+    REPO,
     Checkout,
     all_of,
     check_envelope,
@@ -22,6 +23,7 @@ from pv_support import (
     check_stop,
     expect_in,
     expect_start,
+    git,
     values,
 )
 
@@ -35,6 +37,11 @@ if TYPE_CHECKING:
 
 ARGS = ("--pipeline-id", "10")
 CALL_LIMIT_SECONDS = 40
+LISTED = fc.rule(
+    "pipelines",
+    "list",
+    responses=[fc.ok([{"id": 10, "name": f"{REPO}-PR"}, {"id": 99, "name": f"{REPO}-Official"}])],
+)
 
 
 def _run(repo: Checkout, *argv: str) -> Result:
@@ -63,6 +70,7 @@ def _az(
     repo.az(
         *extra,
         fc.rule("pipelines", "runs", "list", responses=[fc.ok(runs) for runs in lists]),
+        LISTED,
         fc.rule("pipelines", "runs", "show", responses=[fc.ok(run) for run in shows] or [fc.ok()]),
         fc.rule(
             "pipelines",
@@ -245,7 +253,7 @@ def test_only_a_failed_job_and_an_unreadable_log(repo: Checkout) -> None:
     result = _run(repo)
     text = (repo.root / values(result)["FAILURE_FILE"]).read_text(encoding="utf-8")
     expect_equal(all_of(result, "FAILED_TASK"), ["Job"])
-    expect_in("(the log could not be read)", text)
+    expect_in("(no log lines: ado-error fake: no rule for devops invoke", text)
 
 
 def test_no_timeline_still_stops_as_failed(repo: Checkout) -> None:
@@ -253,6 +261,7 @@ def test_no_timeline_still_stops_as_failed(repo: Checkout) -> None:
     result = _run(repo)
     check_stop(result, "run-failed", 1)
     expect_equal(values(result)["FAILURE_FILE"], "unavailable")
+    expect_equal(values(result)["FAILURE_REASON"], "the run has no timeline")
 
 
 @pytest.mark.parametrize(
@@ -297,6 +306,7 @@ def test_a_failed_queue_call_never_reads_as_success(
 ) -> None:
     repo.az(
         fc.rule("pipelines", "runs", "list", responses=[fc.ok([])]),
+        LISTED,
         fc.rule("pipelines", "run", responses=[fc.ok("", code=1, stderr=stderr)]),
     )
     result = _run(repo)
@@ -343,6 +353,7 @@ def test_the_script_runs_isolated_and_caps_many_failures(repo: Checkout, fmt: st
 def test_an_invalid_pipeline_file_on_the_last_attempt_ends_the_retries(repo: Checkout) -> None:
     repo.az(
         fc.rule("pipelines", "runs", "list", responses=[fc.ok([])]),
+        LISTED,
         fc.rule(
             "pipelines",
             "run",
@@ -375,6 +386,7 @@ def test_a_few_failed_polls_do_not_end_the_watch(
         fc.rule(
             "pipelines", "runs", "list", responses=[fc.ok([_state(repo, status="inProgress")])]
         ),
+        LISTED,
         fc.rule("pipelines", "runs", "show", responses=shows),
     )
     result = _run(repo, "--poll-interval", "10")
@@ -392,6 +404,7 @@ def test_an_auth_failure_while_polling_stops_at_once(repo: Checkout) -> None:
         fc.rule(
             "pipelines", "runs", "list", responses=[fc.ok([_state(repo, status="inProgress")])]
         ),
+        LISTED,
         fc.rule("pipelines", "runs", "show", responses=[denied]),
     )
     check_stop(_run(repo), "auth-failed", 4)
@@ -405,3 +418,47 @@ def test_slow_answers_never_push_the_trigger_wait_past_the_budget(
     monkeypatch.setattr(Budget, "deadline", Budget.deadline - 300)
     _run(repo, "--auto-trigger-wait", "420")
     expect(Budget.remaining() > 0, "the call has no time left")
+
+
+@pytest.mark.parametrize("pipeline_id", ["99", "12345"])
+def test_an_id_that_detection_does_not_print_is_never_queued(
+    repo: Checkout, pipeline_id: str
+) -> None:
+    _az(repo, [[_state(repo)]])
+    result = repo.call(rp, "run_pipeline", "--pipeline-id", pipeline_id)
+    expect_in(pipeline_id, check_stop(result, "pipeline-not-listed", 1))
+    expect_equal(repo.calls("pipelines", "run"), [])
+
+
+def test_a_single_branch_clone_finds_its_pushed_branch(repo: Checkout) -> None:
+    git(repo.root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+    git(repo.root, "update-ref", "-d", f"refs/remotes/origin/{BRANCH}")
+    _az(repo, [[_state(repo)]])
+    check_next(_run(repo), "next-pipeline")
+
+
+def test_a_branch_that_origin_does_not_have_stops(repo: Checkout) -> None:
+    git(repo.root, "switch", "-q", "-c", "local-only")
+    _az(repo, [[]])
+    expect_in("no branch local-only", check_stop(_run(repo), "head-not-pushed", 1))
+
+
+def test_the_reason_of_an_unreadable_timeline_is_printed(repo: Checkout) -> None:
+    denied = fc.ok("", code=1, stderr="ERROR: TF400813: The user is not authorized")
+    _az(
+        repo,
+        [[_state(repo, status="inProgress")]],
+        [_state(repo, result="failed")],
+        fc.rule("invoke", responses=[denied]),
+    )
+    result = _run(repo)
+    check_stop(result, "run-failed", 1)
+    expect_start(values(result)["FAILURE_REASON"], "auth-failed ERROR: TF400813")
+
+
+def test_a_scratch_folder_that_cannot_be_written_is_named(repo: Checkout) -> None:
+    repo.write(".project-toolkit", "a file, no folder\n")
+    _failure(repo, [{"name": "Build", "type": "Task", "result": "failed"}])
+    result = _run(repo)
+    expect_equal(values(result)["FAILURE_FILE"], "unavailable")
+    expect_in("scratch folder", values(result)["FAILURE_REASON"])

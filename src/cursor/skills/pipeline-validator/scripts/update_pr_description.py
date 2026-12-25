@@ -1,10 +1,12 @@
 """Record passing pipeline runs in the PR description's Validation section.
 
 Phase 4 of the pipeline-validator driver (ADR-127). It re-reads each named run
-and writes nothing unless every one succeeded on ``HEAD``. In the
-``## Validation`` section it ticks the checklist line for each pipeline, swaps
-a ``[link]`` placeholder for the run URL, and keeps one marked block of run
-links, replaced on each call. Then it reads the description back.
+and writes nothing unless every one succeeded on ``HEAD`` and is a run of the
+named pipeline type. In the ``## Validation`` section it ticks the checklist
+line for each pipeline, swaps a ``[link]`` placeholder for the run URL, and
+keeps one marked block of run links, replaced on each call. A line that says
+more than the result, such as a sign-off, stays as it is. Then it reads the
+description back.
 
 Exit codes (ADR-035): 0 ``NEXT: report``; 1 a logic STOP (a run did not
 succeed on HEAD, the PR is not this branch's, the description cannot be
@@ -34,6 +36,7 @@ from pv_ado import (
     az_dict,
     script_main,
 )
+from pv_pipelines import classify_pipeline
 
 if TYPE_CHECKING:
     from pv_protocol import Result
@@ -56,8 +59,15 @@ LINE_PATTERNS = {
     "buddy-release": re.compile(r"\bbuddy\s+release\b", re.IGNORECASE),
 }
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-UNCHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[ \]")
-CHECKED_RE = re.compile(r"^(\s*[-*+]\s+)\[[xX]\]")
+ITEM_RE = re.compile(r"^(\s*[-*+]\s+)\[[ xX]\]")
+# The placeholder of the PR template, not the text of a Markdown link.
+PLACEHOLDER_RE = re.compile(r"\[link\](?![(\[])", re.IGNORECASE)
+# What may stand beside the pipeline names in an item that only states the result.
+RESULT_RE = re.compile(
+    r"(?:pipelines?|pass(?:es|ed)?|succeed(?:s|ed)?|complete[sd]?"
+    r"|successful(?:ly)?|is|are|green|and|[\W_])*",
+    re.IGNORECASE,
+)
 RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+")
 
 
@@ -120,23 +130,32 @@ def without_block(body: list[str]) -> list[str]:
 
 
 def tick(line: str, urls: dict[str, str]) -> str:
-    """Tick a checklist line that names passing pipelines only, and fill its link.
+    """Tick a checklist item that names passing pipelines only, and fill its link.
 
-    A run link from an earlier session is replaced. When a named pipeline did not
-    pass this time, the tick beside such a link goes away.
+    An item counts when it holds a run link or its placeholder, or states only the
+    result. Any other text is a claim of its author. A run link from an earlier
+    session is replaced. When a named pipeline did not pass this time, the tick
+    beside such a link goes away.
 
     Returns:
         The changed line.
     """
     named = [kind for kind, pattern in LINE_PATTERNS.items() if pattern.search(line)]
-    if not named:
+    item = ITEM_RE.match(line)
+    if not named or not item:
         return line
     if not all(kind in urls for kind in named):
-        return CHECKED_RE.sub(r"\1[ ]", line) if RUN_URL_RE.search(line) else line
-    url = urls[named[0]]
-    if named == named[:1]:
-        line = RUN_URL_RE.sub(lambda _: url, line)
-    return UNCHECKED_RE.sub(r"\1[x]", line).replace("[link]", url)
+        return ITEM_RE.sub(r"\1[ ]", line) if RUN_URL_RE.search(line) else line
+    rest = line[item.end() :]
+    for kind in named:
+        rest = LINE_PATTERNS[kind].sub("", rest)
+    linked = RUN_URL_RE.search(line) or PLACEHOLDER_RE.search(line)
+    if not linked and not RESULT_RE.fullmatch(rest):
+        return line
+    if len(named) == 1:
+        url = urls[named[0]]
+        line = PLACEHOLDER_RE.sub(lambda _: url, RUN_URL_RE.sub(lambda _: url, line))
+    return ITEM_RE.sub(r"\1[x]", line)
 
 
 def rewrite(description: str, urls: dict[str, str]) -> str:
@@ -163,7 +182,8 @@ def run_urls(args: argparse.Namespace, target: Target, result: Result) -> dict[s
         The web address of each run, by pipeline type.
 
     Raises:
-        StopError: A type is given twice, or a run did not succeed on HEAD.
+        StopError: A type is given twice, a run did not succeed on HEAD, or it is a
+            run of another pipeline type.
     """
     named = dict(args.runs)
     if len(named) < len(args.runs):
@@ -178,6 +198,10 @@ def run_urls(args: argparse.Namespace, target: Target, result: Result) -> dict[s
         result.add("RUN", f"{kind} {run_id} {state}")
         if state != "completed/succeeded" or run.get("sourceVersion") != head:
             stale.append(f"{kind} run {run_id} is {state} on commit {run.get('sourceVersion')}")
+            continue
+        name = as_dict(run.get("definition")).get("name")
+        if classify_pipeline(name, target.repo) != kind.upper().replace("-", "_"):
+            stale.append(f"{kind} run {run_id} is a run of {name}")
     if stale:
         raise StopError(1, "run-not-succeeded", "; ".join(stale))
     return {kind: target.run_url(run_id) for kind, run_id in runs.items()}

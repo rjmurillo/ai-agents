@@ -38,8 +38,11 @@ ARGS = ("--pr-id", "41", "--run", "pr=7")
 def _az(repo: Checkout, *bodies: str | None, run: Json = EMPTY, pr: Json = EMPTY) -> None:
     base = {"sourceRefName": f"refs/heads/{BRANCH}", "repository": {"name": REPO}, **pr}
     shown = {"status": "completed", "result": "succeeded", "sourceVersion": repo.head}
+    release = {"definition": {"name": f"{REPO}-Buddy-Release"}}
+    build = {"definition": {"name": f"{REPO}-PR"}}
     repo.az(
-        fc.rule("pipelines", "runs", "show", responses=[fc.ok(shown | run)]),
+        fc.rule("runs", "show", "--id=9", responses=[fc.ok(shown | release | run)]),
+        fc.rule("runs", "show", responses=[fc.ok(shown | build | run)]),
         fc.rule(
             "repos", "pr", "show", responses=[fc.ok(base | {"description": b}) for b in bodies]
         ),
@@ -209,3 +212,48 @@ def test_links_of_an_earlier_session_are_replaced_or_unticked() -> None:
         f"- [x] PR build by hand\n\n{BLOCK}",
     )
     expect_equal(up.rewrite(after, {"pr": URL}), after)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # A sign-off is a claim of its author, whatever pipeline it names.
+        "- [ ] I checked the PR build by hand on a test ring",
+        "- [ ] On-call signed off before the PR build is promoted",
+        # Text that is no checklist item keeps its history.
+        "Last failure: PR build https://dev.azure.com/c/p/_build/results?buildId=1",
+        "- [ ] PR build: [link](https://example.com/log)",
+    ],
+)
+def test_a_line_that_says_more_than_the_result_stays(line: str) -> None:
+    expect_equal(up.tick(line, {"pr": URL}), line)
+
+
+@pytest.mark.parametrize(
+    ("line", "want"),
+    [
+        ("- [ ] PR build", "- [x] PR build"),
+        ("* [ ] **PR pipeline** passed", "* [x] **PR pipeline** passed"),
+        ("- [ ] PR build (ring 0): [link]", f"- [x] PR build (ring 0): {URL}"),
+        (
+            "- [x] PR build: [link](https://x.y/p/_build/results?buildId=1)",
+            f"- [x] PR build: [link]({URL})",
+        ),
+    ],
+)
+def test_a_result_line_is_ticked_once(line: str, want: str) -> None:
+    expect_equal(up.tick(line, {"pr": URL}), want)
+    expect_equal(up.tick(want, {"pr": URL}), want)
+
+
+def test_a_line_with_two_pipelines_keeps_its_placeholders() -> None:
+    line = "- [ ] PR build [link], Buddy build [link]"
+    ticked = up.tick(line, {"pr": URL, "buddy-build": URL.replace("=7", "=8")})
+    expect_equal(ticked, line.replace("[ ]", "[x]"))
+
+
+@pytest.mark.parametrize("name", [f"{REPO}-Buddy-Release", f"{REPO}-Official", None])
+def test_a_run_of_another_pipeline_type_is_not_recorded(repo: Checkout, name: str | None) -> None:
+    _az(repo, BODY, run={"definition": {"name": name}})
+    expect_in(f"is a run of {name}", check_stop(_update(repo), "run-not-succeeded", 1))
+    expect_equal(repo.calls("repos"), [])
