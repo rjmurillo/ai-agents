@@ -19,10 +19,10 @@ unchanged citations into changed files), so historical trees (``stale_script_ref
 re-policed. HEAD is the state verified, because HEAD is what a push ships
 (``ai-agents-validation-and-qa`` skill, ``rule-ci-scripts.md``, "Read the state you are asserting
 about, and name the ref"). Anchorless citations get existence and range checks only.
-A slashless name is verified only when it names a file tracked at the
-repository root (``.markdownlint-cli2.yaml:138``), so illustrative snippets
-such as ``auth.ts:47`` stay ignored. An added line number into a registration
-list (``is_name_only_target``) is refused. Escape hatch:
+A slashless name counts only when it names a tracked root file
+(``.markdownlint-cli2.yaml:138``) or a registration list, so illustrative
+snippets such as ``auth.ts:47`` stay ignored. An added line number into a
+registration list (``is_name_only_target``) is refused. Escape hatch:
 ``citation-freshness: ignore`` (with a reason) on the citing line or the line
 above, or, in Markdown, directly above the code fence that holds it (a JSON
 fence cannot carry the marker inside); scoped on purpose, no whole-gate skip.
