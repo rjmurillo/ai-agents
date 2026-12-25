@@ -108,6 +108,9 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     Returns:
         "" when the pass finished and every case has a scored run. Else the reason, and the name of
         each case without a score, so they can run again with `--only`.
+
+    Raises:
+        AuditError: The runner refused the pass before any call.
     """
     argv = ["--out", str(plan.out), "--max-cost-usd", f"{plan.max_cost_usd:.2f}"]
     argv += ["--judge-model", plan.judge_model, "--stage", "0", "--kind", "baseline"]
@@ -115,9 +118,10 @@ def run_cold(plan: ColdPass, cases: Sequence[CaseInfo], runner: SkillsRunner, le
     argv += ["--", "--ablation", "none", "--runs", str(plan.runs)]
     argv += ["--concurrency", str(CONCURRENCY), "--model", plan.model]
     code, timed_out = runner.run_pass(argv, build=cold_builder(cases, plan.tree), ledger=ledger)
-    reason = timed_out or ""
     if code == runner.EXIT_CONFIG:
-        reason = "the runner refused the pass; its reason is on stderr"
+        msg = f"{plan.tree}: the runner refused the pass; its reason is above"
+        raise AuditError(msg)
+    reason = timed_out or ""
     runs: Mapping[tuple[str, str], list[Run]] = {}
     if not reason:
         try:

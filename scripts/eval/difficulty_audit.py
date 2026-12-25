@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -291,6 +292,14 @@ def cmd_report(args: argparse.Namespace, gh: GhRun = run_gh) -> int:
     return EXIT_INCOMPLETE if report["incomplete"] else EXIT_OK
 
 
+def _ceiling(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        msg = "must be a finite number above 0"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser.
 
@@ -304,7 +313,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--model", required=True, help="the current best model")
     run.add_argument("--judge-model", default=JUDGE_MODEL)
     run.add_argument("--out", type=Path, required=True, help="new directory outside the repository")
-    run.add_argument("--max-cost-usd", type=float, required=True, help="ceiling for the whole run")
+    run.add_argument(
+        "--max-cost-usd", type=_ceiling, required=True, help="ceiling for the whole run"
+    )
     run.add_argument("--runs", type=int, default=1, choices=range(1, 6))
     run.add_argument(
         "--only", action="append", default=[], help="skills/github, or one case: skills/github/S1"

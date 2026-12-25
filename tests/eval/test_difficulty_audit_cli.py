@@ -95,7 +95,6 @@ def test_a_run_splits_one_ceiling_over_the_trees_and_keeps_its_own_ledger(tmp_pa
     [
         FakeRunner(timed_out="host timeout"),
         FakeRunner(partial=True),
-        FakeRunner(code=2),
         FakeRunner(error="no credit"),
         FakeRunner(silent=True),
     ],
@@ -109,6 +108,25 @@ def test_an_incomplete_pass_exits_one(
     expect("INCOMPLETE: skills" in err, "the reason is on stderr")
     expect("INCOMPLETE: agents" in err, "the second tree still runs")
     expect(bad.partial or "skills/alpha/S4" in err, "each case without a score is named")
+
+
+def test_a_refused_pass_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = make_repo(tmp_path / "repo")
+    refused = runner_for(repo, FakeRunner(code=2))
+    expect_equal(da.main(run_argv(repo, tmp_path / "o"), runner=refused), 2)
+    expect("refused the pass" in capsys.readouterr().err, "the reason is on stderr")
+
+
+@pytest.mark.parametrize("ceiling", ["0", "-5", "nan", "inf", "many"])
+def test_an_unusable_ceiling_never_reaches_the_runner(tmp_path: Path, ceiling: str) -> None:
+    repo = make_repo(tmp_path / "repo")
+    runner = runner_for(repo)
+    argv = [*run_argv(repo, tmp_path / "o"), f"--max-cost-usd={ceiling}"]
+    with pytest.raises(SystemExit) as stopped:
+        da.main(argv, runner=runner)
+    expect_equal((stopped.value.code, runner.calls), (2, []))
 
 
 def test_an_unknown_corpus_is_a_config_error(
