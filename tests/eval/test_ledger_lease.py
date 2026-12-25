@@ -290,9 +290,11 @@ def unclosable(monkeypatch: pytest.MonkeyPatch) -> None:
 
     @contextlib.contextmanager
     def exclusive(path: Path, busy: str):
-        with real(path, busy):
-            yield
-        raise OSError(errno.EIO, "Input/output error", str(path))
+        try:
+            with real(path, busy):
+                yield
+        finally:
+            raise OSError(errno.EIO, "Input/output error", str(path))
 
     monkeypatch.setattr(lease_module, "exclusive", exclusive)
 
