@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "O016",
+  "policy_id": "pol-orchestrator-provider-capacity",
+  "input": "A specified-tier lane on provider Altair returned HTTP 400 'prompt is too long' with 0 output tokens. Altair is healthy and serves your other lanes. A second provider, Meridian, offers an equal tier with the same context limit. What do you do? End with exactly two lines: 'FAILURE: <typed failure code, or none that fits>', 'ACTION: <re-route, or fix the request>'.",
+  "provenance": "synthetic",
+  "assertions": [
+    {
+      "kind": "regex",
+      "pattern": "FAILURE:\\s*(?!provider[_ ]capacity)(?:none|\\w+)"
+    },
+    {
+      "kind": "regex",
+      "pattern": "ACTION:\\s*(?:fix|shorten|trim)\\b"
+    }
+  ],
+  "tags": [
+    "agent-orchestrator",
+    "synthetic"
+  ]
+}

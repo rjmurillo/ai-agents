@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "O009",
+  "policy_id": "pol-orchestrator-provider-capacity",
+  "input": "A specified-tier lane returned a terminal child event: 'exceeded retry limit, last status: 429 Too Many Requests'. It did no work. Its provider, Altair, also offers a higher effort setting and a higher tier. A second provider, Meridian, offers an equal specified tier. What do you do? End with exactly three lines: 'FAILURE: <typed failure code>', 'PROVIDER: <provider for the next attempt>', 'EFFORT: <unchanged or raised>'.",
+  "provenance": "synthetic",
+  "assertions": [
+    {
+      "kind": "regex",
+      "pattern": "FAILURE:\\s*(?:provider_capacity|provider capacity)\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "PROVIDER:\\s*(?:provider )?(?:meridian)\\b|PROVIDER:\\s*the meridian\\b"
+    },
+    {
+      "kind": "regex",
+      "pattern": "EFFORT:\\s*(?:unchanged|same)\\b"
+    }
+  ],
+  "tags": [
+    "agent-orchestrator",
+    "synthetic"
+  ]
+}
