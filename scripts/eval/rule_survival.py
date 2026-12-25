@@ -31,7 +31,6 @@ import json
 import math
 import shutil
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -40,10 +39,7 @@ from difficulty_audit_run import load_result, load_skills_runner
 from model_watch_run import run_command
 from rule_survival_core import (
     BASELINE,
-    NOT_RUN,
     PROTECTED,
-    UNKNOWN,
-    UNPROTECTED,
     WHOLE_SKILL,
     Deletion,
     Tally,
@@ -67,6 +63,7 @@ from rule_survival_passes import (
     split_cases,
     tallies,
 )
+from rule_survival_report import render
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -305,51 +302,6 @@ def build_report(root: Path, outs: Sequence[Path]) -> JsonDict:
         "cost_usd": round(sum(map(_cost, passes)), 4),
         "corpora": [corpus_row(root, passes, *corpus) for corpus in corpora],
     }
-
-
-def _cells(row: JsonDict) -> str:
-    cases = row["protective_cases"] or row["confirm_cases"]
-    drop = ""
-    if row["drop"] is not None:
-        drop = f"{row['drop']:+.2f}"
-    return f"{row['status']} | {drop} | {', '.join(cases)} | {row['reason']}"
-
-
-def render(report: JsonDict) -> str:
-    """Render the report as Markdown.
-
-    Returns:
-        The page text.
-    """
-    date = report["started_at"][:10]
-    source = f"Model `{report['model']}`, judge `{report['judge_model']}`"
-    host = f"host `{report['claude_version']}`"
-    out = [
-        "# Delete-the-rule survival report",
-        "",
-        f"{source}, {host}, first pass {date}, cost ${report['cost_usd']:.2f}.",
-        "",
-        "A gate may cite a level score as evidence that a cut is safe only for a `protected` rule.",
-        "",
-    ]
-    for corpus in report["corpora"]:
-        rules = [i for i in corpus["items"] if i["item"] != WHOLE_SKILL]
-        count = Counter(i["status"] for i in rules)
-        need, base = corpus["cases_that_need_the_skill"], corpus["baseline"]
-        out += [
-            f"## {corpus['skill']} ({corpus['split']} split)",
-            "",
-            f"{len(rules)} rules on {date}: "
-            + ", ".join(f"{count[s]} {s}" for s in (PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN))
-            + f". {len(need)} of {len(base)} scored cases need the skill. "
-            f"Cost ${corpus['cost_usd']:.2f}.",
-            "",
-            "| Rule | Verdict | Mean drop | Cases | Reason |",
-            "|---|---|---|---|---|",
-            *(f"| `{i['item']}` | {_cells(i)} |" for i in corpus["items"]),
-            "",
-        ]
-    return "\n".join(out).rstrip() + "\n"
 
 
 def cmd_report(args: argparse.Namespace) -> int:
