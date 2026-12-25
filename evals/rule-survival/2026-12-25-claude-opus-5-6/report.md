@@ -88,7 +88,7 @@ A gate may cite a level score as evidence that a cut is safe only for a `protect
 
 ## build (train split)
 
-37 rules on 2026-12-25: 1 protected, 0 unprotected, 0 unknown, 36 not-run. 1 of 1 scored cases need the skill. Cost $3.62.
+37 rules on 2026-12-25: 1 protected, 0 unprotected, 0 unknown, 36 not-run. 1 of 1 scored cases need the skill. No baseline score for 5: e2e-PT-02, report-BD01-hermes-no-review-skill, verdict-BL-H01, verdict-BL-H17, verdict-BL-T18. Cost $3.62.
 
 | Rule | Verdict | Mean drop | Cases | Reason |
 |---|---|---|---|---|

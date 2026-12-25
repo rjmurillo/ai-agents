@@ -30,10 +30,12 @@ reports it as stale.
 
 `rule_survival.py list <skill>` prints the rules of a skill:
 
-- `skill`: the whole skill.
 - `intro-N`: one block before the first level 2 heading. Each numbered always-on
   rule is one block.
 - A heading slug, such as `5-discharge`: one heading with its own text.
+
+`skill` names the whole skill in `run --item`, in `check` and in a report. `list`
+does not print it.
 
 A deletion also removes each exact copy of the rule's prose lines (40 or more
 characters, outside a code fence) from the Markdown files of the skill, because a
@@ -57,8 +59,12 @@ mix passes whose copies differ.
 |---|---|
 | protected | A named case passes less often without the rule (one-sided Fisher exact test, 0.05 shared over the cases) |
 | unprotected | No case clearly falls |
-| unknown | A case has no score, or it fell and the runs cannot settle it yet. Run it again with `--case` |
+| unknown | A case has no score, or it fell and the runs cannot settle it yet. Run it again with `--case`, for the rule and for `baseline`, until both have 6 or more runs |
 | not-run | Nobody deleted this rule on this corpus |
+
+A case of the split that the baseline left out counts as unscored: the report
+names it, and it takes a share of the 0.05. `report` leaves out a pass with no
+result or a partial one, and names it on stderr. Run that pass again.
 
 The verdict is per case and not on the mean. One protective case among ten moves
 the mean by 0.1, which is not above the noise floor of the mechanism probe.

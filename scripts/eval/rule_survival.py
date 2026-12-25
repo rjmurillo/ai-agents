@@ -168,11 +168,28 @@ def _host_argv(args: argparse.Namespace, work: Path) -> list[str]:
     return [*argv, "--concurrency", str(CONCURRENCY)]
 
 
+def _shortfall(meta: JsonDict, work: Path) -> str:
+    """Look for a reason why a pass did not score each of its cases.
+
+    Returns:
+        The reason, or an empty string.
+    """
+    try:
+        result = load_result(work / "result.json")
+        if result.get("partial"):
+            return "partial result"
+        runs = tallies([{**meta, "result": result}])
+    except (AuditError, KeyError, TypeError, AttributeError) as exc:
+        return f"no usable result: {exc}"
+    blank = [case for case, tally in runs.items() if not tally.scored]
+    return f"no scored run for {', '.join(blank)}" if blank else ""
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run one pass for one item.
 
     Returns:
-        0, or 1 when the pass has no usable, complete result.
+        0, or 1 when the pass has no usable, complete result with a score for each case.
 
     Raises:
         AuditError: The runner refused the pass before any call.
@@ -204,8 +221,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         msg = "the runner refused the pass; its reason is above"
         raise AuditError(msg)
     # The host exits 1 when a case fails, which is what a protective case does here.
-    if timed_out or load_result(work / "result.json").get("partial"):
-        print(f"INCOMPLETE: {work}: {timed_out or 'partial result'}", file=sys.stderr)
+    if reason := timed_out or _shortfall(meta, work):
+        print(f"INCOMPLETE: {work}: {reason}", file=sys.stderr)
         return EXIT_FAIL
     return EXIT_OK
 
@@ -248,13 +265,17 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
                 msg = f"{skill}/{case}: the graders or the prompt changed between passes"
                 raise AuditError(msg)
     base = tallies(passes_of(mine, skill, split, BASELINE))
+    passing = scope_for(mine, skill, split, WHOLE_SKILL)
     needed = scope_for(mine, skill, split, "any rule")
+    # A case the baseline left out could still fall, so it counts as unscored and not as absent.
+    skipped = [c for c in split_cases(root, skill, split) if c not in base]
+    base |= dict.fromkeys(skipped, Tally(0, 0))
     items = []
     for item in (WHOLE_SKILL, *rule_items(text)):
-        scope = scope_for(mine, skill, split, item) if item == WHOLE_SKILL else needed
+        scope = (passing if item == WHOLE_SKILL else needed) + skipped
         ran = passes_of(mine, skill, split, item)
         cut = tallies(ran)
-        verdict = judge(base, cut, scope, whole=item != WHOLE_SKILL)
+        verdict = judge(base, cut, scope, whole=item != WHOLE_SKILL and bool(passing))
         items.append(
             {
                 "item": item,
@@ -271,7 +292,8 @@ def corpus_row(root: Path, passes: Sequence[JsonDict], skill: str, split: str) -
         "skill_sha256": tree_digest(path.parent),
         "case_sha256": frozen,
         "baseline": {c: list(t) for c, t in base.items()},
-        "cases_that_need_the_skill": needed,
+        "cases_that_need_the_skill": [c for c in needed if base[c].scored],
+        "unscored_cases": [c for c, t in base.items() if not t.scored],
         "items": items,
         "cost_usd": round(sum(map(_cost, mine)), 4),
     }
@@ -349,7 +371,11 @@ def _refusal(root: Path, corpora: Mapping[str, JsonDict], name: str) -> str:
     path = skill_file(root, skill)
     if not path.is_file() or text_digest(read_text(path)) != corpus["skill_md_sha256"]:
         return "stale: SKILL.md changed after the report; check the version before the cut"
-    if moved := set(row["protective_cases"]) - set(split_cases(root, skill, corpus["split"])):
+    try:
+        held = split_cases(root, skill, corpus["split"])
+    except AuditError as exc:
+        return f"stale: {exc}"
+    if moved := set(row["protective_cases"]) - set(held):
         return f"stale: no longer in the {corpus['split']} split: {', '.join(sorted(moved))}"
     return "" if row["status"] == PROTECTED else f"{row['status']}: {row['reason']}"
 
@@ -368,7 +394,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         rows = cast("JsonDict", load_result(args.report))["corpora"]
         corpora = {c["skill"]: c for c in rows if c["split"] == args.split}
         reasons = {name: _refusal(args.root, corpora, name) for name in args.rule}
-    except (KeyError, TypeError) as exc:
+    except (KeyError, TypeError, AttributeError) as exc:
         msg = f"{args.report} is not a survival report: {exc!r}"
         raise AuditError(msg) from exc
     for name, reason in reasons.items():

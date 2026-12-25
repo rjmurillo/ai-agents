@@ -35,7 +35,7 @@ WHOLE_SKILL = "skill"
 BASELINE = "baseline"
 #: One-sided error rate for one rule, shared over the cases it is scored on.
 ALPHA = 0.05
-#: A fall with p above `ALPHA` after this many runs without the rule counts as no protection.
+#: A fall with p above `ALPHA` is no protection after this many runs with and without the rule.
 RESOLVE_RUNS = 6
 #: A shorter line (a list marker, a table rule) can repeat by chance, so it is not a copy.
 MIN_COPY_CHARS = 40
@@ -284,7 +284,7 @@ def judge(
     if not scope:
         why = "no case falls when the whole skill is deleted" if whole else "no case can fall"
         return _verdict(UNPROTECTED, why)
-    if not any(cut.get(c, Tally(0, 0)).scored for c in scope):
+    if not any(c in cut for c in scope):
         return _verdict(NOT_RUN, "the rule was not deleted on this corpus")
     blank = [c for c in scope if not (cut.get(c, Tally(0, 0)).scored and base[c].scored)]
     scored = [c for c in scope if c not in blank]
@@ -295,7 +295,8 @@ def judge(
     if clear:
         return _verdict(PROTECTED, f"{len(clear)} case(s) fall", clear, drop=drop)
     # A fall between the two thresholds stays open: it is too large to call the rule unprotected.
-    few = [c for c in fell if cut[c].scored < RESOLVE_RUNS or fall_p(base[c], cut[c]) <= ALPHA]
+    runs = {c: min(base[c].scored, cut[c].scored) for c in fell}
+    few = [c for c in fell if runs[c] < RESOLVE_RUNS or fall_p(base[c], cut[c]) <= ALPHA]
     unsure = blank + few
     if unsure:
         return _verdict(UNKNOWN, "needs more runs", confirm=unsure, drop=drop)

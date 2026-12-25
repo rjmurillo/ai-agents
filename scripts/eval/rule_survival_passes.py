@@ -6,6 +6,7 @@ Exit codes (AGENTS.md): this module has no entry point; `rule_survival.py` owns 
 
 from __future__ import annotations
 
+import functools
 import importlib
 import json
 import sys
@@ -39,16 +40,25 @@ class Scoring(Protocol):
         """Count the graded and the passed runs per case."""
 
 
+@functools.cache
 def scoring() -> Scoring:
     """Import the skillopt scoring rules, so this check and the rewrite gate score alike.
+
+    `sys.path` and `sys.modules` get back what they held, so no later import finds a skillopt file.
 
     Returns:
         The module.
     """
     scripts = str(REPO / "src" / "claude" / "skills" / "skillopt" / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    return cast("Scoring", importlib.import_module("_skillopt_trust"))
+    before = set(sys.modules)
+    sys.path.insert(0, scripts)
+    try:
+        return cast("Scoring", importlib.import_module("_skillopt_trust"))
+    finally:
+        sys.path.remove(scripts)
+        for name in set(sys.modules) - before:
+            if name.startswith("_skillopt"):
+                del sys.modules[name]
 
 
 def skill_file(root: Path, skill: str) -> Path:
@@ -135,26 +145,34 @@ def split_cases(root: Path, skill: str, split: str) -> list[str]:
 def load_passes(outs: Sequence[Path]) -> list[JsonDict]:
     """Load each finished pass: its `survival.json` with the host result under `result`.
 
+    A pass with no result, or with a partial one, is named on stderr and left out.
+
     Returns:
         The passes, in path order.
 
     Raises:
-        AuditError: A directory is given twice, or a pass has no usable record.
+        AuditError: A directory is missing or given twice, or a pass has no usable record.
 
     """
     if len({o.expanduser().resolve() for o in outs}) != len(outs):
         msg = "a run directory is given twice; its runs would count twice"
         raise AuditError(msg)
+    if absent := [str(o) for o in outs if not o.expanduser().is_dir()]:
+        msg = f"no such run directory: {', '.join(absent)}"
+        raise AuditError(msg)
     passes = []
     for out in outs:
         for path in sorted(out.expanduser().glob(f"*/*/*/{META}")):
-            if not (path.parent / "result.json").is_file():
+            found = path.with_name("result.json")
+            result = load_result(found) if found.is_file() else None
+            if result is None or result.get("partial"):
+                print(f"left out, no complete result: {path.parent}", file=sys.stderr)
                 continue
             meta = cast("JsonDict", load_result(path))
             if missing := sorted(META_KEYS - meta.keys()):
                 msg = f"{path} has no {', '.join(missing)}"
                 raise AuditError(msg)
-            passes.append({**meta, "result": load_result(path.parent / "result.json")})
+            passes.append({**meta, "result": result})
     return passes
 
 
@@ -199,7 +217,7 @@ def scope_for(passes: Sequence[JsonDict], skill: str, split: str, item: str) -> 
         raise AuditError(msg)
     # A case with no graded run stays in scope, so the verdict is unknown and not unprotected.
     passing = [c for c, t in base.items() if t.passes or not t.scored]
-    if item == WHOLE_SKILL:
+    if item == WHOLE_SKILL or not passing:
         return passing
     whole = tallies(passes_of(passes, skill, split, WHOLE_SKILL))
     if not whole:

@@ -43,13 +43,15 @@ def render(report: JsonDict) -> str:
     for corpus in report["corpora"]:
         rules = [i for i in corpus["items"] if i["item"] != WHOLE_SKILL]
         count = Counter(i["status"] for i in rules)
-        need, base = corpus["cases_that_need_the_skill"], corpus["baseline"]
+        need, blank = corpus["cases_that_need_the_skill"], corpus["unscored_cases"]
+        scored = len(corpus["baseline"]) - len(blank)
+        gap = f"No baseline score for {len(blank)}: {', '.join(blank)}. " if blank else ""
         out += [
             f"## {corpus['skill']} ({corpus['split']} split)",
             "",
             f"{len(rules)} rules on {date}: "
             + ", ".join(f"{count[s]} {s}" for s in (PROTECTED, UNPROTECTED, UNKNOWN, NOT_RUN))
-            + f". {len(need)} of {len(base)} scored cases need the skill. "
+            + f". {len(need)} of {scored} scored cases need the skill. {gap}"
             f"Cost ${corpus['cost_usd']:.2f}.",
             "",
             "| Rule | Verdict | Mean drop | Cases | Reason |",
