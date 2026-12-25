@@ -168,6 +168,22 @@ def borrow_history(repo: Path, sha: str, tree: Path) -> Path:
     return objects
 
 
+def python_root(venv: Path) -> Path:
+    """
+    Returns:
+        The installation behind a virtual environment, which the sandbox mounts too.
+
+    Raises:
+        SandboxError: One of the two mounts would hold the home directory.
+    """
+    root = (venv / "bin/python").resolve().parents[1]
+    for held in (root, venv):
+        if Path.home().resolve().is_relative_to(held.resolve()):
+            detail = f"the sandbox would mount {held}, which holds the home directory"
+            raise SandboxError(detail)
+    return root
+
+
 class Gateway(NamedTuple):
     """The host socket that leads to the model endpoint, and the URL parts to rebuild."""
 
@@ -189,20 +205,12 @@ class Sandbox(NamedTuple):
         """
         Returns:
             The command line that runs ``command`` inside the sandbox.
-
-        Raises:
-            SandboxError: A mount for Python would hold the home directory.
         """
-        python_root = (self.venv / "bin/python").resolve().parents[1]
-        for held in (python_root, self.venv):
-            if Path.home().resolve().is_relative_to(held.resolve()):
-                detail = f"the sandbox would mount {held}, which holds the home directory"
-                raise SandboxError(detail)
         argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session"]
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]
         argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SANDBOX_TMP]
-        for mount in ("/usr", "/etc", python_root, self.venv, *self.read_only):
+        for mount in ("/usr", "/etc", python_root(self.venv), self.venv, *self.read_only):
             argv += ["--ro-bind", str(mount), str(mount)]
         argv += ["--bind", str(self.workspace), WORK, "--bind", str(self.out_dir), OUT]
         env = {

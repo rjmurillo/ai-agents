@@ -43,7 +43,7 @@ from scripts.oneshot_cases import intake, report
 from scripts.oneshot_cases.build import READY, RETRY, build_case
 from scripts.oneshot_cases.plan import Candidate, load_candidates
 from scripts.oneshot_cases.rules import NO_RESULT
-from scripts.oneshot_cases.sandbox import open_gateway
+from scripts.oneshot_cases.sandbox import open_gateway, python_root
 from scripts.oneshot_cases.solve import Solver, run_case
 
 if TYPE_CHECKING:
@@ -204,6 +204,7 @@ def build(args: argparse.Namespace) -> int:
     known = {r["fix"] for r in old if not (args.retry and r["status"] in RETRY)}
     todo = [c for c in load_candidates(read_rows(args.findings)) if c.fix not in known]
     args.dir.mkdir(parents=True, exist_ok=True)
+    python_root(args.venv)  # refuse a bad mount once, not as a row per candidate
     with tempfile.TemporaryDirectory(prefix="oneshot-", dir=args.scratch) as scratch:
         jobs = [
             lambda c=case: [build_case(REPO_ROOT, args.venv, c, Path(scratch) / c.fix)]
@@ -234,6 +235,7 @@ def run(args: argparse.Namespace) -> int:
     say({"cases": len(todo), "already_run": len(seen), "model": args.model})
     if args.dry_run or not todo:
         return EXIT_OK
+    python_root(args.venv)
     with tempfile.TemporaryDirectory(prefix="oneshot-", dir=args.scratch) as scratch:
         root = Path(scratch)
         with open_gateway(os.environ, root / "gateway.sock") as gateway:

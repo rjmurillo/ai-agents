@@ -23,7 +23,7 @@ from scripts.oneshot_cases.sandbox import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
     from scripts.oneshot_cases.plan import Candidate, Plan
@@ -165,13 +165,23 @@ def agreed(
     return failed | passed
 
 
+def seen_once(first: Mapping[str, str], again: Mapping[str, str], excused: Iterable[str]) -> bool:
+    """
+    Returns:
+        True when a test failed in one grading and gave no result in the other.
+    """
+    failed = {key for run in (first, again) for key, text in run.items() if text != rules.PASSED}
+    return bool((failed & (first.keys() ^ again.keys())).difference(excused))
+
+
 def outcomes_of(
     solver: Solver, plan: Plan, row: Record, workspace: Path, scratch: Path
 ) -> dict[str, str]:
     """A miss is graded twice, so a slow machine cannot fail a model.
 
     Returns:
-        The outcomes for a workspace, or none for a miss that only one run shows.
+        The outcomes for a workspace, or none when the two gradings settle nothing: a
+        miss that only one shows, or a pass that rests on a failure without a rerun.
     """
 
     def solved(outcomes: Mapping[str, str]) -> bool:
@@ -183,7 +193,9 @@ def outcomes_of(
         return first
     again = grade(solver.repo, solver.venv, plan, scratch, workspace)
     merged = agreed(first, again, row["hidden"])
-    return merged if (first and again) or solved(merged) else {}
+    if solved(merged):
+        return {} if seen_once(first, again, row["excused"]) else merged
+    return merged if first and again else {}
 
 
 def grade_workspace(

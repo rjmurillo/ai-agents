@@ -151,13 +151,33 @@ def test_a_stop_during_the_final_write_keeps_the_corpus(
     (tmp_path / "found").write_text("", encoding="utf-8")
     before = corpus.read_text("utf-8")
 
-    def stop(_path: Path, _text: str, **_: str) -> int:
+    def stop(path: Path, text: str, **_: str) -> int:
+        with path.open("w", encoding="utf-8") as sink:
+            sink.write(text[:3])
         raise OSError
 
     monkeypatch.setattr(Path, "write_text", stop)
     argv = ["--dir", str(tmp_path), "build", "--venv", "v", "--findings", str(tmp_path / "found")]
     expect_equal(cli.main(argv), cli.EXIT_CONFIG)
     expect_equal(corpus.read_text("utf-8"), before)
+
+
+@pytest.mark.parametrize("command", ["build", "run"])
+def test_a_mount_that_holds_the_home_directory_stops_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    row = {"id": "a", "pr": 1, "status": "ready", "split": "derive", "grader": "g"}
+    before = cli.render_rows([row | {"fix": "f1"}])
+    (tmp_path / cli.CORPUS).write_text(before, encoding="utf-8")
+    (tmp_path / "found").write_text("", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "venv/me")
+    extra = {
+        "build": ["--findings", str(tmp_path / "found")],
+        "run": ["--model", "m", "--out", "x.jsonl", "--max-cost-usd", "1"],
+    }
+    argv = ["--dir", str(tmp_path), command, "--venv", str(tmp_path / "venv"), *extra[command]]
+    expect_equal(cli.main(argv), cli.EXIT_CONFIG)
+    expect_equal((tmp_path / cli.CORPUS).read_text("utf-8"), before)
 
 
 def test_review_text_may_not_land_in_the_repository(

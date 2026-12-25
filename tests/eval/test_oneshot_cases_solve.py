@@ -295,6 +295,29 @@ def test_an_extra_pass_does_not_hide_a_visible_failure(outcomes: Outcomes, faile
     expect_equal((counts["hidden_pass"], counts["regression_fail"]), (1, failed))
 
 
+BROKE = {"h": rules.PASSED, "a": rules.PASSED, "b": "E  broke", "new": rules.PASSED}
+WHOLE = {"h": rules.PASSED, "a": rules.PASSED, "b": rules.PASSED}
+
+
+@pytest.mark.parametrize(
+    ("again", "expected"),
+    [
+        ({}, rules.NO_RESULT),
+        ({k: v for k, v in BROKE.items() if k != "b"}, rules.NO_RESULT),
+        (BROKE, rules.UNRELATED),
+        (WHOLE, rules.ONE_SHOT),
+        ({**WHOLE, "known": "E  broke"}, rules.ONE_SHOT),
+    ],
+)
+def test_a_failure_without_a_rerun_is_not_a_pass(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, again: Outcomes, expected: str
+) -> None:
+    runs = iter([BROKE, again])
+    monkeypatch.setattr(solve, "grade", lambda *_: next(runs))
+    row = bench.row | {"hidden": {"h": "digest"}, "excused": ["known"], "regression": 2}
+    expect_equal(bench._replace(row=row).play(write(FIXED))[0]["verdict"], expected)
+
+
 def test_a_refused_sandbox_has_no_result(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: Path) -> Outcomes:
         raise sandbox.SandboxError(SOURCE)
