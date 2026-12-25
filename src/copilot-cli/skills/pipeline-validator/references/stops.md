@@ -76,7 +76,7 @@ Stop. Never push there. For an unknown default, the user runs `git remote set-he
 ## Push refused
 
 `push-rejected`. The commit exists in this checkout, and `origin` did not confirm it.
-Read `PUSH_LOG`. For a network error, rerun the same call once: it pushes the commit that is already there, or finds that it arrived. For a finding of a local pre-push hook, fix the files you changed, then rerun with the same `--message`. For a remote that holds newer commits, or a branch policy, stop and report. Never force-push.
+Read `PUSH_LOG`. For a network error, rerun the same call once: it pushes the commit that is already there, or finds that it arrived. `COMMITTED_FILES: 0` then means that it made no second commit. For a finding of a local pre-push hook, fix the files you changed, then rerun with the same `--message`. For a remote that holds newer commits, or a branch policy, stop and report. Never force-push.
 
 ## Not passed on HEAD
 

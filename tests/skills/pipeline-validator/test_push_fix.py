@@ -329,6 +329,12 @@ def test_a_retry_sends_a_commit_that_deleted_a_file(repo: Checkout) -> None:
     expect_equal(git(repo.root, "ls-files"), "b.cs")
 
 
+def test_a_folder_named_head_does_not_confuse_git(repo: Checkout) -> None:
+    (repo.root / "HEAD").mkdir()
+    repo.write("HEAD/a.txt", "x\n")
+    check_next(_push(repo, "HEAD/a.txt"), "rerun-pipeline")
+
+
 def test_a_single_branch_clone_can_push(repo: Checkout) -> None:
     git(repo.root, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
     git(repo.root, "update-ref", "-d", f"refs/remotes/origin/{BRANCH}")

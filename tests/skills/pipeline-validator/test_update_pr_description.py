@@ -244,6 +244,10 @@ def test_a_line_that_says_more_than_the_result_stays(line: str) -> None:
         ),
         ("- [ ] **PR build**: [link]", f"- [x] **PR build**: {URL}"),
         (
+            "- [x] **PR build: https://x.y/p/_build/results?buildId=1&view=results**",
+            f"- [x] **PR build: {URL}**",
+        ),
+        (
             "- [x] PR build: [link](https://x.y/p/_build/results?buildId=1)",
             f"- [x] PR build: [link]({URL})",
         ),

@@ -70,7 +70,7 @@ RESULT_RE = re.compile(
     r"|successful(?:ly)?|is|are|green|and|[\W_])*",
     re.IGNORECASE,
 )
-RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+(?:&[^\s)\]>]*)?")
+RUN_URL_RE = re.compile(r"https://[^\s)\]]+/_build/results\?buildId=\d+(?:&[\w.%=-]+)*")
 
 
 def run_arg(value: str) -> tuple[str, int]:

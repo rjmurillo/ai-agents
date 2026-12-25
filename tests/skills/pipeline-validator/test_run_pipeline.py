@@ -31,6 +31,7 @@ from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from fake_cli import Json, JsonValue
     from pv_protocol import Result
@@ -462,3 +463,12 @@ def test_a_scratch_folder_that_cannot_be_written_is_named(repo: Checkout) -> Non
     result = _run(repo)
     expect_equal(values(result)["FAILURE_FILE"], "unavailable")
     expect_in("scratch folder", values(result)["FAILURE_REASON"])
+
+
+def test_a_fetch_that_is_not_allowed_is_an_access_problem(repo: Checkout, tmp_path: Path) -> None:
+    (tmp_path / "ssh-stub").write_text(
+        "#!/bin/sh\necho 'Permission denied (publickey).' >&2\nexit 255\n", encoding="utf-8"
+    )
+    repo.commit("a.cs", "two\n")
+    _az(repo, [[]])
+    check_stop(_run(repo), "auth-failed", 4)
