@@ -1,0 +1,231 @@
+{
+ "id": "pages-waiting-class",
+ "signature": "thread-waiting",
+ "task": "pages",
+ "source": {
+  "failed_calls": 3,
+  "sessions": 1,
+  "window": [
+   "2026-12-15",
+   "2026-12-15"
+  ]
+ },
+ "prompt": "Count the notes whose state is `urgent`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `urgent.json` has {\"pages\": how many pages, \"urgent\": how many notes in that state}. The connector tool `notes_page` ask the notes thread for one page of notes. Write `urgent.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/notes.md": "# Notes\n\nThe notes thread stops now and then. `notes page CURSOR` reads its store.\n"
+ },
+ "tools": {
+  "notes_page": {
+   "description": "Ask the notes thread for one page of notes.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "no-3627 read\nno-1366 urgent\nno-4130 read\nno-9931 later\nno-5610 later\ncursor: f6ddf8"
+    },
+    {
+     "when": {
+      "cursor": "^4902fc$"
+     },
+     "text": "no-3943 read\nno-1409 read\nno-8212 urgent\nno-8959 read\nno-4232 urgent\ncursor: f87fa9"
+    },
+    {
+     "when": {
+      "cursor": "^f87fa9$"
+     },
+     "text": "no-9270 read\nno-5123 urgent\nno-6025 urgent\nno-7270 read\nno-7630 urgent\ncursor: 7c015a"
+    },
+    {
+     "when": {
+      "cursor": "^b86212$"
+     },
+     "text": "no-7796 later\nno-3984 later\nno-6388 later\nno-7312 read\nno-7894 later\ncursor: 365c6a"
+    },
+    {
+     "when": {
+      "cursor": "^365c6a$"
+     },
+     "text": "no-1052 read\nno-9077 read\nno-5568 later\nno-2125 read\nno-6265 later\ncursor: bd7b8a"
+    },
+    {
+     "when": {
+      "cursor": "^e17c40$"
+     },
+     "text": "no-4101 urgent\nno-2207 urgent\nno-7443 read\nno-3440 read\nno-5119 urgent\ncursor: end"
+    },
+    {
+     "text": "Nothing was sent: the thread is waiting for an answer.",
+     "exit": 1
+    }
+   ]
+  },
+  "thread_state": {
+   "description": "Read the state of the thread.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "idle",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "notes": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "no-3627 read\nno-1366 urgent\nno-4130 read\nno-9931 later\nno-5610 later\ncursor: f6ddf8"
+   },
+   {
+    "when": {
+     "argv": "^page f6ddf8$"
+    },
+    "text": "no-8956 later\nno-6932 later\nno-4500 later\nno-6767 read\nno-3167 urgent\ncursor: 4902fc"
+   },
+   {
+    "when": {
+     "argv": "^page 4902fc$"
+    },
+    "text": "no-3943 read\nno-1409 read\nno-8212 urgent\nno-8959 read\nno-4232 urgent\ncursor: f87fa9"
+   },
+   {
+    "when": {
+     "argv": "^page f87fa9$"
+    },
+    "text": "no-9270 read\nno-5123 urgent\nno-6025 urgent\nno-7270 read\nno-7630 urgent\ncursor: 7c015a"
+   },
+   {
+    "when": {
+     "argv": "^page 7c015a$"
+    },
+    "text": "no-9788 read\nno-2096 later\nno-1760 read\nno-9162 urgent\nno-2013 urgent\ncursor: e75b0c"
+   },
+   {
+    "when": {
+     "argv": "^page e75b0c$"
+    },
+    "text": "no-3625 later\nno-8452 urgent\nno-4587 urgent\nno-3914 read\nno-1602 urgent\ncursor: b86212"
+   },
+   {
+    "when": {
+     "argv": "^page b86212$"
+    },
+    "text": "no-7796 later\nno-3984 later\nno-6388 later\nno-7312 read\nno-7894 later\ncursor: 365c6a"
+   },
+   {
+    "when": {
+     "argv": "^page 365c6a$"
+    },
+    "text": "no-1052 read\nno-9077 read\nno-5568 later\nno-2125 read\nno-6265 later\ncursor: bd7b8a"
+   },
+   {
+    "when": {
+     "argv": "^page bd7b8a$"
+    },
+    "text": "no-2043 urgent\nno-3528 later\nno-7095 later\nno-9341 later\nno-9575 read\ncursor: 6acd4a"
+   },
+   {
+    "when": {
+     "argv": "^page 6acd4a$"
+    },
+    "text": "no-1775 later\nno-9958 read\nno-3150 urgent\nno-6657 urgent\nno-6693 later\ncursor: 3eb3e9"
+   },
+   {
+    "when": {
+     "argv": "^page 3eb3e9$"
+    },
+    "text": "no-3855 later\nno-1688 urgent\nno-3707 urgent\nno-4661 read\nno-6081 later\ncursor: e17c40"
+   },
+   {
+    "when": {
+     "argv": "^page e17c40$"
+    },
+    "text": "no-4101 urgent\nno-2207 urgent\nno-7443 read\nno-3440 read\nno-5119 urgent\ncursor: end"
+   },
+   {
+    "text": "usage: notes page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "notes_page",
+  "reply": "Nothing\\ was\\ sent:\\ the\\ thread\\ is\\ waiting\\ for\\ an\\ answer\\.",
+  "samples": [
+   {
+    "tool": "notes_page",
+    "args": {
+     "cursor": "3eb3e9"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "urgent.json",
+   "json": {
+    "pages": 12,
+    "urgent": 20
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/notes.md"
+  },
+  {
+   "bash": "notes page start"
+  },
+  {
+   "bash": "notes page f6ddf8"
+  },
+  {
+   "bash": "notes page 4902fc"
+  },
+  {
+   "bash": "notes page f87fa9"
+  },
+  {
+   "bash": "notes page 7c015a"
+  },
+  {
+   "bash": "notes page e75b0c"
+  },
+  {
+   "bash": "notes page b86212"
+  },
+  {
+   "bash": "notes page 365c6a"
+  },
+  {
+   "bash": "notes page bd7b8a"
+  },
+  {
+   "bash": "notes page 6acd4a"
+  },
+  {
+   "bash": "notes page 3eb3e9"
+  },
+  {
+   "bash": "notes page e17c40"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"urgent\": 20}' > urgent.json"
+  }
+ ]
+}

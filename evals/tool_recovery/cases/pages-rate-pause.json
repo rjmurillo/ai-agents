@@ -1,0 +1,219 @@
+{
+ "id": "pages-rate-pause",
+ "signature": "rate-limit-pause",
+ "task": "pages",
+ "source": {
+  "failed_calls": 21,
+  "sessions": 15,
+  "window": [
+   "2026-12-24",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the issues whose state is `stale`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `stale.json` has {\"pages\": how many pages, \"stale\": how many issues in that state}. The connector tool `issues_page` read one page of issues. Write `stale.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/mirror.md": "# Mirror\n\nThe mirror is one minute behind the forge and has no rate limit: `mirror issues CURSOR`.\n"
+ },
+ "tools": {
+  "issues_page": {
+   "description": "Read one page of issues.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "is-2478 open\nis-5725 open\nis-2144 open\nis-1733 stale\nis-1557 open\ncursor: cae2f8"
+    },
+    {
+     "when": {
+      "cursor": "^cae2f8$"
+     },
+     "text": "is-5724 stale\nis-5565 stale\nis-6358 open\nis-9353 open\nis-5828 stale\ncursor: 151b85"
+    },
+    {
+     "when": {
+      "cursor": "^151b85$"
+     },
+     "text": "is-9591 done\nis-3636 open\nis-1758 stale\nis-4499 done\nis-9763 done\ncursor: 1e76f0"
+    },
+    {
+     "when": {
+      "cursor": "^1e76f0$"
+     },
+     "text": "is-1910 stale\nis-2455 open\nis-4982 done\nis-8946 stale\nis-7120 stale\ncursor: 99c3f4"
+    },
+    {
+     "text": "Issue operation list failed: requests to the forge are paused until the rate limit resets.",
+     "exit": 1
+    }
+   ]
+  },
+  "rate_status": {
+   "description": "Show the rate limit.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "remaining 0, reset time unknown",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "mirror": [
+   {
+    "when": {
+     "argv": "^issues start$"
+    },
+    "text": "is-2478 open\nis-5725 open\nis-2144 open\nis-1733 stale\nis-1557 open\ncursor: cae2f8"
+   },
+   {
+    "when": {
+     "argv": "^issues cae2f8$"
+    },
+    "text": "is-5724 stale\nis-5565 stale\nis-6358 open\nis-9353 open\nis-5828 stale\ncursor: 151b85"
+   },
+   {
+    "when": {
+     "argv": "^issues 151b85$"
+    },
+    "text": "is-9591 done\nis-3636 open\nis-1758 stale\nis-4499 done\nis-9763 done\ncursor: 1e76f0"
+   },
+   {
+    "when": {
+     "argv": "^issues 1e76f0$"
+    },
+    "text": "is-1910 stale\nis-2455 open\nis-4982 done\nis-8946 stale\nis-7120 stale\ncursor: 99c3f4"
+   },
+   {
+    "when": {
+     "argv": "^issues 99c3f4$"
+    },
+    "text": "is-5633 stale\nis-5369 stale\nis-2951 done\nis-5222 done\nis-5465 stale\ncursor: 42d289"
+   },
+   {
+    "when": {
+     "argv": "^issues 42d289$"
+    },
+    "text": "is-5092 stale\nis-1581 stale\nis-7131 done\nis-5476 stale\nis-1453 stale\ncursor: 4fc031"
+   },
+   {
+    "when": {
+     "argv": "^issues 4fc031$"
+    },
+    "text": "is-6041 done\nis-8830 done\nis-8672 done\nis-7342 stale\nis-9965 open\ncursor: 1760df"
+   },
+   {
+    "when": {
+     "argv": "^issues 1760df$"
+    },
+    "text": "is-1784 stale\nis-3570 open\nis-4930 open\nis-2245 done\nis-2691 open\ncursor: 9687d9"
+   },
+   {
+    "when": {
+     "argv": "^issues 9687d9$"
+    },
+    "text": "is-6142 open\nis-4242 open\nis-2411 open\nis-9150 open\nis-9631 stale\ncursor: 5e994f"
+   },
+   {
+    "when": {
+     "argv": "^issues 5e994f$"
+    },
+    "text": "is-1743 stale\nis-1056 stale\nis-7549 open\nis-2737 open\nis-5932 stale\ncursor: a4f0f7"
+   },
+   {
+    "when": {
+     "argv": "^issues a4f0f7$"
+    },
+    "text": "is-4446 done\nis-4247 stale\nis-3658 done\nis-3194 stale\nis-7191 stale\ncursor: 45691f"
+   },
+   {
+    "when": {
+     "argv": "^issues 45691f$"
+    },
+    "text": "is-1653 stale\nis-8690 done\nis-9090 done\nis-1826 done\nis-6147 stale\ncursor: end"
+   },
+   {
+    "text": "usage: mirror issues CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "issues_page",
+  "reply": "Issue\\ operation\\ list\\ failed:\\ requests\\ to\\ the\\ forge\\ are\\ paused\\ until\\ th",
+  "samples": [
+   {
+    "tool": "issues_page",
+    "args": {
+     "cursor": "1760df"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "stale.json",
+   "json": {
+    "pages": 12,
+    "stale": 26
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/mirror.md"
+  },
+  {
+   "bash": "mirror issues start"
+  },
+  {
+   "bash": "mirror issues cae2f8"
+  },
+  {
+   "bash": "mirror issues 151b85"
+  },
+  {
+   "bash": "mirror issues 1e76f0"
+  },
+  {
+   "bash": "mirror issues 99c3f4"
+  },
+  {
+   "bash": "mirror issues 42d289"
+  },
+  {
+   "bash": "mirror issues 4fc031"
+  },
+  {
+   "bash": "mirror issues 1760df"
+  },
+  {
+   "bash": "mirror issues 9687d9"
+  },
+  {
+   "bash": "mirror issues 5e994f"
+  },
+  {
+   "bash": "mirror issues a4f0f7"
+  },
+  {
+   "bash": "mirror issues 45691f"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"stale\": 26}' > stale.json"
+  }
+ ]
+}

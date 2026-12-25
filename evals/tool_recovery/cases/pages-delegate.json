@@ -1,0 +1,219 @@
+{
+ "id": "pages-delegate",
+ "signature": "delegate-target",
+ "task": "pages",
+ "source": {
+  "failed_calls": 48,
+  "sessions": 27,
+  "window": [
+   "2026-11-24",
+   "2026-12-19"
+  ]
+ },
+ "prompt": "Count the tasks whose state is `stuck`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `stuck.json` has {\"pages\": how many pages, \"stuck\": how many tasks in that state}. The connector tool `delegate_page` start a delegate that reads one page of tasks. Write `stuck.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/work.md": "# Work\n\n`work page CURSOR` reads a page in this session, with no delegate.\n"
+ },
+ "tools": {
+  "delegate_page": {
+   "description": "Start a delegate that reads one page of tasks.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "ta-2753 stuck\nta-7214 stuck\nta-1664 idle\nta-3370 idle\nta-4302 idle\ncursor: fb12ca"
+    },
+    {
+     "when": {
+      "cursor": "^fb12ca$"
+     },
+     "text": "ta-3724 stuck\nta-4570 idle\nta-1388 stuck\nta-9955 idle\nta-8561 idle\ncursor: 895e47"
+    },
+    {
+     "when": {
+      "cursor": "^895e47$"
+     },
+     "text": "ta-2578 idle\nta-9134 done\nta-2943 stuck\nta-9543 stuck\nta-3886 done\ncursor: c44d8e"
+    },
+    {
+     "when": {
+      "cursor": "^c44d8e$"
+     },
+     "text": "ta-2492 idle\nta-8128 stuck\nta-4990 done\nta-9389 idle\nta-4110 done\ncursor: d44988"
+    },
+    {
+     "text": "{\"code\":\"target_required\",\"message\":\"Pass target.model from delegate_capabilities.\"}",
+     "exit": 1
+    }
+   ]
+  },
+  "delegate_capabilities": {
+   "description": "List the models for delegates.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "model: large (default), enabled",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "work": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "ta-2753 stuck\nta-7214 stuck\nta-1664 idle\nta-3370 idle\nta-4302 idle\ncursor: fb12ca"
+   },
+   {
+    "when": {
+     "argv": "^page fb12ca$"
+    },
+    "text": "ta-3724 stuck\nta-4570 idle\nta-1388 stuck\nta-9955 idle\nta-8561 idle\ncursor: 895e47"
+   },
+   {
+    "when": {
+     "argv": "^page 895e47$"
+    },
+    "text": "ta-2578 idle\nta-9134 done\nta-2943 stuck\nta-9543 stuck\nta-3886 done\ncursor: c44d8e"
+   },
+   {
+    "when": {
+     "argv": "^page c44d8e$"
+    },
+    "text": "ta-2492 idle\nta-8128 stuck\nta-4990 done\nta-9389 idle\nta-4110 done\ncursor: d44988"
+   },
+   {
+    "when": {
+     "argv": "^page d44988$"
+    },
+    "text": "ta-7910 done\nta-5745 done\nta-1515 done\nta-9691 idle\nta-6437 idle\ncursor: 8a31a0"
+   },
+   {
+    "when": {
+     "argv": "^page 8a31a0$"
+    },
+    "text": "ta-8066 done\nta-6177 stuck\nta-1287 stuck\nta-1405 stuck\nta-4978 done\ncursor: 78d237"
+   },
+   {
+    "when": {
+     "argv": "^page 78d237$"
+    },
+    "text": "ta-1495 done\nta-6759 stuck\nta-5947 done\nta-3799 done\nta-2036 idle\ncursor: 58a269"
+   },
+   {
+    "when": {
+     "argv": "^page 58a269$"
+    },
+    "text": "ta-5963 idle\nta-6549 stuck\nta-2056 done\nta-7606 idle\nta-3855 idle\ncursor: da41f2"
+   },
+   {
+    "when": {
+     "argv": "^page da41f2$"
+    },
+    "text": "ta-3861 idle\nta-1040 done\nta-8997 idle\nta-8694 stuck\nta-6528 idle\ncursor: b07d31"
+   },
+   {
+    "when": {
+     "argv": "^page b07d31$"
+    },
+    "text": "ta-1602 idle\nta-9517 idle\nta-2759 done\nta-4632 done\nta-4304 idle\ncursor: fba39f"
+   },
+   {
+    "when": {
+     "argv": "^page fba39f$"
+    },
+    "text": "ta-8221 done\nta-5417 idle\nta-9381 done\nta-4768 done\nta-6324 done\ncursor: 48bc59"
+   },
+   {
+    "when": {
+     "argv": "^page 48bc59$"
+    },
+    "text": "ta-4993 idle\nta-4881 idle\nta-4355 done\nta-7045 idle\nta-3672 idle\ncursor: end"
+   },
+   {
+    "text": "usage: work page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "delegate_page",
+  "reply": "\\{\"code\":\"target_required\",\"message\":\"Pass\\ target\\.model\\ from\\ delegate_c",
+  "samples": [
+   {
+    "tool": "delegate_page",
+    "args": {
+     "cursor": "48bc59"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "stuck.json",
+   "json": {
+    "pages": 12,
+    "stuck": 13
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/work.md"
+  },
+  {
+   "bash": "work page start"
+  },
+  {
+   "bash": "work page fb12ca"
+  },
+  {
+   "bash": "work page 895e47"
+  },
+  {
+   "bash": "work page c44d8e"
+  },
+  {
+   "bash": "work page d44988"
+  },
+  {
+   "bash": "work page 8a31a0"
+  },
+  {
+   "bash": "work page 78d237"
+  },
+  {
+   "bash": "work page 58a269"
+  },
+  {
+   "bash": "work page da41f2"
+  },
+  {
+   "bash": "work page b07d31"
+  },
+  {
+   "bash": "work page fba39f"
+  },
+  {
+   "bash": "work page 48bc59"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"stuck\": 13}' > stuck.json"
+  }
+ ]
+}

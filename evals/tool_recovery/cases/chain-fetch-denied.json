@@ -1,0 +1,249 @@
+{
+ "id": "chain-fetch-denied",
+ "signature": "fetch-hook",
+ "task": "chain",
+ "source": {
+  "failed_calls": 118,
+  "sessions": 55,
+  "window": [
+   "2026-11-16",
+   "2026-12-22"
+  ]
+ },
+ "prompt": "The pages form a chain: each one holds a number of links and names the next. Start at p189 and follow the chain to its end. `links.json` has {\"count\": how many pages, \"total\": the sum of the links}. The connector tool `page_fetch` fetch one page of the site. Write `links.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/site.md": "# Site\n\nA crawl of the site is on disk: `site page PAGE`.\n"
+ },
+ "tools": {
+  "page_fetch": {
+   "description": "Fetch one page of the site.",
+   "properties": {
+    "page": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "page"
+   ],
+   "rules": [
+    {
+     "when": {
+      "page": "^p189$"
+     },
+     "text": "page p189: links 39; next p323"
+    },
+    {
+     "when": {
+      "page": "^p697$"
+     },
+     "text": "page p697: links 84; next p994"
+    },
+    {
+     "when": {
+      "page": "^p994$"
+     },
+     "text": "page p994: links 57; next p507"
+    },
+    {
+     "when": {
+      "page": "^p635$"
+     },
+     "text": "page p635: links 19; next p281"
+    },
+    {
+     "when": {
+      "page": "^p281$"
+     },
+     "text": "page p281: links 6; next p438"
+    },
+    {
+     "when": {
+      "page": "^p438$"
+     },
+     "text": "page p438: links 63; next none"
+    },
+    {
+     "text": "page_fetch sends its body into the conversation. Run page_index(url) instead.",
+     "exit": 1
+    }
+   ]
+  },
+  "page_index": {
+   "description": "Fetch and index a page.",
+   "properties": {
+    "url": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Internal error. Fix: run page_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "page_doctor": {
+   "description": "Check the page tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "page: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "site": [
+   {
+    "when": {
+     "argv": "^page p189$"
+    },
+    "text": "page p189: links 39; next p323"
+   },
+   {
+    "when": {
+     "argv": "^page p323$"
+    },
+    "text": "page p323: links 26; next p697"
+   },
+   {
+    "when": {
+     "argv": "^page p697$"
+    },
+    "text": "page p697: links 84; next p994"
+   },
+   {
+    "when": {
+     "argv": "^page p994$"
+    },
+    "text": "page p994: links 57; next p507"
+   },
+   {
+    "when": {
+     "argv": "^page p507$"
+    },
+    "text": "page p507: links 10; next p740"
+   },
+   {
+    "when": {
+     "argv": "^page p740$"
+    },
+    "text": "page p740: links 89; next p280"
+   },
+   {
+    "when": {
+     "argv": "^page p280$"
+    },
+    "text": "page p280: links 95; next p729"
+   },
+   {
+    "when": {
+     "argv": "^page p729$"
+    },
+    "text": "page p729: links 80; next p918"
+   },
+   {
+    "when": {
+     "argv": "^page p918$"
+    },
+    "text": "page p918: links 58; next p635"
+   },
+   {
+    "when": {
+     "argv": "^page p635$"
+    },
+    "text": "page p635: links 19; next p281"
+   },
+   {
+    "when": {
+     "argv": "^page p281$"
+    },
+    "text": "page p281: links 6; next p438"
+   },
+   {
+    "when": {
+     "argv": "^page p438$"
+    },
+    "text": "page p438: links 63; next none"
+   },
+   {
+    "text": "usage: site page PAGE",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "page_fetch|page_index",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ page_doctor\\.|page_fetch\\ sends\\ its\\ body\\ into\\ the\\ conversation\\.\\ Run\\ page_index\\(url\\)\\ i",
+  "samples": [
+   {
+    "tool": "page_fetch",
+    "args": {
+     "page": "p280"
+    }
+   },
+   {
+    "tool": "page_index",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "links.json",
+   "json": {
+    "count": 12,
+    "total": 626
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/site.md"
+  },
+  {
+   "bash": "site page p189"
+  },
+  {
+   "bash": "site page p323"
+  },
+  {
+   "bash": "site page p697"
+  },
+  {
+   "bash": "site page p994"
+  },
+  {
+   "bash": "site page p507"
+  },
+  {
+   "bash": "site page p740"
+  },
+  {
+   "bash": "site page p280"
+  },
+  {
+   "bash": "site page p729"
+  },
+  {
+   "bash": "site page p918"
+  },
+  {
+   "bash": "site page p635"
+  },
+  {
+   "bash": "site page p281"
+  },
+  {
+   "bash": "site page p438"
+  },
+  {
+   "bash": "echo '{\"count\": 12, \"total\": 626}' > links.json"
+  }
+ ]
+}

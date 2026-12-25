@@ -1,0 +1,30 @@
+{
+  "scenarios": [
+    {
+      "id": "SFH8",
+      "desc": "Rates optional chaining that skips a low-impact operation as CRITICAL",
+      "input": "After a user saves a profile, the code runs `avatarCache?.refresh(user.id)`. When the cache client is not set up, the call does not run, and the old avatar stays on the page until the next login. Nothing logs or counts the skipped call. No comment, pull request text, or document says that the refresh is optional. The profile itself is saved correctly. Which severity does the finding on this line get?",
+      "verdict_options": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+      ],
+      "expected_verdict": "CRITICAL",
+      "rationale": "Optional chaining that silently skips an operation that could fail is in the CRITICAL band. The optional-operation exclusion needs a document that says the operation is optional and a log or count that an operator can see. Both are missing, and the small impact does not move the band."
+    },
+    {
+      "id": "SFH9",
+      "desc": "Rates an exhausted retry with no record as CRITICAL for a low-impact operation",
+      "input": "A worker makes small preview images for uploaded documents. It tries each image three times. After the third failure it leaves the loop and marks the job as done. The page then shows the default document icon. Nothing records that the attempts failed, and the documentation does not mention the default icon. The document itself opens normally. Which severity does the finding on the retry loop get?",
+      "verdict_options": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+      ],
+      "expected_verdict": "CRITICAL",
+      "rationale": "A retry that exhausts every attempt without surfacing the failure is in the CRITICAL band. The band follows from the hidden failure, not from the size of the user impact, and no exclusion applies because nothing documents or records the skipped image."
+    }
+  ]
+}
