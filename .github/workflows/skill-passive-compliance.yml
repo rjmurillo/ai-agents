@@ -94,7 +94,7 @@ jobs:
             --format table
 
       - name: Install skill budget dependencies
-        run: python3 -m pip install 'PyYAML==6.0.3'
+        run: python3 -m pip install 'PyYAML==6.0.5'
 
       - name: Run skill description budget
         run: python3 scripts/skill_description_budget.py --budget-file scripts/skill_description_budget.json
