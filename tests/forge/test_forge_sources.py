@@ -49,6 +49,11 @@ def review_sessions(path: Path) -> list[SessionTally]:
     return list(collect([path], WEEK, SETTINGS).tallies[REVIEW].values())
 
 
+def test_a_repeated_tool_result_counts_once(tmp_path: Path) -> None:
+    path = write_transcript(tmp_path, "a", [assistant("a"), result("a"), result("a")])
+    expect_equal([one["tool_results"] for one in review_sessions(path)], [1])
+
+
 def message(usage: JsonObject, *tools: str) -> JsonObject:
     calls: list[JsonValue] = [
         {"type": "tool_use", "id": str(i), "name": name, "input": {}}
@@ -221,6 +226,9 @@ def test_a_private_tool_name_never_reaches_a_profile(tmp_path: Path) -> None:
         f"countIf({MEASURED}) AS measured",
         f"quantileExactIf(0.5)(p.output_tokens, {MEASURED}) AS output_p50",
         f"quantileExactIf(0.9)(p.output_tokens, {MEASURED}) AS output_p90",
+        "input_tokens + output_tokens + cache_write_tokens AS fresh_tokens",
+        "sum(fresh_tokens) AS fresh FROM picked GROUP BY pick, session_id",
+        "arrayReduce('quantileExact(0.5)', groupUniqArray((p.session_id, l.fresh)).2)",
     ],
 )
 def test_the_hub_query_keeps_each_rule_of_a_profile(clause: str) -> None:
@@ -246,11 +254,12 @@ def test_hub_results_become_metrics() -> None:
     whole = answer_of(hub_rows())["whole"]
     expect_equal((whole["request_error_rate"], whole["completeness"]), (0.01, 1.0))
     expect_equal((whole["output_tokens_p50"], whole["output_tokens_p90"]), (220.0, 580.0))
+    expect_equal(whole["fresh_tokens_per_session_p50"], 9000.0)
     expect_equal(whole["tool_share"], None)
 
 
 def test_hub_requests_without_output_give_no_percentile() -> None:
-    rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0] for half in (0, 1, 2)]
+    rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0, 7] for half in (0, 1, 2)]
     whole = answer_of(rows)["whole"]
     expect_equal((whole["completeness"], whole["output_tokens_p50"]), (0.0, None))
 
@@ -273,12 +282,14 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         {"params": {}},
         {**hub_results([]), "result": {"rows": "x"}},
         {**hub_results([]), "result": {"columns": [], "rows": hub_rows()}},
-        hub_results([[SOL, 0, "x", 1, 1, 1, 1, 1]]),
+        hub_results([[SOL, 0, "x", 1, 1, 1, 1, 1, 1]]),
         hub_results([[SOL, 0, 1]]),
         hub_results([[]]),
         hub_results([7]),
         hub_results([{"pick": SOL}]),
-        hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580], *hub_rows()[1:]]),
+        hub_results([*hub_rows(), hub_rows()[0]]),
+        hub_results([*hub_rows(), *hub_rows("acme@high")]),
+        hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580, 9000], *hub_rows()[1:]]),
         hub_results(hub_rows()[1:2]),
     ],
 )

@@ -38,19 +38,19 @@ PINS = [
         OPUS_55,
         "2026-12-12",
         FIRST,
-        "sha256:60ace5866cc6e1d62a6e8908dd4b6bb47e51775afa3bddc86a6473b1346a97ee",
+        "sha256:cc79a4a93a1961971a6d4565bc745fafc10ef19b5cdb32de68ff24024b05f2fd",
     ),
     Pin(
         OPUS_55,
         "2026-12-26",
         SECOND,
-        "sha256:6b0907a530ae3c62b0f3e4a8607299121404d02e131ec262ea307ab52f842338",
+        "sha256:8d0c16a5f9c335de283e3f5b8e0685a41ff19af460762dbbc88772f66a71bcfb",
     ),
     Pin(
         OPUS_56,
         "2026-12-26",
         SECOND,
-        "sha256:8c90f205d4e617f7f6db591e403369ebbd42fa343cf124749260a9ff8abc6e4c",
+        "sha256:411990e6c36e00fe3e09e66b84092f90ec09c4f2d5bb6e7d20129156611e07a2",
     ),
     Pin(
         REVIEW,

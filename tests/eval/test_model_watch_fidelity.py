@@ -69,6 +69,18 @@ def test_the_baseline_itself_and_other_families_get_no_line(
     expect_equal(fidelity.fidelity_line(registry, model, AT), None)
 
 
+def test_a_dated_rule_keeps_its_baseline_when_use_falls(
+    fidelity: ModuleType, tmp_path: Path
+) -> None:
+    store = Forge(tmp_path / "store")
+    store.add([profile(OLD_PICK)])
+    store.add([profile(OLD_PICK, NEXT, sessions=3), profile(PICK, NEXT)])
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps(registry_dict(fidelity=[RULE | {"at": WEEK.end}])), encoding="utf-8")
+    line = fidelity.fidelity_line(mwr.load_registry(path), PICK.name, NEXT.end, store)
+    expect(line.endswith(f"inside the limits of claude-opus-5-5@high ({WEEK.version})"), line)
+
+
 def test_a_missing_baseline_is_reported_and_does_not_raise(
     fidelity: ModuleType, registry: Registry, tmp_path: Path
 ) -> None:
@@ -79,7 +91,9 @@ def test_a_missing_baseline_is_reported_and_does_not_raise(
 def test_a_profile_newer_than_the_pass_is_not_used(
     fidelity: ModuleType, registry: Registry
 ) -> None:
+    # The rule names a later date, and the pass still reads nothing after its own.
     line = fidelity.fidelity_line(registry, "claude-opus-5-6", "2026-12-20")
+    expect("claude-opus-5-5@high (2026-11-28_2026-12-12)" in line, line)
     expect("has no profile of claude-opus-5-6@high yet" in line, line)
 
 

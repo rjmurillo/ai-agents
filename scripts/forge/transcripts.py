@@ -88,6 +88,10 @@ _PUBLIC_MODEL_RE = re.compile(
 )
 
 
+# The effort becomes a part of a file name in a public repository.
+_PUBLIC_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+
+
 def session_ref(session: str) -> str:
     """The public form of a session id. The holder of the store can match it.
 
@@ -297,6 +301,7 @@ def observed_models(tallies: Tallies) -> list[Subject]:
         if subject.name.startswith("claude-")
         and subject.kind == "model"
         and model_label(subject.name) == subject.name
+        and subject.effort in _PUBLIC_EFFORTS
         and len(sessions) >= 2 * MIN_SESSIONS
     )
 

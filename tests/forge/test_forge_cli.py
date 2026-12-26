@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from scripts.forge import __main__ as forge
 from scripts.forge.build import build_profile, current_picks
 from scripts.forge.hub import hub_call, parse_results
+from scripts.forge.schema import Window
 from scripts.forge.store import Forge
 from scripts.forge.transcripts import session_ref
 from tests.forge.forge_helpers import (
@@ -28,9 +30,6 @@ from tests.forge.forge_helpers import (
     write_transcript,
 )
 from tests.lib.expectations import expect, expect_equal
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 REVIEW_ARGS = ["--kind", "skill", "--name", "review", "--at"]
 WINDOW_ARGS = ["--start", WEEK.start, "--end", WEEK.end]
@@ -98,9 +97,13 @@ def test_check_passes_equal_behavior(tmp_path: Path) -> None:
 def test_check_refuses_a_candidate_that_is_not_later(
     store: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = ["--store", store, "check", *REVIEW_ARGS, WEEK.end, "--candidate", WEEK.version]
-    expect_equal(forge.main(args), 2)
-    expect("does not end after" in capsys.readouterr().err, "the reason is missing")
+    # The second window ends later and holds a day of the first one.
+    shared = Window.parse("2026-12-07", "2026-12-20")
+    Forge(Path(store)).add([profile(window=shared)])
+    args = ["--store", store, "check", *REVIEW_ARGS, WEEK.end, "--candidate"]
+    for version in (WEEK.version, shared.version):
+        expect_equal(forge.main([*args, version]), 2)
+        expect("starts before the baseline" in capsys.readouterr().err, "the reason is missing")
 
 
 def test_list_prints_each_version(store: str, capsys: pytest.CaptureFixture[str]) -> None:
@@ -110,6 +113,24 @@ def test_list_prints_each_version(store: str, capsys: pytest.CaptureFixture[str]
 
 def test_a_window_that_is_still_open_is_refused() -> None:
     expect_equal(forge.main(["hub-call", "--start", "2026-12-01", "--end", "2999-01-01"]), 2)
+
+
+def test_a_window_that_ends_today_is_closed(capsys: pytest.CaptureFixture[str]) -> None:
+    today = datetime.now(UTC).date().isoformat()
+    expect_equal(forge.main(["hub-call", "--start", "2026-12-01", "--end", today]), 0)
+    expect(today in capsys.readouterr().out, "the window end is missing")
+
+
+def test_build_keeps_the_busiest_skills_up_to_the_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, skill in (("a", "ship"), ("b", "review"), ("c", "review")):
+        write_transcript(tmp_path, name, [assistant(name, attributionSkill=skill)])
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    args = ["--store", str(tmp_path / "store"), "build", *WINDOW_ARGS, "--limit", "1"]
+    expect_equal(forge.main([*args, "--hub-results", hub_answer(tmp_path)]), 0)
+    kept = sorted(path.name for path in (tmp_path / "store" / "skill").iterdir())
+    expect_equal(kept, ["review"])
 
 
 def test_build_stores_a_version_and_names_what_it_left_out(

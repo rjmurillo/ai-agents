@@ -28,7 +28,7 @@ from scripts.forge.store import DEFAULT_STORE, Forge
 if TYPE_CHECKING:
     from model_watch_registry import Registry
 
-    from scripts.forge.schema import Check
+    from scripts.forge.schema import Check, Profile
 
 
 def _drift(check: Check) -> str:
@@ -37,18 +37,22 @@ def _drift(check: Check) -> str:
     return f"{check['name']} {check['left']} -> {check['right']} (limit: {check['limit']})"
 
 
-def _baseline_of(registry: Registry, model: str) -> Subject | None:
+def _baseline_of(registry: Registry, model: str, at: str) -> tuple[Subject, str] | None:
     rules = cast("list[dict[str, str]]", registry.raw.get("fidelity") or [])
     try:
         rule = next((r for r in rules if re.fullmatch(r["model_pattern"], model, re.ASCII)), None)
-        return Subject.parse("model", rule["model"], rule["effort"]) if rule else None
+        if rule is None:
+            return None
+        # A fixed date keeps the baseline when the use of its model falls after a switch.
+        until = min(at, rule["at"]) if "at" in rule else at
+        return Subject.parse("model", rule["model"], rule["effort"]), until
     except (KeyError, TypeError, re.error) as exc:
         message = f"the registry's fidelity list is unreadable: {exc!r}"
         raise ForgeError(message) from exc
 
 
-def _compare(reference: Subject, model: str, at: str, store: Forge) -> str:
-    baseline = store.baseline(reference, at)
+def _compare(baseline: Profile, model: str, at: str, store: Forge) -> str:
+    reference = Subject(baseline["kind"], baseline["name"], baseline["effort"])
     subject = Subject.parse("model", model, reference.effort)
     name = f"{reference.slug} ({baseline['version']})"
     version = store.latest(subject, at)
@@ -74,10 +78,11 @@ def fidelity_line(
         model is the baseline itself.
     """
     try:
-        reference = _baseline_of(registry, model)
-        if reference is None or reference.name == model:
+        rule = _baseline_of(registry, model, at)
+        if rule is None or rule[0].name == model:
             return None
-        return _compare(reference, model, at, store or Forge(DEFAULT_STORE))
+        store = store or Forge(DEFAULT_STORE)
+        return _compare(store.baseline(*rule), model, at, store)
     except NotGradeableError as exc:
         return f"not graded: {exc}"
     except ForgeError as exc:

@@ -40,8 +40,15 @@ HINDSIGHT: Source = {
 # Why a field has no number, in every profile.
 NO_USD = "no store records a dollar charge (router/GAPS.md, dollar cost row)"
 NO_MERGE = "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
-NOT_IN_HUB = "the hub request view has no such field"
+NOT_IN_HUB = "the hub request view records no tool call and no pull request"
 NOT_IN_TRANSCRIPTS = "transcripts do not record failed upstream requests as a rate"
+ONE_MODEL = "every hub request of a pick has the model of the pick"
+NOT_SEEN = "no record of the window holds one"
+WHY_MISSING = {
+    "hub": {"models": ONE_MODEL},
+    "transcripts": {"request_error_rate": NOT_IN_TRANSCRIPTS},
+}
+WHY_ANY_MISSING = {"hub": NOT_IN_HUB, "transcripts": NOT_SEEN}
 
 
 def current_picks(router: Path) -> list[Subject]:
@@ -63,8 +70,9 @@ def current_picks(router: Path) -> list[Subject]:
     return list(dict.fromkeys(picks))
 
 
-def _unavailable(metrics: Metrics, reason: str) -> dict[str, str]:
-    missing = {name: reason for name, value in metrics.items() if value is None}
+def _unavailable(metrics: Metrics, source: str) -> dict[str, str]:
+    known, other = WHY_MISSING[source], WHY_ANY_MISSING[source]
+    missing = {name: known.get(name, other) for name, value in metrics.items() if value is None}
     return missing | {"usd": NO_USD, "verified_merge_rate": NO_MERGE}
 
 
@@ -76,7 +84,6 @@ def _profile(
     sources: dict[str, Source],
 ) -> Profile:
     source = graded_source(subject)
-    reason = NOT_IN_HUB if source == "hub" else NOT_IN_TRANSCRIPTS
     profile = Profile(
         schema_version=SCHEMA_VERSION,
         kind=subject.kind,
@@ -86,7 +93,7 @@ def _profile(
         window={"start": window.start, "end": window.end},
         graded_source=source,
         metrics=metrics,
-        unavailable=_unavailable(metrics, reason),
+        unavailable=_unavailable(metrics, source),
         stability=stability,
         gradeable=holds(stability),
         sources=sources,

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -14,8 +16,6 @@ from tests.forge.forge_helpers import NEXT, REVIEW, SHIP, WEEK, Work, profile
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from scripts.forge.schema import Profile
 
 LONGER = Work(output=140)
@@ -136,6 +136,37 @@ def test_an_edited_version_is_refused(tmp_path: Path) -> None:
     path.write_text(text.replace('"sessions": 60', '"sessions": 61'), encoding="utf-8")
     with pytest.raises(ForgeError, match="changed after"):
         store.load(REVIEW, WEEK.version)
+
+
+def test_a_version_of_another_schema_is_named_as_such(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    old = profile()
+    old["schema_version"] = 0
+    old["digest"] = digest_of(old)
+    store.add([old])
+    with pytest.raises(ForgeError, match="has schema 0, not 1"):
+        store.load(REVIEW, WEEK.version)
+
+
+def test_a_version_without_a_field_is_refused(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    [path] = store.add([profile()])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["gradeable"]
+    path.write_text(json.dumps(data | {"digest": digest_of(data)}), encoding="utf-8")
+    with pytest.raises(ForgeError, match="changed after"):
+        store.load(REVIEW, WEEK.version)
+
+
+def test_a_full_disk_leaves_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(path: Path, *_args: str, **_kwargs: str) -> None:
+        path.touch()
+        raise OSError(errno.ENOSPC, "disk full")
+
+    monkeypatch.setattr(Path, "write_text", fail)
+    with pytest.raises(OSError, match="disk full"):
+        Forge(tmp_path).add([profile()])
+    expect_equal([path for path in tmp_path.rglob("*") if path.is_file()], [])
 
 
 def test_a_version_filed_under_another_name_is_refused(tmp_path: Path) -> None:

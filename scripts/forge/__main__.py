@@ -196,13 +196,14 @@ def cmd_check(args: argparse.Namespace) -> int:
         The exit code.
 
     Raises:
-        ForgeError: The candidate window does not end after the baseline window.
+        ForgeError: The candidate window starts before the baseline window ends.
     """
     store, subject = Forge(args.store), _subject(args)
     baseline = store.baseline(subject, args.at)
     candidate = store.load(subject, args.candidate)
-    if candidate["window"]["end"] <= baseline["window"]["end"]:
-        message = f"{args.candidate} does not end after the baseline {baseline['version']}"
+    if candidate["window"]["start"] < baseline["window"]["end"]:
+        # Sessions in both windows would hide a change.
+        message = f"{args.candidate} starts before the baseline {baseline['version']} ends"
         raise ForgeError(message)
     same, checks = grade(baseline, candidate)
     _print({"baseline": baseline["version"], "digest": baseline["digest"], "checks": checks})

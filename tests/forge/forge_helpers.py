@@ -131,9 +131,9 @@ def write_transcript(root: Path, name: str, records: list[JsonObject]) -> Path:
 def hub_rows(pick: str = "gpt-6.2-sol@high", sessions: int = 80) -> list[JsonValue]:
     half = sessions // 2
     return [
-        [pick, 0, sessions, 200, 2, 198, 220, 580],
-        [pick, 1, half, 100, 1, 99, 210, 560],
-        [pick, 2, half, 100, 1, 99, 230, 590],
+        [pick, 0, sessions, 200, 2, 198, 220, 580, 9000],
+        [pick, 1, half, 100, 1, 99, 210, 560, 9100],
+        [pick, 2, half, 100, 1, 99, 230, 590, 8900],
     ]
 
 

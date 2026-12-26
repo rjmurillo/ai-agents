@@ -33,7 +33,8 @@
     {
       "model_pattern": "^claude-opus-\\d+(-\\d{1,2})?$",
       "model": "claude-opus-5-5",
-      "effort": "high"
+      "effort": "high",
+      "at": "2026-12-26"
     }
   ],
   "corpora": [

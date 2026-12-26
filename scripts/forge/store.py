@@ -51,11 +51,11 @@ def _publish(path: Path, text: str) -> None:
     # replaces a file. An interrupted build leaves a ``.part`` file that no reader sees.
     # The process id keeps a second build off the file that this one links.
     part = path.with_suffix(f".{os.getpid()}.part")
-    part.write_text(text, encoding="utf-8", newline="\n")
     try:
+        part.write_text(text, encoding="utf-8", newline="\n")
         os.link(part, path)
     finally:
-        part.unlink()
+        part.unlink(missing_ok=True)
 
 
 class Forge:
@@ -113,10 +113,14 @@ class Forge:
             profile = cast("Profile", json.loads(path.read_text(encoding="utf-8")))
             actual = digest_of(profile)
             identity = (profile["kind"], profile["name"], profile["effort"], profile["version"])
-            intact = profile["digest"] == actual and profile["schema_version"] == SCHEMA_VERSION
+            intact = profile["digest"] == actual and Profile.__required_keys__ == profile.keys()
+            schema = profile["schema_version"]
         except (OSError, ValueError, KeyError, AttributeError) as exc:
             message = f"unreadable profile {path.name} of {subject.slug}: {exc}"
             raise ForgeError(message) from exc
+        if schema != SCHEMA_VERSION:
+            message = f"{path.name} of {subject.slug} has schema {schema}, not {SCHEMA_VERSION}"
+            raise ForgeError(message)
         if not intact or identity != (*subject, version):
             message = f"profile {version} of {subject.slug} was changed after it was written"
             raise ForgeError(message)

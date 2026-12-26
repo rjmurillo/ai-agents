@@ -41,7 +41,8 @@ uv run python -m scripts.forge check --kind model --name claude-opus-5-5 --effor
 
 Exit code 0 means the candidate stays inside every limit. Exit code 1 means it
 does not, or that one side is not gradeable. The output says which. The candidate
-window must end after the baseline window.
+window must not start before the baseline window ends, because sessions in both
+windows would hide a change.
 
 A pass does not identify a subject. The limits find drift between two versions
 of one subject. Two different subjects can stay inside the same limits, and one
@@ -59,15 +60,17 @@ difference is a lead to follow, not proof that the model caused it.
 | Tool mix (total variation distance) | At most 0.25 |
 
 A metric that one side did not measure is `unavailable` and never a pass. The
-limits are in `scripts/forge/schema.py`.
+limits are in `scripts/forge/schema.py`. They are provisional: a judgment, with no
+calibration behind them. A changed limit does not change the stored profiles, but
+`gradeable` in each file states the result under the limits of its build.
 
 A transcript record without an effort level belongs to no model pick, so the
 completeness of a pick cannot show it. The build prints how many it found.
 
 ## When a baseline is gradeable
 
-The build splits the sessions of the window into an earlier and a later half of
-equal size and applies the same limits between them. A subject that does not
+The build splits the sessions of the window into an earlier and a later half (the
+later one gets the odd session) and applies the same limits between them. A subject that does not
 match itself cannot grade anything else. The profile is still stored, with the
 failed checks in `stability`.
 
@@ -84,7 +87,8 @@ The window must be closed, and it must end later than every stored version.
    `{"params": <the printed params>, "result": <the answer>}` to a scratch file.
 3. Build on the host that holds the transcripts, with `CLAUDE_CONFIG_DIR` set:
    `uv run python -m scripts.forge build --start D --end D --hub-results FILE`.
-4. Commit the new files.
+4. Commit the new files. If the build stopped partway, run it again first: it skips
+   the versions that it already wrote.
 
 The build covers each pick in `router/router.yaml`, each other Claude model with
 60 sessions, and the ten skills and ten agents of this repository with the most
@@ -96,7 +100,9 @@ nothing in them.
 
 - A version is named by its window. The build refuses to rewrite one.
 - A new version cannot end on or before the latest stored one, so the answer for
-  a date up to the newest stored end stays the same.
+  a date up to the newest stored end stays the same. The build checks this in its
+  own checkout only. A merge of two branches that each add a version can break it,
+  so build on an up-to-date `main` and pin the digest.
 - Each file carries a SHA-256 of its content, so an accidental edit does not
   load. An edit that also changes the hash loads. It fails a test only for a
   version whose digest a test pins, so pin the baseline that you use.
@@ -125,8 +131,8 @@ A hub profile links to its raw rows by `query`: the view, the pick, and the
 window. It holds no session list, because one pick can have over 10,000 sessions.
 
 Session ids of transcripts are published as shortened SHA-256 values. The ids are
-random, so a hash does not reveal one. A reader who already has an id can match
-it. This command resolves the hashes to files on the build host:
+random, so a hash does not reveal one. A reader who already has an id, for example
+from a public fixture of this repository, can match it. This command resolves the hashes to files on the build host:
 
 ```bash
 uv run python -m scripts.forge sources --kind skill --name review --at 2026-12-26

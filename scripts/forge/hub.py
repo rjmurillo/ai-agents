@@ -21,27 +21,33 @@ POPULATION = "every hub request of the pick that names a session, all clients an
 
 # ``half`` 0 is the whole window. Halves 1 and 2 split the sessions of one pick by
 # start time. A successful request that reported no output counts against
-# completeness and stays out of the percentiles.
+# completeness and stays out of the percentiles. Fresh tokens leave out cache reads,
+# as in the transcripts, and ``fresh`` is their sum over one session.
 QUERY = """
 WITH picked AS (
-    SELECT concat(model, '@', effort) AS pick, session_id, ts, is_error, output_tokens
+    SELECT concat(model, '@', effort) AS pick, session_id, ts, is_error, output_tokens,
+           input_tokens + output_tokens + cache_write_tokens AS fresh_tokens
     FROM hub.requests_meta
     WHERE session_id != '' AND concat(model, '@', effort) IN {picks:Array(String)}
       AND ts >= {start:DateTime64(6, 'UTC')} AND ts < {end:DateTime64(6, 'UTC')}
 ), ranked AS (
-    SELECT pick, session_id,
+    SELECT pick, session_id, fresh,
            row_number() OVER (PARTITION BY pick ORDER BY first_ts, session_id) AS rank,
            count() OVER (PARTITION BY pick) AS total
-    FROM (SELECT pick, session_id, min(ts) AS first_ts FROM picked GROUP BY pick, session_id)
+    FROM (
+        SELECT pick, session_id, min(ts) AS first_ts, sum(fresh_tokens) AS fresh
+        FROM picked GROUP BY pick, session_id
+    )
 ), labeled AS (
-    SELECT pick, session_id, arrayJoin([0, if(rank <= intDiv(total, 2), 1, 2)]) AS half
+    SELECT pick, session_id, fresh, arrayJoin([0, if(rank <= intDiv(total, 2), 1, 2)]) AS half
     FROM ranked
 )
 SELECT l.pick AS pick, l.half AS half, uniqExact(p.session_id) AS sessions,
        count() AS requests, countIf(p.is_error = 1) AS errors,
        countIf(p.is_error = 0 AND p.output_tokens > 0) AS measured,
        quantileExactIf(0.5)(p.output_tokens, p.is_error = 0 AND p.output_tokens > 0) AS output_p50,
-       quantileExactIf(0.9)(p.output_tokens, p.is_error = 0 AND p.output_tokens > 0) AS output_p90
+       quantileExactIf(0.9)(p.output_tokens, p.is_error = 0 AND p.output_tokens > 0) AS output_p90,
+       arrayReduce('quantileExact(0.5)', groupUniqArray((p.session_id, l.fresh)).2) AS fresh_p50
 FROM picked AS p INNER JOIN labeled AS l ON p.session_id = l.session_id AND p.pick = l.pick
 GROUP BY pick, half ORDER BY pick, half
 """
@@ -54,6 +60,7 @@ COLUMNS = (
     "measured",
     "output_p50",
     "output_p90",
+    "fresh_p50",
 )
 
 
@@ -116,7 +123,7 @@ def _metrics(row: Mapping[str, float]) -> Metrics:
         completeness=round(measured / accepted, 4) if accepted else None,
         output_tokens_p50=row["output_p50"] if measured else None,
         output_tokens_p90=row["output_p90"] if measured else None,
-        fresh_tokens_per_session_p50=None,
+        fresh_tokens_per_session_p50=row["fresh_p50"] if measured else None,
         request_error_rate=round(errors / requests, 4) if requests else None,
         tool_calls=None,
         tool_error_rate=None,
@@ -127,7 +134,7 @@ def _metrics(row: Mapping[str, float]) -> Metrics:
     )
 
 
-_NO_SESSIONS = dict(zip(COLUMNS[2:], [0.0] * 6, strict=True))
+_NO_SESSIONS = dict(zip(COLUMNS[2:], [0.0] * 7, strict=True))
 
 
 def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
@@ -181,14 +188,15 @@ def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> 
     if not isinstance(rows, list) or (rows and columns != list(COLUMNS)):
         message = f"hub answer columns are {columns}, expected {list(COLUMNS)}"
         raise ForgeError(message)
-    by_pick: dict[str, dict[int, dict[str, float]]] = {}
+    by_pick: dict[str, dict[int, dict[str, float]]] = {pick.slug: {} for pick in picks}
     for row in rows:
         try:
-            (pick, half), numbers = row[:2], row[2:]
-            values = _values(numbers)
-            by_pick.setdefault(str(pick), {})[int(_count(half))] = values
-        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            pick, half, values = str(row[0]), int(_count(row[1])), _values(row[2:])
+        except (LookupError, TypeError, ValueError, OverflowError) as exc:
             message = f"hub answer row is malformed: {exc!r}"
             raise ForgeError(message) from exc
-    seen = {pick: _halves(pick, halves) for pick, halves in by_pick.items()}
-    return dict.fromkeys(pick.slug for pick in picks) | seen
+        if pick not in by_pick or half in by_pick[pick]:
+            message = f"hub answer row is for another pick or repeated: {pick} {half}"
+            raise ForgeError(message)
+        by_pick[pick][half] = values
+    return {pick: _halves(pick, halves) if halves else None for pick, halves in by_pick.items()}

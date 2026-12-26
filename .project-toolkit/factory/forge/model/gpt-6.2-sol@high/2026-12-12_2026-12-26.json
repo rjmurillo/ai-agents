@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:8b625919faa9031209bae0ab010a43e7a9ab3a907a079704214ec848d18a8954",
+  "digest": "sha256:4e175dfe046582dfca8b0f69eac0e7b7f81dd09e45f3d0cc4cab7e1efb74edc4",
   "effort": "high",
   "gradeable": true,
   "graded_source": "hub",
@@ -7,7 +7,7 @@
   "metrics": {
     "completeness": 0.963,
     "failure_modes": null,
-    "fresh_tokens_per_session_p50": null,
+    "fresh_tokens_per_session_p50": 327636.0,
     "models": null,
     "output_tokens_p50": 231.0,
     "output_tokens_p90": 593.0,
@@ -30,7 +30,7 @@
       "metrics": {
         "completeness": 0.963,
         "failure_modes": null,
-        "fresh_tokens_per_session_p50": null,
+        "fresh_tokens_per_session_p50": 327636.0,
         "models": null,
         "output_tokens_p50": 231.0,
         "output_tokens_p90": 593.0,
@@ -100,13 +100,12 @@
     }
   ],
   "unavailable": {
-    "failure_modes": "the hub request view has no such field",
-    "fresh_tokens_per_session_p50": "the hub request view has no such field",
-    "models": "the hub request view has no such field",
-    "pr_session_rate": "the hub request view has no such field",
-    "tool_calls": "the hub request view has no such field",
-    "tool_error_rate": "the hub request view has no such field",
-    "tool_share": "the hub request view has no such field",
+    "failure_modes": "the hub request view records no tool call and no pull request",
+    "models": "every hub request of a pick has the model of the pick",
+    "pr_session_rate": "the hub request view records no tool call and no pull request",
+    "tool_calls": "the hub request view records no tool call and no pull request",
+    "tool_error_rate": "the hub request view records no tool call and no pull request",
+    "tool_share": "the hub request view records no tool call and no pull request",
     "usd": "no store records a dollar charge (router/GAPS.md, dollar cost row)",
     "verified_merge_rate": "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
   },

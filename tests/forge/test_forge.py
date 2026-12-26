@@ -7,7 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.forge.build import build_all, build_profile, current_picks, select_subjects
+from scripts.forge.build import (
+    NOT_IN_HUB,
+    NOT_IN_TRANSCRIPTS,
+    NOT_SEEN,
+    ONE_MODEL,
+    build_all,
+    build_profile,
+    current_picks,
+    select_subjects,
+)
 from scripts.forge.hub import parse_results
 from scripts.forge.measure import SessionTally, compare, grade, halves, holds, measure
 from scripts.forge.schema import MIN_SESSIONS, ForgeError, NotGradeableError, Subject, Window
@@ -79,6 +88,7 @@ def test_a_rare_tool_is_counted_as_other() -> None:
         (Work(errors=1), {"tool_error_rate"}),
         (Work(output=150), set[str]()),
         (Work(output=151), {"output_tokens_p50"}),
+        (Work(output=67), set[str]()),
         (Work(output=66), {"output_tokens_p50"}),
         (Work(tool="Read"), {"tool_share"}),
     ],
@@ -96,6 +106,14 @@ def test_compare_needs_complete_records(complete: int, *, verdict: bool) -> None
     part = whole | {"completeness": complete / 100}
     expect_equal(holds(compare(whole, part)), verdict)
     expect_equal(holds(compare(part, whole)), verdict)
+
+
+@pytest.mark.parametrize(("rate", "verdict"), [(0.2, True), (0.2001, False)])
+def test_an_error_rate_may_move_by_the_limit_itself(rate: float, *, verdict: bool) -> None:
+    # The float difference of 0.2 and 0.15 is a little above 0.05.
+    whole = measure([tally(i) for i in range(30)])
+    left, right = whole | {"tool_error_rate": 0.15}, whole | {"tool_error_rate": rate}
+    expect_equal(holds(compare(left, right)), verdict)
 
 
 def test_compare_needs_thirty_sessions_on_both_sides() -> None:
@@ -139,13 +157,26 @@ def test_the_graded_store_follows_from_the_subject() -> None:
     other, own = build_all(WEEK, [OTHER_PICK, PICK], {OTHER_PICK: seen, PICK: seen}, hub)
     expect_equal((other["graded_source"], other["gradeable"]), ("hub", True))
     expect_equal((own["graded_source"], own["gradeable"]), ("transcripts", True))
-    expect("tool_share" in other["unavailable"], "the hub has no tool field")
+    expect_equal(other["unavailable"]["tool_share"], NOT_IN_HUB)
+    expect_equal(other["unavailable"]["models"], ONE_MODEL)
+    expect("fresh_tokens_per_session_p50" not in other["unavailable"], "the hub has the tokens")
+    expect_equal(own["unavailable"]["request_error_rate"], NOT_IN_TRANSCRIPTS)
     expect("usd" in own["unavailable"], "no store has a dollar charge")
 
 
 def test_a_subject_its_store_never_saw_has_no_profile() -> None:
     expect_equal(build_profile(PICK, WEEK, [], {}), None)
     expect_equal(build_profile(OTHER_PICK, WEEK, [tally(1)], {OTHER_PICK.slug: None}), None)
+
+
+def test_a_session_without_a_tool_call_does_not_blame_the_store() -> None:
+    quiet = tally(1)
+    quiet["tools"].clear()
+    quiet["tool_results"] = 0
+    built = build_profile(REVIEW, WEEK, [quiet], {})
+    if built is None:
+        pytest.fail("no profile")
+    expect_equal(built["unavailable"]["tool_error_rate"], NOT_SEEN)
 
 
 def test_the_hub_status_tells_not_asked_from_no_request() -> None:
@@ -168,8 +199,8 @@ def test_a_window_whose_later_half_changed_is_not_gradeable() -> None:
 def test_a_hub_pick_whose_later_half_changed_is_not_gradeable() -> None:
     _, first, _ = hub_rows()
     # The whole window looks like its second half, so only the two halves differ.
-    whole: list[JsonValue] = [OTHER_PICK.slug, 0, 80, 200, 2, 198, 900, 990]
-    second: list[JsonValue] = [OTHER_PICK.slug, 2, 40, 100, 1, 99, 900, 990]
+    whole: list[JsonValue] = [OTHER_PICK.slug, 0, 80, 200, 2, 198, 900, 990, 9000]
+    second: list[JsonValue] = [OTHER_PICK.slug, 2, 40, 100, 1, 99, 900, 990, 9000]
     hub = parse_results(hub_results([whole, first, second]), [OTHER_PICK], WEEK)
     built = build_profile(OTHER_PICK, WEEK, [], hub)
     if built is None:
@@ -201,11 +232,12 @@ def test_the_selection_ranks_by_sessions_and_leaves_private_names_out() -> None:
         SHIP: seen(2),
         REVIEW: seen(5),
         Subject("skill", "github"): seen(1),
-        # In use without a route: the first is thin, the last is not a public id.
+        # In use without a route: the first is thin, the last two have no public name.
         Subject("model", "claude-sonnet-5-6", "high"): seen(59),
         PICK: seen(61),
         OLD_PICK: seen(60),
         Subject("model", "claude-opus-5-6-acme", "high"): seen(90),
+        Subject("model", "claude-opus-5-6", "acme-internal"): seen(90),
     }
     names = {"skill": {"ship", "review", "github"}, "agent": set[str]()}
     chosen = select_subjects([OTHER_PICK, PICK], tallies, names, 2)

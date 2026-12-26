@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:8c90f205d4e617f7f6db591e403369ebbd42fa343cf124749260a9ff8abc6e4c",
+  "digest": "sha256:411990e6c36e00fe3e09e66b84092f90ec09c4f2d5bb6e7d20129156611e07a2",
   "effort": "high",
   "gradeable": true,
   "graded_source": "transcripts",
@@ -48,7 +48,7 @@
       "metrics": {
         "completeness": 1.0,
         "failure_modes": null,
-        "fresh_tokens_per_session_p50": null,
+        "fresh_tokens_per_session_p50": 10053.0,
         "models": null,
         "output_tokens_p50": 491.0,
         "output_tokens_p90": 2097.0,
