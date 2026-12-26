@@ -114,8 +114,8 @@ as the corpus and its history grow, because nobody has one place to check
   ("Pre-push wall clock is python-tests; everything else is noise", dated
   2026-08-19): the section "The same work runs twice in one hook" is now
   stale.
-  `scripts/validation/pre_pr_sequence.py:341-347` sets `ci_owned_by` for Count Ratchets. It was `already_run_by="count-ratchets"` until 2026-11-27, when the pre-push `count-ratchets` job was removed.
-  The `FAST_STAGE_RAN_ENV` skip sits at `scripts/validation/pre_pr_sequence.py:905-916`.
+  The "Count Ratchets" gate in `scripts/validation/pre_pr_sequence.py` sets `ci_owned_by`. It was `already_run_by="count-ratchets"` until 2026-11-27, when the pre-push `count-ratchets` job was removed.
+  The `FAST_STAGE_RAN_ENV` skip sits in `run_all_validations` in `scripts/validation/pre_pr_sequence.py`.
   `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
   `tests/validation/test_pre_pr_sequence_registry.py:204-211` defines `FAST_STAGE_DUPLICATES`.
   The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition.

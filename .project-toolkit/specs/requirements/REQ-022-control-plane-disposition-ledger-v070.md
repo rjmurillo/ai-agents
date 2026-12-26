@@ -68,7 +68,7 @@ data, not new measurement.
 The same commit `cd0f9561d` and live-number evidence cited in REQ-024 Q5
 apply here too. This cohort also made a directly observed finding, in
 ancestry back to PR #5418 (`4e33c4baa`): the `FAST_STAGE_RAN_ENV` skip
-mechanism. `scripts/validation/pre_pr_sequence.py:905-916` reads
+mechanism. `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads
 `fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"`.
 `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
 `tests/validation/test_pre_pr_sequence_registry.py:204-211` defines
@@ -244,7 +244,8 @@ not a running system.
       checkable).
 - [ ] REQ-022-AC3: WHEN the row for the pre-push duplicate-gate finding is
       recorded, THE SYSTEM SHALL classify it `KEEP`.
-      Evidence citations: `scripts/validation/pre_pr_sequence.py:905-916`,
+      Evidence citations: the fast-stage skip loop in
+      `scripts/validation/pre_pr_sequence.py`,
       `lefthook.yml:703`, and
       `tests/validation/test_pre_pr_sequence_registry.py:204-333`.
       THE SYSTEM SHALL NOT propose a deletion PR for this mechanism SO

@@ -2,8 +2,9 @@
 """Scope rules for the citation-freshness gate (issue #6556).
 
 Extracted from ``check_citation_freshness.py`` at the file-size ceiling,
-beside ``citation_anchors.py`` and ``citation_head_state.py``. Two shapes
-look like a citation but make no claim about the repository:
+beside ``citation_anchors.py`` and ``citation_head_state.py``. It also names
+the files a citation must not address by line (``is_name_only_target``). Two
+shapes look like a citation but make no claim about the repository:
 
 * A citation inside a Markdown code fence. A JSON fence cannot hold the
   line-scoped ignore marker, because JSON has no comments, so the marker
@@ -22,6 +23,22 @@ from pathlib import PurePosixPath
 
 _FENCE = re.compile(r"^\s*(?P<run>`{3,}|~{3,})")
 _CLOSING_FENCE = re.compile(r"^\s*(?P<run>`{3,}|~{3,})\s*$")
+
+# Registration lists: one new entry shifts every later line, so a line number
+# into one goes stale on each addition and taxes unrelated documents (issue
+# #7844). Cite the entry or symbol by name instead. Only ``path:N``, or a
+# bare ``:N`` bound to that path, is seen; "line N" in prose is not a citation.
+NAME_ONLY_TARGETS = ("scripts/validation/pre_pr_sequence.py",)
+NAME_ONLY_REASON = "line numbers here shift on every new entry; cite the gate or symbol by name"
+
+
+def is_name_only_target(cited: str) -> bool:
+    """Decide whether a cited file must be cited by gate or symbol name.
+
+    Returns:
+        True when cited, a repo path or a bare filename, is a registration list.
+    """
+    return any(cited in {path, path.rsplit("/", 1)[-1]} for path in NAME_ONLY_TARGETS)
 
 
 def _closes_fence(line: str, opener: str) -> bool:
