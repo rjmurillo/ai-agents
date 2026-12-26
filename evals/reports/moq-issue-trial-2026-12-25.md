@@ -64,7 +64,8 @@ no host replaces ([ADR-121](../../.project-toolkit/architecture/ADR-121-one-reso
 evidence row 6). Its other paths are fixed install folders. A plugin loaded with
 `--plugin-dir`, or from a custom `CLAUDE_CONFIG_DIR`, is in none of them.
 
-Three fixes were tried. All runs are `directed`, dated 2026-12-25.
+Three fixes were tried. All runs are `directed`, dated 2026-12-25. The commits of fixes 2
+and 3 are on the branch of this pull request, so a squash merge does not keep them.
 
 | Version | Reviews that loaded the contract | Result |
 |---|---:|---|
@@ -85,8 +86,9 @@ Three fixes were tried. All runs are `directed`, dated 2026-12-25.
   the contract missing.
 
 Surprise: a rule inside a workflow step changed 0 of 4 briefs. The same rule at the
-top of the skill changed 4 of 4. No decision record is committed with this: a repository
-rule keeps memory changes out of a pull request that changes a skill.
+top of the skill changed 4 of 4. No decision record is committed with this:
+`.claude/rules/claude-agents.md` MUST NOT 2 keeps memory changes out of a pull request
+that changes a skill.
 
 In one run with fix 1, the review blocked on `r.Status == StatusCodes.Convert(r.Name)`,
 a false positive that no shipped test covers. The session then fixed it.
