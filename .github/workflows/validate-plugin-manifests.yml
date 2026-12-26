@@ -69,7 +69,7 @@ jobs:
       # install the missing dependency, so the gate fails on a real anchoring
       # violation, not on a missing module.
       - name: Install hook anchoring gate dependencies
-        run: python3 -m pip install 'PyYAML==6.0.3'
+        run: python3 -m pip install 'PyYAML==6.0.5'
 
       # Server-side enforcement of the hook-anchoring contract (issue #2205,
       # FM #11, ADR-071). The pre-push hook also runs this, but pre-push is

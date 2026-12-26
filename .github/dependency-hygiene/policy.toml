@@ -195,7 +195,7 @@ reason = "package classifiers promise Python 3.11 to 3.14; the root project requ
 [[drift.allow]]
 package = "pyyaml"
 manifest = "packages/semantic-hooks/pyproject.toml"
-reason = "library floor kept wide for consumers; root pins 6.0.3 exactly for the repository environment"
+reason = "library floor kept wide for consumers; root pins 6.0.5 exactly for the repository environment"
 
 [[drift.allow]]
 package = "openai"

@@ -32,7 +32,7 @@ The repo verified each reason against the code on 2026-11-26.
    For an over-match, suggest a documented exemption or a match to the canonical regex.
    `.claude/rules/canonical-source-mirror.md` covers guards that mirror a canonical pattern.
 6. **Workflow `pip install` pin changes without reading `pyproject.toml`.**
-   A workflow pin such as `PyYAML==6.0.3` mirrors the same pin in `pyproject.toml`.
+   A workflow pin such as `PyYAML==6.0.5` mirrors the same pin in `pyproject.toml`.
    Check the project pin first, and change both together or neither.
    `pip` itself has no project pin; its pin lives in `.github/workflows/pytest.yml` (see `rule-ci-scripts.md`).
 7. **Markdown style that markdownlint passes.**
