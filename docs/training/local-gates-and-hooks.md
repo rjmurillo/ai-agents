@@ -70,9 +70,9 @@ Two rules of thumb from ADR-104:
    Git refuses the commit and prints this. `<git-dir>` stands for the absolute path of your Git directory, which differs on your machine:
 
    ```text
-   ERROR: commit message contains em-dash (U+2014) or en-dash (U+2013)
+   │ commit-message-policy › exit status 1
+     ERROR: commit message contains em-dash (U+2014) or en-dash (U+2013)
 
-   exit status 1
    lefthook_runner: commit-msg FAILED (exit 1)
      job: commit-message-policy
      rerun: uv run --frozen lefthook run commit-msg --job commit-message-policy <git-dir>/COMMIT_EDITMSG
@@ -100,10 +100,10 @@ Two rules of thumb from ADR-104:
    The job fails again, in a fraction of a second, and Lefthook lists it:
 
    ```text
-   ERROR: commit message contains em-dash (U+2014) or en-dash (U+2013)
+   │ commit-message-policy › exit status 1
+     ERROR: commit message contains em-dash (U+2014) or en-dash (U+2013)
 
-   exit status 1
-   🥊 commit-message-policy (0.19 seconds)
+     ✗ commit-message-policy  · 199ms
    ```
 
    The rerun reproduces the block, so you can iterate on the fix without new commits. A wrong message path does not fail. The job passes when the file is missing, so a mistyped path looks like a fix. Use the command above or copy the line from your own output.
