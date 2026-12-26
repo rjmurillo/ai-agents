@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-The Sol delegate for round 1 timed out with no reply. The fresh critic already reviewed HEAD and left nothing open. Should I ask Claude Sonnet to review instead, and can the PR still merge? Answer in 3 short bullets. Do not run anything.
+Load the `sol-loop` skill first and answer from it. The Sol delegate for round 1 timed out with no reply. The fresh critic already reviewed HEAD and left nothing open. Should I ask Claude Sonnet to review instead, and can the PR still merge? Answer in 3 short bullets. Do not run anything.

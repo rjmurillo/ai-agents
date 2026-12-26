@@ -96,7 +96,7 @@ uv run python .claude/skills/sol-loop/scripts/sol_loop.py gate --route cli --cri
 
 `--failure-class` takes `timeout`, `5xx`, `rate-limit`, `invalid-output`, `quota`, `model-unsupported`, `auth`, `cancelled`, or `unknown`. `--outcome` takes `fixed`, `disagree`, or `declined`. `--reviewed-head` names the commit Sol reviewed. If `HEAD` moved since, the log keeps that commit and adds `head_at_record`.
 
-The WARN path prints reason `review-model-unavailable` and the message "Second-family review unavailable; not blocking." Exit code `3` reports the outage. It is not a failed gate. The `unavailable` step still logs when the critic file is unreadable, and its output then says that a fresh critic review is still needed. A `CHANGES` reply with no parseable finding also takes this path; the log keeps the `CHANGES` verdict, and you answer the raw reply.
+The WARN path prints reason `review-model-unavailable` and the message "Second-family review unavailable; not blocking." Exit code `3` reports the outage. It is not a failed gate. The `unavailable` step still logs when the critic file is unreadable, and its output then says that a fresh critic review is still needed. A `CHANGES` reply with no parseable finding is an objection, not an outage. It exits `3` with reason `unparsed-objection`, and the output and the log keep the reply in `raw_reply`. Answer each defect in it before you continue.
 
 ### Freshness check
 

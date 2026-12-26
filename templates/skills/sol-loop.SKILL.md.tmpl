@@ -58,9 +58,9 @@ back when a finding is wrong.
 - **Kept findings are defects.** Each needs a file, a line, and a repro (a
   failing test, a command, or concrete inputs). Nits, including style, are
   dropped. A label other than blocker, should, or nit is dropped as
-  `unknown-severity`. A `CHANGES` verdict with no finding lines takes the WARN
-  path, but it is an objection, not an outage: read the raw reply and answer
-  each defect it names.
+  `unknown-severity`. A `CHANGES` verdict with no finding lines is an
+  objection, not an outage: it exits `3` with reason `unparsed-objection`.
+  Answer each defect in `raw_reply` before you continue.
 - **One reviewer.** Sol must not start subagents or other reviewers.
 - **Agent side only.** Never add a CI job or workflow step that calls Sol.
 
@@ -88,7 +88,7 @@ Swap `gate` and its flags for the other steps:
 | Step | When | Extra flags | Exit codes |
 |------|------|-------------|------------|
 | `gate` | Before each round | `--route t3\|native\|cli\|none` | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error or started log not written (no `PROCEED` printed) |
-| `record` | After Sol replies | `--reply REPLY_FILE --reviewed-head SHA` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` reply had no verdict (WARN) |
+| `record` | After Sol replies | `--reply REPLY_FILE --reviewed-head SHA` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` reply had no verdict, or an objection with no parseable finding (WARN) |
 | `review` | CLI route: runs Sol, then records | `--brief-file BRIEF` | as `record`, plus `3` when the CLI call fails (WARN) and `2` when no CLI is installed |
 | `unavailable` | Sol was started and failed | `--failure-class CLASS --detail TEXT` | `3` WARN logged (even if the critic file is unreadable), `2` refused model id |
 | `outcome` | After you answer a finding | `--run LOG --id S1 --outcome fixed\|disagree\|declined --evidence TEXT` | `0` updated, `2` bad log or id |

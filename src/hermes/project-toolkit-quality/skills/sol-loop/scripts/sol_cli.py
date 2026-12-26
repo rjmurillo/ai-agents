@@ -27,6 +27,17 @@ from pathlib import Path
 RUNNERS = ("codex", "droid")
 DROID_READ_TOOLS = "Read,Grep,Glob,LS"
 DEFAULT_TIMEOUT_SECONDS = 900
+FAILURE_CLASSES = (
+    "timeout",
+    "5xx",
+    "rate-limit",
+    "invalid-output",
+    "quota",
+    "model-unsupported",
+    "auth",
+    "cancelled",
+    "unknown",
+)
 
 _FAILURE_RULES = (
     (

@@ -11,6 +11,7 @@ in ``test_sol_loop_staleness.py``.
 from __future__ import annotations
 
 import json
+import types
 from pathlib import Path
 
 import pytest
@@ -292,17 +293,29 @@ def test_empty_reply_takes_warn_path(tmp_path, critic_file, capsys):
     assert _logs(tmp_path)[0]["status"] == "unavailable"
 
 
-def test_changes_verdict_with_no_finding_lines_takes_warn_path(tmp_path, critic_file, capsys):
-    code = _record(
-        tmp_path, critic_file, _reply(tmp_path, "VERDICT: CHANGES\n1) the cache is wrong\n")
-    )
+@pytest.mark.parametrize("route", ["record", "review"])
+def test_changes_verdict_with_no_finding_lines_keeps_the_objection(
+    tmp_path, critic_file, monkeypatch, capsys, route
+):
+    text = "VERDICT: CHANGES\n1) the cache is wrong\n"
+    if route == "record":
+        code = _record(tmp_path, critic_file, _reply(tmp_path, text))
+    else:
+        brief = tmp_path / "brief.md"
+        brief.write_text("Review only.", encoding="utf-8")
+        result = types.SimpleNamespace(ok=True, text=text)
+        monkeypatch.setattr(mod, "available_runner", lambda: "codex")
+        monkeypatch.setattr(mod, "run_sol", lambda *_args: result)
+        code = mod.main(_argv("review", tmp_path, critic_file, "--brief-file", str(brief)))
 
-    assert code == mod.EXIT_UNAVAILABLE
     out, log = _out(capsys), _logs(tmp_path)[0]
-    assert out["reason"] == "review-model-unavailable"
-    assert "read the raw reply" in out["detail"]
-    assert "critic_note" not in out
-    assert (log["failure_class"], log["verdict"]) == ("invalid-output", "CHANGES")
+    assert code == mod.EXIT_UNAVAILABLE
+    assert (out["reason"], out["raw_reply"]) == ("unparsed-objection", text)
+    assert (log["failure_class"], log["verdict"], log["raw_reply"]) == (
+        "invalid-output",
+        "CHANGES",
+        text,
+    )
 
 
 def test_unavailable_warn_prints_when_log_write_fails(tmp_path, critic_file, capsys):
@@ -447,6 +460,8 @@ def test_unavailable_warns_even_when_critic_file_is_unreadable(tmp_path, capsys)
 
     assert code == mod.EXIT_UNAVAILABLE
     out = _out(capsys)
-    assert out["reason"] == "review-model-unavailable"
-    assert "fresh critic review is still required" in out["critic_note"]
+    assert (out["reason"], out["critic_note"]) == (
+        "review-model-unavailable",
+        "critic output unreadable; a fresh critic review is still required",
+    )
     assert "cannot read critic output" in _logs(tmp_path)[0]["critic_error"]

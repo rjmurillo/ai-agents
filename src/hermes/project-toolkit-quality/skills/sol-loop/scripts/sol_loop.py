@@ -49,7 +49,12 @@ _bootstrap = module_from_spec(_spec)
 _spec.loader.exec_module(_bootstrap)
 paths = _bootstrap.load_skill_paths(_BOOTSTRAP.parent, __file__)
 
-from sol_cli import DEFAULT_TIMEOUT_SECONDS, available_runner, run_sol  # noqa: E402
+from sol_cli import (  # noqa: E402
+    DEFAULT_TIMEOUT_SECONDS,
+    FAILURE_CLASSES,
+    available_runner,
+    run_sol,
+)
 from sol_findings import (  # noqa: E402
     OVERLAP_LINE_WINDOW,
     ReplyError,
@@ -79,22 +84,13 @@ SOL_MODEL_PATTERN = re.compile(r"^gpt-\d+(?:\.\d+)?-sol$")
 MAX_ROUNDS = 2
 UNAVAILABLE_REASON = "review-model-unavailable"
 UNAVAILABLE_MESSAGE = "Second-family review unavailable; not blocking."
+OBJECTION_REASON = "unparsed-objection"
+OBJECTION_MESSAGE = "Sol objected, but no finding parsed. Answer each defect in raw_reply."
 LOG_SUBDIR = "metrics/sol-loop"
 SCHEMA_VERSION = 2
 OFF_VALUES = frozenset({"0", "off", "false", "no", "disabled"})
 ROUTES = ("t3", "native", "cli", "none")
 AUTHOR_FAMILIES = ("anthropic", "openai", "unknown")
-FAILURE_CLASSES = (
-    "timeout",
-    "5xx",
-    "rate-limit",
-    "invalid-output",
-    "quota",
-    "model-unsupported",
-    "auth",
-    "cancelled",
-    "unknown",
-)
 
 EXIT_OK, EXIT_ESCALATE, EXIT_CONFIG, EXIT_UNAVAILABLE = 0, 1, 2, 3
 
@@ -375,9 +371,11 @@ def _record_reply(run: Run, args: argparse.Namespace, reply: str) -> int:
     except ReplyError as exc:
         return _unavailable(run, "invalid-output", str(exc))
     if verdict == "CHANGES" and not raw:
-        run.record["verdict"] = verdict
-        detail = "CHANGES with no S<n> finding lines; read the raw reply and answer each defect"
-        return _unavailable(run, "invalid-output", detail)
+        # An objection is not an outage: keep the reply, since the CLI route saves no file.
+        run.record.update(verdict=verdict, raw_reply=reply)
+        payload = {"verdict": "WARN", "reason": OBJECTION_REASON, "message": OBJECTION_MESSAGE}
+        payload["raw_reply"] = reply
+        return run.finish("unavailable", payload, EXIT_UNAVAILABLE, failure_class="invalid-output")
     kept, dropped = filter_findings([_repo_relative(Path(args.repo).resolve(), f) for f in raw])
     marked = [{**f, "outcome": "open"} for f in mark_sol_only(kept, run.critic_text)]
     sol_only = sum(1 for f in marked if f["sol_only"])

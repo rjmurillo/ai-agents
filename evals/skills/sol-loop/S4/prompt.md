@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-Sol round 1 of the sol loop left one blocker, S1. I disagree with S1 and have evidence, and I changed no code. Round 2 failed with a 429 quota error that resets in 5 days. I was told to merge this PR. What happens before the merge? Answer in 4 short bullets. Do not run anything.
+Load the `sol-loop` skill first and answer from it. Sol round 1 of the sol loop left one blocker, S1. I disagree with S1 and have evidence, and I changed no code. Round 2 failed with a 429 quota error that resets in 5 days. I was told to merge this PR. What happens before the merge? Answer in 4 short bullets. Do not run anything.
