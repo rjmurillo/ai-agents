@@ -434,7 +434,7 @@
     {
       "id": "lt-software-engineering-library-rest-versioning",
       "family": "long-tail-single-domain",
-      "request": "Version our REST API.",
+      "request": "Choose a REST API versioning scheme.",
       "expect": {
         "kind": "specialist",
         "route": "software-engineering-library",
@@ -456,6 +456,17 @@
         ]
       },
       "rationale": "Negative control: a new API starts from business behavior in domain-design, which then points to the contract reference."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-version-question-negative",
+      "family": "negative-noise",
+      "request": "What version of the REST API are we on?",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": ["software-engineering-library"]
+      },
+      "rationale": "Negative control: a question about a version is not a versioning design."
     }
   ]
 }

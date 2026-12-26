@@ -11,7 +11,7 @@ Apply it when both are true:
 - The member is externally visible: `public`, `protected`, or `protected internal` on a visible type.
 - Code you do not control, or do not rebuild together with this library, calls it. A NuGet package and a shared SDK qualify.
 
-Skip it for `internal` and `private` code, for an application nobody references, and for test code. There, follow the `build` skill's C# rules and the repository's `.editorconfig`. The naming rules here do not govern private fields, so `_camelCase` stays correct.
+Skip it for `internal` and `private` code, for an application nobody references, and for test code. There, follow the `build` skill's C# rules if that skill is installed, and the repository's `.editorconfig`. The naming rules here do not govern private fields, so `_camelCase` stays correct.
 
 For an HTTP contract, use `rest-api-design.md` beside this file.
 
@@ -128,7 +128,7 @@ These changes look safe and are not:
 | Add an abstract member to an interface or an inheritable abstract class | Every outside implementer fails. |
 | Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
-| Add the first explicit constructor to a class | The implicit parameterless constructor disappears. |
+| Add the first explicit constructor to a class, without also declaring a public parameterless one | The implicit parameterless constructor disappears. |
 | Change an enum member value or a public `const` | Compiled callers hold the old number. |
 | Seal a type that has an accessible constructor, seal a member, or remove `virtual` | Existing derived types fail. |
 | Add `virtual` to a shipped member | Compiled callers can hold a nonvirtual call that skips the override. |
@@ -149,10 +149,10 @@ The Microsoft Learn pages excerpt the second edition (2008) and say that parts m
 | Return `Collection<T>` or `ReadOnlyCollection<T>`, never `List<T>` | Still keep `List<T>` out of signatures. `IReadOnlyList<T>` arrived after 2008 and is a sound return type. Match the neighboring API. |
 | Overloads, not default arguments | Defaults are normal in C#-first libraries, mainly for a trailing `CancellationToken`. The compatibility rows above still apply. |
 | Prefer events over callbacks | Events suit components. For a single required response, take a `Func<...>` or `Action<...>`. |
-| Do not seal without a good reason. The page says that "no scenario comes to mind" is not one | A deliberate departure, not an update. Unsealing later is compatible, and sealing later is not, so a new type can start sealed. Follow the library's convention if it has one, and never seal a shipped type that callers can derive from. |
+| Do not seal without a good reason. Failing to imagine a subclass does not count as one | A deliberate departure, not an update. Unsealing later is compatible, and sealing later is not, so a new type can start sealed. Follow the library's convention if it has one, and never seal a shipped type that callers can derive from. |
 | No parameterless constructor on a struct | C# 10 allows one. `default(T)` and array elements still skip it, so the all-zero state must be valid. |
 
-The second edition predates nullable reference types, `async` methods, and `Span<T>`. For those, use the `build` skill's C# rules. A nullable annotation on a visible member is part of the contract.
+The second edition predates nullable reference types, `async` methods, and `Span<T>`. For those, use the `build` skill's C# rules, or the Microsoft Learn C# documentation when that skill is not installed. A nullable annotation on a visible member is part of the contract.
 
 ## Reviewing a Change
 

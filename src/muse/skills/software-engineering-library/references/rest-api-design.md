@@ -27,10 +27,10 @@ Azure and Graph disagree. Neither is "the Microsoft rule". Pick one column for t
 | Update | PATCH with JSON Merge Patch, and PUT for a whole replace | PATCH. PUT is discouraged for updates |
 | Create | PUT or PATCH to a client-chosen URL preferred, POST allowed if idempotent | POST to the collection, and also PATCH as an upsert |
 | Query options | `filter`, `orderby`, `skip`, `top`, with no `$` prefix | OData names with `$` |
-| Page size and total cap | `maxpagesize` limits one page. `top` limits the total across all pages | A `maxpagesize` preference sets the page size. `$top` with `$skip` limits the results |
+| Page size and total cap | `maxpagesize` limits one page. `top` limits the total across all pages | A `maxpagesize` preference requests a page size, which the server should honor when it is below its default. `$top` with `$skip` limits the results |
 | Next page link | `nextLink` | `@odata.nextLink` |
 | Total count | Discouraged, because it can be expensive | `$count` is recommended |
-| Error code | A specific code in `error.code`, repeated in the `x-ms-error-code` header | The status name in camel case in `error.code`, and the specific code in `innererror` |
+| Error code | A specific code in `error.code`. An Azure service also repeats it in the `x-ms-error-code` header | The status name in camel case in `error.code`, and the specific code in `innererror` |
 
 Headers that start with `x-ms-`, the `azure-deprecating` header, and the review boards belong to Azure. Do not copy them into another product. A service that already returns problem details (RFC 9457) keeps that shape.
 
@@ -47,7 +47,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 ### Methods and retries
 
-- Make every operation safe to retry, POST included. A client that times out cannot know if the first call worked. Accept a client-chosen ID, or an idempotency key.
+- Make every operation safe to retry, POST included (Azure). A client that times out cannot know if the first call worked. Accept a client-chosen ID, or an idempotency key.
 - A create returns 201 with the resource and its URL.
 - Remember what PUT means. A client that knows only version 1 and sends a PUT resets every field that version 2 added. Prefer PATCH for updates, with JSON Merge Patch in the Azure style.
 - DELETE of a resource that is already gone returns 204, not 404 (Azure).
@@ -65,7 +65,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 - Wrap a list in an object with an array field. A bare top-level array cannot gain a sibling field.
 - Leave out a field that has no value instead of sending `null` (Azure). In a merge patch, `null` means delete.
 - Never return a secret from GET.
-- Send dates as RFC 3339. Put the unit in the name of a duration, such as `timeoutInSeconds`.
+- Send dates as RFC 3339. Put the unit in the name of a numeric duration, such as `timeoutInSeconds`. Graph prefers its Duration type over a number.
 - Keep integers within the range that a JSON number carries exactly in every client language.
 
 ### Lists
@@ -99,7 +99,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Change | Break? |
 |---|---|
 | Add an optional response field, or an optional request field with a default | No, if clients were told to ignore unknown response fields |
-| Add a value to an enum documented as extensible | No |
+| Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member |
 | Add a value to a closed enum | Yes |
 | Add a required field, parameter, or header | Yes |
 | Make an optional field required, or a required field optional | Yes |
@@ -142,5 +142,5 @@ If any answer is "no" or "not sure," fix it before the contract is public.
 
 This is a distillation in this repository's own words, not a copy.
 
-- [microsoft/api-guidelines](https://github.com/microsoft/api-guidelines) at commit 1c58ca7f1eb51768cb4e21facd6ce0154ee4db64 (2026-10-30), CC BY 4.0: `azure/Guidelines.md`, `azure/VersioningGuidelines.md`, and `graph/GuidelinesGraph.md`.
+- [microsoft/api-guidelines](https://github.com/microsoft/api-guidelines) at commit 1c58ca7f1eb51768cb4e21facd6ce0154ee4db64 (2026-10-30), CC BY 4.0: `azure/Guidelines.md`, `azure/VersioningGuidelines.md`, `graph/GuidelinesGraph.md`, and `graph/articles/collections.md`.
 - Where only one of the two documents states a rule and the other could differ, the rule names its source.
