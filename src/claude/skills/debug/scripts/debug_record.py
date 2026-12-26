@@ -21,13 +21,12 @@ WHERE of @PATH reads the text from that file, so log text never passes a shell.
 Exit codes (ADR-035):
     0  the step is recorded, or the gate holds
     1  the evidence does not hold: no reproduction, a red `after` run, or gate gaps
-    2  usage, an unreadable record, or a command that cannot start
+    2  usage, an unreadable record, a git failure, or a command that cannot start
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import io
 import json
 import os
@@ -62,6 +61,7 @@ RECORD_SHAPE: dict[str, type | tuple[type, ...]] = {
     "hypotheses": list,
     "cause": (dict, type(None)),
     "fix": (dict, type(None)),
+    "base": (str, type(None)),
     "ignored": list,
     "seq": int,
 }
@@ -75,6 +75,14 @@ def _default_record(root: Path) -> Path:
     paths = module_from_spec(spec)
     spec.loader.exec_module(paths)
     return Path(paths.artifact_dir(RECORD_DIR, base=root)) / "record.json"
+
+
+def _hide(folder: Path) -> None:
+    """Keep the record out of `git add --all`: it can hold log text."""
+    folder.mkdir(parents=True, exist_ok=True)
+    marker = folder / ".gitignore"
+    if not marker.exists():
+        marker.write_text("*\n", encoding="utf-8")
 
 
 class RecordError(Exception):
@@ -113,7 +121,15 @@ def _shows_symptom(symptom: dict[str, Any], code: int | None, text: str) -> bool
     return re.search(symptom["signature"], text, re.MULTILINE) is not None
 
 
-def cmd_start(args: argparse.Namespace, _root: Path) -> int:
+def _own_path(record: Path, root: Path) -> list[str]:
+    """Return the record's path in the repository, because it is not part of the code."""
+    try:
+        return [record.resolve().relative_to(root.resolve()).as_posix()]
+    except ValueError:
+        return []
+
+
+def cmd_start(args: argparse.Namespace, root: Path) -> int:
     if args.record.exists():
         raise RecordError(f"{args.record} exists: move it, or pass --record for another bug")
     if args.signature is not None:
@@ -134,7 +150,8 @@ def cmd_start(args: argparse.Namespace, _root: Path) -> int:
         "hypotheses": [],
         "cause": None,
         "fix": None,
-        "ignored": [],
+        "base": trees.base_commit(root) if trees.repo_root(root) else None,
+        "ignored": _own_path(args.record, root),
         "seq": 0,
     }
     save(args.record, record)
@@ -142,12 +159,9 @@ def cmd_start(args: argparse.Namespace, _root: Path) -> int:
     return EXIT_OK
 
 
-def _ignored(record: dict[str, Any], args: argparse.Namespace, root: Path) -> set[str]:
-    """Return the paths that never count as a code change: the record, and what checks write."""
-    names = set(record["ignored"])
-    with contextlib.suppress(ValueError):
-        names.add(args.record.resolve().relative_to(root.resolve()).as_posix())
-    return names
+def _snapshot(record: dict[str, Any], root: Path) -> trees.Snapshot | None:
+    """Return the code as it is now, or None when the bug is not in a git repository."""
+    return trees.snapshot(root, record["base"]) if record["base"] else None
 
 
 def _run_all(
@@ -169,15 +183,17 @@ def _run_all(
 def cmd_run(args: argparse.Namespace, root: Path) -> int:
     if not args.argv:
         raise RecordError("give the command after `--`")
-    symptom = load(args.record)["symptom"]
-    old = trees.snapshot(root)
-    codes, hits, shown = _run_all(args, symptom)
-    new = trees.snapshot(root)
+    record = load(args.record)
+    # An experiment may run on a scratch copy, and no rule compares its code.
+    compared = args.kind != rules.EXPERIMENT
+    old = _snapshot(record, root) if compared else None
+    codes, hits, shown = _run_all(args, record["symptom"])
+    new = _snapshot(record, root) if compared else None
     # Load now: the command can take minutes, and another call may have written since.
     record = load(args.record)
-    if args.kind != rules.EXPERIMENT:
-        # A file the check itself writes is output, not a fix.
-        record["ignored"] = sorted({*record["ignored"], *trees.changed(old, new)})
+    # A file the check itself writes is output, not a fix.
+    written = sorted(trees.changed(old or {}, new or {}) - set(record["ignored"]))
+    record["ignored"] += written
     entry = {
         "id": f"R{len(record['runs']) + 1}",
         "seq": _next_seq(record),
@@ -189,7 +205,7 @@ def cmd_run(args: argparse.Namespace, root: Path) -> int:
         "hits": hits,
         "exit_codes": codes,
         "tail": shown,
-        "tree": trees.tree_id(new, _ignored(record, args, root)),
+        "code": new,
         "manual": False,
     }
     record["runs"].append(entry)
@@ -199,6 +215,10 @@ def cmd_run(args: argparse.Namespace, root: Path) -> int:
     print(f"RUN: {entry['id']} {args.kind}")
     print(f"SYMPTOM: {hits} of {args.count} runs")
     print(f"EXIT_CODES: {' '.join(seen)}")
+    if written:
+        print(
+            f"NOT_COUNTED: {', '.join(written)} changed during the run, so an edit there is no fix"
+        )
     if args.kind == rules.BEFORE and hits == 0:
         print("GAP: the symptom did not show, so this is not a reproduction")
         return EXIT_EVIDENCE
@@ -221,7 +241,7 @@ def cmd_observe(args: argparse.Namespace, root: Path) -> int:
         "hits": int(args.symptom == "present"),
         "exit_codes": [0],
         "tail": args.saw,
-        "tree": trees.tree_id(trees.snapshot(root), _ignored(record, args, root)),
+        "code": _snapshot(record, root) if args.kind != rules.EXPERIMENT else None,
         "manual": True,
     }
     record["runs"].append(entry)
@@ -317,13 +337,13 @@ def cmd_cause(args: argparse.Namespace, root: Path) -> int:
         "evidence": args.evidence,
     }
     save(args.record, record)
-    return _report(record, "cause", "")
+    return _report(record, "cause", rules.cause_gaps(record))
 
 
 def cmd_fix(args: argparse.Namespace, root: Path) -> int:
     record = load(args.record)
-    if rules.cause_gaps(record):
-        return _report(record, "cause", "")
+    if gaps := rules.cause_gaps(record):
+        return _report(record, "cause", gaps)
     # A test id such as tests/test_x.py::test_y names its file first.
     if args.test is not None and not _locate(args.test.split("::", 1)[0], root).is_file():
         raise RecordError(f"--test {args.test}: no such file")
@@ -339,8 +359,7 @@ def cmd_fix(args: argparse.Namespace, root: Path) -> int:
     return EXIT_OK
 
 
-def _report(record: dict[str, Any], gate: str, tree: str) -> int:
-    gaps = rules.cause_gaps(record) if gate == "cause" else rules.done_gaps(record, tree)
+def _report(record: dict[str, Any], gate: str, gaps: list[str]) -> int:
     print(f"GATE: {gate}")
     for gap in gaps:
         print(f"GAP: {gap}")
@@ -354,9 +373,8 @@ def _report(record: dict[str, Any], gate: str, tree: str) -> int:
 def cmd_check(args: argparse.Namespace, root: Path) -> int:
     record = load(args.record)
     if args.gate == "cause":
-        return _report(record, "cause", "")
-    tree = trees.tree_id(trees.snapshot(root), _ignored(record, args, root))
-    return _report(record, "done", tree)
+        return _report(record, "cause", rules.cause_gaps(record))
+    return _report(record, "done", rules.done_gaps(record, _snapshot(record, root)))
 
 
 def _text(value: str) -> str:
@@ -464,12 +482,16 @@ def main(argv: list[str] | None = None) -> int:
     args.argv = command
     try:
         root = trees.repo_root(Path.cwd()) or Path.cwd()
-        args.record = (args.record or _default_record(root)).absolute()
+        if args.record is None:
+            args.record = _default_record(root)
+            if args.command == "start":
+                _hide(args.record.parent)
+        args.record = args.record.absolute()
         return int(args.handler(args, root))
     except KeyError as error:
         print(f"debug_record: the record lacks {error}", file=sys.stderr)
         return EXIT_USAGE
-    except (RecordError, process.CannotStartError, trees.GitTimeoutError, OSError) as error:
+    except (RecordError, process.CannotStartError, trees.GitError, OSError) as error:
         print(f"debug_record: {error}", file=sys.stderr)
         return EXIT_USAGE
 

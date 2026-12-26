@@ -26,7 +26,13 @@ OK, EVIDENCE, USAGE = 0, 1, 2
 
 def _git(repo: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=True, timeout=60
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+        timeout=60,
     )
     return done.stdout.strip()
 
@@ -50,7 +56,8 @@ def call(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, str(SCRIPT), *args],
         cwd=repo,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=120,
     )
@@ -180,6 +187,7 @@ def test_a_real_commit_and_a_recorded_run_are_evidence(repo: Path) -> None:
         repo, "cause", "--claim", "c", "--hypothesis", "H1",
         "--evidence", f"commit:{sha}", "run:R1",
     )  # fmt: skip
+    assert record(repo)["cause"]["evidence"] == [f"commit:{sha}", "run:R1"]
 
 
 def test_after_run_that_is_still_red_exits_1(repo: Path) -> None:
@@ -232,7 +240,8 @@ def test_green_without_a_change_is_a_gap_unless_the_fix_is_outside_the_tree(repo
     assert "no file changed" in done.stdout
     ok(repo, "fix", "--change", "remove flag", "--no-test", "config", "--outside-tree", "a flag")
     ok(repo, "run", "--as", "after", "--", *command)
-    assert "VERDICT: PROVEN" in ok(repo, "check", "--gate", "done")
+    # Nothing shows that the flag, and not chance, turned the check green.
+    assert "VERDICT: ATTESTED" in ok(repo, "check", "--gate", "done")
 
 
 def test_a_typed_observation_is_attested_and_never_proven(repo: Path) -> None:
@@ -329,7 +338,7 @@ def test_it_works_outside_a_git_repository(tmp_path: Path) -> None:
     prove_cause(tmp_path)
     fix(tmp_path)
     ok(tmp_path, "run", "--as", "after", "--", *CHECK)
-    # Without git, no tree id shows that the code changed.
+    # Without git, no snapshot shows that the code changed.
     assert "VERDICT: ATTESTED" in ok(tmp_path, "check", "--gate", "done")
 
 
@@ -401,6 +410,7 @@ def test_crlf_output_matches_a_line_end(repo: Path) -> None:
     start(repo, signature="BOOM$")
     probe = "import sys; sys.stdout.buffer.write(b'BOOM\\r\\nend')"
     ok(repo, "run", "--as", "before", "--", sys.executable, "-c", probe)
+    assert record(repo)["runs"][0]["hits"] == 3
 
 
 def test_paths_resolve_from_the_current_folder(repo: Path) -> None:
@@ -421,12 +431,17 @@ def test_paths_resolve_from_the_current_folder(repo: Path) -> None:
 def test_a_terminated_script_takes_its_command_with_it(repo: Path) -> None:
     start(repo)
     marker = repo.parent / "lived"
-    probe = f"import time; print('up', flush=True); time.sleep(3); open({str(marker)!r},'w')"
+    up = repo.parent / "up"
+    probe = f"import time; open({str(up)!r},'w'); time.sleep(3); open({str(marker)!r},'w')"
     process = subprocess.Popen(
         [sys.executable, str(SCRIPT), "run", "--as", "before", "--", sys.executable, "-c", probe],
         cwd=repo,
     )
-    time.sleep(1.5)
+    for _ in range(300):
+        if up.exists():
+            break
+        time.sleep(0.1)
+    assert up.exists()
     process.terminate()
     assert process.wait(timeout=30) != 0
     time.sleep(3)
@@ -440,3 +455,58 @@ def test_the_artifact_root_override_moves_the_default_record(
     start(repo)
     assert (tmp_path / "artifacts" / "scratch" / "debug" / "record.json").is_file()
     assert not (repo / ".project-toolkit").exists()
+
+
+def test_a_file_only_the_green_run_writes_is_not_a_fix(repo: Path) -> None:
+    flag = repo.parent / "flag"
+    flag.write_text("x", encoding="utf-8")
+    (repo / "ok.stamp").write_text("old", encoding="utf-8")
+    (repo / "check.py").write_text(
+        f"import os,time\nif os.path.exists({str(flag)!r}):\n    print('BOOM')\n"
+        "    raise SystemExit(1)\nopen('ok.stamp','w').write(str(time.time_ns()))\n",
+        encoding="utf-8",
+    )
+    start(repo)
+    ok(repo, "run", "--as", "before", "--", *CHECK)
+    prove_cause(repo)
+    ok(repo, "fix", "--change", "nothing", "--no-test", "none")
+    flag.unlink()
+    assert "NOT_COUNTED: ok.stamp" in ok(repo, "run", "--as", "after", "--", *CHECK)
+    done = call(repo, "check", "--gate", "done")
+    assert done.returncode == EVIDENCE
+    assert "no file changed" in done.stdout
+
+
+def test_a_git_failure_is_an_error_and_not_a_weaker_check(repo: Path) -> None:
+    green(repo)
+    path = repo / ".project-toolkit" / "scratch" / "debug" / "record.json"
+    path.write_text(json.dumps(record(repo) | {"base": "0" * 40}), encoding="utf-8")
+    done = call(repo, "check", "--gate", "done")
+    assert done.returncode == USAGE
+    assert "git diff-index failed" in done.stderr
+
+
+def test_a_repository_without_a_commit_still_compares_code(repo: Path) -> None:
+    fresh = repo.parent / "fresh"
+    fresh.mkdir()
+    _git(fresh, "init", "-q")
+    (fresh / "check.py").write_text(BROKEN, encoding="utf-8")
+    green(fresh)
+    assert "VERDICT: PROVEN" in ok(fresh, "check", "--gate", "done")
+
+
+def test_the_default_record_stays_out_of_git_status(repo: Path) -> None:
+    (repo / ".gitignore").unlink()
+    _git(repo, "commit", "-aqm", "no ignore file")
+    start(repo)
+    assert _git(repo, "status", "--porcelain") == ""
+
+
+def test_an_experiment_on_a_scratch_copy_uses_the_first_record(repo: Path) -> None:
+    start(repo)
+    path = repo / ".project-toolkit" / "scratch" / "debug" / "record.json"
+    copy = repo.parent / "copy"
+    copy.mkdir()
+    (copy / "check.py").write_text(FIXED, encoding="utf-8")
+    ok(copy, "run", "--as", "experiment", "--record", str(path), "--", *CHECK)
+    assert record(repo)["runs"][0]["hits"] == 0

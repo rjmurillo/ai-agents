@@ -20,6 +20,7 @@ MAX_LUCK = 0.05
 MIN_BEFORE_RUNS = 3
 
 Record = dict[str, Any]
+Code = dict[str, str]
 
 
 def _same_check(left: Record, right: Record) -> bool:
@@ -31,6 +32,21 @@ def _runs(record: Record, kind: str) -> list[Record]:
     return [run for run in record["runs"] if run["as"] == kind]
 
 
+def counted(record: Record, code: Code | None) -> Code | None:
+    """Return the snapshot without the files that the check itself writes.
+
+    Every comparison uses the list as it is now. A file that only a later run
+    wrote must not make an earlier run look like other code.
+    """
+    if code is None:
+        return None
+    return {name: blob for name, blob in code.items() if name not in record["ignored"]}
+
+
+def _same_code(record: Record, left: Record, right: Record) -> bool:
+    return counted(record, left["code"]) == counted(record, right["code"])
+
+
 def reproduction(record: Record) -> list[Record]:
     """Return every `before` run of the check that last showed the symptom, on that code."""
     before = _runs(record, BEFORE)
@@ -38,7 +54,7 @@ def reproduction(record: Record) -> list[Record]:
     if not shown:
         return []
     last = shown[-1]
-    return [run for run in before if _same_check(run, last) and run["tree"] == last["tree"]]
+    return [run for run in before if _same_check(run, last) and _same_code(record, run, last)]
 
 
 def runs_needed(hits: int, attempts: int) -> int:
@@ -84,16 +100,20 @@ def _after_runs(record: Record) -> list[Record]:
     """Return every `after` run of the reproduction on the code that ran last.
 
     Pooling by code, and not by time, keeps a red run in view after a clean rerun
-    and after a second `fix` entry.
+    and after a second `fix` entry. A fix outside the tree changes no code, so
+    there only the runs after it count, and the verdict is never PROVEN.
     """
     before = reproduction(record)
     if not before:
         return []
     after = [run for run in _runs(record, AFTER) if _same_check(run, before[-1])]
-    return [run for run in after if run["tree"] == after[-1]["tree"]]
+    fix = record["fix"]
+    if fix["outside_tree"]:
+        after = [run for run in after if run["seq"] > fix["seq"]]
+    return [run for run in after if _same_code(record, run, after[-1])]
 
 
-def _after_gaps(record: Record, before: list[Record], tree: str) -> list[str]:
+def _after_gaps(record: Record, before: list[Record], code: Code | None) -> list[str]:
     fix = record["fix"]
     after = _after_runs(record)
     if not after or after[-1]["seq"] < fix["seq"]:
@@ -110,29 +130,32 @@ def _after_gaps(record: Record, before: list[Record], tree: str) -> list[str]:
     done = sum(run["count"] for run in after)
     if done < needed:
         gaps.append(f"{done} clean run(s) can be luck at this failure rate: {needed} are needed")
-    verified = after[-1]["tree"]
-    if verified and verified == before[-1]["tree"] and not fix["outside_tree"]:
-        gaps.append("no file changed between the red and the green run")
-    if verified != tree:
+    verified = after[-1]["code"]
+    if verified is not None and not fix["outside_tree"]:
+        if _same_code(record, after[-1], before[-1]):
+            written = ", ".join(record["ignored"])
+            note = f" (not counted, because the check writes them: {written})" if written else ""
+            gaps.append(f"no file changed between the red and the green run{note}")
+    if counted(record, verified) != counted(record, code):
         gaps.append("the code changed after the last green run: run `after` again")
     return gaps
 
 
-def done_gaps(record: Record, tree: str) -> list[str]:
-    """Return what is missing before the fix counts as verified on the current *tree*."""
+def done_gaps(record: Record, code: Code | None) -> list[str]:
+    """Return what is missing before the fix counts as verified on the current *code*."""
     gaps = cause_gaps(record)
     if record["fix"] is None:
         return [*gaps, "no fix is recorded"]
     before = reproduction(record)
     if before:
-        gaps.extend(_after_gaps(record, before, tree))
+        gaps.extend(_after_gaps(record, before, code))
     return gaps
 
 
 def is_attested(record: Record, gate: str) -> bool:
     """Return whether a gate that holds rests on something the script did not see.
 
-    That is a typed observation, or a fix outside git, where no tree id shows the change.
+    That is a typed observation, or a fix that no snapshot shows, because it is outside the tree or outside git.
     """
     cause = record["cause"]
     cited = {item.removeprefix("run:") for item in cause["evidence"]}
@@ -142,6 +165,6 @@ def is_attested(record: Record, gate: str) -> bool:
     if gate == "done":
         after = _after_runs(record)
         used += after
-        if not after[-1]["tree"]:
+        if record["fix"]["outside_tree"] or after[-1]["code"] is None:
             return True
     return any(run["manual"] for run in used)

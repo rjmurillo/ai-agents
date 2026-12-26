@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 from typing import IO
 
@@ -37,11 +39,13 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 def run_once(argv: list[str], timeout: float) -> tuple[int | None, str]:
     """Run one command. The exit code is None when it hit the timeout."""
+    # Windows starts `npm` only by its full name, npm.cmd.
+    found = shutil.which(argv[0]) if sys.platform == "win32" else None
     # A file, not a pipe: a grandchild that keeps a pipe open would block the read.
     with tempfile.TemporaryFile() as output:
         try:
             process = subprocess.Popen(
-                argv,
+                [found or argv[0], *argv[1:]],
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=subprocess.STDOUT,

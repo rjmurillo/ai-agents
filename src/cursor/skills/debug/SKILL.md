@@ -71,7 +71,7 @@ python3 "<folder that holds this SKILL.md>/scripts/debug_record.py" check --gate
 | Record the fix | `fix --change T` plus `--test PATH` or `--no-test WHY`; add `--outside-tree WHY` for a config or environment fix |
 | Gate | `check --gate cause\|done` |
 
-Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read each `GAP:` line. Exit 2: usage, an unreadable record, or a command that cannot start.
+Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read each `GAP:` line. Exit 2: usage, an unreadable record, a git failure, or a command that cannot start. `NOT_COUNTED:` names files that the check itself writes.
 
 Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
 
@@ -119,7 +119,7 @@ After three experiments that rule nothing out, stop. Question the assumption the
 ### Phase 5: Verify
 
 1. Remove your probes and logging. A later edit reopens the gate.
-2. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs.
+2. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs. If a run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`, then run again.
 3. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
 4. `check --gate done`. `test` owns the wider merge gates.
 
@@ -153,7 +153,7 @@ Ruled out: <hypothesis: evidence>
 Not checked: <gap>
 ```
 
-`PROVEN` means the script ran every command the verdict rests on. Whether a result matches the prediction is still your judgment, so quote the result. `ATTESTED` rests in part on something you typed, or on a tree that git does not track: say so. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
+`PROVEN` means the script ran every command the verdict rests on. Whether a result matches the prediction is still your judgment, so quote the result. `ATTESTED` rests in part on something you typed, on a fix outside the tree, or on code outside git: say so. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
 
 ## Verification
 

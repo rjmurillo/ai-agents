@@ -43,8 +43,8 @@ Reading is safe. A restart, `prune`, `gc`, `reset`, or reload can destroy eviden
 
 - First: `docker ps -a`, `docker logs NAME`, and `docker inspect NAME` for `State.ExitCode`, `State.OOMKilled`, and `State.Error`.
 - Exit 0: the main process finished. 1 or 2: the program failed. 126 or 127: the entrypoint is not executable or not found. 137: killed, often out of memory. 139: segmentation fault. 143: asked to stop.
-- Exits at once: `docker run --rm --entrypoint sh IMAGE -c 'COMMAND'` runs the real command by hand, with the same mounts and environment. Add `-it` only in a terminal.
-- Compare the resolved config (`docker compose config`), mounts, user, and environment with what you expect.
+- Exits at once: look inside with `docker run --rm --entrypoint sh IMAGE -c 'COMMAND'`. It has none of the service's settings, so add the environment and mounts that `docker inspect` shows, mounts read-only (`-v SRC:DST:ro`). In a terminal, add `-it`.
+- It ran before: compare what changed. Image digest, compose file history, environment, mounted files, and the resolved config (`docker compose config`).
 - Trap: `localhost` inside a container is the container. A mount can hide files that the image holds.
 
 ## Git state
