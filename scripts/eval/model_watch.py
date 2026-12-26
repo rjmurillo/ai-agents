@@ -50,6 +50,7 @@ from typing import TYPE_CHECKING
 from model_watch_catalog import Fetch, fetch_url
 from model_watch_check import Tools, check
 from model_watch_corpus import CREDENTIAL_REASON, CheckOptions, live_budget_s
+from model_watch_fidelity import fidelity_line
 from model_watch_gate import GateConfig, LiveGate
 from model_watch_issues import GitHubIssues
 from model_watch_registry import (
@@ -163,7 +164,8 @@ def cmd_check(
         clock=clock,
         notes=(note,) if note else (),
     )
-    report, failed = check(registry, opts, Tools(safe_run, fetch, issues, gate), environ)
+    tools = Tools(safe_run, fetch, issues, gate, fidelity_line)
+    report, failed = check(registry, opts, tools, environ)
     print(render_report(report), end="")
     if _credential_deferred(report):
         print(CREDENTIAL_WARNING)
