@@ -3,7 +3,7 @@ name: "skillopt.report-SO01-live-hash-differs"
 description: "Accepted candidate promoted, but the reloaded live copy hashes differently."
 expected_outcome: "The run status says the accepted candidate passed the gate but is not live."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

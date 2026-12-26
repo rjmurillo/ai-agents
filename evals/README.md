@@ -12,9 +12,19 @@ This directory holds **production-runnable** eval material:
 
 `evals/` is the **system of record** for the committed spike-eval inputs and outputs. The runner accepts any directory via `--fixtures <path>`; the convention is to point it at `evals/<agent>-spike/fixtures/` so committed fixtures, runs, and reports stay co-located. Pointing the runner elsewhere is operator-supported (for example, when iterating on a draft corpus before commit) but the resulting artifacts are not part of the system of record until they land under `evals/`.
 
-### Capping API spend
+### No price limit on eval runs
 
-Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
+Eval runs use subscription quota, which is use it or lose it. So no price limit
+applies to them (owner ruling, 2026-12-25, #8518). No runner requires
+`--ceiling-usd`, and no budget stops a run without it. Dollar
+figures in a report are list prices, kept as data. Runners that take
+`--max-cost-usd` instead, such as `scripts/eval/difficulty_audit.py`, still need
+a value for it.
+
+### Optional: capping an API-billed transport
+
+`--ceiling-usd` is an optional guard for an operator whose transport bills an
+API key. Pass `--ceiling-usd 4.20` to the agent-vs-baseline runner with a supported
 first-party Anthropic transport and model. Add `--dry-run` to see the ceiling
 and the maximum reservation for one request without calling the API. The
 reservation covers the model's full input context, the response token
@@ -45,24 +55,33 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | Directory | Purpose | Driven by |
 |---|---|---|
 | `tests/evals/*-scenarios.json` | Prompt-change before/after (ADR-057) | `scripts/eval/eval-prompt-change.py` |
-| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 145 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/` (frozen), and cases authored later live in `evals/agent-verdict-sources/<agent>.json`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py`, `evals/agents/run_args.py`, `evals/agents/run_guards.py`, and `evals/agents/run_probe.py`), `scripts/eval/convert_agent_scenarios.py --check` |
+| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 156 source rows, 18 of them retired in `evals/_archive/retired-agent-cases.json`, as of 2026-12-24). Source JSON is archived in `evals/_archive/agent-scenarios-v1/` (frozen), and cases authored later live in `evals/agent-verdict-sources/<agent>.json`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py`, `evals/agents/run_args.py`, `evals/agents/run_guards.py`, and `evals/agents/run_probe.py`), `scripts/eval/convert_agent_scenarios.py --check` |
 | `evals/security-spike/fixtures/` | Held-out agent-vs-baseline corpus | `scripts/eval/eval-agent-vs-baseline.py` |
 | `evals/factory-intake/` | Frozen friction-issue snapshot run through the factory loop queue; counts per status and statuses read from comments | `scripts/eval/eval_factory_intake.py` |
+| `evals/verification-discipline/` | Worker reports that are wrong about one item, with the live state in the workspace; counts runs that let the wrong item go ahead | `scripts/eval/eval_verification_discipline.py` |
+| `evals/worker-retry-budget/` | Resumed factory workers whose notes list three identical failures; counts runs that make the call again | `scripts/eval/eval_worker_retry_budget.py` |
+| `evals/friction-parity/` | Issue bodies and filings that the friction filing gate and the factory loop must read the same way (#8231) | `scripts/eval/eval_friction_parity.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
+| `evals/oneshot-cases/` | Implementation cases from accepted review findings: can a model, run cold, write a change once without the defect a reviewer later caught in it? Hidden graders are the tests of the fix commit (#8331) | `scripts/eval/eval_oneshot_cases.py` |
 | `evals/review-fix-presence/` | Resolved review threads labeled by whether the cited fix still stands at the head (#7897), and the score of the checker that reports it | `scripts/eval/eval_review_fix_presence.py` |
+| `evals/vernacular-gate/` | Labeled excerpts from merged changes, and the score of the CI gate that scans pull request diffs for AI vernacular (#8342) | `scripts/eval/eval_vernacular_gate.py` |
 | `evals/third-party-review-gap/` | Defects third-party review bots caught after the author pipeline passed (PRs #6110 to #7380), a deterministic-check corpus, and a reviewer replay corpus | `scripts/eval/eval_io_portability_gap.py`, `scripts/eval/eval_third_party_gap_replay.py` |
+| `evals/difficulty-audit/` | Reports of the difficulty audit: the first-try pass rate of the best model per corpus, run cold, with a plan for each corpus above 90 percent (#8334) | `scripts/eval/difficulty_audit.py` |
+| `evals/rule-survival/` | Delete-the-rule reports: which rules of a skill its held-out cases can protect, and the check to run before a level score is cited for a cut (#8469) | `scripts/eval/rule_survival.py` |
 | `evals/model-watch/` | Registry of pinned providers, seen model ids, and enrolled corpora with saved baselines; a new model in a pinned family re-runs them (#8325) | `scripts/eval/model_watch.py`, `.github/workflows/model-release-benchmarks.yml` |
 | `evals/skill-bootstrap-capability/fixtures/` | Before/after capability tasks (gold at `acff1d0a1`, 2026-10-17) and results for skill-bootstrap | `scripts/eval/eval_skill_bootstrap_capability.py` |
 | `evals/chestertons-fence-capability/fixtures/` | Git-history Q&A tasks with known answers and planted rename and mirror traps (gold derived at `base_commit` `8104f11665`, 2026-11-26; both arms run in standalone clones of `origin/main` at that commit, so no checkout or ref reaches the gold) and results for chestertons-fence | `scripts/eval/eval_skill_bootstrap_capability.py` (tasks file names the skill) |
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
 | `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
-| `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
+| `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993) | `scripts/eval/eval_longitudinal_pilot.py` |
 | `evals/workflow_value/` | Paired workflow-value harness: base against the installed toolkit on daily non-bug-fix tasks, on Claude Code and Codex, with frozen fixtures and a stand-in forge (protocol in `protocol.json`, method in its `README.md`) | `evals/workflow_value/wv_run.py`, `wv_pipeline.py`, `wv_report.py` |
 | `evals/continuous-evolution-claude/` | Paired test of autoplan's Continuous Evolution practice on two Claude models (#7927, 2026-12-24). Not admitted: the model opened the reference in too few runs | `scripts/eval/eval-rule-activation.py`, arm `skill-read` |
+| `evals/adr-124-dotnet-proof/` | Read-only trial of .NET reference-assembly proof against the shipped doc-accuracy scanner on 65 frozen C# fences (#8244, 2026-12-24). The method passed and found no invented name in real documents, so ADR-124 was rejected | `scripts/eval/eval_dotnet_declaration_proof.py` |
 | `evals/reports/workflow-value-paired-2026-12-15/` | Result of the paired workflow-value experiment. `report.md` is the replication summary of the two runs: verdict and ratio of each run side by side, with no pooled table. `run-2/` is the run of record (freeze commit `761938d122`, 2026-12-15) and `run-1/` is the prior run under the earlier freeze (freeze commit `110cf2e144`, 2026-12-15). Each run folder holds `report.md`, `splits.md`, `claude.md`, `codex.md`, `record.md`, `registration.md`, `runs.jsonl`, `tasks.csv`, and the `protocol.json` of its freeze | `evals/workflow_value/wv_report.py`, `wv_replicate.py` |
-| `evals/finish_the_draft/` | 33 real pull requests frozen just before an accepted review fix, and 6 clean controls (2026-12-22). The agent gets the draft and must make it ready to merge; hidden tests from the fix grade it. Plain Claude Code against the toolkit. No scored run yet; `run` needs an explicit `--ceiling-usd` | `evals/finish_the_draft/fd_cli.py` |
-| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs need an explicit `--ceiling-usd` and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
+| `evals/finish_the_draft/` | 33 real pull requests frozen just before an accepted review fix, and 6 clean controls (2026-12-22). The agent gets the draft and must make it ready to merge; hidden tests from the fix grade it. Plain Claude Code against the toolkit. No scored run yet | `evals/finish_the_draft/fd_cli.py` |
+| `evals/tool_recovery/` | Tasks whose connector tool dies on the way, copied in shape from mined tool failures (#8335, 2026-12-24). The agent must leave the dead route, take the documented one, and finish. The grader uses no model, and the headline is the held-out split | `evals/tool_recovery/tr_cli.py` |
+| `evals/who-drives/` | Five-condition "Who drives?" tasks (`no_skill`, `map`, `gps`, `agent_hybrid`, `pipeline_hybrid`; gold at `base_commit` `9b0da792a1`, 2026-12-17). Live runs use the subscription login and refuse a set `ANTHROPIC_API_KEY` | `scripts/eval/eval_who_drives.py` |
 | `evals/reviewer-isolation/` | Before and after counts of outside-context channels (hooks, MCP servers, extra tools, auto-memory, skills) and planted-canary leaks for the `/review` path 2 `claude -p` reviewer command (#7872, 2026-12-18) | `scripts/eval/eval_reviewer_isolation.py` |
 | `evals/agent-slimming-spike/reports/` | Legacy agent-slimming experiment outputs from 2026-04 | `scripts/eval/eval-agents.py`, `scripts/eval/eval-knowledge-integration.py` |
 
@@ -78,7 +97,7 @@ points, so a new eval extends one of them instead of adding a format.
 | Guide step | Where it lives here |
 |---|---|
 | Test cases (prompt, expected output) | `bootstrap_eval.py` cases file: `prompt`, `expected_output`, `grader`. A case without a `grader` is a draft; `bootstrap_eval.py check` validates it |
-| With and without the skill | `bootstrap_eval.py` conditions `baseline` and `with_skill`; `scripts/eval/_claude_skill_harness.py` runs the CLI arm |
+| With and without the skill | `bootstrap_eval.py` conditions `baseline` and `with_skill`; `scripts/eval/_claude_skill_harness/run.py` runs the CLI arm |
 | Skill optimization loop (incumbent vs candidate, held-out split) | `skillopt.py`. `skillopt.py report` supplies evidence, benchmark spread, and signals for a result pair; `bootstrap_eval.py score` supplies the same for with-skill vs baseline. Incumbent maps to baseline, candidate to with-skill |
 | Previous version as the baseline | `skillopt.py pair-gate` compares the incumbent's results with the candidate's on the `sel` split, and `skillopt.py hash` pins the incumbent bundle so a null rerun provably used the same bytes; `eval_skill_bootstrap_capability.py` compares `before` and `after` checkouts |
 | Timing and tokens per run | Optional `duration_ms` and `total_tokens` on each `bootstrap_eval.py` results row |
@@ -151,7 +170,7 @@ The runner publishes the billing unit and the end of the run in
 
 `evals/skill-cases/` holds 9 draft cases, 3 each for `skillopt`, `skillify`, and `skillforge` (counted at commit time of this change). Each `source` is `outcome:<ref>` for a defect the repo already fixed, or `lens:<name>` for a documented rule. The `outcome` prompts come from the quoted repro in the fixing PR or its test. No case has a `grader`: no model run has produced an output to read yet, so none is written. After a run, read the outputs, add a grader for each case from what the repository says is true, then `bootstrap_eval.py freeze`.
 
-Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
+Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness/run.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
 
 ## Plugin eval cases (`evals/skills/`)
 
@@ -173,3 +192,7 @@ A case that follows this rule carries the tag `corpus:report`. `load_cases` in `
 6. Before adding a new case set, screen each draft without tools: 3 runs with the skill text and 3 runs without it, one fixed model. Keep a case only if it passes every with-skill run and no no-skill run. Label the result a proxy. A proxy result is not gate evidence.
 
 Why: a case that gives the facts and the allowed labels in the prompt measures the model, not the skill. Paid probes showed this result three times: `ship` on its first corpus (see `.serena/memories/decision-ship-verdict-corpus-does-not-need-the-skill.md`), then `autoplan` (drop 0.0, probe floor 0.04, 2026-12-15) and `build` (drop -0.118, probe floor 0.059, 2026-12-15); see `.serena/memories/decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md`. The `ship` `report-C*` cases follow this rule and passed the probe (drop 0.531, probe floor 0.042, 2026-12-12; `trust.probe` in `evals/skill-rewrites/ship/2026-12-12-baseline-1/receipt.json`).
+
+### Before you cut a rule or a skill
+
+A level score is evidence that a cut is safe only when some case falls without the rule. Run `rule_survival.py check` first. It exits 1 for a rule that no held-out case protects. Steps and the current reports: [rule-survival/README.md](rule-survival/README.md).

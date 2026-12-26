@@ -202,8 +202,8 @@ _CLAUDE_ANALYST_TOOLS = frozenset(
         "mcp__github__pull_request_read",
         "mcp__github__get_file_contents",
         "mcp__github__list_commits",
-        "mcp__github__list_workflow_runs",
-        "mcp__github__get_workflow_run",
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
         "mcp__github__get_job_logs",
         "mcp__deepwiki__read_wiki_contents",
         "mcp__deepwiki__read_wiki_structure",
@@ -265,8 +265,8 @@ _COPILOT_ANALYST_TOOLS = frozenset(
         "github/pull_request_read",
         "github/get_file_contents",
         "github/list_commits",
-        "github/list_workflow_runs",
-        "github/get_workflow_run",
+        "github/actions_list",
+        "github/actions_get",
         "github/get_job_logs",
         "read",
         "search",
@@ -4038,8 +4038,8 @@ _CLAUDE_GITHUB_TOOLS = frozenset(
         "mcp__github__pull_request_read",
         "mcp__github__get_file_contents",
         "mcp__github__list_commits",
-        "mcp__github__list_workflow_runs",
-        "mcp__github__get_workflow_run",
+        "mcp__github__actions_list",
+        "mcp__github__actions_get",
         "mcp__github__get_job_logs",
     }
 )
@@ -4050,8 +4050,8 @@ _COPILOT_GITHUB_TOOLS = frozenset(
         "github/pull_request_read",
         "github/get_file_contents",
         "github/list_commits",
-        "github/list_workflow_runs",
-        "github/get_workflow_run",
+        "github/actions_list",
+        "github/actions_get",
         "github/get_job_logs",
     }
 )

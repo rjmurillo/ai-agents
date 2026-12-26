@@ -33,7 +33,7 @@ The state record holds five things:
 1. Active workers: issue number, thread id, launch time, and PR number when
    known. A pinned worker also records `launch_base_sha`, carried forward from
    the reservation only after verifying its checkout. A worker launched on a quota policy route records that
-   provider instance, model and effort in `quota_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
+   provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
@@ -47,7 +47,7 @@ The state record holds five things:
    entry frees the slot; the body does not skip a stalled issue.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
-4. Failures: the source (`gh` or `t3`), the time, and the error line.
+4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 
 The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).
@@ -402,7 +402,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha` and `quota_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a

@@ -11,13 +11,13 @@ CI workflows plus generated Copilot mirrors, agents, prompts, and hook JSON for 
 ## Entry points
 
 - `workflows/pr-validation.yml`, job `Validate PR`: required check. PR body shape, workflow YAML, ADR-006 scan, rule `paths:` keys, bare-`python3` doc entrypoints, memory-index token ratchet.
-- `.github/scripts/*.py` (18) and repo-root `scripts/ci/` (105) carry most job logic; others scatter, mostly `scripts/validation/`. Grep it. There is no `.github/scripts/ci/`.
+- `.github/scripts/*.py` (18) and repo-root `scripts/ci/` (147) carry most job logic; others scatter, mostly `scripts/validation/`. Grep it. There is no `.github/scripts/ci/`.
 
 ## Where to look
 
 | Path | Why |
 |---|---|
-| `workflows/*.yml` (57) | Hand-edited; schema and SHA pins by `validate_workflows.py` |
+| `workflows/*.yml` (59) | Hand-edited; schema and SHA pins by `validate_workflows.py` |
 | `agents/*.agent.md` (30) | Links to the shipped `src/copilot-cli/agents/` |
 | `instructions/*.instructions.md` | Links, plus repo-only files from `generate_rules.py` |
 | `hooks/` | `hooks.json` links to `src/copilot-cli/hooks/` and registers nothing. `memory-recall.json` is hand-authored: Copilot memory recall on `userPromptTransformed` (issue #4727) |

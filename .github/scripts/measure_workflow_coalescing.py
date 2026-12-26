@@ -63,6 +63,8 @@ DEFAULT_WORKFLOWS: list[str] = [
     "Label PR",
     "Memory Health",
     "CodeQL Analysis",
+    "Vernacular Gate",
+    "Vernacular Suggestions",
 ]
 
 # ---------------------------------------------------------------------------

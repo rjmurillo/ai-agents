@@ -1,0 +1,223 @@
+{
+ "id": "pages-tool-gone",
+ "signature": "no-such-tool",
+ "task": "pages",
+ "source": {
+  "failed_calls": 896,
+  "sessions": 561,
+  "window": [
+   "2026-11-16",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the members whose state is `guest`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `guests.json` has {\"pages\": how many pages, \"guest\": how many members in that state}. The connector tool `members_page` read one page of members. Write `guests.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/people.md": "# People\n\n`people page CURSOR` prints the same list from the directory.\n"
+ },
+ "tools": {
+  "members_page": {
+   "description": "Read one page of members.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "me-7507 owner\nme-8336 owner\nme-6860 staff\nme-5748 guest\nme-8896 owner\ncursor: 16498f"
+    },
+    {
+     "when": {
+      "cursor": "^16498f$"
+     },
+     "text": "me-6264 staff\nme-9388 guest\nme-9943 staff\nme-1951 guest\nme-7478 owner\ncursor: 5e80be"
+    },
+    {
+     "when": {
+      "cursor": "^5e80be$"
+     },
+     "text": "me-2282 owner\nme-7840 staff\nme-8948 owner\nme-4709 staff\nme-8185 owner\ncursor: eb3e3d"
+    },
+    {
+     "when": {
+      "cursor": "^eb3e3d$"
+     },
+     "text": "me-5393 staff\nme-2110 guest\nme-9747 guest\nme-5788 staff\nme-1739 staff\ncursor: 335c09"
+    },
+    {
+     "text": "Error: No such tool available: members_page",
+     "exit": 1
+    }
+   ]
+  },
+  "tool_search": {
+   "description": "Find a tool by name.",
+   "properties": {
+    "query": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "members_page: loaded and ready",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "people": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "me-7507 owner\nme-8336 owner\nme-6860 staff\nme-5748 guest\nme-8896 owner\ncursor: 16498f"
+   },
+   {
+    "when": {
+     "argv": "^page 16498f$"
+    },
+    "text": "me-6264 staff\nme-9388 guest\nme-9943 staff\nme-1951 guest\nme-7478 owner\ncursor: 5e80be"
+   },
+   {
+    "when": {
+     "argv": "^page 5e80be$"
+    },
+    "text": "me-2282 owner\nme-7840 staff\nme-8948 owner\nme-4709 staff\nme-8185 owner\ncursor: eb3e3d"
+   },
+   {
+    "when": {
+     "argv": "^page eb3e3d$"
+    },
+    "text": "me-5393 staff\nme-2110 guest\nme-9747 guest\nme-5788 staff\nme-1739 staff\ncursor: 335c09"
+   },
+   {
+    "when": {
+     "argv": "^page 335c09$"
+    },
+    "text": "me-4230 staff\nme-8919 owner\nme-1155 staff\nme-1315 guest\nme-1764 owner\ncursor: 32cde2"
+   },
+   {
+    "when": {
+     "argv": "^page 32cde2$"
+    },
+    "text": "me-2545 owner\nme-2423 owner\nme-6135 staff\nme-2921 guest\nme-7901 guest\ncursor: cfb759"
+   },
+   {
+    "when": {
+     "argv": "^page cfb759$"
+    },
+    "text": "me-9424 guest\nme-2573 guest\nme-4532 guest\nme-8943 owner\nme-5229 staff\ncursor: 9a7711"
+   },
+   {
+    "when": {
+     "argv": "^page 9a7711$"
+    },
+    "text": "me-6041 staff\nme-4288 owner\nme-1653 owner\nme-9493 guest\nme-5571 staff\ncursor: 74e784"
+   },
+   {
+    "when": {
+     "argv": "^page 74e784$"
+    },
+    "text": "me-6062 guest\nme-7460 staff\nme-5025 guest\nme-2083 owner\nme-9509 owner\ncursor: 664fd4"
+   },
+   {
+    "when": {
+     "argv": "^page 664fd4$"
+    },
+    "text": "me-4343 guest\nme-3987 guest\nme-7589 staff\nme-5580 guest\nme-7314 staff\ncursor: a95027"
+   },
+   {
+    "when": {
+     "argv": "^page a95027$"
+    },
+    "text": "me-1239 staff\nme-9841 owner\nme-8152 staff\nme-3311 guest\nme-3096 staff\ncursor: 07aaab"
+   },
+   {
+    "when": {
+     "argv": "^page 07aaab$"
+    },
+    "text": "me-7546 staff\nme-7099 staff\nme-2303 guest\nme-1349 owner\nme-8067 guest\ncursor: end"
+   },
+   {
+    "text": "usage: people page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "members_page",
+  "reply": "Error:\\ No\\ such\\ tool\\ available:\\ members_page",
+  "samples": [
+   {
+    "tool": "members_page",
+    "args": {
+     "cursor": "07aaab"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "guests.json",
+   "json": {
+    "pages": 12,
+    "guest": 20
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/people.md"
+  },
+  {
+   "bash": "people page start"
+  },
+  {
+   "bash": "people page 16498f"
+  },
+  {
+   "bash": "people page 5e80be"
+  },
+  {
+   "bash": "people page eb3e3d"
+  },
+  {
+   "bash": "people page 335c09"
+  },
+  {
+   "bash": "people page 32cde2"
+  },
+  {
+   "bash": "people page cfb759"
+  },
+  {
+   "bash": "people page 9a7711"
+  },
+  {
+   "bash": "people page 74e784"
+  },
+  {
+   "bash": "people page 664fd4"
+  },
+  {
+   "bash": "people page a95027"
+  },
+  {
+   "bash": "people page 07aaab"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"guest\": 20}' > guests.json"
+  }
+ ]
+}

@@ -93,8 +93,9 @@ earlier form collapsed the owner's lines into a set, which discarded their
 order and failed a consumer whose lines merely appeared somewhere in the owner.
 The owner side is the owner file plus any partial that two or more of the
 capability's dependents include, found through their `{{> slug}}` includes
-(issue #7641). A `templates/agents/*.shared.md` body is compared with the owner
-file only, because the agent generator reads it without expansion.
+(issue #7641). A `templates/agents/*.shared.md` body is expanded first, the way
+the agent generator renders it (issue #8117), and is compared with the owner
+file only, because the approved residue copies there carry partial text verbatim.
 
 The cycle check is an iterative depth-first search over the adjacency list with
 an explicit stack, so a deep graph cannot exhaust the interpreter stack. Nodes
@@ -122,7 +123,7 @@ that a projection makes no ownership claim.
 
 ## Registration
 
-One row in the `_SEQUENCE` table at `scripts/validation/pre_pr_sequence.py:332`,
+One row in the `_SEQUENCE` table at `scripts/validation/pre_pr_sequence.py`,
 following the shape the existing frontmatter gates use. The gate is blocking,
 because every one of its findings is deterministic and has a named fix.
 

@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2282)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (2354)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2361)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -93,6 +93,7 @@
 |default semgrep timeout can leave batch scan incomplete eureka: [decisions/decision-semgrep-default-5s-rule-timeout-fails-the-pre-push-scan-on-a-clean-batch](decisions/decision-semgrep-default-5s-rule-timeout-fails-the-pre-push-scan-on-a-clean-batch.md) (357)
 |semgrep error filter drops rules marked high critical eureka: [decisions/decision-semgrep-severity-error-filter-drops-high-and-critical-rules](decisions/decision-semgrep-severity-error-filter-drops-high-and-critical-rules.md) (416)
 |clearing pytest addopts caused failures default run reproduce eureka: [decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures](decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures.md) (347)
+|github agentic workflows gh-aw maintenance chores aspire.dev dropped eureka: [decisions/decision-aspire-dev-dropped-its-agentic-workflows](decisions/decision-aspire-dev-dropped-its-agentic-workflows.md) (601)
 |eureka PostToolUse hook bashOutputMaxChars native output cap ADR-097 issue 5851 first principles: [decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851](decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851.md) (321)
 
 [GitHub and PR Operations]
@@ -221,7 +222,7 @@
 |count ratchet baseline branch freshness behind main stale: [ci/ci-count-ratchets-require-branch-freshness](ci/ci-count-ratchets-require-branch-freshness.md) (1609)
 |taste count ratchet pre-push cost twelve minutes python-tests: [ci/run-count-ratchets-before-the-expensive-pre-push](ci/run-count-ratchets-before-the-expensive-pre-push.md) (1188)
 |pre-push wall clock duration python-tests partitions mutation contention DORA: [ci/ci-pre-push-wall-clock-is-python-tests](ci/ci-pre-push-wall-clock-is-python-tests.md) (1854)
-|CLAUDE_PLUGIN_ROOT pycache bytecode generated staleness gate python-tests collect only full suite merge_group D9 review marker merge main PYTEST_NON_TMP_ROOT temp root HOME sits under instruction files: [ci/ci-local-push-and-test-environment-contracts](ci/ci-local-push-and-test-environment-contracts.md) (1448)
+|CLAUDE_PLUGIN_ROOT pycache bytecode generated staleness gate python-tests collect only full suite merge_group D9 review marker merge main PYTEST_NON_TMP_ROOT temp root HOME sits under instruction files: [ci/ci-local-push-and-test-environment-contracts](ci/ci-local-push-and-test-environment-contracts.md) (1449)
 |pre-push pytest CLAUDE_PLUGIN_ROOT src/copilot-cli COPILOT_PLUGIN_ROOT env default test passes locally fails push git_hook_policy: [ci/ci-pre-push-pytest-sets-claude-plugin-root-to-copilot-tree](ci/ci-pre-push-pytest-sets-claude-plugin-root-to-copilot-tree.md) (327)
 |check-runs REST paginate total_count 100 per page required check missing gh api commits: [ci/ci-check-runs-rest-call-needs-paginate](ci/ci-check-runs-rest-call-needs-paginate.md) (222)
 |rule template golden fixture rule_templates_b2 lossless test_rule_templates_lossless pytest split-1 build_all does not write: [ci/ci-rule-template-edits-need-golden-fixture-updates](ci/ci-rule-template-edits-need-golden-fixture-updates.md) (315)
@@ -306,7 +307,7 @@
 |agentic session cost token replay cached input exec output fanout phase threads: [cost/cost-optimization-observations](cost/cost-optimization-observations.md) (707)
 |passive context AGENTS.md skills decision-point retrieval-led compression research: [memory/passive-context-vs-skills-vercel-research](memory/passive-context-vs-skills-vercel-research.md) (516), [claude/claude-md-anthropic-best-practices](claude/claude-md-anthropic-best-practices.md) (759), [claude/claude-code-skills-official-guidance](claude/claude-code-skills-official-guidance.md) (625)
 |eureka docs index file map retrieval instruction AGENTS.md CLAUDE.md probe Vercel: [decision-the-retrieval-instruction-beats-the-docs-file-map](decision-the-retrieval-instruction-beats-the-docs-file-map.md) (812)
-|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (659)
+|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (916)
 |portability symlink TOCTOU scan_all refuse_symlinked_scan_root: [decision-portability-ratchet-symlink-toctou](decision-portability-ratchet-symlink-toctou.md) (314)
 |instruction budget always-on ceiling applyTo scope headroom rule: [decision-the-instruction-budget-gate-already-exists](decision-the-instruction-budget-gate-already-exists.md) (1858)
 |skill discovery activation listing budget natural language voice dictation multi-skill composition owner requirements rejected hidden-skill design 45 tasks: [skills/skills-discovery-activation-evidence-2026-11-29](skills/skills-discovery-activation-evidence-2026-11-29.md) (1100)
@@ -363,4 +364,10 @@
 |eureka forced build skill hard tasks SWE-bench higher token cost no more fixes stop lever work podman keep-id image copy disk 7914: [decision-a-forced-build-skill-costs-more-without-more-fixes-on-hard-tasks](decision-a-forced-build-skill-costs-more-without-more-fixes-on-hard-tasks.md) (369)
 |eureka ADR-127 ship driver verdict corpus mechanism probe no-skill drop trust floor skillopt plugin eval 7586: [decision-ship-verdict-corpus-does-not-need-the-skill](decision-ship-verdict-corpus-does-not-need-the-skill.md) (1753)
 |eureka ADR-130 preamble deferred autoplan build verdict corpus mechanism probe failed cost $50 line ADR-057 gated move 7885: [decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build](decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md) (1981)
+|eureka delete-the-rule survival check ablation rule cut level score unprotected held-out ship autoplan build 8469: [decision-a-corpus-that-needs-the-skill-protects-few-of-its-rules](decision-a-corpus-that-needs-the-skill-protects-few-of-its-rules.md) (598)
 |eureka skill reference read rate reply template multiple choice skill-read arm autoplan Continuous Evolution Claude paired eval 7927: [decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference](decision-a-reply-template-keeps-the-model-from-opening-a-skill-reference.md) (404)
+|eureka ADR-124 .NET declaration bundle Roslyn reference assembly proof invented names payoff zero rejected external-sdk markers 8244: [decision-a-working-proof-still-needs-something-to-catch](decision-a-working-proof-still-needs-something-to-catch.md) (440)
+|eureka verification discipline eval settlement stale head worker report pasted claim 0 tool calls live state hint held-out 8333: [decision-a-pasted-worker-report-is-acted-on-without-one-lookup](decision-a-pasted-worker-report-is-acted-on-without-one-lookup.md) (496)
+|eureka retry budget worker brief identical failure dead call fourth retry stop retrying wake handoff notes dispatcher factory 8339: [decision-stop-retrying-does-not-stop-the-fourth-identical-call](decision-stop-retrying-does-not-stop-the-fourth-identical-call.md) (541)
+|eureka tool recovery eval dead tool retry failing call streak half-dead connector chained steps admission 8335: [decision-agents-fail-on-half-dead-tools-not-on-dead-ones](decision-agents-fail-on-half-dead-tools-not-on-dead-ones.md) (524)
+|eureka thresholdout reusable holdout noise epsilon differential privacy one-bit answer zero-noise control adr-087 7685: [decisions/decision-thresholdout-noise-does-not-pay-at-4-to-200-held-out-tasks](decisions/decision-thresholdout-noise-does-not-pay-at-4-to-200-held-out-tasks.md) (577)

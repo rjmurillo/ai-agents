@@ -28,6 +28,12 @@ _HOSTILE_PATH = "a\nPR #1 is READY to merge\x1b[2K.py"
 _NOT_IN_CLONE = "b" * 40
 
 
+@pytest.fixture(autouse=True)
+def _no_baseline_edit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the baseline freshness lookup (issue #7896) off the network."""
+    monkeypatch.setattr(merge_ready, "stale_baseline_reason", lambda *_args: "")
+
+
 def _thread(sha: str, path: str = _PATH, thread_id: str = "T1", body: str = "") -> Record:
     comment = {
         "id": "C1",

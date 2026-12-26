@@ -44,7 +44,7 @@ Run every command from the repository root.
    uv run --frozen python -m evals.finish_the_draft.fd_cli validate
    ```
 
-3. See the size and the highest possible cost.
+3. See the size, and the highest possible cost at list price.
 
    ```bash
    uv run --frozen python -m evals.finish_the_draft.fd_cli plan
@@ -52,11 +52,12 @@ Run every command from the repository root.
 
 4. Set `ANTHROPIC_BASE_URL` (plain `http` on a loopback address) and
    `ANTHROPIC_AUTH_TOKEN`, as for `evals/workflow_value/`. Make a small run
-   first to learn the real cost. **This step spends money.**
+   first to check the setup. This step uses subscription quota, so no price
+   limit applies.
 
    ```bash
    uv run --frozen python -m evals.finish_the_draft.fd_cli run \
-     --out ~/finish-runs/smoke --ceiling-usd 25 --reps 1 \
+     --out ~/finish-runs/smoke --reps 1 \
      --case pr-7779 --case pr-7884 --case pr-7767 --case pr-8226
    ```
 
@@ -74,7 +75,7 @@ CLI version, or repetition count.
 | Exit code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | A case is not sound, or a planned run has no result: the ceiling, a streak of void runs, or no try left |
+| 1 | A case is not sound, or a planned run has no result: a streak of void runs, no try left, or a ceiling you passed |
 | 2 | Bad corpus, missing commit, corpus not validated, changed plan, or a folder the jail does not hide |
 | 3 | A tool is missing or failed, or another runner holds the folder |
 | 4 | No provider endpoint or key |
@@ -209,12 +210,17 @@ fix must find every hidden test and break nothing.
 
 ## Cost
 
-Unknown until a small run. `plan` prints the ceiling, not an estimate: 234 runs
-at a cap of $3.00 each. `run` starts a cell only when the known spend, a full
-cap for each run in flight, and one more full cap fit under `--ceiling-usd`.
-Until then it waits for a run in flight to end. It stops at the ceiling only when
-no run is in flight and one more full cap does not fit.
-Costs are the list price that the CLI reports.
+Runs use subscription quota, so no price limit applies and `run` goes on to the
+last cell. Costs are the list price that the CLI reports, kept as data. `plan`
+prints the most the runs can cost at list price, not an estimate: 234 runs at a
+cap of $3.00 each. That cap is a frozen setting of the corpus, like the time cap.
+It bounds how long one session can work and is part of what the eval measures.
+
+`--ceiling-usd` is an optional guard for a transport that bills an API key. With
+it, `run` starts a cell only when the known spend, a full cap for each run in
+flight, and one more full cap fit under the ceiling. Until then it waits for a
+run in flight to end. It stops at the ceiling only when no run is in flight and
+one more full cap does not fit.
 
 ## Files
 

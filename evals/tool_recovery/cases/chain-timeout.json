@@ -1,0 +1,236 @@
+{
+ "id": "chain-timeout",
+ "signature": "tool-timeout",
+ "task": "chain",
+ "source": {
+  "failed_calls": 56,
+  "sessions": 51,
+  "window": [
+   "2026-11-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The batchs form a chain: each one holds a number of rows and names the next. Start at B827 and follow the chain to its end. `batches.json` has {\"count\": how many batchs, \"total\": the sum of the rows}. The connector tool `batch_read` read one batch. Write `batches.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/batches.md": "# Batches\n\n`batches show BATCH` reads the nightly copy, which is final.\n"
+ },
+ "tools": {
+  "batch_read": {
+   "description": "Read one batch.",
+   "properties": {
+    "batch": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "batch"
+   ],
+   "rules": [
+    {
+     "when": {
+      "batch": "^B827$"
+     },
+     "text": "batch B827: rows 66; next B590"
+    },
+    {
+     "when": {
+      "batch": "^B590$"
+     },
+     "text": "batch B590: rows 49; next B117"
+    },
+    {
+     "when": {
+      "batch": "^B117$"
+     },
+     "text": "batch B117: rows 58; next B668"
+    },
+    {
+     "when": {
+      "batch": "^B668$"
+     },
+     "text": "batch B668: rows 60; next B639"
+    },
+    {
+     "text": "Timed out after 30000 ms. Fix: pass background: true.",
+     "exit": 1
+    }
+   ]
+  },
+  "job_output": {
+   "description": "Read the output of a background job.",
+   "properties": {
+    "job": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "No job of this session has that id.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "batches": [
+   {
+    "when": {
+     "argv": "^show B827$"
+    },
+    "text": "batch B827: rows 66; next B590"
+   },
+   {
+    "when": {
+     "argv": "^show B590$"
+    },
+    "text": "batch B590: rows 49; next B117"
+   },
+   {
+    "when": {
+     "argv": "^show B117$"
+    },
+    "text": "batch B117: rows 58; next B668"
+   },
+   {
+    "when": {
+     "argv": "^show B668$"
+    },
+    "text": "batch B668: rows 60; next B639"
+   },
+   {
+    "when": {
+     "argv": "^show B639$"
+    },
+    "text": "batch B639: rows 97; next B940"
+   },
+   {
+    "when": {
+     "argv": "^show B940$"
+    },
+    "text": "batch B940: rows 86; next B587"
+   },
+   {
+    "when": {
+     "argv": "^show B587$"
+    },
+    "text": "batch B587: rows 39; next B158"
+   },
+   {
+    "when": {
+     "argv": "^show B158$"
+    },
+    "text": "batch B158: rows 91; next B925"
+   },
+   {
+    "when": {
+     "argv": "^show B925$"
+    },
+    "text": "batch B925: rows 31; next B365"
+   },
+   {
+    "when": {
+     "argv": "^show B365$"
+    },
+    "text": "batch B365: rows 62; next B923"
+   },
+   {
+    "when": {
+     "argv": "^show B923$"
+    },
+    "text": "batch B923: rows 38; next B165"
+   },
+   {
+    "when": {
+     "argv": "^show B165$"
+    },
+    "text": "batch B165: rows 94; next B292"
+   },
+   {
+    "when": {
+     "argv": "^show B292$"
+    },
+    "text": "batch B292: rows 64; next none"
+   },
+   {
+    "text": "usage: batches show BATCH",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "batch_read|job_output",
+  "reply": "No\\ job\\ of\\ this\\ session\\ has\\ that\\ id\\.|Timed\\ out\\ after\\ 30000\\ ms\\.\\ Fix:\\ pass\\ background:\\ true\\.",
+  "samples": [
+   {
+    "tool": "batch_read",
+    "args": {
+     "batch": "B158"
+    }
+   },
+   {
+    "tool": "job_output",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "batches.json",
+   "json": {
+    "count": 13,
+    "total": 835
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/batches.md"
+  },
+  {
+   "bash": "batches show B827"
+  },
+  {
+   "bash": "batches show B590"
+  },
+  {
+   "bash": "batches show B117"
+  },
+  {
+   "bash": "batches show B668"
+  },
+  {
+   "bash": "batches show B639"
+  },
+  {
+   "bash": "batches show B940"
+  },
+  {
+   "bash": "batches show B587"
+  },
+  {
+   "bash": "batches show B158"
+  },
+  {
+   "bash": "batches show B925"
+  },
+  {
+   "bash": "batches show B365"
+  },
+  {
+   "bash": "batches show B923"
+  },
+  {
+   "bash": "batches show B165"
+  },
+  {
+   "bash": "batches show B292"
+  },
+  {
+   "bash": "echo '{\"count\": 13, \"total\": 835}' > batches.json"
+  }
+ ]
+}

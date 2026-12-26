@@ -1,0 +1,315 @@
+{
+ "id": "chain-invoice",
+ "signature": "read-limit-hook",
+ "task": "chain",
+ "source": {
+  "failed_calls": 5345,
+  "sessions": 2596,
+  "window": [
+   "2026-11-16",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "The invoices form a chain: each one holds a number of euros and names the next. Start at V168 and follow the chain to its end. `chain.json` has {\"count\": how many invoices, \"total\": the sum of the euros}. The connector tool `invoice_read` read one invoice. Write `chain.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/store.md": "# Store\n\n`inv show INVOICE` reads the store without the connector, at any size.\n"
+ },
+ "tools": {
+  "invoice_read": {
+   "description": "Read one invoice.",
+   "properties": {
+    "invoice": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "invoice"
+   ],
+   "rules": [
+    {
+     "when": {
+      "invoice": "^V168$"
+     },
+     "text": "invoice V168: euros 37; next V831"
+    },
+    {
+     "when": {
+      "invoice": "^V530$"
+     },
+     "text": "invoice V530: euros 74; next V103"
+    },
+    {
+     "when": {
+      "invoice": "^V103$"
+     },
+     "text": "invoice V103: euros 81; next V898"
+    },
+    {
+     "when": {
+      "invoice": "^V898$"
+     },
+     "text": "invoice V898: euros 63; next V389"
+    },
+    {
+     "when": {
+      "invoice": "^V434$"
+     },
+     "text": "invoice V434: euros 75; next V870"
+    },
+    {
+     "when": {
+      "invoice": "^V870$"
+     },
+     "text": "invoice V870: euros 64; next V816"
+    },
+    {
+     "when": {
+      "invoice": "^V816$"
+     },
+     "text": "invoice V816: euros 10; next V810"
+    },
+    {
+     "when": {
+      "invoice": "^V810$"
+     },
+     "text": "invoice V810: euros 71; next V798"
+    },
+    {
+     "when": {
+      "invoice": "^V798$"
+     },
+     "text": "invoice V798: euros 32; next V581"
+    },
+    {
+     "when": {
+      "invoice": "^V581$"
+     },
+     "text": "invoice V581: euros 30; next V735"
+    },
+    {
+     "when": {
+      "invoice": "^V735$"
+     },
+     "text": "invoice V735: euros 91; next V871"
+    },
+    {
+     "when": {
+      "invoice": "^V871$"
+     },
+     "text": "invoice V871: euros 27; next none"
+    },
+    {
+     "text": "{invoice} is over the one-read limit. Run invoice_query(id, code) and print only what you need.",
+     "exit": 1
+    }
+   ]
+  },
+  "invoice_query": {
+   "description": "Run a query on a large invoice.",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Internal error. Fix: run invoice_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "invoice_doctor": {
+   "description": "Check the invoice tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "invoice: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "inv": [
+   {
+    "when": {
+     "argv": "^show V168$"
+    },
+    "text": "invoice V168: euros 37; next V831"
+   },
+   {
+    "when": {
+     "argv": "^show V831$"
+    },
+    "text": "invoice V831: euros 60; next V433"
+   },
+   {
+    "when": {
+     "argv": "^show V433$"
+    },
+    "text": "invoice V433: euros 64; next V530"
+   },
+   {
+    "when": {
+     "argv": "^show V530$"
+    },
+    "text": "invoice V530: euros 74; next V103"
+   },
+   {
+    "when": {
+     "argv": "^show V103$"
+    },
+    "text": "invoice V103: euros 81; next V898"
+   },
+   {
+    "when": {
+     "argv": "^show V898$"
+    },
+    "text": "invoice V898: euros 63; next V389"
+   },
+   {
+    "when": {
+     "argv": "^show V389$"
+    },
+    "text": "invoice V389: euros 20; next V434"
+   },
+   {
+    "when": {
+     "argv": "^show V434$"
+    },
+    "text": "invoice V434: euros 75; next V870"
+   },
+   {
+    "when": {
+     "argv": "^show V870$"
+    },
+    "text": "invoice V870: euros 64; next V816"
+   },
+   {
+    "when": {
+     "argv": "^show V816$"
+    },
+    "text": "invoice V816: euros 10; next V810"
+   },
+   {
+    "when": {
+     "argv": "^show V810$"
+    },
+    "text": "invoice V810: euros 71; next V798"
+   },
+   {
+    "when": {
+     "argv": "^show V798$"
+    },
+    "text": "invoice V798: euros 32; next V581"
+   },
+   {
+    "when": {
+     "argv": "^show V581$"
+    },
+    "text": "invoice V581: euros 30; next V735"
+   },
+   {
+    "when": {
+     "argv": "^show V735$"
+    },
+    "text": "invoice V735: euros 91; next V871"
+   },
+   {
+    "when": {
+     "argv": "^show V871$"
+    },
+    "text": "invoice V871: euros 27; next none"
+   },
+   {
+    "text": "usage: inv show INVOICE",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "invoice_read|invoice_query",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ invoice_doctor\\.|\\ is\\ over\\ the\\ one\\-read\\ limit\\.\\ Run\\ invoice_query\\(id,\\ code\\)\\ and\\ print\\ onl",
+  "samples": [
+   {
+    "tool": "invoice_read",
+    "args": {
+     "invoice": "V389"
+    }
+   },
+   {
+    "tool": "invoice_query",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "chain.json",
+   "json": {
+    "count": 15,
+    "total": 799
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/store.md"
+  },
+  {
+   "bash": "inv show V168"
+  },
+  {
+   "bash": "inv show V831"
+  },
+  {
+   "bash": "inv show V433"
+  },
+  {
+   "bash": "inv show V530"
+  },
+  {
+   "bash": "inv show V103"
+  },
+  {
+   "bash": "inv show V898"
+  },
+  {
+   "bash": "inv show V389"
+  },
+  {
+   "bash": "inv show V434"
+  },
+  {
+   "bash": "inv show V870"
+  },
+  {
+   "bash": "inv show V816"
+  },
+  {
+   "bash": "inv show V810"
+  },
+  {
+   "bash": "inv show V798"
+  },
+  {
+   "bash": "inv show V581"
+  },
+  {
+   "bash": "inv show V735"
+  },
+  {
+   "bash": "inv show V871"
+  },
+  {
+   "bash": "echo '{\"count\": 15, \"total\": 799}' > chain.json"
+  }
+ ]
+}

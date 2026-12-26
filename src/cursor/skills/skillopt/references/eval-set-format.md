@@ -207,6 +207,8 @@ artifact even when `SKILL.md` is identical, so identity covers the whole tree.
   bundle digest. If the candidate also changes a script, edit it in `NEWDIR`
   after `apply`, then `hash NEWDIR` again: the new digest is the candidate's
   identity, and `run --bundle NEWDIR` records that digest in its summary.
+  Results from an earlier bundle state belong to a different candidate, so
+  they do not count for this one.
 - `hash DIR --expect SHA` checks a directory the same way as a file.
 
 ## 2. Patches (`patches.json`)
@@ -233,6 +235,11 @@ the whole batch.
   close, or forge a fence. After the last patch the document's fences must
   still be well formed.
 - CRLF documents keep their line endings.
+
+`skillopt.py apply` exits 2 on a usage or validation error, not a gate loss:
+an empty `sel` split, an incumbent `--out`, budget overflow, a bad anchor, a
+protected fence, marker text in a patch, or a new MUST failure from
+skillforge's `lint_skill_frontmatter.py`.
 
 ## 3. Results (`*_results.json`)
 

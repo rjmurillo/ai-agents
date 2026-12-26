@@ -35,21 +35,10 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
-# Shipped skills that do not carry the preamble yet (issue #7885). Each needs
-# sections moved into references/ to fit the size and instruction-bytes gates,
-# and ADR-127 decision 7 gates that move on eval evidence. A follow-up change
-# adds them with that evidence; remove a name here when its skill gains the
-# include.
-DEFERRED = frozenset(
-    {
-        "autoplan",
-        "orphan-ref-validator",
-        "skill-bootstrap",
-        "skill-doctor",
-        "skillforge",
-        "skillopt",
-    }
-)
+# Every shipped skill carries the preamble (issue #7885). A new name here needs
+# an ADR-130 record edit that gives the reason. Remove the name when the skill
+# gains the include.
+DEFERRED: frozenset[str] = frozenset()
 
 # (anchor phrase, source rule file). Each appears verbatim in BOTH the partial
 # and the source rule.

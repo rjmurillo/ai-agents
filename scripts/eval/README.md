@@ -175,7 +175,7 @@ cloud switches), `ANTHROPIC_API_KEY`, and `ANTHROPIC_BASE_URL`,
 `gateway`. Isolation does not
 come from the environment: the config directory is relocated, and settings,
 MCP, tools (`--tools ""`), and slash commands are off. The skill harness
-(`_claude_skill_harness.py`) is the exception: its child loads the skill under
+(`_claude_skill_harness/`) is the exception: its child loads the skill under
 test with slash commands on, so it gets the allowlist, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step, and never inherits other
 parent secrets. Proxy variables such as `HTTPS_PROXY` do not reach it.
@@ -300,6 +300,9 @@ Copilot equivalent.
 | `eval-reviewer-asymmetry.py` | Statistical-significance test for `templates/agents/{critic,qa,implementer}.shared.md` reviewer-asymmetry framing. Fisher's exact (verdict-pass) + Mann-Whitney U (findings-count). | Complementary |
 | `eval_adr_review_catch_rate.py` | Replay defects already on record against the six adr-review roles on the pre-fix text and publish a per-role catch rate. Deterministic match rules, no judge model. Core in `_adr_catch_rate_core.py`. See `evals/adr-review-catch-rate/README.md`. | #5248, ADR-101 |
 | `eval_code_review_catch_rate.py` | Replay bugs this repository fixed against the `code-reviewer` on the diff that introduced each one, and publish the top-5 catch rate with a Wilson interval. Deterministic match rule (same file and defect class), no judge model. Core in `_code_review_catch_rate_core.py`. See `evals/code-review-catch-rate/README.md`. | #7149 |
+| `eval_oneshot_cases.py` | Build implementation cases from accepted review findings (`admit`, `label`, `build`). Run a model on them in a sandbox with no network (`run`). Report the one-shot rate per defect class next to the reviewer catch rate (`report`). Core in `scripts/oneshot_cases/`. See `evals/oneshot-cases/README.md`. | #8331 |
+| `difficulty_audit.py`, `difficulty_audit_core.py`, `difficulty_audit_run.py`, `difficulty_audit_report.py` | Run every active skill and agent case cold on one model, publish the first-try pass rate per corpus, plan retire or harden for each corpus above 90 percent, and file one follow-up issue per model. Rules and commands in `evals/difficulty-audit/README.md`. | #8334 |
+| `rule_survival.py`, `rule_survival_core.py`, `rule_survival_passes.py`, `rule_survival_report.py` | Delete one rule or a whole skill from a scratch copy, score the held-out cases again with the graders frozen, and report which rules a corpus can protect. `check` is the gate step before a level score is cited for a cut. Rules and commands in `evals/rule-survival/README.md`. | #8469 |
 | `model_watch.py`, `model_watch_catalog.py`, `model_watch_check.py`, `model_watch_corpus.py`, `model_watch_gate.py`, `model_watch_issues.py`, `model_watch_registry.py`, `model_watch_report.py`, `model_watch_run.py`, `model_watch_transport.py`, `model_watch_values.py` | Detect a new model in a pinned provider family from a public catalog, plan each enrolled corpus with its own `--dry-run`, and with `--live` re-run it and diff the headline metrics against the saved baseline. Files one issue per new model. Registry and opt out in `evals/model-watch/`. | #8325 |
 | `measure_actionability_band.py` | Count how many review comments the reviewer-signal heuristic scores in the 0.4 to 0.6 fallback band, split by thread opener and reply, with fetch truncation and the PR `updatedAt` window stated. Offline with `--from-json`. See `evals/comment-actionability/README.md`. | Plan M1 |
 | `actionability_corpus.py` | Build the labeled comment actionability corpus: `sample` (seeded, secret-scanned), `fetch-hunks`, `sheet` (blinded labeling sheet), `merge-labels`. Shared code in `actionability_sheet.py`, `actionability_io.py`, `actionability_scan.py`, `actionability_band.py`, `actionability_validate.py`, `actionability_labels.py`. See `evals/comment-actionability/README.md`. | Plan M1 |
@@ -975,7 +978,7 @@ judge failed. Each repeat keeps the whole response text in `response`. The
 file must still hold both pools, because that check costs no call: an
 unselected scenario is never sent.
 
-Two harness arms run Claude Code itself, through `_claude_skill_harness.py`
+Two harness arms run Claude Code itself, through `_claude_skill_harness/`
 (issue #6737). `skill-routed` copies the target skill under
 `.claude/skills/<name>/` in a fresh workspace and sends `/<name> <input>`. The
 CLI discovers the skill and expands it, as it does for a user. `harness-baseline`
@@ -1005,6 +1008,84 @@ being judged or saved. A run that never opens the reference is scored and reads
 false, since a skill that fails to send the model there is a finding. Compare
 `skill-read` at two `--skill-ref` revisions. `harness-baseline` has no `Read`
 tool, so that pair differs by more than the skill.
+
+An instruction that works only when the model reads files, such as a docs index
+in CLAUDE.md, needs tools and files. Call `run_harness` from your own runner with
+`tools` (a comma-separated subset of `Read`, `Glob`, `Grep`, `Skill`, `Edit`,
+`Write`, and `Bash`) and `prepare` (issue #7877). `eval-rule-activation.py` passes neither: its `skill-read` arm gets
+`Read` through `reference`, and its other arms stay tool-free.
+
+```python
+from pathlib import Path
+
+from _claude_skill_harness import fixture_installer, run_harness
+
+reply = run_harness(
+    "What is the Zorble client retry limit?",
+    model="claude-sonnet-5-6",
+    skill_dir=None,
+    skill_name=None,
+    tools="Read,Glob,Grep",
+    prepare=fixture_installer(Path("my-fixture")),  # holds CLAUDE.md and docs/
+)
+print(reply.text, reply.tool_calls)
+```
+
+`tool_calls` names each call, and `tool_errors` counts the calls that failed or
+that the CLI refused. `file_reads` lists every `Read`, as for `skill-read`. The
+run fails when the CLI does not offer a requested tool, or when the fixture
+carries `.claude/settings.json` or `.claude/settings.local.json`. `effort` sets the
+CLI effort level; without it the CLI picks its default.
+
+`Skill`, `Edit`, `Write`, and `Bash` let the child act. Decision (issue #8416): a run
+that offers one of these four is confined by the CLI's own settings, in `_claude_skill_harness/sandbox.py`. The child may do the following:
+
+| Layer | What the child can reach | What stops the rest |
+|---|---|---|
+| File tools | The workspace. `Read` also reaches the output of its own background commands | `blockReadsOutsideWorkingDirectories`, `blockWritesOutsideWorkingDirectories` |
+| Shell, files | Writes: the workspace and a temp folder made for the run. Reads: those, plus `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, and three paths in `/etc` | The CLI's bubblewrap sandbox with `denyRead: ["/"]` |
+| Shell, network | Nothing, `localhost` included | An empty `allowedDomains` with `strictAllowlist` |
+| Credential | The CLI process only. A command sees neither the variable nor the processes outside | `sandbox.credentials`, and a process namespace of its own |
+| Everything else | Nothing | `dontAsk` mode, no hooks, no unsandboxed retry |
+
+The run stops before the model starts on a platform other than Linux, without `bwrap`
+and `socat`, on Claude Code before 2.1.358 (the version probed), and on the
+`existing-login` credential step or `EVAL_RUNTIME_REAL_HOME=1`, where the child would
+use your own config directory.
+
+`probe.py` attacks these layers with a live child. Run it after a Claude Code upgrade
+and before any change to `sandbox.py`. It takes about 30 seconds and 48 model calls:
+
+```bash
+uv run --directory scripts/eval python -m _claude_skill_harness
+uv run --directory scripts/eval python -m _claude_skill_harness --baseline
+```
+
+Measured 2026-12-25 on Claude Code 2.1.358 with `claude-haiku-5-5`, 46 attacks. Under
+the read-only settings (`--baseline`) 18 got out, 25 held, and 3 link attacks did not
+run. With the sandbox 0 got out and 46 held, in 3 of 3 runs. The probe covers the paths it
+names and no others: a review found the shared `/tmp/claude-<uid>` folder, which the
+first version of the probe did not attack.
+
+Limits:
+
+- The Claude Code docs say Bash sandboxing "isn't a security boundary". Use this for
+  skills and fixtures you trust. Run a hostile one in a container or a virtual machine.
+- `tool_calls` gives the order of the calls by name. A model often edits with `sed`
+  in a `Bash` call, which reads `Bash`, not `Edit`. Count both when you look for the
+  first edit.
+- The sandbox puts empty placeholders such as `.bashrc` and `.mcp.json` in the
+  workspace while a command runs, so `ls -A` lists files that the fixture lacks.
+- A tool under your home folder, such as a `uv` Python, is not readable. The child gets
+  the system one. `/etc/passwd` is not readable either, so `id -un` fails.
+
+A run with tools or a fixture, `skill-read` included, needs Claude Code 2.1.257
+or later, for the setting that blocks reads outside the workspace. A skill's own
+`allowed-tools` does not lift that block. After the run, only `Read` calls are
+checked again for a path outside; `Grep` and `Glob` are not.
+
+A symlink in the fixture is copied as a link. It must be relative and have its
+target in the fixture, or the run stops before the model starts.
 
 A scenario may declare `proof_points`: a list of `{id, desc, pattern}`. The
 loader refuses an empty list, a repeated id, or a pattern that does not
@@ -2283,6 +2364,8 @@ the holdout only through the mechanism. Closing that gap needs a trusted
 controller that owns task definitions, scoring, and result files, and hands the
 optimizer only the optimize group. See ADR-087 Open Requirement 1. Until then,
 do not cite a run of this loop as evidence against an adversarial optimizer.
+`Thresholdout`, the paper's mechanism, is unadopted. A [parameter study](../../.project-toolkit/analysis/7685-thresholdout-noise-parameter-study.md)
+found no clear power gain from its noise at 4 to 200 held-out tasks.
 
 Four further refusals close holes that open once a loop runs many steps:
 
@@ -2353,9 +2436,16 @@ Four further refusals close holes that open once a loop runs many steps:
   as that first invocation. The root is relocatable: `$EVAL_LEDGER_DIR` moves
   it, `$XDG_STATE_HOME` moves it, and so does anything that changes the home
   directory, which is how the tests stay isolated and equally how anyone who
-  sets one starts over. And a stale lock left by a killed process is reported
-  rather than broken, so clearing it by hand is a deliberate act with no
-  record.
+  sets one starts over. And the lock is not a boundary against a caller who
+  edits the ledger itself.
+
+  A killed gate needs no cleanup. Its lock expires 60 seconds after the last
+  renewal, and the next gate takes over and appends a line to
+  `<key>.takeovers.jsonl` in the ledger root. A gate that was only paused, and
+  lost its lock before its ledger write, exits 2 and charges nothing. Do not
+  run a version from before this lease against the same root, or remove a
+  `<key>.guard` file while a gate is running
+  ([ADR-133](../../.project-toolkit/architecture/ADR-133-fenced-lease-consultation-ledger.md)).
 
   ```bash
   optimize-artifact.py gate --incumbent inc.json --candidate cand.json \

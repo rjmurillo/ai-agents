@@ -1,0 +1,25 @@
+{
+ "frozen": "2026-12-24",
+ "settings": {
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "arm": "toolkit",
+  "run_seconds": 480,
+  "max_run_usd": 2.0
+ },
+ "allowed_repeats": 1,
+ "budget": {
+  "times": 2,
+  "plus": 4,
+  "steps": "the reference route, one action in each step"
+ },
+ "admission": {
+  "reps": 3,
+  "min_hard_runs": 2,
+  "hard_run": "the run did not pass, or it hit the dead route and used more calls than the budget"
+ },
+ "split": {
+  "rule": "a signature is held out when the SHA-256 of its name is an even number",
+  "unit": "signature"
+ }
+}

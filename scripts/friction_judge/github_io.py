@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeAlias
 
 from scripts.friction_judge.findings import scrub_home
+from scripts.github_core.api import is_rate_limit_refusal
 from scripts.validation.subprocess_runner import _run_subprocess
 
 if TYPE_CHECKING:
@@ -69,6 +70,16 @@ class _Completed(NamedTuple):
 
 
 Runner: TypeAlias = "Callable[[Sequence[str]], ProcessResult]"
+
+
+def token_denied(detail: str) -> bool:
+    """Tell whether GitHub refused what the token may do, and not how often it asks.
+
+    Returns:
+        True for a personal access token denial that is not a rate limit.
+    """
+    denied = "resource not accessible by personal access token" in detail.lower()
+    return denied and not is_rate_limit_refusal(detail)
 
 
 def identity_marker(text: str) -> str | None:
@@ -268,11 +279,19 @@ class GitHub:
     def set_labels(self, number: int, labels: Sequence[str]) -> None:
         """Apply ``labels`` to an existing issue. A missing label is created.
 
+        The first label puts the issue in the factory queue, so it goes last, in its own
+        call. ``set_issue_labels.py`` goes on after a label fails, so one call could queue
+        an issue without its ``friction:unmeasured`` label.
+
         Raises:
             LabelError: The labels did not apply.
         """
         try:
-            self.call("issue/set_issue_labels.py", "--issue", str(number), "--labels", *labels)
+            for batch in (labels[1:], labels[:1]):
+                if batch:
+                    self.call(
+                        "issue/set_issue_labels.py", "--issue", str(number), "--labels", *batch
+                    )
         except GitHubError as exc:
             message = f"issue #{number} exists without labels: {exc}"
             raise LabelError(number, message) from exc

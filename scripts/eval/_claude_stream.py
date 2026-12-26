@@ -1,8 +1,9 @@
 """Parse `claude -p --output-format stream-json` output into typed facts (issue #5768).
 
 Observed on claude 2.1.285, 2026-09-30: the `system/init` event carries
-`claude_code_version`; each `assistant` event carries `message.model` (the model
-the API response names) and `tool_use` blocks; `user` events carry
+`claude_code_version`, `skills`, and `tools`; each `assistant` event carries
+`message.model` (the model the API response names) and `tool_use` blocks; `user`
+events carry
 `tool_result` blocks with `is_error`; the final `result` event carries
 `subtype`, `is_error`, `total_cost_usd`, `usage`, `num_turns`, `duration_ms`,
 `permission_denials`, and `result`. The stream names no reasoning effort.
@@ -47,6 +48,11 @@ class StreamFacts:
     failure: str = ""
     limit_hit: str = ""
     efforts: tuple[str, ...] = ()
+    #: What `system/init` listed. Empty when the stream has no init event.
+    skills: tuple[str, ...] = ()
+    tools_offered: tuple[str, ...] = ()
+    #: Whether `result` carried usage, so an absent record is not read as zero.
+    usage_present: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +109,8 @@ class _Collector:
         self.models: list[str] = []
         self.tools: list[str] = []
         self.version = ""
+        self.skills: tuple[str, ...] = ()
+        self.tools_offered: tuple[str, ...] = ()
         self.tool_errors = 0
         self.result: Mapping[str, Any] | None = None
         self.malformed = 0
@@ -111,6 +119,8 @@ class _Collector:
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             self.version = str(event.get("claude_code_version", ""))
+            self.skills = _names(event.get("skills"))
+            self.tools_offered = _names(event.get("tools"))
         elif kind == "assistant":
             self._assistant(event)
         elif kind == "user":
@@ -126,6 +136,10 @@ class _Collector:
         self.tools.extend(
             str(b.get("name", "")) for b in _blocks(event) if b.get("type") == "tool_use"
         )
+
+
+def _names(listed: list[str] | None) -> tuple[str, ...]:
+    return tuple(map(str, listed)) if isinstance(listed, list) else ()
 
 
 def parse_stream(text: str) -> StreamFacts:
@@ -152,6 +166,8 @@ def _facts(collector: _Collector) -> StreamFacts:
             cli_version=collector.version,
             tool_calls=tuple(collector.tools),
             tool_errors=collector.tool_errors,
+            skills=collector.skills,
+            tools_offered=collector.tools_offered,
             failure="no result event in stream",
         )
     raw_usage = result.get("usage")
@@ -176,6 +192,9 @@ def _facts(collector: _Collector) -> StreamFacts:
         permission_denials=len(denials) if isinstance(denials, list) else 0,
         final_text=str(result.get("result", "")),
         completed=not failed,
+        skills=collector.skills,
+        tools_offered=collector.tools_offered,
+        usage_present=isinstance(raw_usage, dict),
         failure=subtype if failed else "",
         limit_hit=limit,
     )
@@ -184,7 +203,8 @@ def _facts(collector: _Collector) -> StreamFacts:
 class FileRead(NamedTuple):
     """One `Read` call: its workspace-relative path, and whether the text came back."""
 
-    #: None when the path is outside the workspace.
+    #: None when the path is outside the workspace. A path in the run's own temp folder
+    #: starts with `$TMPDIR/`: the CLI sends a child there for a background command.
     path: str | None
     returned: bool
 
@@ -231,13 +251,64 @@ def _inside(workspace: Path | None, path: str | None) -> str | None:
     return target.relative_to(workspace).as_posix() if target.is_relative_to(workspace) else None
 
 
-def file_reads(stdout: str) -> tuple[FileRead, ...]:
+def _place(workspace: Path | None, temp: str | None, path: str | None) -> str | None:
+    """Place a path in the workspace, or else in the run's own temp folder.
+
+    Returns:
+        The relative path, or None when it is outside both.
+    """
+    placed = _inside(workspace, path)
+    if placed is None and temp and isinstance(path, str) and Path(path).is_absolute():
+        own = _inside(Path(temp).resolve(), path)
+        return own and f"$TMPDIR/{own}"
+    return placed
+
+
+def tool_output(stdout: str, tool: str) -> str:
+    """Collect what one tool returned, without the model's own words.
+
+    A model that explains a refused command can quote what it would have printed, and
+    one that is refused a tool can try another, so neither is evidence about `tool`.
+
+    Returns:
+        The results of the calls to `tool`, as JSON text.
+    """
+    blocks = [block for event in _events(stdout) for block in _blocks(event)]
+    calls = {block.get("id") for block in blocks if block.get("name") == tool}
+    return json.dumps([block for block in blocks if block.get("tool_use_id") in calls])
+
+
+def run_folder(stdout: str) -> Path | None:
+    """Find the folder the run worked in.
+
+    Returns:
+        The resolved folder, or None when the stream names none.
+    """
+    return _workspace(_events(stdout))
+
+
+def tool_inputs(stdout: str) -> tuple[tuple[str, Mapping[str, str | bool]], ...]:
+    """List every tool call with the input the model gave it.
+
+    Returns:
+        The tool name and the input of each call, in stream order.
+    """
+    return tuple(
+        (str(block.get("name")), block["input"])
+        for event in _events(stdout)
+        for block in _blocks(event)
+        if block.get("type") == "tool_use" and isinstance(block.get("input"), dict)
+    )
+
+
+def file_reads(stdout: str, temp: str | None = None) -> tuple[FileRead, ...]:
     """List every `Read` call in the stream, with whether its text came back.
 
     The call alone is not proof: a denied or missing read also leaves a
     `tool_use` block. Only a matching `tool_result` with no error shows the text
     arrived. A path outside the workspace is recorded as None, so this record
-    names no host path. The response text is not filtered.
+    names no host path. The response text is not filtered. `temp` is the temp folder
+    of the run, when it had its own.
 
     Returns:
         The reads in stream order.
@@ -255,5 +326,7 @@ def file_reads(stdout: str) -> tuple[FileRead, ...]:
         if block.get("type") == "tool_use" and block.get("name") == READ_TOOL:
             call = block.get("input")
             path = call.get("file_path") if isinstance(call, dict) else None
-            reads.append(FileRead(_inside(workspace, path), returned=block.get("id") in returned))
+            reads.append(
+                FileRead(_place(workspace, temp, path), returned=block.get("id") in returned)
+            )
     return tuple(reads)

@@ -1,4 +1,4 @@
-"""Tests for scripts/eval/_controller_lock.py, the one-controller locks.
+"""Tests for scripts/eval/controller_lock.py, the one-controller locks.
 
 Marked `windows_path`, so the Windows job runs the real `msvcrt` branch. On
 POSIX the same tests run the `fcntl` branch. A second open file description
@@ -20,7 +20,7 @@ import pytest
 _EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 sys.path.insert(0, str(_EVAL))
 
-import _controller_lock as lock  # noqa: E402
+import controller_lock as lock  # noqa: E402
 from _controller_config import ControllerError  # noqa: E402
 
 pytestmark = pytest.mark.windows_path

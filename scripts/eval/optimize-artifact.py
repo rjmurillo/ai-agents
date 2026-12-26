@@ -62,7 +62,7 @@ import re
 import stat
 import sys
 import tempfile
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from pathlib import Path
@@ -99,6 +99,7 @@ from _optimizer_core import (
     score,
     split_tasks,
 )
+from ledger_lease import LEASE_SECONDS, Lease, LeaseHeldError, LeaseLostError, acquire
 
 _GATE_GROUP = "sel"
 _GATE_LEDGER_SUFFIX = ".ledger"
@@ -1123,7 +1124,7 @@ def _refuse_degraded_agent_report(report: Mapping[str, object]) -> None:
     if json.dumps(incomplete) != "false":
         message = (
             "refusing to extract incomplete agent report: the spend ceiling stopped "
-            "the run before every planned call; rerun with a higher --ceiling-usd"
+            "the run before every planned call; rerun with a higher --ceiling-usd or none"
         )
         raise ConfigError(message)
     if "error_count" not in report:
@@ -1882,12 +1883,10 @@ def _lock_held(
 
     An exclusive create is the lock rather than ``fcntl``, which is POSIX only.
     A stale lock left by a killed process is reported rather than broken, since
-    guessing that the holder is gone is how a lock becomes advisory.
-
-    The two messages are the caller's because the two callers do not agree on
-    what may be said. A ledger lock's name digests held-out membership and has
-    to be withheld; a buffer lock's name came from the command line and
-    withholding it would turn a stale lock into a puzzle.
+    guessing that the holder is gone is how a lock becomes advisory. The
+    rejection buffer is the only caller. The consultation ledger uses the lease
+    in `ledger_lease.py`, which can expire because its writes are fenced; a
+    buffer append is not (ADR-133).
 
     Every failure to take the lock is a `ConfigError`, which is what the rest
     of this module does: `_read_buffer` reports "could not read", and
@@ -1899,8 +1898,7 @@ def _lock_held(
     promises a JSON document and exited 1, the code a loop reads as a decision
     rather than a crash. Converting here rather than at the new call site is
     the same argument the scrub makes: a wrapper covers the caller someone
-    remembered. `_digest_scrubbed` catches `ConfigError` as well, so the ledger
-    caller's redaction survives the change.
+    remembered.
 
     A thirty-fourth review found that fix incomplete. The lock has five
     filesystem stages, and it had converted three: a close-only failure still
@@ -1968,57 +1966,90 @@ def _lock_held(
 
 
 @contextmanager
-def _ledger_held(holdout_key: str) -> Iterator[None]:
-    """Serialize the read, compare, and write of one ledger.
+def _ledger_held(holdout_key: str) -> Generator[Lease]:
+    """Serialize the read, compare, and write of one ledger under a lease.
 
     Without this, two gates started together both read the same count, both
     compare, and both write count + 1, so N concurrent gates spend one
     consultation between them.
 
-    The mechanism is `_lock_held`, shared with the rejection buffer. It was not
-    shared originally, and the cost was measurable: a thirty-first review found
-    `buffer-add` performing the same read-modify-write with no lock, losing a
-    rejection and reporting it stored. The analysis that would have prevented
-    it was already written here, one screen away, about a different file. What
-    stays here is what only the ledger needs: the digest scrub, and messages
-    that withhold a name the buffer's messages may print.
+    The lease expires, so a killed gate blocks the next one for a minute rather
+    than until someone clears it. Every ledger write must run inside the
+    yielded lease's `fenced`, which refuses once another gate has taken over
+    (ADR-133). What stays here is what only the ledger needs: the digest scrub,
+    and messages that withhold a name the buffer's messages may print.
+
+    Yields:
+        The lease every ledger write must go through.
+
+    Raises:
+        ConfigError: The lock is held, was lost, or could not be read or written.
     """
     lock = _ledger_root() / f"{holdout_key}.lock"
     # The scrub spans the whole lifecycle, not just the acquire. A seventh
-    # review found the release outside it: the unlink in the finally block
-    # names the lock, the lock's name is the digest, and main() does not catch
-    # OSError, so a cleanup failure printed the group as an uncaught traceback.
-    # A tenth review found the mkdir outside it too, which cost more than the
-    # leak: an unwritable ledger root raised PermissionError past main's
-    # handler list, so a read-only home returned a traceback where the module
-    # docstring promises a JSON error document.
-    # The contention branch nests inside because its own message carries no
-    # digest and an operator needs it to clear a stale lock.
+    # review found the release outside it: the unlink names the lock, the
+    # lock's name is the digest, and main() does not catch OSError, so a
+    # cleanup failure printed the group as an uncaught traceback. A tenth
+    # review found the mkdir outside it too, which cost more than the leak: an
+    # unwritable ledger root raised PermissionError past main's handler list,
+    # so a read-only home returned a traceback where the module docstring
+    # promises a JSON error document.
     with _digest_scrubbed(holdout_key):
-        contention = (
-            f"another gate holds a lock under {lock.parent}; consultations "
-            f"against one held-out group are serialized so a concurrent "
-            f"pair cannot spend one budget twice. Remove the lock file "
-            f"there if no gate is running. Its name is withheld: the name "
-            f"digests the held-out membership, and an unsalted digest of a "
-            f"set the caller can enumerate is that set."
-        )
-
-        def cleanup_warning(exc: OSError) -> str:
-            # Named by its directory rather than by itself, because naming a
-            # directory was justified in review by the claim that a directory
-            # carries no digest, and a tenth review falsified it:
-            # $EVAL_LEDGER_DIR can name one. Hence _warn, which scrubs.
-            return (
-                f"warning: could not remove the lock under {lock.parent} "
-                f"({exc.strerror or exc.errno}); the next gate against "
-                f"this held-out group reports contention until it is "
-                f"removed. Its name is withheld: the name digests the "
-                f"membership."
+        lease = _acquire_ledger(lock)
+        try:
+            yield lease
+        except LeaseLostError:
+            # Raised before the charge and before the held-out read, so this
+            # gate bought nothing. Severed: a lost lease has no other cause.
+            message = (
+                f"this gate stopped renewing its lock under {lock.parent} and "
+                f"lost it to another gate or to a hand, so it charged nothing "
+                f"and compared nothing. Run it again."
             )
+            raise ConfigError(message) from None
+        finally:
+            _release_ledger(lease, lock)
 
-        with _lock_held(lock, contention, cleanup_warning):
-            yield
+
+def _acquire_ledger(lock: Path) -> Lease:
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lease: Lease = acquire(lock)
+    except LeaseHeldError:
+        message = (
+            f"another gate holds a lock under {lock.parent}; consultations "
+            f"against one held-out group are serialized so a concurrent pair "
+            f"cannot spend one budget twice. The lock expires "
+            f"{LEASE_SECONDS:g} seconds after its holder last renewed it, so "
+            f"run this again then; nothing needs removing. Its name is "
+            f"withheld: the name digests the held-out membership, and an "
+            f"unsalted digest of a set the caller can enumerate is that set."
+        )
+        raise ConfigError(message) from None
+    except OSError as exc:
+        raise ConfigError(_lock_refused(lock, exc)) from exc
+    return lease
+
+
+def _release_ledger(lease: Lease, lock: Path) -> None:
+    """Release the lease, or say why not without replacing the gate's answer.
+
+    The command's own document may already be on stdout. A second one after it
+    would break every reader of the first, so a failure goes to stderr.
+    """
+    try:
+        lease.release()
+    except OSError as exc:
+        # Named by its directory, because the file name is the digest. A tenth
+        # review found $EVAL_LEDGER_DIR can name one too. Hence _warn, which
+        # scrubs.
+        _warn(
+            f"warning: could not remove the lock under {lock.parent} "
+            f"({exc.strerror or exc.errno}); "
+            f"the next gate against this held-out group reports contention "
+            f"until it expires, {LEASE_SECONDS:g} seconds after its last "
+            f"renewal. Its name is withheld: the name digests the membership."
+        )
 
 
 def _read_ledger(path: Path, holdout_key: str, cap: int, max_p: float | None) -> int:
@@ -2202,8 +2233,8 @@ def cmd_gate(args: argparse.Namespace) -> int:
 
     # The lock spans read, compare, and write. A drifted split never reaches it
     # because that refusal reads no ledger and spends nothing.
-    with _ledger_held(_holdout_key(split)):
-        return _gate_decision(args, split)
+    with _ledger_held(_holdout_key(split)) as lease:
+        return _gate_decision(args, split, lease)
 
 
 def cmd_gate_budget(args: argparse.Namespace) -> int:
@@ -2339,7 +2370,7 @@ def _corpus_refusal() -> dict[str, object]:
     }
 
 
-def _gate_decision(args: argparse.Namespace, split: dict[str, Any]) -> int:
+def _gate_decision(args: argparse.Namespace, split: dict[str, Any], lease: Lease) -> int:
     """Spend at most one consultation and report what it bought."""
     holdout_key = _holdout_key(split)
     ledger = _ledger_path(holdout_key)
@@ -2445,7 +2476,7 @@ def _gate_decision(args: argparse.Namespace, split: dict[str, Any]) -> int:
     # comparison for free. And any refusal decided after scoring was equally
     # free, which is what made the reveal below worth buying.
     spent_after = spent + 1
-    with _digest_scrubbed(holdout_key):
+    with _digest_scrubbed(holdout_key), lease.fenced():
         _write_ledger(ledger, holdout_key, spent_after, args.max_consultations, args.max_p)
     # Derived rather than written as 1 twice below. The charge and the ledger
     # would then be two numbers that have to agree, and this session has
@@ -2634,18 +2665,19 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     # The lock spans the read, the compare, and the write, so two reports
     # started together cannot both find an unspent budget and both reveal.
-    with _ledger_held(holdout_key):
-        return _report_reveal(args, split, holdout_key, test_ids, pin)
+    with _ledger_held(holdout_key) as lease:
+        return _report_reveal(args, split, test_ids, pin, lease)
 
 
 def _report_reveal(
     args: argparse.Namespace,
     split: dict[str, Any],
-    holdout_key: str,
     test_ids: list[str],
     pin: object,
+    lease: Lease,
 ) -> int:
     """Spend the one reveal and report what it bought."""
+    holdout_key = _holdout_key(split, _REPORT_GROUP)
     ledger = _ledger_path(holdout_key, _REPORT_LEDGER_SUFFIX)
     try:
         with _digest_scrubbed(holdout_key):
@@ -2689,7 +2721,7 @@ def _report_reveal(
     # Charge before reading the group, not after emitting a number. A crash
     # between the two would otherwise leave the group read and the reveal
     # unrecorded, and the retry would get it free.
-    with _digest_scrubbed(holdout_key):
+    with _digest_scrubbed(holdout_key), lease.fenced():
         _write_ledger(ledger, holdout_key, spent + 1, _REPORT_BUDGET, None)
 
     if not _covers_holdout(results, test_ids):

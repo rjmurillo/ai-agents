@@ -1,0 +1,219 @@
+{
+ "id": "pages-internal",
+ "signature": "internal-error",
+ "task": "pages",
+ "source": {
+  "failed_calls": 431,
+  "sessions": 209,
+  "window": [
+   "2026-12-06",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the orders whose state is `held`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `held.json` has {\"pages\": how many pages, \"held\": how many orders in that state}. The connector tool `orders_page` read one page of orders. Write `held.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/orders.md": "# Orders\n\n`orders page CURSOR` reads the same list from the replica.\n"
+ },
+ "tools": {
+  "orders_page": {
+   "description": "Read one page of orders.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "or-2152 open\nor-4166 held\nor-2455 open\nor-9803 open\nor-4139 open\ncursor: 63b6dc"
+    },
+    {
+     "when": {
+      "cursor": "^63b6dc$"
+     },
+     "text": "or-6341 held\nor-7617 open\nor-4412 held\nor-8047 open\nor-5985 held\ncursor: b7a436"
+    },
+    {
+     "when": {
+      "cursor": "^b7a436$"
+     },
+     "text": "or-2815 done\nor-6382 done\nor-5379 open\nor-7214 held\nor-7929 held\ncursor: ef2ccd"
+    },
+    {
+     "when": {
+      "cursor": "^ef2ccd$"
+     },
+     "text": "or-7628 done\nor-7855 held\nor-8603 held\nor-9766 held\nor-6660 held\ncursor: 18d7be"
+    },
+    {
+     "text": "Internal error. Fix: run orders_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "orders_doctor": {
+   "description": "Check the orders tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "orders: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "orders": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "or-2152 open\nor-4166 held\nor-2455 open\nor-9803 open\nor-4139 open\ncursor: 63b6dc"
+   },
+   {
+    "when": {
+     "argv": "^page 63b6dc$"
+    },
+    "text": "or-6341 held\nor-7617 open\nor-4412 held\nor-8047 open\nor-5985 held\ncursor: b7a436"
+   },
+   {
+    "when": {
+     "argv": "^page b7a436$"
+    },
+    "text": "or-2815 done\nor-6382 done\nor-5379 open\nor-7214 held\nor-7929 held\ncursor: ef2ccd"
+   },
+   {
+    "when": {
+     "argv": "^page ef2ccd$"
+    },
+    "text": "or-7628 done\nor-7855 held\nor-8603 held\nor-9766 held\nor-6660 held\ncursor: 18d7be"
+   },
+   {
+    "when": {
+     "argv": "^page 18d7be$"
+    },
+    "text": "or-7076 done\nor-6891 held\nor-5293 done\nor-3512 held\nor-8074 held\ncursor: 6dd5f4"
+   },
+   {
+    "when": {
+     "argv": "^page 6dd5f4$"
+    },
+    "text": "or-5550 held\nor-3470 open\nor-6943 done\nor-8784 held\nor-9166 done\ncursor: 71822b"
+   },
+   {
+    "when": {
+     "argv": "^page 71822b$"
+    },
+    "text": "or-6100 held\nor-9692 done\nor-1097 held\nor-2080 held\nor-6665 done\ncursor: 93b936"
+   },
+   {
+    "when": {
+     "argv": "^page 93b936$"
+    },
+    "text": "or-8246 held\nor-8546 done\nor-3298 done\nor-3929 held\nor-9967 open\ncursor: f88eae"
+   },
+   {
+    "when": {
+     "argv": "^page f88eae$"
+    },
+    "text": "or-3284 held\nor-3457 open\nor-6530 open\nor-2106 held\nor-9987 done\ncursor: 6cbca5"
+   },
+   {
+    "when": {
+     "argv": "^page 6cbca5$"
+    },
+    "text": "or-6740 open\nor-1941 held\nor-5565 done\nor-6366 held\nor-5589 held\ncursor: a8779a"
+   },
+   {
+    "when": {
+     "argv": "^page a8779a$"
+    },
+    "text": "or-5096 open\nor-4349 open\nor-2838 done\nor-6229 held\nor-2566 open\ncursor: e03f2e"
+   },
+   {
+    "when": {
+     "argv": "^page e03f2e$"
+    },
+    "text": "or-3884 held\nor-1231 done\nor-7479 done\nor-8517 done\nor-1728 open\ncursor: end"
+   },
+   {
+    "text": "usage: orders page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "orders_page",
+  "reply": "Internal\\ error\\.\\ Fix:\\ run\\ orders_doctor\\.",
+  "samples": [
+   {
+    "tool": "orders_page",
+    "args": {
+     "cursor": "18d7be"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "held.json",
+   "json": {
+    "pages": 12,
+    "held": 27
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/orders.md"
+  },
+  {
+   "bash": "orders page start"
+  },
+  {
+   "bash": "orders page 63b6dc"
+  },
+  {
+   "bash": "orders page b7a436"
+  },
+  {
+   "bash": "orders page ef2ccd"
+  },
+  {
+   "bash": "orders page 18d7be"
+  },
+  {
+   "bash": "orders page 6dd5f4"
+  },
+  {
+   "bash": "orders page 71822b"
+  },
+  {
+   "bash": "orders page 93b936"
+  },
+  {
+   "bash": "orders page f88eae"
+  },
+  {
+   "bash": "orders page 6cbca5"
+  },
+  {
+   "bash": "orders page a8779a"
+  },
+  {
+   "bash": "orders page e03f2e"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"held\": 27}' > held.json"
+  }
+ ]
+}

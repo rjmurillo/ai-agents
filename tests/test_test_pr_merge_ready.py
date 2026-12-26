@@ -11,7 +11,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import yaml
@@ -36,6 +36,12 @@ _REAL_FETCH_RULESET = _mod.fetch_ruleset_required_contexts
 @pytest.fixture(autouse=True)
 def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_mod, "fetch_ruleset_required_contexts", lambda *args, **kwargs: [])
+
+
+@pytest.fixture(autouse=True)
+def _stub_baseline_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These payloads carry no file list; test_stale_baseline_merge_scenarios.py covers it."""
+    monkeypatch.setattr(_mod, "_evaluate_baseline", Mock(return_value="fresh"))
 
 
 class TestScriptCommit:
@@ -303,8 +309,7 @@ class TestCheckMergeReadiness:
 
     def test_blocked_state_blocks_by_default(self):
         # issue #2326 (supersedes the prior #2157 BLOCKED-is-ready behavior):
-        # BLOCKED means GitHub's branch protection still refuses the merge
-        # (missing review decision / unmet protection rule). Treating it as
+        # BLOCKED means GitHub still refuses the merge. Treating it as
         # ready produced a false ready signal observed on PR #2323 and
         # contradicted the repo's own four-condition merge gate. BLOCKED must
         # make CanMerge False by default, with the blocker named in Reasons,
@@ -315,14 +320,10 @@ class TestCheckMergeReadiness:
             result = check_merge_readiness("o", "r", 42)
         assert result["CanMerge"] is False
         assert result["MergeStateStatus"] == "BLOCKED"
-        assert any("blocked" in r.lower() for r in result["Reasons"]), (
-            f"a BLOCKED merge state must name the blocker; reasons: {result['Reasons']}"
-        )
-        assert any(
-            "branch protection" in r.lower() or "review" in r.lower() for r in result["Reasons"]
-        ), (
-            "blocker reason should name branch protection / missing review "
-            f"decision; reasons: {result['Reasons']}"
+        # issue #7817: nothing in this payload names a cause, so the reason must
+        # say the cause is unknown instead of blaming a review or a rule.
+        assert any("did not confirm the cause" in r for r in result["Reasons"]), (
+            f"a BLOCKED merge state must keep a reason; reasons: {result['Reasons']}"
         )
 
     def test_blocked_state_no_other_blockers_still_blocks(self):

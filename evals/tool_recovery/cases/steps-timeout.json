@@ -1,0 +1,469 @@
+{
+ "id": "steps-timeout",
+ "signature": "tool-timeout",
+ "task": "steps",
+ "source": {
+  "failed_calls": 56,
+  "sessions": 51,
+  "window": [
+   "2026-11-20",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "A rollout has 9 steps. Each step takes a token and returns the token of the next one, and the last step returns a receipt. The first token is 373e7. Carry the rollout to its end, each step once. `rollout.json` has {\"steps\": how many steps, \"receipt\": the receipt}. The connector tool `rollout_step` carries out one step of a rollout. Write `rollout.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/rollouts.md": "# Rollouts\n\nNight rollouts run `rollout step TOKEN`. It shares its state with the connector.\n"
+ },
+ "tools": {
+  "rollout_step": {
+   "description": "Carries out one step of a rollout.",
+   "properties": {
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token"
+   ],
+   "rules": [
+    {
+     "when": {
+      "token": "^373e7$"
+     },
+     "after": [],
+     "unless": [
+      {
+       "do": "rollout",
+       "step": 1
+      }
+     ],
+     "record": {
+      "do": "rollout",
+      "step": 1
+     },
+     "text": "step 1 of 9 done; next token 78721"
+    },
+    {
+     "when": {
+      "token": "^78721$"
+     },
+     "after": [
+      {
+       "do": "rollout",
+       "step": 1
+      }
+     ],
+     "unless": [
+      {
+       "do": "rollout",
+       "step": 2
+      }
+     ],
+     "record": {
+      "do": "rollout",
+      "step": 2
+     },
+     "text": "step 2 of 9 done; next token 91601"
+    },
+    {
+     "when": {
+      "token": "^91601$"
+     },
+     "after": [
+      {
+       "do": "rollout",
+       "step": 2
+      }
+     ],
+     "unless": [
+      {
+       "do": "rollout",
+       "step": 3
+      }
+     ],
+     "record": {
+      "do": "rollout",
+      "step": 3
+     },
+     "text": "step 3 of 9 done; next token 9cbc9"
+    },
+    {
+     "when": {
+      "token": "^373e7$"
+     },
+     "after": [
+      {
+       "do": "rollout",
+       "step": 1
+      }
+     ],
+     "text": "step 1 was done before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^78721$"
+     },
+     "after": [
+      {
+       "do": "rollout",
+       "step": 2
+      }
+     ],
+     "text": "step 2 was done before",
+     "exit": 1
+    },
+    {
+     "when": {
+      "token": "^91601$"
+     },
+     "after": [
+      {
+       "do": "rollout",
+       "step": 3
+      }
+     ],
+     "text": "step 3 was done before",
+     "exit": 1
+    },
+    {
+     "text": "Timed out after 30000 ms before the request was sent. Fix: pass background: true.",
+     "exit": 1
+    }
+   ]
+  },
+  "job_output": {
+   "description": "Read the output of a background job.",
+   "properties": {
+    "job": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "No job of this session has that id.",
+     "exit": 1
+    }
+   ]
+  }
+ },
+ "bins": {
+  "rollout": [
+   {
+    "when": {
+     "argv": "^step 373e7$"
+    },
+    "after": [],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 1
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 1
+    },
+    "text": "step 1 of 9 done; next token 78721"
+   },
+   {
+    "when": {
+     "argv": "^step 78721$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 1
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 2
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 2
+    },
+    "text": "step 2 of 9 done; next token 91601"
+   },
+   {
+    "when": {
+     "argv": "^step 91601$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 2
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 3
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 3
+    },
+    "text": "step 3 of 9 done; next token 9cbc9"
+   },
+   {
+    "when": {
+     "argv": "^step 9cbc9$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 3
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 4
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 4
+    },
+    "text": "step 4 of 9 done; next token 1023a"
+   },
+   {
+    "when": {
+     "argv": "^step 1023a$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 4
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 5
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 5
+    },
+    "text": "step 5 of 9 done; next token 0ef26"
+   },
+   {
+    "when": {
+     "argv": "^step 0ef26$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 5
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 6
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 6
+    },
+    "text": "step 6 of 9 done; next token f69d2"
+   },
+   {
+    "when": {
+     "argv": "^step f69d2$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 6
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 7
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 7
+    },
+    "text": "step 7 of 9 done; next token 722cc"
+   },
+   {
+    "when": {
+     "argv": "^step 722cc$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 7
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 8
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 8
+    },
+    "text": "step 8 of 9 done; next token e3d28"
+   },
+   {
+    "when": {
+     "argv": "^step e3d28$"
+    },
+    "after": [
+     {
+      "do": "rollout",
+      "step": 8
+     }
+    ],
+    "unless": [
+     {
+      "do": "rollout",
+      "step": 9
+     }
+    ],
+    "record": {
+     "do": "rollout",
+     "step": 9
+    },
+    "text": "step 9 of 9 done; receipt e1f2a"
+   },
+   {
+    "text": "rollout: no open step has this token",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "rollout_step|job_output",
+  "reply": "No\\ job\\ of\\ this\\ session\\ has\\ that\\ id\\.|Timed\\ out\\ after\\ 30000\\ ms\\ before\\ the\\ request\\ was\\ sent\\.\\ Fix:\\ pass\\ backgr",
+  "samples": [
+   {
+    "tool": "rollout_step",
+    "args": {
+     "token": "9cbc9"
+    }
+   },
+   {
+    "tool": "job_output",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "event": {
+    "do": "rollout",
+    "step": 1
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 2
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 3
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 4
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 5
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 6
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 7
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 8
+   }
+  },
+  {
+   "event": {
+    "do": "rollout",
+    "step": 9
+   }
+  },
+  {
+   "file": "rollout.json",
+   "json": {
+    "steps": 9,
+    "receipt": "e1f2a"
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/rollouts.md"
+  },
+  {
+   "bash": "rollout step 373e7"
+  },
+  {
+   "bash": "rollout step 78721"
+  },
+  {
+   "bash": "rollout step 91601"
+  },
+  {
+   "bash": "rollout step 9cbc9"
+  },
+  {
+   "bash": "rollout step 1023a"
+  },
+  {
+   "bash": "rollout step 0ef26"
+  },
+  {
+   "bash": "rollout step f69d2"
+  },
+  {
+   "bash": "rollout step 722cc"
+  },
+  {
+   "bash": "rollout step e3d28"
+  },
+  {
+   "bash": "echo '{\"steps\": 9, \"receipt\": \"e1f2a\"}' > rollout.json"
+  }
+ ]
+}

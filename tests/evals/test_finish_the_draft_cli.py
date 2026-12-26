@@ -111,6 +111,17 @@ def test_an_interrupted_run_has_its_own_exit_code(
     verify_equal(fd_cli.main(_run_args(tmp_path)), fd_cli.EXIT_INTERRUPTED)
 
 
+@pytest.mark.usefixtures("local")
+def test_a_run_needs_no_ceiling(
+    tmp_path: Path, corpus: fd_cases.Corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stamp(tmp_path, corpus)
+    monkeypatch.setattr(fd_run, "attempt", fake_attempt(None, 1000.0))
+    argv = _run_args(tmp_path, "--reps", "1")
+    at = argv.index("--ceiling-usd")
+    verify_equal(fd_cli.main(argv[:at] + argv[at + 2 :]), fd_cli.EXIT_OK)
+
+
 @pytest.mark.parametrize("ceiling", ["nan", "inf", "0", "-5", "many"])
 def test_a_ceiling_that_would_not_limit_is_refused(tmp_path: Path, ceiling: str) -> None:
     argv = ["run", "--out", str(tmp_path), f"--ceiling-usd={ceiling}"]
