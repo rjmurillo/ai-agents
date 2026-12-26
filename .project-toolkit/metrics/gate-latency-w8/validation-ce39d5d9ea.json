@@ -1,0 +1,268 @@
+{
+  "commit": "ce39d5d9eac6a5a1cbc48d473b0062aa4d643fd0",
+  "command": "uv run python scripts/validation/git_hook_policy.py pytest",
+  "seed_sha256": "da8bb13b9124311c3680c1423032739cd9f87f86aaad5e66853444d931aff7f2",
+  "seed_exit": 0,
+  "control_rule": "A listed test must fail after reversal and its full name must be absent from the clean selection log.",
+  "runs": {
+    "control": {
+      "exit": 0,
+      "seconds": 57.3,
+      "load": 8.81,
+      "log_sha256": "ddf371b22de328de19824a7a8ccbe3edcb3336f251e45d1a05caa637a7258090",
+      "selected": 6005,
+      "failed": [],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.3s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.1s",
+        "pytest partition tests/mutation: exit 0 in 13.3s",
+        "pytest partition tests: exit 0 in 56.7s"
+      ]
+    },
+    "S1": {
+      "exit": 1,
+      "seconds": 54.9,
+      "load": 14.75,
+      "log_sha256": "070c619fbbf7711f1da298694d5a69203234bfc31320ddc2e8861aca80af7bdd",
+      "selected": 6297,
+      "failed": [
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_dry_run_creates_parent_but_not_the_results_file",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_full_run_creates_nested_parent_and_writes_results",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_relative_nested_output_is_created_under_cwd",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_results_shape_matches_a_run_into_an_existing_folder",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestPrepareOutputPath::test_mkdir_failure_is_reported_as_a_runtime_error",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestPrepareOutputPath::test_none_and_empty_are_no_ops",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestSymlinkedOutput::test_dangling_symlink_gets_its_destination_folder_and_results",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_dangling_symlink_into_a_blocked_folder_exits_two[dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_dangling_symlink_into_a_blocked_folder_exits_two[full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[ancestor-is-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[ancestor-is-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[parent-is-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[parent-is-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two[existing-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two[existing-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two[new-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_folder_without_search_permission_exits_two[new-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_no_write_permission_exits_two[existing-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_no_write_permission_exits_two[existing-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_no_write_permission_exits_two[new-file-dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_no_write_permission_exits_two[new-file-full-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_output_that_is_a_folder_exits_two[dry-run]",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_output_that_is_a_folder_exits_two[full-run]"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.2s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.2s",
+        "pytest partition tests/mutation: exit 0 in 12.8s",
+        "pytest partition tests: exit 1 in 54.1s"
+      ],
+      "caught_by": [
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_full_run_creates_nested_parent_and_writes_results",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_relative_nested_output_is_created_under_cwd",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_dry_run_creates_parent_but_not_the_results_file",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_results_shape_matches_a_run_into_an_existing_folder",
+        "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[parent-is-file-full-run]"
+      ],
+      "listed_count": 5,
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "also_in_control": []
+    },
+    "S2": {
+      "exit": 1,
+      "seconds": 54.5,
+      "load": 12.21,
+      "log_sha256": "8c852b01439bd45bc82ac31859b9646feea76cf926ccabc1932ff9ba82d7c7c7",
+      "selected": 6150,
+      "failed": [
+        "tests/build_scripts/test_check_surface_parity.py::test_include_ignores_same_name_outside_surface",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include0]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include1]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include2]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[*.txt]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[gone.md]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[sub/**]",
+        "tests/build_scripts/test_check_surface_parity_inventory.py::test_cli_exits_1_on_dead_include_and_0_once_removed"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.1s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.1s",
+        "pytest partition tests/mutation: exit 0 in 12.6s",
+        "pytest partition tests: exit 1 in 53.7s"
+      ],
+      "caught_by": [
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include0]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include1]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include2]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[gone.md]",
+        "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[*.txt]"
+      ],
+      "listed_count": 5,
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "also_in_control": []
+    },
+    "S3": {
+      "exit": 1,
+      "seconds": 61.5,
+      "load": 9.89,
+      "log_sha256": "49f0de46702b317f70889de630cabc9b77fb2105f64d60efeb27cfe08bd87de7",
+      "selected": 6302,
+      "failed": [
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[double-then-merge]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-double]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-single]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[single-then-merge]"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.2s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.3s",
+        "pytest partition tests/mutation: exit 0 in 13.4s",
+        "pytest partition tests: exit 1 in 61.0s"
+      ],
+      "caught_by": [
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-double]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[double-then-merge]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-single]",
+        "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[single-then-merge]"
+      ],
+      "listed_count": 4,
+      "listed_selected": 4,
+      "listed_failed": 4,
+      "also_in_control": []
+    },
+    "S4": {
+      "exit": 1,
+      "seconds": 83.4,
+      "load": 15.88,
+      "log_sha256": "bfdf8164c5bda122cb2cf07ffb678c581424da7a1a66d8d79278b92c2bffb6b9",
+      "selected": 6105,
+      "failed": [
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero",
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree[None-src/claude]",
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree[src/copilot-cli-src/copilot-cli]"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.3s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.2s",
+        "pytest partition tests/mutation: exit 0 in 13.2s",
+        "pytest partition tests: exit 1 in 82.8s"
+      ],
+      "caught_by": [
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero",
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+      ],
+      "listed_count": 2,
+      "listed_selected": 2,
+      "listed_failed": 2,
+      "also_in_control": []
+    },
+    "S5": {
+      "exit": 1,
+      "seconds": 61.8,
+      "load": 15.17,
+      "log_sha256": "89c2bac066c144200048b9dea7cee193109a5efb9056d8a4f73173127c759901",
+      "selected": 6235,
+      "failed": [
+        "tests/validation/test_validate_review_marker_axes.py::test_main_require_axis_exit_1_when_absent",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_deep_marker_declares_every_axis",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_missing_required_axis_is_not_verified",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_required_axis_present_in_subset_passes",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_stale_marker_fails_even_when_axis_required"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.3s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.3s",
+        "pytest partition tests/mutation: exit 0 in 13.3s",
+        "pytest partition tests: exit 1 in 61.2s"
+      ],
+      "caught_by": [
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_deep_marker_declares_every_axis",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_missing_required_axis_is_not_verified",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_required_axis_present_in_subset_passes",
+        "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_stale_marker_fails_even_when_axis_required",
+        "tests/validation/test_validate_review_marker_axes.py::test_main_require_axis_exit_1_when_absent"
+      ],
+      "listed_count": 5,
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "also_in_control": []
+    },
+    "S6": {
+      "exit": 1,
+      "seconds": 56.6,
+      "load": 14.29,
+      "log_sha256": "65b5628566ba2398ab7f30b13d1e26e0b9b7fcf73719f63bed6ce04e70b6a3de",
+      "selected": 6087,
+      "failed": [
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_adds_the_ref_guard_tag",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_says_tree_jobs_were_skipped",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_with_several_deletes_adds_the_tag",
+        "tests/test_lefthook_delete_only.py::test_real_lefthook_runs_only_the_ref_guards_on_a_delete"
+      ],
+      "partitions": [
+        "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 3.2s",
+        "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 3.2s",
+        "pytest partition tests/mutation: exit 0 in 13.0s",
+        "pytest partition tests: exit 1 in 55.7s"
+      ],
+      "caught_by": [
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_adds_the_ref_guard_tag",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_with_several_deletes_adds_the_tag",
+        "tests/test_lefthook_delete_only.py::test_delete_only_push_says_tree_jobs_were_skipped"
+      ],
+      "listed_count": 5,
+      "listed_selected": 3,
+      "listed_failed": 3,
+      "also_in_control": []
+    }
+  },
+  "dates_utc": {
+    "worker_comparison": "2026-12-24",
+    "selection_replay": "2026-12-24"
+  },
+  "sample": "selection-regression-sample.json",
+  "seed_source": "Local testmon_seed_build.py run, all partitions completed. No hosted seed claim.",
+  "direct_tests": {
+    "listed_selectors": 26,
+    "cases_passed": 27
+  },
+  "worker_comparison": {
+    "scope": "Hook-mode pre-PR validator only",
+    "compared_fields": [
+      "validator",
+      "state",
+      "reason",
+      "findings"
+    ],
+    "rows": 138,
+    "ordered_rows_sha256": "c5c6bbd796cd05371391cfb243d4cfd703a2d83a3207fd35795ef2acad2675bc",
+    "counts": {
+      "PASS": 127,
+      "FAIL": 3,
+      "SKIP": 8,
+      "BLOCKED": 0,
+      "UNKNOWN": 0
+    },
+    "serial": {
+      "command": "uv run --frozen python scripts/validation/pre_pr.py --compact",
+      "exit_code": 0,
+      "wall_seconds": 178.2,
+      "load_1m_at_start": 12.49,
+      "running_tasks_at_start": 5
+    },
+    "parallel": {
+      "command": "uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8",
+      "exit_code": 0,
+      "wall_seconds": 35.5,
+      "load_1m_at_start": 9.39,
+      "running_tasks_at_start": 11
+    },
+    "worker_pool": {
+      "workers": 8,
+      "gates_offered": 132,
+      "gates_run_in_caller": []
+    }
+  },
+  "selector_rule": "A listed selector matches a result id equal to it, or one that starts with it and '['."
+}

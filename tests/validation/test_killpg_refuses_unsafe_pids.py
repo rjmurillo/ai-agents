@@ -27,6 +27,8 @@ from scripts.validation import subprocess_runner
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX only")
 
+# ``test_pre_pr_pool_child_record.py`` holds the same list as ``_UNSAFE_PIDS``
+# for the gate pool: a new unsafe value goes in both.
 UNSAFE = [1, 0, -1, mock.MagicMock(), True]
 
 

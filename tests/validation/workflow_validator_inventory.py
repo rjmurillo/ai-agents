@@ -132,7 +132,7 @@ class Observed:
 def _stdout_for(argv: Any) -> str:
     """Answer the one git query a diff gate needs a value from.
 
-    ``checks_ci_parity._require_base_ref`` fails closed on an empty answer to
+    ``checks_ci_parity.require_base_ref`` fails closed on an empty answer to
     ``git symbolic-ref``, so the recorder names a branch instead of "".
     """
     if isinstance(argv, (list, tuple)) and "symbolic-ref" in argv:
