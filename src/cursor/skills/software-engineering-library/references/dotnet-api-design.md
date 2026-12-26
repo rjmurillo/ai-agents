@@ -30,14 +30,14 @@ So never rename a shipped member to satisfy a naming rule. Record the inconsiste
 
 1. **Write the calling code first.** Pick the top two or three scenarios. Write the code you want a caller to write, before any type exists. If a main scenario needs several objects wired together, redesign.
 2. **Name the entry point.** Give the name a caller will type first to the type that starts the main scenario, not to a base class.
-3. **Derive the surface from those samples.** Every public member must serve a written scenario. Make the rest `internal`. Making a member public later is compatible. Removing one is not.
+3. **Derive the surface from those samples.** Every public member must serve a written scenario, override a base member, or implement an interface. Make the rest `internal`. Making a member public later is compatible. Removing one is not.
 4. **Test each abstraction.** Ship an interface or abstract class only with at least one implementation and at least one API that consumes it. Several of each is better evidence.
 5. **Walk the checklist below**, then the compatibility section if anything shipped before.
 6. **Show the surface as signatures.** Reviewers judge a list of signatures plus the scenario samples faster than an implementation diff.
 
 ## Let Tools Check the Mechanical Rules
 
-Most of these analyzer rules are off by default in .NET 10 and .NET 11. A clean build does not mean the surface was checked. Enable them in the library's `.editorconfig`, for example `dotnet_diagnostic.CA1002.severity = warning`. Then do not spend review comments on what they report.
+Most of these analyzer rules are off by default in .NET 10 and .NET 11. A clean build does not mean the surface was checked. Enable them in the library's `.editorconfig`, for example `dotnet_diagnostic.CA1002.severity = warning`. Then do not spend review comments on what already fails the build.
 
 | Concern | Analyzer rules |
 |---|---|
@@ -69,6 +69,8 @@ It runs after `Pack`, so a build alone does not exercise it. The parameter name 
 
 With default settings it also misses a new case in a closed set. On SDK 11.0.100 it passed a package whose `union` gained a case, and one whose `closed` class gained a subclass. Check both by hand, or set `EnableStrictModeForBaselineValidation` to `true`. Strict mode fails on both. It also fails on every ordinary addition, and on a changed assembly version (CP0003) unless `AssemblyVersion` stays the same.
 
+A library that ships without a package uses assembly validation instead. Reference `Microsoft.DotNet.ApiCompat.Task`, set `ApiCompatValidateAssemblies` to `true`, and point `ApiCompatContractAssembly` at the last released assembly. The `Microsoft.DotNet.ApiCompat.Tool` global tool makes the same comparison outside the build.
+
 From SDK 11, `dotnet pack` warns with NU5052 when a package ID uses characters outside ASCII letters, digits, `.`, `-`, and `_`. Settle the ID before the first release, because a rename means a new package.
 
 ### Check the build files
@@ -79,7 +81,7 @@ A library's project file decides what ships. BuildCheck, part of MSBuild since t
 dotnet build -check
 ```
 
-- **It runs only with `-check`.** A plain build reports no `BC` code. Most rules report warnings, so add `-warnaserror` to make CI fail.
+- **It runs only with `-check`.** A plain build reports no `BC` code. Most rules report warnings, so CI passes. Set `severity = error` for each rule that must fail CI, or add `-warnaserror` if the build has no other warnings.
 - **Turn the MSBuild server off, as above.** SDK 11 turns it on by default. On SDK 11.0.100, `-check` reported problems only in the first build after the server started. Every later build passed with the same problems in place.
 - **Set severity in `.editorconfig`**, under `[*.csproj]`, for example `build_check.BC0203.severity = warning`.
 - **Do not count on it for `.props` and `.targets` files.** By default, the rules about properties cover the project file only. BC0202 also reports an early read elsewhere, but only of a property that the project file defines later. To find undefined properties in imports, set `build_check.BC0201.scope = work_tree_imports` and the same scope for BC0202. On SDK 11.0.100, BC0201 alone has no effect. A file that the package ships but the project does not import is never read. Test that file from a project that consumes the package.
@@ -93,7 +95,7 @@ These need a reader. Ask each question about each new visible member.
 
 - Is a `struct` really a value? Expect all four: a single logical value, under about 16 bytes, immutable, rarely boxed. Otherwise use a class. An all-zero instance must be valid, because callers can always create one.
 - Class or interface? A class can gain a member later. An interface that shipped cannot gain an abstract member without breaking implementers. Choose an interface when value types must take part, or when implementers already have a base class.
-- Is an enum a closed set? Do not use one for a set that callers or time will extend. Leave out reserved values and sentinels such as `LastValue`.
+- Is an enum a closed set? Do not use one for an open set, such as operating system versions or values that callers define. A new value in a later release is normal, but the compatibility table still applies. Leave out reserved values and sentinels such as `LastValue`.
 - Is a C# 15 `union` or `closed` class final? Callers write a `switch` with no default, so a later case breaks them. Use one only when the set can never grow, such as success or failure.
 - Is a static class one concept, or a bucket of leftovers?
 - Does the type name collide with a common one, such as `Element`, `Node`, `Log`, or `Message`?
@@ -126,7 +128,7 @@ These need a reader. Ask each question about each new visible member.
 
 ### Disposal
 
-- Does the type own a disposable? Then it is `IDisposable`. A sealed type needs only `Dispose`. An unsealed one needs `protected virtual void Dispose(bool)`, with a nonvirtual `Dispose()` that calls it and then `GC.SuppressFinalize(this)`.
+- Does the type own a disposable? Then it is `IDisposable`. A sealed type needs only `Dispose`. An unsealed one needs `protected virtual void Dispose(bool)`, with a nonvirtual `Dispose()` that calls it and then `GC.SuppressFinalize(this)`. If a base class already has the pattern, only override `Dispose(bool)`.
 - Is there a finalizer? Replace it with a `SafeHandle` where you can.
 
 ## Compatibility of a Shipped Surface
@@ -179,7 +181,7 @@ The second edition predates nullable reference types, `async` methods, and `Span
 ## Reviewing a Change
 
 1. Read the visible surface diff first: added, changed, and removed signatures. Read the implementation second.
-2. For each member, decide whether it shipped in a release. That sets the severity.
+2. For each member, decide whether it shipped in a stable release. That sets the severity. A prerelease API can still change, but tell its users.
 3. Check the scenario samples. If none exist, write one call per new member yourself and see if it reads well.
 4. Report each finding with the signature, the rule, and the caller code that suffers.
 
@@ -187,15 +189,15 @@ The second edition predates nullable reference types, `async` methods, and `Span
 |---|---|
 | An unannounced binary, source, or behavioral break of a shipped surface | Blocks the merge |
 | A new visible member with a design problem that a later fix would break | Fix before it ships. This is the last cheap moment. |
-| A new visible member that no scenario needs | Make it `internal` |
+| A new visible member that no scenario, override, or interface needs | Make it `internal` |
 | A shipped member that violates a guideline | Note it. Do not change it. |
-| Anything an enabled analyzer already reports | No comment |
+| Anything an enabled analyzer already fails the build on | No comment |
 
 The guidelines use four strengths: Do, Consider, Avoid, and Do not. Breaking one is allowed for a clear and stated reason. Ask for the reason before you ask for the change.
 
 ### Governed repositories
 
-Some repositories approve the API before the code. In dotnet/runtime, the proposal is an issue with a sketch of the API and usage samples. The API moves through `api-suggestion`, `api-ready-for-review`, and `api-approved`, and a pull request before approval is not wanted. Look for such a gate in the contribution guide. If one exists, write the proposal, not the implementation.
+Some repositories approve the API before the code. In dotnet/runtime, the proposal is an issue with a sketch of the API and usage samples. The API moves through `api-suggestion`, `api-ready-for-review`, and `api-approved`, and a pull request before approval is not wanted. Look for such a gate in the contribution guide. If one exists and the API is not approved yet, write the proposal, not the implementation.
 
 ## Quick Self-Review
 
@@ -203,8 +205,8 @@ Some repositories approve the API before the code. In dotnet/runtime, the propos
 - Does every visible member serve a written scenario?
 - Are the analyzer rules enabled, or did you check their rows by hand?
 - Did you classify each change to a shipped member as binary, source, behavioral, or safe?
-- Did package validation run through `Pack`? If an earlier version shipped, was that version the baseline?
-- Did a build with `-check` run clean, with the MSBuild server off?
+- Did package validation run through `Pack`, or assembly validation if the library ships without a package? If an earlier version shipped, was that version the baseline?
+- If the project builds with the .NET 9 SDK or later, did a build with `-check` run clean, with the MSBuild server off? On an older SDK, did you review the project file by hand?
 - Did you leave shipped names alone?
 
 If any answer is "no" or "not sure," fix it before the surface ships.
