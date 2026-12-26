@@ -740,7 +740,7 @@ refused, not that the token is missing.
 Confirm before re-diagnosing anything:
 
 ```bash
-grep -aoE "🥊 [a-z0-9-]+ \([0-9.]+ seconds\)" push.log | sort -u
+grep -aE "^  job: " push.log | sort -u
 python3 .github/scripts/test_rate_limit.py  # read the graphql row and any REFUSED row
 ```
 
@@ -840,7 +840,7 @@ and a log that ends on them usually means the push is still running.
 
 Two consequences:
 
-- Grepping the log for lefthook failures (`🥊 <job> (N seconds)`) and finding
+- Grepping the log for lefthook failures (`  job: <name>`) and finding
   none proves no job has failed **yet**. It does not prove the push finished.
 - The only proof a push landed is the remote itself:
   `git ls-remote origin <branch>` against `git rev-parse HEAD`. Check the shas
