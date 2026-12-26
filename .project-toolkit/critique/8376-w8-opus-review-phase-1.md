@@ -6,6 +6,8 @@
 - Base: `ebaf4a80d74752ee581c4b9fb6438c6d0facca4d` = `git merge-base origin/main a1d86a5b47` (2026-12-24).
 - Diff size on 2026-12-24 at `a1d86a5b47`: 134 files, 17,787 insertions, 127 deletions.
 - Review worktree: a detached worktree at `a1d86a5b47` under `~/src/worktrees/ai-agents/`, removed with `git worktree remove` at the end of the review. I did not touch the worker thread's worktree.
+- Names in this file use the number ADR-133, which the pool record had until 2026-12-26. It is now ADR-134.
+- One edit after the review, 2026-12-26: a bullet on the diff between two commits named the uv lock file by its path, which the push-lock check read as a lock path. The bullet now names it in words.
 
 VERDICT: CHANGES
 
@@ -127,7 +129,7 @@ S4 [nit] scripts/validation/pre_pr_jobs.py:206 The caller does not hand its refr
   - `git grep` at `a1d86a5b47` finds no package-path import of `checks_common` under `scripts/`. So each caller of `_refresh_remote_base` reads the one module global where the lock is set: `check_adr_lifecycle`, `checks_ci_parity`, `checks_common`, `checks_ratchet` and `nl_debt_ceiling`.
 - Renamed function: `git grep -n "_require_base_ref" a1d86a5b47` finds the old name only in `prepare_pr_body.py` and `pr_evidence_rules.py` of the github skill. That is a different function. Nothing calls `checks_ci_parity._require_base_ref`.
 - Prior notes: `git grep` for `BaseRefreshTimeoutError` and "cross the process boundary" under `tests/validation` and `.project-toolkit` at `a1d86a5b47` finds no test or record that accepts S1 or S2.
-- No file under `scripts/`, `tests/`, `lefthook.yml`, `pyproject.toml` or `uv.lock` changed between `ce39d5d9ea` and `a1d86a5b47` (`git diff --stat` printed nothing). So set 10 measured the code under review.
+- No file under `scripts/`, `tests/`, `lefthook.yml`, `pyproject.toml` or the uv lock file changed between `ce39d5d9ea` and `a1d86a5b47` (`git diff --stat` printed nothing). So set 10 measured the code under review.
 - Results file against the run files. I recomputed nearest-rank percentiles from `wall_clock_seconds`:
   - Warm Python arm A: p50 188.4 s, p95 198.7 s, min 183.0 s, max 212.9 s.
   - Warm Python arm B: p50 70.7 s, p95 76.9 s, min 68.9 s, max 77.1 s.

@@ -228,6 +228,28 @@ change files under the paths of the void rule: `262689f336`, `e5c80c3944`,
 `770a194f63`, `342ed3e9d7` and `73fb79823f` of 2026-12-24, and `026d9f4bd5` of
 2026-12-25. Neither arm holds those changes.
 
+**The merge of `origin/main` after the measured commit.** The merge commit
+`4ff50caabd` (2026-12-26 UTC) brought the range `1ccf63a751..02fa0f5af1`
+(2026-12-26 UTC) into the branch. By the method, a merge does not void the
+set, and no timing here describes the merged tree. Nine commits of the range
+change files on the list of the void rule: the six above, and `bceb618f66`,
+`5304b43b0b` and `02fa0f5af1` of 2026-12-26 UTC. They changed these 18 files:
+
+- `lefthook.yml`, `pyproject.toml` and `uv.lock`
+- in `scripts/validation/`: `adr_lifecycle_baseline.json`,
+  `check_agent_skill_discriminator.py`, `check_capability_graph.py`,
+  `check_citation_freshness.py`, `check_push_lock_before_commit.py`,
+  `check_skill_raw_gh.py`, `checks_tooling.py`, `citation_reverse_pass.py`,
+  `citation_scope.py`, `git_hook_policy.py`, `pre_pr.py`,
+  `pre_pr_reexports.py`, `pre_pr_sequence.py`,
+  `skill_portability_baseline.json` and `vendor_portability_baseline.txt`
+
+The range removed the gate `Planning Artifacts`, its pre-push job
+`planning-artifacts` and the pre-commit job `planning-advisory`, and it added
+the gate `Skill Raw gh Instructions`. So the merged tree of 2026-12-26 still
+has 138 gates, and its pre-push hook has 24 named jobs where the measured hook
+had 25.
+
 The actual branch push must include all applicable jobs. A hook time
 over 120 s on that push requires a new measurement of arm B under the
 registered method.

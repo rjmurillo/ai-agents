@@ -5,6 +5,7 @@
 - Reviewed SHA: `eaebb3abf6667f94a0a520764dfaaee039b78b62` (2026-12-24), branch `refactor/w8-gate-latency`, local only.
 - Delta from phase 1 (`a1d86a5b47`, 2026-12-24): own commits `6cb7c41c14`, `3ad671e060`, `0f0c5758a6`, `c2726cf9d0`, `f13fea5cdb`, `49f57a2de3`, `eaebb3abf6`, and merge `ff70294297` (parents `3ad671e060`, main `1ccf63a751`).
 - Review worktree: detached at `<worktrees>/w8-opus-delta-eaebb3abf6`. I moved its HEAD to `a1d86a5b47` for the "before" runs and back to `eaebb3abf6`. I removed it with `git worktree remove` (exit 0) at the end. I did not fetch, and I did not touch the owner's worktree.
+- Names in this file use the number ADR-133, which the pool record had until 2026-12-26. It is now ADR-134.
 
 VERDICT: APPROVE
 

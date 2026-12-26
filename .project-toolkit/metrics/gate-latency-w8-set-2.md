@@ -664,4 +664,10 @@ last move of `origin/main` in the session went to `d2b3e8151d` (2026-12-25).
 In the range `1ccf63a751..d2b3e8151d` six commits change files under the
 paths of the void rule: `262689f336`, `e5c80c3944`, `770a194f63`,
 `342ed3e9d7` and `73fb79823f` of 2026-12-24, and `026d9f4bd5` of 2026-12-25.
-Neither arm holds them.
+Neither arm holds them. After the runs, the merge `4ff50caabd` (2026-12-26 UTC)
+brought `1ccf63a751..02fa0f5af1` into the branch, and
+`gate-latency-w8-results.md` names its nine commits and 18 files on the list.
+
+The replacement pairs ran at the end of their own sample. The method asks for
+the end of the session, and the registration above names no change, so this is
+a departure from the method. Set 10 did the same.
