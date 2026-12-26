@@ -5,11 +5,12 @@ repository? Each case is a closed `rjmurillo/moq.analyzers` issue, replayed on
 the commit before its accepted fix.
 
 **Answer: not measurably, on these four. The trial did find one real defect: the
-`code-reviewer` agent never loaded its review contract.** The `review` skill now
-gives it the path.
+`code-reviewer` agent never loaded its review contract when the plugin came from
+`--plugin-dir`.** The `review` skill now gives it the path.
 
 ## Setup
 
+- The plugin was loaded with `--plugin-dir`, not from the marketplace cache.
 - Model `claude-sonnet-5-6`, effort `medium`, plugin at `0f618177ab` (2026-12-25).
 - The agent got the issue text only. It had no network, no `gh` login, no upstream
   history, and no later issue comments.
@@ -36,6 +37,9 @@ Failed shipped tests, with the accepted fix at zero:
 | Session time, 4 runs | | 34 min | 29 min | 79 min |
 
 Installed alone, the plugin started no skill in 4 of 4 runs.
+
+The `directed` #1010 cell is run 1 of 4. Runs 2 and 3 passed and run 4 failed 2 rows,
+so it is not evidence that the skills hurt.
 
 ## The failures are not wrong fixes
 
@@ -67,7 +71,7 @@ Three fixes were tried. All runs are `directed`, dated 2026-12-25.
 | Baseline, `0f618177ab` | 0 of 7 | |
 | 1. Bare `${CLAUDE_PLUGIN_ROOT}` path in the agent file | 7 of 7 | Dropped, see below |
 | 2. A sentence in `review` step 4c, `a3f554a0aa` | 0 of 4 | Rejected |
-| 3. The same rule above the first heading of `review`, `135c4c5c7a` | 4 of 4 | Shipped |
+| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4 | Shipped |
 
 - **Fix 1** works, but a changed agent file needs ADR-127 receipts, and a receipt
   needs a probe where the agent's prompt changes the score. On 9 cases with 3 runs
@@ -81,7 +85,8 @@ Three fixes were tried. All runs are `directed`, dated 2026-12-25.
   the contract missing.
 
 Surprise: a rule inside a workflow step changed 0 of 4 briefs. The same rule at the
-top of the skill changed 4 of 4.
+top of the skill changed 4 of 4. No decision record is committed with this: a repository
+rule keeps memory changes out of a pull request that changes a skill.
 
 In one run with fix 1, the review blocked on `r.Status == StatusCodes.Convert(r.Name)`,
 a false positive that no shipped test covers. The session then fixed it.
@@ -104,6 +109,8 @@ and 2 of 4 after (the runs also had fix 1). It is not in the plugin.
 - One run per cell, except `directed` on #1010 with 4 before and 4 after.
 - Fix 3 reaches only reviews that start from the `review` skill. A session that calls
   `code-reviewer` directly still depends on the agent's own paths.
+- A normal marketplace install was not run. Its cache folder is on the agent's list, so
+  the agent may find the contract there.
 - One model and one host (Claude Code).
 - In the sandbox, 2 `PackageTests.Baseline` tests fail before any change on the three
   newer cases. They are not counted.
