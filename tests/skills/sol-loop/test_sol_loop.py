@@ -262,7 +262,7 @@ def test_unavailable_warns_and_logs(tmp_path, critic_file, capsys, failure):
     out = _out(capsys)
     assert code == mod.EXIT_UNAVAILABLE
     assert (out["verdict"], out["reason"]) == ("WARN", "review-model-unavailable")
-    assert out["message"].startswith("Review model unavailable, deferring to human.")
+    assert out["message"].startswith("Second-family review unavailable; not blocking.")
     assert f"Model: {SOL} | Failure: {failure}" in out["message"]
     log = _logs(tmp_path)[0]
     assert (log["status"], log["failure_class"], log["model"]) == ("unavailable", failure, SOL)
@@ -298,8 +298,11 @@ def test_changes_verdict_with_no_finding_lines_takes_warn_path(tmp_path, critic_
     )
 
     assert code == mod.EXIT_UNAVAILABLE
-    assert _out(capsys)["reason"] == "review-model-unavailable"
-    assert _logs(tmp_path)[0]["failure_class"] == "invalid-output"
+    out, log = _out(capsys), _logs(tmp_path)[0]
+    assert out["reason"] == "review-model-unavailable"
+    assert "read the raw reply" in out["detail"]
+    assert "critic_note" not in out
+    assert (log["failure_class"], log["verdict"]) == ("invalid-output", "CHANGES")
 
 
 def test_unavailable_warn_prints_when_log_write_fails(tmp_path, critic_file, capsys):
@@ -443,5 +446,7 @@ def test_unavailable_warns_even_when_critic_file_is_unreadable(tmp_path, capsys)
     code = mod.main(argv)
 
     assert code == mod.EXIT_UNAVAILABLE
-    assert _out(capsys)["reason"] == "review-model-unavailable"
+    out = _out(capsys)
+    assert out["reason"] == "review-model-unavailable"
+    assert "fresh critic review is still required" in out["critic_note"]
     assert "cannot read critic output" in _logs(tmp_path)[0]["critic_error"]

@@ -35,6 +35,10 @@ back when a finding is wrong.
 
 ## Rules
 
+- **SHOULD, not MUST.** A second model family finds different bugs, so run Sol
+  when it has quota. When it does not, the work continues on the fresh critic's
+  review. A missing Sol review never holds a commit, a PR, or a merge, and never
+  waits for a human or a quota reset.
 - **After the critic.** The fresh critic reviews first and stays as it is.
   Save its output to a file outside the checkout, and never name it in the
   brief, so it stays out of the diff and `git status` Sol reads. A read-only
@@ -50,8 +54,9 @@ back when a finding is wrong.
 - **Kept findings are defects.** Each needs a file, a line, and a repro (a
   failing test, a command, or concrete inputs). Nits, including style, are
   dropped. A label other than blocker, should, or nit is dropped as
-  `unknown-severity`, and a `CHANGES` verdict with no finding lines takes
-  the WARN path.
+  `unknown-severity`. A `CHANGES` verdict with no finding lines takes the WARN
+  path, but it is an objection, not an outage: read the raw reply and answer
+  each defect it names.
 - **One reviewer.** Sol must not start subagents or other reviewers.
 - **Agent side only.** Never add a CI job or workflow step that calls Sol.
 
@@ -159,13 +164,17 @@ Use the first route the harness supports, then run `gate` with it:
 on `PROCEED`. `PROCEED` logs the round as `started`, so a round you never
 record still counts toward the 2.
 
-Do not edit scoped files while Sol runs. Wait for the notice. Do not poll or
-start a second reviewer. A timeout, an error, or no reply is not approval: run
+Do not edit scoped files while Sol runs. Wait for the notice, at most 30
+minutes. Then cancel the Sol child (T3: `task_cancel`) and treat the round as a
+`timeout`. One check at the deadline is not polling. Do not poll or start a
+second reviewer. A timeout, an error, or no reply is not approval: run
 `unavailable` with the class (`timeout`, `5xx`, `rate-limit`,
 `invalid-output`, `quota`, `model-unsupported`, `auth`, `cancelled`, or
 `unknown`). It prints the WARN with reason `review-model-unavailable` and
-"Review model unavailable, deferring to human." Then stop. Never fall back to
-a Claude reviewer or any other model.
+"Second-family review unavailable; not blocking." Exit code 3 reports the outage; it is
+not a failed gate. End the loop, not the work: continue to Phase 5 on the fresh
+critic's review. Do not retry Sol, and do not start a substitute Sol reviewer:
+the critic already gave the same-family view.
 
 Round 1 brief (a T3 child gets no history):
 
@@ -223,11 +232,20 @@ since round 1. Tell Sol: only open ids and changed code count. Mark each old id
 - **Stuck**: an item stays disputed after two replies, or `gate` returns
   `ESCALATE`. Show both sides in 2 or 3 lines each. The user decides. Running
   out of rounds is not approval.
+- **Unavailable**: Sol failed or had no quota. Answer every blocker or should
+  that the critic or an earlier Sol round left open. If an answer changed code,
+  or you disputed or declined a blocker or should, run a fresh critic on the
+  current `HEAD` first, and give it each disputed finding with your evidence.
+  You do not close your own dispute. If the critic upholds a finding, fix it or
+  take the Stuck path. With none upheld, continue to any requested push, PR, or
+  merge. Do not claim Sol approval.
 
-Do not push during the loop. Push after agreement only if the user asked to
-push, ship, or update the PR. If you push to a PR, add this line above the
+Do not push during the loop. Push after agreement, or after Unavailable, only
+if the user asked to push, ship, or update the PR. If you push to a PR, add this line above the
 model line: `Reviewed with sol-loop: <N> rounds with <model>. Sol verdict:
-approved`. Add `on <effort>` only if you verified it.
+approved`. Add `on <effort>` only if you verified it. When Sol was unavailable,
+add `sol-loop: Sol unavailable (<class>) after <N> completed rounds; fresh critic
+only; <M> disputed findings, none upheld` instead.
 
 Report: rounds, model, what Sol changed, diff size before and after, fixed and
 declined findings with reasons, Sol-only count, usage if exposed (else say so),
@@ -257,8 +275,10 @@ place.
 
 ## Anti-Patterns
 
-- Falling back to a Claude, Gemini, or Grok reviewer when Sol fails. Run
-  `unavailable` and stop.
+- Labeling a Claude, Gemini, or Grok review as the Sol pass when Sol fails. Run
+  `unavailable` and continue on the critic's review.
+- Holding a PR or a merge, or asking a human, because Sol has no quota.
+- Using a Sol outage to close a finding you dispute. The fresh critic judges it.
 - Running a third round, or a second reviewer in parallel.
 - Agreeing with a finding just to end the loop, or growing the diff to
   answer a nit.
@@ -270,7 +290,8 @@ place.
 - [ ] Sol ran on a `gpt-<version>-sol` model, at most 2 rounds.
 - [ ] Each round's reply went through `record`, and every kept finding has an
       `outcome`.
-- [ ] A failed round ran `unavailable`; no other model reviewed in its place.
+- [ ] A failed round ran `unavailable`, and the work continued on the critic's
+      review with no claim of Sol approval.
 - [ ] The run files are committed with the branch.
 
 ## Turning it off

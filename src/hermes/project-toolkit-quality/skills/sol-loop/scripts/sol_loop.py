@@ -9,8 +9,8 @@ This script holds the parts that must not depend on model judgment:
 - ``record``: after a round. Parses Sol's reply, drops findings without a
   file, line, or repro, drops nits, marks ``sol_only`` against the critic,
   and writes the round's run log (the ledger).
-- ``unavailable``: Sol was started but failed. Prints the review model
-  policy's WARN and logs it. Never names another reviewer.
+- ``unavailable``: Sol was started but failed. Prints and logs the policy's
+  second-family WARN, which does not block.
 - ``outcome``: records fixed, disagree, or declined for one finding.
 - ``summarize``: totals every run log.
 
@@ -24,8 +24,7 @@ policy and fails when they drift.
 
 Exit codes: 0 proceed or done (including a quiet skip), 1 round cap hit
 (escalate to a human), 2 config error (bad model, missing or stale critic
-output, unreadable input, run log not written), 3 Sol unavailable (WARN,
-defer to a human).
+output, unreadable input, run log not written), 3 Sol unavailable (does not block).
 """
 
 from __future__ import annotations
@@ -79,6 +78,7 @@ from sol_ledger import (  # noqa: E402
 SOL_MODEL_PATTERN = re.compile(r"^gpt-\d+(?:\.\d+)?-sol$")
 MAX_ROUNDS = 2
 UNAVAILABLE_REASON = "review-model-unavailable"
+UNAVAILABLE_MESSAGE = "Second-family review unavailable; not blocking."
 LOG_SUBDIR = "metrics/sol-loop"
 SCHEMA_VERSION = 2
 OFF_VALUES = frozenset({"0", "off", "false", "no", "disabled"})
@@ -272,21 +272,20 @@ def cmd_gate(args: argparse.Namespace) -> int:
 
 
 def _unavailable(run: Run, failure_class: str, detail: str) -> int:
-    message = f"Review model unavailable, deferring to human.\nModel: {run.record['model']} | Failure: {failure_class}"
+    message = f"{UNAVAILABLE_MESSAGE}\nModel: {run.record['model']} | Failure: {failure_class}"
     payload = {
         "verdict": "WARN",
         "reason": UNAVAILABLE_REASON,
         "message": message,
         "detail": detail,
     }
+    if "critic_error" in run.record:
+        payload["critic_note"] = "critic output unreadable; a fresh critic review is still required"
     return run.finish("unavailable", payload, EXIT_UNAVAILABLE, failure_class=failure_class)
 
 
 def cmd_unavailable(args: argparse.Namespace) -> int:
-    """Log a started Sol round that failed, and print the policy WARN.
-
-    An unreadable critic file does not block the WARN; it is noted in the log.
-    """
+    """Log a failed Sol round and print the policy WARN, even with no readable critic file."""
     run, error = _start(args, check_fresh=False, require_critic=False, complete_open=True)
     if run is None:
         print(f"sol_loop: {error}", file=sys.stderr)
@@ -376,9 +375,9 @@ def _record_reply(run: Run, args: argparse.Namespace, reply: str) -> int:
     except ReplyError as exc:
         return _unavailable(run, "invalid-output", str(exc))
     if verdict == "CHANGES" and not raw:
-        return _unavailable(
-            run, "invalid-output", "verdict CHANGES with no S<n> [severity] finding lines"
-        )
+        run.record["verdict"] = verdict
+        detail = "CHANGES with no S<n> finding lines; read the raw reply and answer each defect"
+        return _unavailable(run, "invalid-output", detail)
     kept, dropped = filter_findings([_repo_relative(Path(args.repo).resolve(), f) for f in raw])
     marked = [{**f, "outcome": "open"} for f in mark_sol_only(kept, run.critic_text)]
     sol_only = sum(1 for f in marked if f["sol_only"])

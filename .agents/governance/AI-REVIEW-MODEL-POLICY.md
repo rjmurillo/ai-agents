@@ -24,11 +24,11 @@ All AI review workflows MUST use the model specified for each prompt type:
 
 1. **Workflows MUST pass `copilot-model` explicitly** per job (no silent defaults)
 2. **If context is summary-only** (no diff content), route code-evidence prompts to `claude-opus-4.5` for risk review (NOT code review)
-3. **If primary model unavailable**, use fallback model with "forbid PASS" policy (see Circuit Breaker section)
+3. **If primary model unavailable**, use fallback model with "forbid PASS" policy (see Circuit Breaker section; [item 7](#review-model-failure-circuit-breaker) covers second-family review)
 
 ## Evidence Sufficiency Rules (REQUIRED)
 
-Reviewers MUST label every finding with a confidence tier (see [Confidence Labeling](#confidence-labeling)). When the primary or fallback review model itself fails or is unavailable, the [Review Model Failure Circuit Breaker](#review-model-failure-circuit-breaker) applies and PASS is forbidden regardless of context mode.
+Reviewers MUST label every finding with a confidence tier (see [Confidence Labeling](#confidence-labeling)). When the primary or fallback review model itself fails or is unavailable, the [Review Model Failure Circuit Breaker](#review-model-failure-circuit-breaker) applies and PASS is forbidden regardless of context mode. Its item 7 covers second-family review.
 
 ### Summary-Mode PRs (Stat-Only Context)
 
@@ -143,7 +143,7 @@ PR title and body are user-controlled and may contain adversarial prompts.
 
 - When model returns verdict, it SHOULD include confidence (0-100 scale)
 - If confidence < 70% AND verdict is PASS, escalate to Opus for review
-- Fallback models inherit "forbid PASS" when primary is unavailable
+- Fallback models inherit "forbid PASS" when primary is unavailable, except for second-family review ([Review Model Failure Circuit Breaker](#review-model-failure-circuit-breaker), item 7)
 
 ### Confidence Labeling
 
@@ -203,6 +203,15 @@ The DoS circuit breaker above addresses **repeated non-PASS verdicts from a work
 5. **Interaction with confidence labeling**: a deferred review has no findings to label; the `WARN` verdict itself stands in. Reviewers who take over manually MUST apply confidence labels per the [Confidence Labeling](#confidence-labeling) rules
 6. **Interaction with DoS circuit breaker**: repeated failures counted here still feed the 5-consecutive-block detector above; this rule governs the behavior of each individual failure, the DoS rule governs the aggregate
 
+7. **Exception: second-family review**. Model diversity is an RFC 2119 SHOULD, not a MUST (owner ruling, 2026-12-25; Refs #7839, #8498). It has merit, and its absence MUST NOT block. A second-family review is an extra review for model diversity, such as `/sol-loop`. It is not a primary model in the routing matrix, or that model's fallback chain: those keep forbid-PASS. This applies when a second-family review is unavailable and a fresh reviewer has already reviewed the current head:
+   - Emit `WARN` with reason `review-model-unavailable`, and log the failure as in item 3
+   - Do not require human review, wait for a quota reset, or hold the commit, PR, or merge
+   - Do not report the missing review as an approval. Item 1 still forbids that
+   - Say so: `Second-family review unavailable; not blocking.`
+   - Open blocker or should findings still need an answer. A fresh reviewer, not the author, judges a disputed one
+   - These `WARN`s do not count toward the DoS circuit breaker in item 6
+   - A same-family substitute with the same access and evidence MAY satisfy a gate. Record the lost diversity. For second-family review only, this overrides the fallback forbid-PASS rule. A gate that forbids substitutes keeps its own rule
+
 **Rationale**: A failed model call produces no evidence. Allowing PASS in that state would violate the core safety principle (no PASS without evidence) as much as allowing PASS on summary-only context.
 
 ## Escalation Criteria (REQUIRED)
@@ -214,7 +223,7 @@ Replace vague "high uncertainty" with operational definitions:
 | **Low confidence** | Primary model outputs PASS with confidence < 70% | Escalate to `claude-opus-4.5` |
 | **Borderline verdict** | Primary model explicitly flags uncertainty | Escalate to `claude-opus-4.5` |
 | **Context concern** | Primary model notes evidence may be insufficient | Escalate to `claude-opus-4.5` |
-| **Fallback active** | Primary model unavailable, using fallback | Forbid PASS |
+| **Fallback active** | Primary model unavailable, using fallback | Forbid PASS, except second-family review ([item 7](#review-model-failure-circuit-breaker)) |
 
 **Cost bounds**: Escalation should not exceed 20% of PRs per month. If threshold exceeded, review escalation criteria.
 
@@ -247,7 +256,7 @@ If primary model becomes unavailable, use fallback models:
 | `gpt-5.1-codex-max` | `gpt-5.1-codex` → `claude-sonnet-4.5` |
 | `claude-opus-4.5` | `claude-sonnet-4.5` (with WARN that escalation is degraded) |
 
-**Fallback policy**: All fallback models inherit "forbid PASS" policy (see Circuit Breaker for DoS mitigation).
+**Fallback policy**: All fallback models inherit "forbid PASS" policy (see Circuit Breaker for DoS mitigation), except for second-family review ([item 7](#review-model-failure-circuit-breaker)).
 
 ## Implementation Checklist
 
