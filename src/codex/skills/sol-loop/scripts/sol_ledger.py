@@ -1,12 +1,12 @@
 """Run log (ledger) files for sol-loop: read, count rounds, write, and total.
 
 One JSON file per run. The round count for a branch is the number of runs
-with status ``ok`` plus the number of open ``started`` runs, all with that
-branch's key. ``gate`` writes a ``started`` run when it prints PROCEED, so a
+with status ``ok`` or ``objection`` plus the number of open ``started`` runs,
+all with that branch's key. ``gate`` writes a ``started`` run when it prints PROCEED, so a
 round whose reply is never recorded still uses one of the rounds. A later run
 for the same round (``record``, ``review``, ``unavailable``) names the started
 file in its ``completes`` field. A completed ``started`` run no longer counts:
-the ``ok`` run takes its place, and a failed round (``unavailable``) frees it.
+the ``ok`` or ``objection`` run takes its place, and a failed round (``unavailable``) frees it.
 """
 
 from __future__ import annotations

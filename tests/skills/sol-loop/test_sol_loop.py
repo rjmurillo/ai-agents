@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from _sol_loop_helpers import (
+    REPLY,
     SOL,
     _argv,
     _artifact_root,
@@ -240,14 +241,19 @@ def test_artifact_root_override_redirects_log(tmp_path, critic_file, monkeypatch
     assert len(list((durable / "metrics" / "sol-loop").glob("*.json"))) == 1
 
 
-def test_log_write_failure_exits_2_after_printing_verdict(tmp_path, critic_file, capsys):
+@pytest.mark.parametrize(
+    ("text", "verdict"), [(REPLY, "CHANGES"), ("VERDICT: CHANGES\n1) wrong\n", "WARN")]
+)
+def test_log_write_failure_exits_2_after_printing_verdict(
+    tmp_path, critic_file, capsys, text, verdict
+):
     _artifact_root(tmp_path).write_text("not a directory", encoding="utf-8")
 
-    code = _record(tmp_path, critic_file, _reply(tmp_path))
+    code = _record(tmp_path, critic_file, _reply(tmp_path, text))
 
     captured = capsys.readouterr()
     assert code == mod.EXIT_CONFIG
-    assert json.loads(captured.out)["verdict"] == "CHANGES"
+    assert json.loads(captured.out)["verdict"] == verdict
     assert "run log not written" in captured.err
 
 
@@ -381,23 +387,21 @@ def test_unknown_author_family_proceeds_with_flag(tmp_path, critic_file, capsys)
 # Ledger outcomes and totals
 
 
-def test_outcome_updates_one_finding(tmp_path, critic_file, capsys):
-    _record(tmp_path, critic_file, _reply(tmp_path))
+@pytest.mark.parametrize(("text", "fid"), [(REPLY, "S2"), ("VERDICT: CHANGES\n1) wrong\n", "S1")])
+def test_outcome_updates_one_finding(tmp_path, critic_file, capsys, text, fid):
+    _record(tmp_path, critic_file, _reply(tmp_path, text))
     run = sorted(_log_dir(tmp_path).glob("*.json"))[0]
     capsys.readouterr()
 
     code = mod.main(
-        ["outcome", "--run", str(run), "--id", "S2", "--outcome", "fixed", "--evidence", "abc123"]
+        ["outcome", "--run", str(run), "--id", fid, "--outcome", "fixed", "--evidence", "abc123"]
     )
 
     log = json.loads(run.read_text(encoding="utf-8"))
-    by_id = {f["id"]: f for f in log["findings"]}
+    answered = {f["id"]: (f["outcome"], f.get("evidence")) for f in log["findings"]}
+    still_open = {f: ("open", None) for f in answered if f != fid}
     assert code == mod.EXIT_OK
-    assert (by_id["S2"]["outcome"], by_id["S2"]["evidence"], by_id["S1"]["outcome"]) == (
-        "fixed",
-        "abc123",
-        "open",
-    )
+    assert answered == {fid: ("fixed", "abc123"), **still_open}
 
 
 def test_outcome_with_unknown_id_is_config_error(tmp_path, critic_file):

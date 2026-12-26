@@ -129,7 +129,8 @@ class Run:
         self.record.update(status=status, **fields)
         log = write_run_log(self.record, self.log_dir)
         _emit({**payload, "log": str(log) if log else None})
-        return EXIT_CONFIG if log is None and exit_code == EXIT_OK else exit_code
+        reviewed = status in ("ok", "objection") or exit_code == EXIT_OK
+        return EXIT_CONFIG if log is None and reviewed else exit_code
 
 
 def _log_dir(args: argparse.Namespace, repo: Path) -> Path:
