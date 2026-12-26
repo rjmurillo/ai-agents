@@ -260,7 +260,7 @@ class TestCli:
                     "--ceiling-usd",
                     "10",
                     "--stage",
-                    "bad",
+                    "bad=",
                 ]
             )
             == 2

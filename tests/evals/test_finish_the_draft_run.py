@@ -130,6 +130,25 @@ def test_the_ceiling_holds_a_full_cap_for_each_cell(
     verify_equal(fd_run.spent(setup.out, CAP), 9.0)
 
 
+def test_no_ceiling_runs_every_cell_whatever_it_costs(
+    setup: fd_run.Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fd_run, "attempt", fake_attempt(None, 100 * CAP))
+    free = setup._replace(ceiling=None)
+    reason = fd_run.drive(free, fd_run.cells(setup.corpus.cases[:3], 1), workers=2)
+    verify_equal((reason, len(_attempts(setup))), (None, 6))
+
+
+def test_no_ceiling_still_stops_on_a_streak_of_void_runs(
+    setup: fd_run.Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fd_run, "attempt", fake_attempt("no answer", None))
+    free = setup._replace(ceiling=None)
+    reason = fd_run.drive(free, fd_run.cells(setup.corpus.cases[:3], 1), workers=1)
+    verify("void runs in a row" in str(reason), str(reason))
+    verify_equal(len(_attempts(setup)), fd_run.BREAKER)
+
+
 def test_a_cell_waits_when_the_cells_in_flight_hold_the_ceiling(
     setup: fd_run.Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -10,7 +10,7 @@ from typing import Any
 
 import _skillopt_plugin_eval as pe
 import pytest
-from plugin_eval_helpers import case, passing_runs, result, run
+from plugin_eval_helpers import case, passing_runs, result, run, same
 from skillopt import SkillOptError
 
 
@@ -263,8 +263,7 @@ class TestLedger:
 
     def test_project_cost_from_history_and_without(self, tmp_path: Path) -> None:
         path = _ledger(tmp_path)
-        with pytest.raises(SkillOptError, match="projected-usd"):
-            pe.project_cost(path, 10)
+        same(pe.project_cost(path, 10), None)
         pe.reserve_pass(path, pass_id="a", stage="s1", skill="k", kind="trust", projected_usd=5)
         pe.settle_pass(path, pass_id="a", cost_usd=2, partial=False, partial_reason=None, runs=4)
         assert pe.project_cost(path, 10) == pytest.approx(5.0)

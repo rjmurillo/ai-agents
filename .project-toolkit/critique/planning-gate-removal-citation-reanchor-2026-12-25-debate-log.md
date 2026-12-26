@@ -2,19 +2,21 @@
 
 ## Scope
 
-This log covers four line-number corrections and two historical markers in four
-ADRs. The removal of the Planning Artifacts gate deleted lines from `lefthook.yml`
-and `scripts/validation/pre_pr_sequence.py`, so later lines moved up. Each marker
-sits at the end of its existing line, so no ADR-100 line moves.
+This log covers one line-number correction and two historical markers in two
+ADRs. The removal of the Planning Artifacts gate deleted lines from `lefthook.yml`,
+so later lines moved up. Each marker sits at the end of its existing line, so no
+ADR-100 line moves.
+
+The first version of this change also moved three line numbers into
+`scripts/validation/pre_pr_sequence.py`, one in ADR-078 and two in ADR-131. PR #8525
+(`bceb618f66`, 2026-12-25) merged first and cites those gates by name. This branch
+took that wording when it merged `main`, so it no longer changes either ADR.
 
 | ADR | Citation before | Citation after |
 |---|---|---|
 | ADR-036 | `lefthook.yml:315-339` | `:310-334` |
-| ADR-078 | `pre_pr_sequence.py:740` | `:733` |
 | ADR-100 | `lefthook.yml:527` | unchanged, marked historical |
 | ADR-100 | `scripts/detect_scope_explosion.py:492` | unchanged, marked historical |
-| ADR-131 | `pre_pr_sequence.py:571` | `:570` |
-| ADR-131 | `pre_pr_sequence.py:586` | `:585` |
 
 No ADR decision, status, budget, or enforcement rule changes. The removal
 decision is not reviewed here. Its record is
@@ -24,7 +26,7 @@ decision is not reviewed here. Its record is
 
 The panel is the reduced one that `adr-review` sets for a prose-only edit:
 architect and critic. Each ran as a separate read-only agent on commit
-`1a0af4cccf` (2026-12-25).
+`1a0af4cccf` (2026-12-25), before the merge of `main`, when all four ADRs changed.
 
 | Reviewer | Position | Evidence and finding |
 |---|---|---|

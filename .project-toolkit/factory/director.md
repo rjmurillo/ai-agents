@@ -35,7 +35,7 @@ permission from a missing or invalid ledger.
    calls per cycle. The improvement loop owns issues labeled `friction`.
 3. Read `router/router.yaml` before making a routing or quota choice. Use
    its `worker` row for default work, its `worker_harder` row for harder
-   work, and its `worker_fallback` row after an OpenAI provider failure, as the dispatcher's
+   work, and its `worker_fallback` row after an Anthropic provider failure, as the dispatcher's
    [worker model routing](dispatcher/dispatcher.md#worker-model-routing)
    classifies them. Richard ruled those picks on 2026-12-25. A fallback
    switch needs no headroom evidence, so missing quota evidence never defers it.
