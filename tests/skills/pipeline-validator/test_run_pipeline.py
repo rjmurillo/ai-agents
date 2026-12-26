@@ -135,12 +135,26 @@ def test_no_run_on_head_queues_one_pinned_to_the_commit(
     expect_equal(repo.sleeps, [60, 60])
     (queued,) = repo.calls("pipelines", "run")
     expect_in(f"--commit-id={repo.head}", queued)
+    expect_in(f"--branch=refs/heads/{BRANCH}", queued)
     expect_in("--id=10", queued)
 
 
-def test_a_failed_run_on_head_is_run_again(repo: Checkout) -> None:
+@pytest.mark.parametrize("wait", [(), ("--auto-trigger-wait", "60")])
+def test_a_failed_run_on_head_is_run_again(repo: Checkout, wait: tuple[str, ...]) -> None:
+    """A retry never adopts the run that failed, also while it waits for a trigger."""
     _az(repo, [[_state(repo, 5, result="failed")]], [_state(repo)])
-    expect_equal(values(_run(repo, "--attempt", "2"))["ACTION"], "queued")
+    expect_equal(values(_run(repo, "--attempt", "2", *wait))["ACTION"], "queued")
+
+
+def test_only_the_first_five_failed_tasks_have_their_log_read(repo: Checkout) -> None:
+    records: list[JsonValue] = [
+        {"name": f"T{i}", "type": "Task", "result": "failed", "log": {"id": i + 1}}
+        for i in range(8)
+    ]
+    _failure(repo, records, fc.rule("invoke", responses=[fc.ok({"value": ["line"]})]))
+    _run(repo)
+    reads = [call for call in repo.calls("devops", "invoke") if "--resource=logs" in call]
+    expect_equal(len(reads), 5)
 
 
 def test_a_run_in_progress_is_resumed_behind_a_newer_commit_run(repo: Checkout) -> None:

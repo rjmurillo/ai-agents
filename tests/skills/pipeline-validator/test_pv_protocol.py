@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import io
+import sys
 import time
 from typing import TYPE_CHECKING
 
@@ -179,3 +181,14 @@ def test_clean_stays_linear_on_a_hostile_line() -> None:
 
 def test_clean_drops_a_password_that_holds_a_unicode_space() -> None:
     expect_equal(pv.clean("see https://u:a\u00a0b\x85c@host/x now"), "see https://host/x now")
+
+
+def test_a_character_outside_the_code_page_keeps_the_terminal_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252", newline="\n"))
+    result = _result()
+    result.add("TITLE", "a \u2192 b")
+    pv.emit(result.next("go"), "human")
+    expect_equal(raw.getvalue().splitlines(), [b"TITLE: a ? b", b"NEXT: go"])

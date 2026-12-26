@@ -199,3 +199,14 @@ def test_the_repository_name_does_not_choose_the_type(repo: Checkout) -> None:
     got = values(repo.call(detect, "detect"))
     expect_equal(got["PIPELINE_PR"], "none")
     expect_equal(got["PIPELINE_BUDDY_BUILD"], "2 PR-Release-Buddy")
+
+
+def test_the_first_of_two_prs_is_used_and_both_are_counted(repo: Checkout) -> None:
+    _az(repo, prs=[{"pullRequestId": 9}, {"pullRequestId": 7}])
+    got = values(repo.call(detect, "detect"))
+    expect_equal((got["PR_ID"], got["PR_COUNT"]), ("9", "2"))
+
+
+def test_the_lowest_id_wins_between_pipelines_of_one_type(repo: Checkout) -> None:
+    _az(repo, pipelines=[{"id": 11, "name": f"{REPO}-PR-n"}, {"id": 10, "name": f"{REPO}-PR"}])
+    expect_equal(values(repo.call(detect, "detect"))["PIPELINE_PR"], f"10 {REPO}-PR")

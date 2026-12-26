@@ -295,3 +295,7 @@ def test_a_run_of_another_pipeline_type_is_not_recorded(repo: Checkout, name: st
 def test_a_sign_off_keeps_its_tick_when_the_pipeline_did_not_pass() -> None:
     line = f"- [x] On-call signed off the Buddy build {URL}"
     expect_equal(up.tick(line, {"pr": URL}), line)
+
+
+def test_a_description_of_exactly_the_limit_is_accepted() -> None:
+    up.check_writable("x" * up.MAX_DESCRIPTION_CHARS)

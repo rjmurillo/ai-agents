@@ -122,6 +122,10 @@ def test_each_called_script_exists_and_is_granted_by_path() -> None:
     grants = next(line for line in TEXT.splitlines() if line.startswith("allowed-tools:"))
     called = {script for script, _ in CALL_RE.findall(TEXT)}
     expect_equal(called, {module.SCRIPT for module in MODULES})
+    prefix = "python3:-I */lib/ptk_run.py skills/pipeline-validator/scripts/"
+    granted = sorted(re.findall(r"Bash\(([^)]*)\)", grants))
+    reads = ["git diff:*", "git log:*", "git status:*"]
+    expect_equal(granted, sorted([*reads, *(f"{prefix}{script}*" for script in called)]))
     for script in called:
         expect((SCRIPTS / script).is_file(), f"{script} is missing")
         expect(
@@ -215,3 +219,11 @@ def test_a_pushed_fix_restarts_at_the_first_pipeline() -> None:
 def test_a_host_without_a_plugin_root_is_told_how_to_run_the_scripts() -> None:
     (line,) = [row for row in TEXT.splitlines() if "starts with `ptk_run:`" in row]
     expect_in("python3 -I '<path of the script there>'", line)
+
+
+def test_the_prose_states_the_retry_limit_of_the_script() -> None:
+    retries = run_pipeline.MAX_ATTEMPTS - 1
+    expect_in(
+        f"{retries} retries at most, so attempt {run_pipeline.MAX_ATTEMPTS} is the last", TEXT
+    )
+    expect_in(f"The first run and {retries} retries", STOPS)
