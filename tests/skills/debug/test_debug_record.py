@@ -285,6 +285,27 @@ def test_a_stopped_script_takes_its_command_with_it(repo: Path, stop: str) -> No
     expect(not marker.exists(), "the command outlived the script")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+def test_an_ignored_hangup_stays_ignored(repo: Path) -> None:
+    start(repo)
+    up = repo.parent / "up"
+    probe = f"import time; open({up.as_posix()!r},'w'); time.sleep(1); print('KeyError: x')"
+    words = [sys.executable, str(SCRIPT), "run", "--as", "after", "--", sys.executable, "-c", probe]
+
+    async def hang_up() -> int:
+        script = await asyncio.create_subprocess_exec("nohup", *words, cwd=repo)
+        for _ in range(300):
+            if up.exists():
+                break
+            await asyncio.sleep(0.1)
+        script.send_signal(signal.SIGHUP)
+        return await script.wait()
+
+    code = asyncio.run(hang_up())
+    expect(up.exists(), "the command never started")
+    expect(code in {OK, EVIDENCE}, f"the hangup ended the script: {code}")
+
+
 def test_the_artifact_root_override_moves_the_default_record(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

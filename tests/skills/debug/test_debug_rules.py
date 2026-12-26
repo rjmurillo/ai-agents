@@ -180,3 +180,26 @@ def test_an_edit_to_a_file_the_check_writes_reopens_the_gate() -> None:
     expect_equal(rules.done_gaps(record, {"a.py": "green", "app.sh": "1"}), [])
     gaps = rules.done_gaps(record, {"a.py": "green", "app.sh": "2"})
     expect_equal(gaps, ["the code changed after the last green run (app.sh): run `after` again"])
+
+
+@pytest.mark.parametrize("code", [{"a.py": "red"}, None])
+def test_clean_runs_never_raise_their_own_bar(code: dict[str, str] | None) -> None:
+    runs = [run(6, "after", 20, 2, code=code), run(9, "after", 29, 0, code=code)]
+    record = proven(*runs, before=run(1, "before", 3, 3, code=code))
+    record["fix"] = {"seq": 8, "outside_tree": "a service setting"}
+    expect_equal(rules.done_gaps(record, code), [])
+    record["runs"][-1]["count"] = 28
+    expect_in("29 are needed", "\n".join(rules.done_gaps(record, code)))
+
+
+def test_a_second_fix_outside_git_starts_a_new_trial() -> None:
+    runs = [run(6, "after", 3, 3, code=None), run(9, "after", 3, 0, code=None)]
+    record = proven(*runs, before=run(1, "before", 3, 3, code=None))
+    record["fix"]["seq"] = 8
+    expect_equal(rules.done_gaps(record, None), [])
+
+
+def test_a_small_sample_on_other_code_does_not_lower_the_bar() -> None:
+    record = proven(run(6, "after", 8, 0, "green"), before=run(1, "before", 30, 1, "older"))
+    record["runs"].insert(1, run(2, "before", 3, 1))
+    expect_in("89 are needed", "\n".join(rules.done_gaps(record, {"a.py": "green"})))

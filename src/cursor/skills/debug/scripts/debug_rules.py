@@ -111,26 +111,31 @@ def _repeats(record: Record) -> list[Record]:
 
 def _after_runs(record: Record) -> list[Record]:
     # Pooling by code, and not by time, keeps a red run in view after a clean rerun and after
-    # a second `fix` entry. A fix outside the tree changes no code, so there only the runs
-    # after it count, and the verdict is never PROVEN.
+    # a second `fix` entry. A fix outside the tree or outside git shows no change of code, so
+    # there only the runs after it count, and the verdict is never PROVEN.
     after = _repeats(record)
     fix = record["fix"]
-    if fix["outside_tree"]:
+    if fix["outside_tree"] or (after and after[-1]["code"] is None):
         after = [run for run in after if run["seq"] > fix["seq"]]
     return [run for run in after if _same_code(record, run, after[-1])]
 
 
 def _luck_gaps(record: Record, after: list[Record]) -> list[str]:
-    before = reproduction(record)
-    seen = [runs_needed(sum(run["hits"] for run in before), sum(run["count"] for run in before))]
-    # Code that failed only sometimes after a fix leaves a lower rate to beat.
-    repeats = _repeats(record)
-    for run in repeats:
-        same = [other for other in repeats if _same_code(record, run, other)]
-        hits, attempts = sum(r["hits"] for r in same), sum(r["count"] for r in same)
-        if 0 < hits < attempts:
-            seen.append(runs_needed(hits, attempts))
-    needed = max(seen)
+    # The lowest rate seen sets the bar: a small sample on other code must not replace a large
+    # one. The runs on trial stay out, or each clean run would raise its own bar.
+    check = reproduction(record)[-1]
+    trial = {run["id"] for run in after}
+    past = [
+        run
+        for run in [*_runs(record, BEFORE), *_runs(record, AFTER)]
+        if _same_check(run, check) and run["id"] not in trial
+    ]
+    needed = 1
+    for run in past:
+        same = [r for r in past if r["as"] == run["as"] and _same_code(record, run, r)]
+        hits = sum(r["hits"] for r in same)
+        if hits:
+            needed = max(needed, runs_needed(hits, sum(r["count"] for r in same)))
     done = sum(run["count"] for run in after)
     if done >= needed:
         return []
@@ -162,10 +167,11 @@ def _code_gaps(record: Record, last: Record, code: Code | None) -> list[str]:
     inside = last["code"] is not None and not record["fix"]["outside_tree"]
     if inside and not changed_files(record):
         written = ", ".join(record["ignored"])
-        note = f" (not counted, because the check writes them: {written})" if written else ""
+        note = f" (not counted, because they changed during a run: {written})" if written else ""
         gaps.append(
             f"no file changed between the red and the green run{note}. If the fix is in such a "
-            "file or outside git, record `fix` again with --outside-tree WHY"
+            "file or outside git, record `fix` again with --outside-tree WHY. If you edited such a "
+            "file during a run, start a new record with --record PATH"
         )
     # Here the check's own files count too: an edit in one can break what was green.
     if last["code"] != code:

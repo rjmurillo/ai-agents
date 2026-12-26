@@ -477,7 +477,8 @@ def main(words: list[str]) -> int:
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, _on_terminate)
-    if process.POSIX:
+    # `nohup` ignores the hangup on purpose, so that choice stands.
+    if process.POSIX and signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
         signal.signal(signal.SIGHUP, _on_terminate)
     for stream in (sys.stdout, sys.stderr):
         # A console that cannot print a character of the output must not end the run.
