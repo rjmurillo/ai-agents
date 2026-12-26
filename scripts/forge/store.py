@@ -141,8 +141,9 @@ class Forge:
     def add(self, profiles: list[Profile]) -> list[Path]:
         """Store new versions. The first check refuses the whole batch or none of it.
 
-        A build at the same time can store one of them after that check. The
-        error then says how many files of this batch are already written.
+        A write can still fail after that check, with an OSError when the disk is
+        full or another build wrote the file first. The batch stops there, and the files
+        written before it stay. A second run of the same build skips them.
 
         Returns:
             The files written. A version that is already stored is not in the list.
@@ -153,14 +154,13 @@ class Forge:
         refusals = [reason for profile in profiles if (reason := self.refusal(profile))]
         if refusals:
             raise ForgeError("; ".join(refusals))
-        written: list[Path] = []
+        written = []
         for profile in profiles:
             subject = Subject.parse(profile["kind"], profile["name"], profile["effort"])
             stored = profile["version"] in self.versions(subject)
             # A build that ran at the same time can store a version after the first check.
             if reason := self.refusal(profile):
-                message = f"{reason} ({len(written)} files of this build are written)"
-                raise ForgeError(message)
+                raise ForgeError(reason)
             if stored:
                 continue
             path = self._dir(subject) / f"{profile['version']}.json"

@@ -278,6 +278,7 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         hub_results([[]]),
         hub_results([7]),
         hub_results([{"pick": SOL}]),
+        hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580], *hub_rows()[1:]]),
         hub_results(hub_rows()[1:2]),
     ],
 )

@@ -149,6 +149,14 @@ def _count(value: str | float) -> float:
     return number
 
 
+def _values(numbers: Iterable[str | float]) -> dict[str, float]:
+    values = dict(zip(COLUMNS[2:], map(_count, numbers), strict=True))
+    if values["errors"] + values["measured"] > values["requests"]:
+        message = "the errors and the measured requests exceed the requests"
+        raise ValueError(message)
+    return values
+
+
 def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> HubAnswers:
     """Read ``{"params": ..., "result": {"columns": [...], "rows": [[...]]}}``.
 
@@ -177,7 +185,7 @@ def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> 
     for row in rows:
         try:
             (pick, half), numbers = row[:2], row[2:]
-            values = dict(zip(COLUMNS[2:], map(_count, numbers), strict=True))
+            values = _values(numbers)
             by_pick.setdefault(str(pick), {})[int(_count(half))] = values
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             message = f"hub answer row is malformed: {exc!r}"

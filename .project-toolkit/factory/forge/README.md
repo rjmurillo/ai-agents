@@ -53,7 +53,7 @@ difference is a lead to follow, not proof that the model caused it.
 | Check | Limit |
 |---|---|
 | Sessions | At least 30 on each side |
-| Completeness (records with model, effort, and usage) | At least 0.95 on each side |
+| Completeness (transcripts: records with model, effort, and usage; hub: successful requests that reported output) | At least 0.95 on each side |
 | Tool error rate, request error rate | Differ by at most 0.05 |
 | Median output tokens per request | Ratio from 0.67 to 1.5 |
 | Tool mix (total variation distance) | At most 0.25 |
