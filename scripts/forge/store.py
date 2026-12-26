@@ -1,0 +1,174 @@
+"""Write and read immutable profile versions."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import TYPE_CHECKING, cast
+
+from scripts.forge.schema import (
+    SCHEMA_VERSION,
+    ForgeError,
+    NotGradeableError,
+    Profile,
+    Subject,
+    check_date,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_STRING_LIST_RE = re.compile(r'\[\s+"[^"]*"(?:,\s+"[^"]*")*\s+\]')
+
+
+def digest_of(profile: Profile) -> str:
+    """Hash every field except the digest itself.
+
+    Returns:
+        A SHA-256 over the canonical JSON.
+    """
+    body = {key: value for key, value in profile.items() if key != "digest"}
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def _render(profile: Profile) -> str:
+    """Indented JSON with each list of plain strings on one line.
+
+    A profile holds one ref per session, so one line per ref would grow the file
+    with traffic.
+    """
+    text = json.dumps(profile, indent=2, sort_keys=True)
+    return _STRING_LIST_RE.sub(lambda match: " ".join(match.group().split()), text) + "\n"
+
+
+class Forge:
+    """The profile store under one directory.
+
+    A version is named by its window and is never rewritten. A new version must
+    end later than every stored one, so the answer for a past date cannot
+    change after it was given.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def _dir(self, subject: Subject) -> Path:
+        return self.root / subject.kind / subject.slug
+
+    def subjects(self) -> list[Subject]:
+        """Every subject with at least one version.
+
+        Returns:
+            The subjects, sorted by kind and name.
+        """
+        found = {path.parent for path in self.root.glob("*/*/*.json")}
+        subjects = []
+        for directory in found:
+            name, _, effort = directory.name.partition("@")
+            subjects.append(Subject.parse(directory.parent.name, name, effort))
+        return sorted(subjects)
+
+    def versions(self, subject: Subject) -> list[str]:
+        """The stored versions of a subject.
+
+        Returns:
+            Version ids, oldest window end first.
+        """
+        ids = [path.stem for path in self._dir(subject).glob("*.json")]
+        return sorted(ids, key=lambda version: version.partition("_")[::-1])
+
+    def load(self, subject: Subject, version: str) -> Profile:
+        """Read one version and check that nobody changed it.
+
+        Returns:
+            The profile.
+
+        Raises:
+            ForgeError: The version is absent, unreadable, or does not match its
+                name or its digest.
+        """
+        if version not in self.versions(subject):
+            message = f"no version {version!r} of {subject.kind} {subject.slug}"
+            raise ForgeError(message)
+        path = self._dir(subject) / f"{version}.json"
+        try:
+            profile = cast("Profile", json.loads(path.read_text(encoding="utf-8")))
+            actual = digest_of(profile)
+            identity = (profile["kind"], profile["name"], profile["effort"], profile["version"])
+            intact = profile["digest"] == actual and profile["schema_version"] == SCHEMA_VERSION
+        except (OSError, ValueError, KeyError, AttributeError) as exc:
+            message = f"unreadable profile {path.name} of {subject.slug}: {exc}"
+            raise ForgeError(message) from exc
+        if not intact or identity != (*subject, version):
+            message = f"profile {version} of {subject.slug} was changed after it was written"
+            raise ForgeError(message)
+        return profile
+
+    def refusal(self, profile: Profile) -> str | None:
+        """Why this profile cannot be stored now.
+
+        Returns:
+            The reason, or None when it can be stored or is already stored.
+        """
+        subject = Subject.parse(profile["kind"], profile["name"], profile["effort"])
+        versions = self.versions(subject)
+        version = profile["version"]
+        if version in versions:
+            same = self.load(subject, version)["digest"] == profile["digest"]
+            return None if same else f"{subject.slug} {version} exists with other content"
+        end = profile["window"]["end"]
+        latest = versions[-1].partition("_")[2] if versions else ""
+        if end <= latest:
+            return f"{subject.slug} already has a version that ends {latest}"
+        return None
+
+    def add(self, profiles: list[Profile]) -> list[Path]:
+        """Store new versions. Nothing is written when any of them is refused.
+
+        Returns:
+            The files written. A version that is already stored is not in the list.
+
+        Raises:
+            ForgeError: A version would rewrite or predate a stored one.
+        """
+        refusals = [reason for profile in profiles if (reason := self.refusal(profile))]
+        if refusals:
+            raise ForgeError("; ".join(refusals))
+        written = []
+        for profile in profiles:
+            subject = Subject.parse(profile["kind"], profile["name"], profile["effort"])
+            if profile["version"] in self.versions(subject):
+                continue
+            path = self._dir(subject) / f"{profile['version']}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8", newline="\n") as handle:
+                handle.write(_render(profile))
+            written.append(path)
+        return written
+
+    def baseline(self, subject: Subject, at: str, *, require_gradeable: bool = True) -> Profile:
+        """The baseline of a subject at a date.
+
+        This is the version with the latest window that ended on or before
+        ``at``. Behavior recorded after the date never leaks into it.
+
+        Returns:
+            The profile.
+
+        Raises:
+            ForgeError: No version ended by that date.
+            NotGradeableError: The version is too thin or unstable to grade against.
+        """
+        check_date(at)
+        ended = [v for v in self.versions(subject) if v.partition("_")[2] <= at]
+        if not ended:
+            message = f"no baseline for {subject.kind} {subject.slug} at {at}"
+            raise ForgeError(message)
+        profile = self.load(subject, ended[-1])
+        if require_gradeable and not profile["gradeable"]:
+            weak = [c["name"] for c in profile["stability"] if c["status"] == "fail"]
+            message = f"{subject.slug} {ended[-1]} is not gradeable: {', '.join(weak) or 'no data'}"
+            raise NotGradeableError(message)
+        return profile
