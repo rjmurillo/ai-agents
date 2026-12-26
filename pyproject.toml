@@ -13,7 +13,7 @@ dependencies = [
     # fails the "label cap, 1000 characters" oracle conformance case. Remove the
     # upper bound when the fence scanner and that case agree with the newer
     # parser.
-    "markdown-it-py>=4.2.0,<4.4",
+    "markdown-it-py>=4.4,<4.5",
     "python-frontmatter==1.3.0",
     "PyYAML==6.0.5",
     "referencing>=0.37.0",
