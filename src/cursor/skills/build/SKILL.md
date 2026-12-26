@@ -315,4 +315,4 @@ Read `references/anti-patterns-and-extension.md` when a slice is hard to test or
 
 ## Extension Points
 
-Read `references/anti-patterns-and-extension.md` when you add an exit gate, change the tier table, or build on a stack without pytest.
+Read `references/anti-patterns-and-extension.md` when you add an exit gate or change the tier table.

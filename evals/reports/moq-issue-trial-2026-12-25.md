@@ -82,8 +82,8 @@ and 3 are on the branch of this pull request, so a squash merge does not keep th
 - **Fix 2** failed because the sessions skipped the full review on a small diff and
   wrote their own brief. They had read the sentence. They did not reach step 4c.
 - **Fix 3** went past the limit of 2 iterations set before the trial, because the gate
-  closed the first route. Its rule was fixed before its runs: no reviewer may report
-  the contract missing.
+  closed the first route. Its pass criterion was fixed before its runs: no reviewer
+  may report the contract missing.
 
 Surprise: a rule inside a workflow step changed 0 of 4 briefs. The same rule at the
 top of the skill changed 4 of 4. No decision record is committed with this:
@@ -97,14 +97,16 @@ Shipped tests with fix 3, one `directed` run per issue: #1 failed 0 of 12, #849 
 0 of 130, #1010 failed 2 of 164, #1067 failed 6 of 324. The #1067 patch took another
 design: it trusts the type a wrapper extends, where the accepted fix trusts the type
 it returns. So it stays silent in `ShouldFlagSetupWithNonFluentExtensionMethod`. The
-reviewer read its contract and did not report that gap. All four reviews still ended
-in `WARN`. The fix restores the contract; it does not show better patches.
+reviewer read its contract and did not report that gap. The two #1010 rows are `??`
+(`ShouldNotFlagNullCoalescingWithExternalDefault`), which Moq 4.18.4 rejects. All four
+reviews still ended in `WARN`. On #1067 the cause was two non-blocking findings; the
+other three were not examined. The fix restores the contract; it does not show better patches.
 
 ## Tried and dropped
 
 A `build` rule told a bug fix to test every input that reaches the faulty branch.
 The rule had to beat the baseline on #1010. It did not: 2 of 4 runs passed before
-and 2 of 4 after (the runs also had fix 1). It is not in the plugin.
+and 2 of 4 after (only the later 4 also had fix 1). It is not in the plugin.
 
 ## Limits
 
@@ -121,7 +123,8 @@ and 2 of 4 after (the runs also had fix 1). It is not in the plugin.
 ## Also changed
 
 `build` step 3 said "This project has pytest 8+". It ships to every project, and
-these four are C#. It now asks for the project's own test framework.
+these four are C#. It now asks for the project's own test framework, and the reference
+file no longer treats pytest as the default.
 
 ## Open
 

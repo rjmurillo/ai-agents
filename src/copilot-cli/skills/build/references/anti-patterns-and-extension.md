@@ -1,9 +1,8 @@
 # Build anti-patterns and extension points
 
 Read this when a slice is hard to test, when a review finding repeats one from
-an earlier build, or when you add an exit gate, change the tier table, or build
-on a stack without pytest. Section and phase names refer to this skill's
-`SKILL.md`.
+an earlier build, or when you add an exit gate or change the tier table.
+Section and phase names refer to this skill's `SKILL.md`.
 
 ## Quality Signals
 
@@ -29,5 +28,3 @@ The agent should self-check:
   checkbox (in `completion-checklist-and-notes.md`) that covers the gates, so it is both run and checked.
 - **Different tier calibration.** Phase 1's table maps tier to oversight. A
   project with different risk tolerance changes that table alone.
-- **Non-pytest stacks.** Phase 3 step 3 names pytest because this project uses
-  it. The unconditional-TDD rule is stack-independent; swap the runner.
