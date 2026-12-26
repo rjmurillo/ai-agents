@@ -47,7 +47,7 @@ Each seat found all 10 items true and applied. Each read `GatePool.close` in `sc
 
 - The record says that the comment names "the manager thread of a broken executor". The comment says "broken, or was asked to shut down". The sentence is narrower than the comment and true for this branch. The ledger row holds the comment's own words (both seats).
 - The architect ran no ledger row and did not read the Context and Decision sections whole. The critic read one of the 36 runs of the worker record for item 3 and did not recheck the load numbers or the 43-row count of log 6.
-- No test covers the branch for a shutdown thread that did not start, as log 6 says. The critic did not search the tests.
+- The critic noted that no test covers the branch for a shutdown thread that did not start, and did not search the tests. The note is wrong: `test_drain_thread_failure_stops_workers_and_preserves_refusal_fallback` in `tests/validation/test_pre_pr_pool_startup.py` covers the branch. Log 6 says only that its change added no test of it. Corrected on 2026-12-26 after a `/review` finding.
 - The record has 6 lines of room under its cap on 2026-12-24.
 
 ## Recommendations to the orchestrator
