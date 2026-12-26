@@ -9,7 +9,11 @@ license = {text = "Apache-2.0"}
 dependencies = [
     "anthropic==2.23.0",
     "jsonschema>=4.25.1",
-    "markdown-it-py>=4.2.0",
+    # 4.4.0 stops reading a 1000 character link label as a definition, which
+    # fails the "label cap, 1000 characters" oracle conformance case. Remove the
+    # upper bound when the fence scanner and that case agree with the newer
+    # parser.
+    "markdown-it-py>=4.2.0,<4.4",
     "python-frontmatter==1.3.0",
     "PyYAML==6.0.3",
     "referencing>=0.37.0",
@@ -34,7 +38,10 @@ dev = [
     "packaging>=26.3",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
-    "pytest-testmon>=2.3.1",
+    # 2.4.2 passes sync_db_fs_tests a `complete` argument that
+    # scripts/validation/testmon_scoped_sync.py does not accept, which crashes
+    # pytest. Remove the upper bound when that plugin handles the new signature.
+    "pytest-testmon>=2.3.1,<2.4.2",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",
@@ -65,6 +72,10 @@ override-dependencies = [
     "opentelemetry-exporter-otlp-proto-common==1.45.2",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
     "opentelemetry-instrumentation==0.66b2",
+    # semgrep's `~=0.66b2` also admits 0.67b2, which imports
+    # opentelemetry.logs from API 1.46. The API override above holds 1.45.2, so
+    # `import semgrep.telemetry` fails. Move it with the rest of this set.
+    "opentelemetry-instrumentation-logging==0.66b2",
     "opentelemetry-instrumentation-requests==0.66b2",
     "opentelemetry-instrumentation-threading==0.66b2",
     "opentelemetry-proto==1.45.2",
@@ -834,7 +845,7 @@ dev = [
     "packaging>=26.3",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
-    "pytest-testmon>=2.3.1",
+    "pytest-testmon>=2.3.1,<2.4.2",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",
