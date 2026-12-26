@@ -94,13 +94,18 @@ _TABLE_2_3 = (
 def test_split_output_reads_the_2_3_table_and_keeps_rows_that_give_a_reason() -> None:
     shown, jobs = report_module.split_output(_TABLE_2_3)
 
-    assert jobs == ["range-check", "emptygrp", "grp", "deep", "inner", "hung"]
-    assert "exit status 128" in shown
-    assert "group must have `jobs`" in shown
-    assert "timeout (1s)" in shown
-    assert "grp \u203a deep \u203a exit status 2" in shown
-    assert "    \u2717 deep" not in shown
-    assert "group #4" not in shown
+    kept = [
+        "exit status 128",
+        "group must have `jobs`",
+        "timeout (1s)",
+        "grp \u203a deep \u203a exit status 2",
+    ]
+    if jobs != ["range-check", "emptygrp", "grp", "deep", "inner", "hung"]:
+        pytest.fail(f"jobs: {jobs}")
+    if not all(text in shown for text in kept):
+        pytest.fail(f"lost a reason: {shown}")
+    if "    \u2717 deep" in shown or "group #4" in shown:
+        pytest.fail(f"kept a row without a reason: {shown}")
 
 
 def test_split_output_reads_a_colored_2_3_row() -> None:
@@ -109,7 +114,10 @@ def test_split_output_reads_a_colored_2_3_row() -> None:
         " \u00b7 \x1b[91mdo the thing\x1b[m      \n"
     )
 
-    assert report_module.split_output(text) == (text, ["ft"])
+    result = report_module.split_output(text)
+
+    if result != (text, ["ft"]):
+        pytest.fail(f"split: {result}")
 
 
 def test_split_output_ignores_cross_lines_that_are_not_table_rows() -> None:
@@ -119,7 +127,10 @@ def test_split_output_ignores_cross_lines_that_are_not_table_rows() -> None:
         "  \u2717 a test name with no separator\n"
     )
 
-    assert report_module.split_output(text) == (text, [])
+    result = report_module.split_output(text)
+
+    if result != (text, []):
+        pytest.fail(f"split: {result}")
 
 
 def test_report_names_stage_job_and_runnable_rerun() -> None:

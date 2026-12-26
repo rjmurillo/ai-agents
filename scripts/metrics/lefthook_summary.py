@@ -51,7 +51,7 @@ _JOB_LINE_RE = re.compile(
 )
 # Lefthook 2.3 replaced the "summary:" header with a totals line, and the rows
 # under it read "  <marker> <name>  <dot> <duration>[ <dot> <reason>]".
-# tests/metrics/test_lefthook_summary.py runs both against the pinned binary.
+# tests/test_lefthook_runner_real_binary.py runs both against the pinned binary.
 _TOTALS_LINE_RE = re.compile(
     r"^[\u2713\u2717\u25cb] \d+ (?:failed|passed|skipped)(?: \u00b7 \d+ (?:passed|skipped))*"
     r"(?: \u00b7 (?P<duration><1ms|\d+ms|[0-9.]+s))?\s*$"
@@ -103,7 +103,11 @@ def classify_marker(marker: str) -> str:
 
 
 def _seconds(duration: str) -> float:
-    """Convert a 2.3 duration to seconds. ``<1ms``, a reason, or nothing is 0.0."""
+    """Convert a 2.3 duration to seconds.
+
+    Returns:
+        The seconds, or 0.0 for ``<1ms``, a reason, or nothing.
+    """
     if duration.startswith("<"):
         return 0.0
     if re.fullmatch(r"\d+ms", duration):
@@ -117,6 +121,9 @@ def _parse_table(lines: list[str]) -> tuple[list[JobSample], float | None]:
     """Parse the Lefthook 2.3 totals line and the rows under it.
 
     Skipped rows are left out, as the 2.2 summary never listed them.
+
+    Returns:
+        The samples and the reported total, or ``([], None)`` with no totals line.
     """
     totals = [(i, m) for i, line in enumerate(lines) if (m := _TOTALS_LINE_RE.match(line))]
     if not totals:
@@ -142,7 +149,8 @@ def _parse_table(lines: list[str]) -> tuple[list[JobSample], float | None]:
             )
         )
     duration = total.group("duration")
-    return _mark_groups(samples), None if duration is None else _seconds(duration)
+    reported = _seconds(duration) if duration else None
+    return _mark_groups(samples), reported
 
 
 def parse_summary(stdout: str) -> tuple[list[JobSample], float | None]:

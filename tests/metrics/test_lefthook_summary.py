@@ -8,20 +8,14 @@ or from a negative control, never invented.
 
 from __future__ import annotations
 
-import os
-import subprocess
-from pathlib import Path
-
 import pytest
 
 from scripts.metrics import lefthook_summary as ls
-from scripts.metrics.gate_latency_sampler import _LEFTHOOK_OUTPUT
 from tests.metrics.gate_latency_helpers import (
     NEGATIVE_CONTROL_STDOUT,
     REAL_CAPTURED_STDOUT,
     UNVERIFIED_SYNONYM_MARKER_STDOUT,
 )
-from tests.support.lefthook_binary import resolve_lefthook
 
 # --- lefthook_summary.py: parser (positive, negative, edge) -----------------
 
@@ -127,39 +121,18 @@ _STDOUT_2_3 = (
 def test_positive_parse_summary_reads_the_2_3_table() -> None:
     samples, reported = ls.parse_summary(_STDOUT_2_3)
 
-    assert reported == 1.21
-    assert [(s.name, s.seconds, s.status, s.depth, s.is_group) for s in samples] == [
+    rows = [(s.name, s.seconds, s.status, s.depth, s.is_group) for s in samples]
+    expected = [
         ("good-job", 0.001, "pass", 0, False),
         ("grp", 1.2, "pass", 0, True),
         ("m1", 1.2, "pass", 2, False),
         ("bad-job", 0.0, "fail", 0, False),
     ]
+    if (reported, rows) != (pytest.approx(1.21), expected):
+        pytest.fail(f"parsed {reported} and {rows}")
 
 
 def test_negative_parse_summary_ignores_2_3_rows_with_no_totals_line() -> None:
-    assert ls.parse_summary("  \u2713 good-job  \u00b7 1ms\n") == ([], None)
-
-
-@pytest.mark.skipif(resolve_lefthook() is None, reason="lefthook not installed")
-def test_integration_parse_summary_reads_the_pinned_binary(tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "lefthook.yml").write_text(
-        "no_auto_install: true\npre-commit:\n  jobs:\n"
-        "    - name: good-job\n      run: exit 0\n"
-        "    - name: bad-job\n      run: exit 1\n",
-        encoding="utf-8",
-    )
-    result = subprocess.run(
-        [str(resolve_lefthook()), "run", "pre-commit", "--force", "--no-tty", "--colors", "off"],
-        cwd=tmp_path,
-        env={**os.environ, "LEFTHOOK_OUTPUT": _LEFTHOOK_OUTPUT},
-        encoding="utf-8",
-        errors="replace",
-        capture_output=True,
-        check=False,
-    )
-
-    samples, reported = ls.parse_summary(result.stdout)
-
-    assert {(s.name, s.status) for s in samples} == {("good-job", "pass"), ("bad-job", "fail")}
-    assert reported is not None, result.stdout
+    parsed = ls.parse_summary("  \u2713 good-job  \u00b7 1ms\n")
+    if parsed != ([], None):
+        pytest.fail(f"parsed {parsed}")

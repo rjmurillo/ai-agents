@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.metrics.gate_latency_sampler import LEFTHOOK_OUTPUT
+from scripts.metrics.lefthook_summary import parse_summary
 from tests.support.lefthook_binary import resolve_lefthook
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -107,7 +109,8 @@ def test_real_pre_commit_failure_names_stage_path_and_a_rerun_that_fails_the_sam
     assert "pre-commit FAILED (exit 1)" in first.stderr
     assert "job: format-check" in first.stderr
     assert FIGHT not in combined
-    assert f"{CROSS} format-check" not in combined
+    if f"{CROSS} format-check" in combined:
+        pytest.fail(f"the failed row reached the output: {combined}")
 
     rerun = subprocess.run(
         ["sh", "-c", _rerun_line(first.stderr) + " --force"],
@@ -215,7 +218,8 @@ def test_real_failure_text_appears_while_a_slower_job_is_still_running(tmp_path:
     seen_after = time.monotonic() - start
     process.communicate()
 
-    assert early[-1].strip() == "FASTFAIL", early
+    if early[-1].strip() != "FASTFAIL":
+        pytest.fail(f"unexpected first lines: {early}")
     assert seen_after < 4, (
         f"failure text arrived after {seen_after:.1f}s, bound 4s, with the slow job at 6s"
     )
@@ -258,5 +262,23 @@ def test_real_report_names_a_job_that_never_started_and_a_job_inside_a_group(
     result = _run_runner(repo, env, ["run", "pre-commit", "--force"])
 
     named = [line.strip() for line in result.stderr.splitlines() if line.startswith("  job: ")]
-    assert named == ["job: range-check", "job: inner"], result.stdout + result.stderr
-    assert "exit status 128" in result.stdout
+    if named != ["job: range-check", "job: inner"] or "exit status 128" not in result.stdout:
+        pytest.fail(result.stdout + result.stderr)
+
+
+@POSIX_ONLY
+@pytest.mark.skipif(_LEFTHOOK is None, reason="lefthook not installed")
+def test_real_summary_parses_into_one_sample_per_job(tmp_path: Path) -> None:
+    jobs = "    - name: good-job\n      run: exit 0\n    - name: bad-job\n      run: exit 1\n"
+    repo, env = _hook_repo(tmp_path, "pre-commit", jobs)
+
+    result = _run_runner(
+        repo,
+        {**env, "LEFTHOOK_OUTPUT": LEFTHOOK_OUTPUT},
+        ["run", "pre-commit", "--force", "--no-tty", "--colors", "off"],
+    )
+
+    samples, reported = parse_summary(result.stdout)
+    parsed = {(sample.name, sample.status) for sample in samples}
+    if parsed != {("good-job", "pass"), ("bad-job", "fail")} or reported is None:
+        pytest.fail(result.stdout + result.stderr)

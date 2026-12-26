@@ -90,7 +90,12 @@ def hook_name(arguments: Sequence[str]) -> str | None:
 
 
 def _failed_job(line: str) -> tuple[str, bool] | None:
-    """Return the failed job a line names, and whether the line gives a reason."""
+    """Read a failed-job line.
+
+    Returns:
+        The job name and whether the line gives a reason, or None for any
+        other line.
+    """
     row = _FAILED_ROW.match(line)
     if row is not None:
         parts = row.group("meta").split(" \u00b7 ")

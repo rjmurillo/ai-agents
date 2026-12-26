@@ -70,7 +70,7 @@ _HOOK_TIMEOUT_SECONDS = 3600.0
 # this module reads only the summary and keeps none of that output.
 # ``success`` is needed from Lefthook 2.3, where ``summary`` alone prints only
 # totals and no row per passed job.
-_LEFTHOOK_OUTPUT = "summary,failure,success"
+LEFTHOOK_OUTPUT = "summary,failure,success"
 
 
 _URL_USERINFO_RE = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<userinfo>[^/@\s]+)@")
@@ -151,7 +151,7 @@ def _run_repetition(
             check=False,
             input="" if stdin_ref_line is None else stdin_ref_line.rstrip("\n") + "\n",
             timeout=_HOOK_TIMEOUT_SECONDS,
-            env={**os.environ, "LEFTHOOK_OUTPUT": _LEFTHOOK_OUTPUT},
+            env={**os.environ, "LEFTHOOK_OUTPUT": LEFTHOOK_OUTPUT},
         )
         stdout, exit_code = result.stdout, result.returncode
     except subprocess.TimeoutExpired as expired:
