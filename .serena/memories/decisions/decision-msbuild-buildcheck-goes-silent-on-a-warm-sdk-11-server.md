@@ -22,7 +22,8 @@ SDK 11.0.100, Linux, 2026-12-26, one small class library with an undefined prope
 | SDK 10.0.405, `-check` | BC0103, BC0201, BC0302 |
 
 - `Microsoft.Build.dll` in SDK 11.0.100 holds BC0101 to BC0108, BC0201 to BC0203, BC0301, and BC0302. It does not hold BC0303.
-- `dotnet pack` with `EnablePackageValidation` passed a package whose `union` gained a case and whose `closed` class gained a subclass. A caller compiled against the older library then threw `SwitchExpressionException`. Removing a case did fail, with CP0002.
+- `dotnet pack` with `EnablePackageValidation` and default settings passed a package whose `union` gained a case and whose `closed` class gained a subclass. A caller compiled against the older library then threw `SwitchExpressionException`. Removing a case did fail, with CP0002. `EnableStrictModeForBaselineValidation=true` failed both additions (CP0002, CP0001).
+- A `switch` statement skipped the new `union` case with no exception and no rebuild warning.
 
 Limits: one project, one operating system, one SDK 11 release. The cause inside MSBuild is not known.
 

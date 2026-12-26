@@ -94,7 +94,7 @@
 |semgrep error filter drops rules marked high critical eureka: [decisions/decision-semgrep-severity-error-filter-drops-high-and-critical-rules](decisions/decision-semgrep-severity-error-filter-drops-high-and-critical-rules.md) (416)
 |clearing pytest addopts caused failures default run reproduce eureka: [decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures](decisions/decision-stripping-pytest-addopts-drops-importlib-mode-and-fakes-three-failures.md) (347)
 |github agentic workflows gh-aw maintenance chores aspire.dev dropped eureka: [decisions/decision-aspire-dev-dropped-its-agentic-workflows](decisions/decision-aspire-dev-dropped-its-agentic-workflows.md) (601)
-|dotnet msbuild buildcheck -check BC0303 SDK 11 msbuild server silent package validation union closed eureka: [decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server](decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server.md) (594)
+|dotnet msbuild buildcheck -check BC0303 SDK 11 msbuild server silent package validation union closed eureka: [decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server](decisions/decision-msbuild-buildcheck-goes-silent-on-a-warm-sdk-11-server.md) (639)
 |eureka PostToolUse hook bashOutputMaxChars native output cap ADR-097 issue 5851 first principles: [decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851](decision-a-host-output-cap-beat-the-posttooluse-hook-for-5851.md) (321)
 
 [GitHub and PR Operations]
