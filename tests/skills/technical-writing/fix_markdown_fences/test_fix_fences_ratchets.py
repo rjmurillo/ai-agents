@@ -259,8 +259,8 @@ class TestOpenLabelStateIsBounded:
     32,000 lines took 1.35s. Afterwards the per-line cost is flat near 6.1us
     at every size, doubling costs 2.0x, and the same file takes 0.19s.
 
-    Only `_finish_open_label` ever read that text, and only to ask whether the
-    label was blank, so one bit replaced it.
+    `_finish_open_label` needs to know only whether the label was blank and
+    whether it was too long, so one bit and one length replaced the text.
 
     A wall-clock assertion would be the direct test and would also be flaky on
     a shared runner. This asserts the property underneath instead: whatever
@@ -275,17 +275,23 @@ class TestOpenLabelStateIsBounded:
     #: here, measured with `sys.getsizeof` against the pre-6af10daa3 module.
     LINES = 5000
 
-    def _state_after(self, continuations: int) -> object:
-        """Open a label, feed *continuations* plain lines, return the state."""
+    def _state_after(self, continuations: int) -> tuple[bool | None, int]:
+        """Open a label and feed *continuations* plain lines.
+
+        Returns:
+            The two values that the scanner carries: the blank bit and the length.
+        """
         containers = mod.ListContainers()
         containers.observe("[unclosed\n")
         for index in range(continuations):
             containers.observe(f"plain line {index} of ordinary prose\n")
-        return containers._open_label_blank
+        return containers._open_label_blank, containers._open_label_length
 
     def test_the_state_does_not_grow_with_the_lines_it_spans(self) -> None:
-        few, many = self._state_after(10), self._state_after(self.LINES)
-        assert sys.getsizeof(few) == sys.getsizeof(many), (
+        # Each value on its own: the size of a tuple does not include its items.
+        few = [sys.getsizeof(value) for value in self._state_after(10)]
+        many = [sys.getsizeof(value) for value in self._state_after(self.LINES)]
+        assert few == many, (
             "the open-label state grew with the number of continuation lines, "
             "which is the quadratic accumulation this pin exists to reject"
         )
@@ -296,10 +302,10 @@ class TestOpenLabelStateIsBounded:
         Without this, a regression that simply abandoned an open label on the
         next line would leave `None` at both sizes and pass the size check.
         """
-        assert self._state_after(self.LINES) is not None
+        assert self._state_after(self.LINES)[0] is not None
 
     def test_a_blank_label_and_a_filled_one_stay_distinguishable(self) -> None:
-        """One bit is enough only if it still answers the question asked.
+        """The blank bit is enough only if it still answers the question asked.
 
         `_finish_open_label` rejects a definition whose label normalises to
         empty, so the bit must be true for an all-whitespace run and false as

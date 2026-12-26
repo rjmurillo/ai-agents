@@ -39,8 +39,9 @@ _LINK_TITLE = r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))"
 # `markdown-it-py` applies the cap from 4.4.0. The lookbehind rejects a closing
 # bracket with more than `[` plus 999 characters before it. It counts from the
 # start of the string, so every pattern that uses the label anchors it with `^`.
+# It follows the bracket, so a position without one never pays for it.
 MAX_LABEL_LENGTH = 999
-_LINK_LABEL = rf"\[(?!\s*\])(?:[^\[\]\\]|\\.)*(?<![\s\S]{{{MAX_LABEL_LENGTH + 2}}})\]"
+_LINK_LABEL = rf"\[(?!\s*\])(?:[^\[\]\\]|\\.)*\](?<![\s\S]{{{MAX_LABEL_LENGTH + 3}}})"
 LINK_TITLE_ONLY = re.compile(rf"^{_LINK_TITLE}[ \t]*$")
 # CommonMark also lets the destination start on the line AFTER the label. The
 # label line stays paragraph text until a valid destination proves otherwise,

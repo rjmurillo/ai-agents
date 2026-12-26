@@ -327,7 +327,9 @@ class ListContainers:
         Whether the label is blank and how long it is are the only things
         anything reads out of it, so the scanner carries those two values. The
         length follows the reference parser: the indent of a continuation line
-        does not count and each line break counts as one. Accumulating the text
+        does not count and each line break counts as one. A tab on the first
+        line is the exception: `_relative` expands it, so it can count as up to
+        four characters there. Accumulating the text
         instead copied the whole run on every continuation line, which made an
         unmatched `[` near the top of a file quadratic in the lines below it.
         Measured over plain prose before this change: 2,000 lines scanned at
