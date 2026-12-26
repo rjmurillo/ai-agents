@@ -26,11 +26,10 @@ for the user's decisions.
 
 ## Identity
 
-Stable identity `project-toolkit:autoplan`; nothing renamed (REQ-039
-criterion 10, DESIGN-037). This repository's `.claude/skills` shows `autoplan`,
+Stable identity `project-toolkit:autoplan`. This repository's `.claude/skills` shows `autoplan`,
 the packaged plugin `project-toolkit:autoplan`; both select this router.
 `/autoplan` stays this repository's local alias. gstack ships an
-unrelated `autoplan` (four-phase CEO/design/engineering/DX review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. This router never selects gstack's by an unqualified
+unrelated `autoplan` (a review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. This router never selects gstack's by an unqualified
 request: that skill has no `intents` for the long-tail resolver to match.
 
 ## Triggers
@@ -50,7 +49,7 @@ route them to the in-flight work, not re-classify.
 
 ## Precedence
 
-Order (REQ-039):
+Order:
 
 1. An explicitly named, installed skill or command wins: no table, no
 rerouting (User Sovereignty).
@@ -90,6 +89,8 @@ review, ref-assembly updates, changelog, breaking-change policy) and route
 public-API work through them: land an API proposal and maintainer review before
 writing the implementation.
 
+To add, change, or fix the API of a .NET library that others reference, or an HTTP contract with outside callers, do two things, unless its only callers are built and deployed with it. At any tier, pass design and design review before build, or once `debug` proves the cause, before it fixes. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
+
 **Issue with an in-flight blocking PR.** Before routing an
 `autoplan <issue-url>` request to new work, run
 `check_existing_pr_for_issue.py --owner <O> --repo <R> --issue <N>`
@@ -114,7 +115,7 @@ Before routing, answer two questions; Phase 0 recon reads come first and stay al
 
 | Tier | Signal | Pipeline depth |
 |-|-|-|
-| Trivial | One known file, no new capability, no contract change | Fix, test, commit |
+| Trivial | One known file, no new capability, no contract or shared-template change | Fix, test, commit |
 | Standard | Bounded change, existing capability surface | /build then /test then /review then /ship |
 | Feature | New capability, new module, or ambiguous requirements | /spec then /plan then the Standard chain |
 
@@ -216,9 +217,8 @@ Classify each surfaced decision; never promote silently.
 Sovereignty is the AGENTS.md Ask First list plus the Autonomy Guardrail. If one blocks the whole run, present 2 to 3 options
 with trade-offs per the Confusion Protocol and wait.
 `references/writing-style-and-confusion-protocol.md` covers that protocol, completeness scoring, and writing style. `references/golden-age.md`
-has Boil the Lake's task-compression table, for sizing a build-vs-skip call. The five `references/orchestrator-*.md` files serve the
-`orchestrator` agent, not this router: analyst handoff, anti-patterns, resume
-and drift, hook feedback, and routing evidence.
+has Boil the Lake's compression table for build-vs-skip calls. `references/orchestrator-*.md` serve the
+`orchestrator` agent.
 
 ### Phase 4: Final gate
 
@@ -232,7 +232,7 @@ Every /autoplan run ends with one summary block, not narration:
 
 ## Scripts
 
-`resolve_route.py` (DESIGN-037) reads local `SKILL.md` frontmatter, prints one JSON line to stdout, and uses no network or subprocess. Run it via the Phase 2b command, never bare-relative.
+`resolve_route.py` reads local `SKILL.md` frontmatter, prints one JSON line, and uses no network or subprocess. Run it only via the Phase 2b command.
 
 ## Verification
 
@@ -252,11 +252,6 @@ classifiable requests means the table needs a row.
 
 ## Extension Points
 
-- **New routing row.** A new skill's requests miss the table: add one (intent,
-route) row. The AGENTS.md `Routing` line sends unnamed requests here and needs
-no mirror.
-- **Tier signals** may grow project-specific ones (touching shared agent
-templates implies Standard or above: mirror obligations).
 - **Escape hatches.** Mid-run route failure: give the `orchestrator` agent the
 failure context, not a blind same-route retry. Two consecutive routing misses
 on one request: stop, ask which route the user wanted, log the miss with the
