@@ -9,11 +9,7 @@ license = {text = "Apache-2.0"}
 dependencies = [
     "anthropic==2.23.0",
     "jsonschema>=4.25.1",
-    # 4.4.0 stops reading a 1000 character link label as a definition, which
-    # fails the "label cap, 1000 characters" oracle conformance case. Remove the
-    # upper bound when the fence scanner and that case agree with the newer
-    # parser.
-    "markdown-it-py>=4.4,<4.5",
+    "markdown-it-py>=4.4.0",
     "python-frontmatter==1.3.0",
     "PyYAML==6.0.5",
     "referencing>=0.37.0",
