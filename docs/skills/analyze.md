@@ -88,7 +88,7 @@ When deep analysis meets conditions such as low test coverage, hard-to-test seam
 - [`code-qualities-assessment`](code-qualities-assessment.md): scores one file or module on five design qualities.
 - [`security-scan`](security-scan.md): scans for CWE-78 command injection patterns.
 - [`software-engineering-library`](software-engineering-library.md): deeper guidance the analysis loads on demand.
-- [`autoplan`](autoplan.md): routes triage requests to this skill.
+- [`autoplan`](autoplan.md): sends a bug here only when [`debug`](debug.md) is not installed.
 - Source: [`SKILL.md`](../../src/claude/skills/analyze/SKILL.md)
 - References: [`strategy-ooda-loop.md`](../../src/claude/skills/analyze/references/strategy-ooda-loop.md), [`engineering-complexity-tiers.md`](../../src/claude/skills/analyze/references/engineering-complexity-tiers.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
