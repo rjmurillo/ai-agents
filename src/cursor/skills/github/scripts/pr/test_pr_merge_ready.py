@@ -190,6 +190,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
             isDraft
             mergeable
             mergeStateStatus
+            reviewDecision
             headRefOid
             baseRefName
             baseRepository {
@@ -758,14 +759,17 @@ def _evaluate_head_pin(pr: dict[str, Any], expected_head_sha: str, reasons: list
 def _evaluate_pr_state(pr: dict, reasons: list[str]) -> str:
     """Append draft/state/merge-conflict reasons; return mergeable string.
 
+    ``BLOCKED`` is the exception: its reason depends on the checks and threads,
+    so :func:`_append_blocked_reason` adds it after both are read.
+
     Also gates on ``mergeStateStatus == BEHIND`` (issue #2157): a branch
     behind its base cannot land, and this repo does not auto-update it on
     auto-merge (issue #2048 concrete failure), so it must block.
 
     ``mergeStateStatus == BLOCKED`` blocks (issue #2326). A BLOCKED state
-    means GitHub's branch protection still refuses the merge: a missing
-    required review decision, an unmet branch-protection rule, or another
-    protection gate. The previous behavior treated BLOCKED as a pass on the
+    means GitHub still refuses the merge: a required check that failed or has
+    not finished, a missing required review decision, an unresolved thread, or
+    another protection gate. The previous behavior treated BLOCKED as a pass on the
     theory that "awaiting required review" is when enabling auto-merge is
     correct; that produced a false ready signal for PRs that branch protection
     actually refused (observed on PR #2323) and conflicted with this repo's
@@ -822,22 +826,46 @@ def _evaluate_pr_state(pr: dict, reasons: list[str]) -> str:
 def _append_merge_state_reason(merge_state: str, reasons: list[str]) -> None:
     """Append the blocking reason for ``merge_state``, if it blocks.
 
-    Silent only for the states in :data:`_SUPPORTED_MERGE_STATES`.
+    Silent for the states in :data:`_SUPPORTED_MERGE_STATES`, and for
+    ``BLOCKED``, whose reason :func:`_append_blocked_reason` owns.
     """
-    if merge_state in _SUPPORTED_MERGE_STATES:
+    if merge_state in _SUPPORTED_MERGE_STATES or merge_state == "BLOCKED":
         return
     if merge_state == "BEHIND":
         reasons.append("Branch is behind base; update against the base branch before merging")
-        return
-    if merge_state == "BLOCKED":
-        reasons.append(
-            "Merge blocked by branch protection (missing review decision or unmet protection rule)"
-        )
         return
     reasons.append(
         f"Merge state {merge_state or '<missing>'} has no supported merge path "
         f"(supported: {', '.join(sorted(_SUPPORTED_MERGE_STATES))})"
     )
+
+
+_REVIEW_DECISION_REASONS = {
+    "CHANGES_REQUESTED": "A reviewer requested changes (review decision CHANGES_REQUESTED)",
+    "REVIEW_REQUIRED": "A required review is missing (review decision REVIEW_REQUIRED)",
+}
+
+
+def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_confirmed: bool) -> None:
+    """Name why ``mergeStateStatus`` is BLOCKED, from what the payload shows.
+
+    GitHub reports BLOCKED while a required check still runs, so BLOCKED alone
+    does not prove that a review or a protection rule is unmet (issue #7817).
+    ``cause_confirmed`` means ``reasons`` already names a gate GitHub enforces:
+    a draft, a conflict, or a failed or pending required check. REVIEW_REQUIRED
+    is one too. An open thread or a change request is not: this script does not
+    read whether the base branch enforces either, so neither one hides the
+    unconfirmed cause.
+    """
+    if _merge_state_status(pr) != "BLOCKED":
+        return
+    decision = pr.get("reviewDecision")
+    if decision in _REVIEW_DECISION_REASONS:
+        reasons.append(_REVIEW_DECISION_REASONS[decision])
+    if not cause_confirmed and decision != "REVIEW_REQUIRED":
+        reasons.append(
+            "Merge state is BLOCKED and this run did not confirm the cause. Run why_pr_blocked.py"
+        )
 
 
 # GitHub reports conflicts in two places:
@@ -1970,6 +1998,13 @@ def check_merge_readiness(
         pr_number=pr_number,
         # `ignore_ci` skips CI classification, so the trusted list is not read.
         advisory=frozenset() if ignore_ci else _load_advisory_agent_workflows(),
+    )
+    _append_blocked_reason(
+        pr,
+        reasons,
+        cause_confirmed=bool(
+            pr.get("isDraft") or mergeable == "CONFLICTING" or failed_required or pending_required
+        ),
     )
     # Non-required disposition check: undisposed failures block merge
     undisposed = _check_nonrequired_dispositions(

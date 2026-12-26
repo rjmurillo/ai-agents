@@ -18,11 +18,13 @@ You need Linux, `uv`, `bwrap`, and the `claude` CLI. Run every command from the 
    ```
 
 2. Set `ANTHROPIC_BASE_URL` (plain `http` on a loopback address) and `ANTHROPIC_AUTH_TOKEN`, as
-   for `evals/workflow_value/`. Then run the dev split. **This step spends money.** The run
-   folder must be under your home folder, because the jail hides only that.
+   for `evals/workflow_value/`. Then run the dev split. It uses subscription quota,
+   so no price limit applies. For a transport that bills an API key, `--ceiling-usd` is an
+   optional guard. The run folder must be under your home folder, because the jail hides only
+   that.
 
    ```bash
-   uv run --frozen python -m evals.tool_recovery.tr_cli run --out ~/tr-runs/try --ceiling-usd 20
+   uv run --frozen python -m evals.tool_recovery.tr_cli run --out ~/tr-runs/try
    ```
 
 3. Read the score.
@@ -38,7 +40,7 @@ setup and one version of the grader, so give each experiment its own folder.
 | Exit code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | A case is not sound, a run is void, or the ceiling or a streak of void runs stopped the run |
+| 1 | A case is not sound, a run is void, or a streak of void runs or a ceiling you passed stopped the run |
 | 2 | Bad input: an unknown case, a broken case file, a run folder of another setup, or no provider endpoint |
 
 ## The held-out split

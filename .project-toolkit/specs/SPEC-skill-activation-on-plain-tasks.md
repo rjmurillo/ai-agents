@@ -1,6 +1,6 @@
 # Make plugin skills start on plain task prompts, and prove it
 
-Status: Draft, 2026-11-29. Owner: Richard.
+Status: Closed as a fail, 2026-12-25 (see Owner decision to close). Drafted 2026-11-29. Owner: Richard.
 Scope: the `project-toolkit` Claude Code plugin shipped from `src/claude/`: skill descriptions, agent descriptions, the two shipped hooks, and the `autoplan` router. Not the skill catalog size or the description length (see Related).
 Evidence of record: `evals/reports/swe-bench-verified-toolkit-ab-2026-11-29.md`. Every measured number below comes from that report.
 Related: #7914 (tracking issue, `Refs` only), `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md` (availability), `.project-toolkit/specs/SPEC-plugin-passive-context-cost.md` (passive cost), `.project-toolkit/specs/SPEC-paired-ab-eval-gate.md` (paired gate), `.project-toolkit/specs/PRD-toolkit-net-improvement-over-base-model.md` (program PRD, owner inputs), #7885, #7877, #7646, #7502.
@@ -11,6 +11,58 @@ The owner wrote on 2026-11-29, in the direction that sets the repository goal:
 "Once the catalog shrink lands (all descriptions listing) and activation is fixed (skills firing in runs), rerun the eval: base model vs toolkit, same tasks, same model, one variable changed".
 
 Reading, not an owner decision: the drafting thread reads "skills firing in runs" as model-started activation on a plain task prompt, the same prompt in both arms. The owner can correct this reading. See Open question 1.
+
+### Owner decisions, 2026-12-23
+
+The owner read the finish-the-draft full run of 2026-12-23 (39 cases, 2 arms, `claude-sonnet-5-5` at effort high, Claude Code 2.1.353, toolkit from each case's base commit). Both arms made 0 `Skill` calls in 39 runs each. The toolkit arm used Bash for 777 of its 781 tool calls (2026-12-23). The owner wrote: "if this is the default, it's unsatisfactory. we need to improve loading and routing. the descriptions need to improve based on the corpora".
+
+Answers recorded from the owner's choices on 2026-12-23:
+
+- Open question 1: zero model-started skill starts by default does not meet the goal. The drafting reading (model-started activation on a plain prompt) stands.
+- Open question 3: the channel is L2 (agent `description:` lines) together with L1 (skill `description:` lines). L3 (a hook hint) was offered and not chosen.
+- Corpus for L1 and L2 text: both corpora. Real prompts from the hub log, split into development and held-out sets, measure model-started starts. The existing routing corpus (`evals/reports/description-trim-routing-round2-2026-12-10/`) measures skill choice. The finish-the-draft and SWE-bench tasks stay untouched held-out tests (REQ-9). No description is tuned on the finish-the-draft prompt.
+
+Acceptance criterion 7 already had a reading. In the 2026-12-07 probe, a forced `build` used 245,696 median tokens per task against 55,158 to 73,880 for the base arm, with the same resolved count on 5 tasks (`evals/reports/skill-activation-diagnosis-h1-2026-12-07/report.md`). That ratio is above the provisional 1.25 bound. The probe had a harness fault: no agent could reach the test container. The owner was asked whether that probe binds criterion 7, and answered no on 2026-12-24 (see below).
+
+Measurement fault found on 2026-12-23: `_project_self_hosts_plugin` in `src/claude/hooks/invoke_dispatch_claude.py` returns true in any clone of this repository. The plugin exports in that eval registered at most two hooks, `Stop` (reflect nudge) and `UserPromptSubmit` (memory recall). Both use mode `gate_all`, but the dispatcher runs the self-host check for these two groups by id. So every plugin hook exits at once in finish-the-draft. A hook-carried lever cannot show in that eval until the workspace or the guard changes. L1 and L2 do not depend on hooks.
+
+Measured on 2026-12-24, after these decisions: activation is not zero on every plain prompt. On typed PR prompts, 28 of 35 started an acceptable skill with the current descriptions. The finish-the-draft prompt started 0 of 6, and its core sentence alone started 6 of 6. Non-PR skills have no fair result yet. See `evals/reports/skill-activation-baseline-2026-12-24/report.md`. The owner then narrowed the plan (see Owner decisions, 2026-12-24).
+
+### Owner decisions, 2026-12-24
+
+The owner answered three questions with "1 yes 2 yes 3 no".
+
+| Question as asked | Answer | What it settles |
+|---|---|---|
+| "Replace the broad description rewrite with a narrower plan?" | yes | Build sample projects that hold what non-PR prompts ask for, then measure those skills. Test one change to the `pr` description for detailed requests. No broad L1 or L2 rewrite. |
+| "May `pr`, `ship` and `github` keep starting on their own when the prompt asks to push, merge or post?" | yes | SkillDecision (REQ-5) for `pr`, `ship`, and `github`: fire, when the prompt asks for that side effect. Evidence: 28 of 35 typed PR prompts started an acceptable skill (`85fe09e327`, 2026-12-23). A prompt that does not ask to push, merge, or post is not covered. |
+| "Does the December 7 probe trigger the stop rule on cost?" | no | The 2026-12-07 probe does not bind acceptance criterion 7. REQ-4 still applies: a clean forced-fire probe runs before a lever ships. |
+
+Not answered by these: Open question 2, which asks about `build`, `test`, and `analyze`.
+
+`main` changed the `pr` description on 2026-12-24 (#8424, `3c7e3eeb90`) to name failed checks and new comments. The PR baseline must be rerun on that text before another `pr` change is designed.
+
+Measured later on 2026-12-24: one candidate `pr` description raised starts on detailed PR requests from 9 of 27 to 27 of 27. The added starts used 1.67 times the median tokens, with no better fix rate, and 4 of 18 runs pushed without being asked. Non-PR prompts started an acceptable skill in 3 of 27 runs, even on projects that hold the target. On held-out PR-type prompts it started 14 of 21, against 13 of 21 for the current text. The report recommends that the candidate does not ship. See `evals/reports/skill-activation-fixtures-2026-12-24/report.md`.
+
+### Owner decision and forced-fire probe, 2026-12-25
+
+The owner answered yes to: "should the goal change from 'skills start' to 'skills improve the result'?" A higher start rate alone no longer counts as progress.
+
+REQ-4 is measured (`evals/reports/skill-forced-cost-probe-2026-12-25/report.md`). On 18 hard SWE-bench Verified tasks with 3 repeats, a forced `build` used 1.60 times the median tokens of the same plugin without it, and resolved 12 of 54 against 13 of 54. No plugin resolved 10 of 54. Acceptance criterion 7 applies: lever work stops, and the fail goes to the owner. The probe covers `build` on bug fixes only.
+
+### Owner ruling on spend, 2026-12-25
+
+All runs for this spec use subscription quota, which is lost if it is not used. The owner ruled that they have no price limit. Spend is not a constraint or a stop rule for evals on a subscription. The $24 limit in the first finish-the-draft trial brief is retired. Dollar figures in the reports are CLI list prices, kept as data.
+
+The ruling covers what an eval costs to run. It does not change acceptance criterion 7, which compares the tokens that a started skill uses with the tokens used without it.
+
+### Owner decision to close, 2026-12-25
+
+The owner answered yes to: "do I close the activation work and record this fail on issue #7914?" The activation work in this spec is closed. The result is a fail under acceptance criterion 7. No skill or agent description from this work ships.
+
+#7914 stays open. It tracks a net improvement over the base model, and no run has shown one. Entry condition 2 of that issue (skills fire in runs on plain task prompts) is not met, and this work will not meet it. The open questions below are kept as a record.
+
+New evidence can reopen this work: a forced probe in which a skill other than `build`, or a kind of task other than bug fixes, gives a better result at a cost the owner accepts.
 
 Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
@@ -52,7 +104,7 @@ A plugin installer on Claude Code, claude-sonnet-5-5, high effort, headless, who
 
 ### Q4 Narrowest Wedge
 
-Two measurements, no fix. First, an activation measurement on plain prompts with edit tools, with oracle and negative controls. Second, a forced-fire probe that measures what one fired coding skill costs and whether it helps. The fix, if any, comes after both and after the owner's per-skill decision. Spend: not set, the owner sets it (see the owner input on spend in the PRD).
+Two measurements, no fix. First, an activation measurement on plain prompts with edit tools, with oracle and negative controls. Second, a forced-fire probe that measures what one fired coding skill costs and whether it helps. The fix, if any, comes after both and after the owner's per-skill decision. Spend: no limit for runs on a subscription (owner ruling, 2026-12-25).
 
 ### Q5 Observation
 
@@ -194,13 +246,13 @@ Later stage, after REQ-1 and REQ-4 return:
 ## Open questions
 
 Only the owner can answer these. Topic names refer to "Owner inputs" in `.project-toolkit/specs/PRD-toolkit-net-improvement-over-base-model.md`.
-1. Is "skills firing in runs" model-started activation on a plain task prompt? Owner: Richard. Topic: the owner input on the activation entry condition.
+1. Is "skills firing in runs" model-started activation on a plain task prompt? Owner: Richard. Topic: the owner input on the activation entry condition. Answered 2026-12-23: yes (see Owner decisions).
 2. Must the coding skills (`build`, `test`, `analyze`) start on the model's own initiative, or are they user-started or workflow-started? Owner: Richard. Topic: the owner input on the model-started or user-started decision. L5 and the narrowed claim follow from it.
-3. May a one-line hook hint (L3) or an agent description signal (L2) carry the activation signal under ADR-130? Owner: Richard. Topic: the owner input on allowed channels.
+3. May a one-line hook hint (L3) or an agent description signal (L2) carry the activation signal under ADR-130? Owner: Richard. Topic: the owner input on allowed channels. Answered 2026-12-23: L2 with L1, not L3. The L2 change still needs the ADR amendment named in Complexity classification.
 4. What guardrail covers review and PR work, or is the statement "none exists" accepted? Owner: Richard. Topic: the owner input on the outcome to measure.
 5. Which models and modes count (interactive or headless)? Owner: Richard. Topic: the owner input on target user, models, and mode.
 6. What values replace the provisional defaults: activation entry condition, runs per arm, comparable cost? Owner: Richard. Topic: the owner input on thresholds.
-7. What spend covers the probe and later runs? Owner: Richard. Topic: the owner input on spend.
+7. What spend covers the probe and later runs? Owner: Richard. Topic: the owner input on spend. Answered 2026-12-25: no price limit for subscription runs (see Owner ruling on spend).
 8. Which owner runs REQ-1? The harness has the `Skill`, edit, and shell tools (issue #8416). Owner: not set.
 
 Assumptions: A1 the benchmark proxy stands for a plain-request installer (owner: Richard). A2 the tier counts hold on the shipped tree at `df26bfb752` (2026-11-29): not run (owner: implementing thread). A3 an opted-out skill leaves the listing (owner: implementing thread).

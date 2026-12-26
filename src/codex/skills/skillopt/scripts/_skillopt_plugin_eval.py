@@ -90,7 +90,7 @@ def build_scratch_root(plugin_root: Path, cases_dir: Path, work: Path) -> Path:
 def build_command(
     *,
     judge_model: str,
-    max_cost_usd: float,
+    max_cost_usd: float | None = None,
     model: str | None = None,
     runs: int | None = None,
     threshold: float = 0.0,
@@ -100,10 +100,13 @@ def build_command(
     ablation: str = "with-without",
     trust_plugin: bool = True,
 ) -> list[str]:
-    """Build the argv of one pass. Always carries `--no-publish`; runs from the scratch root."""
+    """Build the argv of one pass. Always carries `--no-publish`; runs from the scratch root.
+
+    With no `max_cost_usd`, the host gets no `--max-cost-usd` and runs to completion.
+    """
     if not judge_model or not judge_model.strip():
         raise SkillOptError("--judge-model is required: the host default is not a pin")
-    if max_cost_usd <= 0:
+    if max_cost_usd is not None and max_cost_usd <= 0:
         raise SkillOptError("--max-cost-usd must be positive")
     if ablation not in ("none", "with-without"):
         raise SkillOptError("ablation must be 'none' or 'with-without'")
@@ -113,10 +116,11 @@ def build_command(
         "--ablation", ablation,
         "--threshold", repr(float(threshold)),
         "--judge-model", judge_model,
-        "--max-cost-usd", f"{max_cost_usd:.4f}",
         "--concurrency", str(int(concurrency)),
         "--json", JSON_NAME,
     ]  # fmt: skip
+    if max_cost_usd is not None:
+        command += ["--max-cost-usd", f"{max_cost_usd:.4f}"]
     if trust_plugin:
         command.append("--trust-plugin")
     if model:
@@ -212,7 +216,7 @@ def run_pass(
 
     The caller reserves with `reserve_pass` and builds `command` with the returned
     cap. This function settles on every path after the host starts: no result file
-    leaves the reservation standing at the projected cost.
+    leaves the reservation standing at its cap, or at its projection with no cap.
     """
     assert_no_publish(command)
     result_path = root / JSON_NAME

@@ -19,13 +19,13 @@ unchanged citations into changed files), so historical trees (``stale_script_ref
 re-policed. HEAD is the state verified, because HEAD is what a push ships
 (``ai-agents-validation-and-qa`` skill, ``rule-ci-scripts.md``, "Read the state you are asserting
 about, and name the ref"). Anchorless citations get existence and range checks only.
-A slashless name is verified only when it names a file tracked at the
-repository root (``.markdownlint-cli2.yaml:138``), so
-illustrative snippets such as ``auth.ts:47`` stay ignored. Escape
-hatch: ``citation-freshness: ignore`` (with a reason) on the citing line
-or the line above, or, in Markdown, on the line directly above the code
-fence that holds the citation (a JSON fence cannot carry the marker
-inside); scoped to one line or one fence on purpose, no whole-gate skip.
+A slashless name counts only when it names a tracked root file
+(``.markdownlint-cli2.yaml:138``) or a registration list, so illustrative
+snippets such as ``auth.ts:47`` stay ignored. An added line number into a
+registration list (``is_name_only_target``) is refused. Escape hatch:
+``citation-freshness: ignore`` (with a reason) on the citing line or the line
+above, or, in Markdown, directly above the code fence that holds it (a JSON
+fence cannot carry the marker inside); scoped on purpose, no whole-gate skip.
 String literals in Python files under a ``tests`` directory are test
 data and are not checked; their comments and docstrings still are
 (``citation_scope.py``, issue #6556).
@@ -78,7 +78,9 @@ from citation_head_state import (  # noqa: E402
     _HeadFileCache,
 )
 from citation_scope import (  # noqa: E402
+    NAME_ONLY_REASON,
     enclosing_fence_start,
+    is_name_only_target,
     string_literal_lines,
 )
 
@@ -240,6 +242,8 @@ def _check_citation(
     match: re.Match[str],
     tracked: set[str],
     head_files: _HeadFileCache,
+    *,
+    authored: bool,
 ) -> Finding | None:
     """Check one citation match; return a Finding or None.
 
@@ -256,26 +260,22 @@ def _check_citation(
     markdown = citing_file.endswith((".md", ".md.tmpl"))
     if _has_ignore_marker(citing_lines, line_number, line_text, markdown):
         return None
+    if authored and is_name_only_target(cited_path):
+        return Finding(citing_file, line_number, citation_text, NAME_ONLY_REASON)
     cited_lines, finding = _resolve_cited_range(
         citing_file, line_number, citation_text, cited_path, start, end, tracked, head_files
     )
+    anchors = _citation_anchors(
+        citation_text, line_text, segment, citing_lines, line_number, markdown
+    )
+    # Only a refusal comes back without lines, and it has nothing to relocate.
+    cited_lines = cited_lines or []
     if finding is not None:
         # A range refusal on a readable file is the moved-content case;
         # the hint that names the new line is what makes the repair
         # mechanical, so it is appended here too.
-        if cited_lines is not None:
-            anchors = _citation_anchors(
-                citation_text, line_text, segment, citing_lines, line_number, markdown
-            )
-            hint = _relocation_hint(anchors, cited_lines)
-            if hint:
-                finding = Finding(citing_file, line_number, citation_text, finding.reason + hint)
-        return finding
-    if cited_lines is None:
-        return None
-    anchors = _citation_anchors(
-        citation_text, line_text, segment, citing_lines, line_number, markdown
-    )
+        hint = _relocation_hint(anchors, cited_lines)
+        return Finding(citing_file, line_number, citation_text, finding.reason + hint)
     finding = _anchor_finding(
         citing_file, line_number, citation_text, anchors, cited_lines, start, end
     )
@@ -393,11 +393,12 @@ def _scan_added_lines(
             )
             matches = list(_CITATION.finditer(scannable))
             for index, match in enumerate(matches):
-                # A slashless name is a claim only when a tracked root
-                # file backs it; otherwise it is an illustrative snippet
-                # (auth.ts:47) and is skipped before it is even counted.
+                # A slashless name is a claim only when a tracked root file
+                # or a name-only target backs it; otherwise it is an
+                # illustrative snippet (auth.ts:47), skipped before it is counted.
                 cited_path = match.group("path").removeprefix("./")
-                if "/" not in cited_path and cited_path not in tracked:
+                bare = "/" not in cited_path and cited_path not in tracked
+                if bare and not (authored and is_name_only_target(cited_path)):
                     continue
                 # The reverse pass owns citations into a file this branch
                 # changed. A neighbor line is not itself an added claim.
@@ -412,6 +413,7 @@ def _scan_added_lines(
                     match,
                     tracked,
                     head_files,
+                    authored=authored,
                 )
                 if finding is not None:
                     findings.append(finding)
@@ -428,8 +430,8 @@ def _report_findings(findings: list[Finding]) -> None:
         print(finding.format())
     if findings:
         print(
-            f"[citation-freshness] {len(findings)} stale citation(s). Fix the "
-            f"line numbers against HEAD, or mark a deliberate exception with "
+            f"[citation-freshness] {len(findings)} stale citation(s). Fix "
+            f"each one against HEAD, or mark a deliberate exception with "
             f"'{IGNORE_MARKER} -- <reason>' on the citing line or the line "
             f"directly above it."
         )
