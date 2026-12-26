@@ -72,7 +72,7 @@ Every ADR it creates or updates ends with a mandatory routing note: the orchestr
 
 Before it finishes, the agent runs a self-critique pass: list weaknesses, fix each or record it as an accepted risk, and list unresolved risks in a table.
 
-Optional references live in the `adr-review` skill's `references/` folder: `architect-impact-analysis.md`, `architect-code-organization-review.md`, `architect-vendor-lock-in.md`, and `architect-strategic-principles.md`.
+Optional references live in the `adr-review` skill's `references/` folder: `architect-impact-analysis.md`, `architect-code-organization-review.md`, `architect-vendor-lock-in.md`, and `architect-strategic-principles.md`. For the public API of a .NET library, or an HTTP contract with outside callers, the agent reads the matching reference in the [`software-engineering-library`](../skills/software-engineering-library.md) skill.
 
 In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-architecture-[feature].md`. For migrations it picks a pattern: Strangler Fig, Expand/Contract, or Sacrificial Architecture.
 
