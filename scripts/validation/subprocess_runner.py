@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
 """Subprocess wrapper shared by the pre-PR validation check modules.
 
-Split out of ``checks_common`` (issue #4955) so the timeout path can preserve
-the partial stdout and stderr Python leaves on ``TimeoutExpired``. Discarding
-that output hid the ratchet or validator result that ran just before a
-merge-tree timeout (issue #4876): the maintainer saw the timeout but not the
-diagnostic that explained where the child stopped.
-
-``checks_common`` re-exports :func:`_run_subprocess`, so every existing
-``from checks_common import _run_subprocess`` keeps resolving.
+Preserve output from before a timeout so the last validator diagnostic
+survives (#4876, #4955). Existing callers import the private name through
+checks_common. New callers use run_subprocess.
 
 On timeout, terminate the owned process tree (issue #6412). POSIX uses
 SIGTERM, a grace window, then SIGKILL; Windows uses a job object. Windows
@@ -18,10 +13,8 @@ in its own POSIX session requires the parent to forward the stop itself
 (``run_workflow_local_test`` does). On the main thread, SIGTERM to this process
 becomes ``SystemExit`` so the same cleanup stops the child's tree.
 
-On POSIX every child runs in a new session, so it has no controlling terminal.
-A child that prompts through ``/dev/tty`` (ssh passphrase, git credential
-prompt, gpg pinentry) fails instead of prompting. The callers here run
-unattended gates.
+POSIX children have no controlling terminal. A prompt through /dev/tty
+fails in these unattended gates.
 """
 
 from __future__ import annotations
@@ -452,6 +445,10 @@ def _run_subprocess(
         return _run_in_group([executable, *args[1:]], timeout, cwd, env)
     except FileNotFoundError:
         return -1, "", f"Command not found: {args[0]}"
+
+
+# Public entry point for worker gates and process fixtures.
+run_subprocess = _run_subprocess
 
 
 def classify_subprocess_failure(exit_code: int, stderr: str, *, default: str) -> str:
