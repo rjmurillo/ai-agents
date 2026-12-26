@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133 correction of 2026-12-23 to the amendment of 2026-12-21
+# ADR Debate Log: ADR-134 correction of 2026-12-23 to the amendment of 2026-12-21
 
 ## Summary
 
 - **Rounds**: 2 of 10
-- **Prior debate log**: [ADR-133-debate-log-2.md](ADR-133-debate-log-2.md)
+- **Prior debate log**: [ADR-134-debate-log-2.md](ADR-134-debate-log-2.md)
 - **Outcome**: Consensus. Both seats voted Accept in round 2. Round 1 gave Accept and Disagree-and-Commit.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, the 8 rows from "At `28c13069fa`, 14 commits of type `fix`" to the end of the first table, and the section "Correction of 2026-12-23"
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, the 8 rows from "At `28c13069fa`, 14 commits of type `fix`" to the end of the first table, and the section "Correction of 2026-12-23"
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The edit is prose and metadata. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the correction also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text.
 

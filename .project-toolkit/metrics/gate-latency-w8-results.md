@@ -200,7 +200,7 @@ Arm B at `eaebb3abf6` (2026-12-24) holds these limits. The table names the sourc
 | Affected-test selection | `scripts/validation/git_hook_policy.py`, `PRE_PUSH_SELECTION_TIMEOUT_SECONDS` | 180 s |
 | The `pre-pr-validation` job | `lefthook.yml`, `timeout` | 9m |
 
-ADR-133 (`.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`)
+ADR-134 (`.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`)
 records how the pool behaves at these limits.
 Of the 96 pre-PR summaries of 2026-12-24 and 2026-12-25 UTC, 95 had exit code 0 and no
 blocking gate. Together those 95 recorded 12,160 passes, 190 advisory failures

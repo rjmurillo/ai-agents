@@ -5,7 +5,7 @@ title: Selection proof, worker comparison and validator count cap for workstream
 created: 2026-12-18
 status: draft
 ---
-<!-- # taste-lint: ignore file-size, the proofs of four measured commits; the claims ledger of ADR-133 reads sentences of this file by command, so splitting breaks those rows. -->
+<!-- # taste-lint: ignore file-size, the proofs of four measured commits; the claims ledger of ADR-134 reads sentences of this file by command, so splitting breaks those rows. -->
 
 # Selection proof, worker comparison and validator count cap for workstream W8
 
@@ -148,7 +148,7 @@ failure are in S6. Every run completed within the selection budget.
 The serial and eight-worker hook-mode pre-PR runs each exited 0. All 138 gates
 matched in order, state, reason and finding count. The pool accepted 132 gates,
 with eight workers and zero fallbacks to the caller. This comparison covers
-the pre-PR job. Set 10 in `gate-latency-w8-results.md` holds the paired
+the pre-PR job. Set 11 in `gate-latency-w8-results.md` holds the paired
 pre-push timing.
 
 [Validation receipt](gate-latency-w8/validation-aed1e67cad.json)
@@ -216,26 +216,30 @@ It holds one hook-mode run of each kind on one clean tree. Each gate row
 gives the state, the reason, the finding count, the examined count and the
 time in both runs.
 
-| Run at `c2cf32ab34` (2026-12-24) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+| Run at `86f9f5acf1` (2026-12-26) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
-| One process | 0 | 178.2 | 12.49 | 138 |
-| 8 workers | 0 | 35.5 | 9.39 | 138 |
+| One process | 0 | 176.5 | 11.64 | 138 |
+| 8 workers | 0 | 35.5 | 9.82 | 138 |
 
-`c2cf32ab34` (2026-12-24) differs from `ce39d5d9ea` (2026-12-24), arm B of
-set 10, in `gate-latency-w8-set-2.md` only. The two runs followed the paired
-session, which ended at 14:34 UTC: the scratch log of the comparison was last
-written at 15:18 UTC on 2026-12-24. The record holds no start time.
+`86f9f5acf1` (2026-12-26) differs from `eaebb3abf6` (2026-12-24), arm B of set 11, in
+files under `.project-toolkit/metrics/` only. The two runs followed the paired
+session, which ended at 23:36 UTC on 2026-12-25.
 
-Both runs on 2026-12-24 UTC returned the same 138 gate names in the same
-order with identical states, reasons and finding counts. Each had 127
-passes, eight skips and three advisory failures. The pool took 132 gates
-with 8 workers on 2026-12-24, and no gate ran in the caller. The temporary
-worktree check examined 7,864 entries in one process and 7,883 with workers.
-The check reads the live temporary directory. The record lists each
-difference between the runs in its `gates_whose_..._differs` fields.
-That examined count is the only entry. Neither run had a blocking
-failure. This comparison times only the pre-PR job. The paired hook
-runs in `gate-latency-w8-results.md` determine the 120 s result.
+Both runs on 2026-12-26 UTC returned the same 138 gate names in the same order
+with identical states, reasons and finding counts. Each had 128 passes,
+8 skips and 2 advisory failures. The pool took 132 gates with 8 workers on
+2026-12-26, and no gate ran in the caller. The examined count differs in 1 row: `validate_tmp_worktrees` examined 17,327 entries in one process and 17,428 with workers.
+The record lists each difference between the runs in its
+`gates_whose_..._differs` fields. Neither run had a blocking failure. This
+comparison times only the pre-PR job. The paired hook runs in
+`gate-latency-w8-results.md` determine the 120 s result.
+
+The comparison at `c2cf32ab34` (2026-12-24), one commit after arm B of the
+void set 10, took 178.2 s in one process and 35.5 s with 8 workers on
+2026-12-24 UTC, at 1-minute loads of 12.49 and 9.39. Its 138 gate rows matched
+in the same way, and its temporary worktree check examined 7,864 and 7,883
+entries. Its record stays as
+`gate-latency-w8/pre-pr-one-process-against-workers-ce39d5d9ea.json`.
 
 The comparison at `377dad4f3f` (2026-12-23), arm B of the void set 9, took
 190.5 s in one process and 34.0 s with 8 workers on 2026-12-24 UTC, at
@@ -258,8 +262,8 @@ and its temporary worktree check examined 3,138 and 3,141 entries. Its
 record stays as
 `gate-latency-w8/pre-pr-one-process-against-workers-bd57d1fac5.json`.
 
-The workers saved 142.7 s in the comparison at `c2cf32ab34` on 2026-12-24. All validators kept their
-existing enforcement. The following options would change what a developer
+The workers saved 141.0 s in the comparison at `86f9f5acf1` on 2026-12-26. All validators
+kept their existing enforcement. The following options would change what a developer
 can verify locally.
 
 | Option | Cost that kept it out |
@@ -272,7 +276,7 @@ Two gates that CI also runs still run in the hook: Tracked Conflict Markers
 (`pr-validation.yml`) and Index Line Endings (`pytest.yml`, job
 `line-endings-guard`). They are candidates for a move, not moved here.
 
-ADR-133 (`.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`)
+ADR-134 (`.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`)
 records this change: the worker pool, its invariant and guards, the time
 limit, the fetch lock, and the designs that were not chosen. Those include
 three more than the table above: threads in one process, several Lefthook

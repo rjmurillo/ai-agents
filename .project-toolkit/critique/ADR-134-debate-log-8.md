@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133, the edits that followed the votes of debates 6 and 7
+# ADR Debate Log: ADR-134, the edits that followed the votes of debates 6 and 7
 
 ## Summary
 
 - **Rounds**: 1 of 10
-- **Prior debate log**: [ADR-133-debate-log-7.md](ADR-133-debate-log-7.md)
+- **Prior debate log**: [ADR-134-debate-log-7.md](ADR-134-debate-log-7.md)
 - **Outcome**: Consensus in round 1: architect Accept, critic Accept. Neither seat raised a P0 or a P1. No edit to the record, the analysis file or a row of the ledger followed the votes. One cell of the ledger, which was left open for the outcome, was filled.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, section "Review of 2026-12-24 of the edits that followed the votes of debates 6 and 7": 1 row, and the rerun of all 189 rows on 2026-12-24
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, section "Review of 2026-12-24 of the edits that followed the votes of debates 6 and 7": 1 row, and the rerun of all 189 rows on 2026-12-24
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The text is prose. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the edits also ran the debate. Each seat ran in a new context on the `sonnet` model, read the working tree, and returned its review as text. The brief told the seats to report a P0 or P1 only for a false statement, a broken pointer or a contradiction, and to put anything smaller under notes, so that no edit would follow the votes.
 
@@ -52,4 +52,4 @@ Each seat found all 10 items true and applied. Each read `GatePool.close` in `sc
 
 ## Recommendations to the orchestrator
 
-- A next amendment to ADR-133 starts in an analysis file.
+- A next amendment to ADR-134 starts in an analysis file.

@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133 amendment of 2026-12-23, timing set 8
+# ADR Debate Log: ADR-134 amendment of 2026-12-23, timing set 8
 
 ## Summary
 
 - **Rounds**: 2 of 10
-- **Prior debate log**: [ADR-133-debate-log-3.md](ADR-133-debate-log-3.md)
+- **Prior debate log**: [ADR-134-debate-log-3.md](ADR-134-debate-log-3.md)
 - **Outcome**: Consensus. Both seats voted Accept in round 2. Round 1 gave two Accept votes on the condition that the P1 findings were applied.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, the 31 rows from "Arm B of set 8 is `676452d9b4`" to the end of the first table, and the section "Amendment of 2026-12-23, timing set 8"
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, the 31 rows from "Arm B of set 8 is `676452d9b4`" to the end of the first table, and the section "Amendment of 2026-12-23, timing set 8"
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The edit is prose and metadata. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the amendment also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text. Round 2 used two new contexts, each with a brief that listed the round 1 findings of both seats.
 

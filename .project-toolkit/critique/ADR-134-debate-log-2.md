@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133 amendment of 2026-12-21, void timing sets and runs with the CPUs limited
+# ADR Debate Log: ADR-134 amendment of 2026-12-21, void timing sets and runs with the CPUs limited
 
 ## Summary
 
 - **Rounds**: 2 of 10
-- **Prior debate log**: [ADR-133-debate-log.md](ADR-133-debate-log.md)
+- **Prior debate log**: [ADR-134-debate-log.md](ADR-134-debate-log.md)
 - **Outcome**: Consensus in round 2 (2026-12-22 UTC). The architect accepts and the critic disagrees and commits. No seat blocked in either round.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, the 18 rows from "Set 1 is void" to the row "No set after set 7 exists", and the section "Amendment of 2026-12-21". The seats read 17 rows; the 18th came after the confirmation (see "Confirmation of the final text"). This line said 17 until 2026-12-23.
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, the 18 rows from "Set 1 is void" to the row "No set after set 7 exists", and the section "Amendment of 2026-12-21". The seats read 17 rows; the 18th came after the confirmation (see "Confirmation of the final text"). This line said 17 until 2026-12-23.
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The edit is prose and metadata. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the amendment also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text.
 

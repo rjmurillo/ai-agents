@@ -1,7 +1,7 @@
 ---
-id: ADR-133
+id: ADR-134
 status: accepted
-date: 2026-12-24
+date: 2026-12-26
 decision-makers: []
 supersedes: []
 superseded-by: null
@@ -11,43 +11,53 @@ review-by: 2027-01-31
 ---
 <!-- # taste-lint: ignore file-size, one accepted decision record with its dated amendment; the debate logs and the claims ledger cite its items by number, so splitting breaks those references. -->
 
-# ADR-133: The Pre-Push Gate Runner Starts Its Gates in Worker Processes
+# ADR-134: The Pre-Push Gate Runner Starts Its Gates in Worker Processes
 
 ## Status
 
 Accepted. The `adr-review` panel of six seats reached consensus on this text
 in round 2 on 2026-12-20, and the review set this status. No person is named
 as decision maker, and the owner can reopen the record with a new review. The
-debate log, `.project-toolkit/critique/ADR-133-debate-log.md`, holds each vote
+debate log, `.project-toolkit/critique/ADR-134-debate-log.md`, holds each vote
 and each dissent.
 
 The record was accepted on 2026-12-20 and amended on 2026-12-21. The amendment
 adds the history of the void timing sets and two runs with the CPUs limited,
 and changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-133-debate-log-2.md`. Two passages of the
+`.project-toolkit/critique/ADR-134-debate-log-2.md`. Two passages of the
 amendment and the first Negative line were corrected on 2026-12-23 after a
 review of the change; the review of that correction is in
-`.project-toolkit/critique/ADR-133-debate-log-3.md`.
+`.project-toolkit/critique/ADR-134-debate-log-3.md`.
 
 A second amendment of 2026-12-23 adds timing set 8 and a third comparison of
 one process against workers. It changes no Decision item. Its review is in
-`.project-toolkit/critique/ADR-133-debate-log-4.md`. The review of the edits
+`.project-toolkit/critique/ADR-134-debate-log-4.md`. The review of the edits
 that followed its votes is in
-`.project-toolkit/critique/ADR-133-debate-log-5.md`.
+`.project-toolkit/critique/ADR-134-debate-log-5.md`.
 
 A third amendment of 2026-12-24 records that set 8 is void and adds timing
 set 9 and a fourth comparison of one process against workers. It changes no
 Decision item. Its review is in
-`.project-toolkit/critique/ADR-133-debate-log-6.md`.
+`.project-toolkit/critique/ADR-134-debate-log-6.md`.
 
 On 2026-12-24 the full text of the amendments of 2026-12-21 and 2026-12-23
 moved, unchanged, to
-`.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`,
+`.project-toolkit/analysis/ADR-134-amendments-2026-12-21-and-2026-12-23.md`,
 because this record passed its 500-line cap. A short form of each stays here.
 The review of the move is in
-`.project-toolkit/critique/ADR-133-debate-log-7.md`. The review of the edits
+`.project-toolkit/critique/ADR-134-debate-log-7.md`. The review of the edits
 that followed the votes of debates 6 and 7 is in
-`.project-toolkit/critique/ADR-133-debate-log-8.md`.
+`.project-toolkit/critique/ADR-134-debate-log-8.md`.
+
+A fourth amendment, of 2026-12-26, records that sets 9 and 10 are void and adds
+timing set 11 and two comparisons. Decision items 1 and 4 each gain one stated
+exception, and a probe met re-evaluation trigger 1. The full text of the
+amendment of set 9 moved, unchanged, to
+`.project-toolkit/analysis/ADR-134-amendment-2026-12-24-set-9.md`. The review
+of both is in `.project-toolkit/critique/ADR-134-debate-log-9.md`.
+
+This record had the number ADR-133 until 2026-12-26. `origin/main` gave that
+number to another record on 2026-12-25, so this one took the next free number.
 
 ## Context
 
@@ -117,9 +127,10 @@ never starts more workers than the host has CPUs.
 1. **Same gates, same verdict.** No gate is retired, cached, or moved. The
    caller reads each result at the gate's place in the sequence, so the
    recorded outcomes, their order, the counters, and the exit code equal those
-   of the serial run, unless the pool deadline passes (item 4).
+   of the serial run, unless the pool deadline passes (item 4) or a refresh
+   first times out inside the pool (last bullet below).
    `tests/validation/test_pre_pr_jobs_equivalence.py` compares the two runs on
-   those and on both output streams. Five differences are known:
+   those and on both output streams. Six differences are known:
    - The summary JSON gains a `worker_pool` object.
    - A worker holds what a gate's child process writes to the inherited
      descriptor, and the serial run does not.
@@ -132,6 +143,9 @@ never starts more workers than the host has CPUs.
      the runs of 2026-12-18 UTC at `bd57d1fac5` the temporary worktree check
      examined 3,138 entries in one process and 3,141 with workers, with the
      same verdict.
+   - A refresh timeout first met after the pool started is remembered only in
+     the process that met it. Another process can ask the remote again and pass
+     a gate that the serial run blocks (amendment of 2026-12-26).
 2. **The invariant.** No gate that starts in a worker changes a tracked file
    or a file that another gate takes as input. The shared caches and the
    writes behind a lock are the stated exceptions:
@@ -173,7 +187,9 @@ never starts more workers than the host has CPUs.
      and never starts again in the caller. Each start of a gate also has an
      alarm of at most 30 s (`START_SECONDS`). A shutdown that passes the
      deadline fails the run only when a gate is still unfinished; otherwise
-     the workers are stopped and a note gives the wait.
+     the workers are stopped and a note gives the wait. One case differs: a
+     late read after a spent drain can give a false FAIL row (amendment of
+     2026-12-26).
    - The limit does not cover a gate that runs in the caller after a lost
      worker or a refused start. That gate has no pool limit, as in the serial
      run, which has no such limit at all.
@@ -287,7 +303,7 @@ the code, not from a timing.
 ## Amendment 2026-12-21, void timing sets and runs with the CPUs limited
 
 The full text of this amendment moved on 2026-12-24, unchanged, to
-`.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`,
+`.project-toolkit/analysis/ADR-134-amendments-2026-12-21-and-2026-12-23.md`,
 so that this record stays under its 500-line cap. In short: sets 1 to 7 of the
 paired method are void, each through a later commit under
 `scripts/validation/`, and the amendment lists those commits. At `28c13069fa`
@@ -298,9 +314,9 @@ started above the start limit of the method. It changes no Decision item.
 
 ## Amendment 2026-12-23, timing set 8
 
-Set 8 is void since 2026-12-23. The amendment of 2026-12-24 below says why
-and gives set 9. The full text of this amendment moved on 2026-12-24 to the
-same file, as written on 2026-12-23. In short: set 8 measured arm B
+Set 8 is void since 2026-12-23. The full text of the amendment of set 9
+says why. The full text of this amendment moved on 2026-12-24 to
+`.project-toolkit/analysis/ADR-134-amendments-2026-12-21-and-2026-12-23.md`, with the two sentences of 2026-12-24 that mark set 8 as void. In short: set 8 measured arm B
 `676452d9b4` (2026-12-23) at a warm Python p95 of 63.3 s against 179.5 s in
 arm A. A third comparison at that commit gave the same 138 gate rows in one
 process and with 8 workers. The amendment says that a later change under the
@@ -309,103 +325,86 @@ void. It changes no Decision item.
 
 ## Amendment 2026-12-24, timing set 9
 
-The amendment of 2026-12-23 says that a later change under the paths of the
-method's list, outside a merge of `origin/main`, makes set 8 void. Four
-commits of 2026-12-23 made that change, so set 8 is void. Set 9 and a fourth
-comparison now exist. Neither changes a Decision item. On 2026-12-24 set 9
-and that comparison meet none of the six re-evaluation triggers. The fourth
-trigger reads the hook with the pool: the warm p95 of arm B is 67.5 s. The
-185.8 s of arm A is the serial hook that the pool replaces. The fifth and
-sixth triggers stay untested: the host has 48 CPUs and runs Linux.
+Set 9 is void since 2026-12-24. The amendment below says why. The full text of
+this amendment moved on 2026-12-26, unchanged, to
+`.project-toolkit/analysis/ADR-134-amendment-2026-12-24-set-9.md`. In short:
+four commits of 2026-12-23 fixed defects in the pool code that reviews found
+after set 8, so set 8 is void. Set 9 measured arm B `377dad4f3f` (2026-12-23)
+at a warm Python p95 of 67.5 s against 185.8 s in arm A, with a fourth
+comparison at that commit. It changes no Decision item.
 
-**What made set 8 void.** Reviews of pull request 8376 (2026-12-23) found
-three defects in the pool code, and a review of the third fix found that the
-fix could fail. Four commits fixed them.
+## Amendment 2026-12-26, timing sets 10 and 11
+
+Later commits under the paths of the method's list made set 9 void, and then
+set 10. Set 11 stands. Decision items 1 and 4 each gain one stated exception,
+and the decision to use the pool stays. One of the six re-evaluation
+triggers was met, by a probe and not by a whole run: see trigger 1 below.
+
+**What made sets 9 and 10 void.** Reviews of this branch on 2026-12-24 found
+each defect. The table leaves out the commits that change only comments and
+docstrings, and `87560923bb` (2026-12-24), which reads the owner through
+another call and changes no behavior.
 
 | Commit | What it changed |
 |---|---|
-| `fdae262211` (2026-12-23) | A gate in a worker could start a second pool of scan processes (`ordered_process_pool`). A worker records and stops only its own children, so a killed worker left those processes running. A process that a pool started now scans in one process. |
-| `a4a4ab99f2` (2026-12-23) | A gate child whose start time could not be read on one pass was never recorded, so the caller had no pid to stop (`pre_pr_pool_children`). |
-| `532e251dc9` (2026-12-23) | A close after an abort or a spent deadline asked the executor to stop its workers first. When a worker had died and a gate blocked `SIGTERM`, that call could wait without end. The close now removes the pool directory first, and each worker's watch thread then ends its process. |
-| `87082c2063` (2026-12-23) | The removal of the tree could leave the directory in place when a worker wrote into it. The close now renames the directory first, so its name is gone in one step (`pre_pr_pool_stop.remove_directory`). When the rename is refused, the tree is removed in place as before, and the earlier gap stays for that case. |
+| `6dad185a0c` (2026-12-24) | A worker that still wrote during a stop left a part of the renamed pool directory. `pool_directory` now removes that tree again when the pool ends, and so does a worker that ends through its hard exit. |
+| `269793b12d` (2026-12-24) | Another user can make the renamed name first in the shared temp root. The two late removals now run only when the tree has the owner of the pool directory. |
+| `3ad671e060`, `0f0c5758a6`, `c2726cf9d0` (2026-12-24) | `BaseRefreshTimeoutError` did not cross the process boundary, a warm-up that timed out dropped the whole worker state, and the workers did not get the timeouts that the caller already met. All three now hold. |
 
-Set 8 is the eighth void set. These fixes came after the review accepted the
-record, and the sentence of 2026-12-21 holds: this record does not show that
-the code is settled. The fixes change no stop path other than those of the
-table. One of the others, the branch of `GatePool.close` for a shutdown
-thread that did not start, still stops the workers with the directory in
-place. That stop call has no deadline of its own. The comment in
-`GatePool.close` says that the call waits for a lock, and that the manager
-thread of a broken executor can hold that lock until every worker ends. In
-this branch nothing asked the executor to shut down, so the wait needs a
-broken executor.
+Sets 9 and 10 are the ninth and tenth void sets, and the sentence of
+2026-12-21 holds: this record does not show that the code is settled.
 
-**Set 9.** The paired method ran again on 2026-12-23 and 2026-12-24 UTC. Arm
-B is `377dad4f3f` (2026-12-23), the branch with the pool and the four fixes.
-Arm A, the serial arm, is `f4bba9ee56` (2026-12-23), the `origin/main` commit
-that arm B contains. Over 20 warm Python pairs the p95 of the hook was 185.8 s
-in arm A and 67.5 s in arm B, against the 120 s goal of the workstream. The
-method gives a p95 for that sample alone. Both arms leave out
-`push-ref-policy`, and the Python fixture starts 21 of the 25 named jobs of
-the hook, so set 9 does not give the time of a push with all applicable jobs.
-The longest arm B run of any sample of the set took 113.2 s on 2026-12-24, in
-the warm workflows sample. All 36
-arm B runs of the set, 33 scored and 3 not scored, exited 0 with 8 workers,
-132 of the 138 gates offered to the pool and an empty `gates_run_in_caller`
-(`.project-toolkit/metrics/gate-latency-w8/worker-pool-set9.json`). The local
-`origin/main` moved five times during the set through fetches from outside
-the session, and the results file gives each move. The five commits change
-one file under the paths of the method's list,
-`scripts/metrics/sg_reference_ab.py`. Neither arm holds that change, and in
-each arm and class the 138 gates gave the same state and reason in every run.
-The times are in
-`.project-toolkit/metrics/gate-latency-w8-results.md`. They describe one host
-with 48 CPUs, shared with other work, on two days. The highest 1-minute load
-at the end of a run was 19.89 in set 9 (2026-12-24). Each pair ran arm A
-first, and arm B started at the lower median load in every sample: 3.88
-against 8.32 in the warm Python sample. The method does not separate the
-effect of that order.
+**Trigger 1.** Before `3ad671e060` a gate in a worker could pass where the
+serial run gives BLOCKED: after a refresh timeout in the caller, the worker
+asked the remote again. A probe showed it at `a1d86a5b47` (2026-12-24), and
+the same probe gives BLOCKED at `eaebb3abf6` (2026-12-24). One difference
+stays. A timeout first met after the pool started is remembered only in the
+process that met it, so another process can ask again and pass. The decision
+stays: the case needs a remote that times out twice and then answers, and CI
+runs the merge gates again.
 
-The commit that adds this amendment follows `377dad4f3f` and changes no path
-of the method's list. The results file holds the command that checks the
-branch at any later head. A later change under those paths, outside a merge
-of `origin/main`, makes set 9 void as it did set 8.
+**Limits at `eaebb3abf6`** (2026-12-24):
 
-**The cost of the first fix.** `fdae262211` trades time for a clean stop. The
-gate `Legacy .agents Write Targets` no longer starts scan processes of its own
-inside a worker. Its median over the 20 warm Python pairs of arm B was 2.88 s
-in set 8 (2026-12-23) and is 13.55 s in set 9 (2026-12-24). The job p50 of
-arm B in that sample was 31.5 s in set 8 and is 34.2 s in set 9. The two sets
-ran at different loads, so that difference is not the cost of the fix alone.
+- The owner check reads the owner and then removes the tree. A user who can
+  replace the tree in between defeats it. It relies on the sticky temp root.
+- When the rename is refused, or after a killed caller, a worker that still
+  writes can leave a part of the directory.
+- `GatePool.close` removes the directory when a drain runs out of time. A late
+  read of a gate's spilled output (`pre_pr_pooled_gate.py`) can then raise and
+  give a false FAIL row. It cannot turn a failed gate into a pass. It is not
+  fixed, and Decision item 4 names the case.
 
-**A fourth comparison.** One run per mode at `377dad4f3f` on 2026-12-24 UTC
-took 190.5 s in one process and 34.0 s with 8 workers, at 1-minute loads of
-12.88 and 5.40. Both runs gave the same 138 gate rows in the same order, with
-the same state, reason and finding count in each row
-(`.project-toolkit/metrics/gate-latency-w8-proofs.md`). It is one run per
-mode and not a controlled comparison, and the load was higher at the start of
-the one-process run. With this one the tracked tree holds four comparisons,
-counted on 2026-12-24, and it is the only one at the commit that set 9
-measured. The record of the
-third moved to
-`.project-toolkit/metrics/gate-latency-w8/pre-pr-one-process-against-workers-676452d9b4.json`.
+**Set 11.** The paired method ran on 2026-12-24 and 2026-12-25 UTC. Arm B is
+`eaebb3abf6` and arm A, the serial arm, is `1ccf63a751` (both 2026-12-24). The
+warm Python p95 of arm B is 80.4 s over the 20 kept pairs and 81.2 s with the 4
+discarded pairs put back, against the 120 s goal. Arm A has 216.1 s over its 24
+scored runs. It has no p95 over the kept pairs, because one arm A run failed in
+a shallow clone. Three discarded arm B runs passed 120 s on a loaded host:
+146.0 s in the Python sample, and 122.4 s and 137.4 s in the workflows sample.
+In set 10 arm B had 76.9 s over the kept pairs and 92.6 s over every scored
+run. No run gives the time of a push with all applicable jobs, and all runs
+describe one host with 48 CPUs.
 
-**The share of the job.** The stage record now holds set 9 (2026-12-24).
-There the job is 80%, 80% and 82% of the summed job p50 values of arm A in
-the Python, Markdown and workflows samples, as whole percents. The Markdown
-share is 141.0 s of 176.7 s. That is 79.8% to one decimal place, so under
-80%. The full text of the amendment of 2026-12-23 gives the same 79.8% for
-set 8. The job is
-the largest stage of arm A in all three.
+One arm B run of 2026-12-25 exited 1: the job `workflow-local-run` failed
+once, outside the pool. Its cause was not found, more than 1,700 repeats
+passed, and it is not shown to come from outside the branch. All 48 arm B runs
+had 8 workers and an empty `gates_run_in_caller`. The results file
+(`.project-toolkit/metrics/gate-latency-w8-results.md`) gives each stop,
+discarded pair and long wait, and the command that checks a later head.
+
+**Two comparisons.** One run per mode at `c2cf32ab34` (2026-12-24) took 178.2 s
+in one process and 35.5 s with 8 workers. One at `86f9f5acf1` (2026-12-26) took
+176.5 s and 35.5 s. In each, both runs gave the same 138 gate rows in the same
+order with the same state, reason and finding count
+(`.project-toolkit/metrics/gate-latency-w8-proofs.md`).
 
 ## Consequences
 
 ### Positive
 
 - The pre-push job runs the same gates in less time on a host with free CPUs:
-  27.2 s and 33.0 s against 139.8 s and 223.5 s in the two comparisons above.
-  The full text of the amendment of 2026-12-21 says which commits those
-  describe.
+  27.2 s and 33.0 s against 139.8 s and 223.5 s in the two Context comparisons.
+  The full text of the amendment of 2026-12-21 says which commits they describe.
 - A lost worker and a refused start each have a tested outcome and a note on
   standard error. A stalled gate fails with a timeout row, and the standard
   error of its worker is replayed when there is any.
@@ -415,8 +414,8 @@ the largest stage of arm A in all three.
 
 - More code to keep correct: process lifetime, signals, and `/proc` reads.
   The full text of the amendment of 2026-12-21 lists the commits that followed
-  each timing set and the count of later fixes. The amendment of 2026-12-24 adds four fixes
-  that followed set 8; they are not among that count.
+  each timing set and the count of later fixes. The later amendments add
+  fixes that followed sets 8, 9 and 10; they are not among that count.
 - A pooled run fails when its workers pass 210 s, where a serial run would
   go on for as long as Lefthook allows.
 - A gate that runs in the caller after a lost worker has no limit of its own.
@@ -437,12 +436,17 @@ the largest stage of arm A in all three.
   with the ref as it was (Decision item 5).
 - A gate's time in a pooled run is its own time under CPU contention, so
   per-gate times of the two modes do not compare directly. Since `fdae262211`
-  a gate that scans with its own pool scans in one process inside a worker:
-  one gate went from a median of 2.88 s to 13.55 s (amendment of 2026-12-24).
+  a scan that goes through `ordered_process_pool` runs in one process inside
+  a worker: one gate went from a median of 2.88 s to 13.55 s (amendment of
+  set 9, arm B before and after).
 - One stop path has no deadline: when the shutdown thread cannot start,
   `GatePool.close` stops the workers with the pool directory in place, and
   that call can wait for the lock of a broken executor (amendment of
-  2026-12-24).
+  set 9).
+- A stop of the pool can still leave a part of its directory, and one read
+  after a spent drain can give a false FAIL row (amendment of 2026-12-26).
+- A refresh timeout first met inside the pool stays local to one process, so a
+  pooled run can pass a gate that a serial run blocks (same amendment).
 
 ### Neutral
 

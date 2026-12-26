@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133, the edits that followed the votes of debate 4
+# ADR Debate Log: ADR-134, the edits that followed the votes of debate 4
 
 ## Summary
 
 - **Rounds**: 3 of 10
-- **Prior debate log**: [ADR-133-debate-log-4.md](ADR-133-debate-log-4.md)
+- **Prior debate log**: [ADR-134-debate-log-4.md](ADR-134-debate-log-4.md)
 - **Outcome**: Consensus in round 3: critic Accept, architect Disagree-and-Commit. The one P1 of round 3 was a sentence of this log, and it is corrected here. No edit to the record, the ledger or a metrics file followed the votes of round 3.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, section "Amendment of 2026-12-23, timing set 8": the 31 rows of the amendment, the 9 rows after them, and the rerun of all 139 rows on 2026-12-23
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, section "Amendment of 2026-12-23, timing set 8": the 31 rows of the amendment, the 9 rows after them, and the rerun of all 139 rows on 2026-12-23
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The text is prose and metadata. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the amendment also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text. Round 2 used two new contexts. Their brief named the draft of this log, which lists each change that followed round 1 and each finding not applied. Round 3 used two more new contexts with a brief of the same kind.
 

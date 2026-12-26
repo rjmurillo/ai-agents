@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133, the move of two amendments to an analysis file
+# ADR Debate Log: ADR-134, the move of two amendments to an analysis file
 
 ## Summary
 
 - **Rounds**: 1 of 10
-- **Prior debate log**: [ADR-133-debate-log-6.md](ADR-133-debate-log-6.md)
+- **Prior debate log**: [ADR-134-debate-log-6.md](ADR-134-debate-log-6.md)
 - **Outcome**: Consensus in round 1: architect Accept, critic Accept. Neither seat raised a P0 or a P1. Four P2 edits to the record followed the votes, and no seat reread them.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, section "Move of 2026-12-24, the amendments of 2026-12-21 and 2026-12-23": the last 6 rows of the first table, 4 older rows that now read the analysis file, and the rerun of all 188 rows on 2026-12-24
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, section "Move of 2026-12-24, the amendments of 2026-12-21 and 2026-12-23": the last 6 rows of the first table, 4 older rows that now read the analysis file, and the rerun of all 188 rows on 2026-12-24
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The edit is prose. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that made the move also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text.
 
@@ -17,7 +17,7 @@ Debate 6 closed by consensus on 2026-12-24 UTC and the record was committed at `
 
 The edit that this debate reads:
 
-- The full text of the sections "Amendment 2026-12-21, void timing sets and runs with the CPUs limited" and "Amendment 2026-12-23, timing set 8" moved to `.project-toolkit/analysis/ADR-133-amendments-2026-12-21-and-2026-12-23.md`. No sentence changed.
+- The full text of the sections "Amendment 2026-12-21, void timing sets and runs with the CPUs limited" and "Amendment 2026-12-23, timing set 8" moved to `.project-toolkit/analysis/ADR-134-amendments-2026-12-21-and-2026-12-23.md`. No sentence changed.
 - The record keeps both headings, each with a short form and a pointer to the file.
 - `## Status` has a new last paragraph that names the file and this log.
 - The newest amendment, of 2026-12-24, stays in the record: it describes the set that stands. The two that moved describe sets that are void.
@@ -53,4 +53,4 @@ Each seat compared the two sections of the analysis file with the record at `2ba
 
 ## Recommendations to the orchestrator
 
-- A next amendment to ADR-133 should start in an analysis file, with a short form in the record.
+- A next amendment to ADR-134 should start in an analysis file, with a short form in the record.

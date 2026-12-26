@@ -84,7 +84,7 @@ most 30 s to start. A timeout while a gate has no result fails validation.
 A push that fails this way can be pushed again: the deadline counts one run.
 With the CPUs limited to 2, the job took 108.8 s at `84762e298d` (2026-12-21
 UTC, `.project-toolkit/metrics/gate-latency-w8-proofs.md`). A failure on the
-deadline at a start load under 16.0 is a re-evaluation trigger of ADR-133,
+deadline at a start load under 16.0 is a re-evaluation trigger of ADR-134,
 which also gives the way back to the serial run.
 When every gate has its result and a worker has not ended at the deadline,
 the caller removes the pool directory, which stops that worker, and the run

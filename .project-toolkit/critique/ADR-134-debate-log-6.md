@@ -1,13 +1,13 @@
-# ADR Debate Log: ADR-133, the amendment of 2026-12-24 for timing set 9
+# ADR Debate Log: ADR-134, the amendment of 2026-12-24 for timing set 9
 
 ## Summary
 
 - **Rounds**: 2 of 10
-- **Prior debate log**: [ADR-133-debate-log-5.md](ADR-133-debate-log-5.md)
+- **Prior debate log**: [ADR-134-debate-log-5.md](ADR-134-debate-log-5.md)
 - **Outcome**: Consensus in round 2: architect Accept, critic Accept. Round 2 raised no P0 and no P1. Three small edits to the record and two to the ledger followed the votes of round 2, and no seat reread them.
 - **Final Status**: accepted, unchanged. This review sets no status.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md`, section "Amendment of 2026-12-24, timing set 9": the 43 rows of the amendment and the rerun of all 182 rows on 2026-12-24
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md`, section "Amendment of 2026-12-24, timing set 9": the 43 rows of the amendment and the rerun of all 182 rows on 2026-12-24
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: architect and critic. The text is prose and metadata. It adds no executable enforcement and changes no rule that a gate reads.
 - **Limit of this review**: the session that wrote the amendment also ran the debate and applied the edits. Each seat ran in a context of its own on the `sonnet` model, read the working tree, and returned its review as text. Round 2 used two new contexts. Their brief listed each finding of round 1 and what was done for it. The briefs allowed no long job. The writer reran the ledger after each round.
 

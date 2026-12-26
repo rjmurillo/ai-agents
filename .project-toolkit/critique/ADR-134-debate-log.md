@@ -1,4 +1,4 @@
-# ADR Debate Log: ADR-133 The Pre-Push Gate Runner Starts Its Gates in Worker Processes
+# ADR Debate Log: ADR-134 The Pre-Push Gate Runner Starts Its Gates in Worker Processes
 
 ## Summary
 
@@ -6,8 +6,8 @@
 - **Prior debate log**: none
 - **Outcome**: Consensus in round 2 (2026-12-20). Two seats accept and four disagree and commit. No seat blocked in either round.
 - **Final Status**: accepted, set by this review at the consensus of round 2. No person acted on the record. The owner can reopen it with a new review.
-- **Claims ledger**: `.project-toolkit/critique/ADR-133-claims-ledger.md` (the results of the four `adr-generator` gates, and every row run again after round 1, 2026-12-20)
-- **ADR**: `.project-toolkit/architecture/ADR-133-pre-push-gate-worker-pool.md`
+- **Claims ledger**: `.project-toolkit/critique/ADR-134-claims-ledger.md` (the results of the four `adr-generator` gates, and every row run again after round 1, 2026-12-20)
+- **ADR**: `.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`
 - **Panel**: full panel of six seats. The record governs executable enforcement: the pre-push gate runner.
 - **Limit of this review**: the session that wrote the ADR also ran the debate and applied the edits. Each seat ran in a context of its own, read the working tree, and returned its review as text. The six seats ran on the `sonnet` model, two at a time.
 
