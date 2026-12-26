@@ -5,12 +5,12 @@ title: Registrations of the second and later sets of the paired pre-push latency
 created: 2026-12-15
 status: draft
 ---
-<!-- # taste-lint: ignore file-size, the registrations of sets 2 to 9 in the order they were made; the results file and the claims ledger of ADR-134 cite this file by name for each set, so splitting breaks those references. -->
+<!-- # taste-lint: ignore file-size, the registrations of every set after the first in the order they were made; the results file and the claims ledger of ADR-134 cite this file by name for each set, so splitting breaks those references. -->
 
 # Registrations of the second and later sets of runs for workstream W8
 
-Sets 2 to 8 are void under the rule of the method, and the sections below
-record why. Set 9 is the last set this file registers.
+Sets 2 to 10 are void under the rule of the method, and the sections below
+record why. Set 11 is the last set this file registers on 2026-12-26.
 `gate-latency-w8-results.md` holds the records of the set that stands and
 the command that shows whether it still stands. The `status` field of the
 six W8 metrics files stays `draft` on 2026-12-23. It does not say whether a

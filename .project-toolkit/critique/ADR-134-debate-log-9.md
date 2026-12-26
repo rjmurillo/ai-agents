@@ -48,3 +48,7 @@ Three notes were applied too: the reason that arm A has no p95 over the kept pai
 - The Negative list leaves out the race in the owner check. The Limits of the amendment give it (critic).
 - The count of more than 1,700 repeats rests on the text of the results file (critic).
 - Neither seat traced the three Limits through `pre_pr_pool_stop.py` and `pre_pr_pooled_gate.py`, and neither ran a test.
+
+## After the votes, 2026-12-26
+
+Commit `b0f9968a97` (2026-12-26) added a paragraph to the preface of `.project-toolkit/analysis/ADR-134-amendment-2026-12-24-set-9.md`. It names two more limits of the directory rename. No seat of this debate read it. The record itself did not change after the votes.

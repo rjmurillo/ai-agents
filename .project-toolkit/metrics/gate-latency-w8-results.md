@@ -94,7 +94,8 @@ and pairs 6, 7, 11, 12 and 13 are its 5 kept pairs.
 **Ten discarded pairs.** The load rule discarded 4 warm Python pairs and 6
 warm `workflows` pairs. In each, at least one run ended with a 1-minute load
 above 32.0. All 20 runs exited 0. The replacement pairs ran at the end of
-their own sample. The method says "at the end of the session".
+their own sample. The method says "at the end of the session", so this is a
+departure from it.
 
 | Pair | A wall clock (s) | A load at end | B wall clock (s) | B load at end |
 |---|---|---|---|---|
