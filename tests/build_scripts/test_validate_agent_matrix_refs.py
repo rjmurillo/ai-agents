@@ -582,17 +582,17 @@ class TestAliasAmplification:
     """Frontmatter must not be able to hold the scan open.
 
     ``safe_load`` stops arbitrary object construction, not resource use.
-    ``SafeConstructor.flatten_mapping`` expands a merge key by copying every
-    entry of the mapping the alias names, so each level of a chain that
-    references the level below it nine times multiplies the entry count by nine.
+    Before PyYAML 6.0.4, ``SafeConstructor.flatten_mapping`` copied every entry
+    of the mapping each alias names, so each level of a chain that references the
+    level below it nine times multiplied the entry count by nine.
     Measured before the fix: a 433 byte block held ``is_agent_definition`` for
-    21.67 seconds, and every added level costs another factor of nine. The
+    21.67 seconds, and every added level cost another factor of nine. The
     validator runs on ``pull_request``, so a fork supplies the file.
     """
 
     @staticmethod
     def _bomb(levels: int) -> str:
-        """Return frontmatter whose merge chain expands to ``9 ** levels`` entries."""
+        """Return frontmatter whose merge chain names ``9 ** levels`` entries through aliases."""
         rows = ["a: &a {x: x}"]
         previous = "a"
         for name in "bcdefghijklmnop"[:levels]:
@@ -604,9 +604,9 @@ class TestAliasAmplification:
     def test_a_merge_key_chain_reports_no_agent(self, tmp_path):
         """The payload that cost 21.67 seconds reports no agent.
 
-        Keep the depth at 8 or less: a loader that expands aliases costs about 22 s here, and
-        each level adds a factor of nine. The verdict alone cannot tell a refusal from an
-        expansion. The cost is bounded in
+        Keep the depth at 8 or less: before PyYAML 6.0.4, a loader that expands aliases cost
+        about 22 s here, and each level added a factor of nine. The verdict alone cannot tell a
+        refusal from an expansion. The cost is bounded in
         ``test_validate_agent_matrix_refs_cost.py``, which counts steps instead
         of reading a clock, so a loaded runner cannot fail it.
         """
