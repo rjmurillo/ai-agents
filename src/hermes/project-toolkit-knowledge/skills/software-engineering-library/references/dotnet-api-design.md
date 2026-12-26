@@ -67,13 +67,13 @@ For a library that ships as a package, package validation compares the build wit
 
 It runs after `Pack`, so a build alone does not exercise it. The parameter name rule is off by default, so without the last property a renamed parameter passes. The tool compares API shape. It cannot see a behavioral break.
 
-It also misses a new case in a closed set. On SDK 11.0.100 it passed a package whose `union` gained a case, and one whose `closed` class gained a subclass. Check both by hand.
+With default settings it also misses a new case in a closed set. On SDK 11.0.100 it passed a package whose `union` gained a case, and one whose `closed` class gained a subclass. Check both by hand, or set `EnableStrictModeForBaselineValidation` to `true`. Strict mode fails on both, and also on every ordinary addition.
 
 From SDK 11, `dotnet pack` warns with NU5052 when a package ID uses characters outside ASCII letters, digits, `.`, `-`, and `_`. Settle the ID before the first release, because a rename means a new package.
 
 ### Check the build files
 
-A library's project file decides what ships, and some packages carry `.props` and `.targets` files that run in the caller's build. BuildCheck, part of MSBuild since the .NET 9 SDK, reviews those files. It reports `BC` codes and says nothing about the API. Set the environment variable `DOTNET_CLI_USE_MSBUILD_SERVER=false`, then run:
+A library's project file decides what ships. BuildCheck, part of MSBuild since the .NET 9 SDK, reviews that file. It reports `BC` codes and says nothing about the API. Set the environment variable `DOTNET_CLI_USE_MSBUILD_SERVER=false`, then run:
 
 ```bash
 dotnet build -check
@@ -82,6 +82,7 @@ dotnet build -check
 - **It runs only with `-check`.** A plain build reports no `BC` code. Most rules report warnings, so add `-warnaserror` to make CI fail.
 - **Turn the MSBuild server off, as above.** SDK 11 turns it on by default. On SDK 11.0.100, `-check` reported problems only in the first build after the server started. Every later build passed with the same problems in place.
 - **Set severity in `.editorconfig`**, under `[*.csproj]`, for example `build_check.BC0203.severity = warning`.
+- **Do not count on it for `.props` and `.targets` files.** The rules about properties skip imported files unless `.editorconfig` widens them, for example `build_check.BC0201.scope = work_tree_imports`. A file that the package ships but the project does not import is never read. Test that file from a project that consumes the package.
 - **Check that your SDK has the rule.** The rule list says BC0303 is available from SDK 11.0.100, but that SDK does not contain it.
 
 ## Judgment Checklist
@@ -93,7 +94,7 @@ These need a reader. Ask each question about each new visible member.
 - Is a `struct` really a value? Expect all four: a single logical value, under about 16 bytes, immutable, rarely boxed. Otherwise use a class. An all-zero instance must be valid, because callers can always create one.
 - Class or interface? A class can gain a member later. An interface that shipped cannot gain an abstract member without breaking implementers. Choose an interface when value types must take part, or when implementers already have a base class.
 - Is an enum a closed set? Do not use one for a set that callers or time will extend. Leave out reserved values and sentinels such as `LastValue`.
-- Is a C# 15 `union` or `closed` class final? Callers write a `switch` with no default arm, so a later case breaks them. Use one only when the set can never grow, such as success or failure.
+- Is a C# 15 `union` or `closed` class final? Callers write a `switch` with no default, so a later case breaks them. Use one only when the set can never grow, such as success or failure.
 - Is a static class one concept, or a bucket of leftovers?
 - Does the type name collide with a common one, such as `Element`, `Node`, `Log`, or `Message`?
 
@@ -147,9 +148,9 @@ These changes look safe and are not:
 | Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
 | Add the first explicit constructor to a class, without also declaring a parameterless one (public, or protected on an abstract class) | The implicit parameterless constructor disappears. |
-| Add a case to a `union`, or a direct subclass to a `closed` class | A compiled `switch` throws `SwitchExpressionException` on the new case. A rebuild warns that the `switch` is not exhaustive. |
+| Add a case to a `union`, or a direct subclass to a `closed` class | A compiled `switch` expression throws `SwitchExpressionException` on the new case, and a rebuild warns with CS8509. A `switch` statement skips the new case with no exception and no warning. |
 | Remove a case from a `union` | The constructor for that case disappears. |
-| Add `closed` to a shipped class | Direct subclasses in other assemblies stop compiling. |
+| Add `closed` to a shipped class | Direct subclasses in other assemblies stop compiling. The class also becomes abstract, so `new` fails. |
 | Change an enum member value or a public `const` | Compiled callers hold the old number. |
 | Seal a type that has an accessible constructor, seal a member, or remove `virtual` | Existing derived types fail. |
 | Add `virtual` to a shipped member | Compiled callers can hold a nonvirtual call that skips the override. |
