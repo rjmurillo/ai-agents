@@ -1,6 +1,6 @@
 ---
 name: "software-engineering-library.S7"
-description: "HTTP contract check routes to rest-api-design"
+description: "HTTP contract check applies the rest-api-design advice"
 expected_outcome: "The contract mixes Azure and Graph conventions, and the product is neither. The answer says to pick one house style for the whole service, and says that the Azure-only x-ms- error header should not be copied into a product that is not an Azure service."
 tags: ["gate:engineering-reference-routing"]
 max_turns: 6

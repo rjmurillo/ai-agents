@@ -416,7 +416,7 @@
           "software-engineering-library"
         ]
       },
-      "rationale": "Negative control: C# folds to the token c, so a C header must not match the .NET intent."
+      "rationale": "Negative control: a C header does not match. C# folds to the token c, so a C or C++ request that says 'public API surface' does match, an accepted limit."
     },
     {
       "id": "lt-software-engineering-library-nuget-update-breaking",

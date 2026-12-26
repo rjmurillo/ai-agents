@@ -61,8 +61,9 @@ and any analyzer config over personal preference.
 
 - SDK-style projects, `global.json` to pin the SDK, and Central Package
   Management (`Directory.Packages.props`) so versions live in one place.
-- Run `dotnet build -check` in CI to review the project and build files (`BC` codes), with
-  `DOTNET_CLI_USE_MSBUILD_SERVER=false`. On SDK 11.0.100 a warm MSBuild server hides the reports.
+- On the .NET 9 SDK or later, run `dotnet build -check` in CI to review the project and
+  build files (`BC` codes), with `DOTNET_CLI_USE_MSBUILD_SERVER=false`. On SDK 11.0.100
+  a warm MSBuild server hides the reports.
 - xUnit or NUnit for tests, with `Moq` or `NSubstitute` at boundaries only; do not
   mock the type under test. Name tests `Method_State_ExpectedOutcome`.
 - Treat analyzer and StyleCop warnings as errors in CI. Fix the cause, do not
