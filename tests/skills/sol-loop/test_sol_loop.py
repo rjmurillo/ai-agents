@@ -10,13 +10,13 @@ in ``test_sol_loop_staleness.py``.
 
 from __future__ import annotations
 
+import itertools
 import json
 import types
 from pathlib import Path
 
 import pytest
 from _sol_loop_helpers import (
-    REPLY,
     SOL,
     _argv,
     _artifact_root,
@@ -242,14 +242,14 @@ def test_artifact_root_override_redirects_log(tmp_path, critic_file, monkeypatch
 
 
 @pytest.mark.parametrize(
-    ("text", "verdict"), [(REPLY, "CHANGES"), ("VERDICT: CHANGES\n1) wrong\n", "WARN")]
+    ("text", "verdict"), [((), "CHANGES"), (("VERDICT: CHANGES\n1) wrong\n",), "WARN")]
 )
 def test_log_write_failure_exits_2_after_printing_verdict(
     tmp_path, critic_file, capsys, text, verdict
 ):
     _artifact_root(tmp_path).write_text("not a directory", encoding="utf-8")
 
-    code = _record(tmp_path, critic_file, _reply(tmp_path, text))
+    code = _record(tmp_path, critic_file, _reply(tmp_path, *text))
 
     captured = capsys.readouterr()
     assert code == mod.EXIT_CONFIG
@@ -298,29 +298,20 @@ def test_empty_reply_takes_warn_path(tmp_path, critic_file, capsys):
     assert _logs(tmp_path)[0]["status"] == "unavailable"
 
 
-@pytest.mark.parametrize("route", ["record", "review"])
-@pytest.mark.parametrize(
-    ("text", "status", "reason", "open_ids"),
-    [
-        (
-            "VERDICT: CHANGES\n1) the cache is wrong\n",
-            "objection",
-            "unparsed-objection",
-            ["S1"],
-        ),
-        (
-            "S1 [blocker] a.py:3 bad. Repro: run it.\n",
-            "objection",
-            "unparsed-objection",
-            ["S1"],
-        ),
-        ("The cache looks wrong.\n", "unavailable", "review-model-unavailable", []),
-    ],
-    ids=["changes-no-findings", "findings-no-verdict", "prose-only"],
-)
+OBJECTION = ("objection", "unparsed-objection", ["S1"])
+UNPARSED = {
+    "VERDICT: CHANGES\n1) the cache is wrong\n": OBJECTION,
+    "S1 [blocker] a.py:3 bad. Repro: run it.\n": OBJECTION,
+    "The cache looks wrong.\n": ("unavailable", "review-model-unavailable", []),
+}
+
+
+@pytest.mark.parametrize("case", list(itertools.product(["record", "review"], UNPARSED)))
 def test_a_reply_that_does_not_parse_keeps_its_text(
-    tmp_path, critic_file, monkeypatch, capsys, route, text, status, reason, open_ids
+    tmp_path, critic_file, monkeypatch, capsys, case
 ):
+    route, text = case
+    status, reason, open_ids = UNPARSED[text]
     if route == "record":
         code = _record(tmp_path, critic_file, _reply(tmp_path, text))
     else:
@@ -387,9 +378,9 @@ def test_unknown_author_family_proceeds_with_flag(tmp_path, critic_file, capsys)
 # Ledger outcomes and totals
 
 
-@pytest.mark.parametrize(("text", "fid"), [(REPLY, "S2"), ("VERDICT: CHANGES\n1) wrong\n", "S1")])
+@pytest.mark.parametrize(("text", "fid"), [((), "S2"), (("VERDICT: CHANGES\n1) wrong\n",), "S1")])
 def test_outcome_updates_one_finding(tmp_path, critic_file, capsys, text, fid):
-    _record(tmp_path, critic_file, _reply(tmp_path, text))
+    _record(tmp_path, critic_file, _reply(tmp_path, *text))
     run = sorted(_log_dir(tmp_path).glob("*.json"))[0]
     capsys.readouterr()
 

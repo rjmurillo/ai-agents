@@ -57,14 +57,13 @@ from sol_cli import (  # noqa: E402
     validate_model,
 )
 from sol_findings import (  # noqa: E402
+    OBJECTION,
     OBJECTION_MESSAGE,
     OBJECTION_REASON,
     OVERLAP_LINE_WINDOW,
     ReplyError,
     filter_findings,
-    has_finding_lines,
     mark_sol_only,
-    objection_finding,
     parse_reply,
 )
 from sol_git import (  # noqa: E402
@@ -129,7 +128,7 @@ class Run:
         self.record.update(status=status, **fields)
         log = write_run_log(self.record, self.log_dir)
         _emit({**payload, "log": str(log) if log else None})
-        reviewed = status in ("ok", "objection") or exit_code == EXIT_OK
+        reviewed = status == "objection" or exit_code == EXIT_OK
         return EXIT_CONFIG if log is None and reviewed else exit_code
 
 
@@ -268,8 +267,8 @@ def _unavailable(run: Run, failure_class: str, detail: str) -> int:
         "message": message,
         "detail": detail,
     }
-    if "raw_reply" in run.record:
-        payload["raw_reply"] = run.record["raw_reply"]
+    if raw_reply := run.record.get("raw_reply"):
+        payload["raw_reply"] = raw_reply
     if "critic_error" in run.record:
         payload["critic_note"] = "critic output unreadable; a fresh critic review is still required"
     return run.finish("unavailable", payload, EXIT_UNAVAILABLE, failure_class=failure_class)
@@ -359,9 +358,13 @@ def cmd_review(args: argparse.Namespace) -> int:
     return _record_reply(run, args, result.text)
 
 
-def _objection(run: Run, reply: str) -> int:
-    """Log a reply that objects but does not parse as one open blocker. It uses a round."""
-    fields = {"raw_reply": reply, "findings": [objection_finding()]}
+def _objection(run: Run, reply: str, raw: list[dict]) -> int:
+    """Log a reply that objects but does not parse as one open blocker. It uses a round.
+
+    Returns:
+        The exit code: 3, or 2 when the log was not written.
+    """
+    fields = {"raw_reply": reply, "findings": raw}
     payload = {"verdict": "WARN", "reason": OBJECTION_REASON, "message": OBJECTION_MESSAGE}
     run.record.update(verdict="CHANGES", failure_class="invalid-output", **fields)
     return run.finish("objection", {**payload, **fields}, EXIT_UNAVAILABLE)
@@ -372,12 +375,10 @@ def _record_reply(run: Run, args: argparse.Namespace, reply: str) -> int:
     try:
         verdict, raw = parse_reply(reply)
     except ReplyError as exc:
-        if has_finding_lines(reply):
-            return _objection(run, reply)
         run.record["raw_reply"] = reply
         return _unavailable(run, "invalid-output", f"{exc}; read raw_reply for a defect")
-    if verdict == "CHANGES" and not raw:
-        return _objection(run, reply)
+    if verdict == OBJECTION:
+        return _objection(run, reply, raw)
     kept, dropped = filter_findings([_repo_relative(Path(args.repo).resolve(), f) for f in raw])
     marked = [{**f, "outcome": "open"} for f in mark_sol_only(kept, run.critic_text)]
     sol_only = sum(1 for f in marked if f["sol_only"])

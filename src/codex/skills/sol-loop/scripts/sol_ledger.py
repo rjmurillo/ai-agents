@@ -113,7 +113,7 @@ def prior_rounds(log_dir: Path, key: str) -> int:
         for p, r in records
         if r.get("key") == key
         and (
-            r.get("status") in ("ok", "objection")
+            r.get("status") in {"ok", "objection"}
             or (r.get("status") == STARTED and p.name not in completed)
         )
     )
