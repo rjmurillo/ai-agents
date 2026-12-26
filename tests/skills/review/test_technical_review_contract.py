@@ -208,6 +208,9 @@ _RENDERED_AGENTS = (
     PROJECT_ROOT / "src" / "cursor" / "agents" / "code-reviewer.md",
 )
 _ROOT_VARS = "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}"
+# Claude Code and Cursor replace only this bare token in a plugin agent body, and
+# never the nested `_ROOT_VARS` form (ADR-121 evidence rows 4 and 6).
+_BARE_ROOT = "${CLAUDE_PLUGIN_ROOT}"
 _CONTRACT_REL = "skills/review/resources/technical-review.md"
 
 
@@ -221,7 +224,7 @@ def _candidates(text: str) -> list[str]:
     numbered = re.findall(r"(?m)^\d+\. `(.+?)`$", section)
     sentence = re.search(r"Otherwise try `[^`]+` under (.+?) \(", section, re.DOTALL)
     assert sentence, "installed-plugin sentence missing from the Load the contract section"
-    roots = re.findall(r"`(~/[^`]+)`", sentence.group(1))
+    roots = re.findall(r"`((?:~/|\$\{CLAUDE_PLUGIN_ROOT\})[^`]*)`", sentence.group(1))
     return numbered + [f"{root}/{_CONTRACT_REL}" for root in roots]
 
 
@@ -275,7 +278,7 @@ class TestAgentResolvesInstalledPluginContract:
         checkout = index[f".claude/{_CONTRACT_REL}"]
         direct = next(i for c, i in index.items() if "installed-plugins/_direct" in c)
         assert index[f"{_ROOT_VARS}/{_CONTRACT_REL}"] == 0
-        assert checkout < index[_CONTRACT_REL] < direct
+        assert checkout < index[_CONTRACT_REL] < index[f"{_BARE_ROOT}/{_CONTRACT_REL}"] < direct
 
     @pytest.mark.parametrize(
         "root",
@@ -292,6 +295,18 @@ class TestAgentResolvesInstalledPluginContract:
         cwd.mkdir()
         contract = _install(home / root)
         assert _resolve(self.CANDIDATES, home=home, cwd=cwd, env={}) == contract
+
+    def test_host_replaced_root_finds_a_plugin_outside_the_known_folders(
+        self, tmp_path: Path
+    ) -> None:
+        """A `--plugin-dir` load or a custom CLAUDE_CONFIG_DIR is in no listed folder."""
+        home, cwd = tmp_path / "home", tmp_path / "cwd"
+        cwd.mkdir()
+        contract = _install(tmp_path / "elsewhere" / "project-toolkit")
+        root = str(tmp_path / "elsewhere" / "project-toolkit")
+        rendered = [c.replace(_BARE_ROOT, root) for c in self.CANDIDATES]
+        assert _resolve(rendered, home=home, cwd=cwd, env={}) == contract
+        assert _resolve(self.CANDIDATES, home=home, cwd=cwd, env={}) is None
 
     def test_root_variable_wins_over_an_installed_plugin(self, tmp_path: Path) -> None:
         home, cwd = tmp_path / "home", tmp_path / "cwd"
