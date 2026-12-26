@@ -32,6 +32,7 @@ import html
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -186,10 +187,12 @@ class TestFenceHelperAgainstTheSpec:
 # against the oracle and the scanner. `unclosed` is whether the oracle sees an
 # unclosed fence, which decides whether `--write` is SUPPOSED to change it. A
 # claim stays refuted while a balanced document is untouched and an unclosed one
-# is closed.
+# is closed. The label cap was refuted while the oracle read a label of any
+# length; `markdown-it-py` 4.4.0 applies CommonMark's limit of 999 characters, so
+# the cases on each side of the limit now differ.
 REFUTED_CLAIMS = {
     "label cap, 999 characters": ("[" + "a" * 999 + "]: /url\n2. ~~~\n   code\n", True),
-    "label cap, 1000 characters": ("[" + "a" * 1000 + "]: /url\n2. ~~~\n   code\n", True),
+    "label cap, 1000 characters": ("[" + "a" * 1000 + "]: /url\n2. ~~~\n   code\n", False),
     "raw less-than in a bare destination": ("[foo]: /a<b\n2. ~~~\n   code\n", True),
     "raw greater-than in a bare destination": ("[foo]: /a>b\n2. ~~~\n   code\n", True),
     "container pop": ('- [foo]: /url\n"title"\n2. ~~~\n   code\n', True),
@@ -215,6 +218,37 @@ class TestRefutedClaimsStayRefuted:
 
     def test_the_empty_document_has_no_reference_lines(self) -> None:
         assert reference_lines("") == []
+
+
+def _wrapped_label(length: int, *, indent: str = "") -> str:
+    """Return a label of *length* characters over two lines, the break included."""
+    return "[" + "a" * 500 + "\n" + indent + "b" * (length - 501) + "]"
+
+
+class TestLabelLengthLimit:
+    """The scanner and the oracle stop at the same label length, in each spelling."""
+
+    @pytest.mark.parametrize("length", [998, 999, 1000, 1001])
+    @pytest.mark.parametrize(
+        "label",
+        [
+            pytest.param(lambda n: "[" + "a" * n + "]", id="one-line"),
+            pytest.param(lambda n: "[" + "\\]" + "a" * (n - 2) + "]", id="escaped-bracket"),
+            pytest.param(lambda n: "[" + "\u00e9" * n + "]", id="non-ascii"),
+            pytest.param(_wrapped_label, id="two-lines"),
+            pytest.param(lambda n: _wrapped_label(n, indent="  "), id="indented-second-line"),
+            pytest.param(lambda n: "[\n" + "a" * (n - 1) + "]", id="bracket-alone-first"),
+            pytest.param(lambda n: "[" + "a" * (n - 1) + "\n]", id="bracket-alone-last"),
+        ],
+    )
+    @pytest.mark.parametrize("tail", [": /url", ":\n/url"], ids=["same-line", "next-line"])
+    def test_a_definition_stops_at_999_characters(
+        self, label: Callable[[int], str], length: int, tail: str
+    ) -> None:
+        text = label(length) + tail + "\n2. ~~~\n   code\n"
+        is_definition = length <= 999
+        assert _has_unclosed_fence(text) is is_definition
+        assert (repair_markdown_fences(text) != text) is is_definition
 
 
 class TestKnownDivergenceFromTheReferenceImplementations:
