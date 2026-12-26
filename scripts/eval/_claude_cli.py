@@ -134,6 +134,9 @@ _BLOCKED_BILLING_ENV = frozenset({"ANTHROPIC_API_KEY"})
 #: records. They reach the child only on the `gateway` step.
 _GATEWAY_ONLY_ENV = frozenset({BASE_URL_ENV, AUTH_TOKEN_ENV, "ANTHROPIC_CUSTOM_HEADERS"})
 
+#: Every name that can carry a credential into a child, or say where one is sent.
+CREDENTIAL_ENV_NAMES = _BLOCKED_BILLING_ENV | _GATEWAY_ONLY_ENV | {OAUTH_TOKEN_ENV}
+
 #: Every `CLAUDE*` name: the config directory, the parent session's plumbing,
 #: and the cloud switches. The transport sets back the one it needs.
 _ISOLATION_DENY_PREFIXES = ("CLAUDE",)

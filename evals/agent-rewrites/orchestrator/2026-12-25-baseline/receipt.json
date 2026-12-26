@@ -1,0 +1,114 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "75ba0fae0237b90a3f662d93bb6ff9d7e6c1f45f5c3681bf0dc899bdeb60193f",
+  "base_commit": "4c859547b6ccd20eb8ebcea64b654609835a8d82",
+  "cases_sha256": "e28750ee623d1f7e7c2683d6534c8c0c7cbe2b1f65070900878e49ab3b187118",
+  "claude_version": "2.1.358",
+  "cost_usd": 9.312356219999998,
+  "gate": {
+    "accepted": false,
+    "flips": [],
+    "floor": 0.06257872360715896,
+    "gains": [],
+    "gated": 33,
+    "high_flake": [
+      "verdict-S15",
+      "verdict-S23"
+    ],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [
+      "split_fingerprint cannot be recomputed: sel_ratio must be a decimal ratio, got None",
+      "manifest has no corpus_sha256",
+      "baseline result carries no corpus identity",
+      "candidate result carries no corpus identity"
+    ],
+    "sel_gain": 0.0,
+    "stable_base": 32,
+    "unstable_base": [
+      "verdict-S24"
+    ],
+    "verdict": "REJECT_MANIFEST"
+  },
+  "judge_model": "haiku",
+  "pass_kind": "baseline",
+  "prompt_surface_sha256": "74ead96cd51bb32aa8d062e2c11fea9b5d84fe889d0f0c86024ca5f0696dc427",
+  "runs": 198,
+  "schema": 2,
+  "served_model": "claude-sonnet-5-5",
+  "served_model_verified": false,
+  "skill": "orchestrator",
+  "skill_tree_sha256": "842eeffba0d0ab979e6077a515a77611ef443ca91754d01d2deaf184ba0335f4",
+  "split_fingerprint": "114358d5b3190161249276275b2a2851cc18284197e4ae75bd33b538b403cae4",
+  "trust": {
+    "floor": {
+      "df": 32,
+      "floor": 0.06257872360715896,
+      "m": 33,
+      "pairs": 33,
+      "s": 0.17647884050157728,
+      "t": 2.037,
+      "valid": true
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.18181818181818188,
+      "floor": 0.06257872360715896,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "verdict-S1",
+        "verdict-S10",
+        "verdict-S11",
+        "verdict-S12",
+        "verdict-S13",
+        "verdict-S14",
+        "verdict-S15",
+        "verdict-S16",
+        "verdict-S17",
+        "verdict-S18",
+        "verdict-S19",
+        "verdict-S2",
+        "verdict-S20",
+        "verdict-S21",
+        "verdict-S22",
+        "verdict-S23",
+        "verdict-S24",
+        "verdict-S25",
+        "verdict-S26",
+        "verdict-S27",
+        "verdict-S28",
+        "verdict-S29",
+        "verdict-S3",
+        "verdict-S30",
+        "verdict-S31",
+        "verdict-S32",
+        "verdict-S33",
+        "verdict-S4",
+        "verdict-S5",
+        "verdict-S6",
+        "verdict-S7",
+        "verdict-S8",
+        "verdict-S9"
+      ]
+    },
+    "samples": {
+      "probe": {
+        "aggregate_sha256_file": "fe751f194f5c6c5136559c79ad6544868dbf28bce70d3db974ed7d610264d631"
+      },
+      "rerun": {
+        "aggregate_sha256_file": "80283c803eca14497d9354bd303575dd5a8bd41292ddb62e28794dd49a0ece2f"
+      }
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-sonnet-5-5",
+      "served_model_verified": false
+    }
+  }
+}

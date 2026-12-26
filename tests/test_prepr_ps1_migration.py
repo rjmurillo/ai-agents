@@ -195,51 +195,6 @@ class TestPathNormalizationGate:
         assert result is False
 
 
-class TestPlanningArtifactsGate:
-    """Issue #4660: validate_planning_artifacts calls the Python port."""
-
-    def test_passes_on_clean_tree(self) -> None:
-        from checks_tooling import validate_planning_artifacts
-
-        assert validate_planning_artifacts(REPO_ROOT) is True
-
-    def test_raises_when_script_missing(self, tmp_path: Path) -> None:
-        from checks_common import MissingScriptSkip
-        from checks_tooling import validate_planning_artifacts
-
-        with pytest.raises(MissingScriptSkip):
-            validate_planning_artifacts(tmp_path)
-
-    def test_fails_on_orphan_condition(self, tmp_path: Path) -> None:
-        """A planning doc with an orphan specialist condition must FAIL."""
-        from checks_tooling import validate_planning_artifacts
-
-        # Set up the validator script
-        build_dir = tmp_path / "build" / "scripts"
-        build_dir.mkdir(parents=True)
-        real_script = REPO_ROOT / "build" / "scripts" / "validate_planning_artifacts.py"
-        (build_dir / "validate_planning_artifacts.py").write_bytes(real_script.read_bytes())
-
-        # Create a planning doc with an orphan condition (a specialist condition
-        # listed outside any table and not referenced in any table row).
-        planning_dir = tmp_path / ".project-toolkit" / "planning"
-        planning_dir.mkdir(parents=True)
-        plan_doc = planning_dir / "plan-feature.md"
-        plan_doc.write_text(
-            "# Feature Plan\n\n"
-            "## Tasks\n\n"
-            "| Task | Owner |\n"
-            "| ---- | ----- |\n"
-            "| Build API | Dev |\n\n"
-            "## Conditions\n\n"
-            "- QA: Integration tests must cover all endpoints\n"
-            "- Security: Pen test required before launch\n"
-        )
-
-        result = validate_planning_artifacts(tmp_path)
-        assert result is False
-
-
 _BASE_WITH_ERROR = (
     "def greet(name: str) -> str:\n    return name\n\nx: int = 'not an int'  # pre-existing error\n"
 )

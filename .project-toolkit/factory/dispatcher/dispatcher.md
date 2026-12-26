@@ -29,12 +29,17 @@ Each cycle:
    active or queued work and no valid open replacement handoff. Then remove
    the waiting entry and release the worker slot.
    Record a documented abandon as `abandoned`. Otherwise record `stalled` with
-   the closed PR as evidence, so the issue can be picked again. For a
-   worker that ended without a handoff, merge or abandon report, send one stall
+   the closed PR as evidence, so the issue can be picked again.
+   If the last run of any active worker, a train grant included, never started
+   or ended on a provider error, and no fallback run of that
+   worker started, apply the [OpenAI fallback](#openai-fallback) and skip the
+   stall handling below for that worker.
+   For a worker that ended without a handoff, merge or abandon report, send one stall
    nudge naming where it stopped. Configure the idle thread to its
-   [class pick](#worker-model-routing) before the send. If still inactive at the next cycle, record it
+   [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
+   Apply the [retry budget](#retry-budget) to every call in the cycle.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. After cutover, resolve the cycle's fetched `origin/main` to its full commit
@@ -50,14 +55,17 @@ Each cycle:
 
 ## Worker model routing
 
-Richard set this routing on 2026-12-23. It supersedes his 2026-12-19 switch of
-the default worker to `codex / gpt-6.2-sol / reasoningEffort high`, which was a
-quota stand-in while the Anthropic quota was exhausted.
+Richard set this routing on [2026-12-25 at about 10:35 CT](https://github.com/rjmurillo/ai-agents/issues/8500#issuecomment-8071281487):
+workers start on Anthropic, and OpenAI is the fallback. It supersedes his ruling
+from earlier that day, which made `codex / gpt-6.2-sol / reasoningEffort high` the
+default. Every OpenAI worker start that day had failed about 10 minutes in with
+no output.
 
 | Class | Pick | Working loop |
 | --- | --- | --- |
 | Default | `claudeAgent / claude-opus-5-6 / effort high` | The [worker brief](#worker-brief) |
-| Harder | `codex / gpt-6.2-sol / reasoningEffort high` | The worker brief, which names the `sol-loop` skill as the working loop |
+| Harder | `claudeAgent / claude-opus-5-6 / effort high` | The worker brief, which names the `sol-loop` skill as the working loop |
+| OpenAI fallback | `codex / gpt-6.2-sol / reasoningEffort high` | The loop of the worker's class |
 
 A task is harder when at least one of these is true:
 
@@ -68,16 +76,74 @@ A task is harder when at least one of these is true:
 Every other task takes the default pick.
 
 Before any nudge, including a quota canary or recovery nudge, configure the
-idle thread to its class pick with `t3_thread_configure`. Then send the nudge.
+idle thread to its [saved route](#saved-routes) with `t3_thread_configure`. Then send the nudge.
+A canary takes its route from the full outage rule below instead.
 If the configure call fails, do not send the nudge in that cycle. Record a T3
 failure and keep the worker active.
+
+### OpenAI fallback
+
+A provider failure is a route switch, never a park. It is a worker run that
+failed to start, or that ended on a provider error such as a 429, a usage limit,
+or no credits. The fallback pick is always on the other provider:
+
+- For a route on Anthropic, it is the OpenAI fallback row above.
+- For a route on OpenAI, it is the worker's class pick. A `quota_route` or a
+  launch under the earlier ruling can put a worker there.
+
+When one worker's run fails this way:
+
+1. Record the failed run in `dispatch_cycles`. Save the switch as
+   `fallback_route` in the [worker entry](README.md#state-contract): the
+   fallback pick, the failed run ID, and the exact send arguments with a new
+   `clientRequestId`. If the failed run was a stall nudge, clear `stall_nudge`
+   and its `nudged_at` in the same write.
+2. Configure the same thread to the fallback pick.
+3. Send one nudge that names where the worker stopped. Do not launch a second
+   thread for the issue. Add the returned run ID to `fallback_route`, and reuse
+   the saved request ID if the reply was lost.
+
+This nudge replaces the never-started retry, so send only one of them. If the
+configure call fails, or the fallback run never starts, repeat steps 2 and 3 in the
+next cycle that permits a nudge. Use a new request ID only after a verified
+never-started run or a confirmed rejection. If the fallback run starts and then
+ends on an error, the step 2 stall rules apply.
+
+A provider failure is not a stall or a failed run. It does not make the task
+harder, and its nudge does not spend the stall nudge. Switch a worker at most
+once.
+
+**Merge train.** The worker in the active train slot gets no switch nudge. Do
+step 1 without the send arguments, then step 2. The [merge train](#merge-train)
+sends its next grant on the saved route, because a nudge never carries merge
+authority. Before each grant, configure the thread to its saved route. Send no
+grant in a cycle where that call fails, and repeat step 2 in the next cycle.
+
+**Full outage.** An active [quota outage mode](../protocol.md#quota-outage-mode)
+keeps precedence, and no switch starts while it parks the workers. Alternate the
+canary by cycle, so that either provider can end the outage:
+
+- First, the saved route without `fallback_route`. If this canary starts, clear
+  the worker's `fallback_route`.
+- Next, the fallback pick for the route of the first canary. If this canary
+  starts, save the pick and the run ID as the worker's `fallback_route`.
+
+Recovery nudges use saved routes. A worker whose run still fails then
+switches in the normal way. A recovery nudge to a worker with a pending switch is
+that switch nudge.
+
+New launches still take their class pick or quota route. Leave a
+`pending_launch` unchanged: a switch needs the thread ID of an active worker.
+
+### Saved routes
 
 When an active [quota policy](#proactive-quota-routing) selects the route for a
 launch, that route replaces the class pick. Save it as `quota_route` in the
 [worker entry](README.md#state-contract). Before a nudge, configure the thread to its
-saved `quota_route`. Use the class pick when the entry has none.
+saved `fallback_route` first, then its `quota_route`, then its class pick: use
+the first one that exists.
 
-The `worker` and `worker_harder` rows in [router.yaml](../router/router.yaml)
+The `worker`, `worker_harder`, and `worker_fallback` rows in [router.yaml](../router/router.yaml)
 carry the same picks. Change this section and those rows in the same PR.
 
 ## Worker brief
@@ -90,7 +156,8 @@ brief as the working loop.
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate
 while the metric improves and stop after two consecutive iterations without
-improvement. Open a PR with the scores, changed surfaces, and evidence.
+improvement. Then do the [pre-PR self-review](#pre-pr-self-review). Open a PR
+with the scores, changed surfaces, and evidence.
 
 - **Before cutover.** The local worker refreshes its branch against `main`
   and owns integration and merge under the full-send exact-head gate.
@@ -102,11 +169,83 @@ improvement. Open a PR with the scores, changed surfaces, and evidence.
   Only the active worker integrates and merges under the full-send exact-head
   gate. No admin bypass or weakened CI.
 
+**Retry budget.** Three identical failures of one call end the loop. Make no
+fourth identical call. Identical means the same tool, target, and error, apart
+from values that change on each try, such as a timestamp, an ID, or a duration.
+Record each failure and its count in
+`.project-toolkit/scratch/retry-budget.md`, and read the count before the first
+call of a turn. The count survives a new turn and other calls in between. Only
+a success, or a change that the error depends on, resets it: a code edit before
+a test rerun, a repaired binding, or proof from a different call that an outage
+cleared. A poll that reports pending is not a failure. Three is a ceiling: a
+refusal ends the call at the first failure, and no exit goes around a denial.
+After a write with an unknown result, read its target before you send the write
+again. Then take one exit:
+
+- **Change surface.** Get the same result through another permitted tool,
+  script, or source, check it there, and name the dead route, its error, and
+  the count in the PR or your report.
+- **Abandon the step with evidence.** Record the call, the error, the count,
+  and the surfaces tried on the PR or issue, without credentials or private
+  paths. When neither takes a write, put them in your report. Continue the work
+  that does not need the step. A required check that you abandon stays unproved
+  and blocks the merge.
+
 If the work proves wrong or the metric cannot improve, post the evidence and
 numbers on the issue, close the PR unmerged, and report the abandon. Use
 GitHub dependencies, sub-issues, or labels for blockers and prerequisites.
 Decide reversible choices and record them in the PR. Route unresolved choices
 to June under the factory protocol.
+
+### Pre-PR self-review
+
+Copy this step into every worker brief. After the last eval run and before the
+PR opens, the worker reads its complete diff once against these classes. They
+are the nine largest classes of accepted review findings in the 90-day corpus,
+[`evals/review-feedback-90d/README.md`](../../../evals/review-feedback-90d/README.md#opportunities-by-theme),
+largest first.
+
+| Finding class | Try to break the lines the diff adds or changes |
+| --- | --- |
+| Documentation and code drift | Trace each sentence, count, path, flag, exit code, and example to the code that decides it. Look for two statements that disagree. |
+| Unhandled input | Feed empty, missing, malformed, and non-UTF-8 input to each reader. Look for a traceback, a decode on a changed line whose handler catches only `OSError`, a failed read or lookup reported as empty, absent, or clean, and a value with a space or quote put into a command. |
+| Parsing too narrow or broad | Write one real form each regex, glob, and parser misses, and one near miss it accepts. |
+| Contract mismatch | Compare each caller with its callee: arguments, output format, return value, and exit code. Follow an edited command to its last argument. |
+| Weak or vacuous tests | Break the behavior each new test names and ask whether the test fails. Look for a changed entry point that no test calls and a branch with no test. |
+| State or ordering | Replay each path after a failure, a resume, and a second run. Look for stale or lost state. |
+| Repository convention | Compare the diff with `AGENTS.md` and the `.claude/rules/` files for its paths. Look for a test that changes `sys.path` or `sys.modules` and never restores it, and a shipped file that points to a path its consumer does not get. |
+| Sibling path missed | Search for each caller, twin function, flag, and entry point that needs the same change. |
+| Platform portability | Run it on Windows in your head: text I/O with no encoding, a symlink with no skip, a POSIX-only path or command. |
+
+When the code that decides a case is outside the diff, open it before you
+judge. When you cannot open it, record the question in the PR body: a guess is
+not a match. A match names a line and the case that breaks it. Fix each match
+in the same run. When a fix changes behavior, run the relevant tests and the
+covering eval again and record the new number. Leave a defect outside the diff
+alone and name it in the PR body, except a vulnerability, which goes only where
+`SECURITY.md` says. With no match left, open the PR. State in the PR body which
+classes matched, or that none did.
+
+## Retry budget
+
+The retry budget in the [worker brief](#worker-brief) also binds each cycle's
+own calls, but its count restarts with each cycle, because a cycle must see
+that an outage cleared. After the third identical failure in a cycle, record
+the call, the step, the count, and the routes tried as a [failure in
+state](README.md#state-contract), without credentials or private paths. Then
+use another permitted route, or continue the cycle without the step. Step 7
+wins when T3 or `gh` is unreachable, and so does every rule in the
+[README](README.md#state) that stops a cycle. These sends are not identical
+retries: the first probe of a new cycle, a replay of a saved request ID after a
+lost response, a nudge retry that the [README](README.md#state) permits after a
+never-started run, and the quota outage canary.
+
+A friction filing that shows a factory run past the budget is a rule defect,
+not a worker defect. June owns the fix: a reviewed PR that changes the wording
+or the reach of this rule. A filing for the overrun names
+`factory definition: .project-toolkit/factory/dispatcher/dispatcher.md` as its
+fix target. A broken tool that the run also retried keeps its own target in
+its own filing.
 
 ## Merge train
 

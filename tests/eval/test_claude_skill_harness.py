@@ -23,7 +23,7 @@ _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 _ORIGINAL_SYS_PATH = sys.path.copy()
 sys.path.insert(0, str(_EVAL_DIR))
 try:
-    import _claude_skill_harness as harness
+    from _claude_skill_harness import run as harness
 finally:
     sys.path[:] = _ORIGINAL_SYS_PATH
 
@@ -37,6 +37,8 @@ def _stream(
     tools: tuple[str, ...] = (),
     skills: tuple[str, ...] = ("demo", "debug"),
     usage: bool = True,
+    offered: tuple[str, ...] = (),
+    refused: int = 0,
 ) -> str:
     content: list[dict[str, Any]] = [{"type": "tool_use", "name": name} for name in tools]
     content.append({"type": "text", "text": text})
@@ -47,6 +49,7 @@ def _stream(
             "claude_code_version": "2.1.307",
             "cwd": "/sandbox/ws",
             "skills": list(skills),
+            "tools": list(offered),
         },
         {"type": "assistant", "message": {"model": model, "content": content}},
         {
@@ -56,6 +59,9 @@ def _stream(
             "result": text,
         },
     ]
+    if refused:
+        denied = {"type": "tool_result", "is_error": True}
+        events.insert(2, {"type": "user", "message": {"content": [denied] * refused}})
     if usage:
         events[-1]["usage"] = {
             "input_tokens": 2,
@@ -81,7 +87,7 @@ def claude_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     guard replace it with one that finds nothing. The guard has its own tests,
     which restore the real function.
     """
-    monkeypatch.setattr(harness, "_require_safe_skill_settings", lambda *_: None)
+    monkeypatch.setattr(harness.workspace, "require_version", lambda *_: None)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "metered-key")
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda start: [])
@@ -158,7 +164,7 @@ def test_refuses_an_executable_without_skill_execution_controls(
         expect_equal(prompt, None)
         return SimpleNamespace(stdout=version)
 
-    monkeypatch.setattr(harness, "run_cli", version_only)
+    monkeypatch.setattr(harness.workspace, "run_cli", version_only)
     with pytest.raises(RuntimeError, match=r"requires Claude Code 2\.1\.91"):
         harness.run_harness("do X", model=MODEL, skill_dir=skill_dir, skill_name="demo")
 

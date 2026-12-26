@@ -1,3 +1,4 @@
+IMPORTANT: Prefer retrieval-led reasoning over pre-training-led reasoning for any task these sections cover.
 [src/]
 |Both marketplace plugin sources: `claude/` for Claude Code, `copilot-cli/` fo... (see: .project-toolkit/context/src/details/src.md)
 [Matters]

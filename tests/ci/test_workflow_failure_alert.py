@@ -159,8 +159,8 @@ def test_step0_evidence_passes_the_issue_hedge_gate(monkeypatch: pytest.MonkeyPa
         )
         assert isinstance(parsed, alert.FailedRun)
         blocked_by, signal = alert.step0_evidence(parsed)
-        assert issue_provenance.hedge_match(blocked_by) is None
-        assert issue_provenance.hedge_match(signal) is None
+        assert issue_provenance.hedge_matches(blocked_by) == []
+        assert issue_provenance.hedge_matches(signal) == []
 
 
 def test_run_publishes_with_derived_arguments(monkeypatch: pytest.MonkeyPatch) -> None:

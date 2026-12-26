@@ -122,7 +122,7 @@ Which transport? → check_github_transport.py (run once, before the rest)
 github.com or gist URL in the input? → references/url-intercept.md (route by URL type; never fetch HTML)
 
 Need GitHub data?
-├─ List PRs (filtered), or find the PR number for a branch → get_pull_requests.py --head <branch>
+├─ List PRs (filtered), or find a branch's PR → get_pull_requests.py --current-branch, or --head <other>
 ├─ PR info/diff → get_pr_context.py
 ├─ CI check status → get_pr_checks.py
 ├─ Failing check also red on main? → triage_red_check.py
@@ -210,7 +210,7 @@ Every command here accepts `--output-format {json,human,auto}`. Pass `json` when
 
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
-| `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit` |
+| `get_pull_requests.py` | List PRs with filters | `--state`, `--label`, `--author`, `--base`, `--head`, `--search`, `--limit`, `--current-branch` |
 | `get_pr_context.py` | PR metadata, diff, files | `--pull-request`, `--include-changed-files`, `--include-diff` |
 | `get_pr_checks.py` | CI check status; `--wait` listens or polls (see `references/script-catalog.md`) | `--pull-request`, `--wait`, `--timeout-seconds`, `--missing-grace-seconds`, `--required-only`, `--output-format {json,human,auto}` |
 | `get_pr_check_logs.py` | Failing CI log text for a PR or a run ID; names each failed step (`FailedSteps`) and the text's scope, job or run (`LogScope`) | `--pull-request` or `--run-id` (optional `--job-id`, `--attempt`), `--check-name` (repeatable, case-insensitive), `--tail-lines`, `--max-lines`, `--context-lines` |
@@ -257,7 +257,7 @@ Every command here accepts `--output-format {json,human,auto}`. Pass `json` when
 | `list_issues.py` | List issues | `--milestone` |
 | `get_issue_comments.py` | Issue comments | `--issue`, `--limit` |
 | `new_issue.py` | Create issue; `--source` required, agent needs Step 0 | `--title`, `--body`, `--labels`, `--source`, `--blocked-by`, `--signal`, `--milestone`, `--dry-run` |
-| `close_issue.py` | Close with optional comment (full text: `references/script-catalog.md`) | `--issue`, `--reason`, `--comment`, `--verify-claims`, `--dry-run` |
+| `close_issue.py` | Close with optional comment, or as a duplicate of another issue (full text: `references/script-catalog.md`) | `--issue`, `--reason`, `--duplicate-of`, `--comment`, `--verify-claims`, `--dry-run` |
 | `reopen_issue.py` | Reopen with optional comment | `--issue`, `--comment`, `--dry-run` |
 | `set_issue_labels.py` | Labels | `--issue`, `--labels`, `--remove-labels`, `--priority`, `--dry-run` |
 | `set_issue_milestone.py` | Assign milestone | `--issue`, `--milestone`, `--dry-run` |

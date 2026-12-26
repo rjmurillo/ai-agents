@@ -16,7 +16,7 @@ Coverage:
 
 - positive: the default run emits every gate in order with no skips.
 - negative: a reorder, an added gate, or a dropped gate fails the order
-  assertion; ``--quick`` marks exactly four gates skipped and no others.
+  assertion; ``--quick`` marks exactly three gates skipped and no others.
 - edge: no gate bypasses ``run_validation``. ``_Gate`` used to carry a
   ``skip_flag`` escape that dropped a gate from the record list entirely
   instead of recording a skip; it served ``--skip-tests``, no gate ever set it,
@@ -154,7 +154,6 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Active Plan Closeout Advisory",
     "YAML Style Validation",
     "Path Normalization",
-    "Planning Artifacts",
     "Agent Drift Detection",
     "Agent Content Parity (.claude/agents vs src/claude)",
     "Agent Source Parity",
@@ -187,13 +186,13 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Skill Artifact Flow (metadata.inputs/outputs)",
     "Skill Trigger Phrase Resolution (ratchet)",
     "Path-Local Effective Context Ratchet",
+    "Skill Raw gh Instructions",
 )
 
 QUICK_SKIPPED: frozenset[str] = frozenset(
     {
         "YAML Style Validation",
         "Path Normalization",
-        "Planning Artifacts",
         "Agent Drift Detection",
     }
 )
@@ -204,7 +203,6 @@ FAST_STAGE_DUPLICATES = frozenset(
     {
         "Unreachable Code Detection",
         "Path Normalization",
-        "Planning Artifacts",
         "Em/en-dash Prohibition",
     }
 )

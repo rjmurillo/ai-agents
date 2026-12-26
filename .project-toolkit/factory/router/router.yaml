@@ -32,7 +32,7 @@ routes:
     target_tier: worker
     acceptable_outcome: verified_merge_at_delivered_head
     proposed_min_success_rate: 0.8
-    selection_basis: ruling (Richard, 2026-12-23)
+    selection_basis: ruling (Richard, 2026-12-25)
     provider: claude
     provider_instance_id: claudeAgent
     model: claude-opus-5-6
@@ -46,8 +46,22 @@ routes:
     target_tier: worker
     acceptable_outcome: verified_merge_at_delivered_head
     proposed_min_success_rate: 0.8
-    selection_basis: ruling (Richard, 2026-12-23)
+    selection_basis: ruling (Richard, 2026-12-25)
     working_loop: sol-loop
+    provider: claude
+    provider_instance_id: claudeAgent
+    model: claude-opus-5-6
+    harness_model_ids: {t3: claude-opus-5-6}
+    effort: high
+    observed_runs: 0
+    attributable_pr_outcomes: 0
+    evidence_rows: []
+  worker_fallback:
+    status: provisional
+    target_tier: worker
+    acceptable_outcome: verified_merge_at_delivered_head
+    proposed_min_success_rate: 0.8
+    selection_basis: ruling (Richard, 2026-12-25)
     provider: codex
     provider_instance_id: codex
     model: gpt-6.2-sol

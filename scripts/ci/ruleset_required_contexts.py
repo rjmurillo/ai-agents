@@ -89,11 +89,11 @@ REPORT_ONLY_WORKFLOWS: dict[str, str] = {
     "validate-adr-number-uniqueness.yml": DETERMINISTIC,
     "validate-artifact-retention.yml": DETERMINISTIC,
     "validate-host-tier-matrix.yml": DETERMINISTIC,
-    "validate-planning-artifacts.yml": DETERMINISTIC,
     "validate-plugin-manifests.yml": DETERMINISTIC,
     "validate-rule-activation-coverage.yml": DETERMINISTIC,
     "validate-spec-id-uniqueness.yml": DETERMINISTIC,
     "validate-vendor-portability.yml": DETERMINISTIC,
+    "vernacular-gate.yml": DETERMINISTIC,
     "yaml-lint.yml": DETERMINISTIC,
 }
 

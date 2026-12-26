@@ -4,7 +4,7 @@ Usage, from the repository root:
     uv run --frozen python -m evals.finish_the_draft.fd_cli fetch
     uv run --frozen python -m evals.finish_the_draft.fd_cli validate
     uv run --frozen python -m evals.finish_the_draft.fd_cli plan
-    uv run --frozen python -m evals.finish_the_draft.fd_cli run --out DIR --ceiling-usd N
+    uv run --frozen python -m evals.finish_the_draft.fd_cli run --out DIR
     uv run --frozen python -m evals.finish_the_draft.fd_cli score --out DIR
 
 Only `run` calls a model. The other commands cost nothing.
@@ -214,7 +214,7 @@ def _freeze_plan(out: Path, plan: Doc) -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    """Run every pending cell. This is the one command that spends money.
+    """Run every pending cell. This is the one command that calls a model.
 
     Returns:
         The exit code.
@@ -377,7 +377,10 @@ def parser() -> argparse.ArgumentParser:
         if name == "run":
             sub.add_argument("--model", default="", help="replace the model of the corpus")
             sub.add_argument(
-                "--ceiling-usd", type=_dollars, required=True, help="spend no more than this"
+                "--ceiling-usd",
+                type=_dollars,
+                help="optional guard for a transport that bills an API key: spend no more than "
+                "this (default: no limit)",
             )
     return top
 

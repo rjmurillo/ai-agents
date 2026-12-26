@@ -90,6 +90,7 @@
     "skills/merge-resolver/scripts/resolve_pr_conflicts.py": 7,
     "skills/orphan-ref-validator/scripts/counts.py": 1,
     "skills/orphan-ref-validator/scripts/scan.py": 4,
+    "skills/pipeline-validator/scripts/pv_protocol.py": 1,
     "skills/pr/scripts/cluster_threads.py": 1,
     "skills/quality-grades/scripts/grade_domains.py": 6,
     "skills/repository-completion-proof/scripts/instruments.py": 2,

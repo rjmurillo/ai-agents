@@ -177,7 +177,6 @@ def test_every_repaired_workflow_still_validates_main() -> None:
         "cli-smoke.yml",
         "skillbook-validation.yml",
         "validate-adr-number-uniqueness.yml",
-        "validate-planning-artifacts.yml",
         "validate-plugin-manifests.yml",
         "validate-plugin-version-bump.yml",
         "validate-rule-activation-coverage.yml",

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 harness, stream_facts = sys.modules["_claude_skill_harness"], sys.modules["_claude_stream"]
 claude_env, skill_dir = base.claude_env, base.skill_dir
-PLAIN_STREAM = base._stream()
+PLAIN_STREAM = base._stream(offered=("Read", "Grep"))
 
 REF = "references/ref.md"
 INSTALLED = ".claude/skills/demo"
@@ -87,6 +87,13 @@ def test_every_read_is_listed_with_its_place_and_result(
     expect_equal([tuple(read) for read in stream_facts.file_reads(stream)], expected)
 
 
+def test_a_malformed_path_is_recorded_as_outside() -> None:
+    """The CLI rejects such a call, so the run goes on and the record must hold it."""
+    stream = read_stream("a.md", result="error").replace('"a.md"', '["a.md"]')
+    reads = stream_facts.file_reads(stream, "/own-temp")
+    expect_equal([tuple(read) for read in reads], [(None, False)])
+
+
 def test_text_from_outside_the_workspace_is_never_returned(
     claude_env: pytest.MonkeyPatch, skill_dir: Path
 ) -> None:
@@ -127,11 +134,45 @@ def test_other_arms_get_no_tool_and_make_no_claim(
     expect_equal((reply.reference_read, reply.file_reads), (None, ()))
 
 
+@pytest.mark.parametrize(
+    ("tools", "granted"), [("", "Read"), ("Grep", "Grep,Read"), ("Read,Grep", "Read,Grep")]
+)
+def test_a_reference_adds_read_under_the_one_read_block(
+    claude_env: pytest.MonkeyPatch, skill_dir: Path, tools: str, granted: str
+) -> None:
+    recorder = Recorder(stdout=read_stream())
+    install_runner(claude_env, recorder)
+    reply = harness.run_harness(
+        "x", model=base.MODEL, skill_dir=skill_dir, skill_name="demo", tools=tools, reference=REF
+    )
+    expect_equal(recorder.argv, harness.build_argv("claude", base.MODEL, granted))
+    expect_equal([reply.reference_read], [True])
+
+
+def test_a_run_with_read_and_no_reference_lists_its_reads(claude_env: pytest.MonkeyPatch) -> None:
+    bare = {"model": base.MODEL, "skill_dir": None, "skill_name": None, "tools": "Read"}
+    install_runner(claude_env, Recorder(stdout=read_stream("docs/a.md")))
+    reply = harness.run_harness("x", **bare)
+    expect_equal((reply.reference_read, reply.file_reads), (None, (("docs/a.md", True),)))
+    install_runner(claude_env, Recorder(stdout=read_stream("/etc/passwd")))
+    with pytest.raises(RuntimeError, match="outside its workspace"):
+        harness.run_harness("x", **bare)
+
+
 def test_a_reference_the_skill_lacks_is_refused(skill_dir: Path) -> None:
     with pytest.raises(ValueError, match="has no reference"):
         run(skill_dir, reference="nope.md")
     with pytest.raises(ValueError, match="has no reference"):
         harness.run_harness("x", model=base.MODEL, skill_dir=None, skill_name=None, reference=REF)
+
+
+@pytest.mark.parametrize("prefix", ["./", "../{name}/", "{root}/"])
+def test_a_reference_no_read_could_match_is_refused(skill_dir: Path, prefix: str) -> None:
+    """Each names the real file, but `reference_read` would then always be False."""
+    spelled = prefix.format(name=skill_dir.name, root=skill_dir) + REF
+    expect_equal([(skill_dir / spelled).is_file()], [True])
+    with pytest.raises(ValueError, match="at a plain relative path"):
+        run(skill_dir, reference=spelled)
 
 
 @pytest.mark.parametrize(

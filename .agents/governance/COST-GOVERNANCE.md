@@ -24,7 +24,7 @@ This document outlines cost optimization policies and practices for the AI Agent
 
 ### Current Implementation Status
 
-**Migrated to ARM (17 jobs)**:
+**Migrated to ARM (16 jobs)**:
 
 - agent-metrics.yml (2 jobs)
 - ai-issue-triage.yml (1 job)
@@ -34,7 +34,6 @@ This document outlines cost optimization policies and practices for the AI Agent
 - pester-tests.yml (3 jobs: check-paths, test, skip-tests)
 - validate-generated-agents.yml (1 job)
 - validate-paths.yml (3 jobs)
-- validate-planning-artifacts.yml (1 job)
 
 **x64 Exceptions (1 job)**:
 

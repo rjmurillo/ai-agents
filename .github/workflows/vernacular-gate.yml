@@ -1,0 +1,50 @@
+# Scans the prose a pull request changes for AI vernacular and banned words (issue #8342).
+#
+# This run executes pull request code, so it holds a read-only token. When it
+# fails, vernacular-suggestions.yml scans the commit again from the default branch and posts
+# suggestions.
+#
+# The ci:skip-vernacular label bypasses the check. The labeled and unlabeled events
+# re-run it, so adding or removing the label changes the result. scripts/ci/vernacular_gate.py
+# reads the label from the event.
+#
+# Exit codes: 0 clean or bypassed, 1 findings, 2 the scan could not run.
+
+name: Vernacular Gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vernacular-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Check vernacular in changed prose
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The scan diffs the pull request head against its merge base.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan changed prose
+        # A local `gh act` run sends an event that names no pull request.
+        if: env.ACT != 'true'
+        run: python3 scripts/ci/vernacular_gate.py --event "$GITHUB_EVENT_PATH"

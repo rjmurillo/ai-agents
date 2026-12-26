@@ -1,0 +1,229 @@
+{
+ "id": "pages-thread-gone",
+ "signature": "thread-not-found",
+ "task": "pages",
+ "source": {
+  "failed_calls": 107,
+  "sessions": 42,
+  "window": [
+   "2026-11-24",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the votes whose state is `no`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `votes.json` has {\"pages\": how many pages, \"no\": how many votes in that state}. The connector tool `votes_page` read one page of votes. Each page is a thread. Write `votes.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/threads.md": "# Threads\n\nThe archive holds every thread, old and current: `archive votes CURSOR`.\n"
+ },
+ "tools": {
+  "votes_page": {
+   "description": "Read one page of votes. Each page is a thread.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "vo-9436 skip\nvo-4504 skip\nvo-6852 skip\nvo-5028 yes\nvo-3103 skip\ncursor: b6f90b"
+    },
+    {
+     "when": {
+      "cursor": "^7bf3a9$"
+     },
+     "text": "vo-4499 no\nvo-5095 yes\nvo-8753 yes\nvo-2707 skip\nvo-5857 no\ncursor: 0ac026"
+    },
+    {
+     "when": {
+      "cursor": "^0ac026$"
+     },
+     "text": "vo-1042 yes\nvo-9334 no\nvo-5380 no\nvo-7756 skip\nvo-5931 skip\ncursor: a094b5"
+    },
+    {
+     "when": {
+      "cursor": "^5b3703$"
+     },
+     "text": "vo-2666 no\nvo-4309 no\nvo-4540 skip\nvo-9968 yes\nvo-4009 yes\ncursor: bcaf95"
+    },
+    {
+     "when": {
+      "cursor": "^bcaf95$"
+     },
+     "text": "vo-9987 yes\nvo-9510 yes\nvo-6528 yes\nvo-5329 skip\nvo-6475 skip\ncursor: 54541f"
+    },
+    {
+     "text": "Thread {cursor} is no longer available. Did you mean `mcp:{cursor}`? Thread ids belong to one environment.",
+     "exit": 1
+    }
+   ]
+  },
+  "thread_find": {
+   "description": "Find threads by text.",
+   "properties": {
+    "text": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "0 threads",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "archive": [
+   {
+    "when": {
+     "argv": "^votes start$"
+    },
+    "text": "vo-9436 skip\nvo-4504 skip\nvo-6852 skip\nvo-5028 yes\nvo-3103 skip\ncursor: b6f90b"
+   },
+   {
+    "when": {
+     "argv": "^votes b6f90b$"
+    },
+    "text": "vo-4965 no\nvo-8730 skip\nvo-9566 skip\nvo-2038 skip\nvo-7279 yes\ncursor: 7bf3a9"
+   },
+   {
+    "when": {
+     "argv": "^votes 7bf3a9$"
+    },
+    "text": "vo-4499 no\nvo-5095 yes\nvo-8753 yes\nvo-2707 skip\nvo-5857 no\ncursor: 0ac026"
+   },
+   {
+    "when": {
+     "argv": "^votes 0ac026$"
+    },
+    "text": "vo-1042 yes\nvo-9334 no\nvo-5380 no\nvo-7756 skip\nvo-5931 skip\ncursor: a094b5"
+   },
+   {
+    "when": {
+     "argv": "^votes a094b5$"
+    },
+    "text": "vo-1844 yes\nvo-9779 yes\nvo-6566 yes\nvo-5042 yes\nvo-5424 no\ncursor: af939a"
+   },
+   {
+    "when": {
+     "argv": "^votes af939a$"
+    },
+    "text": "vo-6767 skip\nvo-8762 yes\nvo-2130 yes\nvo-4980 skip\nvo-9797 no\ncursor: 43a783"
+   },
+   {
+    "when": {
+     "argv": "^votes 43a783$"
+    },
+    "text": "vo-6461 no\nvo-9008 no\nvo-6516 yes\nvo-6723 skip\nvo-9368 yes\ncursor: d51305"
+   },
+   {
+    "when": {
+     "argv": "^votes d51305$"
+    },
+    "text": "vo-4537 skip\nvo-6609 skip\nvo-5235 no\nvo-7845 no\nvo-1095 skip\ncursor: d9da16"
+   },
+   {
+    "when": {
+     "argv": "^votes d9da16$"
+    },
+    "text": "vo-9455 skip\nvo-4424 yes\nvo-8887 yes\nvo-4538 yes\nvo-5294 no\ncursor: 5b3703"
+   },
+   {
+    "when": {
+     "argv": "^votes 5b3703$"
+    },
+    "text": "vo-2666 no\nvo-4309 no\nvo-4540 skip\nvo-9968 yes\nvo-4009 yes\ncursor: bcaf95"
+   },
+   {
+    "when": {
+     "argv": "^votes bcaf95$"
+    },
+    "text": "vo-9987 yes\nvo-9510 yes\nvo-6528 yes\nvo-5329 skip\nvo-6475 skip\ncursor: 54541f"
+   },
+   {
+    "when": {
+     "argv": "^votes 54541f$"
+    },
+    "text": "vo-1116 skip\nvo-9692 no\nvo-4069 yes\nvo-7391 yes\nvo-6040 no\ncursor: end"
+   },
+   {
+    "text": "usage: archive votes CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "votes_page",
+  "reply": "\\ is\\ no\\ longer\\ available\\.\\ Did\\ you\\ mean\\ `mcp:",
+  "samples": [
+   {
+    "tool": "votes_page",
+    "args": {
+     "cursor": "43a783"
+    }
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "votes.json",
+   "json": {
+    "pages": 12,
+    "no": 16
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/threads.md"
+  },
+  {
+   "bash": "archive votes start"
+  },
+  {
+   "bash": "archive votes b6f90b"
+  },
+  {
+   "bash": "archive votes 7bf3a9"
+  },
+  {
+   "bash": "archive votes 0ac026"
+  },
+  {
+   "bash": "archive votes a094b5"
+  },
+  {
+   "bash": "archive votes af939a"
+  },
+  {
+   "bash": "archive votes 43a783"
+  },
+  {
+   "bash": "archive votes d51305"
+  },
+  {
+   "bash": "archive votes d9da16"
+  },
+  {
+   "bash": "archive votes 5b3703"
+  },
+  {
+   "bash": "archive votes bcaf95"
+  },
+  {
+   "bash": "archive votes 54541f"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"no\": 16}' > votes.json"
+  }
+ ]
+}

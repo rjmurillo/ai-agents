@@ -7,6 +7,8 @@ Performs comprehensive merge readiness check:
 - Checks CI status (required checks passing by default)
 - Validates PR state (open, not draft)
 - Checks for merge conflicts
+- Refuses a PR that edits a baseline file while it is behind its base
+  (issue #7896; reported as StaleBaseline and tier BEHIND)
 
 By default, only REQUIRED checks block merge. Non-required failing checks
 are reported but do not affect CanMerge unless --include-non-required is set.
@@ -35,8 +37,8 @@ Exit codes follow ADR-035:
     0 - PR is ready to merge
     1 - PR is not ready to merge
     2 - Config or usage error
-    3 - External error: an API failure, a failed branch ruleset lookup with no
-        other blocker (retryable), or the PR was not found. A missing PR prints
+    3 - External error: an API failure, a failed branch ruleset or baseline
+        lookup with no other blocker (retryable), or the PR was not found. A missing PR prints
         a JSON error envelope on stdout with ``Error.Type`` ``NotFound``. A
         caller that retries on 3 must not retry when that Type is NotFound.
     4 - Auth error
@@ -59,7 +61,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NoReturn, TextIO
+from typing import Any, Literal, NoReturn, TextIO
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ from github_core.api import (
     resolve_repo_params,
     safe_log_str,
 )
+from github_core.baseline_freshness import BaselineLookupError, stale_baseline_reason
 from github_core.checks_rollup import (
     extract_workflow_run_number,
     fetch_ruleset_required_contexts,
@@ -187,6 +190,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
             isDraft
             mergeable
             mergeStateStatus
+            reviewDecision
             headRefOid
             baseRefName
             baseRepository {
@@ -755,14 +759,17 @@ def _evaluate_head_pin(pr: dict[str, Any], expected_head_sha: str, reasons: list
 def _evaluate_pr_state(pr: dict, reasons: list[str]) -> str:
     """Append draft/state/merge-conflict reasons; return mergeable string.
 
+    ``BLOCKED`` is the exception: its reason depends on the checks and threads,
+    so :func:`_append_blocked_reason` adds it after both are read.
+
     Also gates on ``mergeStateStatus == BEHIND`` (issue #2157): a branch
     behind its base cannot land, and this repo does not auto-update it on
     auto-merge (issue #2048 concrete failure), so it must block.
 
     ``mergeStateStatus == BLOCKED`` blocks (issue #2326). A BLOCKED state
-    means GitHub's branch protection still refuses the merge: a missing
-    required review decision, an unmet branch-protection rule, or another
-    protection gate. The previous behavior treated BLOCKED as a pass on the
+    means GitHub still refuses the merge: a required check that failed or has
+    not finished, a missing required review decision, an unresolved thread, or
+    another protection gate. The previous behavior treated BLOCKED as a pass on the
     theory that "awaiting required review" is when enabling auto-merge is
     correct; that produced a false ready signal for PRs that branch protection
     actually refused (observed on PR #2323) and conflicted with this repo's
@@ -819,22 +826,46 @@ def _evaluate_pr_state(pr: dict, reasons: list[str]) -> str:
 def _append_merge_state_reason(merge_state: str, reasons: list[str]) -> None:
     """Append the blocking reason for ``merge_state``, if it blocks.
 
-    Silent only for the states in :data:`_SUPPORTED_MERGE_STATES`.
+    Silent for the states in :data:`_SUPPORTED_MERGE_STATES`, and for
+    ``BLOCKED``, whose reason :func:`_append_blocked_reason` owns.
     """
-    if merge_state in _SUPPORTED_MERGE_STATES:
+    if merge_state in _SUPPORTED_MERGE_STATES or merge_state == "BLOCKED":
         return
     if merge_state == "BEHIND":
         reasons.append("Branch is behind base; update against the base branch before merging")
-        return
-    if merge_state == "BLOCKED":
-        reasons.append(
-            "Merge blocked by branch protection (missing review decision or unmet protection rule)"
-        )
         return
     reasons.append(
         f"Merge state {merge_state or '<missing>'} has no supported merge path "
         f"(supported: {', '.join(sorted(_SUPPORTED_MERGE_STATES))})"
     )
+
+
+_REVIEW_DECISION_REASONS = {
+    "CHANGES_REQUESTED": "A reviewer requested changes (review decision CHANGES_REQUESTED)",
+    "REVIEW_REQUIRED": "A required review is missing (review decision REVIEW_REQUIRED)",
+}
+
+
+def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_confirmed: bool) -> None:
+    """Name why ``mergeStateStatus`` is BLOCKED, from what the payload shows.
+
+    GitHub reports BLOCKED while a required check still runs, so BLOCKED alone
+    does not prove that a review or a protection rule is unmet (issue #7817).
+    ``cause_confirmed`` means ``reasons`` already names a gate GitHub enforces:
+    a draft, a conflict, or a failed or pending required check. REVIEW_REQUIRED
+    is one too. An open thread or a change request is not: this script does not
+    read whether the base branch enforces either, so neither one hides the
+    unconfirmed cause.
+    """
+    if _merge_state_status(pr) != "BLOCKED":
+        return
+    decision = pr.get("reviewDecision")
+    if decision in _REVIEW_DECISION_REASONS:
+        reasons.append(_REVIEW_DECISION_REASONS[decision])
+    if not cause_confirmed and decision != "REVIEW_REQUIRED":
+        reasons.append(
+            "Merge state is BLOCKED and this run did not confirm the cause. Run why_pr_blocked.py"
+        )
 
 
 # GitHub reports conflicts in two places:
@@ -1570,11 +1601,12 @@ def _emit_merge_ready_log(
     unresolved_threads: int,
     can_merge: bool,
     op_start: float,
+    baseline: str,
 ) -> None:
     """Boundary log: one structured INFO line per check_merge_readiness call."""
     logger.info(
         "op=merge_ready pr=%d owner=%s repo=%s rollup_rows=%d "
-        "distinct_blocked=%d unresolved_threads=%d can_merge=%s "
+        "distinct_blocked=%d unresolved_threads=%d baseline=%s can_merge=%s "
         "duration_ms=%d",
         pr_number,
         owner,
@@ -1582,6 +1614,7 @@ def _emit_merge_ready_log(
         rollup_rows,
         len(set(blocked_names)),
         unresolved_threads,
+        baseline,
         can_merge,
         int((time.monotonic() - op_start) * 1000),
     )
@@ -1895,6 +1928,23 @@ def _check_nonrequired_dispositions(
     ]
 
 
+# Add a reason when the baseline is stale or unreadable, and say which it was.
+def _evaluate_baseline(
+    pr_state: str, head_sha: str, target: tuple[str, int], reasons: list[str]
+) -> Literal["fresh", "skipped", "stale", "unknown"]:
+    if pr_state != "OPEN":
+        return "skipped"
+    try:
+        reason = stale_baseline_reason(*target, head_sha)
+    except BaselineLookupError as exc:
+        reasons.append(f"Could not check for a stale baseline: {exc}")
+        return "unknown"
+    if not reason:
+        return "fresh"
+    reasons.append(reason)
+    return "stale"
+
+
 def check_merge_readiness(
     owner: str,
     repo: str,
@@ -1949,6 +1999,13 @@ def check_merge_readiness(
         # `ignore_ci` skips CI classification, so the trusted list is not read.
         advisory=frozenset() if ignore_ci else _load_advisory_agent_workflows(),
     )
+    _append_blocked_reason(
+        pr,
+        reasons,
+        cause_confirmed=bool(
+            pr.get("isDraft") or mergeable == "CONFLICTING" or failed_required or pending_required
+        ),
+    )
     # Non-required disposition check: undisposed failures block merge
     undisposed = _check_nonrequired_dispositions(
         failed_non_required,
@@ -1962,6 +2019,9 @@ def check_merge_readiness(
         )
     if not contexts_pages_complete:
         reasons.append("Incomplete CI check data")
+    baseline = _evaluate_baseline(
+        pr["state"], pr.get("headRefOid") or "", (f"{owner}/{repo}", pr_number), reasons
+    )
     can_merge = len(reasons) == 0
     fetched_pages_complete = threads_pages_complete and contexts_pages_complete
     thread_fixes = summarize_thread_fixes(threads, str(pr.get("headRefOid") or ""), ".")
@@ -1974,6 +2034,7 @@ def check_merge_readiness(
         unresolved_count,
         can_merge,
         op_start,
+        baseline,
     )
     result = {
         "Success": True,
@@ -2003,6 +2064,8 @@ def check_merge_readiness(
         "IncludeNonRequired": include_non_required,
         "fetched_pages_complete": fetched_pages_complete,
         "RulesetLookupFailed": ruleset_lookup_failed,
+        "StaleBaseline": baseline == "stale",
+        "BaselineLookupFailed": baseline == "unknown",
         "Reasons": reasons,
     }
     result["Tier"] = classify_tier(result, is_bot=is_bot)
@@ -2122,6 +2185,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     other value, ``UNKNOWN`` and a missing value today plus anything GitHub
     adds later, returns the terminal ``UNSUPPORTED`` tier.
 
+    ``StaleBaseline`` returns ``BEHIND`` for every PR that would otherwise reach
+    ``T1``, ``STACKED``, or a work tier, because the base update comes first
+    (issue #7896). The merge-state tiers above still win.
+
     ``STACKED`` is the terminal tier for a PR that would be ``T1`` except that
     its base branch is not the repository default branch, or that base cannot be
     compared (issue #6201).  Work tiers and merge-state tiers are unchanged for
@@ -2148,6 +2215,10 @@ def classify_tier(result: dict[str, Any], *, is_bot: bool = False) -> str:
     gated = _merge_state_gate_tier(merge_state, has_ci_failures or has_threads)
     if gated:
         return gated
+    # GitHub reports CLEAN here when it does not require up-to-date branches
+    # (issue #7896). The remedy is the BEHIND one: update the branch.
+    if result.get("StaleBaseline"):
+        return "BEHIND"
 
     # --- Work-needed tiers ---
     # T5: bot PRs with any issue
@@ -2281,10 +2352,13 @@ def main(argv: list[str] | None = None) -> int:
     for reason in result["Reasons"]:
         print(f"  - {reason}", file=verdict_stream)
     _warn_absent_changes(result, verdict_stream)
-    # The lookup failure adds exactly one reason. When it is the only reason,
+    # Each lookup failure adds exactly one reason. When they are the only reasons,
     # readiness is unknown and the caller may retry (ADR-035: 3). Any other
     # reason is a definite block, so retrying cannot help and exit 1 stands.
-    if result.get("RulesetLookupFailed") and len(result["Reasons"]) == 1:
+    failed_lookups = sum(
+        bool(result.get(key)) for key in ("RulesetLookupFailed", "BaselineLookupFailed")
+    )
+    if failed_lookups and len(result["Reasons"]) == failed_lookups:
         return 3
     return 1
 

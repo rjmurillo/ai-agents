@@ -81,6 +81,15 @@ from example_scope_helpers import run_cli, unresolved
             {"ArrayPool", "Shared", "Rent", "Interlocked", "Increment"},
         ),
         ("foreach (var item in items) { var s = item.ToString(); }", {"ToString"}),
+        # Issue #7501: ``using System...;`` names the .NET root namespace.
+        ("using System;", set()),
+        ("using System.Collections.Generic;\nusing static System.Math;", set()),
+        ("global using global::System.Text;\nnamespace A { using System; }", set()),
+        ("using Clock = System.DateTime;", {"Clock"}),
+        ("using Acme.System;\nusing Systems;", {"Acme", "System", "Systems"}),
+        ("using System;\nvar x = new System();", {"System"}),
+        ("using System;\nvar x = new MissingWidget();", {"MissingWidget"}),
+        ("using System.IO.Stream input = Open();", {"System", "Open"}),
     ],
 )
 def test_csharp_example_bindings(code: str, expected: set[str]) -> None:

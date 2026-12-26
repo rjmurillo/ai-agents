@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+import runpy
+import sys
 
 import pytest
 
 from tests.lib.expectations import expect, expect_equal
-from tests.skills.friction.friction_bodies import build
-from tests.skills.friction.skill_modules import validate_issue
+from tests.skills.friction.friction_bodies import UNMEASURED_COST, build
+from tests.skills.friction.skill_modules import SCRIPTS_DIR, validate_issue
 
 
 def _errors(body: str) -> list[str]:
@@ -262,13 +264,70 @@ def test_counts_must_be_plain_digits_the_factory_can_read(failed: str, total: st
     expect(_has_error(errors, "in plain digits"), str(errors))
 
 
-def test_a_25_digit_count_the_factory_reads_still_passes() -> None:
-    total = "1" + "0" * 24
-    evidence = (
+def _count_evidence(total: str) -> str:
+    return (
         "## Evidence\n\n"
         "- failed_runs: 1\n"
         f"- total_runs: {total}\n"
         f"- failure_rate: 1/{total} (0%)\n"
         "- trace: abc123\n"
     )
-    expect_equal(validate_issue.validate(build(evidence=evidence)).errors, [])
+
+
+def test_the_largest_count_the_factory_reads_passes() -> None:
+    body = build(evidence=_count_evidence("1000000000"))
+    expect_equal(validate_issue.validate(body).errors, [])
+
+
+@pytest.mark.parametrize("total", ["1000000001", "1" + "0" * 24])
+def test_a_count_above_the_factory_maximum_is_refused(total: str) -> None:
+    errors = _errors(build(evidence=_count_evidence(total)))
+    expect(
+        _has_error(errors, "total_runs must be greater than 0 and at most 1000000000"), str(errors)
+    )
+
+
+def test_a_tab_inside_an_unmeasured_reason_passes() -> None:
+    lines = "- cost: unmeasured\n- Reason: a\tb\n- Closing measurement: a week of runs\n"
+    body = build(cost=f"## Measured cost\n\n{lines}")
+    expect_equal(validate_issue.validate(body).errors, [])
+
+
+def _cost(*values: str) -> str:
+    lines = "".join(f"- {value} retries (measured, one week)\n" for value in values)
+    return build(cost=f"## Measured cost\n\n{lines}")
+
+
+def test_the_largest_cost_the_factory_reads_passes() -> None:
+    expect_equal(validate_issue.validate(_cost("1,000,000,000,000")).errors, [])
+
+
+@pytest.mark.parametrize("values", [("1000000000001",), ("900000000000", "900000000000")])
+def test_a_cost_that_adds_up_above_the_factory_maximum_is_refused(values: tuple[str, ...]) -> None:
+    errors = _errors(_cost(*values))
+    expect(_has_error(errors, "adds up to more than 1000000000000"), str(errors))
+
+
+def test_a_cost_with_more_digits_than_the_schema_reads_is_refused() -> None:
+    errors = _errors(_cost("1" * 42))
+    expect(_has_error(errors, "unrecognized cost line"), str(errors))
+
+
+@pytest.mark.parametrize("line", ["- Reason", "- Closing measurement"])
+def test_an_unmeasured_line_indented_as_code_is_refused(line: str) -> None:
+    errors = _errors(build(cost=UNMEASURED_COST.replace(line, f"    {line}")))
+    expect(_has_error(errors, "must be exactly three lines"), str(errors))
+
+
+def test_a_friction_finding_block_is_refused() -> None:
+    block = '```friction-finding\n{"failed_runs": 99}\n```\n'
+    errors = _errors(build(extra=block))
+    expect(_has_error(errors, "remove the friction-finding block"), str(errors))
+
+
+def test_loading_the_validator_by_path_leaves_sys_path_unchanged() -> None:
+    # The friction judge loads it with runpy, which does not add its directory.
+    before = list(sys.path)
+    namespace = runpy.run_path(str(SCRIPTS_DIR / "validate_issue.py"))
+    expect_equal(sys.path, before)
+    expect_equal(namespace["validate"](build()).errors, [])

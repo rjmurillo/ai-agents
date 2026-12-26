@@ -39,6 +39,14 @@ that landed unreviewed reports exit 3 instead of success. It then calls
 ``PUT pulls/{n}/merge-async`` pinned to the head SHA and polls the returned UUID
 to a terminal status. ``--auto`` never takes this path.
 
+Baseline edits (issue #7896): a PR that edits a violation baseline file is
+refused with exit 100 while its head is behind the base, and always with
+``--auto``, because its checks may not have measured the tree that would land. A
+stack must pass twice: each member against its own base, then as the one tree it
+lands, where the head must also hold the head of every unmerged downstack PR. An
+unreadable answer is exit 3, except inside a member's own readiness check, which
+reports exit 100 for every failure. See github_core/baseline_freshness.py.
+
 Exit codes follow ADR-035:
     0 - Success
     1 - Invalid parameters / logic error
@@ -69,6 +77,11 @@ from github_core.api import (
     assert_gh_authenticated,
     resolve_repo_params,
     sanitize_failure_detail,
+)
+from github_core.baseline_freshness import (
+    BaselineLookupError,
+    auto_merge_baseline_reason,
+    stale_baseline_reason,
 )
 from github_core.not_found import is_pr_not_found
 from github_core.output import (
@@ -814,6 +827,18 @@ def _member_not_ready_reason(member: int, repo_flag: str, pinned_head: str) -> s
     return f"readiness check could not run (exit {result.returncode}): {detail}"
 
 
+# Refuse when the stack, landing as one tree, could install a wrong baseline.
+def _assert_stack_baseline_fresh(ctx: _MergeContext, pins: dict[int, str]) -> None:
+    try:
+        reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha, pins)
+    except BaselineLookupError as exc:
+        unknown = f"could not check the stack for a stale baseline: {exc}; no merge attempted"
+        raise _MergeFailureError(unknown, 3, "ApiError") from exc
+    if reason:
+        refusal = f"{reason}. No merge attempted."
+        raise _MergeFailureError(refusal, _EXIT_NOT_MERGEABLE, "General")
+
+
 def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
     """Refuse the async merge unless the target and every unmerged downstack PR is ready.
 
@@ -836,6 +861,9 @@ def _assert_stack_ready(ctx: _MergeContext, stack: int) -> dict[int, str]:
             _EXIT_NOT_MERGEABLE,
             "General",
         )
+    if pins:
+        # Each member passed against its own base; the stack lands as one tree.
+        _assert_stack_baseline_fresh(ctx, pins)
     return pins
 
 
@@ -1595,6 +1623,33 @@ def _require_expected_head(
     )
 
 
+def _require_fresh_baseline(ctx: _MergeContext) -> None:
+    """Refuse a merge that would land a baseline measured on an old base."""
+    try:
+        if ctx.auto:
+            reason = auto_merge_baseline_reason(ctx.repo_flag, ctx.pr)
+        else:
+            reason = stale_baseline_reason(ctx.repo_flag, ctx.pr, ctx.head_sha)
+    except BaselineLookupError as exc:
+        _emit_error(
+            f"Could not check PR #{ctx.pr} for a stale baseline: {exc}. No merge attempted.",
+            3,
+            "ApiError",
+            ctx.output_format,
+            ctx.pr,
+            audit=_build_audit(ctx, "none", "refused: baseline freshness unknown"),
+        )
+    if reason:
+        _emit_error(
+            f"{reason}. No merge attempted.",
+            _EXIT_NOT_MERGEABLE,
+            "General",
+            ctx.output_format,
+            ctx.pr,
+            audit=_build_audit(ctx, "none", "refused: baseline edit not safe to land"),
+        )
+
+
 def _emit_already_merged(ctx: _MergeContext, dry_run: bool = False) -> int:
     """Report an already merged PR without a second merge call (retry-safe)."""
     pr = ctx.pr
@@ -1710,6 +1765,8 @@ def main(argv: list[str] | None = None) -> int:
     # exempt: it hands the merge decision to GitHub's own gate.
     if not args.auto:
         _reject_unknown_merge_state(pr_data, pr, output_format)
+
+    _require_fresh_baseline(ctx)
 
     if args.dry_run:
         return _emit_dry_run(ctx)

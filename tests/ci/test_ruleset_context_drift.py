@@ -253,7 +253,7 @@ def test_step0_evidence_passes_the_issue_script_hedge_gate() -> None:
 
     new_issue: Any = import_skill_script(".claude/skills/github/scripts/issue/new_issue.py")
     for answer in drift.step0_evidence(("probably-flaky-check",), ("eventually-sync",)):
-        assert new_issue.provenance.answer_error("answer", answer, "--source=agent") is None
+        assert new_issue.provenance.answer_errors("answer", answer, "--source=agent") == []
 
 
 def test_publish_alert_updates_existing_issue_with_github_skills(

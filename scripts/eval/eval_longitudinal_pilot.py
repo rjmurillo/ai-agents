@@ -8,12 +8,12 @@ runner) and `_human_minutes.py` (timed correction minutes). Adds no framework.
     eval_longitudinal_pilot.py verify-gold --checkout <repo> --phase pre
     eval_longitudinal_pilot.py dry-run --out-dir OUT
     eval_longitudinal_pilot.py prepare-post --checkout <post-worktree>
-    eval_longitudinal_pilot.py live --checkout-pre A --checkout-post B \\
-        --ceiling-usd 5 --out-dir OUT
+    eval_longitudinal_pilot.py live --checkout-pre A --checkout-post B --out-dir OUT
 
 `estimate`, `verify-gold`, `dry-run`, and `prepare-post` never call a model. `live`
-spawns `claude -p` (a paid call) and refuses to start without `--ceiling-usd`. It
-stops before the call that could cross the ceiling and reports the run incomplete.
+spawns `claude -p`, which uses subscription quota, so a run has no price limit. For
+a login that bills an API key, `--ceiling-usd` is an optional guard: the run stops
+before the call that could cross it and is reported incomplete.
 Published files hold hashes, counts, and scores only: no transcript, no answer text.
 
 Exit codes: 0 ok, 1 logic (a cell errored, or gold does not match the checkout),
@@ -91,7 +91,7 @@ def scripted_runner(pilot: dict[str, Any]) -> Runner:
 def live_runner(
     condition: str, task: dict[str, Any], prompt: str, checkout: Path, model: str
 ) -> dict[str, Any]:
-    """One fresh `claude -p` session per call. Paid. Only `live` reaches this."""
+    """One fresh `claude -p` session per call. Only `live` reaches this."""
     record: dict[str, Any] = cap.run_one(checkout, prompt, model)
     return record
 
@@ -311,7 +311,7 @@ def cmd_live(args: argparse.Namespace) -> int:
         bad = _verify_gold(pilot, root, phase)
         if bad:
             raise lp.PilotError(
-                f"gold does not match the {phase} checkout for {bad}; no spend started"
+                f"gold does not match the {phase} checkout for {bad}; no call started"
             )
     minutes = _load_minutes(args.minutes, pilot, args.reps)
     version = subprocess.run(
@@ -372,7 +372,11 @@ def main(argv: list[str] | None = None) -> int:
     lv = add("live", cmd_live)
     lv.add_argument("--checkout-pre", required=True)
     lv.add_argument("--checkout-post", required=True)
-    lv.add_argument("--ceiling-usd", type=float, required=True, help="hard spend ceiling; required")
+    lv.add_argument(
+        "--ceiling-usd",
+        type=float,
+        help="optional guard for a login that bills an API key (default: no limit)",
+    )
     lv.add_argument("--reserve-usd", type=float, default=DEFAULT_RESERVE_USD)
     lv.add_argument("--max-calls", type=int)
     lv.add_argument("--reps", type=int, default=1)

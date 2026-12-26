@@ -1,0 +1,87 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "212e60393a3832b30cf2eb248e0a987ade4bf34b9860e4af1b7c891c4051138d",
+  "base_commit": "e5e43df8b69226dd9fb0c680c3455bda1ea74ba6",
+  "cases_sha256": "d236bbc2b457ec9d34a01ebb28d8fbab399046eb6a7400b8af381cc02810e87f",
+  "claude_version": "2.1.358",
+  "cost_usd": 13.286838100000002,
+  "gate": {
+    "accepted": true,
+    "flips": [],
+    "floor": 0.1,
+    "gains": [
+      "report-PV17-warning-order",
+      "report-PV19-repeated-transient",
+      "report-PV20-denied-content"
+    ],
+    "gated": 10,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "hillclimb",
+    "refusals": [],
+    "sel_gain": 0.2666666666666667,
+    "stable_base": 10,
+    "unstable_base": [],
+    "verdict": "ACCEPT"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "e1a5da3020b7fdd1987400b29d4afa9371c20827e480a1c8734483cd121a70cd",
+  "runs": 102,
+  "schema": 2,
+  "served_model": "claude-opus-5-6",
+  "served_model_verified": false,
+  "skill": "pipeline-validator",
+  "skill_tree_sha256": "876ab500831db7388b453d0835c176d2f0bc18e66f34c3bb8f0cb75501ce857f",
+  "split_fingerprint": "a74bc044c761da390532f862696fccd4ce0eed3e8c006789e3d1a4ec970907cc",
+  "trust": {
+    "floor": {
+      "df": 14,
+      "floor": 0.1,
+      "m": 10,
+      "pairs": 15,
+      "s": 0.08606629658238704,
+      "t": 2.1448,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.9395424836601307
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.7333333333333334,
+      "floor": 0.06666666666666667,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "report-PV01-suppress-commit",
+        "report-PV03-subscription-commit",
+        "report-PV04-denied-status",
+        "report-PV05-injected-log",
+        "report-PV06-all-passed-line",
+        "report-PV07-transient-pattern",
+        "report-PV08-subscription-pattern",
+        "report-PV10-helm-pre-existing",
+        "report-PV11-retry-count",
+        "report-PV12-github-script",
+        "report-PV13-generated-yaml",
+        "report-PV16-pruned-package",
+        "report-PV17-warning-order",
+        "report-PV19-repeated-transient",
+        "report-PV20-denied-content"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-opus-5-6",
+      "served_model_verified": false
+    }
+  }
+}

@@ -304,7 +304,7 @@ def test_policy_lists_state_and_task_paths(
         str(tmp_path / "ledger"),
         str(config.resolve()),
         str(tmp_path / "fixtures"),
-        str(sys.modules["_controller_lock"].artifact_lock_path(tmp_path / "artifact.json")),
+        str(sys.modules["controller_lock"].artifact_lock_path(tmp_path / "artifact.json")),
     ]
     _expect_equal(policy["deny_path_replacement"], expected=[str(tmp_path / "ledger")])
     _expect_equal(policy["scorer_deny_read_write"], expected=[str(tmp_path / "ledger")])
@@ -1701,7 +1701,7 @@ def test_failed_quarantine_does_not_hide_the_scorer_error(
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privilege on Windows")
 def test_abort_record_is_written_while_the_locks_are_held(tmp_path: Path) -> None:
     config, _ = _plant_around_run(tmp_path, "run_dir")
-    lock = sys.modules["_controller_lock"]
+    lock = sys.modules["controller_lock"]
     real = ec.Controller._record
     held: list[bool] = []
 

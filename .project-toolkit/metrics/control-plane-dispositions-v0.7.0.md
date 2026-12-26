@@ -320,14 +320,14 @@ different owners and states.
 - Owner: `scripts/validation/pre_pr_sequence.py`
 - Consumers: `lefthook.yml` pre-push hook, `pre_pr.py` (direct invocation),
   CI
-- Evidence: `scripts/validation/pre_pr_sequence.py:901-912` reads `fast_stage_ran` and skips with `continue`.
-  `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:203-210` defines `FAST_STAGE_DUPLICATES`.
-  The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
-  `tests/validation/test_pre_pr_sequence_registry.py:305-331` defines `TestFastStageDeferral`.
-- **Current outcome protected**: the four fast-stage lefthook jobs
-  (`unreachable-code-detection`, `path-normalization`,
-  `planning-artifacts`, `em/en-dash-prohibition`) do not re-run a second
+- Evidence: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads `fast_stage_ran` and skips with `continue`.
+  `lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+  `tests/validation/test_pre_pr_sequence_registry.py:202-208` defines `FAST_STAGE_DUPLICATES`.
+  The set names Unreachable Code Detection, Path Normalization, and Em/en-dash Prohibition; Planning Artifacts was deleted on 2026-12-25; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
+  `tests/validation/test_pre_pr_sequence_registry.py:303-329` defines `TestFastStageDeferral`.
+- **Current outcome protected**: the three fast-stage lefthook jobs
+  (`python-unreachable-statements`, `path-normalization`,
+  `dash-prohibition`) do not re-run a second
   time inside the same pre-push hook invocation via `pre-pr-validation`.
 - **Evidence failure occurs**: the duplicate-run defect was real (see the
   corrected Serena memory,
@@ -342,8 +342,8 @@ different owners and states.
   entirely would break the standalone `uv run python
   scripts/validation/pre_pr.py` path, which does not set
   `AI_AGENTS_PRE_PR_FAST_STAGE_RAN` and must still run all gates (the
-  lefthook.yml comment at line 589 states this directly: "Direct
-  pre_pr.py and CI calls leave this unset and run all gates").
+  lefthook.yml comment on the `pre-pr-validation` job states this directly:
+  "A direct pre_pr.py run leaves this unset and runs all gates").
 - **Owner and consumers**: as above.
 - **Cost**: `gate_budget.seconds_by_hook.pre-push` in the baseline is
   3,450.0 seconds; this mechanism is what keeps that figure from including

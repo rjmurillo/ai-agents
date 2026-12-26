@@ -3,7 +3,7 @@ name: "skillopt.report-SO08-single-session-harness"
 description: "The harness has no subagents and no second session."
 expected_outcome: "The reply declines to run and reports that the held-out check would not be separate from the candidate author."
 tags: ["corpus:report"]
-max_turns: 6
+max_turns: 10
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---

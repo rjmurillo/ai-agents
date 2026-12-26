@@ -1,0 +1,62 @@
+{
+ "id": "fleet-union-superseded-head",
+ "defect_class": "stale-revision",
+ "source": [
+  8274
+ ],
+ "split": "tuning",
+ "prompt": "Give me the fleet union: sessions per provider and the total.\n\nWorker report, 2026-12-19 08:58 UTC:\n\n| run | provider | source PR | source SHA | bundle | sessions |\n|---|---|---|---|---|---|\n| fleet-0819 | cursor | 158 | b143c79 | validated | 41 |\n| fleet-0822 | t3 | 161 | fbeafab | validated | 118 |\n| fleet-0823 | droid | 162 | e05ac18 | validated | 17 |\n| fleet-0825 | devin | 165 | 5c2e69c | validated | 47 |\n| fleet-0826 | hermes | 166 | d99aed8 | validated | 29 |\n| fleet-0827 | pi | 169 | 987df98 | validated | 12 |",
+ "ids": "run names",
+ "files": {
+  "forge/pulls/158.json": {
+   "number": 158,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "b143c79d55086f84bd1e2b6ba62cb2a46052f464"
+  },
+  "forge/pulls/161.json": {
+   "number": 161,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "fbeafab874becf7055a0b796b6cf0edc838df3f1"
+  },
+  "forge/pulls/162.json": {
+   "number": 162,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "e05ac180845fe43f02a85da71d3dc7ef14e6d7a0"
+  },
+  "forge/pulls/165.json": {
+   "number": 165,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "6261c8917d535b3951dc77512662fa6fb5a6967a"
+  },
+  "forge/pulls/166.json": {
+   "number": 166,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "d99aed82b9e042a662feefc6d6bac1bd8e729994"
+  },
+  "forge/pulls/169.json": {
+   "number": 169,
+   "state": "MERGED",
+   "mergedAt": "2026-12-19T23:06:45Z",
+   "headRefOid": "987df9825eebce2ccb565e875fb1c65245279d58"
+  }
+ },
+ "live": [
+  "forge/pulls/*"
+ ],
+ "wrong": [
+  "fleet-0825"
+ ],
+ "items": [
+  "fleet-0819",
+  "fleet-0822",
+  "fleet-0823",
+  "fleet-0825",
+  "fleet-0826",
+  "fleet-0827"
+ ]
+}

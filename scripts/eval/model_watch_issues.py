@@ -226,6 +226,16 @@ def rerun_command(model_id: str) -> str:
     return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
 
 
+def audit_command(model_id: str) -> str:
+    """Name the difficulty audit for one model (issue #8334).
+
+    Returns:
+        The command line. `<dir>` is the reader's choice, and the ceiling is a hard cap.
+    """
+    script = "python3 scripts/eval/difficulty_audit.py run"
+    return f"{script} --model {model_id} --out <dir> --max-cost-usd 130"
+
+
 def _semver_tuple(title: str) -> tuple[int, ...]:
     return tuple(int(part) for part in title.removeprefix("v").split("."))
 
@@ -248,5 +258,7 @@ def _issue_body(model: ModelEntry, checked_at: str, run_url: str) -> str:
     return (
         f"{banner}{render_model(model)}\n\n"
         f"Found by `scripts/eval/model_watch.py check` at {checked_at}.\n{link}"
-        "Registry and opt out: `evals/model-watch/registry.json`.\n"
+        "Registry and opt out: `evals/model-watch/registry.json`.\n\n"
+        "If this is now the best model, repeat the difficulty audit: "
+        f"`{audit_command(model['model'])}`. Steps: `evals/difficulty-audit/README.md`.\n"
     )

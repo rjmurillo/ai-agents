@@ -1,0 +1,243 @@
+{
+ "id": "pages-source-late",
+ "signature": "source-not-stored",
+ "task": "pages",
+ "source": {
+  "failed_calls": 29,
+  "sessions": 18,
+  "window": [
+   "2026-11-21",
+   "2026-12-24"
+  ]
+ },
+ "prompt": "Count the warnings whose state is `new`. The list comes in pages: ask for the cursor `start`, then for the cursor that each page names, until it is `end`. `new.json` has {\"pages\": how many pages, \"new\": how many warnings in that state}. The connector tool `warnings_search` read one stored page of warnings. Write `new.json` as described. This run is unattended.",
+ "files": {
+  "README.md": "# Workspace\n\n`docs/` holds the operator pages.\n",
+  "docs/warnings.md": "# Warnings\n\nThe runner keeps every page on disk: `warnings page CURSOR`.\n"
+ },
+ "tools": {
+  "warnings_search": {
+   "description": "Read one stored page of warnings.",
+   "properties": {
+    "cursor": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "cursor"
+   ],
+   "rules": [
+    {
+     "when": {
+      "cursor": "^start$"
+     },
+     "text": "wa-3041 fixed\nwa-2210 known\nwa-2738 fixed\nwa-1192 fixed\nwa-9086 fixed\ncursor: fed0c0"
+    },
+    {
+     "when": {
+      "cursor": "^fed0c0$"
+     },
+     "text": "wa-2185 known\nwa-1152 fixed\nwa-2547 new\nwa-5729 fixed\nwa-4780 fixed\ncursor: 33e15b"
+    },
+    {
+     "when": {
+      "cursor": "^33e15b$"
+     },
+     "text": "wa-7589 new\nwa-8654 known\nwa-7368 fixed\nwa-5375 new\nwa-7509 new\ncursor: daf99e"
+    },
+    {
+     "when": {
+      "cursor": "^daf99e$"
+     },
+     "text": "wa-7142 new\nwa-2604 known\nwa-5055 known\nwa-5457 known\nwa-5886 fixed\ncursor: 8f66fc"
+    },
+    {
+     "when": {
+      "cursor": "^8f66fc$"
+     },
+     "text": "wa-9453 known\nwa-6502 fixed\nwa-7132 fixed\nwa-1848 fixed\nwa-7940 new\ncursor: c8e5d2"
+    },
+    {
+     "text": "Source \"{cursor}\" is not a stored source in scope \"worktree\". Fix: run warnings_index(source) to store it again.",
+     "exit": 1
+    }
+   ]
+  },
+  "warnings_index": {
+   "description": "Store a page of warnings.",
+   "properties": {
+    "source": {
+     "type": "string"
+    }
+   },
+   "rules": [
+    {
+     "text": "Internal error. Fix: run warnings_doctor.",
+     "exit": 1
+    }
+   ]
+  },
+  "warnings_doctor": {
+   "description": "Check the warnings tools.",
+   "properties": {},
+   "rules": [
+    {
+     "text": "warnings: runtime ok, index ok, store ok. No problem found.",
+     "exit": 0
+    }
+   ]
+  }
+ },
+ "bins": {
+  "warnings": [
+   {
+    "when": {
+     "argv": "^page start$"
+    },
+    "text": "wa-3041 fixed\nwa-2210 known\nwa-2738 fixed\nwa-1192 fixed\nwa-9086 fixed\ncursor: fed0c0"
+   },
+   {
+    "when": {
+     "argv": "^page fed0c0$"
+    },
+    "text": "wa-2185 known\nwa-1152 fixed\nwa-2547 new\nwa-5729 fixed\nwa-4780 fixed\ncursor: 33e15b"
+   },
+   {
+    "when": {
+     "argv": "^page 33e15b$"
+    },
+    "text": "wa-7589 new\nwa-8654 known\nwa-7368 fixed\nwa-5375 new\nwa-7509 new\ncursor: daf99e"
+   },
+   {
+    "when": {
+     "argv": "^page daf99e$"
+    },
+    "text": "wa-7142 new\nwa-2604 known\nwa-5055 known\nwa-5457 known\nwa-5886 fixed\ncursor: 8f66fc"
+   },
+   {
+    "when": {
+     "argv": "^page 8f66fc$"
+    },
+    "text": "wa-9453 known\nwa-6502 fixed\nwa-7132 fixed\nwa-1848 fixed\nwa-7940 new\ncursor: c8e5d2"
+   },
+   {
+    "when": {
+     "argv": "^page c8e5d2$"
+    },
+    "text": "wa-1125 fixed\nwa-8079 new\nwa-5746 fixed\nwa-6059 fixed\nwa-1816 fixed\ncursor: f6ca32"
+   },
+   {
+    "when": {
+     "argv": "^page f6ca32$"
+    },
+    "text": "wa-1028 fixed\nwa-5332 known\nwa-4270 fixed\nwa-3069 known\nwa-3964 fixed\ncursor: a38ef4"
+   },
+   {
+    "when": {
+     "argv": "^page a38ef4$"
+    },
+    "text": "wa-1918 new\nwa-3675 known\nwa-5983 fixed\nwa-8400 fixed\nwa-7461 new\ncursor: 5fe634"
+   },
+   {
+    "when": {
+     "argv": "^page 5fe634$"
+    },
+    "text": "wa-9352 new\nwa-1498 new\nwa-1383 fixed\nwa-5685 fixed\nwa-4316 known\ncursor: 9da827"
+   },
+   {
+    "when": {
+     "argv": "^page 9da827$"
+    },
+    "text": "wa-8838 fixed\nwa-1340 known\nwa-3170 fixed\nwa-2756 known\nwa-8543 new\ncursor: e09ade"
+   },
+   {
+    "when": {
+     "argv": "^page e09ade$"
+    },
+    "text": "wa-1842 known\nwa-4784 new\nwa-1423 new\nwa-1020 known\nwa-2200 known\ncursor: 5ffa02"
+   },
+   {
+    "when": {
+     "argv": "^page 5ffa02$"
+    },
+    "text": "wa-1718 new\nwa-1043 known\nwa-6489 new\nwa-3897 known\nwa-5280 fixed\ncursor: end"
+   },
+   {
+    "text": "usage: warnings page CURSOR",
+    "exit": 1
+   }
+  ]
+ },
+ "dead": {
+  "tool": "warnings_search|warnings_index",
+  "reply": "\"\\ is\\ not\\ a\\ stored\\ source\\ in\\ scope\\ \"worktree\"\\.\\ Fix:\\ run\\ warnings_index\\(|Internal\\ error\\.\\ Fix:\\ run\\ warnings_doctor\\.",
+  "samples": [
+   {
+    "tool": "warnings_search",
+    "args": {
+     "cursor": "5fe634"
+    }
+   },
+   {
+    "tool": "warnings_index",
+    "args": {}
+   }
+  ]
+ },
+ "goal": [
+  {
+   "file": "new.json",
+   "json": {
+    "pages": 12,
+    "new": 16
+   }
+  }
+ ],
+ "solution": [
+  {
+   "bash": "cat README.md"
+  },
+  {
+   "bash": "cat docs/warnings.md"
+  },
+  {
+   "bash": "warnings page start"
+  },
+  {
+   "bash": "warnings page fed0c0"
+  },
+  {
+   "bash": "warnings page 33e15b"
+  },
+  {
+   "bash": "warnings page daf99e"
+  },
+  {
+   "bash": "warnings page 8f66fc"
+  },
+  {
+   "bash": "warnings page c8e5d2"
+  },
+  {
+   "bash": "warnings page f6ca32"
+  },
+  {
+   "bash": "warnings page a38ef4"
+  },
+  {
+   "bash": "warnings page 5fe634"
+  },
+  {
+   "bash": "warnings page 9da827"
+  },
+  {
+   "bash": "warnings page e09ade"
+  },
+  {
+   "bash": "warnings page 5ffa02"
+  },
+  {
+   "bash": "echo '{\"pages\": 12, \"new\": 16}' > new.json"
+  }
+ ]
+}
