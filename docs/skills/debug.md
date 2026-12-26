@@ -56,9 +56,9 @@ The script refuses these shortcuts:
 
 - An experiment that ran before its prediction.
 - A fix checked with a different command, folder, or timeout.
-- Code that changed after the last green run. A commit of the same code is not a change. Run other tests before the green run, because a file that they write counts too.
+- Code that changed after the last green run. A commit of the same code is not a change. The script does not see a later edit to a file that git ignores, or to code outside git. Run other tests before the green run, because a file that they write counts too.
 - A judged hypothesis that is judged again.
-- Too few clean runs. For a test that failed 5 of 20 runs, it asks for 11 clean runs, which keeps the chance of luck under 5 percent. The lowest failure rate that the record holds sets the number, so a rare failure seen in an earlier attempt still counts. One exception: for a fix outside the tree or outside git, clean runs after the last red run do not lower that rate.
+- Too few clean runs. For a test that failed 5 of 20 runs, it asks for 11 clean runs, which keeps the chance of luck under 5 percent. For a check that failed every time, it asks for 2. The lowest failure rate that the record holds sets the number, so a rare failure seen in an earlier attempt still counts. One exception: for a fix outside the tree or outside git, clean runs after the last red run do not lower that rate.
 - A clean rerun that follows a failed run of the same code, even after a second `fix` entry. When the run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`; the verdict is then `ATTESTED`.
 - A fix in a file that the check itself writes. `run` lists such files after `NOT_COUNTED:`.
 

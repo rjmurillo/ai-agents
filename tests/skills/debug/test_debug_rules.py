@@ -33,14 +33,16 @@ def proven(*after: dict, before: dict | None = None) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("hits", "attempts", "needed"), [(3, 3, 1), (1, 2, 5), (5, 20, 11), (1, 100, 299)]
+    ("hits", "attempts", "needed"), [(3, 3, 2), (1, 2, 5), (5, 20, 11), (1, 100, 299)]
 )
 def test_runs_needed_keeps_luck_under_five_percent(hits: int, attempts: int, needed: int) -> None:
     expect_equal(rules.runs_needed(hits, attempts), needed)
-    rate = hits / attempts
-    expect((1 - rate) ** needed <= LUCK, "luck is still likely")
-    if needed > 1:
-        expect((1 - rate) ** (needed - 1) > LUCK, "fewer runs would do")
+    # With only red runs the true rate is unknown, so take the one that makes luck most likely.
+    rate, seen = hits / attempts, 1.0
+    if hits == attempts:
+        rate = hits / (hits + needed)
+        seen = rate**hits
+    expect(seen * (1 - rate) ** needed <= LUCK, "luck is still likely")
 
 
 @pytest.mark.parametrize(("hits", "attempts"), [(0, 5), (0, 0)])
@@ -109,7 +111,7 @@ def test_a_later_edit_reopens_the_gate() -> None:
 
 
 def test_before_runs_on_other_code_do_not_dilute_the_failure_rate() -> None:
-    record = proven(run(6, "after", 1, 0, "green"), before=run(2, "before", 5, 5))
+    record = proven(run(6, "after", 2, 0, "green"), before=run(2, "before", 5, 5))
     record["runs"].insert(0, run(1, "before", 100, 0, "older"))
     expect_equal(rules.done_gaps(record, {"a.py": "green"}), [])
 
@@ -119,7 +121,7 @@ def test_before_runs_on_other_code_do_not_dilute_the_failure_rate() -> None:
     [
         ({}, []),
         ({"manual": True}, ["R6 was observed, not run"]),
-        ({"code": None}, ["the record was started outside a git repository"]),
+        ({"code": None}, ["no git repository, so an edit after the green run does not show"]),
     ],
 )
 def test_attested_names_what_the_script_did_not_see(change: dict, reasons: list[str]) -> None:
@@ -210,3 +212,14 @@ def test_recording_an_environment_fix_again_does_not_turn_a_steady_failure_into_
     record = proven(run(6, "after", 3, 3), *clean, before=run(1, "before", 3, 3))
     record["fix"] = {"seq": 10, "outside_tree": "a flag file"}
     expect_equal(rules.done_gaps(record, {"a.py": "red"}), [])
+
+
+@pytest.mark.parametrize(("typed", "gaps"), [(False, 1), (True, 0)])
+def test_one_clean_run_does_not_clear_a_check_that_was_always_red(
+    *, typed: bool, gaps: int
+) -> None:
+    red = run(1, "before", 1 if typed else 3, 1 if typed else 3, manual=typed)
+    record = proven(run(6, "after", 1, 0, "green", manual=typed), before=red)
+    expect_equal(len(rules.done_gaps(record, {"a.py": "green"})), gaps)
+    record["runs"].append(run(7, "after", 1, 0, "green", manual=typed))
+    expect_equal(rules.done_gaps(record, {"a.py": "green"}), [])

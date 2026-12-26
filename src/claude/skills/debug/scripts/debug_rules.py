@@ -18,6 +18,9 @@ CONFIRMED = "confirmed"
 MAX_LUCK = 0.05
 # One failure cannot separate "always fails" from "fails sometimes".
 MIN_BEFORE_RUNS = 3
+# Three red runs do not prove "always". Whatever the true rate, a flake shows 3 red and then
+# 2 clean runs with a probability of at most 0.035. With 1 clean run it is 0.105.
+AFTER_ALL_RED = 2
 
 Record = dict[str, Any]
 Code = dict[str, str]
@@ -71,7 +74,7 @@ def runs_needed(hits: int, attempts: int) -> int:
         message = "the symptom was never observed, so no run count can clear it"
         raise ValueError(message)
     if hits >= attempts:
-        return 1
+        return AFTER_ALL_RED
     return math.ceil(math.log(MAX_LUCK) / math.log(1 - hits / attempts))
 
 
@@ -142,9 +145,10 @@ def _luck_gaps(record: Record, after: list[Record]) -> list[str]:
             # they do not make a steady failure look like a flake.
             red = max((r["seq"] for r in same if r["hits"]), default=0)
             same = [r for r in same if r["seq"] <= red]
-        hits = sum(r["hits"] for r in same)
-        if hits:
-            needed = max(needed, runs_needed(hits, sum(r["count"] for r in same)))
+        hits, attempts = sum(r["hits"] for r in same), sum(r["count"] for r in same)
+        # One look is enough for something that a person saw every time: it is never PROVEN.
+        if hits and not (check["manual"] and hits == attempts):
+            needed = max(needed, runs_needed(hits, attempts))
     done = sum(run["count"] for run in after)
     if done >= needed:
         return []
@@ -231,6 +235,6 @@ def typed_steps(record: Record, gate: str) -> list[str]:
         if record["fix"]["outside_tree"]:
             reasons.append(f"the fix is outside the tree: {record['fix']['outside_tree']}")
         elif after[-1]["code"] is None:
-            reasons.append("the record was started outside a git repository")
+            reasons.append("no git repository, so an edit after the green run does not show")
     typed = [run["id"] for run in record["runs"] if run["id"] in cited and run["manual"]]
     return [*reasons, *(f"{name} was observed, not run" for name in typed)]
