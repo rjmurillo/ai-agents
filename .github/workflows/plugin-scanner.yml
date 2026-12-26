@@ -6,8 +6,8 @@
 # 80 on purpose: a red run here gives 5 points of warning before a listing
 # would be blocked.
 #
-# Last checked 2026-12-19: this workflow and the catalog's
-# validate-contribution.yml both pin 66a786b6 (v1.2.824, scanner 3.62.0).
+# Last checked 2026-12-26: this workflow and the catalog's
+# validate-contribution.yml both pin 13283b4a (v1.2.829, scanner 3.62.0).
 # Scores can differ when the action pins diverge. Both workflows use
 # fail_on_severity: none, so only the score can fail the scan on its findings.
 # The action verifies the scanner wheel's SHA-256 and PyPI provenance before
@@ -22,7 +22,7 @@
 # scanner-sha256.txt at the new commit is a manual step.
 #
 # Margin: the local twin scored 82 (+2 over 80) under scanner 3.62.0 on
-# 2026-12-20. Refresh this line on each bump. The twin prints the current
+# 2026-12-26. Refresh this line on each bump. The twin prints the current
 # score and every check that lost points, on a pass too.
 #
 # No path filter: the score reads the whole tree, so any file can move it
@@ -76,7 +76,7 @@ jobs:
           persist-credentials: false
 
       - name: Run HOL AI Plugin Scanner
-        uses: hashgraph-online/ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28 # v1.2.824
+        uses: hashgraph-online/ai-plugin-scanner-action@13283b4a4ad4b645560639cf6648f3cf3014ca61 # v1.2.829
         with:
           plugin_dir: "."
           mode: scan
