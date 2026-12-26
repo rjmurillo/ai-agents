@@ -80,7 +80,7 @@ The caller supplies `ROUND: N` context. After round 1 only a defect the diff int
 
 ## Path resolution (harness-agnostic)
 
-This skill runs in two layouts: the source Claude Code project (where `.claude/` is the repo root) and a vendored plugin install (Copilot CLI and similar) where the consumer repo has no `.claude/` directory.
+This skill runs in the source project, which has `.claude/`, and in a vendored plugin install, where the consumer repo has none.
 
 - **Canonical axis prompts** (`{role}` is the stem of each `references/*.md` file, discovered; the convergence contract above lists the current set): use the first `references/` directory that exists, then glob `*.md` in it for the axis set:
   1. `${CLAUDE_SKILL_DIR}/references/` (if `CLAUDE_SKILL_DIR` is set by the harness)
@@ -96,7 +96,7 @@ This skill runs in two layouts: the source Claude Code project (where `.claude/`
   1. `.claude/skills/{skill}/scripts/{script}`
   2. `skills/{skill}/scripts/{script}` (plugin-root relative)
 
-The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST attempt the vendored-install path for the verdict library and the chained-skill scripts before erroring. If neither candidate for a chained-skill script exists, mark that axis `UNKNOWN` (per UNKNOWN handling); do not abort.
+MUST NOT hard-fail when the `.claude/` path is missing; MUST try the vendored-install path for the verdict library and the chained-skill scripts first. If neither candidate for a chained-skill script exists, mark that axis `UNKNOWN` (per UNKNOWN handling); do not abort.
 
 ## Scripts
 

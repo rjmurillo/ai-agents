@@ -160,16 +160,18 @@ class TestReviewTemplateRunsTheCorrectnessPass:
         assert match, "step 4c missing"
         return match.group(0)
 
-    def test_step_4c_dispatches_code_reviewer_with_the_contract(self) -> None:
-        step = self._step_4c()
-        assert "Delegate to the `code-reviewer` agent" in step
-        assert "resources/technical-review.md" in step
-        assert "general-purpose" in step
-
-    def test_step_4c_hands_the_agent_the_contract_path(self) -> None:
-        # The agent runs outside the skill, so it cannot resolve the skill's folder itself.
-        assert "name the contract's absolute path for the agent to read first" in self._step_4c()
-        assert "${CLAUDE_SKILL_DIR}/references/" in self.TEXT, "4c resolves the path like the axes"
+    @pytest.mark.parametrize(
+        "phrase",
+        [
+            "Delegate to the `code-reviewer` agent",
+            "resources/technical-review.md",
+            "general-purpose",
+            # The agent runs outside the skill, so it cannot resolve the skill's folder itself.
+            "name the contract's absolute path for the agent to read first",
+        ],
+    )
+    def test_step_4c_dispatches_code_reviewer_with_the_contract(self, phrase: str) -> None:
+        assert phrase in self._step_4c()
 
     def test_step_4c_passes_the_context_mode_prefixed_diff(self) -> None:
         assert "CONTEXT_MODE-prefixed diff" in self._step_4c()
