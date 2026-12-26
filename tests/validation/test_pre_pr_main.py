@@ -40,6 +40,6 @@ class TestMain:
         mock_run.side_effect = healthy_git_run
         mock_which.return_value = "/usr/bin/tool"
 
-        # Quick mode should skip path normalization, planning, agent drift, yaml style
+        # Quick mode should skip path normalization, agent drift, yaml style
         result = main(["--quick"])
         assert result == 0

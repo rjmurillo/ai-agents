@@ -14,7 +14,7 @@ took that wording when it merged `main`, so it no longer changes either ADR.
 
 | ADR | Citation before | Citation after |
 |---|---|---|
-| ADR-036 | `lefthook.yml:315-339` | `:310-334` |
+| ADR-036 | `lefthook.yml:315-339` | `:320-348` |
 | ADR-100 | `lefthook.yml:527` | unchanged, marked historical |
 | ADR-100 | `scripts/detect_scope_explosion.py:492` | unchanged, marked historical |
 
@@ -40,6 +40,12 @@ architect and critic. Each ran as a separate read-only agent on commit
   name PR #5893.
 - **Critic finding, accepted as a limit**: to split the line would move every
   later ADR-100 line and make another citation stale.
+
+- **Second review, 2026-12-25, fixed**: a reviewer of the merge with `main` found
+  that the ADR-036 range did not cover the jobs the sentence names. It was already
+  wrong at `76500ebbd6` (2026-12-25), where the jobs sit at 325-353. A shift by five
+  lines kept the error, and the architect row above missed it. The range now covers
+  `generate-agents`, `generate-agent-catalog`, and `stage-generated-agents`.
 
 ## Outcome
 

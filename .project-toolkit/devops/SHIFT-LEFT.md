@@ -241,7 +241,7 @@ list rather than maintaining a second checklist here.
 
 ### Pre-push hook
 
-`lefthook.yml` declares 27 pre-push jobs (2026-11-27), staged so
+`lefthook.yml` declares 24 pre-push jobs (2026-12-25), staged so
 cheap gates fail before expensive ones start (issue #5066). The hook is `piped: true`, so a failing
 job or group skips everything after it. Stage order:
 
@@ -349,7 +349,7 @@ Python files, which is narrower than the pre-push `python-type-check` job.
 
 ### Job ownership table
 
-Each row is one pre-commit or pre-push job in `lefthook.yml` (2026-11-27): 49 pre-commit jobs and 27 pre-push jobs. The `commit-msg` job
+Each row is one pre-commit or pre-push job in `lefthook.yml` (2026-12-25): 48 pre-commit jobs and 24 pre-push jobs. The `commit-msg` job
 (`commit-message-policy`) and the `pre-merge-commit` jobs are not rows. The Hook
 column names the owner. A job has one owner unless the Also runs at column says
 otherwise.
@@ -468,7 +468,7 @@ another clone or worktree, so neither hook can rely on the other having run.
 the commit and the push.
 
 `pre-push` job `pre-pr-validation` runs `pre_pr.py`, which holds 118 gates in
-`_SEQUENCE` (`pre_pr_sequence.py`, 2026-11-05). Three gates carry
+`_SEQUENCE` (`pre_pr_sequence.py`, 2026-11-05). Three gates (2026-12-25) carry
 `already_run_by` and skip when the matching unconditional pre-push job passed:
 `python-unreachable-statements`, `dash-prohibition`, and `path-normalization`.
 Two gates carry `ci_owned_by` and skip inside the hook

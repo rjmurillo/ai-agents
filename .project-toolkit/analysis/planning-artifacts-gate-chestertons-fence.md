@@ -113,6 +113,11 @@ not use this format.
 **Rejected: KEEP as advisory.** An advisory run still costs a hook job, a CI
 workflow, and upkeep, and it has no measured catch.
 
+**Rejected: restore the writers.** The conditions text left the templates in a
+prompt change, and the two planning agents left later. The replay also covers the
+months when those writers were active, and it found no orphan condition there. So a
+new writer would serve only the checker.
+
 ## Risks And Rollback
 
 - **Lost**: a future author who adds a `QA:` bullet to the first plan file gets
@@ -121,6 +126,6 @@ workflow, and upkeep, and it has no measured catch.
   `ai-spec-validation.yml` and the PR template.
 - **Not required for merge**: no job in the deleted workflow is in
   `REQUIRED_CONTEXTS` (`scripts/ci/ruleset_required_contexts.py`).
-- **Rollback**: `git revert` the removal commit. No data or format changes.
+- **Rollback**: `git revert` the squash merge commit. No data or format changes.
 - **Restore when**: an agent or skill again writes estimate and condition tables
   to a tracked folder. Point the validator at that folder and check every file.
