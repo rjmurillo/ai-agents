@@ -148,7 +148,7 @@ These changes look safe and are not:
 | Rename a parameter, even its case | Breaks named arguments and `dynamic` callers. |
 | Add an abstract member to an interface or an inheritable abstract class | Every outside implementer fails. |
 | Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. A `ref struct` implementer cannot use the default, so it stops compiling until it implements the member. |
-| Add an overload that captures existing calls | A rebuild binds to the new overload. |
+| Add an overload that captures existing calls, or makes them ambiguous | A rebuild binds to the new overload, or fails with CS0121. If the old method has optional parameters, move their defaults to the new overload. |
 | Add the first explicit constructor to a class, without also declaring a parameterless one (public, or protected on an abstract class) | The implicit parameterless constructor disappears. |
 | Add a case to a `union`, or a direct subclass to a `closed` class | A compiled `switch` expression throws `SwitchExpressionException` on the new case, and a rebuild warns with CS8509. A `switch` statement skips the new case with no exception and no warning. |
 | Remove a case from a `union` | The constructor for that case disappears. |
@@ -159,8 +159,9 @@ These changes look safe and are not:
 | Narrow accepted input, or widen a returned range | Behavioral. |
 | Throw a new exception type for input that worked, or reorder events | Behavioral. A more derived exception than before is allowed. |
 | Add an instance field to a struct that has no nonpublic fields (none at all, or only public ones), or change `struct` to `class` | Definite assignment and layout change. |
+| Add the first reference-type, `ref`, or unconstrained generic field to any struct, directly or through a nested struct | The struct is no longer `unmanaged`, so pointers to it and `where T : unmanaged` stop compiling. |
 
-Safe in general: a new type, a new nonabstract member on a class if it captures no existing call, a wider accepted range on a nonvirtual member, a more derived runtime type behind the same declared type, a faster implementation, and different exception message text.
+Safe in general: a new type whose simple name does not match a type in another namespace that callers import (a new `Lib.Timer` makes `Timer` ambiguous beside `System.Threading`, error CS0104), a new nonabstract member on a class if it is not `required` (every `new` then fails with CS9035) and no existing call binds to it or becomes ambiguous, a wider accepted range on a nonvirtual member, a more derived runtime type behind the same declared type, a faster implementation, and different exception message text.
 
 When a break is worth it, state who it affects and offer a path: a new API beside the old one, `[Obsolete]` for at least one release, an opt-in switch for a behavioral change, and a major version for the package.
 
