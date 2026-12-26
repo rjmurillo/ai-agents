@@ -82,6 +82,20 @@ def default_max_load(cpus: int | None = None) -> float:
     return DEFAULT_MAX_LOAD_PER_CPU * max(1, count)
 
 
+def cache_home(source: Mapping[str, str]) -> Path:
+    """This project's directory in the user's cache: ``XDG_CACHE_HOME``, else ``HOME/.cache``.
+
+    The heavy-stage slots and the base-fetch locks (``base_fetch_lock``) both
+    sit under it, so one rule finds both.
+
+    Returns:
+        The ``ai-agents`` directory under the cache root; it may not exist yet.
+    """
+    if cache := source.get("XDG_CACHE_HOME"):
+        return Path(cache) / "ai-agents"
+    return Path(source.get("HOME") or str(Path.home())) / ".cache" / "ai-agents"
+
+
 def read_settings(env: Mapping[str, str] | None = None, *, cpus: int | None = None) -> Settings:
     """Read gate settings from ``env``; raise ``ValueError`` naming any bad variable."""
     source = os.environ if env is None else env
@@ -109,13 +123,7 @@ def read_settings(env: Mapping[str, str] | None = None, *, cpus: int | None = No
             raise ValueError(f"{env_name} must be a nonnegative number, got {raw!r}")
         parsed[env_name] = value
     raw_dir = source.get(SLOT_DIR_ENV, "").strip()
-    if raw_dir:
-        slot_dir = Path(raw_dir)
-    elif cache := source.get("XDG_CACHE_HOME"):
-        slot_dir = Path(cache) / "ai-agents" / "heavy-stage-slots"
-    else:
-        home = source.get("HOME") or str(Path.home())
-        slot_dir = Path(home) / ".cache" / "ai-agents" / "heavy-stage-slots"
+    slot_dir = Path(raw_dir) if raw_dir else cache_home(source) / "heavy-stage-slots"
     return Settings(
         slots=slots,
         max_load=parsed[MAX_LOAD_ENV],

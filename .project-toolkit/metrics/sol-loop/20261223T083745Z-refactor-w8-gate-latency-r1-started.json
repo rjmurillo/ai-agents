@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "refactor/w8-gate-latency",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "faeeb9b5f4da49ba22c2f3faddc1a056f736989b0a2b3d1d75ab86191f64a80e",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "86d7ce7238dea9272c648ec076ba4484f7031f12",
+  "key": "refactor/w8-gate-latency",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-23T08:37:45Z",
+  "verdict": ""
+}

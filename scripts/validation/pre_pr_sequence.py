@@ -192,13 +192,13 @@ from validate_design_review import validate_design_review_frontmatter
 from validate_no_orphaned_build_deferrals import validate_no_orphaned_build_deferrals
 from validate_python_syntax import validate_python_syntax
 
-# The typed evidence contract (issue #5635). PACKAGE path, matching
-# ``pre_pr.py``: a flat ``import evidence`` and a package
-# ``import scripts.validation.evidence`` yield two distinct ``EvidenceState``
-# enums, so the sequence and the runner must resolve the same one.
+# The typed evidence contract (issue #5635). PACKAGE path, matching ``pre_pr.py``: a flat
+# ``import evidence`` and a package ``import scripts.validation.evidence`` yield two distinct
+# ``EvidenceState`` enums, so the sequence and the runner must resolve the same one.
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
+    REASON_QUICK_MODE,
     CheckOutcome,
     GateResult,
 )
@@ -897,7 +897,7 @@ def run_all_validations(
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        if fast_stage_ran and gate.already_run_by:
+        if (reason := skip_reason(gate, args, fast_stage_ran=fast_stage_ran)) == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -908,7 +908,7 @@ def run_all_validations(
             state.record(gate.name, outcome)
             continue
 
-        if fast_stage_ran and gate.ci_owned_by:
+        if reason == REASON_CI_OWNED:
             detail = (
                 f"owned by CI job {gate.ci_owned_by}; "
                 "not re-run in the pre-push hook (owner ruling 2026-11-27)"
@@ -925,5 +925,22 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=gate.skip_when_quick and args.quick,
+            skip=reason == REASON_QUICK_MODE,
         )
+
+
+# The sequence and the worker planner use the same gate type and live registry.
+Gate = _Gate
+
+
+def skip_reason(gate: _Gate, args: argparse.Namespace, *, fast_stage_ran: bool) -> str:
+    """Use one skip policy for scheduling and reporting.
+
+    Returns:
+        The reason code of the skip, or an empty string for an active gate.
+    """
+    if fast_stage_ran and gate.already_run_by:
+        return REASON_ALREADY_RUN
+    if fast_stage_ran and gate.ci_owned_by:
+        return REASON_CI_OWNED
+    return REASON_QUICK_MODE if gate.skip_when_quick and args.quick else ""

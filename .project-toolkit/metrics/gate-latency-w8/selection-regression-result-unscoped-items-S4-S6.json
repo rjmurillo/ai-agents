@@ -1,0 +1,167 @@
+{
+  "record": "selection-regression-result-unscoped.json",
+  "items": [
+    {
+      "id": "S4",
+      "fix_commit": "121b254960b60a28b30720832e0683fa8d81d565",
+      "source_paths": [
+        "scripts/ci/_link_exemption.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "scripts/ci/_link_exemption.py | 16 ++++++++--------\n 1 file changed, 8 insertions(+), 8 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": true
+        }
+      ],
+      "listed_selected": 2,
+      "listed_failed": 2,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 55.5,
+      "selected_tests": 5782,
+      "failed_tests_total": 4,
+      "load_at_start": 10.82,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 8, unchanged files: 4566, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S4.log"
+    },
+    {
+      "id": "S5",
+      "fix_commit": "7c510abdae59af18558234fe9e61232d5418c8b9",
+      "source_paths": [
+        "scripts/validation/validate_review_marker.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "scripts/validation/validate_review_marker.py | 37 ++--------------------------\n 1 file changed, 2 insertions(+), 35 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_deep_marker_declares_every_axis",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_missing_required_axis_is_not_verified",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_required_axis_present_in_subset_passes",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/validation/test_validate_review_marker_axes.py::test_validate_ref_stale_marker_fails_even_when_axis_required",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/validation/test_validate_review_marker_axes.py::test_main_require_axis_exit_1_when_absent",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        }
+      ],
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 59.3,
+      "selected_tests": 5896,
+      "failed_tests_total": 8,
+      "load_at_start": 10.34,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 15, unchanged files: 4559, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S5.log"
+    },
+    {
+      "id": "S6",
+      "fix_commit": "8dee560224d6b6c23ffedac2579afdc60358acdd",
+      "source_paths": [
+        "scripts/validation/lefthook_runner.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "scripts/validation/lefthook_runner.py | 47 ++---------------------------------\n 1 file changed, 2 insertions(+), 45 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/test_lefthook_delete_only.py::test_delete_only_push_adds_the_ref_guard_tag",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_lefthook_delete_only.py::test_delete_only_push_with_several_deletes_adds_the_tag",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_lefthook_delete_only.py::test_delete_only_push_says_tree_jobs_were_skipped",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_lefthook_delete_only.py::test_runner_tag_matches_the_config_tag",
+          "selected": false,
+          "result": "deselected",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_lefthook_delete_only.py::test_exactly_the_ref_guard_jobs_carry_the_tag",
+          "selected": false,
+          "result": "deselected",
+          "fails_on_clean_tree_control": false
+        }
+      ],
+      "listed_selected": 3,
+      "listed_failed": 3,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 44.3,
+      "selected_tests": 5760,
+      "failed_tests_total": 7,
+      "load_at_start": 12.77,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 5, unchanged files: 4569, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S6.log"
+    }
+  ]
+}
