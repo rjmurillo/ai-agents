@@ -71,7 +71,7 @@ Give exactly one of `--thoughts` or `--thoughts-file`. The script exits 0 after 
 
 Before step 1, the skill records the live default-branch revision with [`scripts/validation/live_revision_grounding.py`](../../scripts/validation/live_revision_grounding.py) and carries `grounded_sha` and `finding_status` into each finding that depends on repository state. A finding marked `STALE` or `UNVERIFIED` is never the sole basis for an issue. That helper lives in the upstream checkout only. A consumer install follows the manual fallback in the [`github`](github.md) skill.
 
-When deep analysis meets conditions such as low test coverage, hard-to-test seams, retries, or schema evolution, the skill loads [`software-engineering-library`](software-engineering-library.md) and opens the matching reference before it recommends a fix. [`autoplan`](autoplan.md) routes bug and error triage requests here before `build`.
+When deep analysis meets conditions such as low test coverage, hard-to-test seams, retries, or schema evolution, the skill loads [`software-engineering-library`](software-engineering-library.md) and opens the matching reference before it recommends a fix. [`autoplan`](autoplan.md) sends a bug or an error to [`debug`](debug.md), not here.
 
 ## Where it runs
 
