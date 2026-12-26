@@ -277,9 +277,8 @@ def test_unavailable_rejects_unknown_failure_class(tmp_path, critic_file):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("text", ["S1 [should] a.py:1 bug. Repro: x.\n", "Looks good to me.\n"])
-def test_reply_without_verdict_takes_warn_path(tmp_path, critic_file, capsys, text):
-    code = _record(tmp_path, critic_file, _reply(tmp_path, text))
+def test_reply_without_verdict_takes_warn_path(tmp_path, critic_file, capsys):
+    code = _record(tmp_path, critic_file, _reply(tmp_path, "Looks good to me.\n"))
 
     assert code == mod.EXIT_UNAVAILABLE
     assert _out(capsys)["reason"] == "review-model-unavailable"
@@ -294,10 +293,28 @@ def test_empty_reply_takes_warn_path(tmp_path, critic_file, capsys):
 
 
 @pytest.mark.parametrize("route", ["record", "review"])
-def test_changes_verdict_with_no_finding_lines_keeps_the_objection(
-    tmp_path, critic_file, monkeypatch, capsys, route
+@pytest.mark.parametrize(
+    ("text", "status", "reason", "open_ids"),
+    [
+        (
+            "VERDICT: CHANGES\n1) the cache is wrong\n",
+            "objection",
+            "unparsed-objection",
+            ["S1"],
+        ),
+        (
+            "S1 [blocker] a.py:3 bad. Repro: run it.\n",
+            "objection",
+            "unparsed-objection",
+            ["S1"],
+        ),
+        ("The cache looks wrong.\n", "unavailable", "review-model-unavailable", []),
+    ],
+    ids=["changes-no-findings", "findings-no-verdict", "prose-only"],
+)
+def test_a_reply_that_does_not_parse_keeps_its_text(
+    tmp_path, critic_file, monkeypatch, capsys, route, text, status, reason, open_ids
 ):
-    text = "VERDICT: CHANGES\n1) the cache is wrong\n"
     if route == "record":
         code = _record(tmp_path, critic_file, _reply(tmp_path, text))
     else:
@@ -310,12 +327,14 @@ def test_changes_verdict_with_no_finding_lines_keeps_the_objection(
 
     out, log = _out(capsys), _logs(tmp_path)[0]
     assert code == mod.EXIT_UNAVAILABLE
-    assert (out["reason"], out["raw_reply"]) == ("unparsed-objection", text)
-    assert (log["failure_class"], log["verdict"], log["raw_reply"]) == (
-        "invalid-output",
-        "CHANGES",
-        text,
-    )
+    assert (out["reason"], out["raw_reply"]) == (reason, text)
+    assert (
+        log["status"],
+        log["failure_class"],
+        log["raw_reply"],
+        [f["id"] for f in log["findings"] if f["outcome"] == "open"],
+        mod.prior_rounds(_log_dir(tmp_path), log["key"]),
+    ) == (status, "invalid-output", text, open_ids, len(open_ids))
 
 
 def test_unavailable_warn_prints_when_log_write_fails(tmp_path, critic_file, capsys):

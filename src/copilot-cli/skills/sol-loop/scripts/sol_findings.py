@@ -20,6 +20,8 @@ import re
 OVERLAP_LINE_WINDOW = 3
 KEPT_SEVERITIES = ("blocker", "should")
 SEVERITIES = (*KEPT_SEVERITIES, "nit")
+OBJECTION_REASON = "unparsed-objection"
+OBJECTION_MESSAGE = "Sol objected, but the reply did not parse. Answer each defect in raw_reply."
 
 _VERDICT = re.compile(r"^\s*\**\s*VERDICT\s*:\s*\**\s*(APPROVE|CHANGES)\b", re.I | re.M)
 # Any bracketed label counts, so a finding tagged [P1] or [major] is parsed and
@@ -70,6 +72,17 @@ def _parse_finding(fid: str, severity: str, rest: str) -> dict:
         "repro": repro.group(1).strip().rstrip(".") if repro else "",
         "fix": fix.group(1).strip() if fix else "",
     }
+
+
+def has_finding_lines(text: str) -> bool:
+    """True when a reply names a finding, even one with no ``VERDICT:`` line."""
+    return any(_FINDING.match(line) for line in text.splitlines())
+
+
+def objection_finding() -> dict:
+    """One open blocker that stands for an objection that did not parse."""
+    finding = _parse_finding("S1", "blocker", "unparsed objection, see raw_reply")
+    return {**finding, "sol_only": False, "outcome": "open"}
 
 
 def parse_reply(text: str) -> tuple[str, list[dict]]:

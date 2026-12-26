@@ -49,7 +49,7 @@ S1 [blocker|should|nit] <file>:<line> <claim>. Repro: <test, command, or inputs>
 | `should` | A real bug that callers will hit, inside the intent. |
 | `nit` | Everything else. Dropped. |
 
-A finding with any other label is dropped as `unknown-severity`. A `CHANGES` verdict with no finding lines takes the WARN path.
+A finding with any other label is dropped as `unknown-severity`. A `CHANGES` verdict with no finding lines, or finding lines with no verdict, is an unparsed objection: it uses a round and logs one open blocker, `S1`. Answer each defect in `raw_reply`, then record `outcome` for `S1`.
 
 ## Advanced use
 
@@ -71,7 +71,7 @@ With `--route cli`, `gate` also skips quietly when neither `codex` nor `droid` i
 - Sol only. `sol_loop.py` refuses any model id that does not match `gpt-<version>-sol`, such as `gpt-6.1-sol`.
 - At most 2 rounds (`MAX_ROUNDS = 2`). Round 1 is full. Round 2 checks open findings and code changed since round 1. A third `gate` returns `ESCALATE`: hand what is open to a human. `gate` logs each `PROCEED` round as `started`, so a round you never `record` still counts. `record` and `unavailable` complete the latest started round; `unavailable` frees it.
 - One reviewer. Sol must not start subagents.
-- A second model family is a SHOULD, not a MUST. A timeout, error, empty reply, or lost quota is not approval, and it does not block. Run `unavailable`, continue on the fresh critic's review, and do not claim Sol approval. If an answer changes code, or disputes or declines a blocker or should, a fresh critic judges it on the current `HEAD` before a push or merge. A finding the critic upholds is fixed, or goes to the user. Wait at most 30 minutes for a T3 or native Sol child, then cancel it and record a `timeout`. Never label a Claude, Gemini, or Grok review as the Sol pass.
+- A second model family is a SHOULD, not a MUST. A timeout, error, empty reply, or lost quota is not approval, and it does not block. Run `unavailable`, continue on the fresh critic's review, and do not claim Sol approval. If an answer changes code, or disputes, declines, or downgrades a blocker or should, a fresh critic judges it on the current `HEAD` before a push or merge. A finding the critic upholds is fixed, or goes to the user. Wait at most 30 minutes for a T3 or native Sol child, then cancel it and record a `timeout`. Never label a Claude, Gemini, or Grok review as the Sol pass.
 - Do not edit scoped files while Sol runs. Do not push during the loop.
 
 ### Scripts
@@ -96,7 +96,7 @@ uv run python .claude/skills/sol-loop/scripts/sol_loop.py gate --route cli --cri
 
 `--failure-class` takes `timeout`, `5xx`, `rate-limit`, `invalid-output`, `quota`, `model-unsupported`, `auth`, `cancelled`, or `unknown`. `--outcome` takes `fixed`, `disagree`, or `declined`. `--reviewed-head` names the commit Sol reviewed. If `HEAD` moved since, the log keeps that commit and adds `head_at_record`.
 
-The WARN path prints reason `review-model-unavailable` and the message "Second-family review unavailable; not blocking." Exit code `3` reports the outage. It is not a failed gate. The `unavailable` step still logs when the critic file is unreadable, and its output then says that a fresh critic review is still needed. A `CHANGES` reply with no parseable finding is an objection, not an outage. It exits `3` with reason `unparsed-objection`, and the output and the log keep the reply in `raw_reply`. Answer each defect in it before you continue.
+The WARN path prints reason `review-model-unavailable` and the message "Second-family review unavailable; not blocking." Exit code `3` reports the outage. It is not a failed gate. The `unavailable` step still logs when the critic file is unreadable, and its output then says that a fresh critic review is still needed. An unparsed objection also exits `3`, with reason `unparsed-objection`. It is not an outage, so answer it before you continue. The output and the log keep every reply that does not parse in `raw_reply`.
 
 ### Freshness check
 

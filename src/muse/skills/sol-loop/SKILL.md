@@ -68,9 +68,10 @@ back when a finding is wrong.
 - **Kept findings are defects.** Each needs a file, a line, and a repro (a
   failing test, a command, or concrete inputs). Nits, including style, are
   dropped. A label other than blocker, should, or nit is dropped as
-  `unknown-severity`. A `CHANGES` verdict with no finding lines is an
-  objection, not an outage: it exits `3` with reason `unparsed-objection`.
-  Answer each defect in `raw_reply` before you continue.
+  `unknown-severity`. A `CHANGES` verdict with no finding lines, or
+  finding lines with no verdict, is an objection, not an outage. It exits `3`
+  with reason `unparsed-objection`, uses a round, and logs one open blocker,
+  `S1`. Answer each defect in `raw_reply`, then record `outcome` for `S1`.
 - **One reviewer.** Sol must not start subagents or other reviewers.
 - **Agent side only.** Never add a CI job or workflow step that calls Sol.
 
@@ -98,7 +99,7 @@ Swap `gate` and its flags for the other steps:
 | Step | When | Extra flags | Exit codes |
 |------|------|-------------|------------|
 | `gate` | Before each round | `--route t3\|native\|cli\|none` | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error or started log not written (no `PROCEED` printed) |
-| `record` | After Sol replies | `--reply REPLY_FILE --reviewed-head SHA` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` reply had no verdict, or an objection with no parseable finding (WARN) |
+| `record` | After Sol replies | `--reply REPLY_FILE --reviewed-head SHA` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` WARN, read `reason`: no verdict in the reply, or an unparsed objection to answer |
 | `review` | CLI route: runs Sol, then records | `--brief-file BRIEF` | as `record`, plus `3` when the CLI call fails (WARN) and `2` when no CLI is installed |
 | `unavailable` | Sol was started and failed | `--failure-class CLASS --detail TEXT` | `3` WARN logged (even if the critic file is unreadable), `2` refused model id |
 | `outcome` | After you answer a finding | `--run LOG --id S1 --outcome fixed\|disagree\|declined --evidence TEXT` | `0` updated, `2` bad log or id |
@@ -209,8 +210,9 @@ S1 [blocker|should|nit] <file>:<line> <claim>. Repro: <test, command, or inputs>
 
 Save Sol's reply to a file and run `record` with `--reviewed-head` set to the
 `head_sha` that `gate` printed. If HEAD moved since, the log keeps the
-reviewed SHA and adds `head_at_record`. A reply with no `VERDICT:` line is
-`invalid-output`: `record` takes the WARN path itself.
+reviewed SHA and adds `head_at_record`. A reply with no `VERDICT:` and no
+finding lines is `invalid-output`: `record` takes the WARN path itself and
+keeps the text in `raw_reply`. Read it, and answer any defect it names.
 
 ### Phase 3: Answer findings
 
@@ -248,8 +250,9 @@ since round 1. Tell Sol: only open ids and changed code count. Mark each old id
   out of rounds is not approval.
 - **Unavailable**: Sol failed or had no quota. Answer every blocker or should
   that the critic or an earlier Sol round left open. If an answer changed code,
-  or you disputed or declined a blocker or should, run a fresh critic on the
-  current `HEAD` first, and give it each disputed finding with your evidence.
+  or you disputed, declined, or downgraded a blocker or should, run a fresh
+  critic on the current `HEAD` first, and give it each one with your evidence.
+  A defect in `raw_reply` counts as a blocker or should.
   You do not close your own dispute. If the critic upholds a finding, fix it or
   take the Stuck path. With none upheld, continue to any requested push, PR, or
   merge. Do not claim Sol approval.
@@ -276,7 +279,8 @@ file goes with it; committed files also keep the round count with the branch.
 
 Each file holds the branch, PR, head SHA, round, model, author family, verdict,
 failure class, and each kept finding with its id, severity, `sol_only` flag,
-and outcome. Dropped findings carry a reason. A finding is `sol_only` unless
+and outcome. `raw_reply` holds a reply that did not parse, and `critic_error`
+says why the critic file was unreadable. Dropped findings carry a reason. A finding is `sol_only` unless
 the critic cited the same file within 3 lines of it, or inside a cited range.
 Ties go to overlap. A critic citation with no `path:line` or `#L` anchor is
 not matched, so a finding it covers still counts as `sol_only`. Read the count

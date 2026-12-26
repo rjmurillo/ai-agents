@@ -105,14 +105,17 @@ def round_of(record: dict) -> int:
 
 
 def prior_rounds(log_dir: Path, key: str) -> int:
-    """Count Sol rounds already used for this branch: recorded ok runs and open started runs."""
+    """Count the Sol rounds used for this branch: ok, objection, and open started runs."""
     records, _ = load_runs(log_dir)
     completed = _completed_names(records)
     return sum(
         1
         for p, r in records
         if r.get("key") == key
-        and (r.get("status") == "ok" or (r.get("status") == STARTED and p.name not in completed))
+        and (
+            r.get("status") in ("ok", "objection")
+            or (r.get("status") == STARTED and p.name not in completed)
+        )
     )
 
 
@@ -169,7 +172,7 @@ def summarize(log_dir: Path) -> dict:
     # A completed started run is the same round as the run that completed it.
     runs = [r for p, r in records if p.name not in completed]
     totals: dict = {"runs": len(runs), "unreadable": unreadable}
-    for status in ("ok", "skipped", "unavailable", "escalated", STARTED):
+    for status in ("ok", "objection", "skipped", "unavailable", "escalated", STARTED):
         totals[status] = sum(1 for r in runs if r.get("status") == status)
     for key in ("kept", "dropped", "sol_only", "overlap"):
         totals[key] = sum(int((r.get("counts") or {}).get(key) or 0) for r in runs)

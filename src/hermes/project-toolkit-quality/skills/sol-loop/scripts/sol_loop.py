@@ -24,7 +24,8 @@ policy and fails when they drift.
 
 Exit codes: 0 proceed or done (including a quiet skip), 1 round cap hit
 (escalate to a human), 2 config error (bad model, missing or stale critic
-output, unreadable input, run log not written), 3 Sol unavailable (does not block).
+output, unreadable input, run log not written), 3 WARN: read ``reason``. Sol was
+unavailable (does not block), or ``unparsed-objection`` (answer it first).
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ import dataclasses
 import hashlib
 import json
 import os
-import re
 import sys
 from datetime import datetime, timezone
 from importlib.util import module_from_spec, spec_from_file_location
@@ -54,12 +54,17 @@ from sol_cli import (  # noqa: E402
     FAILURE_CLASSES,
     available_runner,
     run_sol,
+    validate_model,
 )
 from sol_findings import (  # noqa: E402
+    OBJECTION_MESSAGE,
+    OBJECTION_REASON,
     OVERLAP_LINE_WINDOW,
     ReplyError,
     filter_findings,
+    has_finding_lines,
     mark_sol_only,
+    objection_finding,
     parse_reply,
 )
 from sol_git import (  # noqa: E402
@@ -80,12 +85,9 @@ from sol_ledger import (  # noqa: E402
     write_run_log,
 )
 
-SOL_MODEL_PATTERN = re.compile(r"^gpt-\d+(?:\.\d+)?-sol$")
 MAX_ROUNDS = 2
 UNAVAILABLE_REASON = "review-model-unavailable"
 UNAVAILABLE_MESSAGE = "Second-family review unavailable; not blocking."
-OBJECTION_REASON = "unparsed-objection"
-OBJECTION_MESSAGE = "Sol objected, but no finding parsed. Answer each defect in raw_reply."
 LOG_SUBDIR = "metrics/sol-loop"
 SCHEMA_VERSION = 2
 OFF_VALUES = frozenset({"0", "off", "false", "no", "disabled"})
@@ -93,16 +95,6 @@ ROUTES = ("t3", "native", "cli", "none")
 AUTHOR_FAMILIES = ("anthropic", "openai", "unknown")
 
 EXIT_OK, EXIT_ESCALATE, EXIT_CONFIG, EXIT_UNAVAILABLE = 0, 1, 2, 3
-
-
-def validate_model(model: str) -> str | None:
-    """Return an error message when ``model`` is not a GPT Sol id."""
-    if SOL_MODEL_PATTERN.fullmatch(model.strip()):
-        return None
-    return (
-        f"model {model!r} refused: sol-loop accepts only a GPT Sol id such as "
-        "gpt-6.1-sol. Gemini, Grok, Claude, and mixed Fusion ids are not allowed."
-    )
 
 
 def _read_text(path: Path, label: str) -> tuple[str, str]:
@@ -275,6 +267,8 @@ def _unavailable(run: Run, failure_class: str, detail: str) -> int:
         "message": message,
         "detail": detail,
     }
+    if "raw_reply" in run.record:
+        payload["raw_reply"] = run.record["raw_reply"]
     if "critic_error" in run.record:
         payload["critic_note"] = "critic output unreadable; a fresh critic review is still required"
     return run.finish("unavailable", payload, EXIT_UNAVAILABLE, failure_class=failure_class)
@@ -364,18 +358,25 @@ def cmd_review(args: argparse.Namespace) -> int:
     return _record_reply(run, args, result.text)
 
 
+def _objection(run: Run, reply: str) -> int:
+    """Log a reply that objects but does not parse as one open blocker. It uses a round."""
+    fields = {"raw_reply": reply, "findings": [objection_finding()]}
+    payload = {"verdict": "WARN", "reason": OBJECTION_REASON, "message": OBJECTION_MESSAGE}
+    run.record.update(verdict="CHANGES", failure_class="invalid-output", **fields)
+    return run.finish("objection", {**payload, **fields}, EXIT_UNAVAILABLE)
+
+
 def _record_reply(run: Run, args: argparse.Namespace, reply: str) -> int:
     """Parse one reply into the ledger, or take the WARN path when it is not a review."""
     try:
         verdict, raw = parse_reply(reply)
     except ReplyError as exc:
-        return _unavailable(run, "invalid-output", str(exc))
+        if has_finding_lines(reply):
+            return _objection(run, reply)
+        run.record["raw_reply"] = reply
+        return _unavailable(run, "invalid-output", f"{exc}; read raw_reply for a defect")
     if verdict == "CHANGES" and not raw:
-        # An objection is not an outage: keep the reply, since the CLI route saves no file.
-        run.record.update(verdict=verdict, raw_reply=reply)
-        payload = {"verdict": "WARN", "reason": OBJECTION_REASON, "message": OBJECTION_MESSAGE}
-        payload["raw_reply"] = reply
-        return run.finish("unavailable", payload, EXIT_UNAVAILABLE, failure_class="invalid-output")
+        return _objection(run, reply)
     kept, dropped = filter_findings([_repo_relative(Path(args.repo).resolve(), f) for f in raw])
     marked = [{**f, "outcome": "open"} for f in mark_sol_only(kept, run.critic_text)]
     sol_only = sum(1 for f in marked if f["sol_only"])

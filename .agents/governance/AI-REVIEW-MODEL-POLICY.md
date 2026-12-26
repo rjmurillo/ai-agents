@@ -210,7 +210,7 @@ The DoS circuit breaker above addresses **repeated non-PASS verdicts from a work
    - Say so: `Second-family review unavailable; not blocking.`
    - Open blocker or should findings still need an answer. A fresh reviewer, not the author, judges a disputed one
    - These `WARN`s do not count toward the DoS circuit breaker in item 6
-   - A same-family substitute with the same access and evidence MAY satisfy a gate. Record the lost diversity. For second-family review only, this overrides the fallback forbid-PASS rule. A gate that forbids substitutes keeps its own rule
+   - A fresh same-family reviewer, not the author, with the same access and evidence MAY satisfy a gate. Record the lost diversity. For second-family review only, this overrides the fallback forbid-PASS rule. A gate that forbids substitutes keeps its own rule
 
 **Rationale**: A failed model call produces no evidence. Allowing PASS in that state would violate the core safety principle (no PASS without evidence) as much as allowing PASS on summary-only context.
 
