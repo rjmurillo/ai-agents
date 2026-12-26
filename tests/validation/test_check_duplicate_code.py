@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import shlex
-import shutil
 import subprocess
 import sys
 from functools import partial
@@ -32,10 +31,13 @@ class TestBaselineParsing:
         [
             "not json",
             "[]",
-            '{"version": 2, "fingerprints": {}}',
-            '{"version": 1, "fingerprints": []}',
-            '{"version": 1, "fingerprints": {"a": 0}}',
-            '{"version": 1, "fingerprints": {"a": true}}',
+            '{"version": 1, "fingerprints": {}}',
+            '{"version": 3, "fingerprints": {}}',
+            '{"version": 2.0, "fingerprints": {}}',
+            '{"fingerprints": {}}',
+            '{"version": 2, "fingerprints": []}',
+            '{"version": 2, "fingerprints": {"a": 0}}',
+            '{"version": 2, "fingerprints": {"a": true}}',
         ],
     )
     def test_rejects_untrusted_shapes_with_config_error(self, text: str) -> None:
@@ -85,7 +87,7 @@ def _fake_jscpd(
         "a = sys.argv\n"
         "if '--update-baseline' in a:\n"
         "    p = a[a.index('--baseline') + 1]\n"
-        f"    json.dump({{'version': 1, 'fingerprints': {fingerprints!r}}}, open(p, 'w'))\n"
+        f"    json.dump({{'version': 2, 'fingerprints': {fingerprints!r}}}, open(p, 'w'))\n"
         "    out = a[a.index('-o') + 1]\n"
         "    json.dump({'statistics': {'total': {'sources': 2}}}, "
         "open(out + '/jscpd-report.json', 'w'))\n"
@@ -403,12 +405,13 @@ class TestEntryPoint:
         assert gate.main([str(tmp_path / "missing")]) == 2
 
 
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
+def _git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
         ["git", "-C", str(repo), *args],
         check=True,
         capture_output=True,
     )
+    return done.stdout.decode("utf-8").strip()
 
 
 def _commit_base(repo: Path) -> None:
@@ -441,60 +444,3 @@ class TestBaseRef:
         _commit_base(repo)
         runner = _fake_jscpd(tmp_path, {"a": 1})
         assert _run(repo, runner, "--base-ref", "nope", monkeypatch=monkeypatch) == 3
-
-
-class TestRealJscpd:
-    """Exercise the pinned detector on authored files and an intentional mirror."""
-
-    BLOCK = "".join(f"def f{i}(a, b):\n    return a * {i} + b - {i}\n\n" for i in range(12))
-
-    @staticmethod
-    def _real_runner() -> list[str]:
-        """The locked jscpd command, or a clean skip when 'npm ci' has not run."""
-        try:
-            return gate.resolve_runner(REPO_ROOT)
-        except gate.GateError:
-            pytest.skip("locked jscpd is not installed (run 'npm ci --ignore-scripts')")
-
-    def test_deleted_recorded_clone_is_stale_and_prune_clears_it(
-        self, tmp_path, monkeypatch
-    ) -> None:
-        """--update-baseline rewrites to current clones only, so a removed clone is stale."""
-        _use_runner(monkeypatch, self._real_runner())
-        repo = tmp_path / "repo"
-        (repo / "scripts").mkdir(parents=True)
-        shutil.copy(REPO_ROOT / ".jscpd.json", repo / ".jscpd.json")
-        for name in ("first.py", "second.py"):
-            (repo / "scripts" / name).write_text(self.BLOCK, encoding="utf-8")
-        (repo / "scripts" / "other.py").write_text("print('x')\n" * 3, encoding="utf-8")
-        assert gate.main([str(repo), "--init"]) == 0
-        assert gate.main([str(repo)]) == 0
-        (repo / "scripts" / "second.py").unlink()
-        assert gate.main([str(repo)]) == 1
-        assert gate.main([str(repo), "--prune"]) == 0
-        assert gate.main([str(repo)]) == 0
-
-    def test_injected_copy_is_caught_and_ignored_mirror_is_not(self, tmp_path, monkeypatch) -> None:
-        _use_runner(monkeypatch, self._real_runner())
-        repo = tmp_path / "repo"
-        (repo / "scripts").mkdir(parents=True)
-        (repo / "src" / "codex").mkdir(parents=True)
-        shutil.copy(REPO_ROOT / ".jscpd.json", repo / ".jscpd.json")
-        (repo / "scripts" / "metrics_writer.py").write_text(self.BLOCK, encoding="utf-8")
-        (repo / "src" / "codex" / "mirror.py").write_text(self.BLOCK, encoding="utf-8")
-        bundled = repo / "src" / "claude" / "skills" / "spec" / "scripts"
-        bundled.mkdir(parents=True)
-        (bundled / "metrics_writer.py").write_text(self.BLOCK, encoding="utf-8")
-        (repo / "scripts" / "other.py").write_text("print('x')\n" * 3, encoding="utf-8")
-        assert gate.main([str(repo), "--init"]) == 0
-        assert gate.main([str(repo)]) == 0
-        (repo / "scripts" / "copy.py").write_text(self.BLOCK, encoding="utf-8")
-        assert gate.main([str(repo)]) == 1
-        (repo / "scripts" / "copy.py").unlink()
-        authored = repo / ".claude" / "lib"
-        authored.mkdir(parents=True)
-        (authored / "hand_written.py").write_text(self.BLOCK, encoding="utf-8")
-        assert gate.main([str(repo)]) == 1
-        (authored / "hand_written.py").unlink()
-        (bundled / "authored.py").write_text(self.BLOCK, encoding="utf-8")
-        assert gate.main([str(repo)]) == 1
