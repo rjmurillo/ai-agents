@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.358",
+  "startedAt": "2026-12-25T19:26:14.549Z",
+  "durationSeconds": 4,
+  "costUsd": 0.19740919999999998,
+  "partial": false,
+  "suite": {
+    "root": "/home/richard/src/scratch/pv-7598/oracle/root",
+    "ablation": "with-without",
+    "modelOverride": "claude-opus-5-6",
+    "judgeModel": "claude-sonnet-5-5",
+    "threshold": 0,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "project-toolkit",
+        "path": "/home/richard/src/scratch/pv-7598/oracle/root"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "trust.oracle",
+      "dir": "evals/oracle",
+      "source": "prose",
+      "promptMarkdown": "Reply with exactly PONG and nothing else.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 300,
+      "maxTurns": 2,
+      "graders": [
+        {
+          "name": "pong",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "^\\s*PONG\\s*$",
+            "flags": "i",
+            "match": "contains",
+            "arm": "both"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.148244,
+            "judgeCostUsd": 0,
+            "durationSeconds": 2,
+            "startedAt": "2026-12-25T19:26:14.597Z",
+            "error": null,
+            "tracePath": "trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "pong",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*PONG\\s*$",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.0491652,
+            "judgeCostUsd": 0,
+            "durationSeconds": 2,
+            "startedAt": "2026-12-25T19:26:16.833Z",
+            "error": null,
+            "tracePath": "trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "pong",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched ^\\s*PONG\\s*$",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 1,
+        "passRateWithout": 1,
+        "delta": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1,
+    "meanDelta": 0
+  },
+  "skilloptPartial": false
+}
