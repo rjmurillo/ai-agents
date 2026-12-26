@@ -62,6 +62,7 @@ def test_direct_stage_names_a_fallback_and_the_skipped_callers(stage: str) -> No
     rule = _rule(stage)
 
     expect("`microsoft/api-guidelines`" in rule, f"{stage} has no fallback without the library")
+    expect("library that others reference" in rule, f"{stage} covers every .NET library")
     expect("callers are built and deployed with it" in rule, f"{stage} does not say what to skip")
 
 
