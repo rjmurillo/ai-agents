@@ -9,7 +9,7 @@ Coverage:
 - positive: each stage states the rule once, with its scope; each reference ships; `autoplan`
   carries the reference into all eight stages, and runs both design stages at any size tier.
 - negative: a line with one reference is not the rule; a stage list with a dropped stage differs.
-- edge: a stage that starts directly also names a fallback and the callers that it skips.
+- edge: a stage that starts directly also names a fallback.
 """
 
 from __future__ import annotations
@@ -56,14 +56,14 @@ def test_stage_states_the_rule_once_with_its_scope(stage: str) -> None:
         expect(phrase in rule, f"{stage} does not name {phrase}")
     expect("library that others reference" in rule, f"{stage} covers every .NET library")
     expect("outside callers" in rule, f"{stage} has no scope")
+    expect("callers are built and deployed with it" in rule, f"{stage} does not say what to skip")
 
 
 @pytest.mark.parametrize("stage", DIRECT_STAGES)
-def test_direct_stage_names_a_fallback_and_the_skipped_callers(stage: str) -> None:
+def test_direct_stage_names_a_fallback(stage: str) -> None:
     rule = _rule(stage)
 
     expect("`microsoft/api-guidelines`" in rule, f"{stage} has no fallback without the library")
-    expect("callers are built and deployed with it" in rule, f"{stage} does not say what to skip")
 
 
 @pytest.mark.parametrize("reference", REFERENCES)
@@ -72,15 +72,18 @@ def test_named_reference_ships_with_the_library(reference: str) -> None:
 
 
 def test_autoplan_carries_the_reference_into_every_stage() -> None:
-    expect_equal(_stage_names(_rule("skills/autoplan/SKILL.md")), STAGE_NAMES)
+    rule = _rule("skills/autoplan/SKILL.md")
+
+    expect(rule.endswith(CARRY), "autoplan does not limit the brief to the stages that run")
+    expect_equal(_stage_names(rule), STAGE_NAMES)
 
 
 def test_autoplan_runs_the_design_stages_for_small_changes_too() -> None:
     rule = _rule("skills/autoplan/SKILL.md")
 
     expect(
-        "run design and design review before build, at any tier" in rule,
-        "Standard tier skips design",
+        "run design and design review before build or a `debug` fix, at any tier" in rule,
+        "Standard tier or a bug fix skips design",
     )
 
 
@@ -108,3 +111,9 @@ def test_plan_gives_the_contract_and_the_compatibility_check_their_own_tasks() -
     follow_up = text.split(_rule("skills/plan/SKILL.md") + "\n", 1)[1].splitlines()[0]
 
     expect("contract design and the compatibility check their own tasks" in follow_up, follow_up)
+
+
+def test_spec_turns_the_contract_into_requirements() -> None:
+    follow_up = "the signatures or the HTTP contract, one house style, and the compatibility effect"
+
+    expect(f"write {follow_up} as requirements" in _rule("skills/spec/SKILL.md"), "no requirement")
