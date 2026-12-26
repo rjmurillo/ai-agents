@@ -128,7 +128,7 @@ def test_positive_parse_summary_reads_the_2_3_table() -> None:
         ("m1", 1.2, "pass", 2, False),
         ("bad-job", 0.0, "fail", 0, False),
     ]
-    if (reported, rows) != (pytest.approx(1.21), expected):
+    if reported != pytest.approx(1.21) or rows != expected:
         pytest.fail(f"parsed {reported} and {rows}")
 
 
