@@ -133,6 +133,17 @@ def test_build_keeps_the_busiest_skills_up_to_the_limit(
     expect_equal(kept, ["review"])
 
 
+def test_build_refuses_a_limit_below_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, skill in (("a", "ship"), ("b", "review")):
+        write_transcript(tmp_path, name, [assistant(name, attributionSkill=skill)])
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    args = ["--store", str(tmp_path / "store"), "build", *WINDOW_ARGS, "--limit", "-1"]
+    expect_equal(forge.main([*args, "--hub-results", hub_answer(tmp_path)]), 2)
+    expect("--limit" in capsys.readouterr().err, "the message does not name the option")
+
+
 def test_build_stores_a_version_and_names_what_it_left_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

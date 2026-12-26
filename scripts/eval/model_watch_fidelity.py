@@ -3,8 +3,9 @@
 
 The corpora of `model_watch.py` score answers. This line covers the rest of the
 behavior: error rates, output size, and tool mix. The baseline comes from the
-Forge (`.project-toolkit/factory/forge/README.md`) at the date of the pass. The
-registry's `fidelity` list names the model that is the baseline for each family.
+Forge (`.project-toolkit/factory/forge/README.md`). The registry's `fidelity`
+list names the model that is the baseline for each family, and the date `at` of
+that baseline. The date of the pass applies when it is earlier or `at` is absent.
 
 The line informs the reader of the report. It never fails a corpus row. The two
 models did not do the same tasks, so a difference is a lead and not a verdict.

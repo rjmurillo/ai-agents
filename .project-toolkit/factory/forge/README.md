@@ -123,8 +123,9 @@ tool data, so the tool checks of another provider's pick are `unavailable`.
 
 Profiles are public. A tool keeps its name only when Claude Code ships it or
 this repository already names its MCP server. A model keeps its name only when it
-is a Claude or GPT id that this repository can already name. Every other name is counted as `other`. The lists
-are in `scripts/forge/labels.py`. Error text is reduced to a closed list of
+is a Claude or GPT id that this repository can already name. Every other name is
+counted as `other`, or as `mcp__other` for an MCP server. The lists are in
+`scripts/forge/labels.py`. Error text is reduced to a closed list of
 failure modes.
 
 A hub profile links to its raw rows by `query`: the view, the pick, and the

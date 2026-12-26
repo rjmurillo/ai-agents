@@ -124,8 +124,11 @@ def cmd_build(args: argparse.Namespace) -> int:
         The exit code.
 
     Raises:
-        ForgeError: The hub results are unusable, or no subject was seen.
+        ForgeError: An input is unusable, or no subject was seen.
     """
+    if args.limit < 0:
+        message = f"--limit is below zero: {args.limit}"
+        raise ForgeError(message)
     window = _closed_window(args)
     picks = current_picks(ROUTER)
     try:

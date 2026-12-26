@@ -56,7 +56,6 @@ _PUBLIC_MODEL_RE = re.compile(
     re.ASCII,
 )
 
-
 # The effort becomes a part of a file name in a public repository.
 PUBLIC_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
 
