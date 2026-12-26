@@ -145,7 +145,7 @@ These changes look safe and are not:
 | Change a default argument value | Compiled callers keep the old value until they rebuild. |
 | Rename a parameter, even its case | Breaks named arguments and `dynamic` callers. |
 | Add an abstract member to an interface or an inheritable abstract class | Every outside implementer fails. |
-| Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
+| Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. A `ref struct` implementer cannot use the default, so it stops compiling until it implements the member. |
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
 | Add the first explicit constructor to a class, without also declaring a parameterless one (public, or protected on an abstract class) | The implicit parameterless constructor disappears. |
 | Add a case to a `union`, or a direct subclass to a `closed` class | A compiled `switch` expression throws `SwitchExpressionException` on the new case, and a rebuild warns with CS8509. A `switch` statement skips the new case with no exception and no warning. |
@@ -158,7 +158,7 @@ These changes look safe and are not:
 | Throw a new exception type for input that worked, or reorder events | Behavioral. A more derived exception than before is allowed. |
 | Add an instance field to a struct that has no nonpublic fields (none at all, or only public ones), or change `struct` to `class` | Definite assignment and layout change. |
 
-Safe in general: a new type, a new nonabstract member on a class, a wider accepted range on a nonvirtual member, a more derived runtime type behind the same declared type, a faster implementation, and different exception message text.
+Safe in general: a new type, a new nonabstract member on a class if it captures no existing call, a wider accepted range on a nonvirtual member, a more derived runtime type behind the same declared type, a faster implementation, and different exception message text.
 
 When a break is worth it, state who it affects and offer a path: a new API beside the old one, `[Obsolete]` for at least one release, an opt-in switch for a behavioral change, and a major version for the package.
 
@@ -203,7 +203,7 @@ Some repositories approve the API before the code. In dotnet/runtime, the propos
 - Does every visible member serve a written scenario?
 - Are the analyzer rules enabled, or did you check their rows by hand?
 - Did you classify each change to a shipped member as binary, source, behavioral, or safe?
-- Did package validation run through `Pack` against a real baseline version?
+- Did package validation run through `Pack`? If an earlier version shipped, was that version the baseline?
 - Did a build with `-check` run clean, with the MSBuild server off?
 - Did you leave shipped names alone?
 

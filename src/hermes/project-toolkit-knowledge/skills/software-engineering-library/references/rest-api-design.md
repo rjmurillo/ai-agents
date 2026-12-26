@@ -73,7 +73,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 - Page from the first release if the list can ever grow. Adding server paging later is a break, because old clients read page one and stop.
 - Return an absolute link to the next page that carries every query parameter. Leave the link out on the last page.
 - Say in the documentation that items can repeat or go missing when data changes between pages.
-- Apply the same filter and order to every page.
+- Apply the same filter and order to every page. End the sort with a unique key, so items with equal values keep one order.
 
 ### Enums
 
@@ -90,7 +90,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 ### Long operations
 
-- If the 99th percentile takes more than 1 second and the client must wait for the result, return a status monitor to poll (Azure). Start it with 202 for a delete or an action.
+- If the 99th percentile takes more than 1 second and the client must wait for the result, return a status monitor to poll (Azure). Start it with 202 for a delete or an action on a resource. For an action with no related resource, the client sends a PUT to an operation URL and the service returns 201.
 - Validate as much as possible before you accept the work.
 - Do not make PATCH a long operation (Azure).
 
@@ -98,7 +98,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 | Change | Break? |
 |---|---|
-| Add an optional response field, or an optional request field with a default | No, if clients were told to ignore unknown response fields |
+| Add an optional response field, or an optional request field whose default keeps the old behavior | No, if clients were told to ignore unknown response fields |
 | Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member and the service applies the `unknownFutureValue` rules: send it in place of the new value to each client that did not opt in with `Prefer: include-unknown-enum-members`, ignore it in a PATCH, reject it with 400 in a POST, a PUT, or an upsert, and reject the new value with 400 from a client that did not opt in |
 | Add a value to a closed enum | Yes |
 | Add a required field, parameter, or header | Yes |
@@ -110,7 +110,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Add server paging to an existing list | Yes |
 | Tighten validation, a rate limit, or a required permission | Yes, with no schema difference to show it |
 | Add much latency | Yes, by the Graph definition |
-| Reorder properties, or change the format of an opaque ID | No |
+| Reorder properties, or change the format of new opaque IDs | No, if every ID already issued still works |
 
 A break needs a new version, with the old version unchanged beside it for a published period. A schema diff tool finds the rows that touch the schema. It cannot find the others.
 
