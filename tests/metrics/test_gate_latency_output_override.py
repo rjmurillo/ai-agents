@@ -58,7 +58,7 @@ def test_negative_an_inherited_setting_that_hides_the_summary_is_overridden(
 
     env = seen["env"]
     assert isinstance(env, dict)
-    assert env["LEFTHOOK_OUTPUT"] == gls_sampler._LEFTHOOK_OUTPUT
+    assert env["LEFTHOOK_OUTPUT"] == gls_sampler.LEFTHOOK_OUTPUT
 
 
 def test_edge_the_rest_of_the_environment_still_reaches_the_hook(
