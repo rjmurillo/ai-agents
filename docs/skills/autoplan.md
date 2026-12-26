@@ -61,7 +61,7 @@ Before classification, Autoplan reads the decision procedure and establishes the
 
 | Tier | Signal | Pipeline |
 | --- | --- | --- |
-| Trivial | One known file, no contract change | Fix, test, commit |
+| Trivial | One known file, no contract or shared-template change | Fix, test, commit |
 | Standard | Bounded change on an existing surface | `/build`, `/test`, `/review`, `/ship` |
 | Feature | New capability or ambiguous requirements | `/spec`, `/plan`, then the Standard chain |
 
