@@ -13,12 +13,13 @@ Sets 2 to 10 are void under the rule of the method, and the sections below
 record why. Set 11 is the last set this file registers on 2026-12-26.
 `gate-latency-w8-results.md` holds the records of the set that stands and
 the command that shows whether it still stands. The `status` field of the
-six W8 metrics files stays `draft` on 2026-12-23. It does not say whether a
+six W8 metrics files is `draft` on 2026-12-26. It does not say whether a
 set stands; that command does.
 
-This note was committed before the first run of the second set. It reads no
-run time of that set, because none existed. The method is
-`gate-latency-w8.md`, and its text is not changed.
+The registration of the second set was committed before the first run of that
+set. It reads no run time of that set, because none existed. The method is
+`gate-latency-w8.md`. That registration did not change its text; the method
+file dates each later change.
 
 ## Why the runs are made again
 
