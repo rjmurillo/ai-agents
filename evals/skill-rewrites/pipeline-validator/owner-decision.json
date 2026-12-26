@@ -4,7 +4,7 @@
       "tree_key": "730b88776ede76925f6195d68a7937eab595b8e96b64bc7b6c7326dd6a52ce16",
       "date": "2026-12-25",
       "decision_id": "D25",
-      "reason": "Approve the pipeline-validator driver tree of candidate pass 3 after the third first pass: 15 of 15 gated cases pass every run against 12 of 15 on both baselines, overall 0.9248 against 0.8399 and 0.8333. Richard Murillo approved it on 2026-12-25 in the worker thread of #7598. The approval named no number; the worker assigned D25, the next in the ADR-127 rollout series.",
+      "reason": "Approve the pipeline-validator driver tree of candidate pass 3 after the third first pass. Gated cases passing every run: 15 of 15 against 12 of 15 without the LLM judge; 13 of 15 with it (PV10 3 to 2 of 3, PV20 0 to 1 of 3). Overall with the judge 0.9248 against 0.8399 and 0.8333. Richard Murillo approved it on 2026-12-25 in the worker thread of #7598. The approval named no number; the worker assigned D25, the next in the ADR-127 rollout series.",
       "pass": "2026-12-25-candidate-3",
       "aggregate_sha256": "604440e1dafcbeec5c0a3df4c9f1c9b8255aa68c10ca0a148bbc51cbed48f6a2"
     }
