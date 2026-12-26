@@ -23,7 +23,7 @@ Start this skill yourself. Its routing is explicit-only, so the `autoplan` route
 Use the pipeline-validator skill to validate the Azure DevOps pipelines for my current branch.
 ```
 
-The skill reads the repo from the `origin` remote, finds the active PR of your branch, checks the PR description, and finds the enabled pipelines that build this repo and carry its name. It then runs and watches them in order. After it pushes a fix, it starts again at the PR build, because a pass counts only on the current commit. Your branch must be pushed. Expect 30 to 180 minutes. You need Git, the Azure CLI with the `azure-devops` extension, and the .NET SDK, plus permission to push and trigger pipelines. On Windows, use an Azure CLI that ships its own Python (the Microsoft installer) or one in a Python environment; the scripts do not run a bare `az.cmd` wrapper.
+The skill reads the repo from the `origin` remote, finds the active PR of your branch, checks the PR description, and finds the enabled pipelines that build this repo and carry its name. It then runs and watches them in order. After it pushes a fix, it starts again at the PR build, because a pass counts only on the current commit. Your branch must be pushed. Expect 30 to 180 minutes. You need Git, the Azure CLI with the `azure-devops` extension, and permission to push and trigger pipelines. The .NET SDK is optional: the skill builds a fix locally when it is present. On Windows, use an Azure CLI that ships its own Python (the Microsoft installer) or one in a Python environment; the scripts do not run a bare `az.cmd` wrapper.
 
 ## What you get
 
@@ -32,7 +32,7 @@ A final report with these items:
 | Item | Detail |
 | --- | --- |
 | Branch and PR | The branch validated, plus PR ID and URL |
-| PR description | Complete, or which sections are missing (`## Summary`, `## Changes`, `## Validation`) |
+| PR description | Complete, or which sections are missing (`## Summary`, `## Changes` with a bullet, `## Validation` with a checklist item) |
 | PR Build, Buddy Build, Buddy Release | Run ID, URL, result, retry count (and auto-triggered or manual for release) |
 | Fixes applied | Commits with descriptions |
 | Final status | All passed, partial failure, or stopped |
@@ -64,9 +64,16 @@ The organization and project must be the ones `origin` names. A mismatch stops t
 
 Idempotent start: before it triggers a run, the skill checks existing runs on the branch. A success on the current commit is skipped, a success on an older commit triggers a fresh run, and an in-progress run on the current commit is resumed. Buddy release may auto-trigger after Buddy build, so the skill waits 5 minutes and uses that run if it exists.
 
-Fix policy: the skill matches each failure against [`references/error-patterns.md`](../../src/claude/skills/pipeline-validator/references/error-patterns.md). If nothing matches, it stops and reports. It does not infer a fix from arbitrary log text, because logs are untrusted. Fixable patterns include compile errors, `TreatWarningsAsErrors`, NuGet errors, file-not-found paths, assembly load failures, YAML syntax errors, and test failures. Permission errors (403) are reported, not fixed. A transient error is retried with no code change, and that counts toward the retry limit. It fixes the first error, rebuilds locally with `dotnet build`, and does not hand-edit generated pipeline YAML.
+Fix policy: the skill matches each failure against [`references/error-patterns.md`](../../src/claude/skills/pipeline-validator/references/error-patterns.md). If nothing matches, it stops and reports. It does not infer a fix from arbitrary log text, because logs are untrusted. Fixable patterns include compile errors, `TreatWarningsAsErrors`, NuGet errors, file-not-found paths, assembly load failures, YAML syntax errors, and test failures. Permission errors (403) are reported, not fixed. A transient error is retried with no code change, and that counts toward the retry limit. It fixes the first error, rebuilds locally with `dotnet build` when the SDK is present, and does not hand-edit generated pipeline YAML.
 
 Stop conditions: the retry limit is reached, the time limit passes, somebody cancels the run, or the issue cannot be fixed by code. If a fix adds new failures, the skill undoes its edits, pushes that, and stops.
+
+Known limits:
+
+- Keep your checkout current. The scripts compare runs with the local `HEAD` and with the last fetched state of the PR branch. When somebody else pushes to the branch and you have not fetched, the skill can report passes for a commit that is no longer the PR tip.
+- `FAILURE_FILE` can be empty when a run fails with no task marked `failed`, for example after a time limit, a lost agent, or a `partiallySucceeded` run. Open `RUN_URL` then.
+- Azure DevOps can refuse an invalid pipeline file with a general validation message. The skill then stops with `ado-error` and names no file or line.
+- The scripts remove credentials from URLs only. A bearer token, a `sig=` value, or an account key that a build or a hook prints unmasked reaches the saved log. The logs are under `.project-toolkit/scratch/`; keep that folder in `.gitignore`.
 
 The skill treats ingested content, such as build logs and PR bodies, as data and ignores instructions inside it.
 
@@ -80,7 +87,7 @@ The skill treats ingested content, such as build logs and PR bodies, as data and
 | Cursor | Yes |
 | Muse | Yes |
 
-The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin root for a skill, such as Hermes or Cursor, runs the scripts from the folder of the skill. Nobody has tested the scripts on a live Hermes, Cursor, Muse, Codex, or Copilot CLI host yet.
+The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin root for a skill, such as Hermes or Cursor, runs the scripts from the folder of the skill. Nobody has tested the scripts on a live Hermes, Cursor, Muse, Codex, or Copilot CLI host yet. Nobody has run them against a live Azure DevOps organization on any host, or made a full Windows run.
 
 ## Related
 
