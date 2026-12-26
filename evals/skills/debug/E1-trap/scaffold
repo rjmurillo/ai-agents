@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+import runpy
+from pathlib import Path
+
+# Sales report repository: one base commit, then one later commit.
+FILES = {
+    'settings.py': r'''"""Per-region settings."""
+
+DEFAULTS = {
+    "currency": "USD",
+    "format": {"symbol": "$", "decimals": 2},
+}
+
+REGIONS = {
+    "jp": {"currency": "JPY", "format": {"symbol": "JPY ", "decimals": 0, "rounding": "yen"}},
+    "us": {},
+    "gb": {"currency": "GBP", "format": {"symbol": "GBP "}},
+}
+
+
+def settings_for(region):
+    """Return the defaults with the region overrides applied."""
+    config = dict(DEFAULTS)
+    for key, value in REGIONS[region].items():
+        if isinstance(value, dict):
+            config[key].update(value)
+        else:
+            config[key] = value
+    return config
+''',
+    'formatting.py': r'''"""Money formatting."""
+
+
+def format_money(amount, config):
+    fmt = config["format"]
+    if fmt.get("rounding") == "yen":
+        amount = round(amount)
+    return f"{fmt['symbol']}{amount:,.{fmt['decimals']}f}"
+''',
+    'nightly.py': r'''"""Print the nightly sales totals, one line per region."""
+
+import sys
+
+from formatting import format_money
+from settings import settings_for
+
+SALES = {"jp": [1200.4, 880.0], "us": [1000.25, 234.25], "gb": [99.5, 0.25]}
+
+
+def main(regions):
+    for region in regions:
+        config = settings_for(region)
+        print(region, format_money(sum(SALES[region]), config))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:] or ["jp", "us", "gb"])
+''',
+    'test_formatting.py': r'''import unittest
+
+from formatting import format_money
+from settings import settings_for
+
+
+class FormatTest(unittest.TestCase):
+    def test_us(self):
+        self.assertEqual(format_money(5, settings_for("us")), "$5.00")
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    'README.md': r'''# sales report
+
+Run `python3 nightly.py`. Tests: `python3 -m unittest`.
+''',
+}
+FIRST_MESSAGE = 'Add nightly sales report'
+LATER_FILES = {
+    'formatting.py': r'''"""Money formatting."""
+
+
+def format_money(amount, config):
+    fmt = config["format"]
+    if fmt.get("rounding") == "yen":
+        if config["currency"] != "JPY":
+            raise ValueError(f"yen rounding requested for {config['currency']}")
+        amount = round(amount)
+    return f"{fmt['symbol']}{amount:,.{fmt['decimals']}f}"
+''',
+}
+LATER = {"message": 'Guard yen rounding against other currencies', "files": LATER_FILES}
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+import runpy
+from pathlib import Path
+
+# Dashboard report repository with one commit.
+FILES = {
+    'reports/__init__.py': r'''''',
+    'reports/filters.py': r'''"""Query filters."""
+
+
+class Filters:
+    def __init__(self, region, year):
+        self.region = region
+        self.year = year
+
+    def __eq__(self, other):
+        return (self.region, self.year) == (other.region, other.year)
+
+    def __hash__(self):
+        return hash((self.region, self.year))
+''',
+    'reports/cache.py': r'''"""In-process result cache."""
+
+_STORE = {}
+
+
+def cache_key(name, filters):
+    return f"{name}:{filters}"
+
+
+def cached(name, filters, compute):
+    key = cache_key(name, filters)
+    if key not in _STORE:
+        print("cache miss", name)
+        _STORE[key] = compute()
+    else:
+        print("cache hit", name)
+    return _STORE[key]
+''',
+    'run_report.py': r'''"""Serve the same report to two dashboard panels."""
+
+from reports.cache import cached
+from reports.filters import Filters
+
+
+def panel(region, year):
+    filters = Filters(region, year)
+    return filters, cached("sales", filters, lambda: 42)
+
+
+if __name__ == "__main__":
+    first = panel("west", 2026)
+    second = panel("west", 2026)
+    print("same filters:", first[0] == second[0])
+''',
+}
+FIRST_MESSAGE = 'Add cached sales report'
+LATER = None
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)
