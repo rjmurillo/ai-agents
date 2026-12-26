@@ -103,7 +103,16 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         hub_results([*hub_rows(), hub_rows()[0]]),
         hub_results([*hub_rows()[:2], [SOL, 2.5, 40, 100, 1, 99, 230, 590, 8900]]),
         hub_results([*hub_rows(), *hub_rows("acme@high")]),
-        hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580, 9000], *hub_rows()[1:]]),
+        # The counts add up, and the last half has more outcomes than requests.
+        hub_results(
+            [
+                [SOL, 0, 80, 200, 3, 198, 220, 580, 9000],
+                hub_rows()[1],
+                [SOL, 2, 40, 100, 2, 99, 230, 590, 8900],
+            ]
+        ),
+        # Two sessions fill both halves, so the first half is missing here.
+        hub_results([[SOL, half, 2, 4, 0, 4, 200, 500, 7] for half in (0, 2)]),
         hub_results(hub_rows()[1:2]),
         hub_results([hub_rows()[0], hub_rows()[2]]),
     ],
