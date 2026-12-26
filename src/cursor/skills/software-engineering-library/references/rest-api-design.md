@@ -49,13 +49,13 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 - Make every operation safe to retry, POST included. A client that times out cannot know if the first call worked. Accept a client-chosen ID, or an idempotency key.
 - A create returns 201 with the resource and its URL.
-- Remember what PUT means. A client that knows only version 1 and sends a PUT resets every field that version 2 added. Prefer PATCH with JSON Merge Patch for updates.
+- Remember what PUT means. A client that knows only version 1 and sends a PUT resets every field that version 2 added. Prefer PATCH for updates, with JSON Merge Patch in the Azure style.
 - DELETE of a resource that is already gone returns 204, not 404 (Azure).
 - Honor `If-Match` and return an `ETag` when two clients can update the same resource. Without it, the last writer wins without a warning.
 
 ### Input
 
-- Reject what you do not understand with 400: an unknown JSON field, an unknown query parameter, a bad value. A field that you ignore today becomes a break when you give it a meaning.
+- Reject what you do not understand with 400: an unknown JSON field, an unknown query parameter, a bad value (Azure). A field that you ignore today becomes a break when you give it a meaning.
 - Do not reject an unknown header. Proxies and tracing add them.
 - State the limits of each string: length, allowed characters, case sensitivity.
 
@@ -83,7 +83,8 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 ### Errors
 
 - Give each failure that a client can act on a stable, documented code. The code is part of the contract. The message is for people and can change.
-- Put retry hints and other data in fields, so that nobody parses the message.
+- Put data values in their own fields, so that nobody parses the message.
+- Send the back-off time in the `Retry-After` header, where clients look for it.
 - Return 403 when the caller lacks access. Return 404 instead when a 403 would reveal that the resource exists.
 - Return 429 when the client exceeds its limit, and 503 when the service itself is overloaded.
 
@@ -91,7 +92,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 - If the 99th percentile takes more than 1 second and the client must wait for the result, return a status monitor to poll (Azure). Start it with 202 for a delete or an action.
 - Validate as much as possible before you accept the work.
-- Do not make PATCH a long operation.
+- Do not make PATCH a long operation (Azure).
 
 ## Is This Change a Break?
 
@@ -101,8 +102,10 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Add a value to an enum documented as extensible | No |
 | Add a value to a closed enum | Yes |
 | Add a required field, parameter, or header | Yes |
+| Make an optional field required, or a required field optional | Yes |
 | Rename or remove a field, or change its type | Yes |
 | Change an error code or a success status code | Yes |
+| Add a top-level error code | Treat it as one. Azure says to do it only with a new version |
 | Add server paging to an existing list | Yes |
 | Tighten validation, a rate limit, or a required permission | Yes, with no schema difference to show it |
 | Add much latency | Yes, by the Graph definition |

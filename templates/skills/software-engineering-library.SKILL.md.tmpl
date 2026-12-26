@@ -23,14 +23,18 @@ metadata:
       - framework design guidelines
       - design net api
       - net api design
-      - review net api
-      - c public api
-      - api nuget package
+      - review net api surface
+      - review net api design
+      - c public api surface
+      - design api nuget package
       - breaking change nuget
+      - nuget breaking change
       - http api guidelines
       - rest api guidelines
-      - review rest api
-      - review http api
+      - review rest api design
+      - review http api design
+      - review rest api contract
+      - version rest api
 ---
 
 # Software Engineering Library

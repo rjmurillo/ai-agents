@@ -352,6 +352,110 @@
         ]
       },
       "rationale": "Negative control: design guidelines with no framework or API context must not route to the library."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-security-review-negative",
+      "family": "negative-noise",
+      "request": "Security review of the REST API.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a security review belongs to security-review, not to API conventions."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-pr-review-negative",
+      "family": "negative-noise",
+      "request": "Review PR 123 for our REST API.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a pull request review belongs to the review and pr skills."
+    },
+    {
+      "id": "lt-software-engineering-library-net-pr-review-negative",
+      "family": "negative-noise",
+      "request": "Review the .NET API pull request.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a pull request review belongs to the review and pr skills."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-publish-negative",
+      "family": "negative-noise",
+      "request": "Publish the API NuGet package.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: publishing is a release task."
+    },
+    {
+      "id": "lt-software-engineering-library-c-header-negative",
+      "family": "negative-noise",
+      "request": "Review the C public API header.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: C# folds to the token c, so a C header must not match the .NET intent."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-update-breaking",
+      "family": "long-tail-single-domain",
+      "request": "Does this NuGet update contain a breaking change?",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator"
+        ]
+      },
+      "rationale": "Matching is ordered, so the reversed word order needs its own intent."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-versioning",
+      "family": "long-tail-single-domain",
+      "request": "Version our REST API.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator"
+        ]
+      },
+      "rationale": "Versioning a REST contract needs the rest-api-design reference."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-design-domain-negative",
+      "family": "long-tail-single-domain",
+      "request": "Design a REST API for orders.",
+      "expect": {
+        "kind": "specialist",
+        "route": "domain-design",
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a new API starts from business behavior in domain-design, which then points to the contract reference."
     }
   ]
 }

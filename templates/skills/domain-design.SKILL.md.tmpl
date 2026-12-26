@@ -20,6 +20,7 @@ metadata:
     intents:
       - domain design
       - api design
+      - design rest api
       - schema design
       - database design
       - module boundary

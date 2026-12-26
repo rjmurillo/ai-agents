@@ -130,7 +130,8 @@ These changes look safe and are not:
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
 | Add the first explicit constructor to a class | The implicit parameterless constructor disappears. |
 | Change an enum member value or a public `const` | Compiled callers hold the old number. |
-| Seal a type or a member, or remove `virtual` | Existing derived types fail. |
+| Seal a type that has an accessible constructor, seal a member, or remove `virtual` | Existing derived types fail. |
+| Add `virtual` to a shipped member | Compiled callers can hold a nonvirtual call that skips the override. |
 | Narrow accepted input, or widen a returned range | Behavioral. |
 | Throw a new exception type for input that worked, or reorder events | Behavioral. A more derived exception than before is allowed. |
 | Add a field to a struct that had none, or change `struct` to `class` | Definite assignment and layout change. |
@@ -148,7 +149,7 @@ The Microsoft Learn pages excerpt the second edition (2008) and say that parts m
 | Return `Collection<T>` or `ReadOnlyCollection<T>`, never `List<T>` | Still keep `List<T>` out of signatures. `IReadOnlyList<T>` arrived after 2008 and is a sound return type. Match the neighboring API. |
 | Overloads, not default arguments | Defaults are normal in C#-first libraries, mainly for a trailing `CancellationToken`. The compatibility rows above still apply. |
 | Prefer events over callbacks | Events suit components. For a single required response, take a `Func<...>` or `Action<...>`. |
-| Do not seal without a good reason | Unsealing later is compatible, and sealing later is not. Seal when no extension scenario is written down, unless the library's convention differs. |
+| Do not seal without a good reason. The page says that "no scenario comes to mind" is not one | A deliberate departure, not an update. Unsealing later is compatible, and sealing later is not, so a new type can start sealed. Follow the library's convention if it has one, and never seal a shipped type that callers can derive from. |
 | No parameterless constructor on a struct | C# 10 allows one. `default(T)` and array elements still skip it, so the all-zero state must be valid. |
 
 The second edition predates nullable reference types, `async` methods, and `Span<T>`. For those, use the `build` skill's C# rules. A nullable annotation on a visible member is part of the contract.
