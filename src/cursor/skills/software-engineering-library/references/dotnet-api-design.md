@@ -1,0 +1,195 @@
+# .NET API Design and Review
+
+Use this reference to design or review the public surface of a .NET library: what other assemblies can see and call. It distills the .NET Framework Design Guidelines, the dotnet/runtime compatibility rules, and the dotnet/runtime API review process.
+
+The sharpest lens is reversibility. A public member is cheap to change before it ships and expensive for every release after. Spend review effort on what you cannot take back.
+
+## When It Applies
+
+Apply it when both are true:
+
+- The member is externally visible: `public`, `protected`, or `protected internal` on a visible type.
+- Code you do not control, or do not rebuild together with this library, calls it. A NuGet package and a shared SDK qualify.
+
+Skip it for `internal` and `private` code, for an application nobody references, and for test code. There, follow the `build` skill's C# rules and the repository's `.editorconfig`. The naming rules here do not govern private fields, so `_camelCase` stays correct.
+
+For an HTTP contract, use `rest-api-design.md` beside this file.
+
+## Precedence
+
+When two rules pull apart, the higher one wins:
+
+1. Compatibility of a surface that already shipped.
+2. The repository's own documented API rules and review gate.
+3. Consistency with the neighboring types in the same library.
+4. The guidelines below.
+
+So never rename a shipped member to satisfy a naming rule. Record the inconsistency, or add the better name and mark the old one `[Obsolete]` with a message that names the replacement.
+
+## Design Process
+
+1. **Write the calling code first.** Pick the top two or three scenarios. Write the code you want a caller to write, before any type exists. If a main scenario needs several objects wired together, redesign.
+2. **Name the entry point.** Give the name a caller will type first to the type that starts the main scenario, not to a base class.
+3. **Derive the surface from those samples.** Every public member must serve a written scenario. Make the rest `internal`. Making a member public later is compatible. Removing one is not.
+4. **Test each abstraction.** Ship an interface or abstract class only with at least one implementation and at least one API that consumes it. Several of each is better evidence.
+5. **Walk the checklist below**, then the compatibility section if anything shipped before.
+6. **Show the surface as signatures.** Reviewers judge a list of signatures plus the scenario samples faster than an implementation diff.
+
+## Let Tools Check the Mechanical Rules
+
+Most of these analyzer rules are off by default in .NET 10. A clean build does not mean the surface was checked. Enable them in the library's `.editorconfig`, for example `dotnet_diagnostic.CA1002.severity = warning`. Then do not spend review comments on what they report.
+
+| Concern | Analyzer rules |
+|---|---|
+| Suffixes, keywords, type names in identifiers | CA1710, CA1711, CA1716, CA1720 |
+| Property and `Get` method with the same name, type and namespace with the same name | CA1721, CA1724 |
+| Parameter name differs from the base declaration | CA1725 |
+| Visible fields, write-only properties, settable collections, arrays from properties | CA1051, CA2211, CA1044, CA2227, CA1819 |
+| `List<T>` in a visible signature | CA1002 |
+| Visible nested types, empty interfaces, public constructors on abstract types | CA1034, CA1040, CA1012 |
+| Enum zero value, missing `[Flags]`, duplicate values | CA1008, CA1027, CA1069 |
+| `out` and `ref` parameters | CA1021, CA1045 |
+| Argument validation and argument exceptions | CA1062, CA2208 |
+| Reserved exception types, throwing from unexpected members | CA2201, CA1065 |
+| Dispose pattern, virtual calls in constructors | CA1063, CA2214 |
+| Value type equality | CA1815, CA1066, CA2231 |
+| `CancellationToken` position | CA1068 |
+
+For a library that ships as a package, package validation compares the build with the last release and fails on a binary break:
+
+```xml
+<PropertyGroup>
+  <EnablePackageValidation>true</EnablePackageValidation>
+  <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+  <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+</PropertyGroup>
+```
+
+It runs after `Pack`, so a build alone does not exercise it. The parameter name rule is off by default, so without the last property a renamed parameter passes. The tool compares API shape. It cannot see a behavioral break.
+
+## Judgment Checklist
+
+These need a reader. Ask each question about each new visible member.
+
+### Types
+
+- Is a `struct` really a value? Expect all four: a single logical value, under about 16 bytes, immutable, rarely boxed. Otherwise use a class. An all-zero instance must be valid, because callers can always create one.
+- Class or interface? A class can gain a member later. An interface that shipped cannot gain an abstract member without breaking implementers. Choose an interface when value types must take part, or when implementers already have a base class.
+- Is an enum a closed set? Do not use one for a set that callers or time will extend. Leave out reserved values and sentinels such as `LastValue`.
+- Is a static class one concept, or a bucket of leftovers?
+- Does the type name collide with a common one, such as `Element`, `Node`, `Log`, or `Message`?
+
+### Members
+
+- Property or method? Use a method when the call is expensive, has a visible side effect, returns a different result each time, or returns a copied array.
+- Do property setters work in any order? Does a setter that throws keep the old value?
+- Do constructors only capture parameters? Move real work to a method or a factory.
+- Do overloads agree on parameter names and positions? Does the short overload call the long one, with only the long one virtual?
+- Would two booleans in a row read as `true, false` at the call site? Use an enum.
+- Is the parameter the least derived type that works, such as `IEnumerable<T>`?
+- Does a collection member return an empty collection, never `null`?
+- Does an operator overload do only what a reader expects from a built-in type? An implicit conversion must never throw or lose data.
+- Does an extension method on a type you do not own earn its place in every caller's completion list?
+
+### Extensibility
+
+- Does each `virtual` member have a named scenario? It is a permanent contract about when you call it and what an override may do. Prefer a public nonvirtual member that calls a `protected virtual` one.
+- Are `protected` members reviewed as public? On an unsealed class they are.
+- Does a callback run caller code while you hold a lock or a half-updated state?
+
+### Errors
+
+- Do failures throw, instead of returning an error code? Do not add a parameter that selects whether to throw.
+- Is failure common in normal use? Add a `Try` method that returns `bool`, and keep the throwing member beside it.
+- Is the exception the most specific standard type? Bad argument: an `ArgumentException` subtype with `ParamName` set. Wrong state: `InvalidOperationException`. Add a custom type only when a caller will catch it and act differently.
+- Can a caller ever see `NullReferenceException` or `IndexOutOfRangeException`? That is a missing argument check.
+- Are the exceptions documented? They are part of the contract.
+
+### Disposal
+
+- Does the type own a disposable? Then it is `IDisposable`. A sealed type needs only `Dispose`. An unsealed one needs `protected virtual void Dispose(bool)`, with a nonvirtual `Dispose()` that calls it and then `GC.SuppressFinalize(this)`.
+- Is there a finalizer? Replace it with a `SafeHandle` where you can.
+
+## Compatibility of a Shipped Surface
+
+A break has one of three kinds. Name the kind in the finding.
+
+- **Binary**: an assembly compiled earlier fails at run time, for example with `MissingMethodException`.
+- **Source**: a caller fails to compile, or binds to a different overload, after a rebuild.
+- **Behavioral**: it compiles and runs, and the result differs. No signature tool reports this.
+
+These changes look safe and are not:
+
+| Change | Why it breaks |
+|---|---|
+| Add an optional parameter to an existing method | The signature changes. Compiled callers fail. Add an overload. |
+| Change a default argument value | Compiled callers keep the old value until they rebuild. |
+| Rename a parameter, even its case | Breaks named arguments and `dynamic` callers. |
+| Add an abstract member to an interface or an inheritable abstract class | Every outside implementer fails. |
+| Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
+| Add an overload that captures existing calls | A rebuild binds to the new overload. |
+| Add the first explicit constructor to a class | The implicit parameterless constructor disappears. |
+| Change an enum member value or a public `const` | Compiled callers hold the old number. |
+| Seal a type or a member, or remove `virtual` | Existing derived types fail. |
+| Narrow accepted input, or widen a returned range | Behavioral. |
+| Throw a new exception type for input that worked, or reorder events | Behavioral. A more derived exception than before is allowed. |
+| Add a field to a struct that had none, or change `struct` to `class` | Definite assignment and layout change. |
+
+Safe in general: a new type, a new nonabstract member on a class, a wider accepted range on a nonvirtual member, a more derived runtime type behind the same declared type, a faster implementation, and different exception message text.
+
+When a break is worth it, state who it affects and offer a path: a new API beside the old one, `[Obsolete]` for at least one release, an opt-in switch for a behavioral change, and a major version for the package.
+
+## Where the Published Text Is Dated
+
+The Microsoft Learn pages excerpt the second edition (2008) and say that parts may be out of date. The third edition revises the book. This reference did not check the third edition's text, so do not cite it for a rule below. The left column is the published rule. The right column is this library's advice, not a guideline quote.
+
+| Published rule | Advice today |
+|---|---|
+| Return `Collection<T>` or `ReadOnlyCollection<T>`, never `List<T>` | Still keep `List<T>` out of signatures. `IReadOnlyList<T>` arrived after 2008 and is a sound return type. Match the neighboring API. |
+| Overloads, not default arguments | Defaults are normal in C#-first libraries, mainly for a trailing `CancellationToken`. The compatibility rows above still apply. |
+| Prefer events over callbacks | Events suit components. For a single required response, take a `Func<...>` or `Action<...>`. |
+| Do not seal without a good reason | Unsealing later is compatible, and sealing later is not. Seal when no extension scenario is written down, unless the library's convention differs. |
+| No parameterless constructor on a struct | C# 10 allows one. `default(T)` and array elements still skip it, so the all-zero state must be valid. |
+
+The second edition predates nullable reference types, `async` methods, and `Span<T>`. For those, use the `build` skill's C# rules. A nullable annotation on a visible member is part of the contract.
+
+## Reviewing a Change
+
+1. Read the visible surface diff first: added, changed, and removed signatures. Read the implementation second.
+2. For each member, decide whether it shipped in a release. That sets the severity.
+3. Check the scenario samples. If none exist, write one call per new member yourself and see if it reads well.
+4. Report each finding with the signature, the rule, and the caller code that suffers.
+
+| Situation | Severity |
+|---|---|
+| An unannounced binary, source, or behavioral break of a shipped surface | Blocks the merge |
+| A new visible member with a design problem that a later fix would break | Fix before it ships. This is the last cheap moment. |
+| A new visible member that no scenario needs | Make it `internal` |
+| A shipped member that violates a guideline | Note it. Do not change it. |
+| Anything an enabled analyzer already reports | No comment |
+
+The guidelines use four strengths: Do, Consider, Avoid, and Do not. Breaking one is allowed for a clear and stated reason. Ask for the reason before you ask for the change.
+
+### Governed repositories
+
+Some repositories approve the API before the code. In dotnet/runtime, the proposal is an issue with a sketch of the API and usage samples. The API moves through `api-suggestion`, `api-ready-for-review`, and `api-approved`, and a pull request before approval is not wanted. Look for such a gate in the contribution guide. If one exists, write the proposal, not the implementation.
+
+## Quick Self-Review
+
+- Did you write calling code before you wrote types?
+- Does every visible member serve a written scenario?
+- Are the analyzer rules enabled, or did you check their rows by hand?
+- Did you classify each change to a shipped member as binary, source, behavioral, or safe?
+- Did package validation run through `Pack` against a real baseline version?
+- Did you leave shipped names alone?
+
+If any answer is "no" or "not sure," fix it before the surface ships.
+
+## Source
+
+This is a distillation in this repository's own words, not a copy.
+
+- [Framework design guidelines](https://learn.microsoft.com/dotnet/standard/design-guidelines/), read from `dotnet/docs` at commit 25862682b8bbf636580ab70f6b28eb39bac8b08a (2026-12-23), CC BY 4.0. Most pages reprint, by permission of Pearson Education, parts of Krzysztof Cwalina and Brad Abrams, _Framework Design Guidelines: Conventions, Idioms, and Patterns for Reusable .NET Libraries_, 2nd Edition (Addison-Wesley, 2008).
+- The current book is the [3rd Edition](https://www.informit.com/store/framework-design-guidelines-conventions-idioms-and-9780135896464) by Krzysztof Cwalina, Jeremy Barton, and Brad Abrams. Buy it for the full rules and the designers' annotations.
+- [Library guidance](https://learn.microsoft.com/dotnet/standard/library-guidance/), [code quality rules](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/), and [package validation](https://learn.microsoft.com/dotnet/fundamentals/apicompat/package-validation/overview), same commit.
+- `dotnet/runtime` documents at commit 923a5eb6078868b2f311649d36b88fc83b73862d (2026-12-25), MIT: `docs/coding-guidelines/framework-design-guidelines-digest.md`, `docs/coding-guidelines/breaking-changes.md`, `docs/coding-guidelines/breaking-change-rules.md`, and `docs/project/api-review-process.md`.

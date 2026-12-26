@@ -84,5 +84,8 @@ and any analyzer config over personal preference.
 
 - C# language reference: <https://learn.microsoft.com/dotnet/csharp/>
 - .NET runtime performance guidance: <https://learn.microsoft.com/dotnet/core/extensions/>
-- Framework design guidelines: <https://learn.microsoft.com/dotnet/standard/design-guidelines/>
+- Public API of a library that others reference: the `software-engineering-library` skill's
+  `references/dotnet-api-design.md` (Framework Design Guidelines and breaking-change rules).
+  Read it before you add or change an externally visible member. Skip it when that skill is
+  not installed, and use <https://learn.microsoft.com/dotnet/standard/design-guidelines/>.
 - Async guidance (`ConfigureAwait`): <https://learn.microsoft.com/dotnet/csharp/asynchronous-programming/>

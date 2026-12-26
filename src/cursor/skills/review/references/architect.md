@@ -51,6 +51,7 @@ Ground architectural findings in the project's design artifacts. All paths are u
 - Conway's Law (the `decision-critic` skill's `references/mental-models-conways-law.md`): apply when the diff crosses a module boundary. Check that the proposed boundary follows the domain, not the org chart, and that the teams behind components that must integrate actually communicate.
 - `skillforge` multi-lens framework (the bundled `multi-lens-framework.md` reference): apply to cross-cutting decisions that span more than one module or context.
 - `software-engineering-library` references for clean architecture, domain-driven design, and enterprise patterns: cite the specific reference a finding maps to for bounded-context, anemic-domain, dependency-direction, and persistence-boundary concerns.
+- `software-engineering-library` skill, `references/dotnet-api-design.md`: read it when the diff adds, changes, or removes an externally visible member of a .NET library that others reference. Use `references/rest-api-design.md` when the diff changes an HTTP contract with outside callers. Name the kind of break (binary, source, behavioral, or wire) and whether the member already shipped.
 - The `observability` skill's `references/distributed-systems-fallacies.md`: the 8 Fallacies of Distributed Computing. Use it when the change adds or restructures a call across a process boundary (HTTP, MCP, child process, queue, orchestration step). Check that the design does not assume the network is reliable, zero-latency, secure, or topologically fixed.
 
 ## Analysis Focus Areas
