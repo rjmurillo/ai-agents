@@ -15,6 +15,7 @@ metrics against the saved baseline.
 | `catalog_url` | Public model catalog to read (https only). Third-party data: ids must match `model_pattern` and a plain-id pattern before they reach an argv. |
 | `providers[]` | Pinned providers. `catalog_key` is the catalog's key; `model_pattern` is the id family to watch. The pattern skips dated snapshot ids. |
 | `known_models` | Ids already seen. The seed is every id in the family that the catalog listed with a release date before 2026-12-21, read 2026-12-23. |
+| `fidelity[]` | Optional. For a new model that `model_pattern` matches, the report grades its recorded behavior against `model` at `effort`. The baseline comes from [the Forge](../../.project-toolkit/factory/forge/README.md) at the date `at`, or at the date of the pass when `at` is absent or later. The line informs only and never fails a row. |
 | `corpora[]` | Enrolled corpora. `runner` is a script under `scripts/eval/` that takes `--model`, `--dry-run`, and `--output`. `baseline` is the saved result. `metrics` maps a name to a dotted JSON path. Every path must resolve to a number in the baseline, or the corpus row is FAILED. After a live re-run every path must also resolve in the new result. If one does not, the row is FAILED with `metric <path> missing in the new result`. The diff is still shown. |
 | `corpora[].prepare_fetch` | Pull request heads the corpus reads that a full-history clone lacks. The workflow fetches them before the dry run. |
 | `corpora[].auto_run` | `false` opts the corpus out of automatic re-runs. |

@@ -1,0 +1,114 @@
+{
+  "digest": "sha256:7bb68c7c92cec937796cb4357d4d1d9ce6c6ad2941fdd57c8df0da417dd83b87",
+  "effort": "",
+  "gradeable": false,
+  "graded_source": "transcripts",
+  "kind": "skill",
+  "metrics": {
+    "completeness": 1.0,
+    "failure_modes": {
+      "denied": 22,
+      "missing_path": 3,
+      "nonzero_exit": 9,
+      "other": 16
+    },
+    "fresh_tokens_per_session_p50": 36759,
+    "models": {
+      "claude-fable-5-2": 0.0236,
+      "claude-opus-5-5": 0.0452,
+      "claude-opus-5-6": 0.4745,
+      "claude-sonnet-5-5": 0.0521,
+      "claude-sonnet-5-6": 0.4047
+    },
+    "output_tokens_p50": 706.5,
+    "output_tokens_p90": 2674,
+    "pr_session_rate": 0.28,
+    "request_error_rate": null,
+    "requests": 1018,
+    "sessions": 25,
+    "tool_calls": 2143,
+    "tool_error_rate": 0.0233,
+    "tool_share": {
+      "Agent": 0.0289,
+      "Bash": 0.4251,
+      "Grep": 0.0411,
+      "Read": 0.3252,
+      "SendMessage": 0.021,
+      "Skill": 0.0103,
+      "Write": 0.0117,
+      "mcp__plugin_context-mode_context-mode": 0.1218,
+      "other": 0.0149
+    }
+  },
+  "name": "ship",
+  "schema_version": 1,
+  "sources": {
+    "hindsight": {
+      "reason": "Its session documents are uploads of these same transcripts, under the same session ids. Counting them would count each session twice.",
+      "status": "not_used"
+    },
+    "hub": {
+      "reason": "a hub request names no skill or agent",
+      "status": "not_used"
+    },
+    "transcripts": {
+      "population": "Claude Code sessions of this repository on the build host",
+      "session_refs": [ "sha256:06616373abeb2a2f847c", "sha256:1067b3ae0eaec9c55461", "sha256:129820a0089cd1eb55d5", "sha256:1d7cae72d0c1fb81e2c0", "sha256:20a50b6b8e188166eca0", "sha256:2359ff2604fbd67ca10e", "sha256:598ac32646815ebb856b", "sha256:59aa3ada4808169cc1a9", "sha256:648f11f8e7df8aee3d87", "sha256:730e0a3c3a130e1fb870", "sha256:73b073e2d9d27051f6fd", "sha256:7ea5ddb30a4087c63ca0", "sha256:812d4db1b1a3c7287d41", "sha256:882a73a6078172900fb6", "sha256:8a41f9e7756dc8906d7d", "sha256:8efb48aa4740c658afee", "sha256:91f28af45236a4ab81a3", "sha256:9b61b58959faa3d3fd2c", "sha256:a622cc1292c17b840762", "sha256:ad38d6d5e2101a782541", "sha256:c7415aff1e07316f9f21", "sha256:c808cca545d8be985d34", "sha256:dcd8cd129c5fdb3db895", "sha256:f3521d4ffe0d11d2436d", "sha256:fb06429f167a4086be30" ],
+      "status": "present"
+    }
+  },
+  "stability": [
+    {
+      "left": 12,
+      "limit": ">= 30",
+      "name": "sessions",
+      "right": 13,
+      "status": "fail"
+    },
+    {
+      "left": 1.0,
+      "limit": ">= 0.95",
+      "name": "completeness",
+      "right": 1.0,
+      "status": "pass"
+    },
+    {
+      "left": 0.0259,
+      "limit": "differ by <= 0.05",
+      "name": "tool_error_rate",
+      "right": 0.023,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "differ by <= 0.05",
+      "name": "request_error_rate",
+      "right": null,
+      "status": "unavailable"
+    },
+    {
+      "left": 489,
+      "limit": "ratio 0.67 to 1.5",
+      "name": "output_tokens_p50",
+      "right": 762,
+      "status": "fail"
+    },
+    {
+      "left": null,
+      "limit": "distance <= 0.25",
+      "name": "tool_share",
+      "right": 0.1833,
+      "status": "pass"
+    }
+  ],
+  "unavailable": {
+    "request_error_rate": "transcripts do not record failed upstream requests as a rate",
+    "usd": "no store records a dollar charge (router/GAPS.md, dollar cost row)",
+    "verified_merge_rate": "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
+  },
+  "version": "2026-12-12_2026-12-26",
+  "window": {
+    "end": "2026-12-26",
+    "start": "2026-12-12"
+  }
+}
