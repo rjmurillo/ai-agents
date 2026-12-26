@@ -145,7 +145,7 @@ def _stale_against_remote(base_ref: str, repo_root: Path) -> str:
     return ""
 
 
-def _require_base_ref(repo_root: Path, label: str) -> str:
+def require_base_ref(repo_root: Path, label: str) -> str:
     """Return the freshly fetched base ref, or raise :class:`BaseRefUnavailable`.
 
     A gate that diffs against a missing or stale base judges the wrong file set
@@ -203,7 +203,7 @@ def validate_agent_registry(repo_root: Path) -> bool:
 
 def validate_duplicate_code(repo_root: Path) -> bool:
     """Reject new Python copy/paste blocks using the workflow's baseline ceiling."""
-    base_ref = _require_base_ref(repo_root, "Python duplication")
+    base_ref = require_base_ref(repo_root, "Python duplication")
     return _run_workflow_validator(
         repo_root, "scripts/validation/check_duplicate_code.py", "--base-ref", base_ref
     )
@@ -302,7 +302,7 @@ def validate_sha_pinning(repo_root: Path) -> bool:
 
 def validate_placeholder_identity(repo_root: Path) -> bool:
     """Fail when a commit on this branch carries a placeholder identity."""
-    base_ref = _require_base_ref(repo_root, "placeholder identity check")
+    base_ref = require_base_ref(repo_root, "placeholder identity check")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/check_placeholder_identity.py",
@@ -322,7 +322,7 @@ def validate_tracked_conflict_markers(repo_root: Path) -> bool:
 
 def validate_security_suppressions_diff(repo_root: Path) -> bool:
     """Fail when the branch adds a security-scanner suppression."""
-    base_ref = _require_base_ref(repo_root, "security suppression diff")
+    base_ref = require_base_ref(repo_root, "security suppression diff")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/git_hook_policy.py",
@@ -340,7 +340,7 @@ def validate_memory_placement(repo_root: Path) -> bool:
     commit first, because an uncommitted edit to a memory is not judged here.
     The pre-commit ``memory-placement`` job covers staged files. Issue #5828.
     """
-    base_ref = _require_base_ref(repo_root, "memory placement check")
+    base_ref = require_base_ref(repo_root, "memory placement check")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/check_memory_placement.py",
@@ -357,7 +357,7 @@ def validate_skill_rewrite_evidence(repo_root: Path) -> bool:
     ``Validate PR`` runs, against the fetched base. It reads the committed
     range only, as CI does. ADR-127 decision 9; ADR-057 Amendment 2026-11-25.
     """
-    base_ref = _require_base_ref(repo_root, "skill rewrite evidence check")
+    base_ref = require_base_ref(repo_root, "skill rewrite evidence check")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/check_skill_rewrite_evidence.py",
@@ -374,7 +374,7 @@ def validate_agent_skill_doc_review(repo_root: Path) -> bool:
     ``Docs-Reviewed:`` trailers from the commits since the base. Rule
     ``agent-skill-docs`` MUST 2.
     """
-    base_ref = _require_base_ref(repo_root, "agent and skill doc review")
+    base_ref = require_base_ref(repo_root, "agent and skill doc review")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/check_agent_skill_doc_review.py",
@@ -390,7 +390,7 @@ def validate_route_scenario_coverage(repo_root: Path) -> bool:
     route`` step of ``Rule Activation Coverage`` runs, against the same base.
     It diffs the committed range from the merge base, as CI does. Issue #6291.
     """
-    base_ref = _require_base_ref(repo_root, "route scenario coverage")
+    base_ref = require_base_ref(repo_root, "route scenario coverage")
     return _run_workflow_validator(
         repo_root,
         "scripts/validation/check_route_scenario_coverage.py",
