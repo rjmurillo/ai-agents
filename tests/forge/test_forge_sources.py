@@ -37,6 +37,7 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.forge.hub import HubHalves
     from scripts.forge.measure import SessionTally
     from scripts.friction_judge.schema import JsonObject, JsonValue
 
@@ -183,6 +184,8 @@ def test_a_published_model_id_is_named(model: str) -> None:
         "claude-opus-5-6-acme",
         "gpt-5-acmecorp",
         "gpt-6.2-sol\n",
+        "claude-opus-20261231",
+        "gpt-6.\u0662",
         "acme-internal",
         "",
     ],
@@ -232,8 +235,15 @@ def test_the_hub_call_binds_the_picks_and_the_window() -> None:
     )
 
 
+def answer_of(rows: list[JsonValue]) -> HubHalves:
+    answer = parse_results(hub_results(rows), [OTHER_PICK], WEEK)[SOL]
+    if answer is None:
+        pytest.fail("the hub answer is empty")
+    return answer
+
+
 def test_hub_results_become_metrics() -> None:
-    whole = parse_results(hub_results(hub_rows()), [OTHER_PICK], WEEK)[SOL]["whole"]
+    whole = answer_of(hub_rows())["whole"]
     expect_equal((whole["request_error_rate"], whole["completeness"]), (0.01, 1.0))
     expect_equal((whole["output_tokens_p50"], whole["output_tokens_p90"]), (220.0, 580.0))
     expect_equal(whole["tool_share"], None)
@@ -241,7 +251,7 @@ def test_hub_results_become_metrics() -> None:
 
 def test_hub_requests_without_output_give_no_percentile() -> None:
     rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0] for half in (0, 1, 2)]
-    whole = parse_results(hub_results(rows), [OTHER_PICK], WEEK)[SOL]["whole"]
+    whole = answer_of(rows)["whole"]
     expect_equal((whole["completeness"], whole["output_tokens_p50"]), (0.0, None))
 
 
@@ -251,10 +261,9 @@ def test_hub_results_for_another_window_are_refused() -> None:
 
 
 def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
-    expect_equal(parse_results(hub_results([]), [OTHER_PICK], WEEK), {})
+    expect_equal(parse_results(hub_results([]), [OTHER_PICK], WEEK), {SOL: None})
     whole, _, second = hub_rows()
-    parsed = parse_results(hub_results([whole, second]), [OTHER_PICK], WEEK)
-    expect_equal(parsed[SOL]["first"]["sessions"], 0)
+    expect_equal(answer_of([whole, second])["first"]["sessions"], 0)
 
 
 @pytest.mark.parametrize(

@@ -82,7 +82,9 @@ _FAILURE_MODES = (
 # A gateway alias or a cloud resource name can also stand in the model field. The
 # GPT suffixes are the ones this repository already names.
 _PUBLIC_MODEL_RE = re.compile(
-    r"claude-(?:opus|sonnet|haiku|fable)-\d+(?:-\d{1,2})?|gpt-\d+(?:\.\d+)?(?:-(?:astra|luna|sol))?"
+    r"claude-(?:opus|sonnet|haiku|fable)-\d{1,2}(?:-\d{1,2})?"
+    r"|gpt-\d{1,2}(?:\.\d{1,2})?(?:-(?:astra|luna|sol))?",
+    re.ASCII,
 )
 
 

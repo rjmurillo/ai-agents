@@ -49,7 +49,8 @@ def _render(profile: Profile) -> str:
 def _publish(path: Path, text: str) -> None:
     # The final name appears only when the content is complete, and a link never
     # replaces a file. An interrupted build leaves a ``.part`` file that no reader sees.
-    part = path.with_suffix(".part")
+    # The process id keeps a second build off the file that this one links.
+    part = path.with_suffix(f".{os.getpid()}.part")
     part.write_text(text, encoding="utf-8", newline="\n")
     try:
         os.link(part, path)

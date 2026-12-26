@@ -17,6 +17,7 @@ from tests.forge.forge_helpers import (
     NEXT,
     OTHER_PICK,
     REVIEW,
+    SETTINGS,
     WEEK,
     Work,
     assistant,
@@ -176,9 +177,17 @@ def test_build_refuses_missing_inputs(tmp_path: Path, monkeypatch: pytest.Monkey
     expect_equal(forge.main([*args, answer]), 2)
 
 
-@pytest.mark.parametrize("text", ["{}", "[]", "{", None])
+def settings_without(key: str) -> str:
+    left = {name: value for name, value in SETTINGS.items() if name != key}
+    return json.dumps({"sources": {"transcripts": left}})
+
+
+@pytest.mark.parametrize("text", ["{}", "[]", "{", None, *map(settings_without, SETTINGS)])
 def test_a_bad_settings_file_is_an_input_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    text: str | None,
 ) -> None:
     config = tmp_path / "config.json"
     if text is not None:
@@ -186,6 +195,7 @@ def test_a_bad_settings_file_is_an_input_error(
     monkeypatch.setattr(forge, "JUDGE_CONFIG", config)
     Forge(tmp_path).add([profile()])
     expect_equal(forge.main(["--store", str(tmp_path), "sources", *REVIEW_ARGS, WEEK.end]), 2)
+    expect("transcript settings unreadable" in capsys.readouterr().err, "the reason is missing")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need Developer Mode on Windows")

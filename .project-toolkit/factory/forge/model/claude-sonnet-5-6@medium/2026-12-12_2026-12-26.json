@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:3b6ebab897ef7d9d084f3d4b0a9e882a466b0df74688455e90aee495e74822d2",
+  "digest": "sha256:5d35be3e5cf0438de872c7a3afcb6ac3e937d1ebace8cd4a2676ced11bd9b3d3",
   "effort": "medium",
   "gradeable": true,
   "graded_source": "transcripts",
@@ -41,8 +41,8 @@
       "status": "not_used"
     },
     "hub": {
-      "reason": "no request in the window",
-      "status": "empty"
+      "reason": "the hub query covers router picks only",
+      "status": "not_queried"
     },
     "transcripts": {
       "population": "Claude Code sessions of this repository on the build host",

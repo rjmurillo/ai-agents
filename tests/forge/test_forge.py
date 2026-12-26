@@ -9,8 +9,16 @@ import pytest
 
 from scripts.forge.build import build_all, build_profile, current_picks, select_subjects
 from scripts.forge.hub import parse_results
-from scripts.forge.measure import SessionTally, compare, grade, halves, holds, measure
-from scripts.forge.schema import ForgeError, NotGradeableError, Subject, Window
+from scripts.forge.measure import (
+    REQUIRED_CHECKS,
+    SessionTally,
+    compare,
+    grade,
+    halves,
+    holds,
+    measure,
+)
+from scripts.forge.schema import MIN_SESSIONS, ForgeError, NotGradeableError, Subject, Window
 from scripts.forge.transcripts import session_ref
 from tests.forge.forge_helpers import (
     NEXT,
@@ -144,7 +152,38 @@ def test_the_graded_store_follows_from_the_subject() -> None:
 
 def test_a_subject_its_store_never_saw_has_no_profile() -> None:
     expect_equal(build_profile(PICK, WEEK, [], {}), None)
-    expect_equal(build_profile(OTHER_PICK, WEEK, [tally(1)], {}), None)
+    expect_equal(build_profile(OTHER_PICK, WEEK, [tally(1)], {OTHER_PICK.slug: None}), None)
+
+
+def test_the_hub_status_tells_not_asked_from_no_request() -> None:
+    hub = parse_results(hub_results([], pick=PICK), [PICK], WEEK)
+    seen = {"s001": tally(1)}
+    asked, extra = build_all(WEEK, [PICK, OLD_PICK], {PICK: seen, OLD_PICK: seen}, hub)
+    expect_equal(asked["sources"]["hub"]["status"], "empty")
+    expect_equal(extra["sources"]["hub"]["status"], "not_queried")
+
+
+def test_a_window_whose_later_half_changed_is_not_gradeable() -> None:
+    sessions = [tally(i, Work(output=100 if i < MIN_SESSIONS else 400)) for i in range(60)]
+    built = build_profile(REVIEW, WEEK, sessions, {})
+    if built is None:
+        pytest.fail("no profile")
+    expect(not built["gradeable"], "an unstable window is gradeable")
+    expect_equal(failed(built["stability"]), {"output_tokens_p50"})
+
+
+def test_a_baseline_without_output_tokens_fails_the_ratio() -> None:
+    silent = measure([tally(i, Work(output=0)) for i in range(30)])
+    expect("output_tokens_p50" in failed(compare(silent, silent)), "zero tokens passed")
+
+
+@pytest.mark.parametrize("name", REQUIRED_CHECKS)
+def test_a_comparison_without_a_required_metric_does_not_hold(name: str) -> None:
+    metrics = measure([tally(i) for i in range(30)])
+    checks = compare(metrics, metrics)
+    expect(holds(checks), "equal groups differ")
+    others = [check for check in checks if check["name"] != name]
+    expect(not holds(others), f"{name} is not required")
 
 
 def test_the_selection_ranks_by_sessions_and_leaves_private_names_out() -> None:

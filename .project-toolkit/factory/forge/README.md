@@ -39,8 +39,9 @@ uv run python -m scripts.forge check --kind model --name claude-opus-5-5 --effor
   --at 2026-12-12 --candidate 2026-12-12_2026-12-26
 ```
 
-Exit code 0 means the candidate stays inside every limit. Both sides must be
-gradeable. The candidate window must end after the baseline window.
+Exit code 0 means the candidate stays inside every limit. Exit code 1 means it
+does not, or that one side is not gradeable. The output says which. The candidate
+window must end after the baseline window.
 
 A pass does not identify a subject. The limits find drift between two versions
 of one subject. Two different subjects can stay inside the same limits, and one
@@ -71,8 +72,8 @@ match itself cannot grade anything else. The profile is still stored, with the
 failed checks in `stability`.
 
 A gradeable baseline needs 60 sessions. On 2026-12-26 the busiest skill had 56
-in one week, so the windows here are 14 days. Most subjects are still too thin:
-on 2026-12-26, 12 of the 55 stored versions are gradeable. `list` prints each one.
+in one week, so the windows here are 14 days. Most subjects are still too thin
+or too unstable: on 2026-12-26, 12 of the 55 stored versions are gradeable. `list` prints each one.
 
 ## Build a new version
 
@@ -104,12 +105,14 @@ nothing in them.
 | Store | Use |
 |---|---|
 | Session transcripts | Graded source for Claude picks, skills, and agents |
-| Hub request log | Graded source for the picks of other providers. Context for Claude picks |
+| Hub request log | Graded source for the picks of other providers. Context for Claude picks in the router |
 | Hindsight | Not used. Its session documents are uploads of the same transcripts |
 
 A model pick keeps one graded source in every version, or two versions could not
 be compared. The hub counts every client of a pick in all projects. The
-transcripts count this repository only.
+transcripts count this repository only. The hub query covers the router picks, so
+a Claude model without a route has the hub status `not_queried`. The hub has no
+tool data, so the tool checks of another provider's pick are `unavailable`.
 
 Profiles are public. A tool keeps its name only when Claude Code ships it or
 this repository already names its MCP server. A model keeps its name only when it

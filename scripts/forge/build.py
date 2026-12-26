@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-    from scripts.forge.hub import HubHalves
+    from scripts.forge.hub import HubAnswers
     from scripts.forge.measure import SessionTally
     from scripts.forge.transcripts import Tallies
 
@@ -96,10 +96,13 @@ def _profile(
     return profile
 
 
-def _hub_source(subject: Subject, window: Window, hub: Mapping[str, HubHalves]) -> Source:
+def _hub_source(subject: Subject, window: Window, hub: HubAnswers) -> Source:
     if subject.kind != "model":
         return {"status": "not_used", "reason": "a hub request names no skill or agent"}
     if subject.slug not in hub:
+        return {"status": "not_queried", "reason": "the hub query covers router picks only"}
+    answer = hub[subject.slug]
+    if answer is None:
         return {"status": "empty", "reason": "no request in the window"}
     # These three values select the raw rows, so they are the link back to them.
     query = {"view": "hub.requests_meta", "pick": subject.slug, "window": window.version}
@@ -107,7 +110,7 @@ def _hub_source(subject: Subject, window: Window, hub: Mapping[str, HubHalves]) 
         "status": "present",
         "population": HUB_POPULATION,
         "query": query,
-        "metrics": hub[subject.slug]["whole"],
+        "metrics": answer["whole"],
     }
 
 
@@ -130,7 +133,7 @@ def build_profile(
     subject: Subject,
     window: Window,
     tallies: Sequence[SessionTally],
-    hub: Mapping[str, HubHalves],
+    hub: HubAnswers,
 ) -> Profile | None:
     """Build one version from the graded store of the subject.
 
@@ -139,9 +142,9 @@ def build_profile(
     """
     sources: dict[str, Source] = {"hub": _hub_source(subject, window, hub), "hindsight": HINDSIGHT}
     if graded_source(subject) == "hub":
-        if subject.slug not in hub:
+        answer = hub.get(subject.slug)
+        if not answer:
             return None
-        answer = hub[subject.slug]
         reason = "they hold only the runs of this model inside Claude Code"
         sources["transcripts"] = {"status": "not_used", "reason": reason}
         stability = compare(answer["first"], answer["second"])
@@ -188,7 +191,7 @@ def select_subjects(
 
 
 def build_all(
-    window: Window, subjects: Sequence[Subject], tallies: Tallies, hub: Mapping[str, HubHalves]
+    window: Window, subjects: Sequence[Subject], tallies: Tallies, hub: HubAnswers
 ) -> list[Profile]:
     """Build one version of each subject.
 

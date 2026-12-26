@@ -94,6 +94,26 @@ def test_an_interrupted_write_leaves_no_version(
     expect_equal(len(store.add([profile()])), 1)
 
 
+def test_two_builds_at_the_same_time_keep_one_whole_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = os.link
+    winner = profile(work=LONGER)
+
+    def link_after_the_other_build(part: Path, path: Path) -> None:
+        with monkeypatch.context() as other:
+            other.setattr(os, "link", link)
+            other.setattr(os, "getpid", lambda: 1)
+            Forge(tmp_path).add([winner])
+        link(part, path)
+
+    monkeypatch.setattr(os, "link", link_after_the_other_build)
+    with pytest.raises(FileExistsError):
+        Forge(tmp_path).add([profile()])
+    expect_equal(Forge(tmp_path).baseline(REVIEW, WEEK.end), winner)
+    expect_equal([path.name for path in tmp_path.rglob("*.part")], [])
+
+
 def test_an_edited_version_is_refused(tmp_path: Path) -> None:
     store = Forge(tmp_path)
     [path] = store.add([profile()])

@@ -137,10 +137,12 @@ def hub_rows(pick: str = "gpt-6.2-sol@high", sessions: int = 80) -> list[JsonVal
     ]
 
 
-def hub_results(rows: list[JsonValue], window: Window = WEEK) -> JsonObject:
+def hub_results(
+    rows: list[JsonValue], window: Window = WEEK, pick: Subject = OTHER_PICK
+) -> JsonObject:
     columns: list[JsonValue] = [*COLUMNS]
     params: JsonObject = {
         name: [*value] if isinstance(value, list) else value
-        for name, value in hub_call([OTHER_PICK], window)["params"].items()
+        for name, value in hub_call([pick], window)["params"].items()
     }
     return {"params": params, "result": {"columns": columns, "rows": rows}}

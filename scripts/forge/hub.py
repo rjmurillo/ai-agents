@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 from scripts.forge.schema import ForgeError, Metrics, Subject
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
     from scripts.forge.schema import Window
     from scripts.friction_judge.schema import JsonValue
@@ -69,6 +69,11 @@ class HubHalves(TypedDict):
     whole: Metrics
     first: Metrics
     second: Metrics
+
+
+# One entry per pick of the call. None is a pick the hub had no request of. A missing
+# key is a subject the call did not ask about.
+HubAnswers = dict[str, HubHalves | None]
 
 
 class HubAnswer(TypedDict):
@@ -135,16 +140,14 @@ def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
     return HubHalves(whole=whole, first=first, second=second)
 
 
-def parse_results(
-    data: JsonValue, picks: Iterable[Subject], window: Window
-) -> dict[str, HubHalves]:
+def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> HubAnswers:
     """Read ``{"params": ..., "result": {"columns": [...], "rows": [[...]]}}``.
 
     ``params`` must be the parameters of the call for these picks and this
     window, so an answer for another week cannot be filed under this one.
 
     Returns:
-        Pick slug to metrics. A pick with no traffic has no entry.
+        Slug to metrics for each pick of the call. A pick with no traffic has None.
 
     Raises:
         ForgeError: The answer is for another call, or is not the shape that
@@ -170,4 +173,5 @@ def parse_results(
         except (TypeError, ValueError) as exc:
             message = f"hub answer row is malformed: {exc}"
             raise ForgeError(message) from exc
-    return {pick: _halves(pick, halves) for pick, halves in by_pick.items()}
+    seen = {pick: _halves(pick, halves) for pick, halves in by_pick.items()}
+    return dict.fromkeys(pick.slug for pick in picks) | seen

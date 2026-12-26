@@ -10,9 +10,9 @@ SCHEMA_VERSION = 1
 KINDS = ("model", "skill", "agent")
 NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]*")
 
-# A baseline must hold these
-# limits between its own two halves, and a candidate must hold them against the
-# baseline, so one table defines "the same behavior" for both questions.
+# A baseline must hold these limits between its own two halves, and a candidate
+# must hold them against the baseline, so one table defines "the same behavior"
+# for both questions.
 MIN_SESSIONS = 30
 MIN_COMPLETENESS = 0.95
 MAX_RATE_DELTA = 0.05

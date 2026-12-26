@@ -35,13 +35,13 @@ from scripts.forge.measure import grade
 from scripts.forge.schema import ForgeError, Subject, Window
 from scripts.forge.store import DEFAULT_STORE, Forge
 from scripts.forge.transcripts import collect, session_ref, transcript_paths
+from scripts.friction_judge.schema import TranscriptSettings
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from scripts.forge.hub import HubProfileCall
     from scripts.forge.schema import Check, Profile
-    from scripts.friction_judge.schema import TranscriptSettings
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -81,7 +81,13 @@ def _closed_window(args: argparse.Namespace) -> Window:
 def _transcript_settings() -> TranscriptSettings:
     try:
         config = json.loads(JUDGE_CONFIG.read_text(encoding="utf-8"))
-        settings: TranscriptSettings = config["sources"]["transcripts"]
+        found = config["sources"]["transcripts"]
+        settings = TranscriptSettings(
+            root_env=found["root_env"],
+            slug_contains=found["slug_contains"],
+            exclude_branch_prefixes=found["exclude_branch_prefixes"],
+            exclude_cwd_patterns=found["exclude_cwd_patterns"],
+        )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         message = f"transcript settings unreadable in {JUDGE_CONFIG.name}: {exc!r}"
         raise ForgeError(message) from exc

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 import sys
 from typing import TYPE_CHECKING
 
@@ -102,6 +103,23 @@ def test_a_thin_candidate_is_not_reported_as_a_difference(
     line = fidelity.fidelity_line(registry, PICK.name, AT, store)
     thin = f"claude-opus-5-6@high {WEEK.version} is not gradeable: sessions"
     expect_equal(line, f"not graded: {thin}")
+
+
+def test_a_changed_tool_mix_is_reported_as_one_distance(
+    fidelity: ModuleType, registry: Registry, tmp_path: Path
+) -> None:
+    store = Forge(tmp_path)
+    store.add([profile(OLD_PICK), profile(PICK, work=Work(tool="Read"))])
+    line = fidelity.fidelity_line(registry, PICK.name, AT, store)
+    expect("tool_share 1.0 (limit: distance <= 0.25)" in line, line)
+
+
+def test_a_rule_must_match_the_whole_model_id(fidelity: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / "registry.json"
+    rule = RULE | {"model_pattern": "claude-opus-5"}
+    path.write_text(json.dumps(registry_dict(fidelity=[rule])), encoding="utf-8")
+    line = fidelity.fidelity_line(mwr.load_registry(path), "claude-opus-5-6", AT)
+    expect_equal(line, None)
 
 
 def test_a_pass_writes_the_line_into_both_reports(tmp_path: Path) -> None:
