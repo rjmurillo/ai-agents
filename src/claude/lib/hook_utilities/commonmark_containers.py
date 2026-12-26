@@ -17,6 +17,7 @@ import re
 from .commonmark_links import (
     LINK_LABEL_ONLY,
     LINK_TITLE_ONLY,
+    MAX_LABEL_LENGTH,
     bare_title,
     label_opens,
     link_reference,
@@ -252,6 +253,7 @@ class ListContainers:
         "_in_paragraph",
         "_item_still_empty",
         "_open_label_blank",
+        "_open_label_length",
         "_open_title",
     )
 
@@ -263,6 +265,7 @@ class ListContainers:
         self._awaiting_link_destination = False
         self._open_title: str | None = None
         self._open_label_blank: bool | None = None
+        self._open_label_length = 0
 
     def over_indented(self, indent: str) -> bool:
         """Return True when *indent* puts the marker inside an indented code block."""
@@ -321,8 +324,12 @@ class ListContainers:
     def _consume_open_label(self, line: str) -> None:
         """Advance a label that opened on an earlier line over *line*.
 
-        Whether the label is blank is the only thing anything reads out of it,
-        so that one bit is all the scanner carries. Accumulating the text
+        Whether the label is blank and how long it is are the only things
+        anything reads out of it, so the scanner carries those two values. The
+        length follows the reference parser: the indent of a continuation line
+        does not count and each line break counts as one. A tab on the first
+        line is the exception: `_relative` expands it, so it can count as up to
+        four characters there. Accumulating the text
         instead copied the whole run on every continuation line, which made an
         unmatched `[` near the top of a file quadratic in the lines below it.
         Measured over plain prose before this change: 2,000 lines scanned at
@@ -337,7 +344,9 @@ class ListContainers:
                 continue
             if char == "]":
                 blank = self._open_label_blank and not line[:index].strip()
-                self._finish_open_label(bool(blank), line[index + 1 :])
+                length = self._open_label_length + len(line[:index].lstrip(" \t"))
+                usable = not blank and length <= MAX_LABEL_LENGTH
+                self._finish_open_label(usable, line[index + 1 :])
                 return
             if char == "[":
                 # The single-line `_LINK_LABEL` spells `[^\[\]\\]` and so has
@@ -349,16 +358,18 @@ class ListContainers:
                 return
             index += 1
         self._open_label_blank = self._open_label_blank and not line.strip()
+        self._open_label_length += len(line.lstrip(" \t")) + 1
 
-    def _finish_open_label(self, blank: bool, rest: str) -> None:
+    def _finish_open_label(self, usable: bool, rest: str) -> None:
         """Decide what a label closing on this line leaves open.
 
-        *blank* records whether every line of the label was whitespace. A
-        label normalising to empty is not a definition, and neither is one
-        whose `]` is not followed by a colon; both make the whole run prose.
+        *usable* is False when every line of the label was whitespace or the
+        label is longer than `MAX_LABEL_LENGTH`. Neither is a definition, and
+        neither is a label whose `]` is not followed by a colon; each makes the
+        whole run prose.
         """
         self._open_label_blank = None
-        if blank or not rest.startswith(":"):
+        if not usable or not rest.startswith(":"):
             self._in_paragraph = True
             return
         after = rest[1:]
@@ -510,6 +521,7 @@ class ListContainers:
         # A label may open here and close lines later, at which point the rest
         # of THAT line carries the destination and title.
         self._open_label_blank = not body[1:].strip() if opens_label else None
+        self._open_label_length = len(body)  # the line break stands in for `[`
         return None
 
     def _outdents(self, indent: str) -> bool:
