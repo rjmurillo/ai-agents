@@ -12,13 +12,58 @@ status: draft
 The paired times of the pre-push hook are in `gate-latency-w8-results.md`.
 This file holds the other results of the workstream: the selection proof,
 the comparison of one process against workers, the worker count trials and
-the validator count cap. The latest validation covers `ce39d5d9ea`
-(2026-12-24 UTC), arm B of set 10. The earlier proofs cover `377dad4f3f`
-(2026-12-23 UTC), arm B of the void set 9, `676452d9b4` (2026-12-23 UTC),
-arm B of the void set 8, `aed1e67cad` (2026-12-20 UTC) and `bd57d1fac5`
+the validator count cap. The latest validation covers `eaebb3abf6`
+(2026-12-24 UTC), arm B of set 11. The earlier proofs cover `ce39d5d9ea`
+(2026-12-24 UTC), arm B of the void set 10, `377dad4f3f` (2026-12-23 UTC),
+arm B of the void set 9, `676452d9b4` (2026-12-23 UTC), arm B of the void
+set 8, `aed1e67cad` (2026-12-20 UTC) and `bd57d1fac5`
 (2026-12-17), arm B of the void set 7.
 
+## Validation of set 11 on 2026-12-26 UTC
+
+This is local evidence only. The seed is a local build, and no hosted CI
+run produced these results.
+
+`scripts/validation/testmon_seed_build.py`, which built the earlier seeds,
+left `origin/main` in #8432 (2026-12-24). This seed comes from the selection
+command itself, run with `AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS`. It exited
+0 with every partition complete at `eaebb3abf6` (2026-12-24 UTC). Each run of
+the selection command started from the same SQLite backup of that seed. The
+clean control selected 6,090 tests on 2026-12-26 with zero failures. The 26
+registered selectors expanded to 27 direct test cases on 2026-12-26, all of
+which passed on the clean tree. After reversing one fix at a time, the
+selection caught all six regressions.
+
+| Item | Listed | Failed only after reversal | Also failed in control | Unselected | Tests selected | Seconds |
+|---|---|---|---|---|---|---|
+| S1 | 5 | 5 | 0 | 0 | 6382 | 55.0 |
+| S2 | 5 | 5 | 0 | 0 | 6235 | 58.0 |
+| S3 | 4 | 4 | 0 | 0 | 6387 | 60.0 |
+| S4 | 2 | 2 | 0 | 0 | 6198 | 68.3 |
+| S5 | 5 | 5 | 0 | 0 | 6320 | 60.9 |
+| S6 | 5 | 3 | 0 | 2 | 6172 | 58.8 |
+
+Across the six reversals of set 11 on 2026-12-26, 24 of the 26 listed
+selectors produced a failure with a test name absent from the control log.
+The receipt holds the rule of that count (`selector_rule`). The 2 selectors
+with no failure are in S6: the selection did not run them, as in set 10. The
+longest run took 68.3 s against the selection limit of 180 s
+(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists
+of six handpicked fixes. It cannot estimate the miss rate on other changes.
+Pre-push does not start this selection. It is the on-demand run of a
+developer.
+
+The receipt also holds the comparison of one process against 8 workers. That
+comparison ran at `86f9f5acf1` (2026-12-26), which differs from `eaebb3abf6`
+(2026-12-24) in files under `.project-toolkit/metrics/` only. The section on
+worker concurrency below gives its numbers.
+
+[Validation receipt](gate-latency-w8/validation-eaebb3abf6.json)
+
 ## Validation of set 10 on 2026-12-24 UTC
+
+This section covers `ce39d5d9ea` (2026-12-24 UTC), arm B of set 10. Set 10 is
+void, and the section stays as the record of that commit.
 
 This is local evidence only. The seed is a local build, and no hosted CI
 run produced these results.
@@ -51,7 +96,7 @@ of six handpicked fixes. It cannot estimate the miss rate on other changes.
 The receipt also holds the comparison of one process against 8 workers of
 2026-12-24 UTC. That comparison ran at `c2cf32ab34` (2026-12-24), which
 differs from `ce39d5d9ea` (2026-12-24) in `gate-latency-w8-set-2.md` only.
-The section on worker concurrency below gives its numbers.
+The section on worker concurrency below gives its times.
 
 [Validation receipt](gate-latency-w8/validation-ce39d5d9ea.json)
 
