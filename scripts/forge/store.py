@@ -48,7 +48,7 @@ def _render(profile: Profile) -> str:
 
 def _publish(path: Path, text: str) -> None:
     # The final name appears only when the content is complete, and a link never
-    # replaces a file. An interrupted build leaves a ``.part`` file that no reader sees.
+    # replaces a file. A killed build can leave a ``.part`` file that no reader sees.
     # The process id keeps a second build off the file that this one links.
     part = path.with_suffix(f".{os.getpid()}.part")
     try:
@@ -62,8 +62,9 @@ class Forge:
     """The profile store under one directory.
 
     A version is named by its window and is never rewritten. A new version must
-    end later than every stored one, so the answer for a date up to the newest
-    stored end cannot change. For a later date a new version can still end on or
+    end later than every version in this directory, so no build changes the answer
+    for a date up to the newest stored end. A merge of two branches that each add a
+    version can, so a consumer pins the digest. For a later date a new version can still end on or
     before it, and :meth:`is_settled` is false.
     """
 

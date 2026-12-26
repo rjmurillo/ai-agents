@@ -130,7 +130,7 @@ def measure(tallies: Sequence[SessionTally]) -> Metrics:
 
 
 def halves(tallies: Sequence[SessionTally]) -> tuple[list[SessionTally], list[SessionTally]]:
-    """Split sessions into an earlier and a later half of equal size.
+    """Split sessions into an earlier and a later half. The later one gets the odd session.
 
     Returns:
         The two halves, ordered by each session's first record.

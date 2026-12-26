@@ -137,7 +137,7 @@ def _metrics(row: Mapping[str, float]) -> Metrics:
 _NO_SESSIONS = dict(zip(COLUMNS[2:], [0.0] * 7, strict=True))
 
 
-def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
+def _halves(pick: str, rows: dict[float, dict[str, float]]) -> HubHalves:
     if set(rows) == {0, 2}:
         # One session: the first half is empty.
         rows = {**rows, 1: _NO_SESSIONS}
@@ -188,10 +188,10 @@ def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> 
     if not isinstance(rows, list) or (rows and columns != list(COLUMNS)):
         message = f"hub answer columns are {columns}, expected {list(COLUMNS)}"
         raise ForgeError(message)
-    by_pick: dict[str, dict[int, dict[str, float]]] = {pick.slug: {} for pick in picks}
+    by_pick: dict[str, dict[float, dict[str, float]]] = {pick.slug: {} for pick in picks}
     for row in rows:
         try:
-            pick, half, values = str(row[0]), int(_count(row[1])), _values(row[2:])
+            pick, half, values = str(row[0]), _count(row[1]), _values(row[2:])
         except (LookupError, TypeError, ValueError, OverflowError) as exc:
             message = f"hub answer row is malformed: {exc!r}"
             raise ForgeError(message) from exc

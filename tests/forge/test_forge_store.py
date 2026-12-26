@@ -158,9 +158,13 @@ def test_a_version_without_a_field_is_refused(tmp_path: Path) -> None:
         store.load(REVIEW, WEEK.version)
 
 
-def test_a_full_disk_leaves_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("started", [True, False])
+def test_a_full_disk_leaves_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, started: bool
+) -> None:
     def fail(path: Path, *_args: str, **_kwargs: str) -> None:
-        path.touch()
+        if started:
+            path.touch()
         raise OSError(errno.ENOSPC, "disk full")
 
     monkeypatch.setattr(Path, "write_text", fail)

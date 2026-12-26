@@ -262,6 +262,7 @@ def test_hub_requests_without_output_give_no_percentile() -> None:
     rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0, 7] for half in (0, 1, 2)]
     whole = answer_of(rows)["whole"]
     expect_equal((whole["completeness"], whole["output_tokens_p50"]), (0.0, None))
+    expect_equal(whole["fresh_tokens_per_session_p50"], None)
 
 
 def test_hub_results_for_another_window_are_refused() -> None:
@@ -288,6 +289,7 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         hub_results([7]),
         hub_results([{"pick": SOL}]),
         hub_results([*hub_rows(), hub_rows()[0]]),
+        hub_results([*hub_rows()[:2], [SOL, 2.5, 40, 100, 1, 99, 230, 590, 8900]]),
         hub_results([*hub_rows(), *hub_rows("acme@high")]),
         hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580, 9000], *hub_rows()[1:]]),
         hub_results(hub_rows()[1:2]),

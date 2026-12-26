@@ -116,6 +116,13 @@ def test_an_error_rate_may_move_by_the_limit_itself(rate: float, *, verdict: boo
     expect_equal(holds(compare(left, right)), verdict)
 
 
+@pytest.mark.parametrize(("moved", "verdict"), [(0.25, True), (0.26, False)])
+def test_the_tool_mix_may_move_by_the_limit_itself(moved: float, *, verdict: bool) -> None:
+    whole = measure([tally(i) for i in range(30)])
+    right = whole | {"tool_share": {"Bash": 1 - moved, "Read": moved}}
+    expect_equal(holds(compare(whole, right)), verdict)
+
+
 def test_compare_needs_thirty_sessions_on_both_sides() -> None:
     enough, few = measure([tally(i) for i in range(30)]), measure([tally(i) for i in range(29)])
     expect(holds(compare(enough, enough)), "thirty sessions are enough")
@@ -167,6 +174,17 @@ def test_the_graded_store_follows_from_the_subject() -> None:
 def test_a_subject_its_store_never_saw_has_no_profile() -> None:
     expect_equal(build_profile(PICK, WEEK, [], {}), None)
     expect_equal(build_profile(OTHER_PICK, WEEK, [tally(1)], {OTHER_PICK.slug: None}), None)
+
+
+def test_a_pick_whose_requests_all_failed_does_not_blame_the_hub() -> None:
+    rows: list[JsonValue] = [[OTHER_PICK.slug, half, 1, 5, 5, 0, 0, 0, 0] for half in (0, 1, 2)]
+    hub = parse_results(hub_results(rows), [OTHER_PICK], WEEK)
+    built = build_profile(OTHER_PICK, WEEK, [], hub)
+    if built is None:
+        pytest.fail("no profile")
+    reasons = built["unavailable"]
+    expect_equal((reasons["completeness"], reasons["output_tokens_p50"]), (NOT_SEEN, NOT_SEEN))
+    expect_equal((reasons["tool_calls"], reasons["pr_session_rate"]), (NOT_IN_HUB, NOT_IN_HUB))
 
 
 def test_a_session_without_a_tool_call_does_not_blame_the_store() -> None:

@@ -45,10 +45,16 @@ NOT_IN_TRANSCRIPTS = "transcripts do not record failed upstream requests as a ra
 ONE_MODEL = "every hub request of a pick has the model of the pick"
 NOT_SEEN = "no record of the window holds one"
 WHY_MISSING = {
-    "hub": {"models": ONE_MODEL},
+    "hub": {
+        "models": ONE_MODEL,
+        "tool_calls": NOT_IN_HUB,
+        "tool_error_rate": NOT_IN_HUB,
+        "tool_share": NOT_IN_HUB,
+        "failure_modes": NOT_IN_HUB,
+        "pr_session_rate": NOT_IN_HUB,
+    },
     "transcripts": {"request_error_rate": NOT_IN_TRANSCRIPTS},
 }
-WHY_ANY_MISSING = {"hub": NOT_IN_HUB, "transcripts": NOT_SEEN}
 
 
 def current_picks(router: Path) -> list[Subject]:
@@ -71,8 +77,8 @@ def current_picks(router: Path) -> list[Subject]:
 
 
 def _unavailable(metrics: Metrics, source: str) -> dict[str, str]:
-    known, other = WHY_MISSING[source], WHY_ANY_MISSING[source]
-    missing = {name: known.get(name, other) for name, value in metrics.items() if value is None}
+    known = WHY_MISSING[source]
+    missing = {name: known.get(name, NOT_SEEN) for name, value in metrics.items() if value is None}
     return missing | {"usd": NO_USD, "verified_merge_rate": NO_MERGE}
 
 
