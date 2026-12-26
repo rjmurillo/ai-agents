@@ -1115,7 +1115,7 @@ def test_runtime_configuration_validates_with_pinned_lefthook() -> None:
     assert config["output"] == ["failure"]
     assert version.stdout.splitlines()[0] == _pinned_lefthook_version()
     assert validated.returncode == 0
-    assert "All good" in validated.stdout
+    assert "all good" in validated.stdout
 
 
 def test_pinned_lefthook_version_reads_the_declared_pin() -> None:
