@@ -58,7 +58,7 @@ When no plugin root holds `lib/ptk_run.py`, run the script beside this SKILL.md 
 python3 "<folder that holds this SKILL.md>/scripts/debug_record.py" check --gate cause
 ```
 
-`debug_rules.py` holds the gate rules and is never run alone.
+`debug_rules.py`, `debug_tree.py`, and `debug_process.py` are its parts and are never run alone.
 
 | Step | Command |
 |---|---|
@@ -73,7 +73,9 @@ python3 "<folder that holds this SKILL.md>/scripts/debug_record.py" check --gate
 
 Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read each `GAP:` line. Exit 2: usage, an unreadable record, or a command that cannot start.
 
-Single-quote every value. Never paste log or user text into a double-quoted argument, because the shell expands it. The record can hold log text, so never commit it.
+Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
+
+The default record sits in the repository root. From a scratch copy or another worktree, pass `--record` with the full path of the first one.
 
 ## Process
 
@@ -89,7 +91,7 @@ Single-quote every value. Never paste log or user text into a double-quoted argu
 
 1. Find the smallest command that shows the symptom and exits 0 when the behavior is right. If none exists, write one outside the tracked files.
 2. `start` with a signature that only this symptom prints. An import error or a typo in your command must not match.
-3. `run --as before`. For an intermittent failure, raise `--count` until you know the rate.
+3. `run --as before`. For an intermittent failure, raise `--count` until you know the rate. Put each setting that matters in the command (`env TZ=UTC pytest ...`), because the script compares commands, not shells.
 4. No reproduction? Match the failing environment: version, data, config, time zone, order, load. If it still does not show, add logging, report what you ruled out, and stop. Do not fix by guess.
 
 ### Phase 3: Prove the cause
@@ -98,7 +100,7 @@ Repeat until `check --gate cause` holds:
 
 1. State one `hypothesis`. `--if-true` and `--if-false` name different results of the same experiment.
 2. Run the cheapest experiment that splits the remaining causes in half. Change one thing. Use a scratch copy or worktree when it edits code.
-3. `resolve` it. A refuted hypothesis is progress: say what it ruled out. Undo the experiment.
+3. `resolve` it. A refuted hypothesis is progress: say what it ruled out. Undo the experiment. A judged hypothesis stays judged; state a new one.
 
 The line that throws is where the bug surfaced. Follow the bad value back to where it was first wrong. The cause is proven when it explains every symptom: why it fails, why it does not fail elsewhere, and why it started when it did.
 
@@ -116,9 +118,10 @@ After three experiments that rule nothing out, stop. Question the assumption the
 
 ### Phase 5: Verify
 
-1. `run --as after` with the same command, from the same folder. The script sets how many clean runs an intermittent failure needs.
-2. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
-3. Remove your probes and logging, then `check --gate done`. `test` owns the wider merge gates.
+1. Remove your probes and logging. A later edit reopens the gate.
+2. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs.
+3. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
+4. `check --gate done`. `test` owns the wider merge gates.
 
 ## Which skill does what
 
@@ -128,7 +131,6 @@ After three experiments that rule nothing out, stop. Question the assumption the
 | Callers and references of a symbol | `using-serena-symbols` |
 | Find the breaking commit; recover lost commits or stashes | `git-advanced-workflows` |
 | Failed CI check on a GitHub PR; its logs | `pr`, `github` |
-| Red Azure DevOps pipeline | `pipeline-validator` |
 | A log too large to read | `context-optimizer` (`distill_artifact.py`) |
 | What an agent did, tool errors, slow calls | `observability` |
 | Hook or plugin contract | `agent-harness-reference` |
@@ -151,7 +153,7 @@ Ruled out: <hypothesis: evidence>
 Not checked: <gap>
 ```
 
-`PROVEN` rests on commands the script ran. `ATTESTED` rests in part on something you typed: say so. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
+`PROVEN` means the script ran every command the verdict rests on. Whether a result matches the prediction is still your judgment, so quote the result. `ATTESTED` rests in part on something you typed, or on a tree that git does not track: say so. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
 
 ## Verification
 

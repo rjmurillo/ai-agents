@@ -34,13 +34,13 @@ A short report: the cause at a file and line, the experiment that proves it, the
 
 | Verdict | Meaning |
 | --- | --- |
-| `PROVEN` | Every step rests on commands the script ran |
-| `ATTESTED` | At least one step rests on something the agent typed, such as what a dashboard showed |
+| `PROVEN` | The script ran every command the verdict rests on. The agent still judges whether a result matches its prediction |
+| `ATTESTED` | At least one step rests on something the agent typed, such as what a dashboard showed, or the code is not in git |
 | `UNPROVEN` | A step has no evidence. The script prints one `GAP:` line for each |
 
 ## Advanced use
 
-`debug_record.py` keeps the evidence. It runs the commands itself and stores the result in `.project-toolkit/scratch/debug/record.json`. Pass `--record PATH` to keep a second bug apart. The record can hold log text, so do not commit it.
+`debug_record.py` keeps the evidence. It runs the commands itself and stores the result in `.project-toolkit/scratch/debug/record.json`. Pass `--record PATH` to keep a second bug apart, or to reach the record from another worktree. Any text value can be `@PATH`, which reads the text from a file, so log text never passes through a shell. The record can hold log text, so do not commit it.
 
 | Command | What it does |
 | --- | --- |
@@ -55,13 +55,15 @@ A short report: the cause at a file and line, the experiment that proves it, the
 The script refuses these shortcuts:
 
 - An experiment that ran before its prediction.
-- A fix checked with a different command, or from a different folder.
+- A fix checked with a different command, folder, or timeout.
+- Code that changed after the last green run. A commit of the same code is not a change.
+- A judged hypothesis that is judged again.
 - Too few clean runs. For a test that failed 5 of 20 runs, it asks for 11 clean runs, which keeps the chance of luck under 5 percent.
-- A clean rerun that follows a failed run of the same code.
+- A clean rerun that follows a failed run of the same code, even after a second `fix` entry.
 
 Exit codes: 0 when the step is recorded or the gate holds, 1 when the evidence does not hold, 2 for a usage error, an unreadable record, or a command that cannot start.
 
-`debug_rules.py` holds the gate rules. The skill also ships `references/instruments.md`, which maps each kind of symptom (tests, regressions, logs, CI, browser, containers, git state, hangs, network, data, production) to a first command and a common trap.
+`debug_rules.py` holds the gate rules, `debug_tree.py` names the exact code that a run saw, and `debug_process.py` runs one command with a time limit. None of them writes to your git index or history. The skill also ships `references/instruments.md`, which maps each kind of symptom (tests, regressions, logs, CI, browser, containers, git state, hangs, network, data, production) to a first command and a common trap.
 
 ## Where it runs
 

@@ -23,7 +23,8 @@ Record = dict[str, Any]
 
 
 def _same_check(left: Record, right: Record) -> bool:
-    return bool(left["argv"] == right["argv"] and left["cwd"] == right["cwd"])
+    # The timeout is part of the check: a shorter one can turn a slow run into a "hang".
+    return all(left[key] == right[key] for key in ("argv", "cwd", "timeout"))
 
 
 def _runs(record: Record, kind: str) -> list[Record]:
@@ -31,12 +32,13 @@ def _runs(record: Record, kind: str) -> list[Record]:
 
 
 def reproduction(record: Record) -> list[Record]:
-    """Return every `before` run of the check that last showed the symptom."""
+    """Return every `before` run of the check that last showed the symptom, on that code."""
     before = _runs(record, BEFORE)
     shown = [run for run in before if run["hits"] > 0]
     if not shown:
         return []
-    return [run for run in before if _same_check(run, shown[-1])]
+    last = shown[-1]
+    return [run for run in before if _same_check(run, last) and run["tree"] == last["tree"]]
 
 
 def runs_needed(hits: int, attempts: int) -> int:
@@ -78,20 +80,27 @@ def cause_gaps(record: Record) -> list[str]:
     return gaps
 
 
-def _after_gaps(record: Record, before: list[Record]) -> list[str]:
+def _after_runs(record: Record) -> list[Record]:
+    """Return every `after` run of the reproduction on the code that ran last.
+
+    Pooling by code, and not by time, keeps a red run in view after a clean rerun
+    and after a second `fix` entry.
+    """
+    before = reproduction(record)
+    if not before:
+        return []
+    after = [run for run in _runs(record, AFTER) if _same_check(run, before[-1])]
+    return [run for run in after if run["tree"] == after[-1]["tree"]]
+
+
+def _after_gaps(record: Record, before: list[Record], tree: str) -> list[str]:
     fix = record["fix"]
-    after = [
-        run
-        for run in _runs(record, AFTER)
-        if _same_check(run, before[-1]) and run["seq"] > fix["seq"]
-    ]
-    if not after:
+    after = _after_runs(record)
+    if not after or after[-1]["seq"] < fix["seq"]:
         return [
-            "the reproduction did not run again after the fix, with the same command and folder"
+            "the reproduction did not run again after the fix, with the same command, "
+            "folder, and timeout"
         ]
-    latest = after[-1]
-    # Pool every run of the same tree, so a clean rerun cannot hide a red one.
-    after = [run for run in after if run["tree"] == latest["tree"]]
     gaps = []
     if any(run["hits"] for run in after):
         gaps.append("the symptom still shows after the fix")
@@ -101,25 +110,38 @@ def _after_gaps(record: Record, before: list[Record]) -> list[str]:
     done = sum(run["count"] for run in after)
     if done < needed:
         gaps.append(f"{done} clean run(s) can be luck at this failure rate: {needed} are needed")
-    unchanged = bool(latest["tree"]) and latest["tree"] == before[-1]["tree"]
-    if unchanged and not fix["outside_tree"]:
-        gaps.append("no tracked or new file changed between the red and the green run")
+    verified = after[-1]["tree"]
+    if verified and verified == before[-1]["tree"] and not fix["outside_tree"]:
+        gaps.append("no file changed between the red and the green run")
+    if verified != tree:
+        gaps.append("the code changed after the last green run: run `after` again")
     return gaps
 
 
-def done_gaps(record: Record) -> list[str]:
-    """Return what is missing before the fix counts as verified."""
+def done_gaps(record: Record, tree: str) -> list[str]:
+    """Return what is missing before the fix counts as verified on the current *tree*."""
     gaps = cause_gaps(record)
     if record["fix"] is None:
         return [*gaps, "no fix is recorded"]
     before = reproduction(record)
     if before:
-        gaps.extend(_after_gaps(record, before))
+        gaps.extend(_after_gaps(record, before, tree))
     return gaps
 
 
 def is_attested(record: Record, gate: str) -> bool:
-    """Return whether the gate rests on a typed observation and not on a run."""
-    ids = {h["run"] for h in record["hypotheses"] if h["verdict"] == CONFIRMED}
-    kinds = {BEFORE, AFTER} if gate == "done" else {BEFORE}
-    return any(run["manual"] and (run["id"] in ids or run["as"] in kinds) for run in record["runs"])
+    """Return whether a gate that holds rests on something the script did not see.
+
+    That is a typed observation, or a fix outside git, where no tree id shows the change.
+    """
+    cause = record["cause"]
+    cited = {item.removeprefix("run:") for item in cause["evidence"]}
+    cited |= {h["run"] for h in record["hypotheses"] if h["id"] == cause["hypothesis"]}
+    used = [run for run in record["runs"] if run["id"] in cited]
+    used += [run for run in reproduction(record) if run["hits"]]
+    if gate == "done":
+        after = _after_runs(record)
+        used += after
+        if not after[-1]["tree"]:
+            return True
+    return any(run["manual"] for run in used)

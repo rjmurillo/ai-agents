@@ -105,6 +105,7 @@ def test_a_different_failure_does_not_count_as_the_symptom(repo: Path) -> None:
     start(repo)
     done = call(repo, "run", "--as", "before", "--", sys.executable, "-c", "import nope_missing")
     assert done.returncode == EVIDENCE
+    assert "not a reproduction" in done.stdout
 
 
 def test_fix_is_refused_before_the_cause_is_proven(repo: Path) -> None:
@@ -130,6 +131,7 @@ def test_an_experiment_that_ran_before_its_prediction_is_refused(repo: Path) -> 
     ok(repo, "hypothesis", "--claim", "c", "--if-true", "a", "--if-false", "b")
     done = call(repo, "resolve", "--id", "H1", "--verdict", "confirmed", "--run", "R1")
     assert done.returncode == EVIDENCE
+    assert "tests no prediction" in done.stdout
     assert record(repo)["hypotheses"][0]["verdict"] == "open"
 
 
@@ -227,7 +229,7 @@ def test_green_without_a_change_is_a_gap_unless_the_fix_is_outside_the_tree(repo
     ok(repo, "run", "--as", "after", "--", *command)
     done = call(repo, "check", "--gate", "done")
     assert done.returncode == EVIDENCE
-    assert "no tracked or new file changed" in done.stdout
+    assert "no file changed" in done.stdout
     ok(repo, "fix", "--change", "remove flag", "--no-test", "config", "--outside-tree", "a flag")
     ok(repo, "run", "--as", "after", "--", *command)
     assert "VERDICT: PROVEN" in ok(repo, "check", "--gate", "done")
@@ -286,7 +288,16 @@ def test_start_never_overwrites_a_record(repo: Path) -> None:
     assert record(repo)["symptom"]["expected"] == "ok"
 
 
-@pytest.mark.parametrize("content", ["not json", "[]", "{}"])
+@pytest.mark.parametrize(
+    "content",
+    [
+        "not json",
+        "[]",
+        "{}",
+        '{"symptom": {}, "runs": null, "hypotheses": [], "cause": null, "fix": null,'
+        ' "ignored": [], "seq": 0}',
+    ],
+)
 def test_an_unreadable_record_exits_2(repo: Path, content: str) -> None:
     path = repo.parent / "bad.json"
     path.write_text(content, encoding="utf-8")
@@ -318,4 +329,114 @@ def test_it_works_outside_a_git_repository(tmp_path: Path) -> None:
     prove_cause(tmp_path)
     fix(tmp_path)
     ok(tmp_path, "run", "--as", "after", "--", *CHECK)
-    assert "VERDICT: PROVEN" in ok(tmp_path, "check", "--gate", "done")
+    # Without git, no tree id shows that the code changed.
+    assert "VERDICT: ATTESTED" in ok(tmp_path, "check", "--gate", "done")
+
+
+def green(repo: Path) -> None:
+    start(repo)
+    ok(repo, "run", "--as", "before", "--", *CHECK)
+    prove_cause(repo)
+    fix(repo)
+    ok(repo, "run", "--as", "after", "--", *CHECK)
+
+
+def test_reverting_the_fix_after_the_green_run_reopens_the_gate(repo: Path) -> None:
+    green(repo)
+    (repo / "check.py").write_text(BROKEN, encoding="utf-8")
+    done = call(repo, "check", "--gate", "done")
+    assert done.returncode == EVIDENCE
+    assert "changed after the last green run" in done.stdout
+
+
+def test_a_commit_of_the_verified_code_keeps_the_verdict(repo: Path) -> None:
+    green(repo)
+    _git(repo, "commit", "-aqm", "fix")
+    assert "VERDICT: PROVEN" in ok(repo, "check", "--gate", "done")
+
+
+def test_the_script_leaves_the_index_and_objects_alone(repo: Path) -> None:
+    (repo / "new.py").write_text("x = 1\n", encoding="utf-8")
+    before = (_git(repo, "status", "--porcelain"), _git(repo, "count-objects"))
+    start(repo)
+    ok(repo, "run", "--as", "before", "--", *CHECK)
+    assert (_git(repo, "status", "--porcelain"), _git(repo, "count-objects")) == before
+
+
+def test_a_log_that_the_check_writes_is_not_a_code_change(repo: Path) -> None:
+    noisy = "import sys,time; open('app.log','a').write(str(time.time_ns())); "
+    (repo / "check.py").write_text(noisy + BROKEN, encoding="utf-8")
+    _git(repo, "commit", "-aqm", "noisy")
+    start(repo)
+    ok(repo, "run", "--as", "before", "--", *CHECK)
+    prove_cause(repo)
+    ok(repo, "fix", "--change", "none", "--no-test", "none")
+    call(repo, "run", "--as", "after", "--", *CHECK)
+    assert "no file changed" in call(repo, "check", "--gate", "done").stdout
+    (repo / "check.py").write_text(noisy + FIXED, encoding="utf-8")
+    ok(repo, "run", "--as", "after", "--", *CHECK)
+    assert "VERDICT: PROVEN" in ok(repo, "check", "--gate", "done")
+
+
+def test_a_judged_hypothesis_cannot_be_judged_again(repo: Path) -> None:
+    start(repo)
+    ok(repo, "hypothesis", "--claim", "c", "--if-true", "a", "--if-false", "b")
+    ok(repo, "run", "--as", "experiment", "--count", "1", "--", *CHECK)
+    ok(repo, "resolve", "--id", "H1", "--verdict", "refuted", "--run", "R1")
+    done = call(repo, "resolve", "--id", "H1", "--verdict", "confirmed", "--run", "R1")
+    assert done.returncode == USAGE
+    assert record(repo)["hypotheses"][0]["verdict"] == "refuted"
+
+
+def test_text_comes_from_a_file_with_an_at_sign(repo: Path) -> None:
+    text = "can't $(touch pwned) `x`"
+    (repo.parent / "actual.txt").write_text(text + "\n", encoding="utf-8")
+    ok(repo, "start", "--expected", "ok", "--actual", "@../actual.txt", "--hang")
+    assert record(repo)["symptom"]["actual"] == text
+    done = call(repo, "hypothesis", "--claim", "@../no", "--if-true", "a", "--if-false", "b")
+    assert done.returncode == USAGE
+
+
+def test_crlf_output_matches_a_line_end(repo: Path) -> None:
+    start(repo, signature="BOOM$")
+    probe = "import sys; sys.stdout.buffer.write(b'BOOM\\r\\nend')"
+    ok(repo, "run", "--as", "before", "--", sys.executable, "-c", probe)
+
+
+def test_paths_resolve_from_the_current_folder(repo: Path) -> None:
+    folder = repo / "pkg"
+    folder.mkdir()
+    (folder / "test_mod.py").write_text("x = 1\n", encoding="utf-8")
+    ok(folder, "start", "--expected", "ok", "--actual", "boom", "--signature", SIGNATURE)
+    ok(folder, "run", "--as", "before", "--", sys.executable, "../check.py")
+    ok(folder, "hypothesis", "--claim", "c", "--if-true", "a", "--if-false", "b")
+    ok(folder, "run", "--as", "experiment", "--count", "1", "--", sys.executable, "../check.py")
+    ok(folder, "resolve", "--id", "H1", "--verdict", "confirmed", "--run", "R2")
+    ok(folder, "cause", "--claim", "c", "--hypothesis", "H1", "--evidence", "test_mod.py:1")
+    assert call(folder, "fix", "--change", "c", "--test", ".").returncode == USAGE
+    ok(folder, "fix", "--change", "c", "--test", "test_mod.py::test_x")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+def test_a_terminated_script_takes_its_command_with_it(repo: Path) -> None:
+    start(repo)
+    marker = repo.parent / "lived"
+    probe = f"import time; print('up', flush=True); time.sleep(3); open({str(marker)!r},'w')"
+    process = subprocess.Popen(
+        [sys.executable, str(SCRIPT), "run", "--as", "before", "--", sys.executable, "-c", probe],
+        cwd=repo,
+    )
+    time.sleep(1.5)
+    process.terminate()
+    assert process.wait(timeout=30) != 0
+    time.sleep(3)
+    assert not marker.exists()
+
+
+def test_the_artifact_root_override_moves_the_default_record(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AI_AGENTS_ARTIFACT_ROOT", str(tmp_path / "artifacts"))
+    start(repo)
+    assert (tmp_path / "artifacts" / "scratch" / "debug" / "record.json").is_file()
+    assert not (repo / ".project-toolkit").exists()

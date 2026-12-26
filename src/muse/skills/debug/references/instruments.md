@@ -26,7 +26,7 @@ Reading is safe. A restart, `prune`, `gc`, `reset`, or reload can destroy eviden
 
 ## CI fails and local passes
 
-- First: read the failing job's log, not the summary. `pr` and `github` hold the scripts.
+- First: read the failing job's log, not the summary. `pr` and `github` hold the GitHub scripts. For Azure DevOps, read the log with the tool this host has. `pipeline-validator` edits and pushes, so only the user starts it.
 - Then list the differences: runtime version, OS, clean checkout, missing untracked file, secret, locale, parallelism, base branch that moved.
 - Trap: check whether the same job is red on the base branch before you blame the change.
 
@@ -43,7 +43,7 @@ Reading is safe. A restart, `prune`, `gc`, `reset`, or reload can destroy eviden
 
 - First: `docker ps -a`, `docker logs NAME`, and `docker inspect NAME` for `State.ExitCode`, `State.OOMKilled`, and `State.Error`.
 - Exit 0: the main process finished. 1 or 2: the program failed. 126 or 127: the entrypoint is not executable or not found. 137: killed, often out of memory. 139: segmentation fault. 143: asked to stop.
-- Exits at once: `docker run --rm -it --entrypoint sh IMAGE`, then run the real command by hand.
+- Exits at once: `docker run --rm --entrypoint sh IMAGE -c 'COMMAND'` runs the real command by hand, with the same mounts and environment. Add `-it` only in a terminal.
 - Compare the resolved config (`docker compose config`), mounts, user, and environment with what you expect.
 - Trap: `localhost` inside a container is the container. A mount can hide files that the image holds.
 
@@ -56,11 +56,12 @@ Reading is safe. A restart, `prune`, `gc`, `reset`, or reload can destroy eviden
 
 ## Hang, high CPU, or high memory
 
-- First: what is it waiting on? Take a stack dump: `py-spy dump --pid PID`, `jstack PID`, `kill -QUIT PID` for Go or the JVM, or `gdb -p PID`. Take two, seconds apart: the same stack means blocked, a changing stack means busy.
+- First: what is it waiting on? Take a stack dump: `py-spy dump --pid PID`, `jstack PID`, or `gdb -batch -ex 'thread apply all bt' -p PID`. Take two, seconds apart: the same stack means blocked, a changing stack means busy.
 - Waiting on the system: `strace -f -p PID`, `lsof -p PID`, `ss -tnp`.
 - Growing memory: compare two heap snapshots under the same load, not one.
 - Slow: profile first. The cause is where the time goes, not where the code looks slow.
-- Trap: attaching a debugger can change timing and hide a race.
+- Go prints every stack on `kill -QUIT PID` and then exits, so it is a last look, not a probe.
+- Trap: attaching a debugger pauses the process, changes timing, and can hide a race.
 
 ## Network and services
 
