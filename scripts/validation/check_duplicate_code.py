@@ -19,6 +19,12 @@ that ref, intersected with the working-tree baseline. A branch that hand-edits
 the baseline to cover its own new duplication still fails (same loophole closed
 as ``check_nl_structural_debt.py``, issue #6506).
 
+jscpd 5.4.4 changed the fingerprint and writes version 2 baselines. Version 1
+fingerprints cannot be compared with version 2 ones, so when the fork point still
+holds version 1 the ceiling comes from a scan of the fork-point tree with the
+current runner. The branch controls neither input. That scan may not hold more
+clones in total than the version 1 file allowed. Any other version fails.
+
 The jscpd runner is the locked npm package's JavaScript entry point under the
 repository's ``node_modules``. The environment cannot choose the executable
 (CWE-426); tests patch ``resolve_runner``. The checker never downloads tools.
@@ -43,7 +49,8 @@ from pathlib import Path
 
 CONFIG_NAME = ".jscpd.json"
 BASELINE_NAME = ".jscpd-baseline.json"
-BASELINE_VERSION = 1
+BASELINE_VERSION = 2
+LEGACY_VERSION = 1
 RUN_TIMEOUT_SECONDS = 600
 MAX_REPORTED = 40
 
@@ -66,15 +73,20 @@ class Delta:
     stale: Fingerprints
 
 
-def parse_baseline(text: str, source: str) -> Fingerprints:
+def parse_baseline(text: str, source: str, version: int = BASELINE_VERSION) -> Fingerprints:
     """Parse jscpd baseline JSON, rejecting any shape the gate cannot trust."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise GateError(f"{source}: invalid JSON: {exc}", 2) from exc
     prints = data.get("fingerprints") if isinstance(data, dict) else None
-    if not isinstance(data, dict) or data.get("version") != BASELINE_VERSION:
-        raise GateError(f"{source}: expected an object with version {BASELINE_VERSION}", 2)
+    found = data.get("version") if isinstance(data, dict) else None
+    if type(found) is not int or found != version:
+        raise GateError(
+            f"{source}: expected an object with version {version}, found {found!r} "
+            "(see 'Baseline versions' in docs/duplicate-code-detection.md)",
+            2,
+        )
     if not isinstance(prints, dict) or not all(
         isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v > 0
         for k, v in prints.items()
@@ -245,8 +257,52 @@ def _print_new_clones(root: Path, runner: list[str], ceiling: Fingerprints) -> N
         print(f"WARNING: clone diagnostics unavailable: {exc}", file=sys.stderr)
 
 
-def base_ref_baseline(root: Path, ref: str) -> Fingerprints | None:
-    """Return the baseline at the fork point, or None if the file did not exist there."""
+def _is_legacy(text: str) -> bool:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    version = data.get("version") if isinstance(data, dict) else None
+    return type(version) is int and version == LEGACY_VERSION
+
+
+def scan_commit(root: Path, runner: list[str], commit: str) -> Fingerprints:
+    """Scan the tree of ``commit`` with its own config and the current runner.
+
+    A private ``--shared`` clone holds the tree, so the repository's index,
+    worktree list, and hooks stay out of it.
+    """
+    with tempfile.TemporaryDirectory(prefix="jscpd-gate-tree-") as tmp:
+        tree = Path(tmp) / "tree"
+        clone = ["clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--single-branch"]
+        checkout = ["-C", str(tree), "checkout", "--quiet", "--detach", commit]
+        for step in ([*clone, str(root), str(tree)], checkout):
+            if _run(["git", "-c", f"core.hooksPath={os.devnull}", *step], root).returncode != 0:
+                raise GateError(f"git cannot check out the tree at {commit[:12]}", 3)
+        return scan(tree, runner, {})[0]
+
+
+def migrated_ceiling(
+    root: Path, runner: list[str], commit: str, legacy: Fingerprints
+) -> Fingerprints:
+    """Derive a current-version ceiling for a fork point that holds a legacy baseline."""
+    print(
+        f"{BASELINE_NAME} at {commit[:12]} has version {LEGACY_VERSION}; "
+        "scanning that tree for the ceiling."
+    )
+    prints = scan_commit(root, runner, commit)
+    found, allowed = sum(prints.values()), sum(legacy.values())
+    if found > allowed:
+        raise GateError(
+            f"the tree at {commit[:12]} holds {found} clones but its baseline allows "
+            f"{allowed}; merge the base branch to get a version {BASELINE_VERSION} baseline",
+            2,
+        )
+    return prints
+
+
+def base_ref_baseline(root: Path, runner: list[str], ref: str) -> Fingerprints | None:
+    """Return the ceiling at the fork point, or None if no baseline existed there."""
     git = ["git", "-C", str(root)]
     merge_base = _run([*git, "merge-base", "HEAD", ref], root)
     if merge_base.returncode != 0:
@@ -258,7 +314,11 @@ def base_ref_baseline(root: Path, ref: str) -> Fingerprints | None:
     shown = _run([*git, "show", f"{commit}:{BASELINE_NAME}"], root)
     if shown.returncode != 0:
         raise GateError(f"git cannot read {BASELINE_NAME} at {commit[:12]}", 3)
-    return parse_baseline(shown.stdout, f"{BASELINE_NAME} at {ref}")
+    source = f"{BASELINE_NAME} at {ref}"
+    if _is_legacy(shown.stdout):
+        legacy = parse_baseline(shown.stdout, source, LEGACY_VERSION)
+        return migrated_ceiling(root, runner, commit, legacy)
+    return parse_baseline(shown.stdout, source)
 
 
 def _fail_lines(delta: Delta) -> list[str]:
@@ -305,7 +365,7 @@ def run_gate(root: Path, args: argparse.Namespace) -> int:
     if not baseline_path.is_file():
         raise GateError(f"{BASELINE_NAME} not found; bootstrap with --init", 2)
     working = parse_baseline(baseline_path.read_text(encoding="utf-8"), BASELINE_NAME)
-    base = base_ref_baseline(root, args.base_ref) if args.base_ref else None
+    base = base_ref_baseline(root, runner, args.base_ref) if args.base_ref else None
     ceiling = compute_ceiling(working, base)
 
     current, sources = scan(root, runner, ceiling)

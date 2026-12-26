@@ -44,5 +44,31 @@ block in the same change.
 `--base-ref` caps the ceiling at the fork-point baseline, so a branch cannot
 hand-edit the baseline to hide new duplication.
 
+## Baseline versions
+
+The gate reads and writes version 2 baselines, the format of jscpd 5.4.4.
+Version 2 fingerprints hash only the code tokens of a clone, so they cannot be
+compared with version 1 fingerprints.
+
+When the fork point still holds a version 1 baseline, `--base-ref` does not
+compare against that file. It checks out the fork-point tree in a temporary
+clone and scans it with the locked runner and the fork point's `.jscpd.json`.
+The result is the ceiling, so regenerating the baseline on a branch still cannot
+hide a new clone. The gate stops with exit code 2 if that tree holds more clones
+in total than the version 1 file allowed. Any other version also exits 2.
+
+If your branch still has a version 1 `.jscpd-baseline.json`, merge `main` and
+take its file, then run `--prune` if entries are stale.
+
+The one-time migration, run on a tree with no Python changes, was:
+
+```bash
+mv .jscpd-baseline.json /tmp/jscpd-baseline-v1.json
+uv run python scripts/validation/check_duplicate_code.py --init
+uv run python scripts/validation/check_duplicate_code.py --base-ref origin/main
+```
+
+The last command proves that the new file adds nothing to the fork point.
+
 Exit codes follow ADR-035: 0 ok, 1 duplication grew or baseline stale,
 2 config error, 3 jscpd or git failure.

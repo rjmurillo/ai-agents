@@ -32,10 +32,13 @@ class TestBaselineParsing:
         [
             "not json",
             "[]",
-            '{"version": 2, "fingerprints": {}}',
-            '{"version": 1, "fingerprints": []}',
-            '{"version": 1, "fingerprints": {"a": 0}}',
-            '{"version": 1, "fingerprints": {"a": true}}',
+            '{"version": 1, "fingerprints": {}}',
+            '{"version": 3, "fingerprints": {}}',
+            '{"version": 2.0, "fingerprints": {}}',
+            '{"fingerprints": {}}',
+            '{"version": 2, "fingerprints": []}',
+            '{"version": 2, "fingerprints": {"a": 0}}',
+            '{"version": 2, "fingerprints": {"a": true}}',
         ],
     )
     def test_rejects_untrusted_shapes_with_config_error(self, text: str) -> None:
@@ -85,7 +88,7 @@ def _fake_jscpd(
         "a = sys.argv\n"
         "if '--update-baseline' in a:\n"
         "    p = a[a.index('--baseline') + 1]\n"
-        f"    json.dump({{'version': 1, 'fingerprints': {fingerprints!r}}}, open(p, 'w'))\n"
+        f"    json.dump({{'version': 2, 'fingerprints': {fingerprints!r}}}, open(p, 'w'))\n"
         "    out = a[a.index('-o') + 1]\n"
         "    json.dump({'statistics': {'total': {'sources': 2}}}, "
         "open(out + '/jscpd-report.json', 'w'))\n"
@@ -498,3 +501,94 @@ class TestRealJscpd:
         (authored / "hand_written.py").unlink()
         (bundled / "authored.py").write_text(self.BLOCK, encoding="utf-8")
         assert gate.main([str(repo)]) == 1
+
+
+def _legacy(prints: dict[str, object]) -> str:
+    return json.dumps({"version": 1, "fingerprints": prints})
+
+
+class TestLegacyBase:
+    """A version 1 fork point under a version 2 tree, with the real detector."""
+
+    BASELINE = ".jscpd-baseline.json"
+
+    def _migrating_repo(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base_text: str
+    ) -> Path:
+        """Fork point: one recorded clone and ``base_text``. Tree: the migrated baseline."""
+        _use_runner(monkeypatch, TestRealJscpd._real_runner())
+        repo = tmp_path / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        shutil.copy(REPO_ROOT / ".jscpd.json", repo / ".jscpd.json")
+        for name in ("first.py", "second.py"):
+            (repo / "scripts" / name).write_text(TestRealJscpd.BLOCK, encoding="utf-8")
+        (repo / self.BASELINE).write_text(base_text, encoding="utf-8")
+        _commit_base(repo)
+        self._regenerate(repo)
+        return repo
+
+    def _regenerate(self, repo: Path) -> None:
+        (repo / self.BASELINE).unlink()
+        assert gate.main([str(repo), "--init"]) == 0
+
+    @staticmethod
+    def _add_clone(repo: Path) -> None:
+        block = TestRealJscpd.BLOCK.replace("*", "-").replace("def f", "def g")
+        for name in ("third.py", "fourth.py"):
+            (repo / "scripts" / name).write_text(block, encoding="utf-8")
+
+    def test_passes_when_nothing_grew(self, tmp_path, monkeypatch, capsys) -> None:
+        repo = self._migrating_repo(tmp_path, monkeypatch, _legacy({"old-hash": 1}))
+        assert gate.main([str(repo), "--base-ref", "main"]) == 0
+        assert "scanning that tree for the ceiling" in capsys.readouterr().out
+
+    def test_new_clone_with_regenerated_baseline_fails(self, tmp_path, monkeypatch, capsys) -> None:
+        repo = self._migrating_repo(tmp_path, monkeypatch, _legacy({"old-hash": 1}))
+        self._add_clone(repo)
+        self._regenerate(repo)
+        assert gate.main([str(repo)]) == 0
+        capsys.readouterr()
+        assert gate.main([str(repo), "--base-ref", "main"]) == 1
+        output = capsys.readouterr().out
+        assert "The baseline may not grow" in output
+        assert "third.py" in output
+        assert "first.py" not in output
+
+    def test_prune_only_shrinks(self, tmp_path, monkeypatch) -> None:
+        repo = self._migrating_repo(tmp_path, monkeypatch, _legacy({"old-hash": 1}))
+        before = (repo / self.BASELINE).read_text(encoding="utf-8")
+        self._add_clone(repo)
+        assert gate.main([str(repo), "--base-ref", "main", "--prune"]) == 1
+        assert (repo / self.BASELINE).read_text(encoding="utf-8") == before
+        for name in ("second.py", "third.py", "fourth.py"):
+            (repo / "scripts" / name).unlink()
+        assert gate.main([str(repo), "--base-ref", "main", "--prune"]) == 0
+        saved = json.loads((repo / self.BASELINE).read_text(encoding="utf-8"))
+        assert saved == {"version": 2, "fingerprints": {}}
+
+    @pytest.mark.parametrize(
+        ("base_text", "message"),
+        [
+            (_legacy({}), "holds 1 clones but its baseline allows 0"),
+            (_legacy({"old-hash": 0}), "must map strings to positive integers"),
+            ('{"version": 3, "fingerprints": {}}', "expected an object with version 2, found 3"),
+            ('{"version": true, "fingerprints": {}}', "found True"),
+            ("[]", "found None"),
+            ("not json", "invalid JSON"),
+        ],
+    )
+    def test_untrusted_base_is_config_error(
+        self, base_text, message, tmp_path, monkeypatch, capsys
+    ) -> None:
+        repo = self._migrating_repo(tmp_path, monkeypatch, base_text)
+        assert gate.main([str(repo), "--base-ref", "main"]) == 2
+        assert message in capsys.readouterr().err
+
+    @pytest.mark.parametrize("is_repo", [False, True])
+    def test_unavailable_tree_is_external_error(self, is_repo, tmp_path) -> None:
+        repo = _repo(tmp_path, {})
+        if is_repo:
+            _commit_base(repo)
+        with pytest.raises(gate.GateError, match="cannot check out") as exc:
+            gate.scan_commit(repo, ["unused"], "0" * 40)
+        assert exc.value.code == 3
