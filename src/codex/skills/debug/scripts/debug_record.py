@@ -164,16 +164,21 @@ def cmd_run(args: argparse.Namespace, root: Path) -> int:
     compared = args.kind != rules.EXPERIMENT
     old = _snapshot(args, record, root) if compared else None
     codes, hits, shown = _run_all(args, record["symptom"])
-    new = _snapshot(args, record, root) if compared else None
+    new, lost = None, None
+    try:
+        new = _snapshot(args, record, root) if compared else None
+    except (RefusedError, OSError) as error:
+        # The command can take minutes, so keep its result where no rule compares the code.
+        lost = str(error).removeprefix("debug_record: ")
     # Load again: the command can take minutes, and another call may have written since.
     record = store.load(args.record)
     # A file the check itself writes is output, not a fix.
-    written = sorted(trees.changed(old or {}, new or {}) - set(record["ignored"]))
+    written = [] if lost else sorted(trees.changed(old or {}, new or {}) - set(record["ignored"]))
     record["ignored"] += written
     entry = {
         "id": f"R{len(record['runs']) + 1}",
         "seq": _next_seq(record),
-        "as": args.kind,
+        "as": rules.EXPERIMENT if lost else args.kind,
         "argv": args.argv,
         "cwd": str(Path.cwd()),
         "timeout": args.timeout,
@@ -188,8 +193,11 @@ def cmd_run(args: argparse.Namespace, root: Path) -> int:
     store.save(args.record, record)
     seen = {str(code) for code in codes if code is not None}
     seen |= {"timeout"} if None in codes else set()
-    print(f"{shown}\nRUN: {entry['id']} {args.kind}\nSYMPTOM: {hits} of {args.count} runs")
+    print(f"{shown}\nRUN: {entry['id']} {entry['as']}\nSYMPTOM: {hits} of {args.count} runs")
     print(f"EXIT_CODES: {' '.join(sorted(seen))}")
+    if lost:
+        message = f"{entry['id']} is only an experiment: run `{args.kind}` again. {lost}"
+        raise RefusedError(message)
     if written:
         print(
             f"NOT_COUNTED: {', '.join(written)} changed during the run, so an edit there is no fix"
