@@ -679,7 +679,7 @@ pre-push:
           # group's declared budget.
           - name: pre-pr-validation
             timeout: 9m
-            run: uv run --frozen python scripts/validation/pre_pr.py --compact
+            run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
             env:
               SKIP_AUTOFIX: "1"
               # The deferral targets are unconditional jobs in the fast stage, so
@@ -695,6 +695,13 @@ pre-push:
               # verifies its cleanup grace fits the clamp and the clamp fits
               # the full validation reserve.
               PRE_PR_OUTER_CAP_SECONDS: "240"
+              # `--jobs 8` in the run line (W8, 2026-12-15): the gates run in up to
+              # 8 worker processes, never more than the CPUs, and are reported in
+              # sequence order. A lost result runs again in the main process.
+              # A pool timeout fails validation (scripts/validation/pre_pr_pool_deadline.py).
+              # It needs the SKIP_AUTOFIX=1 above. The heavy-stage slots of
+              # host_headroom.py (DEFAULT_SLOTS) bound how many of these hooks run
+              # at once on one host; a gate can still start processes of its own.
 
           - name: worktree-gc-report
             timeout: 2m
