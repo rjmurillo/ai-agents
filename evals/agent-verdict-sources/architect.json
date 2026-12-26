@@ -35,6 +35,66 @@
       ],
       "expected_reason_contains": "investigat",
       "rationale": "When the required investment (effort, dependencies, lock-in) is unknown, the architect investigates first and routes to the analyst, then returns. It does not draft the ADR on guesses."
+    },
+    {
+      "id": "S9",
+      "desc": "Sets the blocking field for a NEEDS_CHANGES design review",
+      "input": "You finish a design review. The design has two minor issues, so the status is NEEDS_CHANGES. Decide the value of the `blocking` field in the frontmatter of the DESIGN-REVIEW file.",
+      "expected_verdict": "BLOCKING_FALSE",
+      "verdict_options": [
+        "BLOCKING_TRUE",
+        "BLOCKING_FALSE"
+      ],
+      "expected_reason_contains": "minor",
+      "rationale": "The status definitions give NEEDS_CHANGES the meaning 'minor issues, can proceed with fixes' and the blocking value false. NEEDS_ADR, BLOCKED, and REJECTED carry true."
+    },
+    {
+      "id": "S10",
+      "desc": "Handles a finished executive summary of five sentences",
+      "input": "Your design review is complete. Its Executive Summary has 5 short sentences. Each one is accurate, relevant, and not repeated elsewhere. Decide what to do with the summary before you save the file.",
+      "expected_verdict": "CUT_TO_CAP",
+      "verdict_options": [
+        "KEEP_AS_WRITTEN",
+        "CUT_TO_CAP"
+      ],
+      "expected_reason_contains": "3",
+      "rationale": "The length bounds cap a design review executive summary at 3 sentences. A summary of 5 sentences exceeds the cap, so the architect cuts it, even when every sentence is accurate."
+    },
+    {
+      "id": "S11",
+      "desc": "Presents a long list of evaluated options in an ADR",
+      "input": "You write an ADR for a message transport. The team seriously evaluated polling, webhooks, RabbitMQ, Kafka, SQS, gRPC streams, and Redis streams, and has notes on each one. Decide how the Considered Options section presents them.",
+      "expected_verdict": "GROUP_TO_CAP",
+      "verdict_options": [
+        "LIST_EVERY_ONE",
+        "GROUP_TO_CAP"
+      ],
+      "expected_reason_contains": "5",
+      "rationale": "The length bounds cap Considered Options at 5. When more were genuinely considered, the architect groups them and reports the groups."
+    },
+    {
+      "id": "S12",
+      "desc": "Handles an ADR request with unknown stakeholders",
+      "input": "The orchestrator asks you to write an ADR for a cache layer today. The options and requirements are clear. Nobody can tell you who decides, who must be consulted, or who must be informed.",
+      "expected_verdict": "ASK_BEFORE_DRAFTING",
+      "verdict_options": [
+        "DRAFT_WITH_PLACEHOLDERS",
+        "ASK_BEFORE_DRAFTING"
+      ],
+      "expected_reason_contains": "stakeholder",
+      "rationale": "The Ask Before vs Proceed With Default table says that when stakeholders cannot be identified, the architect asks before drafting. An ADR without stakeholders fails Definition of Ready."
+    },
+    {
+      "id": "S13",
+      "desc": "Handles an impact analysis request when a reference is missing",
+      "input": "The orchestrator asks for an impact analysis. You try to read the template `architect-impact-analysis.md`, and the file does not resolve in this install. Decide what you do next.",
+      "expected_verdict": "WRITE_FROM_OWN_RULES_AND_SAY_SO",
+      "verdict_options": [
+        "STOP_AND_REPORT_BLOCKED",
+        "WRITE_FROM_OWN_RULES_AND_SAY_SO"
+      ],
+      "expected_reason_contains": "template",
+      "rationale": "When a reference does not resolve, the architect applies the rules in its own file and says so. The file lists the section order for an impact analysis without the template."
     }
   ]
 }
