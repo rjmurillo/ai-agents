@@ -72,7 +72,7 @@ and 3 are on the branch of this pull request, so a squash merge does not keep th
 | Baseline, `0f618177ab` | 0 of 7 | |
 | 1. Bare `${CLAUDE_PLUGIN_ROOT}` path in the agent file | 7 of 7 | Dropped, see below |
 | 2. A sentence in `review` step 4c, `a3f554a0aa` | 0 of 4 | Rejected |
-| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4, then 2 of 2 | Shipped |
+| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4, then 4 of 4 | Shipped |
 
 - **Fix 1** works, but a changed agent file needs ADR-127 receipts, and a receipt
   needs a probe where the agent's prompt changes the score. On 9 cases with 3 runs
@@ -109,9 +109,17 @@ verdict was `PASS`, and the patch failed 4 of 130: it still warns on a `Returns`
 that does not compile (`ShouldRecognizeReturnValueMethodFromCandidateSymbols`). The
 session wrote that code before the review, and the review missed it.
 
-The fix restores the contract; it does not show better patches. With fix 3, #849 and
-#1067 each had a run with more failed rows than the baseline run. One run per cell cannot
-tell that apart from chance.
+A PR comment then moved the exception for a diff that edits the contract out of step 4c
+and into the rule. Two runs on that wording (2026-12-26) loaded the contract, 2 of 2.
+#1 failed 0 of 12. #849 failed the same 4 rows, now of 126, and the review said `PASS`.
+
+That gap comes from the first draft of the code. In 3 of 7 `directed` runs on #849 the
+draft already handled it. In the other 4, the review caught it in 2 (one reviewer had
+the contract, one did not) and missed it in 2 (both had the contract).
+
+The fix restores the contract; it does not show better patches. With fix 3, #849
+(2 of 3 runs) and #1067 (1 of 1) failed more rows than their single baseline run. These
+counts are too small to say whether that is chance.
 
 ## Tried and dropped
 

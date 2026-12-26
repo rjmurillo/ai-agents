@@ -175,7 +175,8 @@ class TestReviewTemplateRunsTheCorrectnessPass:
         # Sessions skip the steps on a small diff and write their own brief, so step 4c is too late.
         intro = self.TEXT.split("\n## ", 1)[0]
         assert re.search(
-            r"Every `code-reviewer` brief.*MUST name.*technical-review\.md` by absolute path", intro
+            r"`code-reviewer` brief.*technical-review\.md` by absolute path.*base-revision copy",
+            intro,
         )
 
     def test_step_4c_passes_the_context_mode_prefixed_diff(self) -> None:
