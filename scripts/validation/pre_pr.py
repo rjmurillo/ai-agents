@@ -161,6 +161,7 @@ from citation_reverse_pass import validate_citation_reverse_pass
 from pre_pr_console import enable_line_buffering
 from pre_pr_headroom import headroom_stage
 from pre_pr_held_output import HeldOutput
+from pre_pr_jobs import PoolUse, reading_started, recording_pool_timeout, started_gates
 from pre_pr_reexports import *  # noqa: F403  (identity re-exports, see module docstring)
 from pre_pr_sequence import run_all_validations
 from stale_script_refs import validate_stale_script_refs
@@ -203,6 +204,8 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
+from scripts.validation.pre_pr_pool_deadline import PoolTimeoutError
+from scripts.validation.pre_pr_pooled_gate import TimesItself
 
 # The verdict reporters, extracted for the same size ceiling that produced
 # ``pre_pr_sequence`` (issue #3073). Package path, for the ``EvidenceState``
@@ -247,6 +250,9 @@ def run_validation(
     :func:`pre_pr_policy`, so a SKIP still returns True and a BLOCKED or
     UNKNOWN does not. The exit code is decided in :func:`main` from the recorded
     outcomes, not from this return value.
+
+    A ``callback`` that is a ``pre_pr_pooled_gate.TimesItself`` and has a run time
+    after the call sets the recorded duration (``pre_pr_pooled_gate.PooledGate``).
     """
     if skip:
         outcome = CheckOutcome.skipped(
@@ -256,6 +262,7 @@ def run_validation(
         state.record(name, outcome)
         return True
 
+    waiting = False
     held = HeldOutput(state.compact, name)
     with held:
         print()
@@ -274,23 +281,35 @@ def run_validation(
             # stops the push, with exit 3 instead of 1.
             outcome = CheckOutcome.blocked(name, reason=REASON_TIMEOUT, detail=str(exc))
         except Exception as exc:
+            waiting = isinstance(exc, PoolTimeoutError)
             # FAIL rather than UNKNOWN: this preserves the pre-#5635 exit behavior
             # for a raising validator. The reason code is what changed, so a reader
-            # can tell a crash from a real finding without reading the log.
+            # can tell a crash from a finding, and a pool that ran out of time from both.
             outcome = CheckOutcome.failed(
-                name, reason=REASON_VALIDATOR_RAISED, detail=f"Validation error: {exc}"
+                name,
+                reason=REASON_TIMEOUT if waiting else REASON_VALIDATOR_RAISED,
+                detail=f"Validation error: {exc}"
+                + (" (duration is caller wait time)" if waiting else ""),
             )
 
-    outcome = outcome.with_duration(time.monotonic() - start)
+    # A gate that ran in a worker process (--jobs) carries its own run time; the
+    # clock here would count the wait for it, which overlaps other gates.
+    if isinstance(callback, TimesItself) and callback.measured_seconds is not None:
+        elapsed = callback.measured_seconds
+    else:
+        elapsed = time.monotonic() - start
+    outcome = outcome.with_duration(elapsed)
     state.record(name, outcome)
 
-    if state.hides(outcome):
+    quiet = state.hides(outcome)
+    held.release(quiet=quiet)
+    if quiet:
         return _POLICY.accepts(outcome)
-    held.release()
     print()
     examined = "" if outcome.examined is None else f" (examined {outcome.examined})"
     label = display_state(outcome, _POLICY)
-    print(f"[{label}] {name} completed in {outcome.duration_seconds:.2f}s{examined}")
+    timing = "caller wait" if waiting else "completed in"
+    print(f"[{label}] {name} {timing} {outcome.duration_seconds:.2f}s{examined}")
     if outcome.state is not EvidenceState.PASS:
         # Only a non-PASS row earns the full evidence line. Printing it for
         # every gate would bury the handful that need reading, and a PASS has
@@ -329,6 +348,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--compact",
         action="store_true",
         help="Print only the gates that did not pass (the pre-push hook uses this)",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        metavar="N",
+        help=(
+            "Run the gates in N worker processes, at most one per CPU, and report them "
+            "in sequence order (the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
+        ),
     )
     parser.add_argument(
         "--summary-json",
@@ -437,12 +466,16 @@ def _main(argv: list[str] | None) -> int:
     # size ceiling (Issue #3073). ``run_validation`` and ``state`` are passed
     # in because the sequence must not import ``pre_pr`` (it runs as
     # ``__main__``); it imports validators from the ``checks_*`` modules.
-    run_all_validations(repo_root, args, state, run_validation)
+    # With ``--jobs`` above 1 the gates start in worker processes first and the
+    # loop reads each result at the gate's place in the order (``pre_pr_jobs``).
+    use = PoolUse()
+    with recording_pool_timeout(state), started_gates(repo_root, args, use=use) as started:
+        run_all_validations(repo_root, args, state, reading_started(run_validation, started))
     total_duration = time.monotonic() - start_time
 
     summary = aggregate("pre_pr", state.outcomes(), _POLICY, total_duration)
     _print_summary(summary, state)
-    _write_summary_json(summary, args.summary_json)
+    _write_summary_json(summary, args.summary_json, use.summary())
 
     if summary.blocking:
         _print_blocking_guidance(summary)
