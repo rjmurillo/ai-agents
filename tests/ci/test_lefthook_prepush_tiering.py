@@ -43,7 +43,6 @@ FAST_STAGE_FLAG = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
 EXPECTED_DEFERRALS = {
     "Unreachable Code Detection": "python-unreachable-statements",
     "Path Normalization": "path-normalization",
-    "Planning Artifacts": "planning-artifacts",
     "Em/en-dash Prohibition": "dash-prohibition",
 }
 
@@ -135,23 +134,26 @@ class TestDeferralClaimIsScoped:
         assert _deferrals() == EXPECTED_DEFERRALS
 
 
-# The four gates the reverted skip would have deferred, by their `_SEQUENCE`
-# name. Deletion is the limit case of the skip this module exists to prevent:
+# The gates the reverted skip would have deferred, by their `_SEQUENCE` name.
+# Deletion is the limit case of the skip this module exists to prevent:
 # a gate that is gone is skipped on every push, by every hook, permanently.
 # The deferral tests below check that no gate *claims* another job ran it, which
 # says nothing about a gate that is simply no longer there.
+# The reverted skip named a fourth gate, Planning Artifacts. It was deleted on
+# purpose on 2026-12-25, with its hook jobs and workflow, because no agent or
+# skill writes the format it checked. Record:
+# .project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md
 FORMERLY_DEFERRED_GATES = (
     "Count Ratchets",
     "Unreachable Code Detection",
     "Path Normalization",
-    "Planning Artifacts",
 )
 
 
 class TestTheDeferredGatesStillExist:
     """A deleted gate is a permanently skipped gate.
 
-    Raised by a spec-validation pass against the claim that these four "are no
+    Raised by a spec-validation pass against the claim that these gates "are no
     longer skippable": the deferral tests below reject the mechanism that was
     reverted, and would not notice the blunter version of the same outcome.
     """
@@ -179,7 +181,7 @@ class TestTheDeferredGatesStillExist:
         times: a control written after the conclusion was settled, inheriting
         it instead of testing for it.
 
-        This removes one of the four gates the guard is about and requires the
+        This removes one of the gates the guard is about and requires the
         guard to name it. Nothing on disk changes: `_SEQUENCE` is patched for
         the duration of this test.
         """

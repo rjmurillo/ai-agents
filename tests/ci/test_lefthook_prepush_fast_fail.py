@@ -48,7 +48,6 @@ FAST_PARALLEL_GATES = frozenset(
         "python-unreachable-statements",
         "python-unused-arguments",
         "path-normalization",
-        "planning-artifacts",
         "branch-context-policy",
         "import-boundaries",
         "dash-prohibition",

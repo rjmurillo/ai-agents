@@ -116,10 +116,10 @@ as the corpus and its history grow, because nobody has one place to check
   stale.
   The "Count Ratchets" gate in `scripts/validation/pre_pr_sequence.py` sets `ci_owned_by`. It was `already_run_by="count-ratchets"` until 2026-11-27, when the pre-push `count-ratchets` job was removed.
   The `FAST_STAGE_RAN_ENV` skip sits in `run_all_validations` in `scripts/validation/pre_pr_sequence.py`.
-  `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:204-211` defines `FAST_STAGE_DUPLICATES`.
-  The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition.
-  `tests/validation/test_pre_pr_sequence_registry.py:306-332` defines `TestFastStageDeferral`.
+  `lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+  `tests/validation/test_pre_pr_sequence_registry.py:202-208` defines `FAST_STAGE_DUPLICATES`.
+  The set names Unreachable Code Detection, Path Normalization, and Em/en-dash Prohibition. Planning Artifacts was deleted on 2026-12-25.
+  `tests/validation/test_pre_pr_sequence_registry.py:303-329` defines `TestFastStageDeferral`.
   These cites stop the duplicate run this memory describes. Relevance: this was the evidentiary basis for a fourth PR
   ("delete duplicate gate execution") in this cohort's original seed plan;
   the mechanism it targeted is already fixed. Decision: propose-amend. The

@@ -50,7 +50,6 @@ GATED: dict[str, str] = {
     "python-unreachable-statements": "Unreachable Code Detection",
     "python-unused-arguments": "Unused Argument Detection",
     "path-normalization": "Path Normalization",
-    "planning-artifacts": "Planning Artifacts",
     "dash-prohibition": "Em/en-dash Prohibition",
     "import-boundaries": "Import Boundaries",
     "security-suppression-policy": "Security Suppressions Diff",

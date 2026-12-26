@@ -299,17 +299,16 @@ class TestProseInOutputCommandsIsNotLogic:
         stripped = scanner._strip_static_output(r'printf "%s\n" "retry for me"')
         assert "for" not in stripped
 
-    def test_the_four_remediation_workflows_are_clean(self) -> None:
+    def test_the_static_remediation_workflows_are_clean(self) -> None:
         """Edge: the live blocks this fix clears report no violation.
 
-        These four workflows carry exactly one flagged block each, and each is
+        These workflows carry exactly one flagged block each, and each is
         a static remediation message. They are the reason issues #3535, #3545,
         #3546, and #3549 were filed; the extraction those issues ask for would
         move help text into a script for no benefit.
         """
         for name in (
             "validate-paths.yml",
-            "validate-planning-artifacts.yml",
             "validate-spec-id-uniqueness.yml",
             "validate-vendor-portability.yml",
         ):

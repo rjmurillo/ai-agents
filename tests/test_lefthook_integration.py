@@ -560,7 +560,6 @@ def test_configuration_uses_named_native_jobs() -> None:
         "yaml-advisory",
         "skillforge",
         "skill-size",
-        "planning-advisory",
         "infrastructure-advisory",
         "memory-index",
         "memory-size",
@@ -590,7 +589,6 @@ def test_configuration_uses_named_native_jobs() -> None:
         "security-suppression-policy",
         "workflow-local-run",
         "path-normalization",
-        "planning-artifacts",
         "placeholder-identity",
         "additions-advisory",
         "hook-anchoring-e2e",
@@ -820,7 +818,6 @@ def test_configuration_uses_native_filters_scheduling_and_staging() -> None:
         "yaml-advisory",
         "skillforge",
         "skill-size",
-        "planning-advisory",
         "infrastructure-advisory",
         "memory-index",
         "memory-tier",
@@ -7663,7 +7660,6 @@ def test_advisories_warn_but_generators_block_before_staging(
         lambda *_args, **_kwargs: _completed(1, "out\n", "err\n"),
     )
 
-    assert policy.run_planning_advisory(tmp_path) == 0
     assert policy.run_taste_advisory([], tmp_path) == 0
     # taste_lints.py exit 1 is a script error, not findings, so the wrapper maps
     # it to its own 2 (blocking). Exit 10 would be findings and would map to 0.
@@ -8860,7 +8856,6 @@ def test_remaining_policy_success_and_error_branches(
 
     monkeypatch.setattr(policy, "_run_command", lambda *_args, **_kwargs: _completed(0))
     assert policy.run_yamllint(["config.yml"], tmp_path) == 0
-    assert policy.run_planning_advisory(tmp_path) == 0
     assert policy.run_taste_advisory(["source.py"], tmp_path) == 0
     monkeypatch.setattr(policy, "check_generated_paths", lambda *_args: 0)
     assert policy.generate_mcp_advisory(tmp_path) == 0
@@ -9034,7 +9029,6 @@ def test_old_bot_review_does_not_warn(
         ("sessions", ["session.json"], "validate_branch_sessions"),
         ("stage-generated", ["mcp"], "stage_generated"),
         ("extract-episodes", ["session.json"], "extract_session_episodes"),
-        ("planning", [], "run_planning_advisory"),
         ("adr-review", ["README.md"], "check_adr_review_policy"),
         ("generate-mcp", [], "generate_mcp_advisory"),
         ("generate-agents", [], "generate_agents_advisory"),

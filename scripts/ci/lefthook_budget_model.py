@@ -68,7 +68,6 @@ CONTAINER_UNCLAMPED_JOBS = frozenset(
         "python-unreachable-statements",
         "python-unused-arguments",
         "path-normalization",
-        "planning-artifacts",
         "import-boundaries",
         "worktree-gc-report",
         "branch-config-prune-report",

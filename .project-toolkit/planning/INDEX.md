@@ -17,14 +17,11 @@ Prefer `/spec` to generate the document rather than writing one by hand.
 
 | Gate | Trigger | What it checks |
 |------|---------|----------------|
-| `build/scripts/validate_planning_artifacts.py` | `validate-planning-artifacts.yml` on PR, and the `planning-artifacts` lefthook pre-commit hook | Effort estimates in an epic or PRD against the task breakdown total, orphan specialist conditions, document structure |
-| `scripts/validation/git_hook_policy.py planning` | `planning-advisory` lefthook hook | Advisory guidance on planning changes |
+| `validate_planning_artifacts.py` and its workflow and hooks (deleted 2026-12-25) | Pre-commit, pre-push, pre-PR, and CI | Compared epic, PRD, and task files. No live agent or skill writes them here. See `.project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md` |
 | `.github/workflows/artifact-insight-scanner.yml` (deleted 2026-11-25) | Weekly, Monday | Scanned documents modified in the last 7 days for insights |
 
-The directory is not empty after the move: `INDEX.md` remains, so the validator
-parses it and passes. Had the directory been emptied entirely, the validator
-returns 0 on a zero-document set rather than erroring, so neither state fails a
-gate.
+No gate compares estimates or conditions in this directory now. The gates that
+scan all Markdown, such as path normalization, still apply.
 
 ## Retiring a document
 

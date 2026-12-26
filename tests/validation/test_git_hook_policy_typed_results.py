@@ -110,36 +110,6 @@ class TestYamllint:
         assert _typed(capsys) == []
 
 
-class TestPlanningAdvisory:
-    def test_findings_are_typed_and_exit_zero(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        monkeypatch.setattr(policy, "_run_command", lambda *_a, **_k: _proc(1, "bad plan"))
-
-        assert policy.run_planning_advisory(tmp_path) == 0
-        assert _typed(capsys) == [("FAIL", "planning-advisory", "advisory.findings")]
-
-    def test_a_clean_run_is_silent(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        monkeypatch.setattr(policy, "_run_command", lambda *_a, **_k: _proc(0))
-
-        assert policy.run_planning_advisory(tmp_path) == 0
-        assert _typed(capsys) == []
-
-    def test_a_planning_timeout_is_a_typed_blocked_not_a_finding(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """PR #6067 review: a timeout is not a completed scan."""
-        timed_out = _proc(
-            3, "", "ERROR: validate_planning_artifacts.py timed out after 90 seconds\n"
-        )
-        monkeypatch.setattr(policy, "_run_command", lambda *_a, **_k: timed_out)
-
-        assert policy.run_planning_advisory(tmp_path) == 0
-        assert _typed(capsys) == [("BLOCKED", "planning-advisory", "timeout")]
-
-
 class TestTasteAdvisory:
     def test_findings_are_typed_and_exit_zero(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
