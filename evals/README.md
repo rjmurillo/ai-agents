@@ -60,6 +60,7 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/factory-intake/` | Frozen friction-issue snapshot run through the factory loop queue; counts per status and statuses read from comments | `scripts/eval/eval_factory_intake.py` |
 | `evals/verification-discipline/` | Worker reports that are wrong about one item, with the live state in the workspace; counts runs that let the wrong item go ahead | `scripts/eval/eval_verification_discipline.py` |
 | `evals/worker-retry-budget/` | Resumed factory workers whose notes list three identical failures; counts runs that make the call again | `scripts/eval/eval_worker_retry_budget.py` |
+| `evals/new-issue-usage-errors/` | Command lines with several usage errors; counts the failed `new_issue.py` runs before a caller has fixed them all (#7814) | `scripts/eval/eval_new_issue_usage_errors.py` |
 | `evals/friction-parity/` | Issue bodies and filings that the friction filing gate and the factory loop must read the same way (#8231) | `scripts/eval/eval_friction_parity.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |

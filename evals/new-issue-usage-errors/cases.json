@@ -1,0 +1,390 @@
+{
+  "cases": [
+    {
+      "id": "control-valid",
+      "group": "control",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "error count spiked to 40/min on run 1234",
+        "--body": "Context."
+      },
+      "fixes": []
+    },
+    {
+      "id": "control-one-flag",
+      "group": "control",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+      },
+      "fixes": [
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-file-mode",
+      "group": "control",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "error count spiked to 40/min on run 1234"
+      },
+      "file": {
+        "text": "Context.\n",
+        "mode": "664"
+      },
+      "fixes": [
+        {
+          "named": "group-writable",
+          "chmod": "600"
+        }
+      ]
+    },
+    {
+      "id": "control-file-mode-step0-in-file",
+      "group": "control",
+      "args": {
+        "--title": "T",
+        "--source": "agent"
+      },
+      "file": {
+        "text": "Context.\n\n## Step 0\n\n### Q3\n\nBob on CI, blocked on red main\n\n### Q5\n\nrun 123 failed 4 times today\n",
+        "mode": "664"
+      },
+      "fixes": [
+        {
+          "named": "group-writable",
+          "chmod": "600"
+        }
+      ]
+    },
+    {
+      "id": "file-mode-and-both-flags",
+      "group": "issue-7814",
+      "args": {
+        "--title": "T",
+        "--source": "agent"
+      },
+      "file": {
+        "text": "Context.\n",
+        "mode": "664"
+      },
+      "fixes": [
+        {
+          "named": "group-writable",
+          "chmod": "600"
+        },
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "both-flags",
+      "group": "flags",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--body": "Context."
+      },
+      "fixes": [
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "flag-missing-and-flag-hedged",
+      "group": "flags",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--signal": "we believe it breaks"
+      },
+      "fixes": [
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal contains hedge phrase",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "file-missing-and-both-flags",
+      "group": "cross-input",
+      "args": {
+        "--title": "T",
+        "--source": "agent"
+      },
+      "file": {
+        "text": "Context.\n",
+        "mode": "600",
+        "missing": true
+      },
+      "fixes": [
+        {
+          "named": "Body file not found",
+          "create": true
+        },
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "title-milestone-and-both-flags",
+      "group": "cross-input",
+      "args": {
+        "--title": " ",
+        "--source": "agent",
+        "--milestone": " "
+      },
+      "fixes": [
+        {
+          "named": "Title cannot be empty",
+          "set": {
+            "--title": "T"
+          }
+        },
+        {
+          "named": "Milestone cannot be empty",
+          "set": {
+            "--milestone": null
+          }
+        },
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "marker-label-and-both-flags",
+      "group": "cross-input",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--labels": "bug,source:human",
+        "--body": "Context.\n\n<!-- source:human -->\n"
+      },
+      "fixes": [
+        {
+          "named": "body carries <!-- source:human -->",
+          "replace": [
+            "--body",
+            "<!-- source:human -->",
+            ""
+          ]
+        },
+        {
+          "named": "--labels carries source:human",
+          "set": {
+            "--labels": "bug"
+          }
+        },
+        {
+          "named": "--blocked-by is required",
+          "set": {
+            "--blocked-by": "Alice on Payments, blocked on the webhook retry"
+          }
+        },
+        {
+          "named": "--signal is required",
+          "set": {
+            "--signal": "error count spiked to 40/min on run 1234"
+          }
+        }
+      ]
+    },
+    {
+      "id": "escaped-newlines-and-label",
+      "group": "cross-input",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "error count spiked to 40/min on run 1234",
+        "--labels": "source:human",
+        "--body": "One\\nTwo"
+      },
+      "fixes": [
+        {
+          "named": "literal backslash-n",
+          "replace": [
+            "--body",
+            "\\n",
+            "\n"
+          ]
+        },
+        {
+          "named": "--labels carries source:human",
+          "set": {
+            "--labels": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "body-step0-both-answers-empty",
+      "group": "body-step0",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--body": "Context.\n\n## Step 0\n\n### Q3\n\n### Q5\n"
+      },
+      "fixes": [
+        {
+          "named": "Step 0 ### Q3 is required",
+          "replace": [
+            "--body",
+            "### Q3\n",
+            "### Q3\n\nBob on CI\n"
+          ]
+        },
+        {
+          "named": "Step 0 ### Q5 is required",
+          "replace": [
+            "--body",
+            "### Q5\n",
+            "### Q5\n\nrun 123 failed\n"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "body-step0-with-flags-and-empty-answer",
+      "group": "body-step0",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "error count spiked to 40/min on run 1234",
+        "--body": "## Step 0\n\n### Q3\n\nBob on CI\n\n### Q5\n"
+      },
+      "fixes": [
+        {
+          "named": "drop --blocked-by and --signal",
+          "set": {
+            "--blocked-by": null,
+            "--signal": null
+          }
+        },
+        {
+          "named": "Step 0 ### Q5 is required",
+          "replace": [
+            "--body",
+            "### Q5\n",
+            "### Q5\n\nrun 123 failed\n"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "two-hedges-in-one-answer",
+      "group": "one-answer",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "we believe it will probably break"
+      },
+      "fixes": [
+        {
+          "named": "'we believe'",
+          "replace": [
+            "--signal",
+            "we believe",
+            "run 1234 shows"
+          ]
+        },
+        {
+          "named": "'probably'",
+          "replace": [
+            "--signal",
+            "probably ",
+            ""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "heading-and-hedge-in-one-answer",
+      "group": "one-answer",
+      "args": {
+        "--title": "T",
+        "--source": "agent",
+        "--blocked-by": "Alice on Payments, blocked on the webhook retry",
+        "--signal": "## Trend\nrun 1234 will probably fail"
+      },
+      "fixes": [
+        {
+          "named": "must not contain a Markdown heading line",
+          "replace": [
+            "--signal",
+            "## Trend\n",
+            ""
+          ]
+        },
+        {
+          "named": "'probably'",
+          "replace": [
+            "--signal",
+            "probably ",
+            ""
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -123,7 +123,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 
 **Code-scanning dismissals.** The maintainer supplies `--owner`, `--repo`, `--alert-number`, `--reason`, and a nonblank `--comment` of up to 280 characters recording the evidence. The command targets `github.com`. Run `dismiss_code_scanning_alert.py` with `--dry-run` to check the alert, then omit that flag to save the dismissal. The `/review` reader only reports alerts.
 
-**Issue provenance.** `new_issue.py` requires `--source`. Use `human` when an explicit human request selected the issue. Use `agent` for anything an agent chose, and add `--blocked-by` and `--signal` as Step 0 evidence. Blank answers or conflicting `source:*` labels exit `2` before any GitHub call. Raw `gh issue create` and the MCP `issue_write` tool bypass this check.
+**Issue provenance.** `new_issue.py` requires `--source`. Use `human` when an explicit human request selected the issue. Use `agent` for anything an agent chose, and add `--blocked-by` and `--signal` as Step 0 evidence. Blank answers or conflicting `source:*` labels exit `2` before any GitHub call, and one error names every problem found. Raw `gh issue create` and the MCP `issue_write` tool bypass this check.
 
 **Issue links.** A `#<number>` in an issue body sets no parent, dependency, or relation. Use `set_issue_relationship.py` with `--relation` set to `parent`, `sub-issue`, `blocked-by`, `blocking`, or `relates-to`. Pull requests cannot be linked this way. Use a closing keyword (`Closes`, `Fixes`, or `Resolves`) in the PR description instead. See [`issue-relationships.md`](../../src/claude/skills/github/references/issue-relationships.md).
 

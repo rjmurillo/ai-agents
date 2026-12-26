@@ -129,7 +129,7 @@ class TestAlert:
         with patch("subprocess.run", return_value=_live(drift=True)):
             mod.main(["--alert"])
         for answer in (calls[0]["blocked_by"], calls[0]["signal"]):
-            assert new_issue.provenance.answer_error("answer", answer, "--source=agent") is None
+            assert new_issue.provenance.answer_errors("answer", answer, "--source=agent") == []
 
     def test_step0_answers_name_ruleset_and_count_only(
         self, monkeypatch: pytest.MonkeyPatch

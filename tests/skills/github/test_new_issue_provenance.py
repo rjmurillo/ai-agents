@@ -10,6 +10,7 @@ import pytest
 from .new_issue_harness import (
     AGENT_ARGS,
     BLOCKED_BY,
+    BOTH_FLAGS_REQUIRED,
     PROJECT_ROOT,
     SIGNAL,
     STEP0_BODY,
@@ -59,7 +60,7 @@ class TestAgentEvidence:
         [
             (BLOCKED_BY, "would be nice to track this", "--signal", "would be nice"),
             ("Probably the payments team", SIGNAL, "--blocked-by", "probably"),
-            (BLOCKED_BY, "users want this down the road", "--signal", "users want"),
+            (BLOCKED_BY, "users want this in run 99", "--signal", "users want"),
         ],
     )
     def test_hedge_phrase_exits_2_naming_phrase(self, capsys, blocked_by, signal, flag, phrase):
@@ -288,14 +289,14 @@ class TestExistingStep0:
         body = "````\n```\n## Step 0\n\n### Q3\n\nBob\n\n### Q5\n\nrun 1\n````\n"
         rc, _ = _run(["--title", "T", "--body", body, "--source", "agent"])
         assert rc == 2
-        assert _error(capsys) == "--blocked-by is required when --source=agent"
+        assert _error(capsys) == BOTH_FLAGS_REQUIRED
 
     def test_info_string_line_does_not_close_a_fence(self, capsys):
         """AC-5: a fence line followed by text is content, not a closer."""
         body = "```\n```python\n## Step 0\n\n### Q3\n\nBob\n\n### Q5\n\nrun 1\n"
         rc, _ = _run(["--title", "T", "--body", body, "--source", "agent"])
         assert rc == 2
-        assert _error(capsys) == "--blocked-by is required when --source=agent"
+        assert _error(capsys) == BOTH_FLAGS_REQUIRED
 
     def test_backtick_in_info_string_is_not_a_fence_opener(self):
         """AC-5: CommonMark rejects a backtick fence whose info string has a backtick."""
@@ -353,7 +354,7 @@ class TestExistingStep0:
         rc, gh = _run(["--title", "T", "--body", hidden, "--source", "agent"])
         assert rc == 2
         assert gh.calls == []
-        assert _error(capsys) == "--blocked-by is required when --source=agent"
+        assert _error(capsys) == BOTH_FLAGS_REQUIRED
 
     def test_q3_outside_step0_section_does_not_count(self, capsys):
         """AC-5: Q3 under a later level-2 heading is not Step 0 evidence."""

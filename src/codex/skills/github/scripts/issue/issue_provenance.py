@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 
 
 def _load_bundled_redactor():
@@ -153,29 +154,27 @@ def _is_technical_term(phrase: str, text_after: str) -> bool:
     return first_word in _HEDGE_TECHNICAL_SUFFIXES.get(phrase, frozenset())
 
 
-def hedge_match(text: str) -> str | None:
-    """Return the first canonical hedge phrase in ``text``, or None."""
+def hedge_matches(text: str) -> list[str]:
+    """Return every canonical hedge phrase in ``text``, in table order."""
     lowered = text.lower()
-    for phrase in HEDGE_PHRASES:
-        matches = re.finditer(r"\b" + re.escape(phrase) + r"\b", lowered)
+    return [
+        phrase
+        for phrase in HEDGE_PHRASES
         if any(
             not _is_technical_term(phrase, lowered[m.end() : m.end() + _SUFFIX_WINDOW])
-            for m in matches
-        ):
-            return phrase
-    return None
+            for m in re.finditer(r"\b" + re.escape(phrase) + r"\b", lowered)
+        )
+    ]
 
 
-def answer_error(field: str, answer: str, required_when: str) -> str | None:
+def answer_errors(field: str, answer: str, required_when: str) -> list[str]:
     """Validate one Step 0 answer: present, heading-free, hedge-free."""
     if not answer.strip():
-        return f"{field} is required when {required_when}"
+        return [f"{field} is required when {required_when}"]
+    errors = [f"{field} contains hedge phrase '{phrase}'" for phrase in hedge_matches(answer)]
     if _HEADING_LINE.search(answer):
-        return f"{field} must not contain a Markdown heading line"
-    phrase = hedge_match(answer)
-    if phrase:
-        return f"{field} contains hedge phrase '{phrase}'"
-    return None
+        errors.insert(0, f"{field} must not contain a Markdown heading line")
+    return errors
 
 
 def _step0_section(body: str) -> str | None:
@@ -209,31 +208,39 @@ def _raw_step0_regions(body: str) -> list[str]:
     return regions
 
 
-def _body_evidence_error(
+def _body_evidence_errors(
     source: str, body: str, section: str, blocked_by: str, signal: str
-) -> str | None:
+) -> list[str]:
+    errors: list[str] = []
     if blocked_by.strip() or signal.strip():
-        return "Body already carries a Step 0 block; drop --blocked-by and --signal."
+        errors.append("Body already carries a Step 0 block; drop --blocked-by and --signal.")
     required_when = "--source=agent" if source == "agent" else "the body carries a Step 0 block"
+    secrets: list[str] = []
     for key in _STEP0_KEYS:
         field = f"Step 0 ### {key}"
         answer = _step0_answer(section, key)
-        error = answer_error(field, answer, required_when) or _secret_error(field, answer)
-        if error:
-            return error
-    for region in _raw_step0_regions(body):
-        error = _secret_error("Step 0 block", region)
-        if error:
-            return error
-    return None
+        errors.extend(answer_errors(field, answer, required_when))
+        secrets.extend(_secret_errors(field, answer))
+    if not secrets:
+        # The raw text repeats the answers, and a comment inside a secret can
+        # change which reasons fire. Reporting both would name one secret twice.
+        for region in _raw_step0_regions(body):
+            secrets.extend(_secret_errors("Step 0 block", region))
+    return errors + secrets
 
 
-def _secret_error(field: str, answer: str) -> str | None:
-    """Refuse body evidence that carries a secret; the body is published as-is."""
-    reasons = _redactor.redact_ci_sink(answer).reasons
-    if not reasons:
-        return None
-    return f"{field} carries a secret-shaped value ({reasons[0]}); remove it before filing"
+def _secret_errors(field: str, text: str) -> list[str]:
+    """Refuse body evidence that carries a secret; the body is published as-is.
+
+    Returns:
+        One error for each kind of secret, with a count when there are several.
+    """
+    reasons = Counter(_redactor.redact_ci_sink(text).reasons)
+    return [
+        f"{field} carries a secret-shaped value ({reason}{f', {n} times' if n > 1 else ''}); "
+        "remove it before filing"
+        for reason, n in reasons.items()
+    ]
 
 
 def _render_step0(blocked_by: str, signal: str) -> str:
@@ -242,28 +249,41 @@ def _render_step0(blocked_by: str, signal: str) -> str:
     return f"## Step 0\n\n### Q3\n\n{q3}\n\n### Q5\n\n{q5}\n"
 
 
-def _flag_evidence(source: str, blocked_by: str, signal: str) -> tuple[str | None, str]:
+def _flag_evidence(
+    source: str, blocked_by: str, signal: str, *, body_known: bool
+) -> tuple[list[str], str]:
     if source != "agent" and not (blocked_by.strip() or signal.strip()):
-        return None, ""
+        return [], ""
+    errors: list[str] = []
     answers = (("--blocked-by", blocked_by, "--signal"), ("--signal", signal, "--blocked-by"))
     for flag, answer, other_flag in answers:
         required_when = "--source=agent" if source == "agent" else f"{other_flag} is given"
-        error = answer_error(flag, answer, required_when)
-        if error:
-            return error, ""
-    return None, _render_step0(blocked_by, signal)
+        found = answer_errors(flag, answer, required_when)
+        if not (body_known or answer.strip()):
+            found = [f"If the body carries no Step 0 block, {error}" for error in found]
+        errors.extend(found)
+    return errors, "" if errors else _render_step0(blocked_by, signal)
 
 
-def step0_evidence(source: str, body: str, blocked_by: str, signal: str) -> tuple[str | None, str]:
+def step0_evidence(
+    source: str, body: str | None, blocked_by: str, signal: str
+) -> tuple[list[str], str]:
     """Validate Step 0 evidence from the body or the flags, never both.
 
-    Returns ``(error, block)``: an error message, or the rendered Step 0 block
-    to append (empty when the body already carries one or none is needed).
+    ``body`` is None when the caller could not read the file or its line
+    breaks. It may carry a Step 0 block, so a missing flag is then reported
+    with that condition first.
+
+    Returns ``(errors, block)``: every error message, and the rendered Step 0
+    block to append (empty on an error, when the body already carries one, or
+    when none is needed).
     """
+    if body is None:
+        return _flag_evidence(source, blocked_by, signal, body_known=False)
     section = _step0_section(body)
     if section is not None:
-        return _body_evidence_error(source, body, section, blocked_by, signal), ""
-    return _flag_evidence(source, blocked_by, signal)
+        return _body_evidence_errors(source, body, section, blocked_by, signal), ""
+    return _flag_evidence(source, blocked_by, signal, body_known=True)
 
 
 def split_source_labels(labels: str, source: str) -> tuple[str | None, str]:
