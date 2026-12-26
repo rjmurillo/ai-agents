@@ -99,7 +99,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Change | Break? |
 |---|---|
 | Add an optional response field, or an optional request field with a default | No, if clients were told to ignore unknown response fields |
-| Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member and the service applies all the `unknownFutureValue` rules: send it in place of the new value to each client that did not opt in with `Prefer: include-unknown-enum-members`, ignore it in a PATCH, and reject it with 400 in a POST, a PUT, or an upsert |
+| Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member and the service applies the `unknownFutureValue` rules: send it in place of the new value to each client that did not opt in with `Prefer: include-unknown-enum-members`, ignore it in a PATCH, reject it with 400 in a POST, a PUT, or an upsert, and reject the new value with 400 from a client that did not opt in |
 | Add a value to a closed enum | Yes |
 | Add a required field, parameter, or header | Yes |
 | Make an optional field required | Yes |
