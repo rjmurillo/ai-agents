@@ -82,7 +82,7 @@ dotnet build -check
 - **It runs only with `-check`.** A plain build reports no `BC` code. Most rules report warnings, so add `-warnaserror` to make CI fail.
 - **Turn the MSBuild server off, as above.** SDK 11 turns it on by default. On SDK 11.0.100, `-check` reported problems only in the first build after the server started. Every later build passed with the same problems in place.
 - **Set severity in `.editorconfig`**, under `[*.csproj]`, for example `build_check.BC0203.severity = warning`.
-- **Do not count on it for `.props` and `.targets` files.** The rules about properties skip imported files unless `.editorconfig` widens them, for example `build_check.BC0201.scope = work_tree_imports`. A file that the package ships but the project does not import is never read. Test that file from a project that consumes the package.
+- **Do not count on it for `.props` and `.targets` files.** The rules about properties skip imported files unless `.editorconfig` widens them. To find undefined properties in imports, set `build_check.BC0201.scope = work_tree_imports` and the same scope for BC0202. On SDK 11.0.100, BC0201 alone has no effect. A file that the package ships but the project does not import is never read. Test that file from a project that consumes the package.
 - **Check that your SDK has the rule.** The rule list says BC0303 is available from SDK 11.0.100, but that SDK does not contain it.
 
 ## Judgment Checklist
