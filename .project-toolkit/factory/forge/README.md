@@ -80,7 +80,7 @@ or too unstable: on 2026-12-26, 12 of the 55 stored versions are gradeable. `lis
 
 ## Build a new version
 
-The window must be closed, and it must end later than every stored version.
+The window must be closed, and it must end later than every stored version of the same subject.
 
 1. Print the hub query: `uv run python -m scripts.forge hub-call --start D --end D`.
 2. Run it through the gateway tool `hub-logs_run_query`. Save
@@ -124,7 +124,7 @@ tool data, so the tool checks of another provider's pick are `unavailable`.
 Profiles are public. A tool keeps its name only when Claude Code ships it or
 this repository already names its MCP server. A model keeps its name only when it
 is a Claude or GPT id that this repository can already name. Every other name is counted as `other`. The lists
-are in `scripts/forge/transcripts.py`. Error text is reduced to a closed list of
+are in `scripts/forge/labels.py`. Error text is reduced to a closed list of
 failure modes.
 
 A hub profile links to its raw rows by `query`: the view, the pick, and the

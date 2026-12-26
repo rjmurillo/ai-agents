@@ -31,10 +31,11 @@ from scripts.forge.build import (
     select_subjects,
 )
 from scripts.forge.hub import hub_call, parse_results
+from scripts.forge.labels import session_ref
 from scripts.forge.measure import grade
 from scripts.forge.schema import ForgeError, Subject, Window
 from scripts.forge.store import DEFAULT_STORE, Forge
-from scripts.forge.transcripts import collect, session_ref, transcript_paths
+from scripts.forge.transcripts import collect, transcript_paths
 from scripts.friction_judge.schema import TranscriptSettings
 
 if TYPE_CHECKING:

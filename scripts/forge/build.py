@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 import yaml
 
 from scripts.forge.hub import POPULATION as HUB_POPULATION
+from scripts.forge.labels import session_ref
 from scripts.forge.measure import compare, halves, holds, measure
 from scripts.forge.schema import (
     SCHEMA_VERSION,
@@ -19,7 +20,7 @@ from scripts.forge.schema import (
     Window,
 )
 from scripts.forge.store import digest_of
-from scripts.forge.transcripts import observed_models, session_ref, top_subjects
+from scripts.forge.transcripts import observed_models, top_subjects
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

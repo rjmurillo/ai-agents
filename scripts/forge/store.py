@@ -62,10 +62,10 @@ class Forge:
     """The profile store under one directory.
 
     A version is named by its window and is never rewritten. A new version must
-    end later than every version in this directory, so no build changes the answer
-    for a date up to the newest stored end. A merge of two branches that each add a
-    version can, so a consumer pins the digest. For a later date a new version can still end on or
-    before it, and :meth:`is_settled` is false.
+    end later than every stored version of the same subject, so no build changes
+    the answer for a date up to the newest stored end. A merge of two branches that
+    each add a version can, so a consumer pins the digest. For a later date a new
+    version can still end on or before it, and :meth:`is_settled` is false.
     """
 
     def __init__(self, root: Path) -> None:

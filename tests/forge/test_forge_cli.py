@@ -12,9 +12,9 @@ import pytest
 from scripts.forge import __main__ as forge
 from scripts.forge.build import build_profile, current_picks
 from scripts.forge.hub import hub_call, parse_results
+from scripts.forge.labels import session_ref
 from scripts.forge.schema import Window
 from scripts.forge.store import Forge
-from scripts.forge.transcripts import session_ref
 from tests.forge.forge_helpers import (
     NEXT,
     OTHER_PICK,
