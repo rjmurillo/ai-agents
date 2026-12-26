@@ -49,7 +49,7 @@ S1 [blocker|should|nit] <file>:<line> <claim>. Repro: <test, command, or inputs>
 | `should` | A real bug that callers will hit, inside the intent. |
 | `nit` | Everything else. Dropped. |
 
-A finding with any other label is dropped as `unknown-severity`. A `CHANGES` verdict with no finding lines, or finding lines with no verdict, is an unparsed objection: it uses a round and logs one open blocker, `S1`. Answer each defect in `raw_reply`, then record `outcome` for `S1`.
+A finding with any other label is dropped as `unknown-severity`. A `CHANGES` verdict with no finding lines, or finding lines above a nit with no verdict, is an unparsed objection: it uses a round and logs one open blocker, `S1`. Answer each defect in `raw_reply`, then record `outcome` for `S1`. When a fresh critic clears the answers on the current `HEAD`, the work continues with no claim of Sol approval.
 
 ## Advanced use
 

@@ -71,7 +71,7 @@ back when a finding is wrong.
   failing test, a command, or concrete inputs). Nits, including style, are
   dropped. A label other than blocker, should, or nit is dropped as
   `unknown-severity`. A `CHANGES` verdict with no finding lines, or
-  finding lines with no verdict, is an objection, not an outage. It exits `3`
+  defect lines with no verdict, is an objection, not an outage. It exits `3`
   with reason `unparsed-objection`, uses a round, and logs one open blocker,
   `S1`. Answer each defect in `raw_reply`, then record `outcome` for `S1`.
 - **One reviewer.** Sol must not start subagents or other reviewers.
@@ -250,8 +250,9 @@ since round 1. Tell Sol: only open ids and changed code count. Mark each old id
 - **Stuck**: an item stays disputed after two replies, or `gate` returns
   `ESCALATE`. Show both sides in 2 or 3 lines each. The user decides. Running
   out of rounds is not approval.
-- **Unavailable**: Sol failed or had no quota. Answer every blocker or should
-  that the critic or an earlier Sol round left open. If an answer changed code,
+- **Unavailable**: Sol failed, had no quota, or its last reply was an unparsed
+  objection. Answer every blocker or should that the critic or an earlier Sol
+  round left open. If an answer changed code,
   or you disputed, declined, or downgraded a blocker or should, run a fresh
   critic on the current `HEAD` first, and give it each one with your evidence.
   A defect in `raw_reply` counts as a blocker or should.

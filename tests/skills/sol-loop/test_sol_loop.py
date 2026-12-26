@@ -303,6 +303,7 @@ UNPARSED = {
     "VERDICT: CHANGES\n1) the cache is wrong\n": OBJECTION,
     "S1 [blocker] a.py:3 bad. Repro: run it.\n": OBJECTION,
     "The cache looks wrong.\n": ("unavailable", "review-model-unavailable", []),
+    "S1 [nit] a.py:12 rename it.\n": ("unavailable", "review-model-unavailable", []),
 }
 
 
