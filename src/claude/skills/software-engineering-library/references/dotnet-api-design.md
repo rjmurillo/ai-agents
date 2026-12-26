@@ -128,7 +128,7 @@ These changes look safe and are not:
 | Add an abstract member to an interface or an inheritable abstract class | Every outside implementer fails. |
 | Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
-| Add the first explicit constructor to a class, without also declaring a public parameterless one | The implicit parameterless constructor disappears. |
+| Add the first explicit constructor to a class, without also declaring a parameterless one (public, or protected on an abstract class) | The implicit parameterless constructor disappears. |
 | Change an enum member value or a public `const` | Compiled callers hold the old number. |
 | Seal a type that has an accessible constructor, seal a member, or remove `virtual` | Existing derived types fail. |
 | Add `virtual` to a shipped member | Compiled callers can hold a nonvirtual call that skips the override. |

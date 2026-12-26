@@ -47,7 +47,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 ### Methods and retries
 
-- Make every operation safe to retry, POST included (Azure). A client that times out cannot know if the first call worked. Accept a client-chosen ID, or an idempotency key.
+- Make every operation safe to retry, POST included. Azure requires this, and it is sound advice in either style. A client that times out cannot know if the first call worked. Accept a client-chosen ID, or an idempotency key.
 - A create returns 201 with the resource and its URL.
 - Remember what PUT means. A client that knows only version 1 and sends a PUT resets every field that version 2 added. Prefer PATCH for updates, with JSON Merge Patch in the Azure style.
 - DELETE of a resource that is already gone returns 204, not 404 (Azure).
