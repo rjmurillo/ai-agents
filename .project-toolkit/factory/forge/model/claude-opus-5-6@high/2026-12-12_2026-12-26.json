@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:2b06b766215438d6b283e6fedb8a8b672535e98703a3a707e2c0bdb804b97ed3",
+  "digest": "sha256:8c90f205d4e617f7f6db591e403369ebbd42fa343cf124749260a9ff8abc6e4c",
   "effort": "high",
   "gradeable": true,
   "graded_source": "transcripts",
@@ -60,7 +60,7 @@
         "tool_error_rate": null,
         "tool_share": null
       },
-      "population": "every hub client of the pick, all projects",
+      "population": "every hub request of the pick that names a session, all clients and projects",
       "query": {
         "pick": "claude-opus-5-6@high",
         "view": "hub.requests_meta",

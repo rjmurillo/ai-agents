@@ -1,0 +1,112 @@
+{
+  "digest": "sha256:2da2cd570a6a80bbc949c38e94890c6705b776286f671ed8df413025746dabca",
+  "effort": "medium",
+  "gradeable": false,
+  "graded_source": "transcripts",
+  "kind": "model",
+  "metrics": {
+    "completeness": 1.0,
+    "failure_modes": {
+      "denied": 43,
+      "missing_path": 11,
+      "nonzero_exit": 40,
+      "other": 10,
+      "timeout": 4
+    },
+    "fresh_tokens_per_session_p50": 17747.5,
+    "models": {
+      "claude-opus-5-5": 1.0
+    },
+    "output_tokens_p50": 406,
+    "output_tokens_p90": 1701,
+    "pr_session_rate": 0.019,
+    "request_error_rate": null,
+    "requests": 5525,
+    "sessions": 316,
+    "tool_calls": 7012,
+    "tool_error_rate": 0.0154,
+    "tool_share": {
+      "Agent": 0.0194,
+      "Bash": 0.3115,
+      "Edit": 0.018,
+      "Glob": 0.0134,
+      "Grep": 0.0816,
+      "Read": 0.3712,
+      "Write": 0.0281,
+      "mcp__plugin_context-mode_context-mode": 0.1298,
+      "mcp__t3-code": 0.0178,
+      "other": 0.0093
+    }
+  },
+  "name": "claude-opus-5-5",
+  "schema_version": 1,
+  "sources": {
+    "hindsight": {
+      "reason": "Its session documents are uploads of these same transcripts, under the same session ids. Counting them would count each session twice.",
+      "status": "not_used"
+    },
+    "hub": {
+      "reason": "no request in the window",
+      "status": "empty"
+    },
+    "transcripts": {
+      "population": "Claude Code sessions of this repository on the build host",
+      "session_refs": [ "sha256:015fdce1dbc6f5d41293", "sha256:0185bfb6994b0d3875b8", "sha256:018c5227bc998a8ce6ac", "sha256:04c63cdb1a39e15cbec0", "sha256:05ca24dd083cda0d94a2", "sha256:06fb1e62379dcd11bbb4", "sha256:082254ff1e68f95ac64c", "sha256:08b6c871c1450c1f1815", "sha256:09201b6acf2a3b165c14", "sha256:09c277fbfe65301d432c", "sha256:09e6a60e3da6ccaf5a90", "sha256:0b1166644ecf66e044ce", "sha256:0bd06995e58dd65c5478", "sha256:0bf1295b1fbfbe9f02ef", "sha256:0db9df945db41b90278b", "sha256:0ed146b758990ef6ce04", "sha256:0f4b2b14c3f2598dd484", "sha256:10bb094e94742ef0edb6", "sha256:118a8dc05c0e9d669650", "sha256:123e975eda15648ebaa7", "sha256:1297ea774e85a0a114ed", "sha256:14e1ad0e7ef72b43c8f8", "sha256:1641c67db4693239042c", "sha256:17b6f967f558b29dc317", "sha256:17cdd157aa58f7490a9b", "sha256:17dc0dc108ed36ab1536", "sha256:18fed7a4ca0192c12da0", "sha256:1921664169f108ea7f38", "sha256:196639979ed3b31f4e09", "sha256:1a553d863b77daaacae0", "sha256:1c550d13757e33be88d9", "sha256:1c7536d0e6a122ce1a15", "sha256:1cb803b819d548426974", "sha256:1db134d650bdbf9c5709", "sha256:1f715d0c4bb817c77373", "sha256:1fae8e1c20937bd13c47", "sha256:20fe9fe836dfbece242a", "sha256:21094f5ef464d79f101f", "sha256:2169629f50eb4e9935f0", "sha256:221c5be69bdc9505bfd7", "sha256:2697bd8936d00b456f0c", "sha256:277070fe832d7f7ce27a", "sha256:28004ae8ebd7cc52130c", "sha256:2a15e144957d8387ced2", "sha256:2afef32e8c007f8fd9d2", "sha256:2b97b3b2ad743ccb9e48", "sha256:2c04c48f5b524074d27e", "sha256:2dc26139577a69c3a717", "sha256:2f3c7921c9d2d8d3c2d3", "sha256:2f3f0360036c87acca28", "sha256:301f7a465b272bd564ad", "sha256:3031a27047e650d0ffd3", "sha256:31acb1beeda9b0a07885", "sha256:328d4b3f1190f3bac8fc", "sha256:32e9a2b9a93c98281968", "sha256:33a03a573f1720194a2b", "sha256:34132d978afbd2e1fd73", "sha256:35da29dedf91b1670f26", "sha256:375a4145c68b0f65fa39", "sha256:38c7c55e6e81c8e0616b", "sha256:3a039aa2114ba4ce3b9a", "sha256:3b3d57902e348744271f", "sha256:3c28419d80ca950d1c6b", "sha256:3c5a1fd52e8a493f40b0", "sha256:3c7c5e22476d7e9ed12f", "sha256:3d7cb0b99078e39dad92", "sha256:3ec855d0017b83464a18", "sha256:3f40a0d750f6b721c721", "sha256:3ffcdd1d2b6eb418a1c2", "sha256:3ffee1c938d8704a37c8", "sha256:422f8487ef5da9028217", "sha256:42fb1eb485bce3740528", "sha256:44258b8599434b8c6bbd", "sha256:44b7d7209b304fbb1fc6", "sha256:45067fc7c6664d232971", "sha256:4568dde6525df3bd88a8", "sha256:457efcfda8837839388b", "sha256:4643edc6d80c81c782c2", "sha256:4928dee6c36e93dfe95d", "sha256:4962e35a166f7323b621", "sha256:4979f8b8d5c0bbff5b6b", "sha256:4a1310a9c29439db3ec9", "sha256:4b2eb7cd373636f5bbfb", "sha256:4bbbfe61c93620d21ca5", "sha256:4bc61dbfb4a32257444e", "sha256:4c967a173db4cd9ebb92", "sha256:4e4393c6127ea884e001", "sha256:4e56c1d31052bf9d1e01", "sha256:4e9c4e7ddab192c13859", "sha256:4eab5173e150542d5244", "sha256:4ecb103161347b4ee3ce", "sha256:505fea4c1afc3232f626", "sha256:5120d5e68d02e6b6d71d", "sha256:5137743500e120729dc9", "sha256:518aad42bac397d7a541", "sha256:5287411d34f130e7154a", "sha256:52fa65dabd4f3ed550f4", "sha256:53927ed51482e4eec8a7", "sha256:54125058ac9bdc27d782", "sha256:54206ef201109d7f5845", "sha256:544ee428cfe8dfb1ce15", "sha256:550180cd3482040e069f", "sha256:5516e3f51eeb324482f9", "sha256:552ee47cd992613889f5", "sha256:5559eb4eb8de922b8c80", "sha256:5635df39ba11b1a383a4", "sha256:5666fa6b5803dff69978", "sha256:579074ea2895b2075428", "sha256:5809bbba476a3ed3fb76", "sha256:583aeb79c76feb0acf5c", "sha256:5959f101cb2debf5abdd", "sha256:59b594af12d207feac0e", "sha256:5b1ef67b44294c049743", "sha256:5b2beed0419877bf8f44", "sha256:5c12f7b4a5933ae8ddab", "sha256:5ccfd681aa1a7be1979e", "sha256:5d0724ea159596df4c68", "sha256:5d642a1778d194b74038", "sha256:5df3482d630b52a2960c", "sha256:5f201d81601a37bc960a", "sha256:5f34c7e6a39565b8f78d", "sha256:5f40565b958f6756b42a", "sha256:60976ee32b737da35d6f", "sha256:60b4952ad4cc38c00454", "sha256:6165cddb8028f4184ae0", "sha256:6327edc23843b768245a", "sha256:640145de325186610f8c", "sha256:645053bb186e6a34932e", "sha256:661f868717db638f0b6a", "sha256:6674750289541cddba95", "sha256:672182dc9e8c9ea3c061", "sha256:674bb595fe80d3b4722b", "sha256:6824452c68f0df67e915", "sha256:6b164cbc65232c791b84", "sha256:6b8077948069d2818d38", "sha256:6d427f9747e6fdad421f", "sha256:6ffa02ff9495ffcd5ddc", "sha256:7136ed79d2deefbfff56", "sha256:7270226a347e486b1809", "sha256:759e7ef2d7584cd69cc1", "sha256:75faf056be5eda55f546", "sha256:7651052dbcf651740f19", "sha256:7673c3e63cea7d0bee3c", "sha256:7695e967f99080e539a0", "sha256:785b89f535b2536a9f27", "sha256:7923f58a82dc37d0cb67", "sha256:795eaff7c2e7b89ae925", "sha256:796a84445dd1602b7005", "sha256:79765de57c83ed99f061", "sha256:797f391870e0fa45eaa3", "sha256:7b88c739b6a97800dd3b", "sha256:7c4cd5c34ac8e3b4616e", "sha256:7ee669e0aacf40519e35", "sha256:7fce5328f8ecff918965", "sha256:8025939f6b06d0852270", "sha256:8028b3b13a22f4f975e2", "sha256:8070b6020e2058d593c6", "sha256:82013873d738cca1a681", "sha256:822f778f93f900cafe21", "sha256:824f8f2d1d644d417259", "sha256:8460b8b103436cfb8e3b", "sha256:84ee6e2fdbff690bbca6", "sha256:865bf07e0049a578ac5c", "sha256:87a9c34bab0ca45eabf0", "sha256:88b6971f7af7bea6285d", "sha256:88c2ea504d5b9ebab943", "sha256:8988c487855cf7b89e4e", "sha256:89ca3547eff70acfc08a", "sha256:8a17e28acc1099536d98", "sha256:8c209b19640a7ae60bbf", "sha256:8c9cc12538f5b5bfd9d4", "sha256:8cdd9f8642e0e2505342", "sha256:8d78d03305353f1a2d36", "sha256:8f529190897f526be447", "sha256:8fd7eb2c4ec2c816fcbc", "sha256:90584fdf62272075c008", "sha256:9268e2f7e4f0bff69f6e", "sha256:929955474121e41b5eef", "sha256:92c016ca852eb4f9fb8a", "sha256:92f4adbfdf066ac39c53", "sha256:92f50c9a38d7b345aa18", "sha256:94ba634a529f2b320c68", "sha256:94dc675505518f40bb20", "sha256:94e39ae3634ab49d3b33", "sha256:9534853bc776d6c317c6", "sha256:95babeff932998400a69", "sha256:960253398b3475869c11", "sha256:960315353f2fee8dd0af", "sha256:980bf661be477af54f61", "sha256:9813974a9ca225d1bd11", "sha256:986543ace2065be4fcaf", "sha256:992b52566fa58518d345", "sha256:9974a96c3408bbbae627", "sha256:9a213fa0204a3cf2c739", "sha256:9a46296e1e3bb893dc49", "sha256:9b527b6c202e4cce4277", "sha256:9c5e9687ae6fd45ed6ad", "sha256:9dc78277ea91846f2658", "sha256:9e89365075d78a654556", "sha256:9f0ee566f2276c40b038", "sha256:9f2c06c4582db2321864", "sha256:a008afa3c0646c995108", "sha256:a022d37c72821656c330", "sha256:a2315ef6e18c1629c50e", "sha256:a4a5dfbc68363b8dee77", "sha256:a67f0cbb358cd5471463", "sha256:a6ee953db21572ee4812", "sha256:a87730c80e438e638ffa", "sha256:a8f0cdb842c0737f5a1f", "sha256:aa948044caff205badaa", "sha256:ac765c48cf35e9d90679", "sha256:ad48656fb05eb7e17594", "sha256:aec6e793093a59bb3aa6", "sha256:af11bf662ca3479eaf4d", "sha256:b2577e4813aecfd4326a", "sha256:b3c927ecec0355425107", "sha256:b3f6c8c2f99fc2132cad", "sha256:b5bc251bd49fc2986c0f", "sha256:b6d402069ac7956a4536", "sha256:b725c78f82eda69b54f7", "sha256:b7a1f75d2f23c4968e83", "sha256:b8acd9e382f36ccb8921", "sha256:b923ffa259b32a208eb2", "sha256:b93b86415598cc2ca3cf", "sha256:ba8d7d44b260c90d74aa", "sha256:bc8ed3a83a75b1093078", "sha256:bcabd5f43d2edeedc913", "sha256:beb9d230580a3c2fc95f", "sha256:bf8ec226a1f950dafa97", "sha256:bfaf589a9f5f3511e342", "sha256:c20b710d9080b0184df1", "sha256:c31fda3607074f65850f", "sha256:c66907fb4da1b2aa0719", "sha256:c686333c46dbbfa16a53", "sha256:c6cd4806c650cd3d09a9", "sha256:c6fb7761a8eead86b63a", "sha256:c70bc3306f6cb7ed9ee1", "sha256:c710de306ee9a8193f18", "sha256:c7546130d25cd513d884", "sha256:c94e224cdd7fdac18337", "sha256:c966bf10693def9b77d1", "sha256:c9a1b0769ff1632fb623", "sha256:ca161579b195f7acf93e", "sha256:caa69409323441e69d43", "sha256:cad1843ced1d850d8aa0", "sha256:ccb2410c5bb25072fae7", "sha256:ce4b0a70c84a07291ae8", "sha256:ce775721e6b700173577", "sha256:d03e141f24b5d436e139", "sha256:d0baff3dc9561a892bbc", "sha256:d0d0a220a392d86399cd", "sha256:d28bbe1ef507e8c162dd", "sha256:d50593ec5bc9ce355994", "sha256:d57869a5f9050ccaefb1", "sha256:d62b0e979faa1baa5141", "sha256:d7377ae19d6789aec49d", "sha256:d989ff3cf4835e8444cd", "sha256:d98e11186de4b5f86a68", "sha256:da0e77bb27fea4a4c904", "sha256:dae91b21ec6f2077d067", "sha256:db022ac25d6834757a69", "sha256:db04a1cab50875720b4e", "sha256:dbf357c2f1350934ea82", "sha256:dc7f6178b1cc2ec3880a", "sha256:dcdbec7e209708b7a323", "sha256:dd74bdaf97218ace0415", "sha256:dd7877b4c3dd387e53b7", "sha256:ddf8793c19f9289f9b6f", "sha256:de8d0bab931f73071df0", "sha256:dea02e487237f0896091", "sha256:ded5251c35035301e388", "sha256:deefe6ff461e7e9eabb9", "sha256:e08e2bd7d14ed31ae5d4", "sha256:e0c9e1380b045713ceda", "sha256:e1d5abb3f9d6a4296f0e", "sha256:e1dcae5f6e52a23e5cec", "sha256:e221613919999d9a62b0", "sha256:e2bd4756606a0bfb26fc", "sha256:e3048e9ffa179c695ae5", "sha256:e40eba684563a7aa6245", "sha256:e4bd94d2a9d36b73d4c3", "sha256:e5942915a15415802b18", "sha256:e60c7f2534372d76af68", "sha256:e63ea2f019ad56e2e778", "sha256:e65e1149be0c59dd39d0", "sha256:e7215cb010875bbb894c", "sha256:e73443a400626b0d4293", "sha256:ea1e4caeb2822258840d", "sha256:eadf2d77dd14c596c078", "sha256:eb9115a7be334f3c65bd", "sha256:ed1c50cf56613bdf25d5", "sha256:edb11a862d0a92b48419", "sha256:ede8b9caad1a69970fd4", "sha256:ef0aad73d08a3a915b63", "sha256:ef28694ff622d2be62f1", "sha256:ef92774a14d479ba5d17", "sha256:efe210c99c62cff2070c", "sha256:f03c44d1f5f86269f144", "sha256:f0ef34d46eb4cfe942bf", "sha256:f332850e806db9c88716", "sha256:f36a0d8d769e0ed404a2", "sha256:f3ccec4e9a55f38e054b", "sha256:f437e443f03e59ca311c", "sha256:f4e6da8a80099b637623", "sha256:f5c99c4fba97e86ac19d", "sha256:f650a4d5b4c6601cad8a", "sha256:f760b7ae6432bc45386c", "sha256:f837ceaf981f7a825b94", "sha256:fa24f43b60e51540f468", "sha256:fac8437424241ff34346", "sha256:fc4fe60a4fb4ec81e97c", "sha256:fdc199ad59afa138177d", "sha256:fdfa2aadb790a67d68df", "sha256:fea933dbbeb2cf25b6c6", "sha256:fec1bee7f43372b957ca", "sha256:ffc978c0f33114ba1820" ],
+      "status": "present"
+    }
+  },
+  "stability": [
+    {
+      "left": 158,
+      "limit": ">= 30",
+      "name": "sessions",
+      "right": 158,
+      "status": "pass"
+    },
+    {
+      "left": 1.0,
+      "limit": ">= 0.95",
+      "name": "completeness",
+      "right": 1.0,
+      "status": "pass"
+    },
+    {
+      "left": 0.0161,
+      "limit": "differ by <= 0.05",
+      "name": "tool_error_rate",
+      "right": 0.0082,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "differ by <= 0.05",
+      "name": "request_error_rate",
+      "right": null,
+      "status": "unavailable"
+    },
+    {
+      "left": 389.0,
+      "limit": "ratio 0.67 to 1.5",
+      "name": "output_tokens_p50",
+      "right": 596,
+      "status": "fail"
+    },
+    {
+      "left": null,
+      "limit": "distance <= 0.25",
+      "name": "tool_share",
+      "right": 0.5504,
+      "status": "fail"
+    }
+  ],
+  "unavailable": {
+    "request_error_rate": "transcripts do not record failed upstream requests as a rate",
+    "usd": "no store records a dollar charge (router/GAPS.md, dollar cost row)",
+    "verified_merge_rate": "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
+  },
+  "version": "2026-12-12_2026-12-26",
+  "window": {
+    "end": "2026-12-26",
+    "start": "2026-12-12"
+  }
+}

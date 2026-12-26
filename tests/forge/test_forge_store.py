@@ -1,0 +1,175 @@
+"""The Forge stores immutable versions and answers by date (issue #8535)."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from scripts.forge.schema import ForgeError, NotGradeableError, Window
+from scripts.forge.store import Forge, digest_of
+from tests.forge.forge_helpers import NEXT, REVIEW, SHIP, WEEK, Work, profile
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.forge.schema import Profile
+
+LONGER = Work(output=140)
+
+
+def test_a_later_build_adds_a_version_and_leaves_the_old_bytes(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    [old] = store.add([profile()])
+    before = old.read_bytes()
+
+    [new] = store.add([profile(window=NEXT, work=LONGER)])
+
+    expect_equal(old.read_bytes(), before)
+    expect_equal(store.versions(REVIEW), [WEEK.version, NEXT.version])
+    expect(new != old, "the new version replaced the old one")
+
+
+def test_versions_order_by_window_end(tmp_path: Path) -> None:
+    # The later version starts first, so an order by start date gives the old one.
+    long = Window("2026-11-20", "2026-12-15")
+    store = Forge(tmp_path)
+    store.add([profile()])
+    store.add([profile(window=long)])
+    expect_equal(store.versions(REVIEW), [WEEK.version, long.version])
+    expect_equal(store.baseline(REVIEW, "2026-12-15")["version"], long.version)
+
+
+def test_a_stored_file_does_not_grow_a_line_per_session(tmp_path: Path) -> None:
+    [path] = Forge(tmp_path).add([profile()])
+    text = path.read_text(encoding="utf-8")
+    expect_equal(len(profile()["sources"]["transcripts"]["session_refs"]), 60)
+    expect_equal(sum("sha256:" in line for line in text.splitlines()), 2)
+    expect_equal(json.loads(text), profile())
+
+
+def test_the_same_build_twice_writes_nothing(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    store.add([profile()])
+    expect_equal(store.add([profile()]), [])
+
+
+@pytest.mark.parametrize(
+    "late",
+    [
+        profile(work=LONGER),
+        profile(window=Window("2026-11-20", "2026-12-07")),
+        profile(window=Window("2026-12-02", "2026-12-08")),
+    ],
+    ids=["rewrite", "older", "same-end"],
+)
+def test_a_build_that_could_change_a_past_answer_is_refused_whole(
+    tmp_path: Path, late: Profile
+) -> None:
+    store = Forge(tmp_path)
+    store.add([profile()])
+    with pytest.raises(ForgeError):
+        store.add([profile(SHIP), late])
+    # The accepted half of the batch is not written either.
+    expect_equal(store.subjects(), [REVIEW])
+
+
+def test_an_interrupted_write_leaves_no_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    full = OSError("disk full")
+
+    def fail(*_args: Path) -> None:
+        raise full
+
+    store = Forge(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "link", fail)
+        with pytest.raises(OSError, match="disk full"):
+            store.add([profile()])
+    expect_equal(store.versions(REVIEW), [])
+    expect_equal(len(store.add([profile()])), 1)
+
+
+def test_an_edited_version_is_refused(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    [path] = store.add([profile()])
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('"sessions": 60', '"sessions": 61'), encoding="utf-8")
+    with pytest.raises(ForgeError, match="changed after"):
+        store.load(REVIEW, WEEK.version)
+
+
+def test_a_version_filed_under_another_name_is_refused(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    [path] = store.add([profile()])
+    path.parent.rename(path.parent.with_name("ship"))
+    with pytest.raises(ForgeError, match="changed after"):
+        store.load(SHIP, WEEK.version)
+
+
+def test_an_unreadable_version_is_refused(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    [path] = store.add([profile()])
+    for text in ("{", "[]", "{}"):
+        path.write_text(text, encoding="utf-8")
+        with pytest.raises(ForgeError, match="unreadable"):
+            store.load(REVIEW, WEEK.version)
+
+
+@pytest.mark.parametrize(
+    ("at", "version", "settled"),
+    [
+        ("2026-12-08", WEEK.version, True),
+        ("2026-12-14", WEEK.version, True),
+        ("2026-12-15", NEXT.version, True),
+        ("2026-12-16", NEXT.version, False),
+    ],
+)
+def test_the_baseline_at_a_date_never_reads_later_behavior(
+    tmp_path: Path, at: str, version: str, *, settled: bool
+) -> None:
+    store = Forge(tmp_path)
+    store.add([profile()])
+    store.add([profile(window=NEXT)])
+    expect_equal(store.baseline(REVIEW, at)["version"], version)
+    expect_equal(store.is_settled(REVIEW, at), settled)
+
+
+def test_a_settled_answer_survives_a_later_build(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    store.add([profile()])
+    settled, open_date = "2026-12-08", "2026-12-20"
+    expect(store.is_settled(REVIEW, settled), "the newest end is settled")
+    expect(not store.is_settled(REVIEW, open_date), "a date past the newest end is open")
+    store.add([profile(window=NEXT)])
+    answers = [store.baseline(REVIEW, at)["version"] for at in (settled, open_date)]
+    expect_equal(answers, [WEEK.version, NEXT.version])
+
+
+def test_a_date_before_the_first_version_has_no_baseline(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    store.add([profile()])
+    with pytest.raises(ForgeError, match="no baseline"):
+        store.baseline(REVIEW, "2026-12-07")
+    with pytest.raises(ForgeError, match="not a YYYY-MM-DD"):
+        store.baseline(REVIEW, "yesterday")
+
+
+def test_a_thin_baseline_is_refused_unless_the_caller_accepts_it(tmp_path: Path) -> None:
+    store = Forge(tmp_path)
+    store.add([profile(sessions=59)])
+    with pytest.raises(NotGradeableError, match="sessions"):
+        store.baseline(REVIEW, "2026-12-08")
+    kept = store.baseline(REVIEW, "2026-12-08", require_gradeable=False)
+    expect(not kept["gradeable"], "a thin profile is marked gradeable")
+
+
+def test_the_digest_covers_every_field() -> None:
+    one = profile()
+    for name in one.keys() - {"digest"}:
+        changed = cast("Profile", {**one, name: "changed"})
+        expect(digest_of(changed) != one["digest"], f"{name} is outside the digest")

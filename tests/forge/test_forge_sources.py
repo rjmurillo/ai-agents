@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import json
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.forge.build import build_profile
-from scripts.forge.hub import parse_results
-from scripts.forge.measure import measure
+from scripts.forge.hub import QUERY, hub_call, parse_results
+from scripts.forge.measure import halves, measure
 from scripts.forge.schema import ForgeError
 from scripts.forge.transcripts import (
     collect,
     failure_mode,
+    model_label,
     tool_name,
     transcript_paths,
 )
@@ -31,27 +32,44 @@ from tests.forge.forge_helpers import (
     result,
     write_transcript,
 )
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.forge.measure import SessionTally
+    from scripts.friction_judge.schema import JsonObject, JsonValue
+
+SOL = "gpt-6.2-sol@high"
+MEASURED = "p.is_error = 0 AND p.output_tokens > 0"
+
+
+def review_sessions(path: Path) -> list[SessionTally]:
+    return list(collect([path], WEEK, SETTINGS).tallies[REVIEW].values())
+
+
+def message(usage: JsonObject, *tools: str) -> JsonObject:
+    calls: list[JsonValue] = [
+        {"type": "tool_use", "id": str(i), "name": name, "input": {}}
+        for i, name in enumerate(tools)
+    ]
+    return {"model": "claude-opus-5-6", "usage": usage, "content": calls}
+
 
 def test_collect_attributes_calls_errors_and_usage(tmp_path: Path) -> None:
-    path = write_transcript(
-        tmp_path,
-        "a",
-        [assistant("a"), assistant("a", uuid="same-request"), result("a", error="Exit code 2")],
-    )
+    # A later content block of the same request can report a smaller usage.
+    partial = assistant("a", message=message({"input_tokens": 5, "output_tokens": 1}))
+    records = [assistant("a"), partial, result("a", error="Exit code 2")]
+    path = write_transcript(tmp_path, "a", records)
 
-    tallies = collect([path], WEEK, SETTINGS)
+    seen = collect([path], WEEK, SETTINGS)
 
-    assert set(tallies) == {PICK, REVIEW}
-    one = tallies[REVIEW]["a"]
-    # Two content blocks of one request count its usage once. Cache reads never count.
-    assert one.requests == {"req-a": (40, 52)}
-    assert one.records == one.complete == 2
-    assert one.tool_results == 1
-    assert one.failure_modes == {"nonzero_exit": 1}
+    expect_equal(set(seen.tallies), {PICK, REVIEW})
+    [one] = seen.tallies[REVIEW].values()
+    # One request counts once, at its largest usage. Cache reads never count.
+    expect_equal(one.requests, {"req-a": (40, 52)})
+    expect_equal((one.records, one.complete, one.tool_results), (2, 2, 1))
+    expect_equal(dict(one.failure_modes), {"nonzero_exit": 1})
 
 
 @pytest.mark.parametrize(
@@ -67,32 +85,57 @@ def test_collect_attributes_calls_errors_and_usage(tmp_path: Path) -> None:
     ],
 )
 def test_collect_skips_copies_and_records_outside_the_window(
-    tmp_path: Path, fields: dict[str, Any]
+    tmp_path: Path, fields: JsonObject
 ) -> None:
-    path = write_transcript(tmp_path, "a", [assistant("a", **fields)])
-    assert collect([path], WEEK, SETTINGS) == {}
+    path = write_transcript(tmp_path, "a", [assistant("a") | fields])
+    expect_equal(collect([path], WEEK, SETTINGS), ({}, 1, 0, 0))
 
 
-def test_collect_skips_eval_sessions(tmp_path: Path) -> None:
+def test_collect_skips_and_counts_eval_sessions(tmp_path: Path) -> None:
     replay = write_transcript(tmp_path, "a", [assistant("a", gitBranch="feat/replay-7")])
     trial = write_transcript(tmp_path, "b", [assistant("b", cwd="/w/trial-3/repo")])
-    assert collect([replay, trial], WEEK, SETTINGS) == {}
+    expect_equal(collect([replay, trial], WEEK, SETTINGS), ({}, 2, 2, 0))
+
+
+def test_a_record_without_effort_is_counted_and_belongs_to_no_pick(tmp_path: Path) -> None:
+    path = write_transcript(tmp_path, "a", [assistant("a", effort=None)])
+    seen = collect([path], WEEK, SETTINGS)
+    expect_equal((set(seen.tallies), seen.no_effort), ({REVIEW}, 1))
+    expect_equal(measure(list(seen.tallies[REVIEW].values()))["completeness"], 0.0)
+
+
+def test_a_record_without_usage_is_incomplete(tmp_path: Path) -> None:
+    path = write_transcript(tmp_path, "a", [assistant("a", message=message({})), assistant("a")])
+    expect_equal(measure(review_sessions(path))["completeness"], 0.5)
+
+
+def test_a_session_starts_at_its_earliest_record(tmp_path: Path) -> None:
+    # Session a has the later first line and the earlier start.
+    paths = [
+        write_transcript(
+            tmp_path,
+            name,
+            [assistant(name, timestamp=f"2026-12-{day}T00:00:00Z") for day in days],
+        )
+        for name, days in (("a", ("05", "02")), ("b", ("03",)))
+    ]
+    seen = collect(paths, WEEK, SETTINGS).tallies[REVIEW]
+    first, _ = halves(list(seen.values()))
+    expect_equal([t.session for t in first], ["a"])
 
 
 def test_collect_drops_names_that_are_not_plain_ids(tmp_path: Path) -> None:
     record = assistant("a", attributionSkill="../../etc", attributionAgent="plugin:reviewer")
     path = write_transcript(tmp_path, "a", [record])
-    assert set(collect([path], WEEK, SETTINGS)) == {PICK}
+    expect_equal(set(collect([path], WEEK, SETTINGS).tallies), {PICK})
 
 
 def test_collect_marks_sessions_that_linked_a_pull_request(tmp_path: Path) -> None:
-    link = {"type": "pr-link", "sessionId": "a", "timestamp": "2026-12-02T01:00:00Z"}
+    link: JsonObject = {"type": "pr-link", "sessionId": "a", "timestamp": "2026-12-02T01:00:00Z"}
     first = write_transcript(tmp_path, "a", [assistant("a"), link])
     second = write_transcript(tmp_path, "b", [assistant("b")])
-
-    sessions = collect([first, second], WEEK, SETTINGS)[REVIEW]
-
-    assert measure(list(sessions.values()))["pr_session_rate"] == 0.5
+    sessions = collect([first, second], WEEK, SETTINGS).tallies[REVIEW]
+    expect_equal(measure(list(sessions.values()))["pr_session_rate"], 0.5)
 
 
 def test_transcript_paths_reads_subagents_and_skips_old_files(tmp_path: Path) -> None:
@@ -100,7 +143,7 @@ def test_transcript_paths_reads_subagents_and_skips_old_files(tmp_path: Path) ->
     old = write_transcript(tmp_path, "b", [])
     os.utime(new, (1796083200, 1796083200))  # 2026-12-01
     os.utime(old, (1795996800, 1795996800))  # 2026-11-30
-    assert transcript_paths(tmp_path, ["ai-agents"], WEEK) == [new]
+    expect_equal(transcript_paths(tmp_path, ["ai-agents"], WEEK), [new])
 
 
 def test_transcript_paths_refuses_a_root_with_no_project(tmp_path: Path) -> None:
@@ -111,6 +154,7 @@ def test_transcript_paths_refuses_a_root_with_no_project(tmp_path: Path) -> None
 @pytest.mark.parametrize(
     ("error", "mode"),
     [
+        ("The tool use was denied: Exit code 1", "denied"),
         ("Command timed out after 2m", "timeout"),
         ("cat: x: No such file or directory", "missing_path"),
         ("Exit code 1", "nonzero_exit"),
@@ -119,56 +163,86 @@ def test_transcript_paths_refuses_a_root_with_no_project(tmp_path: Path) -> None
     ],
 )
 def test_failure_mode_is_a_closed_list(error: str, mode: str) -> None:
-    assert failure_mode(error) == mode
+    expect_equal(failure_mode(error), mode)
 
 
 def test_tool_name_folds_an_mcp_tool_into_its_server() -> None:
-    assert tool_name("mcp__t3-code__t3_thread_read") == "mcp__t3-code"
-    assert tool_name("Bash") == "Bash"
+    names = [tool_name("mcp__t3-code__t3_thread_read"), tool_name("Bash")]
+    expect_equal(names, ["mcp__t3-code", "Bash"])
+
+
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "gpt-6.2-sol", "gpt-6"])
+def test_a_published_model_id_is_named(model: str) -> None:
+    expect_equal(model_label(model), model)
 
 
 @pytest.mark.parametrize(
-    ("model", "label"),
+    "model",
     [
-        ("claude-opus-5-6", "claude-opus-5-6"),
-        ("gpt-6.2-sol", "gpt-6.2-sol"),
-        ("arn:aws:bedrock:us-east-1:123456789012:inference-profile/acme", "other"),
-        ("claude-opus-5-6-acme", "other"),
-        ("acme-internal", "other"),
-        ("", "other"),
+        "arn:aws:bedrock:us-east-1:123456789012:inference-profile/acme",
+        "claude-opus-5-6-acme",
+        "gpt-5-acmecorp",
+        "gpt-6.2-sol\n",
+        "acme-internal",
+        "",
     ],
 )
-def test_only_a_published_model_id_is_named(tmp_path: Path, model: str, label: str) -> None:
-    record = assistant("a")
-    record["message"]["model"] = model
-    path = write_transcript(tmp_path, "a", [record])
-    sessions = list(collect([path], WEEK, SETTINGS)[REVIEW].values())
-    assert measure(sessions)["models"] == {label: 1.0}
+def test_any_other_model_id_is_not_named(model: str) -> None:
+    expect_equal(model_label(model), "other")
+
+
+def test_the_model_mix_counts_requests_and_not_content_blocks(tmp_path: Path) -> None:
+    other = assistant("a", model="acme-internal", requestId="req-2")
+    path = write_transcript(tmp_path, "a", [assistant("a"), assistant("a"), other])
+    expect_equal(measure(review_sessions(path))["models"], {"claude-opus-5-6": 0.5, "other": 0.5})
 
 
 def test_a_private_tool_name_never_reaches_a_profile(tmp_path: Path) -> None:
-    calls = [
-        {"type": "tool_use", "id": str(i), "name": name, "input": {}}
-        for i, name in enumerate(["mcp__acme-payroll__pay", "acme_Tool", "mcp__acme", "Read"])
-    ]
-    record = assistant("a")
-    record["message"]["content"] = calls
-    path = write_transcript(tmp_path, "a", [record])
+    tools = ("mcp__acme-payroll__pay", "acme_Tool", "mcp__acme", "Read")
+    path = write_transcript(tmp_path, "a", [assistant("a", message=message({}, *tools))])
+    built = build_profile(REVIEW, WEEK, review_sessions(path), {})
+    if built is None:
+        pytest.fail("no profile")
+    expect("acme" not in json.dumps(built), "a private tool name was published")
+    expect_equal(built["metrics"]["tool_share"], {"Read": 0.25, "mcp__other": 0.25, "other": 0.5})
 
-    sessions = list(collect([path], WEEK, SETTINGS)[REVIEW].values())
-    built = build_profile(REVIEW, WEEK, sessions, {})
 
-    assert built is not None
-    assert "acme" not in json.dumps(built)
-    assert built["metrics"]["tool_share"] == {"Read": 0.25, "mcp__other": 0.25, "other": 0.5}
+@pytest.mark.parametrize(
+    "clause",
+    [
+        "ts >= {start:DateTime64(6, 'UTC')} AND ts < {end:DateTime64(6, 'UTC')}",
+        "session_id != '' AND concat(model, '@', effort) IN {picks:Array(String)}",
+        "PARTITION BY pick ORDER BY first_ts, session_id",
+        "if(rank <= intDiv(total, 2), 1, 2)",
+        "countIf(p.is_error = 1) AS errors",
+        f"countIf({MEASURED}) AS measured",
+        f"quantileExactIf(0.5)(p.output_tokens, {MEASURED}) AS output_p50",
+        f"quantileExactIf(0.9)(p.output_tokens, {MEASURED}) AS output_p90",
+    ],
+)
+def test_the_hub_query_keeps_each_rule_of_a_profile(clause: str) -> None:
+    # No ClickHouse runs here, so these pin the text that a live run checked.
+    expect(clause in " ".join(QUERY.split()), f"the hub query lost: {clause}")
+
+
+def test_the_hub_call_binds_the_picks_and_the_window() -> None:
+    expect_equal(
+        hub_call([OTHER_PICK], WEEK)["params"],
+        {"picks": [SOL], "start": "2026-12-01 00:00:00", "end": "2026-12-08 00:00:00"},
+    )
 
 
 def test_hub_results_become_metrics() -> None:
-    parsed = parse_results(hub_results(hub_rows()), [OTHER_PICK], WEEK)
-    whole = parsed["gpt-6.2-sol@high"]["whole"]
-    assert whole["request_error_rate"] == 0.01
-    assert whole["completeness"] == 1.0
-    assert whole["tool_share"] is None
+    whole = parse_results(hub_results(hub_rows()), [OTHER_PICK], WEEK)[SOL]["whole"]
+    expect_equal((whole["request_error_rate"], whole["completeness"]), (0.01, 1.0))
+    expect_equal((whole["output_tokens_p50"], whole["output_tokens_p90"]), (220.0, 580.0))
+    expect_equal(whole["tool_share"], None)
+
+
+def test_hub_requests_without_output_give_no_percentile() -> None:
+    rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0] for half in (0, 1, 2)]
+    whole = parse_results(hub_results(rows), [OTHER_PICK], WEEK)[SOL]["whole"]
+    expect_equal((whole["completeness"], whole["output_tokens_p50"]), (0.0, None))
 
 
 def test_hub_results_for_another_window_are_refused() -> None:
@@ -177,10 +251,10 @@ def test_hub_results_for_another_window_are_refused() -> None:
 
 
 def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
-    assert parse_results(hub_results([]), [OTHER_PICK], WEEK) == {}
-    rows = [row for row in hub_rows() if row[1] != 1]
-    parsed = parse_results(hub_results(rows), [OTHER_PICK], WEEK)
-    assert parsed["gpt-6.2-sol@high"]["first"]["sessions"] == 0
+    expect_equal(parse_results(hub_results([]), [OTHER_PICK], WEEK), {})
+    whole, _, second = hub_rows()
+    parsed = parse_results(hub_results([whole, second]), [OTHER_PICK], WEEK)
+    expect_equal(parsed[SOL]["first"]["sessions"], 0)
 
 
 @pytest.mark.parametrize(
@@ -189,12 +263,14 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         [],
         {"params": {}},
         {**hub_results([]), "result": {"rows": "x"}},
-        {**hub_results([]), "result": {"columns": ["pick"], "rows": hub_rows()}},
-        hub_results([["gpt-6.2-sol@high", 0, "x", 1, 1, 1, 1, 1]]),
-        hub_results([["gpt-6.2-sol@high", 0, 1]]),
-        hub_results([hub_rows()[1]]),
+        {**hub_results([]), "result": {"columns": [], "rows": hub_rows()}},
+        hub_results([[SOL, 0, "x", 1, 1, 1, 1, 1]]),
+        hub_results([[SOL, 0, 1]]),
+        hub_results([[]]),
+        hub_results([7]),
+        hub_results(hub_rows()[1:2]),
     ],
 )
-def test_hub_results_refuse_another_shape(data: object) -> None:
+def test_hub_results_refuse_another_shape(data: JsonValue) -> None:
     with pytest.raises(ForgeError):
         parse_results(data, [OTHER_PICK], WEEK)

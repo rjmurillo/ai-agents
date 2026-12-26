@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import cast
 
+from scripts.forge.measure import require_gradeable as check_gradeable
 from scripts.forge.schema import (
     SCHEMA_VERSION,
     ForgeError,
-    NotGradeableError,
     Profile,
     Subject,
     check_date,
@@ -37,17 +38,32 @@ def _render(profile: Profile) -> str:
 
     A profile holds one ref per session, so one line per ref would grow the file
     with traffic.
+
+    Returns:
+        The file content.
     """
     text = json.dumps(profile, indent=2, sort_keys=True)
     return _STRING_LIST_RE.sub(lambda match: " ".join(match.group().split()), text) + "\n"
+
+
+def _publish(path: Path, text: str) -> None:
+    # The final name appears only when the content is complete, and a link never
+    # replaces a file. An interrupted build leaves a ``.part`` file that no reader sees.
+    part = path.with_suffix(".part")
+    part.write_text(text, encoding="utf-8", newline="\n")
+    try:
+        os.link(part, path)
+    finally:
+        part.unlink()
 
 
 class Forge:
     """The profile store under one directory.
 
     A version is named by its window and is never rewritten. A new version must
-    end later than every stored one, so the answer for a past date cannot
-    change after it was given.
+    end later than every stored one, so the answer for a date up to the newest
+    stored end cannot change. For a later date a new version can still end on or
+    before it, and :meth:`is_settled` is false.
     """
 
     def __init__(self, root: Path) -> None:
@@ -119,9 +135,7 @@ class Forge:
             return None if same else f"{subject.slug} {version} exists with other content"
         end = profile["window"]["end"]
         latest = versions[-1].partition("_")[2] if versions else ""
-        if end <= latest:
-            return f"{subject.slug} already has a version that ends {latest}"
-        return None
+        return f"{subject.slug} already has a version that ends {latest}" if end <= latest else None
 
     def add(self, profiles: list[Profile]) -> list[Path]:
         """Store new versions. Nothing is written when any of them is refused.
@@ -142,10 +156,27 @@ class Forge:
                 continue
             path = self._dir(subject) / f"{profile['version']}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("x", encoding="utf-8", newline="\n") as handle:
-                handle.write(_render(profile))
+            _publish(path, _render(profile))
             written.append(path)
         return written
+
+    def latest(self, subject: Subject, at: str) -> str | None:
+        """The version with the latest window that ended on or before ``at``.
+
+        Returns:
+            The version id, or None when no window ended by then.
+        """
+        check_date(at)
+        ended = [v for v in self.versions(subject) if v.partition("_")[2] <= at]
+        return ended[-1] if ended else None
+
+    def is_settled(self, subject: Subject, at: str) -> bool:
+        """Whether no later build can change the baseline at ``at``.
+
+        Returns:
+            True when a stored window ends on or after the date.
+        """
+        return any(check_date(at) <= v.partition("_")[2] for v in self.versions(subject))
 
     def baseline(self, subject: Subject, at: str, *, require_gradeable: bool = True) -> Profile:
         """The baseline of a subject at a date.
@@ -157,17 +188,13 @@ class Forge:
             The profile.
 
         Raises:
-            ForgeError: No version ended by that date.
-            NotGradeableError: The version is too thin or unstable to grade against.
+            ForgeError: No version ended by that date, or it is not gradeable.
         """
-        check_date(at)
-        ended = [v for v in self.versions(subject) if v.partition("_")[2] <= at]
-        if not ended:
+        version = self.latest(subject, at)
+        if version is None:
             message = f"no baseline for {subject.kind} {subject.slug} at {at}"
             raise ForgeError(message)
-        profile = self.load(subject, ended[-1])
-        if require_gradeable and not profile["gradeable"]:
-            weak = [c["name"] for c in profile["stability"] if c["status"] == "fail"]
-            message = f"{subject.slug} {ended[-1]} is not gradeable: {', '.join(weak) or 'no data'}"
-            raise NotGradeableError(message)
+        profile = self.load(subject, version)
+        if require_gradeable:
+            check_gradeable(profile)
         return profile

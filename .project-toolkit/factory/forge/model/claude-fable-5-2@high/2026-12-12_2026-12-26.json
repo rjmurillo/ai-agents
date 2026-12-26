@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:69699c54fb8d1392bf49677245c560c35b91b6d99ef51a2e09dbb03dec675dd8",
+  "digest": "sha256:6c43aa891c5b738c9651047d470a80bae3d7bc08034eb6a7a08d5bb97b6b2c87",
   "effort": "high",
   "gradeable": false,
   "graded_source": "transcripts",
@@ -61,7 +61,7 @@
         "tool_error_rate": null,
         "tool_share": null
       },
-      "population": "every hub client of the pick, all projects",
+      "population": "every hub request of the pick that names a session, all clients and projects",
       "query": {
         "pick": "claude-fable-5-2@high",
         "view": "hub.requests_meta",

@@ -16,13 +16,21 @@ uv run python -m scripts.forge list
 date. Exit code 1 means the baseline exists and is not gradeable. Exit code 2
 means there is none, or the input is wrong.
 
-In a test, call `Forge(DEFAULT_STORE).baseline(subject, at)` and pin the digest.
-`tests/forge/test_forge_fidelity.py` is the working example.
+The answer is settled when a stored window ends on or after `--at`. For a later
+date the next build can change it, and `get` says so on stderr. Pin the digest
+in either case.
+
+In a test, call `Forge(DEFAULT_STORE).baseline(subject, at)` and pin
+the digest. `tests/forge/test_forge_fidelity.py` is the working example.
 
 `scripts/eval/model_watch.py` is the first consumer. For a new model in a pinned
 family it fetches the baseline named in `evals/model-watch/registry.json` and
 adds a "Recorded behavior" line to the report. Its corpus scores stay in their
 own result files, because they grade answers and not behavior.
+
+A new model has no profile on its first pass, so its first line says "not
+graded". A build adds a profile of each Claude model with 60 sessions, before it
+has a route. Then run `scripts/eval/model_watch.py check --model <id>` to grade it.
 
 ## Grade a later version
 
@@ -31,7 +39,15 @@ uv run python -m scripts.forge check --kind model --name claude-opus-5-5 --effor
   --at 2026-12-12 --candidate 2026-12-12_2026-12-26
 ```
 
-Exit code 0 means the candidate behaves like the baseline.
+Exit code 0 means the candidate stays inside every limit. Both sides must be
+gradeable. The candidate window must end after the baseline window.
+
+A pass does not identify a subject. The limits find drift between two versions
+of one subject. Two different subjects can stay inside the same limits, and one
+session can count for a model, a skill, and an agent.
+
+A comparison of two models has a confounder: they did not do the same tasks. A
+difference is a lead to follow, not proof that the model caused it.
 
 | Check | Limit |
 |---|---|
@@ -42,8 +58,10 @@ Exit code 0 means the candidate behaves like the baseline.
 | Tool mix (total variation distance) | At most 0.25 |
 
 A metric that one side did not measure is `unavailable` and never a pass. The
-limits were set before the first measurement. They are in
-`scripts/forge/schema.py`.
+limits are in `scripts/forge/schema.py`.
+
+A transcript record without an effort level belongs to no model pick, so the
+completeness of a pick cannot show it. The build prints how many it found.
 
 ## When a baseline is gradeable
 
@@ -53,7 +71,8 @@ match itself cannot grade anything else. The profile is still stored, with the
 failed checks in `stability`.
 
 A gradeable baseline needs 60 sessions. On 2026-12-26 the busiest skill had 56
-in one week, so the windows here are 14 days.
+in one week, so the windows here are 14 days. Most subjects are still too thin:
+on 2026-12-26, 12 of the 55 stored versions are gradeable. `list` prints each one.
 
 ## Build a new version
 
@@ -66,17 +85,19 @@ The window must be closed, and it must end later than every stored version.
    `uv run python -m scripts.forge build --start D --end D --hub-results FILE`.
 4. Commit the new files.
 
-The build covers each pick in `router/router.yaml` and the ten skills and ten
-agents of this repository with the most sessions. It leaves out eval sessions
-and the copied history of resumed sessions. It reads the stores and changes
+The build covers each pick in `router/router.yaml`, each other Claude model with
+60 sessions, and the ten skills and ten agents of this repository with the most
+sessions. It leaves out eval sessions and the copied history of resumed sessions.
+It names each router pick that has no session. It reads the stores and changes
 nothing in them.
 
 ## Versions do not change
 
 - A version is named by its window. The build refuses to rewrite one.
 - A new version cannot end on or before the latest stored one, so the answer for
-  a past date stays the same.
-- Each file carries a SHA-256 of its content. A changed file does not load.
+  a date up to the newest stored end stays the same.
+- Each file carries a SHA-256 of its content, so an accidental edit does not
+  load. An edit that also changes the hash fails a test that pins the digest.
 
 ## Sources
 
@@ -92,15 +113,16 @@ transcripts count this repository only.
 
 Profiles are public. A tool keeps its name only when Claude Code ships it or
 this repository already names its MCP server. A model keeps its name only when it
-is a published Claude or GPT id. Every other name is counted as `other`. The lists
+is a Claude or GPT id that this repository can already name. Every other name is counted as `other`. The lists
 are in `scripts/forge/transcripts.py`. Error text is reduced to a closed list of
 failure modes.
 
 A hub profile links to its raw rows by `query`: the view, the pick, and the
 window. It holds no session list, because one pick can have over 10,000 sessions.
 
-Session ids of transcripts are published as shortened SHA-256 values. This command resolves
-them to files on the build host:
+Session ids of transcripts are published as shortened SHA-256 values. The ids are
+random, so a hash does not reveal one. A reader who already has an id can match
+it. This command resolves the hashes to files on the build host:
 
 ```bash
 uv run python -m scripts.forge sources --kind skill --name review --at 2026-12-26

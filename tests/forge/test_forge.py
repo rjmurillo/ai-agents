@@ -1,123 +1,176 @@
-"""The Forge measures, builds, and stores profiles (issue #8535)."""
+"""The Forge measures and builds profiles (issue #8535)."""
 
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.forge.build import build_all, build_profile, current_picks
+from scripts.forge.build import build_all, build_profile, current_picks, select_subjects
 from scripts.forge.hub import parse_results
-from scripts.forge.measure import SessionTally, compare, halves, holds, measure
+from scripts.forge.measure import SessionTally, compare, grade, halves, holds, measure
 from scripts.forge.schema import ForgeError, NotGradeableError, Subject, Window
-from scripts.forge.store import Forge
-from scripts.forge.transcripts import (
-    session_ref,
-)
+from scripts.forge.transcripts import session_ref
 from tests.forge.forge_helpers import (
     NEXT,
+    OLD_PICK,
     OTHER_PICK,
     PICK,
     REVIEW,
+    SHIP,
     WEEK,
+    Work,
     hub_results,
     hub_rows,
     profile,
     tally,
 )
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.forge.schema import Check
+
+
+def failed(checks: list[Check]) -> set[str]:
+    return {check["name"] for check in checks if check["status"] == "fail"}
+
 
 def test_halves_order_by_time_and_put_the_odd_session_last() -> None:
-    first, second = halves([tally(2), tally(0), tally(1)])
-    assert [t.session for t in first] == ["s000"]
-    assert [t.session for t in second] == ["s001", "s002"]
+    # The session ids run against the clock, so an order by id gives another split.
+    late, early, middle = tally(0), tally(1), tally(2)
+    late.first, middle.first, early.first = "2026-12-04", "2026-12-03", "2026-12-02"
+    first, second = halves([late, early, middle])
+    expect_equal([t.session for t in first], ["s001"])
+    expect_equal([t.session for t in second], ["s002", "s000"])
 
 
 def test_measure_of_nothing_measures_nothing() -> None:
     metrics = measure([])
-    assert metrics["completeness"] is None
-    assert metrics["output_tokens_p50"] is None
-    assert metrics["tool_error_rate"] is None
+    rates = (metrics["completeness"], metrics["tool_error_rate"])
+    tokens = (metrics["output_tokens_p50"], metrics["output_tokens_p90"])
+    expect_equal((*rates, *tokens), (None,) * 4)
+
+
+def test_measure_summarizes_unequal_sessions() -> None:
+    sessions = [tally(i, Work(output=i + 1)) for i in range(20)]
+    sessions[0].records = 5
+    metrics = measure(sessions)
+    expect_equal(metrics["output_tokens_p50"], 10.5)
+    expect_equal(metrics["output_tokens_p90"], 18)
+    expect_equal(metrics["fresh_tokens_per_session_p50"], 21.0)
+    expect_equal(metrics["completeness"], round(20 / 24, 4))
+
+
+def test_a_rare_tool_is_counted_as_other() -> None:
+    session = tally(0)
+    session.tools.update({"Bash": 990, "Read": 9, "Edit": 11})
+    share = measure([session])["tool_share"]
+    expect_equal(share, {"Bash": 0.9804, "Edit": 0.0108, "other": 0.0088})
 
 
 @pytest.mark.parametrize(
-    ("changes", "failed"),
+    ("work", "drift"),
     [
-        ({}, set()),
-        ({"errors": 1}, {"tool_error_rate"}),
-        ({"output": 150}, set()),
-        ({"output": 151}, {"output_tokens_p50"}),
-        ({"output": 66}, {"output_tokens_p50"}),
-        ({"tool": "Read"}, {"tool_share"}),
+        (Work(), set[str]()),
+        (Work(errors=1), {"tool_error_rate"}),
+        (Work(output=150), set[str]()),
+        (Work(output=151), {"output_tokens_p50"}),
+        (Work(output=66), {"output_tokens_p50"}),
+        (Work(tool="Read"), {"tool_share"}),
     ],
 )
-def test_compare_finds_each_kind_of_drift(changes: dict[str, Any], failed: set[str]) -> None:
+def test_compare_finds_each_kind_of_drift(work: Work, drift: set[str]) -> None:
     left = measure([tally(i) for i in range(30)])
-    right = measure([tally(i, **changes) for i in range(30)])
-    checks = compare(left, right)
-    assert {c["name"] for c in checks if c["status"] == "fail"} == failed
-    assert holds(checks) == (not failed)
+    checks = compare(left, measure([tally(i, work) for i in range(30)]))
+    expect_equal(failed(checks), drift)
+    expect_equal(holds(checks), not drift)
+
+
+@pytest.mark.parametrize(("complete", "verdict"), [(95, True), (94, False)])
+def test_compare_needs_complete_records(complete: int, *, verdict: bool) -> None:
+    whole = measure([tally(i) for i in range(30)])
+    part = whole | {"completeness": complete / 100}
+    expect_equal(holds(compare(whole, part)), verdict)
+    expect_equal(holds(compare(part, whole)), verdict)
 
 
 def test_compare_needs_thirty_sessions_on_both_sides() -> None:
     enough, few = measure([tally(i) for i in range(30)]), measure([tally(i) for i in range(29)])
-    assert holds(compare(enough, enough))
-    assert not holds(compare(enough, few))
-    assert not holds(compare(few, enough))
+    expect(holds(compare(enough, enough)), "thirty sessions are enough")
+    expect(not holds(compare(enough, few)), "a thin candidate passed")
+    expect(not holds(compare(few, enough)), "a thin baseline passed")
 
 
 def test_a_metric_nobody_measured_is_not_a_pass() -> None:
     metrics = measure([tally(i) for i in range(30)])
-    metrics["tool_error_rate"] = None
+    metrics["tool_error_rate"] = metrics["tool_share"] = None
     checks = compare(metrics, metrics)
-    assert {c["status"] for c in checks if c["name"] == "tool_error_rate"} == {"unavailable"}
+    missing = {check["name"] for check in checks if check["status"] == "unavailable"}
+    expect_equal(missing, {"tool_error_rate", "request_error_rate", "tool_share"})
     # Neither error rate is known now, so the comparison proves nothing about errors.
-    assert not holds(checks)
+    expect(not holds(checks), "a comparison without an error rate passed")
+
+
+@pytest.mark.parametrize("thin_side", ["baseline", "candidate"])
+def test_grade_refuses_a_profile_that_does_not_match_itself(thin_side: str) -> None:
+    # 59 sessions clear the floor of 30 and leave a first half of 29.
+    sides = {"baseline": profile(), "candidate": profile(window=NEXT)}
+    sides[thin_side] = profile(sessions=59)
+    with pytest.raises(NotGradeableError, match=r"review 2026-12-01_2026-12-08 .* sessions"):
+        grade(**sides)
+
+
+def test_grade_refuses_profiles_from_different_stores() -> None:
+    other = profile()
+    other["graded_source"] = "hub"
+    with pytest.raises(ForgeError, match="candidate is from hub"):
+        grade(profile(), other)
 
 
 def test_the_graded_store_follows_from_the_subject() -> None:
     hub = parse_results(hub_results(hub_rows()), [OTHER_PICK], WEEK)
-    seen = [tally(i) for i in range(60)]
+    seen = {f"s{i:03}": tally(i) for i in range(60)}
     # The other provider also ran inside Claude Code here. The hub still grades it,
     # or two versions of one pick could not be compared.
-    other = build_profile(OTHER_PICK, WEEK, seen, hub)
-    own = build_profile(PICK, WEEK, seen, hub)
-    assert other is not None
-    assert own is not None
-    assert (other["graded_source"], other["gradeable"]) == ("hub", True)
-    assert own["graded_source"] == "transcripts"
-    assert other["unavailable"]["tool_share"]
-    assert "usd" in own["unavailable"]
+    other, own = build_all(WEEK, [OTHER_PICK, PICK], {OTHER_PICK: seen, PICK: seen}, hub)
+    expect_equal((other["graded_source"], other["gradeable"]), ("hub", True))
+    expect_equal((own["graded_source"], own["gradeable"]), ("transcripts", True))
+    expect("tool_share" in other["unavailable"], "the hub has no tool field")
+    expect("usd" in own["unavailable"], "no store has a dollar charge")
 
 
 def test_a_subject_its_store_never_saw_has_no_profile() -> None:
-    assert build_profile(PICK, WEEK, [], {}) is None
-    assert build_profile(OTHER_PICK, WEEK, [tally(1)], {}) is None
+    expect_equal(build_profile(PICK, WEEK, [], {}), None)
+    expect_equal(build_profile(OTHER_PICK, WEEK, [tally(1)], {}), None)
 
 
-def test_build_all_ranks_by_sessions_and_leaves_private_names_out() -> None:
+def test_the_selection_ranks_by_sessions_and_leaves_private_names_out() -> None:
     def seen(count: int) -> dict[str, SessionTally]:
         return {f"s{i:03}": tally(i) for i in range(count)}
 
     tallies = {
         Subject("skill", "private-skill"): seen(9),
-        Subject("skill", "ship"): seen(2),
+        SHIP: seen(2),
         REVIEW: seen(5),
         Subject("skill", "github"): seen(1),
+        # In use without a route: the first is thin, the last is not a public id.
+        Subject("model", "claude-sonnet-5-6", "high"): seen(59),
+        PICK: seen(61),
+        OLD_PICK: seen(60),
+        Subject("model", "claude-opus-5-6-acme", "high"): seen(90),
     }
     names = {"skill": {"ship", "review", "github"}, "agent": set[str]()}
-    built = build_all(WEEK, tallies, {}, [], names, 2)
-    assert [p["name"] for p in built] == ["review", "ship"]
+    chosen = select_subjects([OTHER_PICK, PICK], tallies, names, 2)
+    expect_equal(chosen, [OTHER_PICK, PICK, OLD_PICK, REVIEW, SHIP])
 
 
 def test_a_profile_publishes_no_session_id() -> None:
     text = json.dumps(profile())
-    assert "s001" not in text
-    assert session_ref("s001") in text
+    expect("s001" not in text, "a session id was published")
+    expect(session_ref("s001") in text, "the hash of a session id is missing")
 
 
 def test_current_picks_reads_each_distinct_route(tmp_path: Path) -> None:
@@ -129,121 +182,10 @@ def test_current_picks_reads_each_distinct_route(tmp_path: Path) -> None:
         "  fallback: {model: gpt-6.2-sol, effort: high}\n",
         encoding="utf-8",
     )
-    assert current_picks(router) == [PICK, OTHER_PICK]
+    expect_equal(current_picks(router), [PICK, OTHER_PICK])
     router.write_text("routes: []\n", encoding="utf-8")
     with pytest.raises(ForgeError):
         current_picks(router)
-
-
-def test_a_later_build_adds_a_version_and_leaves_the_old_bytes(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    [old] = store.add([profile()])
-    before = old.read_bytes()
-
-    [new] = store.add([profile(window=NEXT, output=140)])
-
-    assert old.read_bytes() == before
-    assert store.versions(REVIEW) == [WEEK.version, NEXT.version]
-    assert new != old
-
-
-def test_a_stored_file_does_not_grow_a_line_per_session(tmp_path: Path) -> None:
-    [path] = Forge(tmp_path).add([profile()])
-    refs = profile()["sources"]["transcripts"]["session_refs"]
-    text = path.read_text(encoding="utf-8")
-    assert len(refs) == 60
-    assert sum("sha256:" in line for line in text.splitlines()) == 2
-    assert json.loads(text) == profile()
-
-
-def test_the_same_build_twice_writes_nothing(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    store.add([profile()])
-    assert store.add([profile()]) == []
-
-
-@pytest.mark.parametrize(
-    "late",
-    [
-        {"window": WEEK, "output": 140},
-        {"window": Window("2026-11-20", "2026-12-07")},
-        {"window": Window("2026-12-02", "2026-12-08")},
-    ],
-)
-def test_a_build_that_could_change_a_past_answer_is_refused_whole(
-    tmp_path: Path, late: dict[str, Any]
-) -> None:
-    store = Forge(tmp_path)
-    store.add([profile()])
-    fresh = profile(Subject("skill", "ship"))
-    with pytest.raises(ForgeError):
-        store.add([fresh, profile(**late)])
-    # The accepted half of the batch is not written either.
-    assert store.subjects() == [REVIEW]
-
-
-def test_an_edited_version_is_refused(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    [path] = store.add([profile()])
-    path.write_text(path.read_text(encoding="utf-8").replace('"sessions": 60', '"sessions": 61'))
-    with pytest.raises(ForgeError, match="changed after"):
-        store.load(REVIEW, WEEK.version)
-
-
-def test_a_version_filed_under_another_name_is_refused(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    [path] = store.add([profile()])
-    moved = path.parent.with_name("ship")
-    path.parent.rename(moved)
-    with pytest.raises(ForgeError, match="changed after"):
-        store.load(Subject("skill", "ship"), WEEK.version)
-
-
-def test_an_unreadable_version_is_refused(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    [path] = store.add([profile()])
-    for text in ("{", "[]", "{}"):
-        path.write_text(text, encoding="utf-8")
-        with pytest.raises(ForgeError, match="unreadable"):
-            store.load(REVIEW, WEEK.version)
-
-
-@pytest.mark.parametrize(
-    ("at", "version"),
-    [
-        ("2026-12-08", WEEK.version),
-        ("2026-12-14", WEEK.version),
-        ("2026-12-15", NEXT.version),
-        ("2027-01-01", NEXT.version),
-    ],
-)
-def test_the_baseline_at_a_date_never_reads_later_behavior(
-    tmp_path: Path, at: str, version: str
-) -> None:
-    store = Forge(tmp_path)
-    store.add([profile()])
-    store.add([profile(window=NEXT)])
-    assert store.baseline(REVIEW, at)["version"] == version
-
-
-def test_a_date_before_the_first_version_has_no_baseline(tmp_path: Path) -> None:
-    store = Forge(tmp_path)
-    store.add([profile()])
-    with pytest.raises(ForgeError, match="no baseline"):
-        store.baseline(REVIEW, "2026-12-07")
-    with pytest.raises(ForgeError, match="not a YYYY-MM-DD"):
-        store.baseline(REVIEW, "yesterday")
-
-
-def test_a_thin_baseline_is_refused_unless_the_caller_accepts_it(tmp_path: Path) -> None:
-    thin = build_profile(REVIEW, WEEK, [tally(i) for i in range(59)], {})
-    assert thin is not None
-    store = Forge(tmp_path)
-    store.add([thin])
-    with pytest.raises(NotGradeableError, match="sessions"):
-        store.baseline(REVIEW, "2026-12-08")
-    kept = store.baseline(REVIEW, "2026-12-08", require_gradeable=False)
-    assert kept["gradeable"] is False
 
 
 @pytest.mark.parametrize(
@@ -251,6 +193,7 @@ def test_a_thin_baseline_is_refused_unless_the_caller_accepts_it(tmp_path: Path)
     [
         ("skill", "../model", ""),
         ("skill", "Review", ""),
+        ("skill", "review\n", ""),
         ("skill", "review", "high"),
         ("model", "claude-opus-5-6", ""),
         ("model", "claude-opus-5-6", "../x"),

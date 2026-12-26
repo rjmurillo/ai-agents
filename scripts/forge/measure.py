@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import statistics
 from collections import Counter
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from scripts.forge.schema import (
@@ -17,6 +16,7 @@ from scripts.forge.schema import (
     Check,
     ForgeError,
     Metrics,
+    NotGradeableError,
     Profile,
 )
 
@@ -27,22 +27,22 @@ if TYPE_CHECKING:
 MIN_TOOL_SHARE = 0.01
 
 
-@dataclass
 class SessionTally:
-    """What one session did under one subject."""
+    """What one session did under one subject. ``first`` is its earliest record."""
 
-    session: str
-    first: str
-    records: int = 0
-    complete: int = 0
-    pr_linked: bool = False
-    # Request id to (output tokens, fresh tokens). A transcript repeats the usage
-    # of one request on every content block, so the largest value counts once.
-    requests: dict[str, tuple[int, int]] = field(default_factory=dict)
-    models: Counter[str] = field(default_factory=Counter)
-    tools: Counter[str] = field(default_factory=Counter)
-    tool_results: int = 0
-    failure_modes: Counter[str] = field(default_factory=Counter)
+    def __init__(self, session: str, first: str) -> None:
+        self.session = session
+        self.first = first
+        self.records = 0
+        self.complete = 0
+        self.pr_linked = False
+        # Request id to (output tokens, fresh tokens). A transcript repeats the usage
+        # of one request on every content block, so the largest value counts once.
+        self.requests: dict[str, tuple[int, int]] = {}
+        self.models: Counter[str] = Counter()
+        self.tools: Counter[str] = Counter()
+        self.tool_results = 0
+        self.failure_modes: Counter[str] = Counter()
 
     def add_request(self, request: str, output: int, fresh: int) -> None:
         """Count one request once, at its largest reported usage."""
@@ -127,11 +127,13 @@ def tool_distance(left: Mapping[str, float], right: Mapping[str, float]) -> floa
     return round(sum(abs(left.get(n, 0.0) - right.get(n, 0.0)) for n in names) / 2, 4)
 
 
+_STATUS = {None: "unavailable", True: "pass", False: "fail"}
+
+
 def _check(
     name: str, left: float | None, right: float | None, limit: str, *, holds: bool | None
 ) -> Check:
-    status = "unavailable" if holds is None else "pass" if holds else "fail"
-    return Check(name=name, left=left, right=right, limit=limit, status=status)
+    return Check(name=name, left=left, right=right, limit=limit, status=_STATUS[holds])
 
 
 def _floor(name: str, left: float | None, right: float | None, minimum: float) -> Check:
@@ -155,10 +157,11 @@ def _output_check(left: float | None, right: float | None) -> Check:
 
 
 def _tool_check(left: Metrics, right: Metrics) -> Check:
-    mixes = (left["tool_share"], right["tool_share"])
-    distance = None if None in mixes else tool_distance(mixes[0] or {}, mixes[1] or {})
-    holds = None if distance is None else distance <= MAX_TOOL_DISTANCE
-    return _check("tool_share", None, distance, f"distance <= {MAX_TOOL_DISTANCE}", holds=holds)
+    limit = f"distance <= {MAX_TOOL_DISTANCE}"
+    if left["tool_share"] is None or right["tool_share"] is None:
+        return _check("tool_share", None, None, limit, holds=None)
+    distance = tool_distance(left["tool_share"], right["tool_share"])
+    return _check("tool_share", None, distance, limit, holds=distance <= MAX_TOOL_DISTANCE)
 
 
 def compare(left: Metrics, right: Metrics) -> list[Check]:
@@ -199,14 +202,32 @@ def holds(checks: Sequence[Check]) -> bool:
     )
 
 
+def require_gradeable(profile: Profile) -> None:
+    """Refuse a profile whose two halves do not match each other.
+
+    Raises:
+        NotGradeableError: The window is too thin or too unstable.
+    """
+    if profile["gradeable"]:
+        return
+    weak = [check["name"] for check in profile["stability"] if check["status"] == "fail"]
+    slug = "@".join(filter(None, (profile["name"], profile["effort"])))
+    label = f"{slug} {profile['version']}"
+    raise NotGradeableError(label, weak)
+
+
 def grade(baseline: Profile, candidate: Profile) -> tuple[bool, list[Check]]:
     """Grade a candidate against a baseline. This is the fidelity test.
 
+    A pass means that no limit was crossed. It does not identify the subject:
+    two different subjects can stay inside the same limits.
+
     Returns:
-        Whether the candidate behaves like the baseline, and each check.
+        Whether the candidate stays inside every limit, and each check.
 
     Raises:
-        ForgeError: The two profiles were measured from different stores.
+        ForgeError: The two profiles were measured from different stores, or one
+            of them is not gradeable.
     """
     if baseline["graded_source"] != candidate["graded_source"]:
         message = (
@@ -214,5 +235,7 @@ def grade(baseline: Profile, candidate: Profile) -> tuple[bool, list[Check]]:
             f"candidate is from {candidate['graded_source']}"
         )
         raise ForgeError(message)
+    require_gradeable(baseline)
+    require_gradeable(candidate)
     checks = compare(baseline["metrics"], candidate["metrics"])
     return holds(checks), checks

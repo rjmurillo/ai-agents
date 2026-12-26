@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
+from collections import Counter
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.failure_classifier import is_denial
 from scripts.forge.measure import SessionTally
-from scripts.forge.schema import ForgeError, Subject
+from scripts.forge.schema import MIN_SESSIONS, ForgeError, Subject
 from scripts.friction_judge.transcripts import is_eval_session, iter_records
 
 if TYPE_CHECKING:
@@ -18,9 +20,20 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.forge.schema import Window
-    from scripts.friction_judge.schema import JsonObject, TranscriptSettings
+    from scripts.friction_judge.schema import JsonObject, JsonValue, TranscriptSettings
 
 Tallies = dict[Subject, dict[str, SessionTally]]
+
+
+class Collected(NamedTuple):
+    """The tallies, and the counts that show what the reader left out."""
+
+    tallies: Tallies
+    files: int
+    eval_files: int
+    # Assistant records without an effort level. They belong to no model pick.
+    no_effort: int
+
 
 _FRESH_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens")
 _MCP_RE = re.compile(r"^mcp__(.+?)__.+$")
@@ -65,9 +78,10 @@ _FAILURE_MODES = (
     ("missing_path", re.compile(r"no such file|does not exist|not found", re.IGNORECASE)),
     ("nonzero_exit", re.compile(r"\bexit(?: code)? [1-9]\d*", re.IGNORECASE)),
 )
-# A gateway alias or a cloud resource name can also stand in the model field.
+# A gateway alias or a cloud resource name can also stand in the model field. The
+# GPT suffixes are the ones this repository already names.
 _PUBLIC_MODEL_RE = re.compile(
-    r"^(?:claude-(?:opus|sonnet|haiku|fable)-\d+(?:-\d{1,2})?|gpt-\d+(?:\.\d+)?(?:-[a-z]+)?)$"
+    r"claude-(?:opus|sonnet|haiku|fable)-\d+(?:-\d{1,2})?|gpt-\d+(?:\.\d+)?(?:-(?:astra|luna|sol))?"
 )
 
 
@@ -122,7 +136,7 @@ def model_label(model: str) -> str:
     Returns:
         The id when it is a published Claude or GPT id, else ``other``.
     """
-    return model if _PUBLIC_MODEL_RE.match(model) else "other"
+    return model if _PUBLIC_MODEL_RE.fullmatch(model) else "other"
 
 
 def failure_mode(error: str) -> str:
@@ -147,10 +161,8 @@ def _subjects(record: JsonObject, message: JsonObject) -> list[Subject]:
     ]
     subjects = []
     for kind, name, level in raw:
-        try:
+        with contextlib.suppress(ForgeError):
             subjects.append(Subject.parse(kind, name, level))
-        except ForgeError:
-            continue
     return subjects
 
 
@@ -161,7 +173,7 @@ def _blocks(message: JsonObject, kind: str) -> Iterator[JsonObject]:
             yield block
 
 
-def _text(content: object) -> str:
+def _text(content: JsonValue) -> str:
     return content if isinstance(content, str) else json.dumps(content)
 
 
@@ -173,6 +185,7 @@ class _FileReader:
         self.window = window
         # Tool use id to the tallies that own the call.
         self.uses: dict[str, list[SessionTally]] = {}
+        self.no_effort = 0
 
     def _in_window(self, record: JsonObject) -> bool:
         # A resumed session copies the history it continues. The copy names its
@@ -195,6 +208,7 @@ class _FileReader:
         session, stamp = str(record.get("sessionId") or ""), str(record["timestamp"])
         if not session or message.get("model") == "<synthetic>":
             return
+        self.no_effort += not record.get("effort")
         usage = message.get("usage")
         usage = usage if isinstance(usage, dict) else {}
         counts = [v if isinstance(v := usage.get(f), int) else 0 for f in _FRESH_FIELDS]
@@ -207,16 +221,17 @@ class _FileReader:
             if request not in tally.requests:
                 tally.models[model_label(str(message.get("model") or ""))] += 1
             tally.add_request(request, counts[1], sum(counts))
-        for block in _blocks(message, "tool_use"):
-            self.uses[str(block.get("id"))] = owners
-            for tally in owners:
-                tally.tools[tool_name(str(block.get("name")))] += 1
+        calls = list(_blocks(message, "tool_use"))
+        self.uses |= {str(call.get("id")): owners for call in calls}
+        names = Counter(tool_name(str(call.get("name"))) for call in calls)
+        for tally in owners:
+            tally.tools.update(names)
 
     def _results(self, message: JsonObject) -> None:
         for block in _blocks(message, "tool_result"):
             for tally in self.uses.pop(str(block.get("tool_use_id")), []):
                 tally.tool_results += 1
-                if block.get("is_error") is True:
+                if block.get("is_error"):
                     tally.failure_modes[failure_mode(_text(block.get("content")))] += 1
 
     def read(self, records: Iterable[JsonObject]) -> set[str]:
@@ -241,24 +256,48 @@ class _FileReader:
         return linked
 
 
-def collect(paths: Iterable[Path], window: Window, settings: TranscriptSettings) -> Tallies:
+def collect(paths: Iterable[Path], window: Window, settings: TranscriptSettings) -> Collected:
     """Tally every subject seen in the window. Eval sessions are left out.
 
     Returns:
-        Subject to session id to tally.
+        Subject to session id to tally, with the counts of the read.
     """
     tallies: Tallies = {}
     linked: set[str] = set()
+    files = eval_files = no_effort = 0
     for path in paths:
+        files += 1
         if is_eval_session(
             path, settings["exclude_branch_prefixes"], settings["exclude_cwd_patterns"]
         ):
+            eval_files += 1
             continue
-        linked |= _FileReader(tallies, window).read(iter_records(path))
+        reader = _FileReader(tallies, window)
+        linked |= reader.read(iter_records(path))
+        no_effort += reader.no_effort
     for sessions in tallies.values():
         for tally in sessions.values():
             tally.pr_linked = tally.session in linked
-    return tallies
+    return Collected(tallies, files, eval_files, no_effort)
+
+
+def observed_models(tallies: Tallies) -> list[Subject]:
+    """Published Claude picks with enough sessions to be gradeable.
+
+    A new model reaches the router after somebody grades it, so its profile
+    cannot wait for a route.
+
+    Returns:
+        The picks, sorted by name.
+    """
+    return sorted(
+        subject
+        for subject, sessions in tallies.items()
+        if subject.name.startswith("claude-")
+        and subject.kind == "model"
+        and model_label(subject.name) == subject.name
+        and len(sessions) >= 2 * MIN_SESSIONS
+    )
 
 
 def top_subjects(tallies: Tallies, kind: str, catalog: set[str], limit: int) -> list[Subject]:

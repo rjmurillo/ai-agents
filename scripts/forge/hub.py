@@ -14,11 +14,13 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from scripts.forge.schema import Window
+    from scripts.friction_judge.schema import JsonValue
 
-POPULATION = "every hub client of the pick, all projects"
+POPULATION = "every hub request of the pick that names a session, all clients and projects"
 
 # ``half`` 0 is the whole window. Halves 1 and 2 split the sessions of one pick by
-# start time.
+# start time. A successful request that reported no output counts against
+# completeness and stays out of the percentiles.
 QUERY = """
 WITH picked AS (
     SELECT concat(model, '@', effort) AS pick, session_id, ts, is_error, output_tokens
@@ -37,8 +39,8 @@ WITH picked AS (
 SELECT l.pick AS pick, l.half AS half, uniqExact(p.session_id) AS sessions,
        count() AS requests, countIf(p.is_error = 1) AS errors,
        countIf(p.is_error = 0 AND p.output_tokens > 0) AS measured,
-       quantileExactIf(0.5)(p.output_tokens, p.is_error = 0) AS output_p50,
-       quantileExactIf(0.9)(p.output_tokens, p.is_error = 0) AS output_p90
+       quantileExactIf(0.5)(p.output_tokens, p.is_error = 0 AND p.output_tokens > 0) AS output_p50,
+       quantileExactIf(0.9)(p.output_tokens, p.is_error = 0 AND p.output_tokens > 0) AS output_p90
 FROM picked AS p INNER JOIN labeled AS l ON p.session_id = l.session_id AND p.pick = l.pick
 GROUP BY pick, half ORDER BY pick, half
 """
@@ -69,11 +71,18 @@ class HubHalves(TypedDict):
     second: Metrics
 
 
+class HubAnswer(TypedDict):
+    """The gateway's answer: column names, then one list per row."""
+
+    columns: list[str]
+    rows: list[list[str | float]]
+
+
 class HubResults(TypedDict):
     """A saved answer with the call that produced it."""
 
     params: dict[str, str | list[str]]
-    result: dict[str, object]
+    result: HubAnswer
 
 
 def hub_call(picks: Iterable[Subject], window: Window) -> HubProfileCall:
@@ -94,13 +103,13 @@ def hub_call(picks: Iterable[Subject], window: Window) -> HubProfileCall:
 
 def _metrics(row: Mapping[str, float]) -> Metrics:
     requests, errors = int(row["requests"]), int(row["errors"])
-    accepted = requests - errors
+    accepted, measured = requests - errors, row["measured"]
     return Metrics(
         sessions=int(row["sessions"]),
         requests=requests,
-        completeness=round(row["measured"] / accepted, 4) if accepted else None,
-        output_tokens_p50=row["output_p50"] if accepted else None,
-        output_tokens_p90=row["output_p90"] if accepted else None,
+        completeness=round(measured / accepted, 4) if accepted else None,
+        output_tokens_p50=row["output_p50"] if measured else None,
+        output_tokens_p90=row["output_p90"] if measured else None,
         fresh_tokens_per_session_p50=None,
         request_error_rate=round(errors / requests, 4) if requests else None,
         tool_calls=None,
@@ -112,10 +121,13 @@ def _metrics(row: Mapping[str, float]) -> Metrics:
     )
 
 
+_NO_SESSIONS = dict(zip(COLUMNS[2:], [0.0] * 6, strict=True))
+
+
 def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
     if set(rows) == {0, 2}:
         # One session: the first half is empty.
-        rows = rows | {1: dict.fromkeys(COLUMNS[2:], 0.0)}
+        rows = {**rows, 1: _NO_SESSIONS}
     if set(rows) != {0, 1, 2}:
         message = f"hub answer for {pick} has halves {sorted(rows)}, expected 0, 1, 2"
         raise ForgeError(message)
@@ -123,7 +135,9 @@ def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
     return HubHalves(whole=whole, first=first, second=second)
 
 
-def parse_results(data: object, picks: Iterable[Subject], window: Window) -> dict[str, HubHalves]:
+def parse_results(
+    data: JsonValue, picks: Iterable[Subject], window: Window
+) -> dict[str, HubHalves]:
     """Read ``{"params": ..., "result": {"columns": [...], "rows": [[...]]}}``.
 
     ``params`` must be the parameters of the call for these picks and this
@@ -150,7 +164,7 @@ def parse_results(data: object, picks: Iterable[Subject], window: Window) -> dic
     by_pick: dict[str, dict[int, dict[str, float]]] = {}
     for row in rows:
         try:
-            pick, half, *numbers = row
+            (pick, half), numbers = row[:2], row[2:]
             values = dict(zip(COLUMNS[2:], map(float, numbers), strict=True))
             by_pick.setdefault(str(pick), {})[int(half)] = values
         except (TypeError, ValueError) as exc:

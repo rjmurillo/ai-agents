@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:09c6e7187da1310369f4adeb7ec2441055581e0be94c898a27089f1519812559",
+  "digest": "sha256:8b625919faa9031209bae0ab010a43e7a9ab3a907a079704214ec848d18a8954",
   "effort": "high",
   "gradeable": true,
   "graded_source": "hub",
@@ -9,8 +9,8 @@
     "failure_modes": null,
     "fresh_tokens_per_session_p50": null,
     "models": null,
-    "output_tokens_p50": 223.0,
-    "output_tokens_p90": 583.0,
+    "output_tokens_p50": 231.0,
+    "output_tokens_p90": 593.0,
     "pr_session_rate": null,
     "request_error_rate": 0.0023,
     "requests": 28966,
@@ -32,8 +32,8 @@
         "failure_modes": null,
         "fresh_tokens_per_session_p50": null,
         "models": null,
-        "output_tokens_p50": 223.0,
-        "output_tokens_p90": 583.0,
+        "output_tokens_p50": 231.0,
+        "output_tokens_p90": 593.0,
         "pr_session_rate": null,
         "request_error_rate": 0.0023,
         "requests": 28966,
@@ -42,7 +42,7 @@
         "tool_error_rate": null,
         "tool_share": null
       },
-      "population": "every hub client of the pick, all projects",
+      "population": "every hub request of the pick that names a session, all clients and projects",
       "query": {
         "pick": "gpt-6.2-sol@high",
         "view": "hub.requests_meta",
@@ -85,10 +85,10 @@
       "status": "pass"
     },
     {
-      "left": 214.0,
+      "left": 222.0,
       "limit": "ratio 0.67 to 1.5",
       "name": "output_tokens_p50",
-      "right": 237.0,
+      "right": 246.0,
       "status": "pass"
     },
     {

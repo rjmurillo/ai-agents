@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import NamedTuple, NotRequired, TypedDict
+from typing import ClassVar, NamedTuple, NotRequired, TypedDict
 
 SCHEMA_VERSION = 1
 KINDS = ("model", "skill", "agent")
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]*")
 
-# Fixed on 2026-12-26 before the first measurement. A baseline must hold these
+# A baseline must hold these
 # limits between its own two halves, and a candidate must hold them against the
 # baseline, so one table defines "the same behavior" for both questions.
 MIN_SESSIONS = 30
@@ -23,9 +23,21 @@ MAX_TOOL_DISTANCE = 0.25
 class ForgeError(RuntimeError):
     """The Forge cannot answer: bad input, a missing version, or a damaged one."""
 
+    exit_code: ClassVar[int] = 2
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
 
 class NotGradeableError(ForgeError):
-    """The baseline exists, but its own window is too thin or too unstable."""
+    """The profile exists, but its own window is too thin or too unstable."""
+
+    exit_code: ClassVar[int] = 1
+
+    def __init__(self, label: str, failed: list[str]) -> None:
+        super().__init__(f"{label} is not gradeable: {', '.join(failed) or 'no data'}")
+        self.failed = failed
 
 
 class Window(NamedTuple):
@@ -83,7 +95,7 @@ class Subject(NamedTuple):
         if kind not in KINDS:
             message = f"unknown kind {kind!r}, expected one of {', '.join(KINDS)}"
             raise ForgeError(message)
-        if not NAME_RE.match(name) or (effort and not NAME_RE.match(effort)):
+        if not NAME_RE.fullmatch(name) or (effort and not NAME_RE.fullmatch(effort)):
             message = f"not a plain id: {name!r} {effort!r}"
             raise ForgeError(message)
         if bool(effort) != (kind == "model"):

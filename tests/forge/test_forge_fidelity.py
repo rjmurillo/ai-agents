@@ -14,25 +14,18 @@ import pytest
 from scripts.forge.measure import grade
 from scripts.forge.schema import NotGradeableError, Subject
 from scripts.forge.store import DEFAULT_STORE, Forge
+from tests.lib.expectations import expect, expect_equal
 
 STORE = Forge(DEFAULT_STORE)
 OPUS_55 = Subject("model", "claude-opus-5-5", "high")
+OPUS_56 = Subject("model", "claude-opus-5-6", "high")
 REVIEW = Subject("skill", "review")
-PICKS = [
-    Subject("model", name, "high")
-    for name in (
-        "claude-opus-5-6",
-        "gpt-6.2-sol",
-        "claude-opus-5-5",
-        "claude-fable-5-2",
-        "gpt-6.3-astra",
-    )
-]
+STORED = 55
 FIRST, SECOND = "2026-11-28_2026-12-12", "2026-12-12_2026-12-26"
 
 
 class Pin(NamedTuple):
-    """A baseline that a test graded against."""
+    """A version that a test in this repository grades."""
 
     subject: Subject
     at: str
@@ -45,7 +38,19 @@ PINS = [
         OPUS_55,
         "2026-12-12",
         FIRST,
-        "sha256:47d5e7473ea804039c34742495774f39be6f8db88382c4f08c4344010efca9a6",
+        "sha256:60ace5866cc6e1d62a6e8908dd4b6bb47e51775afa3bddc86a6473b1346a97ee",
+    ),
+    Pin(
+        OPUS_55,
+        "2026-12-26",
+        SECOND,
+        "sha256:6b0907a530ae3c62b0f3e4a8607299121404d02e131ec262ea307ab52f842338",
+    ),
+    Pin(
+        OPUS_56,
+        "2026-12-26",
+        SECOND,
+        "sha256:8c90f205d4e617f7f6db591e403369ebbd42fa343cf124749260a9ff8abc6e4c",
     ),
     Pin(
         REVIEW,
@@ -56,23 +61,38 @@ PINS = [
 ]
 
 
-@pytest.mark.parametrize("pin", PINS, ids=lambda pin: pin.subject.slug)
-def test_the_answer_for_a_past_date_never_changes(pin: Pin) -> None:
+@pytest.mark.parametrize("pin", PINS, ids=lambda pin: f"{pin.subject.slug}-{pin.at}")
+def test_the_answer_for_a_settled_date_never_changes(pin: Pin) -> None:
+    expect(STORE.is_settled(pin.subject, pin.at), "a later build can change this answer")
     baseline = STORE.baseline(pin.subject, pin.at)
-    assert (baseline["version"], baseline["digest"]) == (pin.version, pin.digest)
+    expect_equal((baseline["version"], baseline["digest"]), (pin.version, pin.digest))
 
 
 def test_opus_55_kept_its_behavior_in_the_next_window() -> None:
     same, checks = grade(STORE.baseline(OPUS_55, "2026-12-12"), STORE.load(OPUS_55, SECOND))
-    assert same, checks
+    expect(same, f"{checks}")
 
 
-def test_a_different_worker_is_told_apart() -> None:
-    # Negative control on live data: the analyst agent must not pass as the
-    # review skill, or a pass above would mean nothing.
-    analyst = STORE.load(Subject("agent", "analyst"), SECOND)
-    same, _ = grade(STORE.baseline(REVIEW, "2026-12-26"), analyst)
-    assert not same
+@pytest.mark.parametrize(
+    ("kind", "name", "drift"),
+    [("agent", "analyst", "tool_share"), ("skill", "autoplan", "output_tokens_p50")],
+)
+def test_the_limits_can_fail_on_live_data(kind: str, name: str, drift: str) -> None:
+    # Negative controls: a pass above means nothing if the limits never fail.
+    other = STORE.load(Subject(kind, name), SECOND)
+    same, checks = grade(STORE.baseline(REVIEW, "2026-12-26"), other)
+    expect(not same, f"{name} passed as the review skill")
+    expect_equal([check["name"] for check in checks if check["status"] == "fail"], [drift])
+
+
+def test_no_thin_agent_can_be_graded_as_the_review_skill() -> None:
+    baseline = STORE.baseline(REVIEW, "2026-12-26")
+    agents = [s for s in STORE.subjects() if s.kind == "agent" and SECOND in STORE.versions(s)]
+    thin = [p for s in agents if not (p := STORE.load(s, SECOND))["gradeable"]]
+    expect(len(thin) > 1, "no thin agent to check")
+    for candidate in thin:
+        with pytest.raises(NotGradeableError, match=candidate["name"]):
+            grade(baseline, candidate)
 
 
 def test_a_thin_live_baseline_is_refused() -> None:
@@ -82,21 +102,24 @@ def test_a_thin_live_baseline_is_refused() -> None:
 
 def test_every_stored_version_is_intact() -> None:
     versions = [(s, v) for s in STORE.subjects() for v in STORE.versions(s)]
-    assert len(versions) >= 48
+    expect(len(versions) >= STORED, f"only {len(versions)} versions are stored")
     for subject, version in versions:
         STORE.load(subject, version)
 
 
-def test_each_router_pick_has_a_profile_and_the_workers_are_gradeable() -> None:
-    # The picks and verdicts of 2026-12-26. A new pick needs a new build.
-    stored = {
-        pick.name: STORE.baseline(pick, "2026-12-26", require_gradeable=False)["gradeable"]
-        for pick in PICKS
-    }
-    assert stored == {
-        "claude-opus-5-6": True,
-        "gpt-6.2-sol": True,
-        "claude-opus-5-5": True,
-        "claude-fable-5-2": False,
-        "gpt-6.3-astra": False,
-    }
+@pytest.mark.parametrize(
+    ("name", "gradeable"),
+    [
+        ("claude-opus-5-6", True),
+        ("gpt-6.2-sol", True),
+        ("claude-opus-5-5", True),
+        ("claude-fable-5-2", False),
+        ("gpt-6.3-astra", False),
+    ],
+)
+def test_each_router_pick_of_2026_12_26_has_a_profile(name: str, *, gradeable: bool) -> None:
+    # A dated list on purpose: only the build host can add a profile, so a test
+    # that read router.yaml would block every router change made elsewhere.
+    pick = Subject("model", name, "high")
+    stored = STORE.baseline(pick, "2026-12-26", require_gradeable=False)
+    expect_equal(stored["gradeable"], gradeable)

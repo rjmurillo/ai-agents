@@ -19,7 +19,7 @@ from scripts.forge.schema import (
     Window,
 )
 from scripts.forge.store import digest_of
-from scripts.forge.transcripts import session_ref, top_subjects
+from scripts.forge.transcripts import observed_models, session_ref, top_subjects
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -99,8 +99,7 @@ def _profile(
 def _hub_source(subject: Subject, window: Window, hub: Mapping[str, HubHalves]) -> Source:
     if subject.kind != "model":
         return {"status": "not_used", "reason": "a hub request names no skill or agent"}
-    answer = hub.get(subject.slug)
-    if answer is None:
+    if subject.slug not in hub:
         return {"status": "empty", "reason": "no request in the window"}
     # These three values select the raw rows, so they are the link back to them.
     query = {"view": "hub.requests_meta", "pick": subject.slug, "window": window.version}
@@ -108,7 +107,7 @@ def _hub_source(subject: Subject, window: Window, hub: Mapping[str, HubHalves]) 
         "status": "present",
         "population": HUB_POPULATION,
         "query": query,
-        "metrics": answer["whole"],
+        "metrics": hub[subject.slug]["whole"],
     }
 
 
@@ -140,9 +139,9 @@ def build_profile(
     """
     sources: dict[str, Source] = {"hub": _hub_source(subject, window, hub), "hindsight": HINDSIGHT}
     if graded_source(subject) == "hub":
-        answer = hub.get(subject.slug)
-        if answer is None:
+        if subject.slug not in hub:
             return None
+        answer = hub[subject.slug]
         reason = "they hold only the runs of this model inside Claude Code"
         sources["transcripts"] = {"status": "not_used", "reason": reason}
         stability = compare(answer["first"], answer["second"])
@@ -171,26 +170,33 @@ def catalog(plugin: Path) -> dict[str, set[str]]:
     }
 
 
+def select_subjects(
+    picks: Sequence[Subject], tallies: Tallies, names: Mapping[str, set[str]], limit: int
+) -> list[Subject]:
+    """The router picks, the other models in use, and the busiest skills and agents.
+
+    Returns:
+        Each subject once.
+    """
+    subjects = [
+        *picks,
+        *observed_models(tallies),
+        *top_subjects(tallies, "skill", names["skill"], limit),
+        *top_subjects(tallies, "agent", names["agent"], limit),
+    ]
+    return list(dict.fromkeys(subjects))
+
+
 def build_all(
-    window: Window,
-    tallies: Tallies,
-    hub: Mapping[str, HubHalves],
-    picks: Sequence[Subject],
-    names: Mapping[str, set[str]],
-    limit: int,
+    window: Window, subjects: Sequence[Subject], tallies: Tallies, hub: Mapping[str, HubHalves]
 ) -> list[Profile]:
-    """Build the picks plus the busiest skills and agents.
+    """Build one version of each subject.
 
     Returns:
         One profile per subject that its graded store saw in the window.
     """
-    subjects = [
-        *picks,
-        *top_subjects(tallies, "skill", names["skill"], limit),
-        *top_subjects(tallies, "agent", names["agent"], limit),
-    ]
-    built = [
-        build_profile(subject, window, list(tallies.get(subject, {}).values()), hub)
-        for subject in subjects
-    ]
+    built = []
+    for subject in subjects:
+        sessions = list(tallies[subject].values()) if subject in tallies else []
+        built.append(build_profile(subject, window, sessions, hub))
     return [profile for profile in built if profile is not None]

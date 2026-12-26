@@ -218,9 +218,10 @@ def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Re
                 _record_partial(new, rows, report, handled, tools)
                 raise
         entry = _entry(new, rows, existing=new.model in handled)
+        # The entry goes in first, so a fault in the grade cannot drop paid rows.
+        report["new_models"].append(entry)
         if line := fidelity_line(registry, new.model, report["checked_at"][:10]):
             entry["fidelity"] = line
-        report["new_models"].append(entry)
         _file_issue(entry, opts, tools, report["checked_at"])
 
 

@@ -167,7 +167,7 @@ def render_model(model: ModelEntry) -> str:
     if any("transport" in row for row in rows):
         lines += ["", NOISE_LINE]
     if "fidelity" in model:
-        lines += ["", f"Recorded behavior: {model['fidelity']}"]
+        lines += ["", f"Recorded behavior: {md_code(model['fidelity'])}"]
     if "issue_error" in model:
         lines += ["", f"Issue update failed: {md_code(model['issue_error'])}"]
     return "\n".join(lines)
