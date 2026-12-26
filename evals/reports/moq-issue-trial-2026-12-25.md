@@ -104,7 +104,7 @@ and 2 of 4 after (the runs also had fix 1). It is not in the plugin.
 - One run per cell, except `directed` on #1010 with 4 before and 4 after.
 - Fix 3 reaches only reviews that start from the `review` skill. A session that calls
   `code-reviewer` directly still depends on the agent's own paths.
-- One model and one host. Cursor replaces the same token, but was not run here.
+- One model and one host (Claude Code).
 - In the sandbox, 2 `PackageTests.Baseline` tests fail before any change on the three
   newer cases. They are not counted.
 - The harness was a one-off script and is not in the repository.
