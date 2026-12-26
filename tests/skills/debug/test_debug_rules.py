@@ -223,3 +223,11 @@ def test_one_clean_run_does_not_clear_a_check_that_was_always_red(
     expect_equal(len(rules.done_gaps(record, {"a.py": "green"})), gaps)
     record["runs"].append(run(7, "after", 1, 0, "green", manual=typed))
     expect_equal(rules.done_gaps(record, {"a.py": "green"}), [])
+
+
+def test_a_later_typed_sighting_does_not_replace_the_reproduction() -> None:
+    record = proven(run(6, "after", 20, 0, "green"))
+    seen = run(2, "before", 1, 1, manual=True)
+    record["runs"].insert(1, seen | {"argv": ["observe", "prod log"]})
+    expect_equal(rules.done_gaps(record, {"a.py": "green"}), [])
+    expect_equal(rules.typed_steps(record, "done"), [])

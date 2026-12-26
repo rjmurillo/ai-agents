@@ -342,3 +342,30 @@ def test_a_child_that_outlives_its_command_is_stopped(repo: Path) -> None:
     ok(repo, "run", "--as", "before", "--count", "1", "--", "sh", "-c", left)
     time.sleep(3)
     expect(not marker.exists(), "a child of the command lived on")
+
+
+def test_the_output_of_a_later_failure_is_kept(repo: Path) -> None:
+    start(repo)
+    seen = repo.parent / "seen"
+    probe = f"import os,sys; b=os.path.exists({seen.as_posix()!r}); "
+    probe += f"open({seen.as_posix()!r},'w'); print('disk full' if b else 'fine'); sys.exit(7*b)"
+    call(repo, "run", "--as", "after", "--", sys.executable, "-c", probe)
+    expect_in("disk full", record(repo)["runs"][-1]["tail"])
+
+
+def test_the_gates_name_a_missing_reproduction_and_a_missing_fix(repo: Path) -> None:
+    start(repo)
+    missing = call(repo, "check", "--gate", "cause")
+    expect_equal(missing.returncode, EVIDENCE)
+    expect_in("no `before` run showed the symptom", missing.stdout)
+    ok(repo, "run", "--as", "before", "--", *CHECK)
+    prove_cause(repo)
+    unfixed = call(repo, "check", "--gate", "done")
+    expect_equal(unfixed.returncode, EVIDENCE)
+    expect_in("no fix is recorded", unfixed.stdout)
+
+
+def test_start_says_why_git_finds_no_repository(tmp_path: Path) -> None:
+    place = ("--record", str(tmp_path / "r.json"))
+    words = ("--expected", "ok", "--actual", "boom", "--signature", "BOOM")
+    expect_in("NO_GIT: git rev-parse failed", ok(tmp_path, "start", *place, *words))

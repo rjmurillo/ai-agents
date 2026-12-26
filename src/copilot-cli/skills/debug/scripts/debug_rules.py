@@ -7,6 +7,7 @@ list means the gate holds.
 from __future__ import annotations
 
 import math
+import shlex
 from typing import Any
 
 BEFORE = "before"
@@ -49,13 +50,14 @@ def reproduction(record: Record) -> list[Record]:
     """Collect the runs that show how often the symptom appears.
 
     Returns:
-        Every `before` run of the check that last showed the symptom, on that code.
+        Every `before` run of the check that last showed the symptom, on that code. A check
+        that the script ran wins over a typed sighting, even a later one.
     """
     before = _runs(record, BEFORE)
     shown = [run for run in before if run["hits"] > 0]
     if not shown:
         return []
-    last = shown[-1]
+    last = next((run for run in reversed(shown) if not run["manual"]), shown[-1])
     return [run for run in before if _same_check(run, last) and _same_code(record, run, last)]
 
 
@@ -195,8 +197,9 @@ def _code_gaps(record: Record, last: Record, code: Code | None) -> list[str]:
 def _after_gaps(record: Record, code: Code | None) -> list[str]:
     after = _after_runs(record)
     if not after or after[-1]["seq"] < record["fix"]["seq"]:
+        check = shlex.join(reproduction(record)[-1]["argv"])
         same = "with the same command, folder, and timeout"
-        return [f"the reproduction did not run again after the fix, {same}"]
+        return [f"the reproduction did not run again after the fix, {same}: {check}"]
     gaps = []
     if any(run["hits"] for run in after):
         gaps.append("the symptom still shows after the fix")

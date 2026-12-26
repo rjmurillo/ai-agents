@@ -56,6 +56,19 @@ def repo_root(folder: Path) -> Path | None:
     return Path(top) if top else None
 
 
+def refusal(folder: Path) -> str:
+    """Say why git finds no repository.
+
+    Returns:
+        Git's own reason, such as a folder that another user owns.
+    """
+    try:
+        _git(folder, "rev-parse", "--show-toplevel")
+    except (RefusedError, OSError) as error:
+        return str(error).removeprefix("debug_record: ")
+    return ""
+
+
 def has_commit(root: Path, sha: str) -> bool:
     """Look a commit up.
 

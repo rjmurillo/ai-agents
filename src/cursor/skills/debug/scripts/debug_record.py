@@ -118,6 +118,8 @@ def cmd_start(args: argparse.Namespace, root: Path) -> int:
     }
     store.save(args.record, record)
     print(f"RECORD: {args.record}")
+    if record["base"] is None:
+        print(f"NO_GIT: {trees.refusal(root)}. The verdict can be ATTESTED at most")
     return EXIT_OK
 
 
@@ -130,13 +132,15 @@ def _shows_symptom(symptom: Record, code: int | None, text: str) -> bool:
 def _run_all(args: argparse.Namespace, symptom: Record) -> tuple[list[int | None], int, str]:
     codes: list[int | None] = []
     hits = 0
-    shown = ""
+    shown, best = "", -1
     for _ in range(args.count):
         code, text = process.run_check(args.argv, args.timeout)
         codes.append(code)
         hit = _shows_symptom(symptom, code, text)
-        if not shown or (hit and not hits):
-            shown = process.tail(text)
+        # Keep the most telling output: the symptom, else another failure, else a clean run.
+        rank = 2 if hit else int(code != 0)
+        if rank > best:
+            shown, best = process.tail(text), rank
         hits += hit
     return codes, hits, shown
 
@@ -145,7 +149,7 @@ def _verdict_of_run(kind: str, codes: list[int | None], hits: int) -> int:
     if kind == rules.BEFORE and not hits:
         print("GAP: the symptom did not show, so this is not a reproduction")
         return EXIT_EVIDENCE
-    if kind == rules.AFTER and (hits or any(codes) or None in codes):
+    if kind == rules.AFTER and (hits or any(code != 0 for code in codes)):
         print("GAP: the check is still red after the fix")
         return EXIT_EVIDENCE
     return EXIT_OK
