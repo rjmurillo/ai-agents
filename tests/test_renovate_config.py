@@ -103,6 +103,23 @@ def test_python_runtime_uses_renovate_to_gate_automerge(config: RenovateConfig) 
         pytest.fail(f"Expected to match {sorted(official)}, got {sorted(matched)}")
 
 
+def test_the_testmon_hold_matches_the_project_bound(config: RenovateConfig) -> None:
+    """Renovate and pyproject.toml hold pytest-testmon at one bound (#8537).
+
+    With the rule alone, `uv lock --upgrade` still takes the release. With the
+    bound alone, Renovate rewrites the bound and opens the same failing PR.
+    """
+    allowed = [
+        rule["allowedVersions"]
+        for rule in config["packageRules"]
+        if rule.get("matchPackageNames") == ["pytest-testmon"]
+    ]
+    project = (CONFIG_PATH.parent / "pyproject.toml").read_text(encoding="utf-8")
+    bounds = set(re.findall(r'"pytest-testmon[^"]*?(<[^",]+)"', project))
+    if set(allowed) != bounds or len(allowed) != 1:
+        pytest.fail(f"renovate.json allows {allowed}, pyproject.toml bounds {sorted(bounds)}")
+
+
 def test_no_package_rule_disables_automerge(config: dict[str, Any]) -> None:
     """Automerge is on for every update, so no rule may turn it off (PR #7521).
 
