@@ -65,6 +65,10 @@ override-dependencies = [
     "opentelemetry-exporter-otlp-proto-common==1.45.2",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
     "opentelemetry-instrumentation==0.66b2",
+    # semgrep's `~=0.66b2` also admits 0.67b2, which imports
+    # opentelemetry.logs from API 1.46. The API override above holds 1.45.2, so
+    # `import semgrep.telemetry` fails. Move it with the rest of this set.
+    "opentelemetry-instrumentation-logging==0.66b2",
     "opentelemetry-instrumentation-requests==0.66b2",
     "opentelemetry-instrumentation-threading==0.66b2",
     "opentelemetry-proto==1.45.2",
