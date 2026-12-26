@@ -52,7 +52,7 @@ from pathlib import Path
 CONFIG_NAME = ".jscpd.json"
 BASELINE_NAME = ".jscpd-baseline.json"
 BASELINE_VERSION = 2
-# Remove this and its rescan path once no supported fork point holds version 1.
+# Remove this and its rescan path once no open branch forks from before jscpd 5.4.4.
 LEGACY_VERSION = 1
 RUN_TIMEOUT_SECONDS = 600
 MAX_REPORTED = 40
@@ -107,7 +107,8 @@ def parse_baseline(text: str, source: str, version: int = BASELINE_VERSION) -> F
     if found != str(version):
         message = (
             f"{source}: expected an object with integer version {version}, found {found} "
-            "(see 'Baseline versions' in docs/duplicate-code-detection.md)"
+            "(run 'npm ci --ignore-scripts'; see 'Baseline versions' in "
+            "docs/duplicate-code-detection.md)"
         )
         raise GateError(message, 2)
     prints = json.loads(text).get("fingerprints")
@@ -200,7 +201,11 @@ def scan(root: Path, runner: list[str], ceiling: Fingerprints) -> tuple[Fingerpr
         )
         if result.returncode != 0:
             tail = (result.stderr or result.stdout).strip().splitlines()[-5:]
-            raise GateError(f"jscpd exited {result.returncode}: {' | '.join(tail)}", 3)
+            message = (
+                f"jscpd exited {result.returncode}: {' | '.join(tail)} "
+                "(an old install cannot read this baseline: run 'npm ci --ignore-scripts')"
+            )
+            raise GateError(message, 3)
         try:
             report = json.loads((Path(tmp) / "jscpd-report.json").read_text(encoding="utf-8"))
             sources = report["statistics"]["total"]["sources"]
@@ -349,13 +354,17 @@ def base_ref_baseline(root: Path, runner: list[str], ref: str) -> Fingerprints |
     if merge_base.returncode != 0:
         raise GateError(f"git cannot name a fork point with {ref!r}", 3)
     commit = merge_base.stdout.strip()
-    exists = _run([*git, "cat-file", "-e", f"{commit}:{BASELINE_NAME}"], root)
-    if exists.returncode != 0:
+    listed = _run([*git, "ls-tree", "--name-only", commit, "--", BASELINE_NAME], root)
+    if listed.returncode != 0:
+        message = f"git cannot list the tree at {commit[:12]}"
+        raise GateError(message, 3)
+    if not listed.stdout.strip():
+        print(f"No {BASELINE_NAME} at {commit[:12]}: the ceiling has no base cap.")
         return None
     shown = _run([*git, "show", f"{commit}:{BASELINE_NAME}"], root)
     if shown.returncode != 0:
         raise GateError(f"git cannot read {BASELINE_NAME} at {commit[:12]}", 3)
-    source = f"{BASELINE_NAME} at {ref}"
+    source = f"{BASELINE_NAME} at {commit[:12]} (fork point with {ref})"
     if _baseline_version(shown.stdout, source) == str(LEGACY_VERSION):
         legacy = parse_baseline(shown.stdout, source, LEGACY_VERSION)
         return migrated_ceiling(root, runner, commit, legacy)
@@ -430,7 +439,7 @@ def run_gate(root: Path, args: argparse.Namespace) -> int:
     if inflated:
         print(
             f"FAIL: {inflated} baseline entr(ies) are absent from or higher than the "
-            f"fork-point baseline at {args.base_ref}. The baseline may not grow."
+            f"fork-point ceiling at {args.base_ref}. The baseline may not grow."
         )
     lines = _fail_lines(delta)
     if lines or inflated:

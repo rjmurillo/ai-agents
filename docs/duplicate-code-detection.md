@@ -56,7 +56,9 @@ clone and scans it with the locked runner and the fork point's `.jscpd.json`.
 The result is the ceiling, so regenerating the baseline on a branch still cannot
 hide a new clone. The gate stops with exit code 2 if that tree holds more clones
 in total than the version 1 file allowed. That check compares totals, not single
-clones. Any other version also exits 2.
+clones. In the migration, 293 recorded clones became 292: three 10-line clones
+that 5.4.3 missed came in, and four old entries have no separate new entry (two
+of those were not traced). Any other version also exits 2.
 
 jscpd 5.4.4 can still read a version 1 file, but the gate does not use that. On
 an unchanged tree it marked 18 existing clones as new.
@@ -64,11 +66,18 @@ an unchanged tree it marked 18 existing clones as new.
 If your branch still has a version 1 `.jscpd-baseline.json`, merge `main` and
 take its file, run `npm ci --ignore-scripts`, then run `--prune` if entries are
 stale. jscpd 5.4.3 and older cannot read version 2, so a rollback must restore
-the checker, both package files, and the version 1 baseline together.
+the checker, both package files, and the version 1 baseline together. The
+rollback PR's own `--base-ref` check then exits 2, because its fork point holds
+version 2.
 
-The one-time migration, run on `main` plus only the updated checker, was:
+A later jscpd release can find other clones and keep version 2. The gate has no
+automatic path for that: the bump fails until the new clones are removed or the
+gate gets a reviewed migration.
+
+The one-time migration ran on `main` plus the updated checker and package files:
 
 ```bash
+npm ci --ignore-scripts
 mv .jscpd-baseline.json /tmp/jscpd-baseline-v1.json
 uv run python scripts/validation/check_duplicate_code.py --init
 uv run python scripts/validation/check_duplicate_code.py --base-ref origin/main

@@ -405,12 +405,13 @@ class TestEntryPoint:
         assert gate.main([str(tmp_path / "missing")]) == 2
 
 
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(
+def _git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
         ["git", "-C", str(repo), *args],
         check=True,
         capture_output=True,
     )
+    return done.stdout.decode("utf-8").strip()
 
 
 def _commit_base(repo: Path) -> None:

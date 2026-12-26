@@ -14,6 +14,7 @@ from tests.validation.test_check_duplicate_code import (
     REPO_ROOT,
     _commit_base,
     _fake_jscpd,
+    _git,
     _repo,
     _use_runner,
     gate,
@@ -176,7 +177,7 @@ def test_branch_config_cannot_change_the_ceiling(migrated, capsys) -> None:
     "case",
     [
         (_legacy({}), 1, 2, "holds 1 clones but its baseline allows 0"),
-        (_legacy({"old-1": 1, "old-2": 1}), 2, 0, ""),
+        (_legacy({"old-1": 1, "old-2": 1}), 2, 0, "Ceiling: 2 clone(s) in that tree"),
         # Three copies of one fingerprint exceed an allowance of two entries.
         (_legacy({"old-1": 1, "old-2": 1}), 3, 2, "holds 3 clones but its baseline allows 2"),
         (_legacy({"old-hash": 0}), 1, 2, "must map strings to positive integers"),
@@ -195,7 +196,8 @@ def test_legacy_base_limits_with_a_fake_detector(case, tmp_path, monkeypatch, ca
     (repo / BASELINE).write_text(gate.render_baseline({"a": found}), encoding="utf-8")
     _use_runner(monkeypatch, shlex.split(_fake_jscpd(tmp_path, {"a": found})))
     _expect_exit(repo, code, "--base-ref", "main")
-    _expect_text(capsys.readouterr().err, message)
+    captured = capsys.readouterr()
+    _expect_text(captured.out + captured.err, message)
 
 
 @pytest.mark.parametrize(
@@ -212,3 +214,32 @@ def test_scan_commit_names_the_failed_step(commit, message, tmp_path) -> None:
         gate.scan_commit(repo, [sys.executable, "-c", "raise SystemExit(7)"], commit)
     if caught.value.code != EXTERNAL_ERROR:
         pytest.fail(f"exit code {caught.value.code}")
+
+
+def test_failed_clone_of_a_non_repository_is_an_external_error(tmp_path) -> None:
+    with pytest.raises(gate.GateError, match="cannot check out the tree") as caught:
+        gate.scan_commit(_repo(tmp_path, {}), ["unused"], "HEAD")
+    if caught.value.code != EXTERNAL_ERROR:
+        pytest.fail(f"exit code {caught.value.code}")
+
+
+def test_missing_fork_point_baseline_is_reported(tmp_path, monkeypatch, capsys) -> None:
+    repo = _repo(tmp_path, {"a": 1})
+    baseline = (repo / BASELINE).read_text(encoding="utf-8")
+    (repo / BASELINE).unlink()
+    _commit_base(repo)
+    (repo / BASELINE).write_text(baseline, encoding="utf-8")
+    _use_runner(monkeypatch, shlex.split(_fake_jscpd(tmp_path, {"a": 1})))
+    _expect_exit(repo, 0, "--base-ref", "main")
+    _expect_text(capsys.readouterr().out, "the ceiling has no base cap")
+
+
+def test_unreadable_fork_point_tree_never_drops_the_cap(tmp_path, monkeypatch, capsys) -> None:
+    """A git fault must not read as "no baseline there"."""
+    repo = _repo(tmp_path, {"a": 1})
+    _commit_base(repo)
+    _use_runner(monkeypatch, shlex.split(_fake_jscpd(tmp_path, {"a": 1})))
+    tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    (repo / ".git" / "objects" / tree[:2] / tree[2:]).unlink()
+    _expect_exit(repo, EXTERNAL_ERROR, "--base-ref", "main")
+    _expect_text(capsys.readouterr().err, "git cannot list the tree")
