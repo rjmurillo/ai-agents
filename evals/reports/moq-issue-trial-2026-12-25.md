@@ -72,7 +72,7 @@ and 3 are on the branch of this pull request, so a squash merge does not keep th
 | Baseline, `0f618177ab` | 0 of 7 | |
 | 1. Bare `${CLAUDE_PLUGIN_ROOT}` path in the agent file | 7 of 7 | Dropped, see below |
 | 2. A sentence in `review` step 4c, `a3f554a0aa` | 0 of 4 | Rejected |
-| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4 | Shipped |
+| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4, then 2 of 2 | Shipped |
 
 - **Fix 1** works, but a changed agent file needs ADR-127 receipts, and a receipt
   needs a probe where the agent's prompt changes the score. On 9 cases with 3 runs
@@ -100,7 +100,18 @@ it returns. So it stays silent in `ShouldFlagSetupWithNonFluentExtensionMethod`.
 reviewer read its contract and did not report that gap. The two #1010 rows are `??`
 (`ShouldNotFlagNullCoalescingWithExternalDefault`), which Moq 4.18.4 rejects. All four
 reviews still ended in `WARN`. On #1067 the cause was two non-blocking findings; the
-other three were not examined. The fix restores the contract; it does not show better patches.
+other three were not examined.
+
+Two more runs on 2026-12-26 tested `20e3a3611b`, the commit with the review fixes. Both
+reviewers loaded the contract. On #1 the verdict was `CRITICAL_FAIL`, for a false
+positive on `in` constructor parameters, and the patch failed 0 of 13 shipped tests. On #849 the
+verdict was `PASS`, and the patch failed 4 of 130: it still warns on a `Returns` call
+that does not compile (`ShouldRecognizeReturnValueMethodFromCandidateSymbols`). The
+session wrote that code before the review, and the review missed it.
+
+The fix restores the contract; it does not show better patches. With fix 3, #849 and
+#1067 each had a run with more failed rows than the baseline run. One run per cell cannot
+tell that apart from chance.
 
 ## Tried and dropped
 
