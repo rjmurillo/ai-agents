@@ -45,11 +45,12 @@ architect and critic. Each ran as a separate read-only agent on commit
   that the ADR-036 range did not cover the jobs the sentence names. It was already
   wrong at `76500ebbd6` (2026-12-25), where the jobs sit at 325-353. A shift by five
   lines kept the error, and the architect row above missed it. The range now covers
-  `generate-agents`, `generate-agent-catalog`, and `stage-generated-agents`.
+  `generate-agents`, `generate-agent-catalog`, and `stage-generated-agents`. A fresh
+  architect and a fresh critic checked it at `0d9eab1704` (2026-12-25).
 
 ## Outcome
 
 The architect rechecked the corrected markers on 2026-12-25 and moved from Block
 to Accept. The ADR edits correct line numbers and add comments. They change no
 decision, status, or rule.
-Final positions: architect Accept, critic Disagree-and-Commit.
+Final positions at `0d9eab1704` (2026-12-25): architect Accept, critic Accept.

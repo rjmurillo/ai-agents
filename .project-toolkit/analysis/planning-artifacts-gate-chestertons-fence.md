@@ -115,8 +115,8 @@ workflow, and upkeep, and it has no measured catch.
 
 **Rejected: restore the writers.** The conditions text left the templates in a
 prompt change, and the two planning agents left later. The replay also covers the
-months when those writers were active, and it found no orphan condition there. So a
-new writer would serve only the checker.
+months when those writers were active, and it found no orphan condition there. So the
+history shows no catch that would justify a new writer.
 
 ## Risks And Rollback
 
