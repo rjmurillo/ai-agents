@@ -24,7 +24,9 @@ Snapshot = dict[str, str]
 
 
 def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> bytes:
-    command = ["git", "-c", f"core.hooksPath={os.devnull}", *args]
+    # A repository that refuses mixed line ends must not refuse a snapshot that nobody keeps.
+    settings = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.safecrlf=false")
+    command = ["git", *settings, *args]
     done = run_tool(command, GIT_SECONDS, root, env)
     if done.code == 0:
         return done.out
@@ -92,7 +94,8 @@ def _differences(root: Path, base: str) -> bytes:
         # time must survive: git re-reads a file that is as new as the index.
         if index.exists():
             shutil.copy2(index, own_index)
-        _git(root, "add", "--all", "--", ".", env=env)
+        # Without --sparse, git refuses a new file outside a sparse checkout.
+        _git(root, "add", "--all", "--sparse", "--", ".", env=env)
         command = ("diff-index", "--cached", "--raw", "--no-renames", "-z", base, "--")
         return _git(root, *command, env=env)
 

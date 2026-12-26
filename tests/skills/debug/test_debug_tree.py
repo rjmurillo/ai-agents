@@ -221,3 +221,19 @@ def test_a_base_that_is_not_a_commit_id_is_refused(repo: Path) -> None:
     done = call(repo, "run", "--as", "before", "--", *CHECK)
     expect_equal(done.returncode, USAGE)
     expect_in("is not a debug record", done.stderr)
+
+
+def test_a_new_file_outside_a_sparse_checkout_does_not_block_a_run(repo: Path) -> None:
+    git(repo, "sparse-checkout", "set", "in")
+    (repo / "out").mkdir()
+    (repo / "out" / "new.txt").write_text("x\n", encoding="utf-8")
+    green(repo)
+    expect_in("VERDICT: PROVEN", call(repo, "check", "--gate", "done").stdout)
+
+
+def test_strict_line_end_settings_do_not_block_a_run(repo: Path) -> None:
+    git(repo, "config", "core.autocrlf", "true")
+    git(repo, "config", "core.safecrlf", "true")
+    (repo / "new.txt").write_bytes(b"one\ntwo\n")
+    green(repo)
+    expect_in("VERDICT: PROVEN", call(repo, "check", "--gate", "done").stdout)

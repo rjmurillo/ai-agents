@@ -40,7 +40,7 @@ A short report: the cause at a file and line, the experiment that proves it, the
 
 ## Advanced use
 
-`debug_record.py` keeps the evidence. It runs the commands itself and stores the result in `.project-toolkit/scratch/debug/record.json`. Pass `--record PATH` to keep a second bug apart, or to reach the record from another worktree. Any text value can be `@PATH`, which reads the text from a file, so log text never passes through a shell. The record can hold log text, so the script puts a `.gitignore` beside the default record.
+`debug_record.py` keeps the evidence. It runs the commands itself and stores the result in `.project-toolkit/scratch/debug/record.json`. Pass `--record PATH` to keep a second bug apart, or to reach the record from another worktree. Keep a second record and any `@PATH` file in the same folder, because a new file elsewhere in the repository counts as a change. When `AI_AGENTS_ARTIFACT_ROOT` is set, every repository shares one default record, so pass `--record` for each bug. Any text value can be `@PATH`, which reads the text from a file, so log text never passes through a shell. The record can hold log text, so the script puts a `.gitignore` beside the default record.
 
 | Command | What it does |
 | --- | --- |
@@ -64,7 +64,7 @@ The script refuses these shortcuts:
 
 Exit codes: 0 when the step is recorded or the gate holds, 1 when the evidence does not hold, 2 for a usage error, an unreadable record, a git failure, or a command that cannot start.
 
-`debug_rules.py` holds the gate rules, `debug_tree.py` names the exact code that a run saw, `debug_process.py` runs one command with a time limit, and `debug_store.py` keeps the record file. None of them writes to your git index or history. An uncommitted change inside a submodule is not visible to them: commit it there first. The skill also ships `references/instruments.md`, which maps each kind of symptom (tests, regressions, logs, CI, browser, containers, git state, hangs, network, data, production) to a first command and a common trap.
+`debug_rules.py` holds the gate rules, `debug_tree.py` names the exact code that a run saw, `debug_process.py` runs one command with a time limit, and `debug_store.py` keeps the record file. None of them writes to your git index or history. An uncommitted change inside a submodule is not visible to them: commit it there first. The snapshot needs git 2.34 or later. The skill also ships `references/instruments.md`, which maps each kind of symptom (tests, regressions, logs, CI, browser, containers, git state, hangs, network, data, production) to a first command and a common trap.
 
 ## Where it runs
 

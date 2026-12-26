@@ -75,7 +75,7 @@ Open the record before your first edit. Exit 0: recorded, or the gate holds. Exi
 
 Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
 
-The default record belongs to the current repository, and `start` prints its path. From a scratch copy or another worktree, pass that path to `--record`. Runs you do by hand do not count toward a verdict. Only when `start` fails in every folder you can reach, do the same steps by hand, quote their output, and write "Verdict: not recorded".
+`start` prints the record's path, `.project-toolkit/scratch/debug/record.json` by default. Keep `@PATH` files and the record of a second bug in that folder. Git ignores it, so nothing there can pass for the fix. From a scratch copy or another worktree, pass the path to `--record`. Runs you do by hand do not count toward a verdict. Only when `start` fails in every folder you can reach, do the same steps by hand, quote their output, and write "Verdict: not recorded".
 
 ## Process
 
@@ -91,7 +91,7 @@ The default record belongs to the current repository, and `start` prints its pat
 
 1. Find the smallest command that shows the symptom and exits 0 when the behavior is right. If none exists, write one outside the tracked files.
 2. `start` with a signature that only this symptom prints. An import error or a typo in your command must not match.
-3. `run --as before`. For an intermittent failure, raise `--count` until you know the rate. Put each setting that matters in the command (`env TZ=UTC pytest ...`), because the script compares commands, not shells.
+3. `run --as before`. For an intermittent failure, raise `--count` until you know the rate. Put each setting that matters in the command (`env TZ=UTC pytest ...`), because the script compares commands, not shells. Keep `--count` times `--timeout` under the time limit of your shell tool, or run it in the background: a run that is cut off records nothing.
 4. No reproduction? Match the failing environment: version, data, config, time zone, order, load. If it still does not show, add logging, report what you ruled out, and stop. Do not fix by guess.
 
 ### Phase 3: Prove the cause
