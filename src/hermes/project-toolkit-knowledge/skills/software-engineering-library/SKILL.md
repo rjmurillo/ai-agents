@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Engineering references: architecture, legacy code, resilience, .NET and REST API guidelines."
+description: "References: architecture boundaries, legacy code, resilience, .NET and REST API guidelines."
 license: Apache-2.0
 ---
 

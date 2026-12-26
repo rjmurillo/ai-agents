@@ -77,7 +77,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 
 ### Enums
 
-- Use an extensible string enum unless the set can never change. Document from the first release that new values can appear.
+- Make an enum extensible from the first release unless the set can never change. In Azure, use an extensible string enum. In Graph, end the enum with the `unknownFutureValue` member. Document that new values can appear.
 - Never remove a value.
 
 ### Errors
@@ -112,7 +112,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Add much latency | Yes, by the Graph definition |
 | Reorder properties, or change the format of new opaque IDs | No, if every ID already issued still works |
 
-A break needs a new version, with the old version unchanged beside it for a published period. There are two exceptions. In Azure, a security or compliance fix can break the old version after approval, ample notice to clients, and a long deprecation period. Graph allows breaks on its beta endpoint. A schema diff tool finds the rows that touch the schema. It cannot find the others.
+A break needs a new version, with the old version unchanged beside it for a published period. There are two exceptions. In Azure, a security or compliance fix can break the old version after approval, ample notice to clients, and a long deprecation period. Graph allows breaks on its beta endpoint. After a break in its GA version, Graph supports the old element for at least 36 months, or 24 months when it can show that nobody uses it. A schema diff tool finds the rows that touch the schema. It cannot find the others.
 
 ## Reviewing a Change
 
