@@ -275,22 +275,22 @@ class TestOpenLabelStateIsBounded:
     #: here, measured with `sys.getsizeof` against the pre-6af10daa3 module.
     LINES = 5000
 
-    def _state_after(self, continuations: int) -> tuple[bool | None, int]:
+    def _state_after(self, continuations: int) -> dict[str, object]:
         """Open a label and feed *continuations* plain lines.
 
         Returns:
-            The two values that the scanner carries: the blank bit and the length.
+            Every value that the scanner carries, by slot name.
         """
         containers = mod.ListContainers()
         containers.observe("[unclosed\n")
         for index in range(continuations):
             containers.observe(f"plain line {index} of ordinary prose\n")
-        return containers._open_label_blank, containers._open_label_length
+        return {name: getattr(containers, name) for name in containers.__slots__}
 
     def test_the_state_does_not_grow_with_the_lines_it_spans(self) -> None:
-        # Each value on its own: the size of a tuple does not include its items.
-        few = [sys.getsizeof(value) for value in self._state_after(10)]
-        many = [sys.getsizeof(value) for value in self._state_after(self.LINES)]
+        # Each value on its own: the size of a dict does not include its items.
+        few = {k: sys.getsizeof(v) for k, v in self._state_after(10).items()}
+        many = {k: sys.getsizeof(v) for k, v in self._state_after(self.LINES).items()}
         assert few == many, (
             "the open-label state grew with the number of continuation lines, "
             "which is the quadratic accumulation this pin exists to reject"
@@ -302,7 +302,7 @@ class TestOpenLabelStateIsBounded:
         Without this, a regression that simply abandoned an open label on the
         next line would leave `None` at both sizes and pass the size check.
         """
-        assert self._state_after(self.LINES)[0] is not None
+        assert self._state_after(self.LINES)["_open_label_blank"] is not None
 
     def test_a_blank_label_and_a_filled_one_stay_distinguishable(self) -> None:
         """The blank bit is enough only if it still answers the question asked.
