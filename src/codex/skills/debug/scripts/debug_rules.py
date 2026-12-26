@@ -197,9 +197,13 @@ def _code_gaps(record: Record, last: Record, code: Code | None) -> list[str]:
 def _after_gaps(record: Record, code: Code | None) -> list[str]:
     after = _after_runs(record)
     if not after or after[-1]["seq"] < record["fix"]["seq"]:
-        check = shlex.join(reproduction(record)[-1]["argv"])
+        check = reproduction(record)[-1]
+        if check["manual"]:
+            source = shlex.quote(check["argv"][-1])
+            return [f"nobody looked again after the fix: `observe --as after --source {source}`"]
         same = "with the same command, folder, and timeout"
-        return [f"the reproduction did not run again after the fix, {same}: {check}"]
+        command = shlex.join(check["argv"])
+        return [f"the reproduction did not run again after the fix, {same}: {command}"]
     gaps = []
     if any(run["hits"] for run in after):
         gaps.append("the symptom still shows after the fix")

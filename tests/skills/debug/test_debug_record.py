@@ -368,4 +368,7 @@ def test_the_gates_name_a_missing_reproduction_and_a_missing_fix(repo: Path) -> 
 def test_start_says_why_git_finds_no_repository(tmp_path: Path) -> None:
     place = ("--record", str(tmp_path / "r.json"))
     words = ("--expected", "ok", "--actual", "boom", "--signature", "BOOM")
-    expect_in("NO_GIT: git rev-parse failed", ok(tmp_path, "start", *place, *words))
+    expect_in(
+        "NO_GIT: the verdict can be ATTESTED at most, because git rev-parse failed",
+        ok(tmp_path, "start", *place, *words),
+    )

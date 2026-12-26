@@ -119,7 +119,7 @@ def cmd_start(args: argparse.Namespace, root: Path) -> int:
     store.save(args.record, record)
     print(f"RECORD: {args.record}")
     if record["base"] is None:
-        print(f"NO_GIT: {trees.refusal(root)}. The verdict can be ATTESTED at most")
+        print(f"NO_GIT: the verdict can be ATTESTED at most, because {trees.refusal(root)}")
     return EXIT_OK
 
 

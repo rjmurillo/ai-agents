@@ -231,3 +231,9 @@ def test_a_later_typed_sighting_does_not_replace_the_reproduction() -> None:
     record["runs"].insert(1, seen | {"argv": ["observe", "prod log"]})
     expect_equal(rules.done_gaps(record, {"a.py": "green"}), [])
     expect_equal(rules.typed_steps(record, "done"), [])
+
+
+def test_a_typed_reproduction_names_the_look_that_is_missing() -> None:
+    seen = run(1, "before", 1, 1, manual=True) | {"argv": ["observe", "Grafana 14:00"]}
+    gaps = rules.done_gaps(proven(before=seen), {"a.py": "green"})
+    expect_in("observe --as after --source 'Grafana 14:00'", "\n".join(gaps))
