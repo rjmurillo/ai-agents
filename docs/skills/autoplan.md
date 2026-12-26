@@ -53,6 +53,8 @@ Decisions fall into three classes. Mechanical decisions have one defensible answ
 
 **Phases.** Phase 0 recon reads the target repository's own signals (`CONTRIBUTING*`, `AGENTS.md`, `CLAUDE.md`, build manifests, test layout) so plans match the detected stack. For an issue URL, it also checks for an in-flight pull request with `check_existing_pr_for_issue.py` from the `github` skill. Only exit `0` clears new work; exit `1` means an open PR claims the issue, and exits `2` to `4` stop and report.
 
+When the work changes the public API of a .NET library, or an HTTP contract with outside callers, autoplan names the matching reference in [`software-engineering-library`](software-engineering-library.md) in each stage's brief: spec, plan, design, design review, build, test, review, and ship.
+
 Before classification, Autoplan reads the decision procedure and establishes the baseline and closure conditions for authorized improvements. It applies Continuous Evolution through the selected route after any required route announcement. Before editing an existing skill's behavior, confirm an independent paired evaluator is available, freeze independent cases, and score the incumbent baseline. Its gate must pass before commit: [`skillopt`](skillopt.md) for optimization, or the applicable no-regression evaluator for other edits. Hermes users need the `project-toolkit-authoring` pack for `skillopt` or an approved equivalent evaluator.
 
 **Size tiers.** Phase 1 picks the smallest honest tier:

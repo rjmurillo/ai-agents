@@ -350,11 +350,12 @@ def test_real_repository_reaches_intent_routed_front_doors() -> None:
     skills, _findings, evidence = gate.survey(repo_root)
     reached = set(evidence.intent_reached)
 
-    # autoplan names pr directly, so pr is structurally resolved rather than
-    # needing the resolver-backed intent credit that unresolved doors use.
-    assert "domain-design" in reached
-    assert "pr" not in evidence.unresolved
-    assert (reached | {"pr"}).isdisjoint(evidence.unresolved)
+    # autoplan names pr and domain-design directly, so both are structurally resolved
+    # rather than needing the resolver-backed intent credit that unresolved doors use.
+    named = {"pr", "domain-design"}
+    assert "llm-council" in reached
+    assert named.isdisjoint(reached)
+    assert (reached | named).isdisjoint(evidence.unresolved)
 
 
 def test_report_is_byte_identical_across_runs(tree: Path) -> None:

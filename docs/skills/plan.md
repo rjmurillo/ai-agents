@@ -49,7 +49,7 @@ Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `refer
 
 ## Advanced use
 
-**Process.** The skill runs seven steps:
+**Process.** When the work changes the public API of a .NET library, or an HTTP contract with outside callers, the skill first reads the matching reference in [`software-engineering-library`](software-engineering-library.md). It then gives the contract design and the compatibility check their own tasks. The skill runs seven steps:
 
 1. Read the spec or issue.
 2. Map sub-problems to existing code with Grep and Glob. If three tool calls surface nothing useful, it stops searching, reasons from first principles, and documents what it tried.

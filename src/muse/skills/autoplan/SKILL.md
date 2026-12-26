@@ -102,6 +102,8 @@ review, ref-assembly updates, changelog, breaking-change policy) and route
 public-API work through them: land an API proposal and maintainer review before
 writing the implementation.
 
+For a .NET library API or HTTP contract with outside callers, name `references/dotnet-api-design.md` or `references/rest-api-design.md` in the `software-engineering-library` skill in each stage's brief: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
+
 **Issue with an in-flight blocking PR.** Before routing an
 `autoplan <issue-url>` request to new work, run
 `check_existing_pr_for_issue.py --owner <O> --repo <R> --issue <N>`
@@ -229,8 +231,7 @@ Sovereignty is the AGENTS.md Ask First list plus the Autonomy Guardrail. If one 
 with trade-offs per the Confusion Protocol and wait.
 `references/writing-style-and-confusion-protocol.md` covers that protocol, completeness scoring, and writing style. `references/golden-age.md`
 has Boil the Lake's task-compression table, for sizing a build-vs-skip call. The five `references/orchestrator-*.md` files serve the
-`orchestrator` agent, not this router: analyst handoff, anti-patterns, resume
-and drift, hook feedback, and routing evidence.
+`orchestrator` agent, not this router.
 
 ### Phase 4: Final gate
 
@@ -265,10 +266,7 @@ classifiable requests means the table needs a row.
 ## Extension Points
 
 - **New routing row.** A new skill's requests miss the table: add one (intent,
-route) row. The AGENTS.md `Routing` line sends unnamed requests here and needs
-no mirror.
-- **Tier signals** may grow project-specific ones (touching shared agent
-templates implies Standard or above: mirror obligations).
+route) row.
 - **Escape hatches.** Mid-run route failure: give the `orchestrator` agent the
 failure context, not a blind same-route retry. Two consecutive routing misses
 on one request: stop, ask which route the user wanted, log the miss with the
