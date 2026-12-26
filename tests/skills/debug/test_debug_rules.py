@@ -203,3 +203,10 @@ def test_a_small_sample_on_other_code_does_not_lower_the_bar() -> None:
     record = proven(run(6, "after", 8, 0, "green"), before=run(1, "before", 30, 1, "older"))
     record["runs"].insert(1, run(2, "before", 3, 1))
     expect_in("89 are needed", "\n".join(rules.done_gaps(record, {"a.py": "green"})))
+
+
+def test_recording_an_environment_fix_again_does_not_turn_a_steady_failure_into_a_flake() -> None:
+    clean = [run(seq, "after", 3, 0) for seq in (7, 9, 11)]
+    record = proven(run(6, "after", 3, 3), *clean, before=run(1, "before", 3, 3))
+    record["fix"] = {"seq": 10, "outside_tree": "a flag file"}
+    expect_equal(rules.done_gaps(record, {"a.py": "red"}), [])

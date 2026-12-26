@@ -109,13 +109,17 @@ def _repeats(record: Record) -> list[Record]:
     return [run for run in _runs(record, AFTER) if before and _same_check(run, before[-1])]
 
 
+def _no_code_change_shows(record: Record, run: Record) -> bool:
+    return bool(record["fix"]["outside_tree"]) or run["code"] is None
+
+
 def _after_runs(record: Record) -> list[Record]:
     # Pooling by code, and not by time, keeps a red run in view after a clean rerun and after
     # a second `fix` entry. A fix outside the tree or outside git shows no change of code, so
     # there only the runs after it count, and the verdict is never PROVEN.
     after = _repeats(record)
     fix = record["fix"]
-    if fix["outside_tree"] or (after and after[-1]["code"] is None):
+    if after and _no_code_change_shows(record, after[-1]):
         after = [run for run in after if run["seq"] > fix["seq"]]
     return [run for run in after if _same_code(record, run, after[-1])]
 
@@ -133,6 +137,11 @@ def _luck_gaps(record: Record, after: list[Record]) -> list[str]:
     needed = 1
     for run in past:
         same = [r for r in past if r["as"] == run["as"] and _same_code(record, run, r)]
+        if run["as"] == AFTER and _no_code_change_shows(record, run):
+            # Clean runs after the last red one can come from a fix that no snapshot shows, so
+            # they do not make a steady failure look like a flake.
+            red = max((r["seq"] for r in same if r["hits"]), default=0)
+            same = [r for r in same if r["seq"] <= red]
         hits = sum(r["hits"] for r in same)
         if hits:
             needed = max(needed, runs_needed(hits, sum(r["count"] for r in same)))

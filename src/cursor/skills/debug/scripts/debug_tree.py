@@ -8,6 +8,7 @@ repository's own index, objects, and hooks stay untouched.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from operator import itemgetter
@@ -83,7 +84,11 @@ def _differences(root: Path, base: str) -> bytes:
     with TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
         own_index, own_objects = Path(scratch, "index"), Path(scratch, "objects")
         own_objects.mkdir()
-        known = [str(objects), os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES", "")]
+        # Git splits this list at each colon, except inside quotes.
+        known = [
+            json.dumps(str(objects), ensure_ascii=False),
+            os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES", ""),
+        ]
         env = {
             **os.environ,
             "GIT_INDEX_FILE": str(own_index),

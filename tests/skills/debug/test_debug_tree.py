@@ -237,3 +237,10 @@ def test_strict_line_end_settings_do_not_block_a_run(repo: Path) -> None:
     (repo / "new.txt").write_bytes(b"one\ntwo\n")
     green(repo)
     expect_in("VERDICT: PROVEN", call(repo, "check", "--gate", "done").stdout)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows allows no colon in a name")
+def test_a_colon_in_the_repository_path_does_not_block_a_run(repo: Path) -> None:
+    moved = repo.rename(repo.with_name("co:lon"))
+    green(moved)
+    expect_in("VERDICT: PROVEN", call(moved, "check", "--gate", "done").stdout)
