@@ -151,7 +151,10 @@ carry the same picks. Change this section and those rows in the same PR.
 Title the thread `Factory: issue <n> <issue title>` and include the issue.
 
 For a [harder task](#worker-model-routing), name the `sol-loop` skill in the
-brief as the working loop.
+brief as the working loop. State in the brief that the Sol review is a SHOULD:
+when OpenAI has no quota, the worker continues to its merge on a fresh
+critic's review of the current head, with every open finding answered, under
+the same exact-head gate. It does not wait, park, or ask because of the quota.
 
 Autoplan first, implement, and run the tests and covering eval. Record the
 before number at the launch base and the after number on the change. Iterate

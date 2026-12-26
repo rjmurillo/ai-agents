@@ -26,7 +26,19 @@ from pathlib import Path
 
 RUNNERS = ("codex", "droid")
 DROID_READ_TOOLS = "Read,Grep,Glob,LS"
+SOL_MODEL_PATTERN = re.compile(r"^gpt-\d+(?:\.\d+)?-sol$")
 DEFAULT_TIMEOUT_SECONDS = 900
+FAILURE_CLASSES = (
+    "timeout",
+    "5xx",
+    "rate-limit",
+    "invalid-output",
+    "quota",
+    "model-unsupported",
+    "auth",
+    "cancelled",
+    "unknown",
+)
 
 _FAILURE_RULES = (
     (
@@ -45,6 +57,16 @@ _FAILURE_RULES = (
         "5xx",
     ),
 )
+
+
+def validate_model(model: str) -> str | None:
+    """Return an error message when ``model`` is not a GPT Sol id."""
+    if SOL_MODEL_PATTERN.fullmatch(model.strip()):
+        return None
+    return (
+        f"model {model!r} refused: sol-loop accepts only a GPT Sol id such as "
+        "gpt-6.1-sol. Gemini, Grok, Claude, and mixed Fusion ids are not allowed."
+    )
 
 
 @dataclasses.dataclass(frozen=True)

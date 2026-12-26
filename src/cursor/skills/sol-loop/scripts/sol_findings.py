@@ -20,6 +20,9 @@ import re
 OVERLAP_LINE_WINDOW = 3
 KEPT_SEVERITIES = ("blocker", "should")
 SEVERITIES = (*KEPT_SEVERITIES, "nit")
+OBJECTION = "OBJECTION"
+OBJECTION_REASON = "unparsed-objection"
+OBJECTION_MESSAGE = "Sol objected, but the reply did not parse. Answer each defect in raw_reply."
 
 _VERDICT = re.compile(r"^\s*\**\s*VERDICT\s*:\s*\**\s*(APPROVE|CHANGES)\b", re.I | re.M)
 # Any bracketed label counts, so a finding tagged [P1] or [major] is parsed and
@@ -38,7 +41,7 @@ _FIX = re.compile(r"\bFix:\s*(.*)$", re.I)
 
 
 class ReplyError(ValueError):
-    """Sol's reply has no ``VERDICT:`` line, so it is not a review."""
+    """Sol's reply has no ``VERDICT:`` line and no defect, so it is not a review."""
 
 
 def _location(rest: str) -> tuple[str, int | None, str]:
@@ -73,16 +76,26 @@ def _parse_finding(fid: str, severity: str, rest: str) -> dict:
 
 
 def parse_reply(text: str) -> tuple[str, list[dict]]:
-    """Return (verdict, findings) from Sol's reply. Raises ReplyError without a verdict."""
-    verdict = _VERDICT.search(text)
-    if not verdict:
-        raise ReplyError("reply has no 'VERDICT: APPROVE' or 'VERDICT: CHANGES' line")
+    """Return (verdict, findings) from Sol's reply.
+
+    Findings above a nit with no verdict, or CHANGES with no findings, return
+    OBJECTION and one blocker that stands for the reply. Any other reply without
+    a verdict raises ReplyError.
+    """
+    match = _VERDICT.search(text)
+    verdict = match.group(1).upper() if match else ""
     findings = []
     for raw_line in text.splitlines():
         match = _FINDING.match(raw_line)
         if match:
             findings.append(_parse_finding(match.group(1), match.group(2), match.group(3)))
-    return verdict.group(1).upper(), findings
+    defects = any(f["severity"] != "nit" for f in findings)
+    if (defects and not verdict) or (verdict == "CHANGES" and not findings):
+        finding = _parse_finding("S1", "blocker", "unparsed objection, see raw_reply")
+        return OBJECTION, [{**finding, "sol_only": False, "outcome": "open"}]
+    if not verdict:
+        raise ReplyError("reply has no 'VERDICT: APPROVE' or 'VERDICT: CHANGES' line")
+    return verdict, findings
 
 
 def drop_reason(item: dict) -> str:

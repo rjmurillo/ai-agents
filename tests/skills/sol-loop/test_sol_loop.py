@@ -10,7 +10,9 @@ in ``test_sol_loop_staleness.py``.
 
 from __future__ import annotations
 
+import itertools
 import json
+import types
 from pathlib import Path
 
 import pytest
@@ -239,14 +241,19 @@ def test_artifact_root_override_redirects_log(tmp_path, critic_file, monkeypatch
     assert len(list((durable / "metrics" / "sol-loop").glob("*.json"))) == 1
 
 
-def test_log_write_failure_exits_2_after_printing_verdict(tmp_path, critic_file, capsys):
+@pytest.mark.parametrize(
+    ("text", "verdict"), [((), "CHANGES"), (("VERDICT: CHANGES\n1) wrong\n",), "WARN")]
+)
+def test_log_write_failure_exits_2_after_printing_verdict(
+    tmp_path, critic_file, capsys, text, verdict
+):
     _artifact_root(tmp_path).write_text("not a directory", encoding="utf-8")
 
-    code = _record(tmp_path, critic_file, _reply(tmp_path))
+    code = _record(tmp_path, critic_file, _reply(tmp_path, *text))
 
     captured = capsys.readouterr()
     assert code == mod.EXIT_CONFIG
-    assert json.loads(captured.out)["verdict"] == "CHANGES"
+    assert json.loads(captured.out)["verdict"] == verdict
     assert "run log not written" in captured.err
 
 
@@ -262,7 +269,7 @@ def test_unavailable_warns_and_logs(tmp_path, critic_file, capsys, failure):
     out = _out(capsys)
     assert code == mod.EXIT_UNAVAILABLE
     assert (out["verdict"], out["reason"]) == ("WARN", "review-model-unavailable")
-    assert out["message"].startswith("Review model unavailable, deferring to human.")
+    assert out["message"].startswith("Second-family review unavailable; not blocking.")
     assert f"Model: {SOL} | Failure: {failure}" in out["message"]
     log = _logs(tmp_path)[0]
     assert (log["status"], log["failure_class"], log["model"]) == ("unavailable", failure, SOL)
@@ -276,9 +283,8 @@ def test_unavailable_rejects_unknown_failure_class(tmp_path, critic_file):
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize("text", ["S1 [should] a.py:1 bug. Repro: x.\n", "Looks good to me.\n"])
-def test_reply_without_verdict_takes_warn_path(tmp_path, critic_file, capsys, text):
-    code = _record(tmp_path, critic_file, _reply(tmp_path, text))
+def test_reply_without_verdict_takes_warn_path(tmp_path, critic_file, capsys):
+    code = _record(tmp_path, critic_file, _reply(tmp_path, "Looks good to me.\n"))
 
     assert code == mod.EXIT_UNAVAILABLE
     assert _out(capsys)["reason"] == "review-model-unavailable"
@@ -292,14 +298,41 @@ def test_empty_reply_takes_warn_path(tmp_path, critic_file, capsys):
     assert _logs(tmp_path)[0]["status"] == "unavailable"
 
 
-def test_changes_verdict_with_no_finding_lines_takes_warn_path(tmp_path, critic_file, capsys):
-    code = _record(
-        tmp_path, critic_file, _reply(tmp_path, "VERDICT: CHANGES\n1) the cache is wrong\n")
-    )
+OBJECTION = ("objection", "unparsed-objection", ["S1"])
+UNPARSED = {
+    "VERDICT: CHANGES\n1) the cache is wrong\n": OBJECTION,
+    "S1 [blocker] a.py:3 bad. Repro: run it.\n": OBJECTION,
+    "The cache looks wrong.\n": ("unavailable", "review-model-unavailable", []),
+    "S1 [nit] a.py:12 rename it.\n": ("unavailable", "review-model-unavailable", []),
+}
 
+
+@pytest.mark.parametrize("case", list(itertools.product(["record", "review"], UNPARSED)))
+def test_a_reply_that_does_not_parse_keeps_its_text(
+    tmp_path, critic_file, monkeypatch, capsys, case
+):
+    route, text = case
+    status, reason, open_ids = UNPARSED[text]
+    if route == "record":
+        code = _record(tmp_path, critic_file, _reply(tmp_path, text))
+    else:
+        brief = tmp_path / "brief.md"
+        brief.write_text("Review only.", encoding="utf-8")
+        result = types.SimpleNamespace(ok=True, text=text)
+        monkeypatch.setattr(mod, "available_runner", lambda: "codex")
+        monkeypatch.setattr(mod, "run_sol", lambda *_args: result)
+        code = mod.main(_argv("review", tmp_path, critic_file, "--brief-file", str(brief)))
+
+    out, log = _out(capsys), _logs(tmp_path)[0]
     assert code == mod.EXIT_UNAVAILABLE
-    assert _out(capsys)["reason"] == "review-model-unavailable"
-    assert _logs(tmp_path)[0]["failure_class"] == "invalid-output"
+    assert (out["reason"], out["raw_reply"]) == (reason, text)
+    assert (
+        log["status"],
+        log["failure_class"],
+        log["raw_reply"],
+        [f["id"] for f in log["findings"] if f["outcome"] == "open"],
+        mod.prior_rounds(_log_dir(tmp_path), log["key"]),
+    ) == (status, "invalid-output", text, open_ids, len(open_ids))
 
 
 def test_unavailable_warn_prints_when_log_write_fails(tmp_path, critic_file, capsys):
@@ -346,23 +379,21 @@ def test_unknown_author_family_proceeds_with_flag(tmp_path, critic_file, capsys)
 # Ledger outcomes and totals
 
 
-def test_outcome_updates_one_finding(tmp_path, critic_file, capsys):
-    _record(tmp_path, critic_file, _reply(tmp_path))
+@pytest.mark.parametrize(("text", "fid"), [((), "S2"), (("VERDICT: CHANGES\n1) wrong\n",), "S1")])
+def test_outcome_updates_one_finding(tmp_path, critic_file, capsys, text, fid):
+    _record(tmp_path, critic_file, _reply(tmp_path, *text))
     run = sorted(_log_dir(tmp_path).glob("*.json"))[0]
     capsys.readouterr()
 
     code = mod.main(
-        ["outcome", "--run", str(run), "--id", "S2", "--outcome", "fixed", "--evidence", "abc123"]
+        ["outcome", "--run", str(run), "--id", fid, "--outcome", "fixed", "--evidence", "abc123"]
     )
 
     log = json.loads(run.read_text(encoding="utf-8"))
-    by_id = {f["id"]: f for f in log["findings"]}
+    answered = {f["id"]: (f["outcome"], f.get("evidence")) for f in log["findings"]}
+    still_open = {f: ("open", None) for f in answered if f != fid}
     assert code == mod.EXIT_OK
-    assert (by_id["S2"]["outcome"], by_id["S2"]["evidence"], by_id["S1"]["outcome"]) == (
-        "fixed",
-        "abc123",
-        "open",
-    )
+    assert answered == {fid: ("fixed", "abc123"), **still_open}
 
 
 def test_outcome_with_unknown_id_is_config_error(tmp_path, critic_file):
@@ -443,5 +474,9 @@ def test_unavailable_warns_even_when_critic_file_is_unreadable(tmp_path, capsys)
     code = mod.main(argv)
 
     assert code == mod.EXIT_UNAVAILABLE
-    assert _out(capsys)["reason"] == "review-model-unavailable"
+    out = _out(capsys)
+    assert (out["reason"], out["critic_note"]) == (
+        "review-model-unavailable",
+        "critic output unreadable; a fresh critic review is still required",
+    )
     assert "cannot read critic output" in _logs(tmp_path)[0]["critic_error"]
