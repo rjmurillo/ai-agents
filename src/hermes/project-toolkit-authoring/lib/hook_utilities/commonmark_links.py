@@ -40,7 +40,7 @@ _LINK_TITLE = r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))"
 # bracket with more than `[` plus 999 characters before it. It counts from the
 # start of the string, so every pattern that uses the label anchors it with `^`.
 MAX_LABEL_LENGTH = 999
-_LINK_LABEL = r"\[(?!\s*\])(?:[^\[\]\\]|\\.)*" rf"(?<![\s\S]{{{MAX_LABEL_LENGTH + 2}}})\]"
+_LINK_LABEL = rf"\[(?!\s*\])(?:[^\[\]\\]|\\.)*(?<![\s\S]{{{MAX_LABEL_LENGTH + 2}}})\]"
 LINK_TITLE_ONLY = re.compile(rf"^{_LINK_TITLE}[ \t]*$")
 # CommonMark also lets the destination start on the line AFTER the label. The
 # label line stays paragraph text until a valid destination proves otherwise,

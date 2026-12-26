@@ -32,9 +32,8 @@ import html
 import json
 import re
 import sys
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from markdown_it import MarkdownIt
@@ -43,6 +42,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from claude_skills_import import import_skill_script
 from commonmark_fence_cases import oracle_fence_lines, reference_lines
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -220,35 +222,42 @@ class TestRefutedClaimsStayRefuted:
         assert reference_lines("") == []
 
 
+# CommonMark 0.31.2: a link label holds at most 999 characters between its brackets.
+_LABEL_LIMIT = 999
+
+
 def _wrapped_label(length: int, *, indent: str = "") -> str:
-    """Return a label of *length* characters over two lines, the break included."""
+    """Build a label that spans two lines.
+
+    Returns:
+        A label of *length* characters. The line break counts, *indent* does not.
+    """
     return "[" + "a" * 500 + "\n" + indent + "b" * (length - 501) + "]"
 
 
-class TestLabelLengthLimit:
-    """The scanner and the oracle stop at the same label length, in each spelling."""
-
-    @pytest.mark.parametrize("length", [998, 999, 1000, 1001])
-    @pytest.mark.parametrize(
-        "label",
-        [
-            pytest.param(lambda n: "[" + "a" * n + "]", id="one-line"),
-            pytest.param(lambda n: "[" + "\\]" + "a" * (n - 2) + "]", id="escaped-bracket"),
-            pytest.param(lambda n: "[" + "\u00e9" * n + "]", id="non-ascii"),
-            pytest.param(_wrapped_label, id="two-lines"),
-            pytest.param(lambda n: _wrapped_label(n, indent="  "), id="indented-second-line"),
-            pytest.param(lambda n: "[\n" + "a" * (n - 1) + "]", id="bracket-alone-first"),
-            pytest.param(lambda n: "[" + "a" * (n - 1) + "\n]", id="bracket-alone-last"),
-        ],
-    )
-    @pytest.mark.parametrize("tail", [": /url", ":\n/url"], ids=["same-line", "next-line"])
-    def test_a_definition_stops_at_999_characters(
-        self, label: Callable[[int], str], length: int, tail: str
-    ) -> None:
-        text = label(length) + tail + "\n2. ~~~\n   code\n"
-        is_definition = length <= 999
-        assert _has_unclosed_fence(text) is is_definition
-        assert (repair_markdown_fences(text) != text) is is_definition
+@pytest.mark.parametrize("length", [998, 999, 1000, 1001])
+@pytest.mark.parametrize(
+    "label",
+    [
+        pytest.param(lambda n: "[" + "a" * n + "]", id="one-line"),
+        pytest.param(lambda n: "[" + "\\]" + "a" * (n - 2) + "]", id="escaped-bracket"),
+        pytest.param(lambda n: "[" + "\u00e9" * n + "]", id="non-ascii"),
+        pytest.param(_wrapped_label, id="two-lines"),
+        pytest.param(lambda n: _wrapped_label(n, indent="  "), id="indented-second-line"),
+        pytest.param(lambda n: "[\n" + "a" * (n - 1) + "]", id="bracket-alone-first"),
+        pytest.param(lambda n: "[" + "a" * (n - 1) + "\n]", id="bracket-alone-last"),
+    ],
+)
+@pytest.mark.parametrize("tail", [": /url", ":\n/url"], ids=["same-line", "next-line"])
+def test_the_scanner_and_the_oracle_stop_at_the_same_label_length(
+    label: Callable[[int], str], length: int, tail: str
+) -> None:
+    text = label(length) + tail + "\n2. ~~~\n   code\n"
+    is_definition = length <= _LABEL_LIMIT
+    if _has_unclosed_fence(text) is not is_definition:
+        pytest.fail(f"the oracle does not apply the limit at {length} characters")
+    if (repair_markdown_fences(text) != text) is not is_definition:
+        pytest.fail(f"the scanner does not apply the limit at {length} characters")
 
 
 class TestKnownDivergenceFromTheReferenceImplementations:
