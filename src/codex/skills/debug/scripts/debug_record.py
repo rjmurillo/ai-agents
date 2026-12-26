@@ -431,9 +431,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _on_terminate(_signal: int, _frame: FrameType | None) -> None:
+def _on_terminate(number: int, _frame: FrameType | None) -> None:
     # An exception, unlike the default action, lets the runner kill the command it started.
-    raise SystemExit(128 + signal.SIGTERM)
+    raise SystemExit(128 + number)
 
 
 def _parse(words: list[str]) -> argparse.Namespace:
@@ -477,6 +477,8 @@ def main(words: list[str]) -> int:
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, _on_terminate)
+    if process.POSIX:
+        signal.signal(signal.SIGHUP, _on_terminate)
     for stream in (sys.stdout, sys.stderr):
         # A console that cannot print a character of the output must not end the run.
         if isinstance(stream, io.TextIOWrapper):

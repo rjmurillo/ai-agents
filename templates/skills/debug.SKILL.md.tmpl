@@ -109,8 +109,8 @@ After three experiments that rule nothing out, stop. Question the assumption the
 ### Phase 5: Verify
 
 1. Remove your probes and logging. A later edit reopens the gate.
-2. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs. If a run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`, then run again.
-3. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
+2. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
+3. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs. If a run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`, then run again.
 4. `check --gate done`. Read its `CHANGED:` line: if it names the check and not the faulty code, the green run proves nothing. `test` owns the wider merge gates.
 
 ## Which skill does what

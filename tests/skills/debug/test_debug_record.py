@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import signal
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -259,7 +260,8 @@ def test_paths_resolve_from_the_current_folder(repo: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
-def test_a_terminated_script_takes_its_command_with_it(repo: Path) -> None:
+@pytest.mark.parametrize("stop", ["SIGTERM", "SIGHUP", "SIGINT"])
+def test_a_stopped_script_takes_its_command_with_it(repo: Path, stop: str) -> None:
     start(repo)
     marker = repo.parent / "lived"
     up = repo.parent / "up"
@@ -273,7 +275,7 @@ def test_a_terminated_script_takes_its_command_with_it(repo: Path) -> None:
             if up.exists():
                 break
             await asyncio.sleep(0.1)
-        script.terminate()
+        script.send_signal(getattr(signal, stop))
         return await script.wait()
 
     code = asyncio.run(terminate_when_up())
@@ -309,3 +311,13 @@ def test_a_read_only_folder_names_the_way_out(repo: Path) -> None:
         pytest.skip("this user can write anywhere")
     expect_equal(done.returncode, USAGE)
     expect_in("pass --record PATH", done.stderr)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_a_child_that_outlives_its_command_is_stopped(repo: Path) -> None:
+    start(repo)
+    marker = repo.parent / "lived"
+    left = f"(sleep 2; touch '{marker}') >/dev/null 2>&1 & echo BOOM"
+    ok(repo, "run", "--as", "before", "--count", "1", "--", "sh", "-c", left)
+    time.sleep(3)
+    expect(not marker.exists(), "a child of the command lived on")

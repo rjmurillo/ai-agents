@@ -123,9 +123,14 @@ def _after_runs(record: Record) -> list[Record]:
 def _luck_gaps(record: Record, after: list[Record]) -> list[str]:
     before = reproduction(record)
     seen = [runs_needed(sum(run["hits"] for run in before), sum(run["count"] for run in before))]
-    # A fix that made the symptom rarer, and not absent, leaves a lower rate to beat.
-    partly = [run for run in _repeats(record) if 0 < run["hits"] < run["count"]]
-    needed = max(seen + [runs_needed(run["hits"], run["count"]) for run in partly])
+    # Code that failed only sometimes after a fix leaves a lower rate to beat.
+    repeats = _repeats(record)
+    for run in repeats:
+        same = [other for other in repeats if _same_code(record, run, other)]
+        hits, attempts = sum(r["hits"] for r in same), sum(r["count"] for r in same)
+        if 0 < hits < attempts:
+            seen.append(runs_needed(hits, attempts))
+    needed = max(seen)
     done = sum(run["count"] for run in after)
     if done >= needed:
         return []
@@ -146,6 +151,12 @@ def changed_files(record: Record) -> list[str]:
     return sorted(name for name in red.keys() | green.keys() if red.get(name) != green.get(name))
 
 
+def _names(old: Code | None, new: Code | None) -> str:
+    before, now = old or {}, new or {}
+    names = sorted(name for name in before.keys() | now.keys() if before.get(name) != now.get(name))
+    return f" ({', '.join(names)}): run `after` again"
+
+
 def _code_gaps(record: Record, last: Record, code: Code | None) -> list[str]:
     gaps = []
     inside = last["code"] is not None and not record["fix"]["outside_tree"]
@@ -156,8 +167,9 @@ def _code_gaps(record: Record, last: Record, code: Code | None) -> list[str]:
             f"no file changed between the red and the green run{note}. If the fix is in such a "
             "file or outside git, record `fix` again with --outside-tree WHY"
         )
-    if _counted(record, last["code"]) != _counted(record, code):
-        gaps.append("the code changed after the last green run: run `after` again")
+    # Here the check's own files count too: an edit in one can break what was green.
+    if last["code"] != code:
+        gaps.append(f"the code changed after the last green run{_names(last['code'], code)}")
     return gaps
 
 

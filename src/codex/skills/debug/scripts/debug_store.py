@@ -32,7 +32,13 @@ def default_path(root: Path) -> Path:
 
     Returns:
         Where the record of this repository goes.
+
+    Raises:
+        RefusedError: The skill was copied without its plugin.
     """
+    if not PATHS.is_file():
+        message = f"no {PATHS}, so there is no default folder: pass --record PATH"
+        raise RefusedError(message)
     artifact_dir = runpy.run_path(str(PATHS))["artifact_dir"]
     return Path(artifact_dir(RECORD_DIR, base=root)) / "record.json"
 

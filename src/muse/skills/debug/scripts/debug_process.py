@@ -75,7 +75,8 @@ async def _run(
         await asyncio.wait({asyncio.ensure_future(child.wait())}, timeout=limit)
         return child.returncode
     finally:
-        if child.returncode is None:
+        # On POSIX also after a normal end: the command can leave a child running.
+        if POSIX or child.returncode is None:
             await _stop(child)
 
 

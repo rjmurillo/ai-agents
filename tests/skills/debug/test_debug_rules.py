@@ -139,7 +139,7 @@ def test_a_file_the_check_wrote_later_is_not_the_fix() -> None:
     after = run(6, "after", 20, 0, code={"a.py": "red", "ok.stamp": "2"})
     record = proven(after, before=run(1, "before", 20, 5, code={"a.py": "red", "ok.stamp": "1"}))
     record["ignored"] = ["ok.stamp"]
-    gaps = rules.done_gaps(record, {"a.py": "red", "ok.stamp": "3"})
+    gaps = rules.done_gaps(record, {"a.py": "red", "ok.stamp": "2"})
     expect_equal(len(gaps), 1)
     expect_in("no file changed", gaps[0])
     expect_in("ok.stamp", gaps[0])
@@ -165,3 +165,18 @@ def test_changed_files_leave_out_what_the_check_writes() -> None:
     record = proven(after, before=run(1, "before", 20, 5, code={"a.py": "red", "gone.py": "x"}))
     record["ignored"] = ["app.log"]
     expect_equal(rules.changed_files(record), ["a.py", "gone.py", "new.py"])
+
+
+def test_single_runs_of_one_code_show_a_flake_together() -> None:
+    tries = [run(6, "after", 1, 0, "try-1"), run(7, "after", 1, 1, "try-1")]
+    record = proven(*tries, run(8, "after", 1, 0, "try-2"), before=run(1, "before", 3, 3))
+    gaps = rules.done_gaps(record, {"a.py": "try-2"})
+    expect_equal(gaps, ["1 clean run(s) can be luck at this failure rate: 5 are needed"])
+
+
+def test_an_edit_to_a_file_the_check_writes_reopens_the_gate() -> None:
+    record = proven(run(6, "after", 20, 0, code={"a.py": "green", "app.sh": "1"}))
+    record["ignored"] = ["app.sh"]
+    expect_equal(rules.done_gaps(record, {"a.py": "green", "app.sh": "1"}), [])
+    gaps = rules.done_gaps(record, {"a.py": "green", "app.sh": "2"})
+    expect_equal(gaps, ["the code changed after the last green run (app.sh): run `after` again"])
