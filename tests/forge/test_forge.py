@@ -166,7 +166,9 @@ def test_a_window_whose_later_half_changed_is_not_gradeable() -> None:
 
 
 def test_a_hub_pick_whose_later_half_changed_is_not_gradeable() -> None:
-    whole, first, _ = hub_rows()
+    _, first, _ = hub_rows()
+    # The whole window looks like its second half, so only the two halves differ.
+    whole: list[JsonValue] = [OTHER_PICK.slug, 0, 80, 200, 2, 198, 900, 990]
     second: list[JsonValue] = [OTHER_PICK.slug, 2, 40, 100, 1, 99, 900, 990]
     hub = parse_results(hub_results([whole, first, second]), [OTHER_PICK], WEEK)
     built = build_profile(OTHER_PICK, WEEK, [], hub)

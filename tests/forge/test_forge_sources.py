@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -278,11 +278,19 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         hub_results([[]]),
         hub_results([7]),
         hub_results([{"pick": SOL}]),
-        hub_results([[SOL, 0, 1, 1, float("nan"), 1, 1, 1]]),
-        hub_results([[SOL, float("inf"), 1, 1, 1, 1, 1, 1]]),
         hub_results(hub_rows()[1:2]),
     ],
 )
 def test_hub_results_refuse_another_shape(data: JsonValue) -> None:
     with pytest.raises(ForgeError):
         parse_results(data, [OTHER_PICK], WEEK)
+
+
+@pytest.mark.parametrize("count", [float("nan"), float("inf"), -1, 10**400])
+@pytest.mark.parametrize("column", [1, 2, 6])
+def test_hub_results_refuse_a_number_that_is_no_count(count: float, column: int) -> None:
+    *others, last = hub_rows()
+    row = cast("list[JsonValue]", last)
+    row[column] = count
+    with pytest.raises(ForgeError, match="hub answer row is malformed"):
+        parse_results(hub_results([*others, row]), [OTHER_PICK], WEEK)

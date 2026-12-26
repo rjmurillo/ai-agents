@@ -125,7 +125,7 @@ def test_a_version_another_build_stored_first_is_not_called_stored(
         Forge(tmp_path).add([profile(SHIP, work=LONGER)])
 
     monkeypatch.setattr(os, "link", link_then_the_other_build)
-    with pytest.raises(ForgeError, match="exists with other content"):
+    with pytest.raises(ForgeError, match=r"exists with other content \(1 files"):
         Forge(tmp_path).add([profile(), profile(SHIP)])
 
 

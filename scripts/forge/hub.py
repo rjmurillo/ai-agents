@@ -6,7 +6,7 @@ The hub password stays outside this repository, so this module follows
 
 from __future__ import annotations
 
-from math import isfinite
+from math import inf
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from scripts.forge.schema import ForgeError, Metrics, Subject
@@ -141,9 +141,9 @@ def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
     return HubHalves(whole=whole, first=first, second=second)
 
 
-def _finite(value: str | float) -> float:
+def _count(value: str | float) -> float:
     number = float(value)
-    if not isfinite(number):
+    if not 0 <= number < inf:
         message = f"{number} is not a count"
         raise ValueError(message)
     return number
@@ -177,9 +177,9 @@ def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> 
     for row in rows:
         try:
             (pick, half), numbers = row[:2], row[2:]
-            values = dict(zip(COLUMNS[2:], map(_finite, numbers), strict=True))
-            by_pick.setdefault(str(pick), {})[int(_finite(half))] = values
-        except (KeyError, TypeError, ValueError) as exc:
+            values = dict(zip(COLUMNS[2:], map(_count, numbers), strict=True))
+            by_pick.setdefault(str(pick), {})[int(_count(half))] = values
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             message = f"hub answer row is malformed: {exc!r}"
             raise ForgeError(message) from exc
     seen = {pick: _halves(pick, halves) for pick, halves in by_pick.items()}
