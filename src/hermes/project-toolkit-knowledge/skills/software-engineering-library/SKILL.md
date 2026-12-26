@@ -45,7 +45,7 @@ For the everyday default, none loads on every turn and unified-software-engineer
 - Use `references/data-intensive-applications.md` when state, storage, schema evolution, consistency, ordering, or delivery semantics are central.
 - Use `references/release-it.md` when production resilience, timeouts, circuit breakers, bulkheads, retries, and operational failure modes are central.
 - Use `references/pragmatic-programmer.md` when DRY at the knowledge level, orthogonality, tracer-bullet delivery, automation, feedback loops, broken windows, or design by contract drive the decision.
-- Use `references/dotnet-api-design.md` when adding, reviewing, or changing the public surface of a .NET library: type and member design, exceptions, extensibility, and breaking changes.
+- Use `references/dotnet-api-design.md` when adding, reviewing, or changing the public surface of a .NET library: type and member design, exceptions, extensibility, breaking changes, and package and build checks.
 - Use `references/rest-api-design.md` when adding, reviewing, or changing an HTTP contract with outside callers: methods, errors, paging, enums, versioning, and breaking changes.
 - Use `references/forbidden-patterns.md` when reviewing a diff or generating code against the design, architecture, data-and-production, or change-and-legacy blocklist.
 

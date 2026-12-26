@@ -50,7 +50,7 @@ The router table maps task types to references:
 | Data systems, consistency, schema evolution | [`data-intensive-applications.md`](../../src/claude/skills/software-engineering-library/references/data-intensive-applications.md) |
 | Production resilience, timeouts, bulkheads | [`release-it.md`](../../src/claude/skills/software-engineering-library/references/release-it.md) |
 | DRY, orthogonality, tracer bullets, design by contract | [`pragmatic-programmer.md`](../../src/claude/skills/software-engineering-library/references/pragmatic-programmer.md) |
-| .NET library public API, Framework Design Guidelines, breaking changes | [`dotnet-api-design.md`](../../src/claude/skills/software-engineering-library/references/dotnet-api-design.md) |
+| .NET library public API, Framework Design Guidelines, breaking changes, package and build checks | [`dotnet-api-design.md`](../../src/claude/skills/software-engineering-library/references/dotnet-api-design.md) |
 | REST or HTTP contract, Microsoft REST API guidelines, versioning | [`rest-api-design.md`](../../src/claude/skills/software-engineering-library/references/rest-api-design.md) |
 | Reviewing or generating code against the blocklist | [`forbidden-patterns.md`](../../src/claude/skills/software-engineering-library/references/forbidden-patterns.md) |
 

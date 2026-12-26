@@ -37,7 +37,7 @@ So never rename a shipped member to satisfy a naming rule. Record the inconsiste
 
 ## Let Tools Check the Mechanical Rules
 
-Most of these analyzer rules are off by default in .NET 10. A clean build does not mean the surface was checked. Enable them in the library's `.editorconfig`, for example `dotnet_diagnostic.CA1002.severity = warning`. Then do not spend review comments on what they report.
+Most of these analyzer rules are off by default in .NET 10 and .NET 11. A clean build does not mean the surface was checked. Enable them in the library's `.editorconfig`, for example `dotnet_diagnostic.CA1002.severity = warning`. Then do not spend review comments on what they report.
 
 | Concern | Analyzer rules |
 |---|---|
@@ -67,6 +67,23 @@ For a library that ships as a package, package validation compares the build wit
 
 It runs after `Pack`, so a build alone does not exercise it. The parameter name rule is off by default, so without the last property a renamed parameter passes. The tool compares API shape. It cannot see a behavioral break.
 
+It also misses a new case in a closed set. On SDK 11.0.100 it passed a package whose `union` gained a case, and one whose `closed` class gained a subclass. Check both by hand.
+
+From SDK 11, `dotnet pack` warns with NU5052 when a package ID uses characters outside ASCII letters, digits, `.`, `-`, and `_`. Settle the ID before the first release, because a rename means a new package.
+
+### Check the build files
+
+A library's project file decides what ships, and some packages carry `.props` and `.targets` files that run in the caller's build. BuildCheck, part of MSBuild since the .NET 9 SDK, reviews those files. It reports `BC` codes and says nothing about the API. Set the environment variable `DOTNET_CLI_USE_MSBUILD_SERVER=false`, then run:
+
+```bash
+dotnet build -check
+```
+
+- **It runs only with `-check`.** A plain build reports no `BC` code. Most rules report warnings, so add `-warnaserror` to make CI fail.
+- **Turn the MSBuild server off, as above.** SDK 11 turns it on by default. On SDK 11.0.100, `-check` reported problems only in the first build after the server started. Every later build passed with the same problems in place.
+- **Set severity in `.editorconfig`**, under `[*.csproj]`, for example `build_check.BC0203.severity = warning`.
+- **Check that your SDK has the rule.** The rule list says BC0303 is available from SDK 11.0.100, but that SDK does not contain it.
+
 ## Judgment Checklist
 
 These need a reader. Ask each question about each new visible member.
@@ -76,6 +93,7 @@ These need a reader. Ask each question about each new visible member.
 - Is a `struct` really a value? Expect all four: a single logical value, under about 16 bytes, immutable, rarely boxed. Otherwise use a class. An all-zero instance must be valid, because callers can always create one.
 - Class or interface? A class can gain a member later. An interface that shipped cannot gain an abstract member without breaking implementers. Choose an interface when value types must take part, or when implementers already have a base class.
 - Is an enum a closed set? Do not use one for a set that callers or time will extend. Leave out reserved values and sentinels such as `LastValue`.
+- Is a C# 15 `union` or `closed` class final? Callers write a `switch` with no default arm, so a later case breaks them. Use one only when the set can never grow, such as success or failure.
 - Is a static class one concept, or a bucket of leftovers?
 - Does the type name collide with a common one, such as `Element`, `Node`, `Log`, or `Message`?
 
@@ -129,6 +147,9 @@ These changes look safe and are not:
 | Add a default interface method | Allowed with care. It can conflict with another default, and a struct implementer runs it on a boxed copy. |
 | Add an overload that captures existing calls | A rebuild binds to the new overload. |
 | Add the first explicit constructor to a class, without also declaring a parameterless one (public, or protected on an abstract class) | The implicit parameterless constructor disappears. |
+| Add a case to a `union`, or a direct subclass to a `closed` class | A compiled `switch` throws `SwitchExpressionException` on the new case. A rebuild warns that the `switch` is not exhaustive. |
+| Remove a case from a `union` | The constructor for that case disappears. |
+| Add `closed` to a shipped class | Direct subclasses in other assemblies stop compiling. |
 | Change an enum member value or a public `const` | Compiled callers hold the old number. |
 | Seal a type that has an accessible constructor, seal a member, or remove `virtual` | Existing derived types fail. |
 | Add `virtual` to a shipped member | Compiled callers can hold a nonvirtual call that skips the override. |
@@ -152,7 +173,7 @@ The Microsoft Learn pages excerpt the second edition (2008) and say that parts m
 | Do not seal without a good reason. Failing to imagine a subclass does not count as one | A deliberate departure, not an update. Unsealing later is compatible, and sealing later is not, so a new type can start sealed. Follow the library's convention if it has one, and never seal a shipped type that callers can derive from. |
 | No parameterless constructor on a struct | C# 10 allows one. `default(T)` and array elements still skip it, so the all-zero state must be valid. |
 
-The second edition predates nullable reference types, `async` methods, and `Span<T>`. For those, use the `build` skill's C# rules, or the Microsoft Learn C# documentation when that skill is not installed. A nullable annotation on a visible member is part of the contract.
+The second edition predates nullable reference types, `async` methods, `Span<T>`, and the C# 15 `union` and `closed` types. For those, use the `build` skill's C# rules, or the Microsoft Learn C# documentation when that skill is not installed. A nullable annotation on a visible member is part of the contract.
 
 ## Reviewing a Change
 
@@ -182,6 +203,7 @@ Some repositories approve the API before the code. In dotnet/runtime, the propos
 - Are the analyzer rules enabled, or did you check their rows by hand?
 - Did you classify each change to a shipped member as binary, source, behavioral, or safe?
 - Did package validation run through `Pack` against a real baseline version?
+- Did a build with `-check` run clean, with the MSBuild server off?
 - Did you leave shipped names alone?
 
 If any answer is "no" or "not sure," fix it before the surface ships.
@@ -193,4 +215,7 @@ This is a distillation in this repository's own words, not a copy.
 - [Framework design guidelines](https://learn.microsoft.com/dotnet/standard/design-guidelines/), read from `dotnet/docs` at commit 25862682b8bbf636580ab70f6b28eb39bac8b08a (2026-12-23), CC BY 4.0. Most pages reprint, by permission of Pearson Education, parts of Krzysztof Cwalina and Brad Abrams, _Framework Design Guidelines: Conventions, Idioms, and Patterns for Reusable .NET Libraries_, 2nd Edition (Addison-Wesley, 2008).
 - The current book is the [3rd Edition](https://www.informit.com/store/framework-design-guidelines-conventions-idioms-and-9780135896464) by Krzysztof Cwalina, Jeremy Barton, and Brad Abrams. Buy it for the full rules and the designers' annotations.
 - [Library guidance](https://learn.microsoft.com/dotnet/standard/library-guidance/), [code quality rules](https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/), and [package validation](https://learn.microsoft.com/dotnet/fundamentals/apicompat/package-validation/overview), same commit.
+- [Library change rules](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules), [C# 15](https://learn.microsoft.com/dotnet/csharp/whats-new/csharp-15), and [the .NET 11 SDK](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/sdk), same commit.
+- [BuildCheck rule list](https://github.com/dotnet/msbuild/blob/main/documentation/specs/BuildCheck/Codes.md), from `dotnet/msbuild` at commit a7b6af355f101427db71fe56264a6663444654b2 (2026-12-23), MIT.
+- Statements about what SDK 11.0.100 does were measured with that SDK on Linux on 2026-12-26. A later SDK can differ, so repeat the check.
 - `dotnet/runtime` documents at commit 923a5eb6078868b2f311649d36b88fc83b73862d (2026-12-25), MIT: `docs/coding-guidelines/framework-design-guidelines-digest.md`, `docs/coding-guidelines/breaking-changes.md`, `docs/coding-guidelines/breaking-change-rules.md`, and `docs/project/api-review-process.md`.
