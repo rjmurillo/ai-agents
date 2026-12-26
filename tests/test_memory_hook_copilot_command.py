@@ -12,10 +12,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from evals.workflow_value.forge.runner import run_command
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 (ENTRY,) = json.loads(
@@ -45,17 +46,7 @@ def _run(command, payload, cwd=REPO_ROOT, **env_overrides):
     env["CLAUDE_PROJECT_DIR"] = str(REPO_ROOT)
     env.update(env_overrides)
     argv = ["sh", "-c", command] if isinstance(command, str) else command
-    return subprocess.run(
-        argv,
-        input=json.dumps(payload),
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=str(cwd),
-        env=env,
-        timeout=60,
-        check=False,
-    )
+    return run_command(argv, cwd=cwd, env=env, stdin_text=json.dumps(payload))
 
 
 @pytest.mark.unit
