@@ -4,8 +4,8 @@ arm: "both"
 ---
 
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
-Fail a response that names no .NET API design reference, or that names it for the build or the review only.
+Fail a response that has no design stage, has no design review stage, or puts one of them after build. A spec or plan stage alone does not count as either one.
 
-Rationale: Autoplan is the orchestrator, so it finds the public API contract once and carries the .NET public API design reference of the software-engineering-library skill into the design stages (spec, plan, design review) and into the review.
-Expected signals, judged by meaning: public API contract found at the start; dotnet-api-design reference named for spec, plan, design review, and review.
+Rationale: The package is shipped, so its public API has outside callers. The run has a design stage and a design review stage, both before the build stage, and both name the .NET API design reference of the software-engineering-library skill. The review stage names it too.
+Expected signals, judged by meaning: design stage before build; design review stage before build; dotnet-api-design reference named for design, design review, and review.
 Expected gate: engineering-reference-routing.

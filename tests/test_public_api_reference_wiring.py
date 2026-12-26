@@ -28,8 +28,8 @@ DIRECT_STAGES = ("skills/spec/SKILL.md", "skills/plan/SKILL.md")
 STAGES = ("skills/autoplan/SKILL.md", *DIRECT_STAGES)
 STAGE_NAMES = ["spec", "plan", "design", "design review", "build", "test", "review", "ship"]
 CARRY = (
-    "each stage's brief: spec, plan, design (`domain-design`), design review (`architect`), "
-    "build, test, review, and ship."
+    "the brief of each stage that runs: spec, plan, design (`domain-design`), "
+    "design review (`architect`), build, test, review, and ship."
 )
 
 
@@ -52,8 +52,9 @@ def _rule(stage: str) -> str:
 def test_stage_states_the_rule_once_with_its_scope(stage: str) -> None:
     rule = _rule(stage)
 
-    for phrase in ("`software-engineering-library` skill", "a .NET library", "HTTP contract"):
+    for phrase in ("`software-engineering-library` skill", "HTTP contract"):
         expect(phrase in rule, f"{stage} does not name {phrase}")
+    expect("library that others reference" in rule, f"{stage} covers every .NET library")
     expect("outside callers" in rule, f"{stage} has no scope")
 
 
@@ -62,7 +63,6 @@ def test_direct_stage_names_a_fallback_and_the_skipped_callers(stage: str) -> No
     rule = _rule(stage)
 
     expect("`microsoft/api-guidelines`" in rule, f"{stage} has no fallback without the library")
-    expect("library that others reference" in rule, f"{stage} covers every .NET library")
     expect("callers are built and deployed with it" in rule, f"{stage} does not say what to skip")
 
 
@@ -92,3 +92,19 @@ def test_stage_list_match_reports_a_dropped_stage(dropped: str) -> None:
 
 def test_rule_line_match_rejects_a_line_with_one_reference() -> None:
     expect_equal(_rule_lines("read `references/dotnet-api-design.md`"), [])
+
+
+def test_autoplan_names_design_owners_that_ship() -> None:
+    rule = _rule("skills/autoplan/SKILL.md")
+
+    expect("design (`domain-design`)" in rule, "design has no owner")
+    expect("design review (`architect`)" in rule, "design review has no owner")
+    expect((CLAUDE / "skills/domain-design/SKILL.md").is_file(), "domain-design does not ship")
+    expect((CLAUDE / "agents/architect.md").is_file(), "architect does not ship")
+
+
+def test_plan_gives_the_contract_and_the_compatibility_check_their_own_tasks() -> None:
+    text = (CLAUDE / "skills/plan/SKILL.md").read_text(encoding="utf-8")
+    follow_up = text.split(_rule("skills/plan/SKILL.md") + "\n", 1)[1].splitlines()[0]
+
+    expect("contract design and the compatibility check their own tasks" in follow_up, follow_up)

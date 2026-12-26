@@ -92,7 +92,7 @@ review, ref-assembly updates, changelog, breaking-change policy) and route
 public-API work through them: land an API proposal and maintainer review before
 writing the implementation.
 
-To add or change the API of a .NET library or an HTTP contract with outside callers, run design and design review before build, at any tier. Name `references/dotnet-api-design.md` or `references/rest-api-design.md` in the `software-engineering-library` skill in each stage's brief: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
+To add or change the API of a .NET library that others reference, or an HTTP contract with outside callers, run design and design review before build, at any tier. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
 
 **Issue with an in-flight blocking PR.** Before routing an
 `autoplan <issue-url>` request to new work, run
@@ -118,7 +118,7 @@ Before routing, answer two questions; Phase 0 recon reads come first and stay al
 
 | Tier | Signal | Pipeline depth |
 |-|-|-|
-| Trivial | One known file, no new capability, no contract change | Fix, test, commit |
+| Trivial | One known file, no new capability, no contract or shared-template change | Fix, test, commit |
 | Standard | Bounded change, existing capability surface | /build then /test then /review then /ship |
 | Feature | New capability, new module, or ambiguous requirements | /spec then /plan then the Standard chain |
 
@@ -220,8 +220,8 @@ Classify each surfaced decision; never promote silently.
 Sovereignty is the AGENTS.md Ask First list plus the Autonomy Guardrail. If one blocks the whole run, present 2 to 3 options
 with trade-offs per the Confusion Protocol and wait.
 `references/writing-style-and-confusion-protocol.md` covers that protocol, completeness scoring, and writing style. `references/golden-age.md`
-has Boil the Lake's task-compression table, for sizing a build-vs-skip call. The five `references/orchestrator-*.md` files serve the
-`orchestrator` agent, not this router.
+has Boil the Lake's task-compression table for build-vs-skip calls. `references/orchestrator-*.md` serve the
+`orchestrator` agent.
 
 ### Phase 4: Final gate
 
