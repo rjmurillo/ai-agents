@@ -149,30 +149,37 @@ def test_a_git_failure_is_an_error_and_not_a_weaker_check(repo: Path) -> None:
     expect_in("git diff-index failed", done.stderr)
 
 
-def _break_git_during(repo: Path) -> None:
-    # The command itself damages the index, so only the snapshot after it fails.
+DAMAGED_INDEX = "open('.git/index', 'wb').write(b'damaged')\n"
+# The index is copied before git reads it, so this one fails in the script and not in git.
+UNREADABLE_INDEX = (
+    "import os\nif os.path.isfile('.git/index'):\n"
+    "    os.remove('.git/index')\n    os.mkdir('.git/index')\n"
+)
+
+
+def _break_git_during(repo: Path, damage: str) -> None:
+    # The command itself does the damage, so only the snapshot after it fails.
     code = (repo / "check.py").read_text(encoding="utf-8")
-    damage = "open('.git/index', 'wb').write(b'damaged')\n"
     (repo / "check.py").write_text(damage + code, encoding="utf-8")
 
 
-def test_a_finished_run_survives_a_git_failure_as_an_experiment(repo: Path) -> None:
+@pytest.mark.parametrize("damage", [DAMAGED_INDEX, UNREADABLE_INDEX])
+def test_a_finished_run_survives_a_git_failure_as_an_experiment(repo: Path, damage: str) -> None:
     start(repo)
-    _break_git_during(repo)
+    _break_git_during(repo, damage)
     done = call(repo, "run", "--as", "before", "--", *CHECK)
     expect_equal(done.returncode, USAGE)
-    expect_in("R1 is only an experiment: run `before` again. git add failed", done.stderr)
+    expect_in("R1 is only an experiment: run `before` again.", done.stderr)
     kept = record(repo)
-    expect_equal(
-        [(r["as"], r["hits"], r["tail"]) for r in kept["runs"]], [("experiment", 3, "BOOM")]
-    )
+    runs = [(run["as"], run["hits"], run["tail"], run["code"]) for run in kept["runs"]]
+    expect_equal(runs, [("experiment", 3, "BOOM", None)])
     expect_equal(kept["ignored"], [])
 
 
 def test_a_run_without_a_snapshot_does_not_verify_the_fix(repo: Path) -> None:
     reproduced(repo)
     fix(repo)
-    _break_git_during(repo)
+    _break_git_during(repo, DAMAGED_INDEX)
     expect_equal(call(repo, "run", "--as", "after", "--", *CHECK).returncode, USAGE)
     (repo / ".git" / "index").unlink()
     done = call(repo, "check", "--gate", "done")

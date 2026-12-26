@@ -62,7 +62,7 @@ The script refuses these shortcuts:
 - A clean rerun that follows a failed run of the same code, even after a second `fix` entry. When the run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`; the verdict is then `ATTESTED`.
 - A fix in a file that the check itself writes. `run` lists such files after `NOT_COUNTED:`.
 
-Exit codes: 0 when the step is recorded or the gate holds, 1 when the evidence does not hold, 2 for a usage error, an unreadable record, a git failure, or a command that cannot start. If git fails after a run ends, the record keeps that run as an `experiment`, and the gate still asks for the `before` or `after` run.
+Exit codes: 0 when the step is recorded or the gate holds, 1 when the evidence does not hold, 2 for a usage error, an unreadable record, a git failure, or a command that cannot start. If git fails after a run ends, the record keeps that run as an `experiment`. It does not count as a `before` or `after` run, so run it again.
 
 `debug_rules.py` holds the gate rules, `debug_tree.py` names the exact code that a run saw, `debug_process.py` runs one command with a time limit, and `debug_store.py` keeps the record file. None of them writes to your git index or history. An uncommitted change inside a submodule is not visible to them: commit it there first. The snapshot needs git 2.34 or later. The skill also ships `references/instruments.md`, which maps each kind of symptom (tests, regressions, logs, CI, browser, containers, git state, hangs, network, data, production) to a first command and a common trap.
 
