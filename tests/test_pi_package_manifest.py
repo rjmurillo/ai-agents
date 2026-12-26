@@ -44,8 +44,8 @@ def manifest_problems(manifest: dict[str, Any], root: Path) -> list[str]:
         problems.append("private must be true")
     if manifest.get("keywords") != ["pi-package"]:
         problems.append("keywords must be exactly ['pi-package']")
-    if manifest.get("devDependencies") != {"jscpd": "5.4.3"}:
-        problems.append("devDependencies must be exactly {'jscpd': '5.4.3'}")
+    if manifest.get("devDependencies") != {"jscpd": "5.4.4"}:
+        problems.append("devDependencies must be exactly {'jscpd': '5.4.4'}")
     pi = manifest.get("pi")
     if not isinstance(pi, dict) or set(pi) != {"skills"}:
         problems.append("pi must hold only the skills key")
@@ -107,14 +107,14 @@ def test_every_skill_directory_meets_pis_metadata_rules() -> None:
     ("mutation", "fragment"),
     [
         ({"version": "1.0.0"}, "keys"),
-        ({"dependencies": {"jscpd": "5.4.3"}}, "keys"),
+        ({"dependencies": {"jscpd": "5.4.4"}}, "keys"),
         ({"scripts": {"scan": "jscpd"}}, "keys"),
         ({"devDependencies": {}}, "devDependencies"),
         ({"devDependencies": None}, "devDependencies"),
         ({"devDependencies": ["jscpd"]}, "devDependencies"),
-        ({"devDependencies": {"jscpd": "^5.4.3"}}, "devDependencies"),
-        ({"devDependencies": {"jscpd": "5.4.4"}}, "devDependencies"),
-        ({"devDependencies": {"jscpd": "5.4.3", "extra": "1.0.0"}}, "devDependencies"),
+        ({"devDependencies": {"jscpd": "^5.4.4"}}, "devDependencies"),
+        ({"devDependencies": {"jscpd": "5.4.5"}}, "devDependencies"),
+        ({"devDependencies": {"jscpd": "5.4.4", "extra": "1.0.0"}}, "devDependencies"),
         ({"private": False}, "private must be true"),
         ({"keywords": []}, "keywords"),
         ({"keywords": ["pi-package", "extra"]}, "keywords"),
