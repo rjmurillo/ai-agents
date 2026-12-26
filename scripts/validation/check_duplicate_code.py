@@ -76,31 +76,47 @@ class Delta:
     stale: Fingerprints
 
 
-def _load_baseline(text: str, source: str) -> tuple[object, object]:
-    """Return the raw version and fingerprints; both are None unless ``text`` is an object."""
+def _baseline_version(text: str, source: str) -> str:
+    """Read the version field of a baseline.
+
+    Returns:
+        The version as JSON text, so `true` and `"2"` never equal a number;
+        `null` when there is none.
+
+    Raises:
+        GateError: The text is not JSON.
+    """
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise GateError(f"{source}: invalid JSON: {exc}", 2) from exc
-    return (
-        (data.get("version"), data.get("fingerprints")) if isinstance(data, dict) else (None,) * 2
-    )
+        message = f"{source}: invalid JSON: {exc}"
+        raise GateError(message, 2) from exc
+    return json.dumps(data.get("version") if isinstance(data, dict) else None)
 
 
 def parse_baseline(text: str, source: str, version: int = BASELINE_VERSION) -> Fingerprints:
-    """Parse jscpd baseline JSON, rejecting any shape the gate cannot trust."""
-    found, prints = _load_baseline(text, source)
-    if type(found) is not int or found != version:
-        raise GateError(
-            f"{source}: expected an object with version {version}, found {found!r} "
-            "(see 'Baseline versions' in docs/duplicate-code-detection.md)",
-            2,
+    """Parse jscpd baseline JSON, rejecting any shape the gate cannot trust.
+
+    Returns:
+        Occurrence count per clone fingerprint.
+
+    Raises:
+        GateError: The version or the fingerprint map is not one the gate reads.
+    """
+    found = _baseline_version(text, source)
+    if found != str(version):
+        message = (
+            f"{source}: expected an object with integer version {version}, found {found} "
+            "(see 'Baseline versions' in docs/duplicate-code-detection.md)"
         )
+        raise GateError(message, 2)
+    prints = json.loads(text).get("fingerprints")
     if not isinstance(prints, dict) or not all(
         isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v > 0
         for k, v in prints.items()
     ):
-        raise GateError(f"{source}: 'fingerprints' must map strings to positive integers", 2)
+        message = f"{source}: 'fingerprints' must map strings to positive integers"
+        raise GateError(message, 2)
     return dict(prints)
 
 
@@ -271,6 +287,12 @@ def scan_commit(root: Path, runner: list[str], commit: str) -> Fingerprints:
 
     A private ``--shared`` clone holds the tree, so the repository's index,
     worktree list, and hooks stay out of it.
+
+    Returns:
+        Occurrence count per clone fingerprint in that tree.
+
+    Raises:
+        GateError: Git cannot check out the tree, or the detector fails on it.
     """
     with tempfile.TemporaryDirectory(prefix="jscpd-gate-tree-") as tmp:
         tree = Path(tmp) / "tree"
@@ -280,21 +302,29 @@ def scan_commit(root: Path, runner: list[str], commit: str) -> Fingerprints:
             result = _run(["git", "-c", f"core.hooksPath={os.devnull}", *step], root)
             if result.returncode != 0:
                 tail = " | ".join(result.stderr.strip().splitlines()[-3:])
-                raise GateError(
+                message = (
                     f"git cannot check out the tree at {commit[:12]} "
-                    f"(exit {result.returncode}): {tail}",
-                    3,
+                    f"(exit {result.returncode}): {tail}"
                 )
+                raise GateError(message, 3)
         try:
             return scan(tree, runner, {})[0]
         except GateError as exc:
-            raise GateError(f"scan of the tree at {commit[:12]}: {exc}", exc.code) from exc
+            message = f"scan of the tree at {commit[:12]}: {exc}"
+            raise GateError(message, exc.code) from exc
 
 
 def migrated_ceiling(
     root: Path, runner: list[str], commit: str, legacy: Fingerprints
 ) -> Fingerprints:
-    """Derive a current-version ceiling for a fork point that holds a legacy baseline."""
+    """Derive a current-version ceiling for a fork point that holds a legacy baseline.
+
+    Returns:
+        Occurrence count per clone fingerprint in the fork-point tree.
+
+    Raises:
+        GateError: The tree holds more clones than its own baseline allowed.
+    """
     print(
         f"{BASELINE_NAME} at {commit[:12]} has version {LEGACY_VERSION}; "
         "scanning that tree for the ceiling.",
@@ -303,11 +333,11 @@ def migrated_ceiling(
     prints = scan_commit(root, runner, commit)
     found, allowed = sum(prints.values()), sum(legacy.values())
     if found > allowed:
-        raise GateError(
+        message = (
             f"the tree at {commit[:12]} holds {found} clones but its baseline allows "
-            f"{allowed}; merge the base branch to get a version {BASELINE_VERSION} baseline",
-            2,
+            f"{allowed}; merge the base branch to get a version {BASELINE_VERSION} baseline"
         )
+        raise GateError(message, 2)
     print(f"Ceiling: {found} clone(s) in that tree; its baseline allows {allowed}.")
     return prints
 
@@ -326,8 +356,7 @@ def base_ref_baseline(root: Path, runner: list[str], ref: str) -> Fingerprints |
     if shown.returncode != 0:
         raise GateError(f"git cannot read {BASELINE_NAME} at {commit[:12]}", 3)
     source = f"{BASELINE_NAME} at {ref}"
-    version = _load_baseline(shown.stdout, source)[0]
-    if type(version) is int and version == LEGACY_VERSION:
+    if _baseline_version(shown.stdout, source) == str(LEGACY_VERSION):
         legacy = parse_baseline(shown.stdout, source, LEGACY_VERSION)
         return migrated_ceiling(root, runner, commit, legacy)
     return parse_baseline(shown.stdout, source)
