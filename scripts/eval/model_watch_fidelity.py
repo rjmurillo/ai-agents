@@ -14,9 +14,10 @@ Stdlib only: this runs under a bare `python3` in CI.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -25,7 +26,7 @@ from scripts.forge.schema import ForgeError, NotGradeableError, Subject
 from scripts.forge.store import DEFAULT_STORE, Forge
 
 if TYPE_CHECKING:
-    from model_watch_registry import FidelityRule, Registry
+    from model_watch_registry import Registry
 
     from scripts.forge.schema import Check
 
@@ -36,10 +37,20 @@ def _drift(check: Check) -> str:
     return f"{check['name']} {check['left']} -> {check['right']} (limit: {check['limit']})"
 
 
-def _compare(rule: FidelityRule, model: str, at: str, store: Forge) -> str:
-    baseline = store.baseline(Subject.parse("model", rule.model, rule.effort), at)
-    subject = Subject.parse("model", model, rule.effort)
-    name = f"{rule.model}@{rule.effort} ({baseline['version']})"
+def _baseline_of(registry: Registry, model: str) -> Subject | None:
+    rules = cast("list[dict[str, str]]", registry.raw.get("fidelity") or [])
+    try:
+        rule = next((r for r in rules if re.fullmatch(r["model_pattern"], model, re.ASCII)), None)
+        return Subject.parse("model", rule["model"], rule["effort"]) if rule else None
+    except (KeyError, TypeError, re.error) as exc:
+        message = f"the registry's fidelity list is unreadable: {exc!r}"
+        raise ForgeError(message) from exc
+
+
+def _compare(reference: Subject, model: str, at: str, store: Forge) -> str:
+    baseline = store.baseline(reference, at)
+    subject = Subject.parse("model", model, reference.effort)
+    name = f"{reference.slug} ({baseline['version']})"
     version = store.latest(subject, at)
     if version is None:
         return (
@@ -62,11 +73,11 @@ def fidelity_line(
         One line for the report, or None when no rule covers the model or the
         model is the baseline itself.
     """
-    rule = next((r for r in registry.fidelity if r.pattern.fullmatch(model)), None)
-    if rule is None or rule.model == model:
-        return None
     try:
-        return _compare(rule, model, at, store or Forge(DEFAULT_STORE))
+        reference = _baseline_of(registry, model)
+        if reference is None or reference.name == model:
+            return None
+        return _compare(reference, model, at, store or Forge(DEFAULT_STORE))
     except NotGradeableError as exc:
         return f"not graded: {exc}"
     except ForgeError as exc:

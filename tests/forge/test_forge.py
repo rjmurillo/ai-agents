@@ -41,10 +41,10 @@ def failed(checks: list[Check]) -> set[str]:
 def test_halves_order_by_time_and_put_the_odd_session_last() -> None:
     # The session ids run against the clock, so an order by id gives another split.
     late, early, middle = tally(0), tally(1), tally(2)
-    late.first, middle.first, early.first = "2026-12-04", "2026-12-03", "2026-12-02"
+    late["first"], middle["first"], early["first"] = "2026-12-04", "2026-12-03", "2026-12-02"
     first, second = halves([late, early, middle])
-    expect_equal([t.session for t in first], ["s001"])
-    expect_equal([t.session for t in second], ["s002", "s000"])
+    expect_equal([t["session"] for t in first], ["s001"])
+    expect_equal([t["session"] for t in second], ["s002", "s000"])
 
 
 def test_measure_of_nothing_measures_nothing() -> None:
@@ -56,7 +56,7 @@ def test_measure_of_nothing_measures_nothing() -> None:
 
 def test_measure_summarizes_unequal_sessions() -> None:
     sessions = [tally(i, Work(output=i + 1)) for i in range(20)]
-    sessions[0].records = 5
+    sessions[0]["records"] = 5
     metrics = measure(sessions)
     expect_equal(metrics["output_tokens_p50"], 10.5)
     expect_equal(metrics["output_tokens_p90"], 18)
@@ -66,7 +66,7 @@ def test_measure_summarizes_unequal_sessions() -> None:
 
 def test_a_rare_tool_is_counted_as_other() -> None:
     session = tally(0)
-    session.tools.update({"Bash": 990, "Read": 9, "Edit": 11})
+    session["tools"].update({"Bash": 990, "Read": 9, "Edit": 11})
     share = measure([session])["tool_share"]
     expect_equal(share, {"Bash": 0.9804, "Edit": 0.0108, "other": 0.0088})
 

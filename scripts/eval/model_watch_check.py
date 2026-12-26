@@ -29,7 +29,6 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from model_watch_catalog import Fetch, forced_models, load_catalog, scan
 from model_watch_corpus import RACED_REASON, CheckOptions, evaluate_corpus, row_head
-from model_watch_fidelity import fidelity_line
 from model_watch_registry import Corpus, NewModel, Registry, WatchError
 from model_watch_report import (
     CorpusRow,
@@ -44,7 +43,7 @@ from model_watch_report import (
 from model_watch_run import redact_text
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from model_watch_gate import LiveGate
     from model_watch_issues import GitHubIssues
@@ -66,6 +65,8 @@ class Tools(NamedTuple):
     fetch: Fetch
     issues: GitHubIssues | None
     gate: LiveGate
+    # Registry, model id, and ISO date to the "Recorded behavior" line.
+    fidelity: Callable[[Registry, str, str], str | None]
 
 
 def _release_order(model: NewModel) -> tuple[bool, str, str]:
@@ -220,7 +221,7 @@ def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Re
         entry = _entry(new, rows, existing=new.model in handled)
         # The entry goes in first, so a fault in the grade cannot drop paid rows.
         report["new_models"].append(entry)
-        if line := fidelity_line(registry, new.model, report["checked_at"][:10]):
+        if line := tools.fidelity(registry, new.model, report["checked_at"][:10]):
             entry["fidelity"] = line
         _file_issue(entry, opts, tools, report["checked_at"])
 

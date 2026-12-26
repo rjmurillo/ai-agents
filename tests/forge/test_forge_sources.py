@@ -67,9 +67,9 @@ def test_collect_attributes_calls_errors_and_usage(tmp_path: Path) -> None:
     expect_equal(set(seen.tallies), {PICK, REVIEW})
     [one] = seen.tallies[REVIEW].values()
     # One request counts once, at its largest usage. Cache reads never count.
-    expect_equal(one.requests, {"req-a": (40, 52)})
-    expect_equal((one.records, one.complete, one.tool_results), (2, 2, 1))
-    expect_equal(dict(one.failure_modes), {"nonzero_exit": 1})
+    expect_equal(one["requests"], {"req-a": (40, 52)})
+    expect_equal((one["records"], one["complete"], one["tool_results"]), (2, 2, 1))
+    expect_equal(dict(one["failure_modes"]), {"nonzero_exit": 1})
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_a_session_starts_at_its_earliest_record(tmp_path: Path) -> None:
     ]
     seen = collect(paths, WEEK, SETTINGS).tallies[REVIEW]
     first, _ = halves(list(seen.values()))
-    expect_equal([t.session for t in first], ["a"])
+    expect_equal([t["session"] for t in first], ["a"])
 
 
 def test_collect_drops_names_that_are_not_plain_ids(tmp_path: Path) -> None:

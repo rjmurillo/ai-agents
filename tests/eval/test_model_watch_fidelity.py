@@ -22,7 +22,6 @@ from tests.eval.model_watch_helpers import (
     registry_dict,
     run_main,
     write_baseline,
-    write_registry,
 )
 from tests.forge.forge_helpers import NEXT, OLD_PICK, PICK, WEEK, Work, profile
 from tests.lib.expectations import expect, expect_equal
@@ -127,16 +126,18 @@ def test_a_model_without_a_line_renders_none() -> None:
     expect("Recorded behavior" not in mwrep.render_model(entry), "an empty line was rendered")
 
 
-@pytest.mark.parametrize(
-    ("change", "reason"),
-    [({"model_pattern": "("}, "does not compile"), ({"effort": 7}, "effort")],
-)
-def test_a_bad_rule_is_a_config_error(
-    tmp_path: Path, change: dict[str, str | int], reason: str
+@pytest.mark.parametrize("change", [{"model_pattern": "("}, {"effort": 7}, {"model": None}])
+def test_a_bad_rule_is_reported_and_does_not_raise(
+    fidelity: ModuleType, registry: Registry, change: dict[str, str | int | None]
 ) -> None:
-    path = write_registry(tmp_path, registry_dict(fidelity=[RULE | change]))
-    with pytest.raises(mwr.WatchError, match=reason):
-        mwr.load_registry(path)
+    bad = registry._replace(raw={"fidelity": [RULE | change]})
+    line = fidelity.fidelity_line(bad, "claude-opus-5-6", AT)
+    expect(line.startswith("unavailable: the registry's fidelity list is unreadable"), line)
+
+
+def test_a_registry_without_rules_gives_no_line(fidelity: ModuleType, registry: Registry) -> None:
+    line = fidelity.fidelity_line(registry._replace(raw={}), "claude-opus-5-6", AT)
+    expect_equal(line, None)
 
 
 def test_the_check_needs_no_third_party_package() -> None:

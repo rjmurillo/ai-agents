@@ -8,10 +8,10 @@ import json
 import re
 from collections import Counter
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 from scripts.failure_classifier import is_denial
-from scripts.forge.measure import SessionTally
+from scripts.forge.measure import add_request, new_tally
 from scripts.forge.schema import MIN_SESSIONS, ForgeError, Subject
 from scripts.friction_judge.transcripts import is_eval_session, iter_records
 
@@ -19,10 +19,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
     from pathlib import Path
 
+    from scripts.forge.measure import SessionTally
     from scripts.forge.schema import Window
     from scripts.friction_judge.schema import JsonObject, JsonValue, TranscriptSettings
 
-Tallies = dict[Subject, dict[str, SessionTally]]
+Tallies: TypeAlias = "dict[Subject, dict[str, SessionTally]]"
 
 
 class Collected(NamedTuple):
@@ -181,10 +182,10 @@ class _FileReader:
     """Adds one transcript file to the tallies."""
 
     def __init__(self, tallies: Tallies, window: Window) -> None:
-        self.tallies = tallies
-        self.window = window
+        self._tallies = tallies
+        self._window = window
         # Tool use id to the tallies that own the call.
-        self.uses: dict[str, list[SessionTally]] = {}
+        self._uses: dict[str, list[SessionTally]] = {}
         self.no_effort = 0
 
     def _in_window(self, record: JsonObject) -> bool:
@@ -194,14 +195,12 @@ class _FileReader:
         return (
             "forkedFrom" not in record
             and isinstance(stamp, str)
-            and self.window.start <= stamp < self.window.end
+            and self._window.start <= stamp < self._window.end
         )
 
     def _tally(self, subject: Subject, session: str, stamp: str) -> SessionTally:
-        tally = self.tallies.setdefault(subject, {}).setdefault(
-            session, SessionTally(session=session, first=stamp)
-        )
-        tally.first = min(tally.first, stamp)
+        tally = self._tallies.setdefault(subject, {}).setdefault(session, new_tally(session, stamp))
+        tally["first"] = min(tally["first"], stamp)
         return tally
 
     def _assistant(self, record: JsonObject, message: JsonObject) -> None:
@@ -216,23 +215,23 @@ class _FileReader:
         request = str(record.get("requestId") or message.get("id") or record.get("uuid"))
         owners = [self._tally(s, session, stamp) for s in _subjects(record, message)]
         for tally in owners:
-            tally.records += 1
-            tally.complete += complete
-            if request not in tally.requests:
-                tally.models[model_label(str(message.get("model") or ""))] += 1
-            tally.add_request(request, counts[1], sum(counts))
+            tally["records"] += 1
+            tally["complete"] += complete
+            if request not in tally["requests"]:
+                tally["models"][model_label(str(message.get("model") or ""))] += 1
+            add_request(tally, request, counts[1], sum(counts))
         calls = list(_blocks(message, "tool_use"))
-        self.uses |= {str(call.get("id")): owners for call in calls}
+        self._uses |= {str(call.get("id")): owners for call in calls}
         names = Counter(tool_name(str(call.get("name"))) for call in calls)
         for tally in owners:
-            tally.tools.update(names)
+            tally["tools"].update(names)
 
     def _results(self, message: JsonObject) -> None:
         for block in _blocks(message, "tool_result"):
-            for tally in self.uses.pop(str(block.get("tool_use_id")), []):
-                tally.tool_results += 1
+            for tally in self._uses.pop(str(block.get("tool_use_id")), []):
+                tally["tool_results"] += 1
                 if block.get("is_error"):
-                    tally.failure_modes[failure_mode(_text(block.get("content")))] += 1
+                    tally["failure_modes"][failure_mode(_text(block.get("content")))] += 1
 
     def read(self, records: Iterable[JsonObject]) -> set[str]:
         """Add every record of the window.
@@ -277,7 +276,7 @@ def collect(paths: Iterable[Path], window: Window, settings: TranscriptSettings)
         no_effort += reader.no_effort
     for sessions in tallies.values():
         for tally in sessions.values():
-            tally.pr_linked = tally.session in linked
+            tally.update({"pr_linked": tally["session"] in linked})
     return Collected(tallies, files, eval_files, no_effort)
 
 

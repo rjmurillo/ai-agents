@@ -152,7 +152,7 @@ def build_profile(
     sources["transcripts"] = {
         "status": "present",
         "population": TRANSCRIPT_POPULATION,
-        "session_refs": sorted(session_ref(t.session) for t in tallies),
+        "session_refs": sorted(session_ref(t["session"]) for t in tallies),
     }
     stability = compare(measure(first), measure(second))
     return _profile(subject, window, measure(tallies), stability, sources)

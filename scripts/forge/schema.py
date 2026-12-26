@@ -37,7 +37,6 @@ class NotGradeableError(ForgeError):
 
     def __init__(self, label: str, failed: list[str]) -> None:
         super().__init__(f"{label} is not gradeable: {', '.join(failed) or 'no data'}")
-        self.failed = failed
 
 
 class Window(NamedTuple):

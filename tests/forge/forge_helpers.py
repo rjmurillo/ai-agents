@@ -9,7 +9,7 @@ import pytest
 
 from scripts.forge.build import build_profile
 from scripts.forge.hub import COLUMNS, hub_call
-from scripts.forge.measure import SessionTally
+from scripts.forge.measure import SessionTally, add_request, new_tally
 from scripts.forge.schema import Subject, Window
 
 if TYPE_CHECKING:
@@ -50,13 +50,13 @@ def tally(index: int, work: Work = SAME) -> SessionTally:
     Returns:
         The tally.
     """
-    made = SessionTally(session=f"s{index:03}", first=f"2026-12-02T00:{index % 60:02}:00Z")
-    made.records = made.complete = 1
-    made.add_request(f"r{index}", work.output, work.output * 2)
-    made.tools[work.tool] = 10
-    made.tool_results = 10
+    made = new_tally(f"s{index:03}", f"2026-12-02T00:{index % 60:02}:00Z")
+    made["records"] = made["complete"] = 1
+    add_request(made, f"r{index}", work.output, work.output * 2)
+    made["tools"][work.tool] = 10
+    made["tool_results"] = 10
     if work.errors:
-        made.failure_modes["other"] = work.errors
+        made["failure_modes"]["other"] = work.errors
     return made
 
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 import statistics
 from collections import Counter
-from typing import TYPE_CHECKING
+from operator import itemgetter
+from typing import TYPE_CHECKING, TypedDict
 
 from scripts.forge.schema import (
     MAX_RATE_DELTA,
@@ -27,27 +28,49 @@ if TYPE_CHECKING:
 MIN_TOOL_SHARE = 0.01
 
 
-class SessionTally:
+class SessionTally(TypedDict):
     """What one session did under one subject. ``first`` is its earliest record."""
 
-    def __init__(self, session: str, first: str) -> None:
-        self.session = session
-        self.first = first
-        self.records = 0
-        self.complete = 0
-        self.pr_linked = False
-        # Request id to (output tokens, fresh tokens). A transcript repeats the usage
-        # of one request on every content block, so the largest value counts once.
-        self.requests: dict[str, tuple[int, int]] = {}
-        self.models: Counter[str] = Counter()
-        self.tools: Counter[str] = Counter()
-        self.tool_results = 0
-        self.failure_modes: Counter[str] = Counter()
+    session: str
+    first: str
+    records: int
+    complete: int
+    pr_linked: bool
+    # Request id to (output tokens, fresh tokens).
+    requests: dict[str, tuple[int, int]]
+    models: Counter[str]
+    tools: Counter[str]
+    tool_results: int
+    failure_modes: Counter[str]
 
-    def add_request(self, request: str, output: int, fresh: int) -> None:
-        """Count one request once, at its largest reported usage."""
-        old = self.requests.get(request, (0, 0))
-        self.requests[request] = (max(old[0], output), max(old[1], fresh))
+
+def new_tally(session: str, first: str) -> SessionTally:
+    """Start the tally of one session.
+
+    Returns:
+        A tally that counts nothing yet.
+    """
+    return SessionTally(
+        session=session,
+        first=first,
+        records=0,
+        complete=0,
+        pr_linked=False,
+        requests={},
+        models=Counter(),
+        tools=Counter(),
+        tool_results=0,
+        failure_modes=Counter(),
+    )
+
+
+def add_request(tally: SessionTally, request: str, output: int, fresh: int) -> None:
+    """Count one request once, at its largest reported usage.
+
+    A transcript repeats the usage of one request on every content block.
+    """
+    old = tally["requests"].get(request, (0, 0))
+    tally["requests"][request] = (max(old[0], output), max(old[1], fresh))
 
 
 def percentile(values: Sequence[float], share: float) -> float | None:
@@ -80,29 +103,29 @@ def measure(tallies: Sequence[SessionTally]) -> Metrics:
     Returns:
         The metrics of the group.
     """
-    requests = [use for tally in tallies for use in tally.requests.values()]
+    requests = [use for tally in tallies for use in tally["requests"].values()]
     tools: Counter[str] = Counter()
     modes: Counter[str] = Counter()
     models: Counter[str] = Counter()
     for tally in tallies:
-        tools.update(tally.tools)
-        modes.update(tally.failure_modes)
-        models.update(tally.models)
-    fresh = [sum(use[1] for use in tally.requests.values()) for tally in tallies]
+        tools.update(tally["tools"])
+        modes.update(tally["failure_modes"])
+        models.update(tally["models"])
+    fresh = [sum(use[1] for use in tally["requests"].values()) for tally in tallies]
     return Metrics(
         sessions=len(tallies),
         requests=len(requests),
-        completeness=_rate(sum(t.complete for t in tallies), sum(t.records for t in tallies)),
+        completeness=_rate(sum(t["complete"] for t in tallies), sum(t["records"] for t in tallies)),
         output_tokens_p50=statistics.median([use[0] for use in requests]) if requests else None,
         output_tokens_p90=percentile([use[0] for use in requests], 0.9),
         fresh_tokens_per_session_p50=statistics.median(fresh) if fresh else None,
         request_error_rate=None,
         tool_calls=sum(tools.values()),
-        tool_error_rate=_rate(sum(modes.values()), sum(t.tool_results for t in tallies)),
+        tool_error_rate=_rate(sum(modes.values()), sum(t["tool_results"] for t in tallies)),
         tool_share=_shares(tools, MIN_TOOL_SHARE),
         failure_modes=dict(sorted(modes.items())),
         models=_shares(models),
-        pr_session_rate=_rate(sum(t.pr_linked for t in tallies), len(tallies)),
+        pr_session_rate=_rate(sum(t["pr_linked"] for t in tallies), len(tallies)),
     )
 
 
@@ -112,7 +135,7 @@ def halves(tallies: Sequence[SessionTally]) -> tuple[list[SessionTally], list[Se
     Returns:
         The two halves, ordered by each session's first record.
     """
-    ordered = sorted(tallies, key=lambda tally: (tally.first, tally.session))
+    ordered = sorted(tallies, key=itemgetter("first", "session"))
     middle = len(ordered) // 2
     return ordered[:middle], ordered[middle:]
 

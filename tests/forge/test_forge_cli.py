@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -187,6 +188,7 @@ def test_a_bad_settings_file_is_an_input_error(
     expect_equal(forge.main(["--store", str(tmp_path), "sources", *REVIEW_ARGS, WEEK.end]), 2)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need Developer Mode on Windows")
 def test_a_transcript_that_vanishes_is_an_input_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
