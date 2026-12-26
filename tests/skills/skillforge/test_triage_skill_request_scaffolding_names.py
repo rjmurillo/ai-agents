@@ -283,7 +283,7 @@ def test_issue_repros_route_to_create_new_on_the_real_index(
 @pytest.mark.parametrize(
     ("query", "skill_name"),
     [
-        ("help me debug this crash", "ai-agents-debugging-playbook"),
+        ("help me debug this crash", "debug"),
         ("debugging a flaky failure in the pre-push hook", "ai-agents-debugging-playbook"),
     ],
 )

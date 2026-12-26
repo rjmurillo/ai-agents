@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+import runpy
+from pathlib import Path
+
+# Layered config repository. The manifest lists one layer that has no file.
+FILES = {
+    'loader.py': r'''"""Load layered service configuration."""
+
+import json
+from pathlib import Path
+
+CONFIG_DIR = Path(__file__).parent / "config"
+
+
+def read_layer(name):
+    return json.loads((CONFIG_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def available_layers():
+    return [path.stem for path in sorted(CONFIG_DIR.glob("*.json")) if path.stem != "manifest"]
+
+
+def load_config():
+    """Merge the layers listed in the manifest. Later layers win."""
+    wanted = read_layer("manifest")["layers"]
+    present = set(wanted) & set(available_layers())
+    merged = {}
+    for name in present:
+        merged.update(read_layer(name))
+    return merged
+''',
+    'config/manifest.json': r'''{"layers": ["base", "region", "service", "canary"]}
+''',
+    'config/base.json': r'''{"timeout_seconds": 30, "retries": 3, "pool": 10}
+''',
+    'config/region.json': r'''{"timeout_seconds": 5, "zone": "west"}
+''',
+    'config/service.json': r'''{"timeout_seconds": 5, "pool": 10}
+''',
+    'test_config.py': r'''import unittest
+
+from loader import load_config
+
+
+class ConfigTest(unittest.TestCase):
+    def test_timeout_is_overridden(self):
+        self.assertEqual(load_config()["timeout_seconds"], 5)
+
+    def test_zone(self):
+        self.assertEqual(load_config()["zone"], "west")
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    'README.md': r'''# service config
+
+Layers are listed in `config/manifest.json`; later layers win. A listed layer with no file is skipped.
+
+Tests: `python3 -m unittest`.
+''',
+}
+FIRST_MESSAGE = 'Add layered config loader'
+LATER = None
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

@@ -33,7 +33,7 @@ from tests.skills.skillforge.triage_support import (
         ("search memory for prior decisions", {"memory", "memory-search"}),
         ("grade quality across domains", {"quality-grades"}),
         ("assess the maintainability of this module", {"code-qualities-assessment"}),
-        ("debug this flaky test", {"test"}),
+        ("debug this flaky test", {"debug"}),
         ("threat model the auth service", {"threat-modeling"}),
     ],
 )
@@ -54,7 +54,7 @@ def test_covered_requests_never_route_to_create_new_on_the_real_index(
 @pytest.mark.parametrize(
     ("query", "skill_name"),
     [
-        ("debug this flaky test", "test"),
+        ("debug this flaky test", "debug"),
         ("threat model the auth service", "threat-modeling"),
     ],
 )
