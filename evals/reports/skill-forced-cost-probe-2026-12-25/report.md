@@ -20,7 +20,7 @@ Dollars are the CLI list price, as data only. The runs used a subscription and h
 |---|---|---|---|
 | `forced` against `plug` (registered) | 1.60 | -1 of 54 | 0.72 |
 | `forced` against `base` | 2.11 | +2 of 54 | 0.38 |
-| `plug` against `base` | 1.32 | +3 of 54 | 0.27 |
+| `plug` against `base` | 1.31 | +3 of 54 | 0.27 |
 
 - With the two timed-out runs at the largest value of their arm, R is 1.65. Both values are above 1.25, so R is decided.
 - `Skill` was the first call in 54 of 54 forced runs. No run in the other arms started a skill.
@@ -51,7 +51,7 @@ Per-run rows are in `runs.csv`.
 
 - On this kind of task a started `build` is a cost with no visible return. More starts would not make the toolkit better here.
 - It agrees with 2026-11-30, when a hook that started `build` on 45 hard tasks resolved 32, against 32 and 30 without a plugin.
-- `plug` used 1.32 times the tokens of `base` with no skill started. That cost comes from the plugin being installed.
+- `plug` used 1.31 times the tokens of `base` with no skill started. That cost comes from the plugin being installed.
 
 ## Limits
 

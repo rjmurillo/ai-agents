@@ -2,7 +2,7 @@
 
 Refs #7914. Spec: `.project-toolkit/specs/SPEC-skill-activation-on-plain-tasks.md` (REQ-1, REQ-3, REQ-9).
 
-This records how the corpus was built and what it can prove. It holds no prompt text. The prompts are private and stay on the owner's machine. No activation run has used this corpus yet.
+This records how the corpus was built and what it can prove. It holds no prompt text. The prompts are private and stay on the owner's machine. At the freeze, no activation run had used this corpus. The baseline ran the 101 tuning prompts later: `evals/reports/skill-activation-baseline-2026-12-24/report.md`.
 
 ## Result
 
@@ -11,7 +11,7 @@ This records how the corpus was built and what it can prove. It holds no prompt 
 | Tuning | 101 | 67 | 34 | 48 | 19 |
 | Held-out | 55 | 26 | 29 | 21 | 5 |
 
-- Correction, 2026-12-24, after the freeze: 14 tuning prompts and 2 held-out prompts are T3 Code button templates that the filter missed. All 16 are labeled as needing a skill. The frozen files stay unchanged, so report templates apart. Typed prompts only: tuning 34 PR-type, 19 other, 34 none; held-out 19 PR-type, 5 other, 29 none.
+- Correction, 2026-12-24, after the freeze: 14 tuning prompts and 2 held-out prompts are T3 Code button templates that the filter missed. All 16 are labeled as needing a skill. The frozen files stay unchanged, so report templates apart. Typed prompts only, by label: tuning 34 PR-type, 19 other, 34 none; held-out 19 PR-type, 5 other, 29 none. The baseline report counts 35 and 18, because it groups one merge request labeled `merge-resolver` with the PR work.
 - The sets share no thread, and no prompt pair across them has a word overlap of 0.7 or more.
 - In the tuning set, no prompt was labeled `build`, `test`, or `review` (2026-12-24).
 - Requests to merge a PR are 16 of the 67 tuning cases and 13 of the 26 held-out cases (2026-12-24). Report them as their own group, or they will hide the rest.

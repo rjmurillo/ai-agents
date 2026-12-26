@@ -1,4 +1,4 @@
-# A `pr` description that starts every time costs more and fixes no more, 2026-12-24
+# A `pr` description that starts on every detailed request costs more and fixes no more, 2026-12-24
 
 Refs #7914. Plan, thresholds, and the held-out rule: `PLAN.md` in this folder. Baseline: `evals/reports/skill-activation-baseline-2026-12-24/report.md`.
 
@@ -24,7 +24,7 @@ Fail: 3 of 27 runs started an acceptable skill (threshold 22). All 3 are one pro
 | Old PR description | 1 | 3 of 3 | starts (`github`) |
 | Skill tree | 3 | 0 of 9 | does not start |
 
-So the missing target was not the cause of the baseline zeros. In the runs that were read, the model did the task directly. A worktree cleanup took 3 tool calls: list, check for uncommitted work, remove. This does not show that a skill would have done better.
+For 8 of these 9 prompts, adding the target did not lead to a start. So the missing target alone does not explain their misses in the baseline. The prompts that `PLAN.md` leaves out were not tested. In the runs that were read, the model did the task directly. A worktree cleanup took 3 tool calls: list, check for uncommitted work, remove. This does not show that a skill would have done better.
 
 ## Question 2: detailed PR requests after #8424
 

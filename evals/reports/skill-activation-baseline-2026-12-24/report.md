@@ -19,6 +19,8 @@ Controls, one pilot run each: a prompt that orders `build` started `build`. The 
 
 14 of the 101 prompts are T3 Code button templates, not typed text. They are listed apart.
 
+The rows group prompts by what they ask for. One prompt asks to fix a conflict and merge the PR. Its label is `merge-resolver`, so the corpus report counts it under other skills. It is under "Merge this PR" here, and it started `pr`, a listed alternative. Grouped by label, the results are 27 of 34 for PR-type prompts and 4 of 19 for the others.
+
 | Tuning prompts, 2026-12-24 | Prompts | Acceptable skill first | Missed, target absent from the fixture | Missed, could have acted |
 |---|---:|---:|---:|---:|
 | Merge this PR | 16 | 14 | 0 | 2 |
