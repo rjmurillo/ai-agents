@@ -108,6 +108,7 @@ def reexec_under_project_venv(project_dir: Path, argv: list[str] | None = None) 
         os.execv(str(interpreter), command)
     else:
         # Windows execv does not quote arguments containing spaces.
+        sys.stdout.flush()
         status = subprocess.run(command, check=False).returncode
         # Older Python versions require a signed C int for SystemExit.
         sign_bit = 1 << 31
