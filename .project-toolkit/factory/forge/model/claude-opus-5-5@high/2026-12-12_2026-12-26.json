@@ -1,0 +1,131 @@
+{
+  "digest": "sha256:8d0c16a5f9c335de283e3f5b8e0685a41ff19af460762dbbc88772f66a71bcfb",
+  "effort": "high",
+  "gradeable": true,
+  "graded_source": "transcripts",
+  "kind": "model",
+  "metrics": {
+    "completeness": 1.0,
+    "failure_modes": {
+      "denied": 302,
+      "missing_path": 42,
+      "nonzero_exit": 196,
+      "other": 108,
+      "timeout": 23
+    },
+    "fresh_tokens_per_session_p50": 320205,
+    "models": {
+      "claude-opus-5-5": 1.0
+    },
+    "output_tokens_p50": 388.0,
+    "output_tokens_p90": 1458,
+    "pr_session_rate": 0.2336,
+    "request_error_rate": null,
+    "requests": 30140,
+    "sessions": 107,
+    "tool_calls": 35021,
+    "tool_error_rate": 0.0192,
+    "tool_share": {
+      "Agent": 0.0174,
+      "Bash": 0.3471,
+      "Edit": 0.0228,
+      "Grep": 0.0784,
+      "Read": 0.3088,
+      "Write": 0.0172,
+      "mcp__plugin_context-mode_context-mode": 0.159,
+      "mcp__t3-code": 0.0271,
+      "other": 0.0222
+    }
+  },
+  "name": "claude-opus-5-5",
+  "schema_version": 1,
+  "sources": {
+    "hindsight": {
+      "reason": "Its session documents are uploads of these same transcripts, under the same session ids. Counting them would count each session twice.",
+      "status": "not_used"
+    },
+    "hub": {
+      "metrics": {
+        "completeness": 1.0,
+        "failure_modes": null,
+        "fresh_tokens_per_session_p50": 1270.0,
+        "models": null,
+        "output_tokens_p50": 337.0,
+        "output_tokens_p90": 1200.0,
+        "pr_session_rate": null,
+        "request_error_rate": 0.0051,
+        "requests": 42313,
+        "sessions": 11046,
+        "tool_calls": null,
+        "tool_error_rate": null,
+        "tool_share": null
+      },
+      "population": "every hub request of the pick that names a session, all clients and projects",
+      "query": {
+        "pick": "claude-opus-5-5@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
+      "status": "present"
+    },
+    "transcripts": {
+      "population": "Claude Code sessions of this repository on the build host",
+      "session_refs": [ "sha256:04866b2daf5a269a801e", "sha256:097b008af0284de87608", "sha256:0a717feaea984188014a", "sha256:10105aad19cff63c5917", "sha256:11b5e9105e827308ae0b", "sha256:1a966e77c13f6c4e07cf", "sha256:1d7cae72d0c1fb81e2c0", "sha256:21347db538e5ae72e836", "sha256:21e11f55acd24f9b5df2", "sha256:25d182dd68f21b0ed7fc", "sha256:2923e82be540c1f49c41", "sha256:29b5a0d1cefd9884503c", "sha256:2b8e7c2437a48a9de18b", "sha256:2ecf99174969fa4c48f8", "sha256:2f92ce8f674874ae9319", "sha256:2f96ebc0f372c579715f", "sha256:30b9735601eba88cf873", "sha256:30ed77b7c41d22204728", "sha256:38f8150d0773a11d6466", "sha256:39f7de01caf558449f29", "sha256:3aad8d7acbfe6e82f793", "sha256:3b9cfe751a2b0074d8dd", "sha256:3bc2203daf903a90e317", "sha256:3cc0e57900c409dcdf26", "sha256:3d31e101d4fd527d8080", "sha256:3d4869914c40ed534c53", "sha256:48b3bcba0009590af098", "sha256:4b09675f1ee27f9d9c9f", "sha256:4c83af1746280c489ad7", "sha256:4c95fce1ac4b62a08515", "sha256:4e95f03fcac155edc81d", "sha256:52f89d4307cc32422070", "sha256:603acf373b608ef4c86e", "sha256:6131ded452bca4ace189", "sha256:6402f81b911cd772965a", "sha256:6b57b20a792e31705b10", "sha256:6ca819e22506ac571944", "sha256:6f6ac709c8c39341f808", "sha256:70fad3a6dce35fb1e4e6", "sha256:73b073e2d9d27051f6fd", "sha256:7a2d14522edf7548925e", "sha256:7b11cf6df7911c0703de", "sha256:7ea5ddb30a4087c63ca0", "sha256:805f856854054d827ee2", "sha256:80cd1b4ba8e5e04d1cf3", "sha256:8427d002ed873ef82711", "sha256:8670409d0f0368b9a46a", "sha256:86bed48cd8fedbf139d8", "sha256:8804500346b6ede22f45", "sha256:882c67e18933460fc87a", "sha256:89ca2e6b555b82224ba2", "sha256:89ea639a3934b4dffb61", "sha256:8cfc5dd4a4fe0e4c2900", "sha256:925db9bbda36234e541a", "sha256:9336f6fd39f7e40cddb3", "sha256:933beee4c7607090fff3", "sha256:93815d3de97eca90d616", "sha256:988a01693cea35853606", "sha256:99746623f7ed2372cacf", "sha256:a1c591462c9ef73b0f64", "sha256:a24f3f78f4214f176b22", "sha256:a373b0e846e64e1544fe", "sha256:a52224ec8ef98104ce2a", "sha256:a64c672501f92ad7dd7e", "sha256:ad38d6d5e2101a782541", "sha256:ad6dc44bd23c48793557", "sha256:b3d40760153a5a553739", "sha256:b4320d553f6e0c4582cb", "sha256:b4ab8029d8183ef0e14f", "sha256:b56ee95bc1c1ac58d022", "sha256:b64f46895170740c9e07", "sha256:b8fc4db8892dba2492f8", "sha256:bc69ea4d65bf7e6aba55", "sha256:bdf3b7e1773d16560668", "sha256:be3223779455f004520c", "sha256:c1fe2e31097f8abff672", "sha256:c31fda3607074f65850f", "sha256:c54e258b15e4ad4f8e1b", "sha256:c6ba572535d8985103a9", "sha256:ca14559db4ab51c7c9aa", "sha256:caaff2b0088377ff627c", "sha256:cd7b39ba6056f80820fe", "sha256:cdd943443d023a9ce61e", "sha256:d374e5d196838f3fad13", "sha256:d39cecf819db4cb82ecb", "sha256:d73801e903b65c73a998", "sha256:da4a7a0dc1461a1d82c4", "sha256:dab740bfd545521c4f09", "sha256:dd0117cf0c90edfde49f", "sha256:df490262a3beffadb17e", "sha256:e0b35d8e2a8b083c5066", "sha256:e2bd4756606a0bfb26fc", "sha256:e467d005ee49120df2a0", "sha256:e73f80b635e9c3c2ffc8", "sha256:edf76bda3f5da13586d8", "sha256:f06f971c1c5b1e8327a1", "sha256:f287a38ac5386d741c0d", "sha256:f3363b1cf1580d00e404", "sha256:f38ee42e21fe9932e109", "sha256:f724ea9cf4f738bdf7c2", "sha256:f8c2fdb895c2b9982cc6", "sha256:f8c4cd756e30b012b6db", "sha256:f991843b674c53d1b515", "sha256:fa331b85dd3794b0a895", "sha256:fb06429f167a4086be30", "sha256:fef04b0e41b4af0e4a54", "sha256:ffb5fc3654bf125837e2" ],
+      "status": "present"
+    }
+  },
+  "stability": [
+    {
+      "left": 53,
+      "limit": ">= 30",
+      "name": "sessions",
+      "right": 54,
+      "status": "pass"
+    },
+    {
+      "left": 1.0,
+      "limit": ">= 0.95",
+      "name": "completeness",
+      "right": 1.0,
+      "status": "pass"
+    },
+    {
+      "left": 0.0188,
+      "limit": "differ by <= 0.05",
+      "name": "tool_error_rate",
+      "right": 0.02,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "differ by <= 0.05",
+      "name": "request_error_rate",
+      "right": null,
+      "status": "unavailable"
+    },
+    {
+      "left": 385,
+      "limit": "ratio 0.67 to 1.5",
+      "name": "output_tokens_p50",
+      "right": 395,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "distance <= 0.25",
+      "name": "tool_share",
+      "right": 0.2407,
+      "status": "pass"
+    }
+  ],
+  "unavailable": {
+    "request_error_rate": "transcripts do not record failed upstream requests as a rate",
+    "usd": "no store records a dollar charge (router/GAPS.md, dollar cost row)",
+    "verified_merge_rate": "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
+  },
+  "version": "2026-12-12_2026-12-26",
+  "window": {
+    "end": "2026-12-26",
+    "start": "2026-12-12"
+  }
+}
