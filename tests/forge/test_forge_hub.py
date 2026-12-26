@@ -69,7 +69,9 @@ def test_hub_results_become_metrics() -> None:
 
 
 def test_hub_requests_without_output_give_no_percentile() -> None:
-    rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 0, 0, 0, 7] for half in (0, 1, 2)]
+    rows: list[JsonValue] = [
+        [SOL, half, n, n, 0, 0, 0, 0, 7] for half, n in ((0, 2), (1, 1), (2, 1))
+    ]
     whole = answer_of(rows)["whole"]
     expect_equal((whole["completeness"], whole["output_tokens_p50"]), (0.0, None))
     expect_equal(whole["fresh_tokens_per_session_p50"], None)
@@ -82,8 +84,8 @@ def test_hub_results_for_another_window_are_refused() -> None:
 
 def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
     expect_equal(parse_results(hub_results([]), [OTHER_PICK], WEEK), {SOL: None})
-    whole, _, second = hub_rows()
-    expect_equal(answer_of([whole, second])["first"]["sessions"], 0)
+    rows: list[JsonValue] = [[SOL, half, 1, 4, 0, 4, 200, 500, 7] for half in (0, 2)]
+    expect_equal(answer_of(rows)["first"]["sessions"], 0)
 
 
 @pytest.mark.parametrize(
@@ -103,11 +105,20 @@ def test_hub_results_accept_a_silent_pick_and_a_single_session() -> None:
         hub_results([*hub_rows(), *hub_rows("acme@high")]),
         hub_results([[SOL, 0, 80, 200, 3, 198, 220, 580, 9000], *hub_rows()[1:]]),
         hub_results(hub_rows()[1:2]),
+        hub_results([hub_rows()[0], hub_rows()[2]]),
     ],
 )
 def test_hub_results_refuse_another_shape(data: JsonValue) -> None:
     with pytest.raises(ForgeError):
         parse_results(data, [OTHER_PICK], WEEK)
+
+
+@pytest.mark.parametrize(("column", "count"), [(2, 81), (3, 201), (4, 1), (5, 197)])
+def test_hub_results_refuse_halves_that_do_not_add_up(column: int, count: int) -> None:
+    whole = cast("list[int]", hub_rows()[0])
+    whole[column] = count
+    with pytest.raises(ForgeError, match="do not add up"):
+        parse_results(hub_results([cast("JsonValue", whole), *hub_rows()[1:]]), [OTHER_PICK], WEEK)
 
 
 @pytest.mark.parametrize("count", [float("nan"), float("inf"), -1, 10**400])

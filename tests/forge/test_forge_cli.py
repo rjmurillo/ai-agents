@@ -111,6 +111,13 @@ def test_list_prints_each_version(store: str, capsys: pytest.CaptureFixture[str]
     expect_equal(len(capsys.readouterr().out.splitlines()), 2)
 
 
+def test_list_refuses_a_path_that_is_no_store(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(forge.main(["--store", str(tmp_path / "absent"), "list"]), 2)
+    expect("no profile store" in capsys.readouterr().err, "the reason is missing")
+
+
 def test_a_window_that_is_still_open_is_refused() -> None:
     expect_equal(forge.main(["hub-call", "--start", "2026-12-01", "--end", "2999-01-01"]), 2)
 
@@ -158,7 +165,7 @@ def test_build_stores_a_version_and_names_what_it_left_out(
     expect("skill review" in first.out, "the review skill has no profile")
     expect("read 2 transcript files: left out 1" in first.err, first.err)
     # The hub answer is empty, so each pick of another provider has no profile.
-    expect("no profile of gpt-6.2-sol@high" in first.err, first.err)
+    expect("no session in its store (hub)" in first.err, first.err)
 
     expect_equal(forge.main(args), 0)
     expect("0 written" in capsys.readouterr().out, "the second build wrote a version")

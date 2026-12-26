@@ -135,14 +135,18 @@ def _metrics(row: Mapping[str, float]) -> Metrics:
 
 
 _NO_SESSIONS = dict(zip(COLUMNS[2:], [0.0] * 7, strict=True))
+_COUNTS = ("sessions", "requests", "errors", "measured")
 
 
 def _halves(pick: str, rows: dict[float, dict[str, float]]) -> HubHalves:
-    if set(rows) == {0, 2}:
-        # One session: the first half is empty.
+    if set(rows) == {0, 2} and rows[0]["sessions"] == 1:
+        # The first half of one session is empty.
         rows = {**rows, 1: _NO_SESSIONS}
     if set(rows) != {0, 1, 2}:
         message = f"hub answer for {pick} has halves {sorted(rows)}, expected 0, 1, 2"
+        raise ForgeError(message)
+    if wrong := [name for name in _COUNTS if rows[0][name] != rows[1][name] + rows[2][name]]:
+        message = f"hub answer for {pick}: the halves do not add up to the whole in {wrong}"
         raise ForgeError(message)
     whole, first, second = (_metrics(rows[half]) for half in (0, 1, 2))
     return HubHalves(whole=whole, first=first, second=second)

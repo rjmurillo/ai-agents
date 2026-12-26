@@ -81,6 +81,14 @@ def test_a_dated_rule_keeps_its_baseline_when_use_falls(
     expect(line.endswith(f"inside the limits of claude-opus-5-5@high ({WEEK.version})"), line)
 
 
+def test_a_rule_with_a_bad_date_is_reported(fidelity: ModuleType, tmp_path: Path) -> None:
+    # As text this month sorts after each date of the year, so it would pin nothing.
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps(registry_dict(fidelity=[RULE | {"at": "2026-13-01"}])), "utf-8")
+    line = fidelity.fidelity_line(mwr.load_registry(path), PICK.name, AT)
+    expect(line.startswith("unavailable: not a YYYY-MM-DD date"), line)
+
+
 def test_a_missing_baseline_is_reported_and_does_not_raise(
     fidelity: ModuleType, registry: Registry, tmp_path: Path
 ) -> None:

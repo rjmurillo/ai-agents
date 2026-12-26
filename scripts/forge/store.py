@@ -79,7 +79,13 @@ class Forge:
 
         Returns:
             The subjects, sorted by kind and name.
+
+        Raises:
+            ForgeError: The store directory does not exist.
         """
+        if not self.root.is_dir():
+            message = f"no profile store at {self.root}"
+            raise ForgeError(message)
         found = {path.parent for path in self.root.glob("*/*/*.json")}
         subjects = []
         for directory in found:

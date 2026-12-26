@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, cast
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.forge.measure import grade
-from scripts.forge.schema import ForgeError, NotGradeableError, Subject
+from scripts.forge.schema import ForgeError, NotGradeableError, Subject, check_date
 from scripts.forge.store import DEFAULT_STORE, Forge
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ def _baseline_of(registry: Registry, model: str, at: str) -> tuple[Subject, str]
         if rule is None:
             return None
         # A fixed date keeps the baseline when the use of its model falls after a switch.
-        until = min(at, rule["at"]) if "at" in rule else at
+        until = min(at, check_date(rule["at"])) if "at" in rule else at
         return Subject.parse("model", rule["model"], rule["effort"]), until
     except (KeyError, TypeError, re.error) as exc:
         message = f"the registry's fidelity list is unreadable: {exc!r}"

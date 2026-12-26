@@ -23,6 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.forge.build import (
     build_all,
     catalog,

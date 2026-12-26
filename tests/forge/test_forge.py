@@ -177,7 +177,9 @@ def test_a_subject_its_store_never_saw_has_no_profile() -> None:
 
 
 def test_a_pick_whose_requests_all_failed_does_not_blame_the_hub() -> None:
-    rows: list[JsonValue] = [[OTHER_PICK.slug, half, 1, 5, 5, 0, 0, 0, 0] for half in (0, 1, 2)]
+    rows: list[JsonValue] = [
+        [OTHER_PICK.slug, half, n, n, n, 0, 0, 0, 0] for half, n in ((0, 2), (1, 1), (2, 1))
+    ]
     hub = parse_results(hub_results(rows), [OTHER_PICK], WEEK)
     built = build_profile(OTHER_PICK, WEEK, [], hub)
     if built is None:
