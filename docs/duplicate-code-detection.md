@@ -55,12 +55,18 @@ compare against that file. It checks out the fork-point tree in a temporary
 clone and scans it with the locked runner and the fork point's `.jscpd.json`.
 The result is the ceiling, so regenerating the baseline on a branch still cannot
 hide a new clone. The gate stops with exit code 2 if that tree holds more clones
-in total than the version 1 file allowed. Any other version also exits 2.
+in total than the version 1 file allowed. That check compares totals, not single
+clones. Any other version also exits 2.
+
+jscpd 5.4.4 can still read a version 1 file, but the gate does not use that. On
+an unchanged tree it marked 18 existing clones as new.
 
 If your branch still has a version 1 `.jscpd-baseline.json`, merge `main` and
-take its file, then run `--prune` if entries are stale.
+take its file, run `npm ci --ignore-scripts`, then run `--prune` if entries are
+stale. jscpd 5.4.3 and older cannot read version 2, so a rollback must restore
+the checker, both package files, and the version 1 baseline together.
 
-The one-time migration, run on a tree with no Python changes, was:
+The one-time migration, run on `main` plus only the updated checker, was:
 
 ```bash
 mv .jscpd-baseline.json /tmp/jscpd-baseline-v1.json
