@@ -99,10 +99,11 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Change | Break? |
 |---|---|
 | Add an optional response field, or an optional request field with a default | No, if clients were told to ignore unknown response fields |
-| Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member |
+| Add a value to an enum documented as extensible | No. In Graph, only when the value comes after the sentinel member, and the service sends `unknownFutureValue` in its place to each client that did not opt in with `Prefer: include-unknown-enum-members` |
 | Add a value to a closed enum | Yes |
 | Add a required field, parameter, or header | Yes |
-| Make an optional field required, or a required field optional | Yes |
+| Make an optional field required | Yes |
+| Make a required field optional | In a response, yes: clients rely on the field. In a request, old calls still work, but Azure counts it as a break too |
 | Rename or remove a field, or change its type | Yes |
 | Change an error code or a success status code | Yes |
 | Add a top-level error code | Treat it as one. Azure says to do it only with a new version |
@@ -142,5 +143,5 @@ If any answer is "no" or "not sure," fix it before the contract is public.
 
 This is a distillation in this repository's own words, not a copy.
 
-- [microsoft/api-guidelines](https://github.com/microsoft/api-guidelines) at commit 1c58ca7f1eb51768cb4e21facd6ce0154ee4db64 (2026-10-30), CC BY 4.0: `azure/Guidelines.md`, `azure/VersioningGuidelines.md`, `graph/GuidelinesGraph.md`, and `graph/articles/collections.md`.
+- [microsoft/api-guidelines](https://github.com/microsoft/api-guidelines) at commit 1c58ca7f1eb51768cb4e21facd6ce0154ee4db64 (2026-10-30), CC BY 4.0: `azure/Guidelines.md`, `azure/VersioningGuidelines.md`, `graph/GuidelinesGraph.md`, `graph/articles/collections.md`, and `graph/patterns/evolvable-enums.md`.
 - Where only one of the two documents states a rule and the other could differ, the rule names its source.
