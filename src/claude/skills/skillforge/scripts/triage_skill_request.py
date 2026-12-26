@@ -843,7 +843,7 @@ def score_skill_detail(
         reasons.append(f"name match: {skill_name}")
         # An exact name asked for in a lookup, a multi-word name, or an exact
         # one-word name in a request that does not create a skill is exempt from
-        # the single-term cap: "debug this flaky test" asks for the test skill.
+        # the single-term cap: "debug this flaky test" asks for the debug skill.
         # A common one-word name ("test") inside a long create request is a
         # shared word, not a request for the skill, and keeps the cap.
         names_skill = exact_name and (

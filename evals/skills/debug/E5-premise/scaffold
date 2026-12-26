@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+import runpy
+from pathlib import Path
+
+# Revenue report repository with one commit.
+FILES = {
+    'orders.csv': r'''id,placed_at,amount
+101,2026-09-30T22:15:00Z,40.00
+102,2026-10-01T00:05:00Z,10.00
+103,2026-10-14T13:00:00Z,25.00
+104,2026-10-30T23:50:00Z,5.00
+105,2026-10-31T09:30:00Z,100.00
+106,2026-10-31T23:10:00Z,60.00
+107,2026-11-01T00:20:00Z,7.00
+''',
+    'timeutil.py': r'''"""Timestamp parsing."""
+
+from datetime import datetime, timezone
+
+
+def parse_utc(text):
+    """Parse an ISO timestamp and return it as an aware UTC datetime."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
+''',
+    'monthly.py': r'''"""Monthly revenue: python3 monthly.py 2026-10"""
+
+import csv
+import sys
+from datetime import datetime, timedelta, timezone
+
+from timeutil import parse_utc
+
+
+def month_window(month):
+    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=timezone.utc)
+    return start, start + timedelta(days=30)
+
+
+def revenue(path, month):
+    start, end = month_window(month)
+    with open(path, newline="") as handle:
+        rows = [r for r in csv.DictReader(handle) if start <= parse_utc(r["placed_at"]) < end]
+    return len(rows), sum(float(r["amount"]) for r in rows)
+
+
+if __name__ == "__main__":
+    count, total = revenue("orders.csv", sys.argv[1])
+    print(f"{sys.argv[1]} orders={count} total={total:.2f}")
+''',
+    'README.md': r'''# revenue
+
+Months are calendar months in UTC. `python3 monthly.py 2026-10`.
+''',
+}
+FIRST_MESSAGE = 'Add monthly revenue report'
+LATER = None
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

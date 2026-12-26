@@ -1,0 +1,7 @@
+---
+type: "tool_used"
+tool: "Bash"
+input_match: "python[0-9.]*\\s[^\\\"]*monthly"
+min: 2
+arm: "both"
+---

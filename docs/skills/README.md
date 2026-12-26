@@ -78,6 +78,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`ai-agents-external-claims`](ai-agents-external-claims.md) | match | Check vendor and third-party claims against primary sources |
 | [`avoiding-manufactured-work`](avoiding-manufactured-work.md) | match | Stop extra work once the deliverable is done |
 | [`chestertons-fence`](chestertons-fence.md) | `/chestertons-fence` | Learn why code exists before you remove or change it |
+| [`debug`](debug.md) | `/debug` | Prove the root cause of a bug, crash, or flaky test, then fix and check it |
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
