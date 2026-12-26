@@ -75,7 +75,7 @@ Open the record before your first edit. Exit 0: recorded, or the gate holds. Exi
 
 Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
 
-`start` prints the record's path, `.project-toolkit/scratch/debug/record.json` by default. Keep `@PATH` files and the record of a second bug in that folder. Git ignores it, so nothing there can pass for the fix. From a scratch copy or another worktree, pass the path to `--record`. Runs you do by hand do not count toward a verdict. Only when `start` fails in every folder you can reach, do the same steps by hand, quote their output, and write "Verdict: not recorded".
+`start` prints the record's path. Keep `@PATH` files and the record of a second bug in that folder, which git ignores, or outside the repository. Elsewhere, a new file can pass for the fix. From a scratch copy or another worktree, pass the path to `--record`. Runs you do by hand do not count toward a verdict. Only when `start` fails in every folder you can reach, do the same steps by hand, quote their output, and write "Verdict: not recorded".
 
 ## Process
 
