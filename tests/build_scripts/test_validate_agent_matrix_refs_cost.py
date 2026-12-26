@@ -41,17 +41,20 @@ vamr = _load_validator()
 
 # The chain is measured where the alias work would run: the validator and PyYAML.
 _ROOTS = (Path(str(vamr.__file__)).parent, Path(str(yaml.__file__)).parent)
-# Measured 2026-12-06 on a chain with no description key: 23,129 steps at every depth from 2 to 5
-# as shipped. With the alias refusal removed: 163,133 at depth 3 and 709,671 at depth 4 (4.35
-# times), 77,323 at depth 2, 5,402,772 at depth 5. The bound sits between 1.0 and 4.35.
-_CHAIN_DEPTHS = (3, 4)
+# Measured 2026-12-25 on PyYAML 6.0.5, on a chain with no description key: 23,129 steps at
+# depths 3, 4, 8 and 15 as shipped. With the alias refusal removed: 99,116 at depth 3 and
+# 440,452 at depth 15 (4.44 times). The bound sits between 1.0 and 4.44.
+# PyYAML 6.0.4 and later keep one entry for each repeated merge key, so the unguarded cost
+# grows with the length of the text, not with 9 ** depth. Far apart depths show that growth.
+# An older PyYAML expands 9 ** 15 entries, so the negative control would not finish on it.
+_CHAIN_DEPTHS = (3, 15)
 _CHAIN_GROWTH = 1.5
 _ALIAS_REFUSAL = "if self.check_event(yaml.events.AliasEvent):"
 _NO_REFUSAL = "if False:"
 
 
 def _chain(levels: int) -> str:
-    """Build frontmatter whose merge chain expands to ``9 ** levels`` entries.
+    """Build frontmatter whose merge chain names ``9 ** levels`` entries through aliases.
 
     It has no ``description`` key, so a loader that expands the chain still reports no agent,
     the same answer as the shipped loader gives. Only the cost differs.

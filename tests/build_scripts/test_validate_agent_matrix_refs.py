@@ -582,11 +582,11 @@ class TestAliasAmplification:
     """Frontmatter must not be able to hold the scan open.
 
     ``safe_load`` stops arbitrary object construction, not resource use.
-    ``SafeConstructor.flatten_mapping`` expands a merge key by copying every
-    entry of the mapping the alias names, so each level of a chain that
-    references the level below it nine times multiplies the entry count by nine.
+    Before PyYAML 6.0.4, ``SafeConstructor.flatten_mapping`` copied every entry
+    of the mapping each alias names, so each level of a chain that references the
+    level below it nine times multiplied the entry count by nine.
     Measured before the fix: a 433 byte block held ``is_agent_definition`` for
-    21.67 seconds, and every added level costs another factor of nine. The
+    21.67 seconds, and every added level cost another factor of nine. The
     validator runs on ``pull_request``, so a fork supplies the file.
     """
 
