@@ -175,7 +175,7 @@ class TestReviewTemplateRunsTheCorrectnessPass:
         # Sessions skip the steps on a small diff and write their own brief, so step 4c is too late.
         intro = self.TEXT.split("\n## ", 1)[0]
         assert re.search(
-            r"`code-reviewer` brief.*technical-review\.md` by absolute path.*base-revision copy",
+            r"`code-reviewer` brief.*review\.md` by absolute path;.*base-revision copy instead",
             intro,
         )
 

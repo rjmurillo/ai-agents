@@ -72,7 +72,7 @@ and 3 are on the branch of this pull request, so a squash merge does not keep th
 | Baseline, `0f618177ab` | 0 of 7 | |
 | 1. Bare `${CLAUDE_PLUGIN_ROOT}` path in the agent file | 7 of 7 | Dropped, see below |
 | 2. A sentence in `review` step 4c, `a3f554a0aa` | 0 of 4 | Rejected |
-| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4, then 4 of 4 | Shipped |
+| 3. The same rule before the first `##` section of `review`, `135c4c5c7a` | 4 of 4, then 5 of 5 | Shipped |
 
 - **Fix 1** works, but a changed agent file needs ADR-127 receipts, and a receipt
   needs a probe where the agent's prompt changes the score. On 9 cases with 3 runs
@@ -113,7 +113,11 @@ A PR comment then moved the exception for a diff that edits the contract out of 
 and into the rule. Two runs on that wording (2026-12-26) loaded the contract, 2 of 2.
 #1 failed 0 of 12. #849 failed the same 4 rows, now of 126, and the review said `PASS`.
 
-That gap comes from the first draft of the code. In 3 of 7 `directed` runs on #849 the
+A second comment made the exception mandatory. One run on #1 with that final wording
+(2026-12-26) loaded the contract and failed 0 of 12. No run edited the contract, so the
+exception itself is not proved.
+
+The #849 gap comes from the first draft of the code. In 3 of 7 `directed` runs on #849 the
 draft already handled it. In the other 4, the review caught it in 2 (one reviewer had
 the contract, one did not) and missed it in 2 (both had the contract).
 

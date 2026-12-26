@@ -45,7 +45,7 @@ metadata:
 
 Review: $ARGUMENTS
 
-Every `code-reviewer` brief, however short, MUST name this skill's `resources/technical-review.md` by absolute path, or a base-revision copy if the diff edits it.
+Every `code-reviewer` brief, however short, MUST name this skill's `resources/technical-review.md` by absolute path; if the diff edits it, a base-revision copy instead.
 
 If no argument, review the current branch diff against the `base` of its PR (`github` skill: `get_pull_requests.py --current-branch`), else `main`. Report the base and why.
 
