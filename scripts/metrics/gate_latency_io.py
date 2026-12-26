@@ -81,11 +81,11 @@ def _summary_table(summaries: list[LatencySummary]) -> list[str]:
     """
     low_n = any(s.n < _LOW_N_THRESHOLD for s in summaries)
     note = [
-        "A `group (N)` row is lefthook's own total for a group, which is the "
-        "sum of its members rather than wall clock, so a parallel group can "
-        "report more than the whole hook took (ci-scripts.md MUST-17). Those "
-        "rows are marked; scheduling comes from `lefthook.yml`, never from "
-        "this arithmetic.",
+        "A `group total` row is lefthook's own figure for a group. Up to "
+        "Lefthook 2.3.1 it is the sum of the members, so a parallel group can "
+        "report more than the whole hook took. From 2.3.2 it is the time the "
+        "group ran. Scheduling comes from `lefthook.yml`, never from this "
+        "arithmetic (ci-scripts.md MUST-17).",
         "",
     ]
     if low_n:
@@ -111,7 +111,7 @@ def _kind(summary: LatencySummary) -> str:
     """Name what a row measures, so a group total is not read as a job."""
     if summary.scope == "__hook__":
         return "hook wall clock"
-    return "group total (sum)" if summary.is_group else "job"
+    return "group total" if summary.is_group else "job"
 
 
 def _run_table(runs: list[HookRun]) -> list[str]:
