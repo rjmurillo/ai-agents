@@ -8,8 +8,8 @@ inside a real hook run (ci-scripts.md MUST-16: 6.83s standalone against
 92.87s in a real push, same job, same day). Scheduling (which jobs overlap,
 which are piped) is read from ``lefthook.yml`` via
 ``scripts.ci.lefthook_budget_model`` (ci-scripts.md MUST-17), never inferred
-from the summary's per-job arithmetic, which reports a parallel group's
-duration as the sum of its members regardless of scheduling.
+from the summary's per-job arithmetic: what a group's duration means depends
+on the Lefthook version (``lefthook_summary._read_rows``).
 
 Never gates (DR1, measurement-only, mirroring
 ``scripts/metrics/control_plane_baseline.py``'s own DR1 statement): the

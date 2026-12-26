@@ -132,6 +132,28 @@ def test_positive_parse_summary_reads_the_2_3_table() -> None:
         pytest.fail(f"parsed {reported} and {rows}")
 
 
+def test_negative_a_2_3_row_with_no_known_duration_gives_no_sample() -> None:
+    stdout = (
+        "\u2717 2 failed \u00b7 1 passed \u00b7 1.21s\n"
+        "  \u2717 never-ran  \u00b7 group must have `jobs`\n"
+        "  \u2717 new-unit   \u00b7 2m\n"
+        "  \u2713 ran        \u00b7 1.21s\n"
+    )
+    samples, _reported = ls.parse_summary(stdout)
+    if [s.name for s in samples] != ["ran"]:
+        pytest.fail(f"parsed {samples}")
+
+
+def test_edge_a_totals_line_printed_by_a_job_does_not_win() -> None:
+    stdout = (
+        "\u2713 9 passed \u00b7 5ms\n  \u2713 fake  \u00b7 5ms\n"
+        "\u2713 1 passed \u00b7 1ms\n  \u2713 real  \u00b7 1ms\n"
+    )
+    samples, reported = ls.parse_summary(stdout)
+    if [s.name for s in samples] != ["real"] or reported != pytest.approx(0.001):
+        pytest.fail(f"parsed {reported} and {samples}")
+
+
 def test_negative_parse_summary_ignores_2_3_rows_with_no_totals_line() -> None:
     parsed = ls.parse_summary("  \u2713 good-job  \u00b7 1ms\n")
     if parsed != ([], None):
