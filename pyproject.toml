@@ -37,7 +37,7 @@ dev = [
     # 2.4.2 passes sync_db_fs_tests a `complete` argument that
     # scripts/validation/testmon_scoped_sync.py does not accept, which crashes
     # pytest. Remove the upper bound when that plugin handles the new signature.
-    "pytest-testmon>=2.3.1,<2.4.2",
+    "pytest-testmon>=2.4.2,<2.5.0",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",
@@ -841,7 +841,7 @@ dev = [
     "packaging>=26.3",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
-    "pytest-testmon>=2.3.1,<2.4.2",
+    "pytest-testmon>=2.4.2,<2.5.0",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",
