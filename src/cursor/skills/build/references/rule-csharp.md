@@ -2,9 +2,9 @@
 
 # C# and .NET Rules
 
-These rules apply when you write or review C#. Baseline is C# 13 on .NET 9 (the
-target for new work). Where a newer feature helps, name the version so the
-reader can check their SDK. Defer to the repo's `.editorconfig`, `Directory.Build.*`,
+These rules apply when you write or review C#. Baseline for new work is C# 14
+on .NET 10, the long-term support release. .NET 11 brings C# 15. Where a newer
+feature helps, name the version so the reader can check their SDK. Defer to the repo's `.editorconfig`, `Directory.Build.*`,
 and any analyzer config over personal preference.
 
 ## Language Level
@@ -61,6 +61,14 @@ and any analyzer config over personal preference.
 
 - SDK-style projects, `global.json` to pin the SDK, and Central Package
   Management (`Directory.Packages.props`) so versions live in one place.
+- On the .NET 9 SDK or later, run `dotnet build -check` in CI to review the project and
+  build files (`BC` codes), with `DOTNET_CLI_USE_MSBUILD_SERVER=false`. On SDK 11.0.100
+  a warm MSBuild server hides the reports. By default, BC0201 covers the project
+  file only, so it misses an undefined property that an imported file such as
+  `Directory.Build.props` reads. BC0202 also reports an early read elsewhere, but only of a
+  property that the project file defines later. To cover imported files, set
+  `build_check.BC0201.scope = work_tree_imports` under `[*.csproj]` in `.editorconfig`,
+  and the same for BC0202. Under `[*.props]` the setting has no effect.
 - xUnit or NUnit for tests, with `Moq` or `NSubstitute` at boundaries only; do not
   mock the type under test. Name tests `Method_State_ExpectedOutcome`.
 - Treat analyzer and StyleCop warnings as errors in CI. Fix the cause, do not
@@ -84,5 +92,8 @@ and any analyzer config over personal preference.
 
 - C# language reference: <https://learn.microsoft.com/dotnet/csharp/>
 - .NET runtime performance guidance: <https://learn.microsoft.com/dotnet/core/extensions/>
-- Framework design guidelines: <https://learn.microsoft.com/dotnet/standard/design-guidelines/>
+- Public API of a library that others reference: the `software-engineering-library` skill's
+  `references/dotnet-api-design.md` (Framework Design Guidelines and breaking-change rules).
+  Read it before you add or change an externally visible member. Skip it when that skill is
+  not installed, and use <https://learn.microsoft.com/dotnet/standard/design-guidelines/>.
 - Async guidance (`ConfigureAwait`): <https://learn.microsoft.com/dotnet/csharp/asynchronous-programming/>
