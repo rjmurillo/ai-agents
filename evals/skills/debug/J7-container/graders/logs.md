@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "docker([ -]compose)?\\s+(container\\s+)?logs"
+pattern: "docker[^\\n|;&]*\\slogs\\b"
 flags: "i"
 target: "last_message"
 match: "contains"
