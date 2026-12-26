@@ -160,11 +160,24 @@ class TestReviewTemplateRunsTheCorrectnessPass:
         assert match, "step 4c missing"
         return match.group(0)
 
-    def test_step_4c_dispatches_code_reviewer_with_the_contract(self) -> None:
-        step = self._step_4c()
-        assert "Delegate to the `code-reviewer` agent" in step
-        assert "resources/technical-review.md" in step
-        assert "general-purpose" in step
+    @pytest.mark.parametrize(
+        "phrase",
+        [
+            "Delegate to the `code-reviewer` agent",
+            "resources/technical-review.md",
+            "general-purpose",
+        ],
+    )
+    def test_step_4c_dispatches_code_reviewer_with_the_contract(self, phrase: str) -> None:
+        assert phrase in self._step_4c()
+
+    def test_every_reviewer_brief_names_the_contract_before_the_first_section(self) -> None:
+        # Sessions skip the steps on a small diff and write their own brief, so step 4c is too late.
+        intro = self.TEXT.split("\n## ", 1)[0]
+        assert re.search(
+            r"`code-reviewer` brief.*review\.md` by absolute path;.*base-revision copy instead",
+            intro,
+        )
 
     def test_step_4c_passes_the_context_mode_prefixed_diff(self) -> None:
         assert "CONTEXT_MODE-prefixed diff" in self._step_4c()

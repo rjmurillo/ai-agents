@@ -160,7 +160,7 @@ For each slice:
    (`mcp__serena__find_symbol`, `mcp__serena__get_symbols_overview`, or the
    `mcp__plugin_serena_serena__*` alias some harnesses use). Otherwise use
    `Grep` and `Read`.
-3. **Write the failing test first.** This project has pytest 8+. TDD is
+3. **Write the failing test first**, in the project's own test framework. TDD is
    unconditional. Never write code before a failing test exists.
 4. Write the minimum code to pass the test. Run the test, confirm it fails on the
    right assertion, then write code.
@@ -235,4 +235,4 @@ Read `references/anti-patterns-and-extension.md` when a slice is hard to test or
 
 ## Extension Points
 
-Read `references/anti-patterns-and-extension.md` when you add an exit gate, change the tier table, or build on a stack without pytest.
+Read `references/anti-patterns-and-extension.md` when you add an exit gate or change the tier table.
