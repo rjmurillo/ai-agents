@@ -32,6 +32,7 @@
         "pytest-testmon"
       ],
       "allowedVersions": "<2.4.2",
+      "minimumReleaseAge": "7 days",
       "description": "Hold pytest-testmon below 2.4.2, the bound in pyproject.toml. 2.4.2 replaces the storage layer that scripts/validation/testmon_scoped_sync.py and its tests read: the test_execution table is gone and sync_db_fs_tests takes a new argument. The bump failed 7 checks on #8537 (2026-12-26). Remove this rule and the bound in the PR that moves the plugin to the new storage layer."
     },
     {
