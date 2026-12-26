@@ -7,7 +7,7 @@
 # out of scope for adding a single gate.
 """External-tool validations for the pre-PR runner (extracted from
 ``scripts/validation/pre_pr.py``, issue #2223): session-log, Pester,
-markdownlint, actionlint, yamllint, path normalization, planning artifacts,
+markdownlint, actionlint, yamllint, path normalization,
 agent-drift, plus ``_find_latest_session_log``; re-exported by ``pre_pr``.
 """
 
@@ -763,13 +763,6 @@ def validate_path_normalization(repo_root: Path) -> bool:
     """Check for absolute paths (ADR-042 Python port). CI: validate-paths.yml."""
     return _run_python_validator(
         repo_root, "build/scripts/validate_path_normalization.py", ["--fail-on-violation"]
-    )
-
-
-def validate_planning_artifacts(repo_root: Path) -> bool:
-    """Validate planning consistency (ADR-042 Python port). CI: validate-planning-artifacts.yml."""
-    return _run_python_validator(
-        repo_root, "build/scripts/validate_planning_artifacts.py", ["--fail-on-error"]
     )
 
 

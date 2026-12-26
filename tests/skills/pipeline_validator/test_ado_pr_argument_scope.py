@@ -36,7 +36,7 @@ The inverse failure mode is the reason this module asserts in two directions.
 ``az repos pr list`` and ``az repos pr create`` have no PR ID to resolve scope from, so
 they *do* declare ``--project -p`` and ``--repository -r``. A fix that stripped those flags
 everywhere would turn a broken ``show`` call into a broken ``list`` call and lose the
-branch's PR lookup. ``TestCollectionScopedCommandsKeepProjectFlags`` fails if that happens.
+branch's PR lookup.
 
 Assertions parse each fenced block and prose line into discrete ``az repos pr`` invocations
 rather than substring-matching the file (`rule-testing.md` MUST 9): a bare
@@ -46,11 +46,10 @@ dozen lines above the defect and prove nothing about which command carries the f
 here is shown to fail on the shape it was written against (`rule-testing.md`
 SHOULD 10).
 
-``src/claude/skills/pipeline-validator/SKILL.md`` is the source;
-``src/copilot-cli/skills/pipeline-validator/SKILL.md`` is generated from it by
-``build/scripts/generate_skills.py`` (see ``.agents/governance/GENERATOR-FILES.md``). Both
-trees are asserted so the shipped Copilot copy cannot keep the defect after the Claude copy
-is repaired.
+Issue #7598 moved the calls of ``pipeline-validator`` from its SKILL.md into scripts.
+``test_pr_show_is_scoped_by_id_only`` and ``test_pr_list_names_the_branch_and_the_repository``
+in ``tests/skills/pipeline-validator/test_detect_pipeline_context.py`` check the arguments
+those scripts send. This module keeps the scan of every tracked document.
 """
 
 from __future__ import annotations
@@ -59,8 +58,6 @@ import functools
 import re
 import subprocess
 from pathlib import Path
-
-import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -116,16 +113,6 @@ _KNOWN_SUBCOMMANDS = sorted(
     ID_SCOPED_SUBCOMMANDS | COLLECTION_SCOPED_SUBCOMMANDS,
     key=lambda name: (-len(name), name),
 )
-
-SKILL_PATHS = (
-    Path("src/claude/skills/pipeline-validator/SKILL.md"),
-    Path("src/copilot-cli/skills/pipeline-validator/SKILL.md"),
-)
-
-# Files known to document an `az repos pr` call today. Asserted to still be covered so a
-# rename or deletion is noticed, but the scan itself is repo-wide (see `ado_doc_paths`):
-# pinning the guard to a fixed tuple would leave any newly added skill or runbook unguarded.
-KNOWN_ADO_DOC_PATHS = SKILL_PATHS
 
 # The test tree carries deliberate offender strings as fixtures, so it is never scanned.
 _SCAN_EXCLUDED_DIRS = frozenset({"tests"})
@@ -246,11 +233,6 @@ def read(path: Path) -> str:
     return (REPO_ROOT / path).read_text(encoding="utf-8")
 
 
-@pytest.fixture(params=SKILL_PATHS, ids=lambda p: str(p))
-def skill_text(request: pytest.FixtureRequest) -> str:
-    return read(request.param)
-
-
 class TestIdScopedCommandsRejectProjectFlags:
     """The fix: no ID-scoped invocation may carry --project or --repository."""
 
@@ -284,52 +266,12 @@ class TestIdScopedCommandsRejectProjectFlags:
         volatile = [p for p in scanned if any(part.startswith(".pytest") for part in p.parts)]
         assert volatile == [], f"scan reached pytest scratch trees: {volatile}"
 
-    def test_scan_still_covers_the_known_documents(self) -> None:
-        """A rename that drops a file out of the scan must not pass silently."""
-        scanned = set(ado_doc_paths())
-        assert set(KNOWN_ADO_DOC_PATHS) <= scanned, (
-            f"expected documents dropped out of the scan: "
-            f"{sorted(set(KNOWN_ADO_DOC_PATHS) - scanned)}"
-        )
-
-    def test_pr_show_invocation_exists_and_is_clean(self, skill_text: str) -> None:
-        """Guard against fixing the flag by deleting the command outright."""
-        shows = [c for c in parse_calls(skill_text) if c.subcommand == "show"]
-        assert shows, "pipeline-validator Step 2 must still fetch PR details"
-        assert all(c.scope_flags == [] for c in shows)
-        assert all("--id" in c.arguments for c in shows)
-
 
 class TestCollectionScopedCommandsKeepProjectFlags:
     """Inverse guard: the fix must not strip flags the CLI does accept."""
 
-    def test_pr_list_retains_project_flag(self, skill_text: str) -> None:
-        lists = [c for c in parse_calls(skill_text) if c.subcommand == "list"]
-        assert lists, "pipeline-validator Step 1 must still discover the PR"
-        assert "--project" in lists[0].scope_flags, (
-            "`az repos pr list` has no PR ID to resolve scope from and declares "
-            "--project -p; stripping it breaks branch PR lookup"
-        )
-
     def test_collection_and_id_scoped_sets_are_disjoint(self) -> None:
         assert not (ID_SCOPED_SUBCOMMANDS & COLLECTION_SCOPED_SUBCOMMANDS)
-
-
-class TestGeneratedMirrorMatches:
-    def test_both_trees_agree_on_pr_show(self) -> None:
-        """The Copilot copy is generated; it must not lag the canonical fix."""
-        parsed = [
-            [
-                (c.subcommand, c.scope_flags)
-                for c in parse_calls(read(path))
-                if c.subcommand in {"show", "list"}
-            ]
-            for path in SKILL_PATHS
-        ]
-        assert parsed[0] == parsed[1], (
-            "src/copilot-cli/skills/pipeline-validator/SKILL.md is stale; regenerate with "
-            "build/scripts/generate_skills.py"
-        )
 
 
 class TestPreFixControl:
@@ -344,10 +286,10 @@ class TestPreFixControl:
     def test_over_fired_fix_fails_the_inverse_guard(self) -> None:
         """The real control for over-firing: run the inverse guard's own predicate.
 
-        `test_pr_list_retains_project_flag` asserts `--project` survives on
-        `az repos pr list`. Feeding it a stripped call must make that predicate false,
-        otherwise the inverse guard is decoration. Asserting `scope_flags == []` alone
-        would show nothing failing, which is what this test previously did.
+        An `az repos pr list` call must keep `--project`. Feeding it a stripped call must
+        make that predicate false, otherwise the inverse guard is decoration. Asserting
+        `scope_flags == []` alone would show nothing failing, which is what this test
+        previously did.
         """
         over_fired = 'az repos pr list --source-branch "x" --status active --output json'
         lists = [c for c in parse_calls(over_fired) if c.subcommand == "list"]

@@ -40,8 +40,8 @@ script for the ledger (DESIGN-021's deliberate choice).
       validators/workflows/mirrors the baseline surfaces.
 - [ ] TASK-029-AC2: The duplicate-gate row is present, classified `KEEP`.
       Citations: the fast-stage skip loop in `pre_pr_sequence.py`,
-      `lefthook.yml:703`, and
-      `test_pre_pr_sequence_registry.py:204-333`.
+      `lefthook.yml:691`, and
+      `test_pre_pr_sequence_registry.py:202-330`.
 - [ ] TASK-029-AC3: Every `KEEP` row's five required fields are non-empty
       (spot-checked at PR review, per DESIGN-021).
 - [ ] TASK-029-AC4: ADR-100 item 5 recorded as `DELETE` (the construct

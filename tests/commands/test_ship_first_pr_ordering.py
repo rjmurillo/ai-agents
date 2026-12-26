@@ -148,7 +148,7 @@ class TestValidatorRouting:
     def test_validator_is_ado_only(self) -> None:
         """Premise check: the validator's first step queries Azure DevOps, not GitHub."""
         step1 = section(VALIDATOR_SKILL_PATH.read_text(encoding="utf-8"), "Process")
-        assert "az repos pr list" in step1
+        assert "scripts/detect_pipeline_context.py" in step1
         assert "get_pr_checks.py" not in step1
 
     def test_validator_routing_does_not_claim_ship_as_invoker(self) -> None:

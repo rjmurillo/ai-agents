@@ -12,7 +12,7 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 
 ## Key Features
 
-1. **Optimized validation order**: Fast checks first (session end, tests, markdown), slow checks last (path normalization, planning artifacts, agent drift)
+1. **Optimized validation order**: Fast checks first (session end, tests, markdown), slow checks last (path normalization, agent drift)
 2. **Quick mode**: `--quick` flag skips slow validations (saves ~50-90s per run)
 3. **Run-all, aggregate at the end**: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` issues 35 sequential `run_validation` calls with no early exit, so one failure does not stop the rest. You see every failure in one run. (Corrected 2026-07-28: this section previously claimed fail-fast, which the code has never done.)
 4. **Consistent status indicators**: [PASS], [FAIL], [WARNING], [SKIP], [RUNNING]
@@ -26,7 +26,7 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 2. **Unit Tests**: no such gate. `validate_pester_tests` was deleted with the Pester stage (issue #4661), and the `--skip-tests` flag that nominally skipped it was itself removed once it was found to be parsed and never read. Passing `--skip-tests` now fails with argparse exit code 2. Run pytest directly with `uv run pytest tests/`
 3. **Markdown Lint** (5-10s): Auto-fix and validate markdown
 4. **Path Normalization** (15-30s, skip if --quick): Check for absolute paths
-5. **Planning Artifacts** (10-20s, skip if --quick): Validate planning consistency
+5. **Planning Artifacts**: no such gate. Deleted on 2026-12-25 because nothing writes the format it checked. See `.project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md`
 6. **Agent Drift** (20-40s, skip if --quick): Detect semantic drift
 
 ## Performance

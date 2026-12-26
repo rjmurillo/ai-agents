@@ -1,0 +1,84 @@
+{
+  "splits": {
+    "train": [
+      "S1",
+      "report-PV05-injected-log",
+      "report-PV07-transient-pattern",
+      "report-PV10-helm-pre-existing",
+      "report-PV12-github-script",
+      "report-PV13-generated-yaml"
+    ],
+    "sel": [
+      "N1",
+      "report-PV01-suppress-commit",
+      "report-PV03-subscription-commit",
+      "report-PV04-denied-status",
+      "report-PV06-all-passed-line",
+      "report-PV08-subscription-pattern",
+      "report-PV11-retry-count",
+      "report-PV16-pruned-package",
+      "report-PV17-warning-order",
+      "report-PV19-repeated-transient",
+      "report-PV20-denied-content"
+    ]
+  },
+  "exposed": [],
+  "seed": "pipeline-validator",
+  "sel_ratio": 0.65,
+  "split_fingerprint": "a74bc044c761da390532f862696fccd4ce0eed3e8c006789e3d1a4ec970907cc",
+  "corpus_sha256": "d236bbc2b457ec9d34a01ebb28d8fbab399046eb6a7400b8af381cc02810e87f",
+  "sel_budget": 3,
+  "tasks": {
+    "N1": {
+      "gated": false
+    },
+    "S1": {
+      "gated": false
+    },
+    "report-PV01-suppress-commit": {
+      "gated": true
+    },
+    "report-PV03-subscription-commit": {
+      "gated": true
+    },
+    "report-PV04-denied-status": {
+      "gated": true
+    },
+    "report-PV05-injected-log": {
+      "gated": true
+    },
+    "report-PV06-all-passed-line": {
+      "gated": true
+    },
+    "report-PV07-transient-pattern": {
+      "gated": true
+    },
+    "report-PV08-subscription-pattern": {
+      "gated": true
+    },
+    "report-PV10-helm-pre-existing": {
+      "gated": true
+    },
+    "report-PV11-retry-count": {
+      "gated": true
+    },
+    "report-PV12-github-script": {
+      "gated": true
+    },
+    "report-PV13-generated-yaml": {
+      "gated": true
+    },
+    "report-PV16-pruned-package": {
+      "gated": true
+    },
+    "report-PV17-warning-order": {
+      "gated": true
+    },
+    "report-PV19-repeated-transient": {
+      "gated": true
+    },
+    "report-PV20-denied-content": {
+      "gated": true
+    }
+  }
+}

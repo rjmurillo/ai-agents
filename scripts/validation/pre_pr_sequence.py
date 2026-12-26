@@ -178,7 +178,6 @@ from checks_tooling import (
     validate_markdown_lint,
     validate_nl_structural_debt_ratchet,
     validate_path_normalization,
-    validate_planning_artifacts,
     validate_rule_scope_declarations,
     validate_session_end,
     validate_skill_artifact_flow_declarations,
@@ -705,12 +704,6 @@ _SEQUENCE: tuple[_Gate, ...] = (
         _root_only(validate_path_normalization),
         skip_when_quick=True,
         already_run_by="path-normalization",
-    ),
-    _Gate(
-        "Planning Artifacts",
-        _root_only(validate_planning_artifacts),
-        skip_when_quick=True,
-        already_run_by="planning-artifacts",
     ),
     _Gate("Agent Drift Detection", _root_only(validate_agent_drift), skip_when_quick=True),
     # Changed-together sibling check; cheap, always on.

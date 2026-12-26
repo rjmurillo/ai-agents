@@ -45,7 +45,12 @@ permission from a missing or invalid ledger.
    effort, and recent request outcomes. Use only a forecasting window and
    threshold defined by the router. Missing or stale inputs defer the choice
    to June.
-   Keep the director on Codex `gpt-6.2-sol` with `reasoningEffort: high`.
+   Keep the director on Codex `gpt-6.2-sol` with `reasoningEffort: high`. When a
+   scheduled run fails to start, or ends on a Codex quota or provider error,
+   June switches the scheduled task to `claudeAgent` `claude-opus-5-6` with
+   `effort: high`. June switches it back when the router's quota evidence shows
+   usable Codex quota, and records each switch and its cause in June's report.
+   The director never waits for OpenAI quota.
    Except for a fallback switch, if the table, permitted row, or usable quota
    evidence is missing, defer that dispatch and include the reason in June's report. The charter's
    routing decision takes precedence over the standalone dispatch formula.

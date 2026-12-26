@@ -70,10 +70,11 @@ apply here too. This cohort also made a directly observed finding, in
 ancestry back to PR #5418 (`4e33c4baa`): the `FAST_STAGE_RAN_ENV` skip
 mechanism. `run_all_validations` in `scripts/validation/pre_pr_sequence.py` reads
 `fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"`.
-`lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-`tests/validation/test_pre_pr_sequence_registry.py:204-211` defines
-`FAST_STAGE_DUPLICATES`, four gate names (Count Ratchets moved to
-`CI_OWNED_GATES` on 2026-11-27, ADR-104). This is a first-hand production
+`lefthook.yml:691` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+`tests/validation/test_pre_pr_sequence_registry.py:202-208` defines
+`FAST_STAGE_DUPLICATES`, three gate names (Count Ratchets moved to
+`CI_OWNED_GATES` on 2026-11-27, ADR-104; Planning Artifacts was deleted on
+2026-12-25). This is a first-hand production
 signal, not a cited claim: this cohort read the code and confirmed it.
 
 ### Q6 Future-fit
@@ -111,7 +112,7 @@ accumulate without one place recording what was already checked.
 
 - Connected entity: `scripts/validation/pre_pr_sequence.py`'s
   `already_run_by` mechanism (`FAST_STAGE_DUPLICATES`: Count Ratchets,
-  Unreachable Code Detection, Path Normalization, Planning Artifacts,
+  Unreachable Code Detection, Path Normalization, Planning Artifacts (removed 2026-12-25),
   Em/en-dash Prohibition). Adjudication: in-scope. This is the ledger's
   first concrete KEEP row (Acceptance Criteria below).
 - Connected entity: `.project-toolkit/architecture/ADR-100-retire-pr-size-ceilings.md`
@@ -246,8 +247,8 @@ not a running system.
       recorded, THE SYSTEM SHALL classify it `KEEP`.
       Evidence citations: the fast-stage skip loop in
       `scripts/validation/pre_pr_sequence.py`,
-      `lefthook.yml:703`, and
-      `tests/validation/test_pre_pr_sequence_registry.py:204-333`.
+      `lefthook.yml:691`, and
+      `tests/validation/test_pre_pr_sequence_registry.py:202-330`.
       THE SYSTEM SHALL NOT propose a deletion PR for this mechanism SO
       THAT the already-fixed finding is recorded rather than re-solved
       (DR3, this REQ's motivating example).
