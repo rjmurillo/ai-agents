@@ -63,8 +63,9 @@ and any analyzer config over personal preference.
   Management (`Directory.Packages.props`) so versions live in one place.
 - On the .NET 9 SDK or later, run `dotnet build -check` in CI to review the project and
   build files (`BC` codes), with `DOTNET_CLI_USE_MSBUILD_SERVER=false`. On SDK 11.0.100
-  a warm MSBuild server hides the reports. By default, the property rules skip imported
-  files such as `Directory.Build.props`. To include them, set
+  a warm MSBuild server hides the reports. By default, the property rules cover the
+  project file only, so BC0201 misses an undefined property that an imported file such as
+  `Directory.Build.props` reads. To cover imported files, set
   `build_check.BC0201.scope = work_tree_imports` under `[*.csproj]` in `.editorconfig`,
   and the same for BC0202. Under `[*.props]` the setting has no effect.
 - xUnit or NUnit for tests, with `Moq` or `NSubstitute` at boundaries only; do not
