@@ -36,7 +36,7 @@ You get a findings table with one row per axis, a final verdict line, and an opt
 | --- | --- |
 | Findings table | Columns: Axis, Verdict, Selection, Emoji, Summary. Skipped axes show their reason. |
 | Final verdict | `PASS`, `WARN`, `CRITICAL_FAIL`, or `UNKNOWN`, merged from all axes. |
-| Correctness row | An always-on `correctness` row from the code-review pass. |
+| Correctness row | An always-on `correctness` row from the code-review pass. The skill gives the reviewer the path of its review contract. |
 | Citation preflight line | The result of the check that runs before the axes, printed under the table. Hermes has no such line. |
 | CodeQL status line | Printed under the table when the `security` axis ran. |
 | Flagged notes | After round 1 only: findings that do not count toward the verdict. |
