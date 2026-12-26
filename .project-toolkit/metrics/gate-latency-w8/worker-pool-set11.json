@@ -1,0 +1,725 @@
+{
+  "set": 11,
+  "runs": [
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 0,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": false,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 1,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 2,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 3,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 4,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "markdown",
+      "pair": 5,
+      "fixture_sha": "782bf331884749bbbad11e6d690c278131016950",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 0,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": false,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 1,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 2,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 3,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 4,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 5,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 6,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 7,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 8,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 9,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 10,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 11,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 12,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 13,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 14,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 15,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 16,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 17,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 18,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 19,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 20,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 21,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 22,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 23,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "python",
+      "pair": 24,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 0,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 1,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": false,
+      "session_stopped_here": true,
+      "hook_exit": 1,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 2,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 3,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 4,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 5,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 6,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 7,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 8,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 9,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 10,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": false,
+      "discarded_for_load": true,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 11,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 12,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "warm",
+      "change_class": "workflows",
+      "pair": 13,
+      "fixture_sha": "13d9db2228666f4f8c0659b4fdc9cebe33c286eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "cold",
+      "change_class": "python",
+      "pair": 1,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "cold",
+      "change_class": "python",
+      "pair": 2,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    },
+    {
+      "sample": "cold",
+      "change_class": "python",
+      "pair": 3,
+      "fixture_sha": "f98ac75f049bcf89b989fb1996ce364b82cfa5eb",
+      "scored": true,
+      "discarded_for_load": false,
+      "session_stopped_here": false,
+      "hook_exit": 0,
+      "worker_pool": {
+        "workers": 8,
+        "gates_offered": 132,
+        "gates_run_in_caller": []
+      }
+    }
+  ]
+}

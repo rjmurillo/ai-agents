@@ -653,3 +653,15 @@ The resume runs only the cold `python` sample with the same driver and rules.
 The driver keeps each recorded run, so it runs pair 3. The person who resumes
 it read the wall times in the session log before the resume. No run is
 dropped or made again because of them.
+
+**Note, 2026-12-26, after the runs of set 11.** The registration above says
+that the tables of set 10 stay in `gate-latency-w8-results.md` until the
+records of set 11 replace them. The commit that adds this note replaced
+them. The session ended at 23:36 UTC on 2026-12-25 with no second stop of an
+arm B run. `gate-latency-w8-results.md` gives the unexplained stop, the arm A
+run that failed, the ten discarded pairs and every wait that ran out. The
+last move of `origin/main` in the session went to `d2b3e8151d` (2026-12-25).
+In the range `1ccf63a751..d2b3e8151d` six commits change files under the
+paths of the void rule: `262689f336`, `e5c80c3944`, `770a194f63`,
+`342ed3e9d7` and `73fb79823f` of 2026-12-24, and `026d9f4bd5` of 2026-12-25.
+Neither arm holds them.
