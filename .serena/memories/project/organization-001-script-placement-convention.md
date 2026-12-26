@@ -12,9 +12,10 @@ placed in scripts/ following the PowerShell conventions of the time; duplicate i
 .agents/utilities/ removed to maintain single source of truth. Corrected 2026-07-28: the
 statement previously said `scripts/` only, which was false. Six validators live under
 `build/scripts/` (`validate_install_parity.py`, `validate_path_normalization.py`,
-`validate_planning_artifacts.py`, `validate_plugin_manifests.py`,
+`validate_agent_matrix_refs.py`, `validate_plugin_manifests.py`,
 `validate_plugin_version_bump.py`, `validate_templates_schema.py`) because they validate
-generator output and run in the build pipeline, not at runtime.
+generator output and run in the build pipeline, not at runtime. List corrected 2026-12-25:
+`validate_planning_artifacts.py` was deleted and `validate_agent_matrix_refs.py` was missing.
 
 **Atomicity**: 95%
 
