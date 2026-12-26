@@ -69,6 +69,9 @@ none is found, ask what to plan rather than inferring it.
 
 **Delegation on each host.** "Delegate to the `X` agent" means the host's subagent tool: Claude Code `Task` with `subagent_type="X"`; Copilot CLI `task` with `agent_type="project-toolkit:X"`; Codex `spawn_agent` with `agent_type="X"`, plus `fork_turns="none"` when the agent reviews or judges work (the default hands it your whole history); Muse Code `subagent_spawn` with `role="X"` and an `objective`, plus `worktree_isolation: true` for an agent that writes files. If the host has no subagent tool, or no `X` agent is installed, run the step yourself in this session.
 
+If this work adds or changes an externally visible member of a .NET library that others reference, or an HTTP contract with outside callers, first read `references/dotnet-api-design.md` or `references/rest-api-design.md` in the `software-engineering-library` skill, even when you know the topic. The .NET file records measured .NET 11 tool limits. If that skill is not installed, use the Microsoft Learn framework design guidelines, or `azure/Guidelines.md` or `graph/GuidelinesGraph.md` in `microsoft/api-guidelines`. Skip this for code whose only callers are built and deployed with it.
+Then give the contract design and the compatibility check their own tasks and done definitions.
+
 1. Read the spec or issue. Carry forward prior-art citations and coverage gaps.
    For missing rationale, use `memory-search` or the `memory` recall procedure.
    When both are absent, try scoped recall, repository memory, or Git history.

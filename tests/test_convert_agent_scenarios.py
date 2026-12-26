@@ -28,12 +28,12 @@ _T = TypeVar("_T")
 
 MAPPED_FILES = 14
 SOURCE_FILES = 21
-SCENARIO_TOTAL = 156
+SCENARIO_TOTAL = 161
 RETIRED_TOTAL = 18
 AGENT_COUNT = 11
 
 PER_AGENT = {
-    "analyst": 14, "architect": 8, "code-reviewer": 9, "code-simplifier": 8, "critic": 8,
+    "analyst": 14, "architect": 13, "code-reviewer": 9, "code-simplifier": 8, "critic": 8,
     "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 15, "qa": 9, "security": 13,
     "silent-failure-hunter": 5,
 }  # fmt: skip

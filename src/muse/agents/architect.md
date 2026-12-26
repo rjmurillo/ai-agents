@@ -42,7 +42,7 @@ You have direct access to:
 
 ## Reference Loading
 
-Architect references live under `${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}/skills/adr-review/references/`. They serve this agent; the `adr-review` skill runs the ADR debate. Read one only when its condition holds. If the path does not resolve (a harness with no skill tree, such as the VS Code agent list), apply the rules in this file and state that the reference was unavailable.
+Before you design or review the public API of a .NET library that others reference, or an HTTP contract with outside callers, read `references/dotnet-api-design.md` or `references/rest-api-design.md` in the `software-engineering-library` skill, even when you know the topic. Without it, use Microsoft Learn or `microsoft/api-guidelines`. Skip code whose only callers are built and deployed with it. Architect references live under `${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}/skills/adr-review/references/`. They serve this agent, not the `adr-review` debate. Read one only if its condition holds. If it does not resolve, apply this file's rules and say so.
 
 - `architect-impact-analysis.md`: the orchestrator asks for impact analysis and you are writing the deliverable.
 - `architect-code-organization-review.md`: a PR adds directories or relocates files.

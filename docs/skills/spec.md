@@ -81,6 +81,8 @@ While the architecture is still open, a reframing check runs with Q2. End the Q2
 
 **Step 0.5: memory-first gate.** Searches prior art before new spec work. It halts when the blast-radius count meets the mode threshold (2 or more in human mode, 3 or more in auto mode), or when a risky change type (such as removing an ADR constraint) has no prior record or citation. The full trigger list is the halt criteria table in [`spec-prior-art-schema.md`](../../src/claude/skills/spec/references/spec-prior-art-schema.md). Check 9e can also halt a Tier 5 spec that contradicts the elicited operating model. Finding that prior work already answers the question does not halt it. Read [`references/step-0-5-memory-gate.md`](../../src/claude/skills/spec/references/step-0-5-memory-gate.md) before running it, because the halt conditions are the point.
 
+**API contract check.** After Step 0.5, when the work changes the public API of a .NET library, or an HTTP contract with outside callers, the skill reads the matching reference in [`software-engineering-library`](software-engineering-library.md) before it writes a requirement. The contract, one house style, and the compatibility effect then become requirements.
+
 **Evaluation axes.** Problem clarity, requirement testability, completeness, traceability (REQ to DESIGN to TASK), and feasibility.
 
 **Step 6: spec files.** Step 6 follows [`spec-generator.md`](../../src/claude/skills/spec/references/spec-generator.md), a reference the skill reads in full before it writes any spec file. It carries the EARS rules and the schema gate. The validator command sits in Step 6 of `SKILL.md`, because Claude Code expands the plugin-root token there and not in a reference. Each requirement uses one behavior in this shape:
