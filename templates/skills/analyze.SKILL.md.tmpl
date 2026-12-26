@@ -19,7 +19,7 @@ metadata:
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan routes bug and error triage requests to analyze before build
+    trigger: autoplan's long-tail resolver matches a codebase, architecture, or code smell analysis request
     user-facing: true
 ---
 

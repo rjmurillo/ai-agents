@@ -804,14 +804,14 @@ def _software_engineering_library_route(
     request: str,
     discovered_evidence: str,
 ) -> tuple[str | None, str | None]:
-    """Offline proxy for the autoplan to analyze to skill route.
+    """Offline proxy for the autoplan to debug to skill route.
 
     The test reads the real routing surfaces. It does not trust the fixture's
-    declared target path, so removing the autoplan row, analyze handoff, or
+    declared target path, so removing the autoplan row, debug handoff, or
     frontmatter trigger breaks the route.
     """
     autoplan = _read_text(".claude/skills/autoplan/SKILL.md").lower()
-    analyze = _read_text(".claude/skills/analyze/SKILL.md").lower()
+    debug = _read_text(".claude/skills/debug/SKILL.md").lower()
     library = _read_text(".claude/skills/software-engineering-library/SKILL.md").lower()
     combined = f"{request} {discovered_evidence}".lower()
 
@@ -841,9 +841,10 @@ def _software_engineering_library_route(
             "bulkhead",
         )
     )
-    bug_to_analyze = "fix " in request.lower() and "skill: analyze" in autoplan
-    analyze_discovers_risk = any(
-        trigger in combined and trigger in analyze and trigger in library
+    bug_to_debug = "fix " in request.lower() and "skill: debug" in autoplan
+    debug_hands_over = "untested legacy code | `software-engineering-library`" in debug
+    debug_finds_risk = any(
+        trigger in combined and trigger in library
         for trigger in (
             "low test coverage",
             "old file",
@@ -859,7 +860,7 @@ def _software_engineering_library_route(
             "module interface shape",
         )
     )
-    if not (direct_trigger or (bug_to_analyze and analyze_discovers_risk)):
+    if not (direct_trigger or (bug_to_debug and debug_hands_over and debug_finds_risk)):
         return None, None
 
     reference_signals = (
