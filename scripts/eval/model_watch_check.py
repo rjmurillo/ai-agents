@@ -43,7 +43,7 @@ from model_watch_report import (
 from model_watch_run import redact_text
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from model_watch_gate import LiveGate
     from model_watch_issues import GitHubIssues
@@ -65,6 +65,8 @@ class Tools(NamedTuple):
     fetch: Fetch
     issues: GitHubIssues | None
     gate: LiveGate
+    # Registry, model id, and ISO date to the "Recorded behavior" line.
+    fidelity: Callable[[Registry, str, str], str | None]
 
 
 def _release_order(model: NewModel) -> tuple[bool, str, str]:
@@ -217,7 +219,10 @@ def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Re
                 _record_partial(new, rows, report, handled, tools)
                 raise
         entry = _entry(new, rows, existing=new.model in handled)
+        # The entry goes in first, so a fault in the grade cannot drop paid rows.
         report["new_models"].append(entry)
+        if line := tools.fidelity(registry, new.model, report["checked_at"][:10]):
+            entry["fidelity"] = line
         _file_issue(entry, opts, tools, report["checked_at"])
 
 

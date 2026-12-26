@@ -1,0 +1,117 @@
+{
+  "digest": "sha256:ba2475cac6d6d01098acbead212f27fc401424124cd085bd19c24c2a9cda25f3",
+  "effort": "high",
+  "gradeable": false,
+  "graded_source": "hub",
+  "kind": "model",
+  "metrics": {
+    "completeness": 0.984,
+    "failure_modes": null,
+    "fresh_tokens_per_session_p50": 501095.0,
+    "models": null,
+    "output_tokens_p50": 170.0,
+    "output_tokens_p90": 419.0,
+    "pr_session_rate": null,
+    "request_error_rate": 0.0011,
+    "requests": 21520,
+    "sessions": 58,
+    "tool_calls": null,
+    "tool_error_rate": null,
+    "tool_share": null
+  },
+  "name": "gpt-6.3-astra",
+  "schema_version": 1,
+  "sources": {
+    "hindsight": {
+      "reason": "Its session documents are uploads of these same transcripts, under the same session ids. Counting them would count each session twice.",
+      "status": "not_used"
+    },
+    "hub": {
+      "metrics": {
+        "completeness": 0.984,
+        "failure_modes": null,
+        "fresh_tokens_per_session_p50": 501095.0,
+        "models": null,
+        "output_tokens_p50": 170.0,
+        "output_tokens_p90": 419.0,
+        "pr_session_rate": null,
+        "request_error_rate": 0.0011,
+        "requests": 21520,
+        "sessions": 58,
+        "tool_calls": null,
+        "tool_error_rate": null,
+        "tool_share": null
+      },
+      "population": "every hub request of the pick that names a session, all clients and projects",
+      "query": {
+        "pick": "gpt-6.3-astra@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
+      "status": "present"
+    },
+    "transcripts": {
+      "reason": "they hold only the runs of this model inside Claude Code",
+      "status": "not_used"
+    }
+  },
+  "stability": [
+    {
+      "left": 29,
+      "limit": ">= 30",
+      "name": "sessions",
+      "right": 29,
+      "status": "fail"
+    },
+    {
+      "left": 0.9843,
+      "limit": ">= 0.95",
+      "name": "completeness",
+      "right": 0.9838,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "differ by <= 0.05",
+      "name": "tool_error_rate",
+      "right": null,
+      "status": "unavailable"
+    },
+    {
+      "left": 0.0008,
+      "limit": "differ by <= 0.05",
+      "name": "request_error_rate",
+      "right": 0.0014,
+      "status": "pass"
+    },
+    {
+      "left": 184.0,
+      "limit": "ratio 0.67 to 1.5",
+      "name": "output_tokens_p50",
+      "right": 158.0,
+      "status": "pass"
+    },
+    {
+      "left": null,
+      "limit": "distance <= 0.25",
+      "name": "tool_share",
+      "right": null,
+      "status": "unavailable"
+    }
+  ],
+  "unavailable": {
+    "failure_modes": "the hub request view records no tool call and no pull request",
+    "models": "every hub request of a pick has the model of the pick",
+    "pr_session_rate": "the hub request view records no tool call and no pull request",
+    "tool_calls": "the hub request view records no tool call and no pull request",
+    "tool_error_rate": "the hub request view records no tool call and no pull request",
+    "tool_share": "the hub request view records no tool call and no pull request",
+    "usd": "no store records a dollar charge (router/GAPS.md, dollar cost row)",
+    "verified_merge_rate": "no store binds a session to a merged head (router/GAPS.md, PR outcome row)"
+  },
+  "version": "2026-12-12_2026-12-26",
+  "window": {
+    "end": "2026-12-26",
+    "start": "2026-12-12"
+  }
+}
