@@ -65,7 +65,8 @@ and any analyzer config over personal preference.
   build files (`BC` codes), with `DOTNET_CLI_USE_MSBUILD_SERVER=false`. On SDK 11.0.100
   a warm MSBuild server hides the reports. By default, the property rules skip imported
   files such as `Directory.Build.props`. To include them, set
-  `build_check.BC0201.scope = work_tree_imports` in `.editorconfig`, and the same for BC0202.
+  `build_check.BC0201.scope = work_tree_imports` under `[*.csproj]` in `.editorconfig`,
+  and the same for BC0202. Under `[*.props]` the setting has no effect.
 - xUnit or NUnit for tests, with `Moq` or `NSubstitute` at boundaries only; do not
   mock the type under test. Name tests `Method_State_ExpectedOutcome`.
 - Treat analyzer and StyleCop warnings as errors in CI. Fix the cause, do not
