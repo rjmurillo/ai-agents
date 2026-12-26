@@ -115,20 +115,24 @@ def test_before_runs_on_other_code_do_not_dilute_the_failure_rate() -> None:
 
 
 @pytest.mark.parametrize(
-    ("change", "attested"),
-    [({}, False), ({"manual": True}, True), ({"code": None}, True)],
+    ("change", "reasons"),
+    [
+        ({}, []),
+        ({"manual": True}, ["R6 was observed, not run"]),
+        ({"code": None}, ["the record was started outside a git repository"]),
+    ],
 )
-def test_attested_marks_what_the_script_did_not_see(change: dict, *, attested: bool) -> None:
+def test_attested_names_what_the_script_did_not_see(change: dict, reasons: list[str]) -> None:
     record = proven(run(6, "after", 20, 0, "green", **change))
-    expect_equal(rules.is_attested(record, "done"), attested)
+    expect_equal(rules.typed_steps(record, "done"), reasons)
 
 
 def test_an_unused_typed_run_does_not_lower_the_verdict() -> None:
     typed = run(7, "experiment", 1, 0, manual=True)
     record = proven(run(6, "after", 20, 0, "green"), typed)
-    expect(not rules.is_attested(record, "done"), "wrong verdict")
+    expect_equal(rules.typed_steps(record, "done"), [])
     record["cause"]["evidence"].append("run:R7")
-    expect(rules.is_attested(record, "done"), "wrong verdict")
+    expect_equal(rules.typed_steps(record, "done"), ["R7 was observed, not run"])
 
 
 def test_a_file_the_check_wrote_later_is_not_the_fix() -> None:
@@ -145,7 +149,8 @@ def test_an_environment_fix_counts_only_the_runs_after_it_and_is_attested() -> N
     record = proven(run(6, "after", 20, 9), run(8, "after", 20, 0))
     record["fix"] = {"seq": 7, "outside_tree": "removed the flag file"}
     expect_equal(rules.done_gaps(record, {"a.py": "red"}), [])
-    expect(rules.is_attested(record, "done"), "wrong verdict")
+    reasons = ["the fix is outside the tree: removed the flag file"]
+    expect_equal(rules.typed_steps(record, "done"), reasons)
 
 
 def test_a_flake_seen_after_the_fix_raises_the_bar_for_the_next_edit() -> None:

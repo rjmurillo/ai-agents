@@ -186,21 +186,24 @@ def done_gaps(record: Record, code: Code | None) -> list[str]:
     return [*gaps, *_after_gaps(record, code)] if reproduction(record) else gaps
 
 
-def is_attested(record: Record, gate: str) -> bool:
-    """Look for steps that the script did not see, under a gate that holds.
+def typed_steps(record: Record, gate: str) -> list[str]:
+    """Name what the script did not see, under a gate that holds.
 
     Returns:
-        Whether the gate rests on a typed observation, or on a fix that no snapshot
-        shows because it is outside the tree or outside git.
+        One reason for each typed observation, and for a fix that no snapshot shows.
+        An empty list means that the script saw every step.
     """
     cause = record["cause"]
     cited = {item.removeprefix("run:") for item in cause["evidence"]}
     cited |= {h["run"] for h in record["hypotheses"] if h["id"] == cause["hypothesis"]}
-    used = [run for run in record["runs"] if run["id"] in cited]
-    used += [run for run in reproduction(record) if run["hits"]]
-    unseen = [run["manual"] for run in used]
+    cited |= {run["id"] for run in reproduction(record) if run["hits"]}
+    reasons = []
     if gate == "done":
         after = _after_runs(record)
-        unseen += [run["manual"] or run["code"] is None for run in after]
-        unseen.append(record["fix"]["outside_tree"] is not None)
-    return any(unseen)
+        cited |= {run["id"] for run in after}
+        if record["fix"]["outside_tree"]:
+            reasons.append(f"the fix is outside the tree: {record['fix']['outside_tree']}")
+        elif after[-1]["code"] is None:
+            reasons.append("the record was started outside a git repository")
+    typed = [run["id"] for run in record["runs"] if run["id"] in cited and run["manual"]]
+    return [*reasons, *(f"{name} was observed, not run" for name in typed)]

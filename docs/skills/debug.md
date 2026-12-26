@@ -35,7 +35,7 @@ A short report: the cause at a file and line, the experiment that proves it, the
 | Verdict | Meaning |
 | --- | --- |
 | `PROVEN` | The script ran every command the verdict rests on. The agent still judges whether a result matches its prediction |
-| `ATTESTED` | At least one step rests on something the agent typed, such as what a dashboard showed. The same holds for a fix outside the tree, or code outside git |
+| `ATTESTED` | At least one step rests on something the agent typed, such as what a dashboard showed. The same holds for a fix outside the tree, or code outside git. The script prints one `TYPED:` line for each reason |
 | `UNPROVEN` | A step has no evidence. The script prints one `GAP:` line for each |
 
 ## Advanced use

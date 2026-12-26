@@ -302,7 +302,10 @@ def _report(record: Record, gate: str, gaps: list[str]) -> int:
         return EXIT_EVIDENCE
     if gate == "done" and (files := rules.changed_files(record)):
         print(f"CHANGED: {', '.join(files)} between the red and the green run")
-    print(f"VERDICT: {'ATTESTED' if rules.is_attested(record, gate) else 'PROVEN'}")
+    typed = rules.typed_steps(record, gate)
+    for reason in typed:
+        print(f"TYPED: {reason}")
+    print(f"VERDICT: {'ATTESTED' if typed else 'PROVEN'}")
     return EXIT_OK
 
 

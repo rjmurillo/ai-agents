@@ -73,11 +73,11 @@ python3 "<folder that holds this SKILL.md>/scripts/debug_record.py" check --gate
 | Record the fix | `fix --change T` plus `--test PATH` or `--no-test WHY`; add `--outside-tree WHY` for a config or environment fix |
 | Gate | `check --gate cause\|done` |
 
-Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read each `GAP:` line. Exit 2: usage, an unreadable record, a git failure, or a command that cannot start. `NOT_COUNTED:` names files that the check itself writes.
+Open the record before your first edit. Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read each `GAP:` line. Exit 2: usage, an unreadable record, a git failure, or a command that cannot start. `NOT_COUNTED:` names files that the check itself writes.
 
 Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
 
-The default record belongs to the current repository, and `start` prints its path. From a scratch copy or another worktree, pass that path to `--record`. If no folder is writable, run the same steps by hand, quote their output, and write "Verdict: not recorded".
+The default record belongs to the current repository, and `start` prints its path. From a scratch copy or another worktree, pass that path to `--record`. Runs you do by hand do not count toward a verdict. Only when `start` fails in every folder you can reach, do the same steps by hand, quote their output, and write "Verdict: not recorded".
 
 ## Process
 
@@ -147,7 +147,7 @@ In the ai-agents repository, start a red gate, a blocked push, or a hook failure
 ## Report
 
 ```text
-Cause: <path:line> does <what> when <condition>, so <symptom>. Introduced by <commit, or unknown>.
+Cause: <path:line> does <what> when <condition>, so <symptom>. Introduced by <commit, red on it and green on its parent; or unknown>.
 Proof: <experiment> gave <result>; it would have given <other result> if this were wrong.
 Fix: <change, test>. Or: proposed only.
 Verified: `<command>` red <x of n> before, green <n of n> after. Verdict: <script verdict>.
@@ -155,7 +155,7 @@ Ruled out: <hypothesis: evidence>
 Not checked: <gap>
 ```
 
-`PROVEN` means the script ran every command the verdict rests on. Whether a result matches the prediction is still your judgment, so quote the result. `ATTESTED` rests in part on something you typed, on a fix outside the tree, or on code outside git: say so. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
+`PROVEN` means the script ran every command the verdict rests on. Whether a result matches the prediction is still your judgment, so quote the result. `ATTESTED` rests in part on something you typed, on a fix outside the tree, or on code outside git. Each `TYPED:` line names one reason: repeat it. On `UNPROVEN`, write "suspected cause" and name the experiment that would settle it.
 
 ## Verification
 
