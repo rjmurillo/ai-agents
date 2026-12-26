@@ -8,6 +8,8 @@ or from a negative control, never invented.
 
 from __future__ import annotations
 
+import pytest
+
 from scripts.metrics import lefthook_summary as ls
 from tests.metrics.gate_latency_helpers import (
     NEGATIVE_CONTROL_STDOUT,
@@ -101,3 +103,58 @@ def test_edge_trailing_non_job_line_after_summary_stops_parsing() -> None:
     )
     samples, _reported = ls.parse_summary(stdout)
     assert [s.name for s in samples] == ["only-job"]
+
+
+# --- Lefthook 2.3 totals line and table ---------------------------------------
+
+_STDOUT_2_3 = (
+    "\u2502 bad-job \u203a exit status 1\n"
+    "\u2717 1 failed \u00b7 2 passed \u00b7 1 skipped \u00b7 1.21s\n"
+    "  \u25cb sk        \u00b7 by condition\n"
+    "  \u2713 good-job  \u00b7 1ms         \n"
+    "  \u2713 grp       \u00b7 1.20s       \n"
+    "    \u2713 m1      \u00b7 1.20s       \n"
+    "  \u2717 bad-job   \u00b7 <1ms        \n"
+)
+
+
+def test_positive_parse_summary_reads_the_2_3_table() -> None:
+    samples, reported = ls.parse_summary(_STDOUT_2_3)
+
+    rows = [(s.name, s.seconds, s.status, s.depth, s.is_group) for s in samples]
+    expected = [
+        ("good-job", 0.001, "pass", 0, False),
+        ("grp", 1.2, "pass", 0, True),
+        ("m1", 1.2, "pass", 2, False),
+        ("bad-job", 0.0, "fail", 0, False),
+    ]
+    if reported != pytest.approx(1.21) or rows != expected:
+        pytest.fail(f"parsed {reported} and {rows}")
+
+
+def test_negative_a_2_3_row_with_no_known_duration_gives_no_sample() -> None:
+    stdout = (
+        "\u2717 2 failed \u00b7 1 passed \u00b7 1.21s\n"
+        "  \u2717 never-ran  \u00b7 group must have `jobs`\n"
+        "  \u2717 new-unit   \u00b7 2m\n"
+        "  \u2713 ran        \u00b7 1.21s\n"
+    )
+    samples, _reported = ls.parse_summary(stdout)
+    if [s.name for s in samples] != ["ran"]:
+        pytest.fail(f"parsed {samples}")
+
+
+def test_edge_a_totals_line_printed_by_a_job_does_not_win() -> None:
+    stdout = (
+        "\u2713 9 passed \u00b7 5ms\n  \u2713 fake  \u00b7 5ms\n"
+        "\u2713 1 passed \u00b7 1ms\n  \u2713 real  \u00b7 1ms\n"
+    )
+    samples, reported = ls.parse_summary(stdout)
+    if [s.name for s in samples] != ["real"] or reported != pytest.approx(0.001):
+        pytest.fail(f"parsed {reported} and {samples}")
+
+
+def test_negative_parse_summary_ignores_2_3_rows_with_no_totals_line() -> None:
+    parsed = ls.parse_summary("  \u2713 good-job  \u00b7 1ms\n")
+    if parsed != ([], None):
+        pytest.fail(f"parsed {parsed}")

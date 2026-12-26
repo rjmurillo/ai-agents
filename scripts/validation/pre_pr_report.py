@@ -168,18 +168,27 @@ def summary_payload(summary: AggregateOutcome) -> dict[str, Any]:
     return payload
 
 
-def write_summary_json(summary: AggregateOutcome, destination: str) -> None:
+def write_summary_json(
+    summary: AggregateOutcome,
+    destination: str,
+    worker_pool: dict[str, int | list[str]] | None = None,
+) -> None:
     """Write the machine-readable summary when a destination was given.
 
     A write failure is reported and does not change the gate's verdict: the
     summary is a report of the run, not part of it.
+
+    ``worker_pool`` is what ``pre_pr_jobs.PoolUse.summary`` returns. It is
+    written under the key ``worker_pool``, so the record of a run shows how
+    many workers it had and which gates ran in the calling process instead.
     """
     if not destination:
         return
+    payload = summary_payload(summary)
+    if worker_pool is not None:
+        payload["worker_pool"] = worker_pool
     try:
-        Path(destination).write_text(
-            json.dumps(summary_payload(summary), indent=2) + "\n", encoding="utf-8"
-        )
+        Path(destination).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
         print(f"[WARNING] could not write summary JSON to {destination}: {exc}", file=sys.stderr)
         return

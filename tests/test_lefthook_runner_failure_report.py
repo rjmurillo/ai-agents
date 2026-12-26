@@ -78,6 +78,61 @@ def test_split_output_keeps_the_reason_lefthook_gives_for_a_job_that_never_ran()
     assert report_module.split_output(text) == (text, ["range-check"])
 
 
+# Captured from Lefthook 2.3.3 with `output: [failure]`, colors off.
+_TABLE_2_3 = (
+    "\u2502 grp \u203a deep \u203a exit status 2\n"
+    "  \u2717 range-check  \u00b7 3ms \u00b7 error replacing {files}: exit status 128   \n"
+    "  \u2717 emptygrp     \u00b7 group must have `jobs`     \n"
+    "  \u2717 grp          \u00b7 1ms      \n"
+    "    \u2717 deep       \u00b7 1ms      \n"
+    "  \u2717 group #4     \u00b7 <1ms      \n"
+    "    \u2717 inner      \u00b7 <1ms      \n"
+    "  \u2717 hung         \u00b7 1.00s \u00b7 timeout (1s)\n"
+)
+
+
+def test_split_output_reads_the_2_3_table_and_keeps_rows_that_give_a_reason() -> None:
+    shown, jobs = report_module.split_output(_TABLE_2_3)
+
+    kept = [
+        "exit status 128",
+        "group must have `jobs`",
+        "timeout (1s)",
+        "grp \u203a deep \u203a exit status 2",
+    ]
+    if jobs != ["range-check", "emptygrp", "grp", "deep", "inner", "hung"]:
+        pytest.fail(f"jobs: {jobs}")
+    if not all(text in shown for text in kept):
+        pytest.fail(f"lost a reason: {shown}")
+    if "    \u2717 deep" in shown or "group #4" in shown:
+        pytest.fail(f"kept a row without a reason: {shown}")
+
+
+def test_split_output_reads_a_colored_2_3_row() -> None:
+    text = (
+        "  \x1b[91m\u2717\x1b[m \x1b[91mft\x1b[m           \u00b7 \x1b[90m<1ms\x1b[m"
+        " \u00b7 \x1b[91mdo the thing\x1b[m      \n"
+    )
+
+    result = report_module.split_output(text)
+
+    if result != (text, ["ft"]):
+        pytest.fail(f"split: {result}")
+
+
+def test_split_output_ignores_cross_lines_that_are_not_table_rows() -> None:
+    text = (
+        "\u2717 2 failed \u00b7 1 passed \u00b7 1.21s\n"
+        "\u2717 Semgrep not installed\n"
+        "  \u2717 a test name with no separator\n"
+    )
+
+    result = report_module.split_output(text)
+
+    if result != (text, []):
+        pytest.fail(f"split: {result}")
+
+
 def test_report_names_stage_job_and_runnable_rerun() -> None:
     report = report_module.failure_report(COMMAND, ["run", "pre-commit"], 1, ["python-format"], [])
 

@@ -45,6 +45,20 @@ def note_once(message: str) -> None:
     print(message, file=sys.stderr)
 
 
-def reset_noted() -> None:
-    """Forget every printed note so the next run prints them again."""
+def reset_noted(printed: frozenset[str] = frozenset()) -> None:
+    """Forget every printed note so the next run prints them again.
+
+    ``printed`` are notes to count as printed from the start: a gate worker of
+    ``pre_pr_jobs`` passes what the caller of the run already printed.
+    """
     _noted.clear()
+    _noted.update(printed)
+
+
+def noted() -> frozenset[str]:
+    """A copy of the notes printed this run, for the gate workers of ``pre_pr_jobs``.
+
+    Returns:
+        A snapshot that remains unchanged when the process prints another note.
+    """
+    return frozenset(_noted)

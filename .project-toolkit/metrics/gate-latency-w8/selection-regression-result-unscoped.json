@@ -1,0 +1,118 @@
+{
+  "run_commit": "5e67f010ab029758744da113f375be6b09983928",
+  "run_date": "2026-12-15",
+  "seed_source": "local-full-suite",
+  "seed_attempt": {
+    "fetch_call": "testmon_seed.fetch_seed(repo_root) in the sample worktree, run before the build",
+    "output": "SeedResult(seeded=False, detail='no main push run has an unexpired testmon-db-5809359a89d729885c7ca52ae4348e51819d1c0abf625564f055671f0db66e5c artifact')",
+    "origin_main_at_fetch": "b22a41ed3ae7e199156b569865e7cb9c75dcc16e"
+  },
+  "seed_build": {
+    "command": "uv run --frozen python scripts/validation/testmon_seed_build.py",
+    "env": {
+      "AI_AGENTS_PYTEST_WORKER_CAP": "4",
+      "AI_AGENTS_TESTMON_NO_SEED": "1",
+      "AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS": "3300",
+      "GITHUB_OUTPUT": "scratch file"
+    },
+    "cwd_commit": "5e67f010ab029758744da113f375be6b09983928",
+    "started_utc": "2026-12-15T18:01:35Z",
+    "load_at_start": "7.46",
+    "exit_code": 1,
+    "wall_seconds": 1151,
+    "partition_results": [
+      "tests: 4 failed, 86404 passed, 183 skipped (1000.21 s)",
+      "tests/mutation: 120 passed (111.68 s)",
+      "safe_push and mutation_signal: 54 passed, 9 deselected (23.30 s)",
+      "pr_autofix: 28 passed (2.39 s)"
+    ],
+    "failed_tests_in_build": [
+      "tests/test_run_with_receipt_group_stop.py::TestTimedGroupStopOnEveryExit::test_sighup_to_a_timed_wrapper_stops_the_tree_and_exits_129",
+      "tests/test_validation_pre_pr.py::TestBuildParser::test_parser_declares_no_argument_the_runner_ignores",
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree",
+      "tests/validation/test_skill_rewrite_judge_paths.py::test_judge_paths_cover_every_imported_module[scripts/validation/check_skill_rewrite_evidence.py]"
+    ],
+    "ci_would_upload": false,
+    "ci_upload_rule": "pytest.yml uploads only when testmon_seed_build.py exits 0; this build exited 1.",
+    "pristine_copy": ".project-toolkit/scratch/w8/ac3/seed/testmondata.pristine",
+    "pristine_sha256": "4a0190e9fd0706bf6204ce6781507ccf430fd24f5de9e23b0a95724866d165d9",
+    "log": ".project-toolkit/scratch/w8/ac3/seed-build.log"
+  },
+  "seed_test_count": {
+    "test_execution_rows": 86796,
+    "file_fp_rows": 76270,
+    "how_counted": "sqlite3 count(*) on test_execution in the pristine copy; 4 rows have failed=1",
+    "pytest_totals_sum": "86404 + 4 + 183 + 120 + 54 + 28 = 86793 (passed, failed, skipped over all partitions)"
+  },
+  "selection_command": "uv run python scripts/validation/git_hook_policy.py pytest",
+  "selection_environment": {
+    "AI_AGENTS_variables_set_by_the_run": "none",
+    "AI_AGENTS_PROJECT_REPO": "1 (inherited from the agent shell, not set by the run)",
+    "set_inside_by_policy": "COVERAGE_CORE=ctrace, CLAUDE_PLUGIN_ROOT=<repo>/src/copilot-cli, per-lane TESTMON_DATAFILE",
+    "cwd": "<sample worktree>",
+    "budget_seconds": 180,
+    "database_location": "<worktree>/.testmondata, copied to .testmondata-lane0..2 per lane",
+    "seed_fetch_in_run": "skipped: a local .testmondata exists",
+    "run_writes_database": "lane copies are written; the base .testmondata sha256 was unchanged after every run"
+  },
+  "clean_tree_control": {
+    "exit_code": 1,
+    "wall_seconds": 41.8,
+    "selected_tests": 5684,
+    "load_at_start": 1.39,
+    "failed_tests": [
+      "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree",
+      "tests/test_validation_pre_pr.py::TestBuildParser::test_parser_declares_no_argument_the_runner_ignores",
+      "tests/validation/test_skill_rewrite_judge_paths.py::test_judge_paths_cover_every_imported_module[scripts/validation/check_skill_rewrite_evidence.py]"
+    ],
+    "log": ".project-toolkit/scratch/w8/ac3/control.log",
+    "budget_stop_line": false,
+    "partition_did_not_start": false,
+    "no_seed_notice": false,
+    "cold_deferral_notice": true,
+    "testmon_header_lines": [
+      "testmon: changed files: tests/test_safe_push_pr_branch.py, unchanged files: 4573, environment: default"
+    ],
+    "partition_lines": [
+      "pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 0 in 2.9s",
+      "pytest partition tests/test_pr_autofix_late_live_state_gate.py: exit 0 in 2.9s",
+      "pytest partition tests/mutation: exit 0 in 11.7s",
+      "pytest partition tests: exit 1 in 41.3s"
+    ],
+    "listed_tests_run_on_clean_tree": {
+      "S1": 0,
+      "S2": 0,
+      "S3": 0,
+      "S4": 1,
+      "S5": 0,
+      "S6": 0
+    },
+    "note": "S4 listed test test_the_live_closure_stays_clear_of_every_exempt_install_tree ran and failed on the clean tree, so it cannot show selection caught S4."
+  },
+  "items_files": [
+    "selection-regression-result-unscoped-items-S1-S3.json",
+    "selection-regression-result-unscoped-items-S4-S6.json"
+  ],
+  "caught": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6"
+  ],
+  "missed": [],
+  "notes": [
+    "Seed: the main artifact was not available (exact output in seed_attempt), so the seed was built locally with the CI seed job's env on the clean tree at 5e67f010ab. The build exited 1 (4 tests failed on the clean tree), so CI would not upload this database. It is a full-suite database that records 4 failed rows. I used it anyway and did not retry or edit any test.",
+    "Method: before each run I moved every .testmondata* file (base, lanes, wal, shm) into moved/<label>/ and copied the pristine seed back; its sha256 matched before every run. The base database was byte-identical after every run. Lane copies are written by each run.",
+    "Clean-tree control selected 5684 tests, not a few. testmon reported changed files: tests/test_safe_push_pr_branch.py against the seed. I did not find why that file counts as changed. Every item run also selected about 5760 to 5900 tests, so selected counts here are dominated by that baseline.",
+    "S4: test_the_live_closure_stays_clear_of_every_exempt_install_tree fails on the clean tree, so it is excluded from the verdict basis. S4 is CAUGHT by TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero, which the control did not run.",
+    "Every run exited 1 because of failing tests (the 3 control failures plus the regression tests). The exit code does not show a catch; the per-test result lines do.",
+    "Listed tests were matched as exact node ids against xdist result lines. A listed test counts as selected only when a PASSED or FAILED line names it.",
+    "AI_AGENTS_PROJECT_REPO=1 was present in the agent shell and was not removed. No other AI_AGENTS variable was set, so the worker cap was the default for a bare call. A comment in the pre-push part of lefthook.yml (the ADR-104 amendment of 2026-11-26) says local pytest runs on demand through this command, so the bare command is the real call. ADR-101 was not read for this run.",
+    "Load: every run started at or below 16.0 with no wait (see load_at_start). Wall seconds include any headroom wait before the budget clock; no run printed a budget stop line.",
+    "Deviation: step 5 asked for the control exactly as a real call does; there is no hook call to copy, so I used the documented bare command. The sample worktree .testmondata* files were moved to moved/final/ at the end so the tree has no leftover databases; git status is empty and HEAD is 5e67f010ab.",
+    "Earlier stale lane databases in the sample worktree (from the earlier scoped run) were moved to stale-testmon-from-earlier-run/ before the seed build. The prior modified result file was copied to prior-scoped-rerun.json.",
+    "The whole-suite seed came from this commit, so the regression tests were recorded against the fixed code; each item then reapplied the reverse patch of its fix commit with git apply -R. All six applied without error."
+  ]
+}
