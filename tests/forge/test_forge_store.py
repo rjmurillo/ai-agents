@@ -114,6 +114,21 @@ def test_two_builds_at_the_same_time_keep_one_whole_version(
     expect_equal([path.name for path in tmp_path.rglob("*.part")], [])
 
 
+def test_a_version_another_build_stored_first_is_not_called_stored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    link = os.link
+
+    def link_then_the_other_build(part: Path, path: Path) -> None:
+        link(part, path)
+        monkeypatch.setattr(os, "link", link)
+        Forge(tmp_path).add([profile(SHIP, work=LONGER)])
+
+    monkeypatch.setattr(os, "link", link_then_the_other_build)
+    with pytest.raises(ForgeError, match="exists with other content"):
+        Forge(tmp_path).add([profile(), profile(SHIP)])
+
+
 def test_an_edited_version_is_refused(tmp_path: Path) -> None:
     store = Forge(tmp_path)
     [path] = store.add([profile()])

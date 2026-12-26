@@ -9,15 +9,7 @@ import pytest
 
 from scripts.forge.build import build_all, build_profile, current_picks, select_subjects
 from scripts.forge.hub import parse_results
-from scripts.forge.measure import (
-    REQUIRED_CHECKS,
-    SessionTally,
-    compare,
-    grade,
-    halves,
-    holds,
-    measure,
-)
+from scripts.forge.measure import SessionTally, compare, grade, halves, holds, measure
 from scripts.forge.schema import MIN_SESSIONS, ForgeError, NotGradeableError, Subject, Window
 from scripts.forge.transcripts import session_ref
 from tests.forge.forge_helpers import (
@@ -40,6 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.forge.schema import Check
+    from scripts.friction_judge.schema import JsonValue
 
 
 def failed(checks: list[Check]) -> set[str]:
@@ -172,12 +165,23 @@ def test_a_window_whose_later_half_changed_is_not_gradeable() -> None:
     expect_equal(failed(built["stability"]), {"output_tokens_p50"})
 
 
+def test_a_hub_pick_whose_later_half_changed_is_not_gradeable() -> None:
+    whole, first, _ = hub_rows()
+    second: list[JsonValue] = [OTHER_PICK.slug, 2, 40, 100, 1, 99, 900, 990]
+    hub = parse_results(hub_results([whole, first, second]), [OTHER_PICK], WEEK)
+    built = build_profile(OTHER_PICK, WEEK, [], hub)
+    if built is None:
+        pytest.fail("no profile")
+    expect(not built["gradeable"], "an unstable pick is gradeable")
+    expect_equal(failed(built["stability"]), {"output_tokens_p50"})
+
+
 def test_a_baseline_without_output_tokens_fails_the_ratio() -> None:
     silent = measure([tally(i, Work(output=0)) for i in range(30)])
     expect("output_tokens_p50" in failed(compare(silent, silent)), "zero tokens passed")
 
 
-@pytest.mark.parametrize("name", REQUIRED_CHECKS)
+@pytest.mark.parametrize("name", ["sessions", "completeness", "output_tokens_p50"])
 def test_a_comparison_without_a_required_metric_does_not_hold(name: str) -> None:
     metrics = measure([tally(i) for i in range(30)])
     checks = compare(metrics, metrics)

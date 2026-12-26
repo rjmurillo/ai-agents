@@ -6,6 +6,7 @@ The hub password stays outside this repository, so this module follows
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import TYPE_CHECKING, TypedDict, cast
 
 from scripts.forge.schema import ForgeError, Metrics, Subject
@@ -140,6 +141,14 @@ def _halves(pick: str, rows: dict[int, dict[str, float]]) -> HubHalves:
     return HubHalves(whole=whole, first=first, second=second)
 
 
+def _finite(value: str | float) -> float:
+    number = float(value)
+    if not isfinite(number):
+        message = f"{number} is not a count"
+        raise ValueError(message)
+    return number
+
+
 def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> HubAnswers:
     """Read ``{"params": ..., "result": {"columns": [...], "rows": [[...]]}}``.
 
@@ -168,10 +177,10 @@ def parse_results(data: JsonValue, picks: Sequence[Subject], window: Window) -> 
     for row in rows:
         try:
             (pick, half), numbers = row[:2], row[2:]
-            values = dict(zip(COLUMNS[2:], map(float, numbers), strict=True))
-            by_pick.setdefault(str(pick), {})[int(half)] = values
-        except (TypeError, ValueError) as exc:
-            message = f"hub answer row is malformed: {exc}"
+            values = dict(zip(COLUMNS[2:], map(_finite, numbers), strict=True))
+            by_pick.setdefault(str(pick), {})[int(_finite(half))] = values
+        except (KeyError, TypeError, ValueError) as exc:
+            message = f"hub answer row is malformed: {exc!r}"
             raise ForgeError(message) from exc
     seen = {pick: _halves(pick, halves) for pick, halves in by_pick.items()}
     return dict.fromkeys(pick.slug for pick in picks) | seen

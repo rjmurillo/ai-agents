@@ -166,6 +166,13 @@ def test_sources_says_when_the_hub_was_graded(
     expect("hub-call" in capsys.readouterr().err, "the next step is missing")
 
 
+def test_hub_call_prints_the_call_for_the_router_picks(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    expect_equal(forge.main(["hub-call", *WINDOW_ARGS]), 0)
+    expect_equal(json.loads(capsys.readouterr().out), hub_call(current_picks(forge.ROUTER), WEEK))
+
+
 def test_build_refuses_missing_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     args = ["--store", str(tmp_path / "s"), "build", *WINDOW_ARGS, "--hub-results"]
     expect_equal(forge.main([*args, str(tmp_path / "absent.json")]), 2)

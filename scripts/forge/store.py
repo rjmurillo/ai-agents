@@ -153,7 +153,11 @@ class Forge:
         written = []
         for profile in profiles:
             subject = Subject.parse(profile["kind"], profile["name"], profile["effort"])
-            if profile["version"] in self.versions(subject):
+            stored = profile["version"] in self.versions(subject)
+            # A build that ran at the same time can store a version after the first check.
+            if reason := self.refusal(profile):
+                raise ForgeError(reason)
+            if stored:
                 continue
             path = self._dir(subject) / f"{profile['version']}.json"
             path.parent.mkdir(parents=True, exist_ok=True)

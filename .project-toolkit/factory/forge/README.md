@@ -98,7 +98,8 @@ nothing in them.
 - A new version cannot end on or before the latest stored one, so the answer for
   a date up to the newest stored end stays the same.
 - Each file carries a SHA-256 of its content, so an accidental edit does not
-  load. An edit that also changes the hash fails a test that pins the digest.
+  load. An edit that also changes the hash loads. It fails a test only for a
+  version whose digest a test pins, so pin the baseline that you use.
 
 ## Sources
 
