@@ -19,8 +19,11 @@ STOP_SECONDS = 30.0
 POSIX = os.name == "posix"
 
 
-class CannotStartError(Exception):
-    """The command does not exist or cannot run."""
+class RefusedError(Exception):
+    """The step cannot be done: bad input, a bad record, or a program that failed."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"debug_record: {reason}")
 
 
 class Finished(NamedTuple):
@@ -96,7 +99,7 @@ def run_check(argv: list[str], limit: float) -> tuple[int | None, str]:
         The exit code, or None at the time limit, and the output.
 
     Raises:
-        CannotStartError: The program is missing or cannot run.
+        RefusedError: The program is missing or cannot run.
     """
     # A file, not a pipe: a grandchild that keeps a pipe open would block the read.
     with TemporaryFile() as output:
@@ -106,7 +109,7 @@ def run_check(argv: list[str], limit: float) -> tuple[int | None, str]:
         except (OSError, ValueError) as error:
             hint = "" if POSIX else ". Windows needs the full name, such as npm.cmd"
             message = f"cannot start {argv[0]!r}: {error}{hint}"
-            raise CannotStartError(message) from error
+            raise RefusedError(message) from error
         return code, _read(output)
 
 

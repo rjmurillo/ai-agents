@@ -155,7 +155,7 @@ def test_a_typed_observation_is_attested_and_never_proven(repo: Path) -> None:
 
 def test_a_hang_is_a_symptom_and_leaves_no_child_behind(repo: Path) -> None:
     marker = repo.parent / "child-lived"
-    child = f"import time; time.sleep(3); open({str(marker)!r}, 'w').close()"
+    child = f"import time; time.sleep(3); open({marker.as_posix()!r}, 'w').close()"
     parent = (
         "import subprocess,sys,time;"
         f"subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(60)"
@@ -263,7 +263,8 @@ def test_a_terminated_script_takes_its_command_with_it(repo: Path) -> None:
     start(repo)
     marker = repo.parent / "lived"
     up = repo.parent / "up"
-    probe = f"import time; open({str(up)!r},'w'); time.sleep(3); open({str(marker)!r},'w')"
+    slow = f"time.sleep(3); open({marker.as_posix()!r},'w')"
+    probe = f"import time; open({up.as_posix()!r},'w'); {slow}"
     argv = [sys.executable, str(SCRIPT), "run", "--as", "before", "--"]
 
     async def terminate_when_up() -> int:

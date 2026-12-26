@@ -56,9 +56,8 @@ def test_a_new_kind_of_failure_after_the_fix_is_not_green(repo: Path) -> None:
 def test_green_without_a_change_is_a_gap_unless_the_fix_is_outside_the_tree(repo: Path) -> None:
     flag = repo.parent / "flag"
     flag.write_text("x", encoding="utf-8")
-    probe = (
-        f"import os,sys; b=os.path.exists({str(flag)!r}); print('BOOM' if b else 'ok'); sys.exit(b)"
-    )
+    seen = f"b=os.path.exists({flag.as_posix()!r})"
+    probe = f"import os,sys; {seen}; print('BOOM' if b else 'ok'); sys.exit(b)"
     command = [sys.executable, "-c", probe]
     start(repo)
     ok(repo, "run", "--as", "before", "--", *command)
@@ -128,7 +127,7 @@ def test_a_file_only_the_green_run_writes_is_not_a_fix(repo: Path) -> None:
     flag.write_text("x", encoding="utf-8")
     (repo / "ok.stamp").write_text("old", encoding="utf-8")
     (repo / "check.py").write_text(
-        f"import os,time\nif os.path.exists({str(flag)!r}):\n    print('BOOM')\n"
+        f"import os,time\nif os.path.exists({flag.as_posix()!r}):\n    print('BOOM')\n"
         "    raise SystemExit(1)\nopen('ok.stamp','w').write(str(time.time_ns()))\n",
         encoding="utf-8",
     )

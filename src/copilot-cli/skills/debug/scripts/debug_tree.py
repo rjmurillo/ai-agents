@@ -10,19 +10,17 @@ from __future__ import annotations
 
 import os
 import shutil
+from operator import itemgetter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from debug_process import run_tool
+from debug_process import RefusedError, run_tool
 
 GIT_SECONDS = 60.0
+MODE_AND_BLOB = itemgetter(1, 3)
 
 # Path to "mode blob". A deleted file has the null mode and blob.
 Snapshot = dict[str, str]
-
-
-class GitError(Exception):
-    """Git failed where an answer is needed."""
 
 
 def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> bytes:
@@ -34,14 +32,14 @@ def _git(root: Path, *args: str, env: dict[str, str] | None = None) -> bytes:
     if done.code is None:
         reason = f"no answer in {GIT_SECONDS:.0f} seconds"
     message = f"git {args[0]} failed, so the code cannot be compared: {reason}"
-    raise GitError(message)
+    raise RefusedError(message)
 
 
 def _ask(root: Path, *args: str) -> str:
     # An empty answer means no: git is absent, or it refused.
     try:
         return os.fsdecode(_git(root, *args)).rstrip("\n")
-    except (GitError, OSError):
+    except (RefusedError, OSError):
         return ""
 
 
@@ -112,8 +110,7 @@ def snapshot(root: Path, base: str) -> Snapshot:
         path = os.fsdecode(name)
         # Bytecode changes on every run, so it would make each tree look new.
         if "__pycache__" not in path.split("/"):
-            _, mode, _, blob, _ = meta.decode("ascii").split(" ")
-            files[path] = f"{mode} {blob}"
+            files[path] = " ".join(MODE_AND_BLOB(meta.decode("ascii").split(" ")))
     return files
 
 

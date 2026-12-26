@@ -20,7 +20,7 @@ def test_skill_md_matches_its_template() -> None:
 def test_every_skill_in_the_routing_table_ships() -> None:
     text = SKILL_MD.read_text(encoding="utf-8")
     table = text.split("## Which skill does what", 1)[1].split("\nIn the ai-agents", 1)[0]
-    rows = [line.split("|")[2] for line in table.splitlines() if line.startswith("|")][2:]
+    rows = re.findall(r"\|([^|]*)\|$", table, re.MULTILINE)[2:]
     named = {name for row in rows for name in re.findall(r"`([a-z][a-z0-9-]*)`", row)}
     expect(len(named) >= FEWEST_ROWS, f"the table names only {sorted(named)}")
     missing = sorted(name for name in named if not (SKILLS / name / "SKILL.md").is_file())

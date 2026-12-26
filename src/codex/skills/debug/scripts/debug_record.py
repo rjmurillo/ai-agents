@@ -32,6 +32,10 @@ import signal
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import FrameType
 
 _HERE = str(Path(__file__).resolve().parent)
 sys.path.insert(0, _HERE)
@@ -40,7 +44,8 @@ try:
     import debug_rules as rules
     import debug_store as store
     import debug_tree as trees
-    from debug_store import Record, RecordError
+    from debug_process import RefusedError
+    from debug_store import Record
 finally:
     sys.path.remove(_HERE)
 
@@ -65,7 +70,7 @@ def _find(items: list[Record], wanted: str) -> Record:
         if item["id"] == wanted:
             return item
     message = f"no {wanted} in the record"
-    raise RecordError(message)
+    raise RefusedError(message)
 
 
 def _snapshot(args: argparse.Namespace, record: Record, root: Path) -> trees.Snapshot | None:
@@ -84,16 +89,16 @@ def _check_signature(pattern: str) -> None:
         empty = re.compile(pattern, re.MULTILINE).search("")
     except re.error as error:
         message = f"--signature is not a valid pattern: {error}"
-        raise RecordError(message) from error
+        raise RefusedError(message) from error
     if empty is not None:
         message = "--signature matches empty output, so it cannot identify the symptom"
-        raise RecordError(message)
+        raise RefusedError(message)
 
 
 def cmd_start(args: argparse.Namespace, root: Path) -> int:
     if args.record.exists():
         message = f"{args.record} exists: move it, or pass --record for another bug"
-        raise RecordError(message)
+        raise RefusedError(message)
     if args.signature is not None:
         _check_signature(args.signature)
     record: Record = {
@@ -149,7 +154,7 @@ def _verdict_of_run(kind: str, codes: list[int | None], hits: int) -> int:
 def cmd_run(args: argparse.Namespace, root: Path) -> int:
     if not args.argv:
         message = "give the command after `--`"
-        raise RecordError(message)
+        raise RefusedError(message)
     record = store.load(args.record)
     # An experiment may run on a scratch copy, and no rule compares its code.
     compared = args.kind != rules.EXPERIMENT
@@ -177,9 +182,10 @@ def cmd_run(args: argparse.Namespace, root: Path) -> int:
     }
     record["runs"].append(entry)
     store.save(args.record, record)
-    seen = sorted({"timeout" if code is None else str(code) for code in codes})
+    seen = {str(code) for code in codes if code is not None}
+    seen |= {"timeout"} if None in codes else set()
     print(f"{shown}\nRUN: {entry['id']} {args.kind}\nSYMPTOM: {hits} of {args.count} runs")
-    print(f"EXIT_CODES: {' '.join(seen)}")
+    print(f"EXIT_CODES: {' '.join(sorted(seen))}")
     if written:
         print(
             f"NOT_COUNTED: {', '.join(written)} changed during the run, so an edit there is no fix"
@@ -213,7 +219,7 @@ def cmd_hypothesis(args: argparse.Namespace, _root: Path) -> int:
     record = store.load(args.record)
     if args.if_true.strip().casefold() == args.if_false.strip().casefold():
         message = "--if-true and --if-false are the same, so no result can refute the claim"
-        raise RecordError(message)
+        raise RefusedError(message)
     entry = {
         "id": f"H{len(record['hypotheses']) + 1}",
         "seq": _next_seq(record),
@@ -235,10 +241,10 @@ def cmd_resolve(args: argparse.Namespace, _root: Path) -> int:
     run = _find(record["runs"], args.run)
     if run["as"] != rules.EXPERIMENT:
         message = f"{args.run} is a `{run['as']}` run: cite an experiment"
-        raise RecordError(message)
+        raise RefusedError(message)
     if hypothesis["verdict"] != "open":
         message = f"{args.id} is already {hypothesis['verdict']}: state a new hypothesis"
-        raise RecordError(message)
+        raise RefusedError(message)
     if run["seq"] < hypothesis["seq"]:
         print(f"GAP: {args.run} ran before {args.id} was stated, so it tests no prediction")
         return EXIT_EVIDENCE
@@ -266,20 +272,25 @@ def _line_problem(item: str, root: Path) -> str:
     return "" if 1 <= int(line) <= total else f"the file has {total} lines"
 
 
+def _commit_problem(sha: str, root: Path) -> str:
+    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", sha):
+        return "give 7 or more hex digits of the commit"
+    return "" if trees.has_commit(root, sha) else "git has no such commit"
+
+
 def _check_evidence(item: str, root: Path, record: Record) -> None:
     kind, _, value = item.partition(":")
-    if kind == "run":
-        _find(record["runs"], value)
-        return
-    if kind != "commit":
-        problem = _line_problem(item, root)
-    elif not re.fullmatch(r"[0-9a-fA-F]{7,64}", value):
-        problem = "give 7 or more hex digits of the commit"
-    else:
-        problem = "" if trees.has_commit(root, value) else "git has no such commit"
+    problem = ""
+    match kind:
+        case "run":
+            _find(record["runs"], value)
+        case "commit":
+            problem = _commit_problem(value, root)
+        case _:
+            problem = _line_problem(item, root)
     if problem:
         message = f"{item}: {problem}"
-        raise RecordError(message)
+        raise RefusedError(message)
 
 
 def _report(record: Record, gate: str, gaps: list[str]) -> int:
@@ -317,7 +328,7 @@ def cmd_fix(args: argparse.Namespace, root: Path) -> int:
     # A test id such as tests/test_x.py::test_y names its file first.
     if args.test is not None and not _locate(args.test.split("::", 1)[0], root).is_file():
         message = f"--test {args.test}: no such file"
-        raise RecordError(message)
+        raise RefusedError(message)
     record["fix"] = {
         "seq": _next_seq(record),
         "change": args.change,
@@ -417,7 +428,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _on_terminate(_signal: int, _frame: object) -> None:
+def _on_terminate(_signal: int, _frame: FrameType | None) -> None:
     # An exception, unlike the default action, lets the runner kill the command it started.
     raise SystemExit(128 + signal.SIGTERM)
 
@@ -433,27 +444,31 @@ def _parse(words: list[str]) -> argparse.Namespace:
     return args
 
 
+def _default_record(command: str, root: Path) -> Path:
+    path: Path = store.default_path(root)
+    if command == "start":
+        store.hide(path.parent)
+    return path
+
+
 def _dispatch(args: argparse.Namespace) -> int:
     root = trees.repo_root(Path.cwd()) or Path.cwd()
-    if args.record is None:
-        args.record = store.default_path(root)
-        if args.command == "start":
-            store.hide(args.record.parent)
-    args.record = args.record.absolute()
+    args.record = (args.record or _default_record(args.command, root)).absolute()
     return int(args.handler(args, root))
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = _parse(list(sys.argv[1:] if argv is None else argv))
+def main(words: list[str]) -> int:
+    args = _parse(words)
     try:
         return _dispatch(args)
     except KeyError as error:
-        problem = f"the record lacks {error}"
-    except (RecordError, process.CannotStartError, trees.GitError) as error:
-        problem = str(error)
+        refusal = RefusedError(f"the record lacks {error}")
+    except RefusedError as error:
+        refusal = error
     except OSError as error:
-        problem = f"{error}. If the folder is read-only, pass --record PATH in one you can write"
-    print(f"debug_record: {problem}", file=sys.stderr)
+        hint = "If the folder is read-only, pass --record PATH in one you can write"
+        refusal = RefusedError(f"{error}. {hint}")
+    print(refusal, file=sys.stderr)
     return EXIT_USAGE
 
 
@@ -463,4 +478,4 @@ if __name__ == "__main__":
         # A console that cannot print a character of the output must not end the run.
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(errors="replace")
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

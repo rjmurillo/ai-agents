@@ -35,9 +35,7 @@ def _runs(record: Record, kind: str) -> list[Record]:
 def _counted(record: Record, code: Code | None) -> Code | None:
     # Every comparison uses the list of the check's own files as it is now. A file that only
     # a later run wrote must not make an earlier run look like other code.
-    if code is None:
-        return None
-    return {name: blob for name, blob in code.items() if name not in record["ignored"]}
+    return code and {name: blob for name, blob in code.items() if name not in record["ignored"]}
 
 
 def _same_code(record: Record, left: Record, right: Record) -> bool:
@@ -200,9 +198,9 @@ def is_attested(record: Record, gate: str) -> bool:
     cited |= {h["run"] for h in record["hypotheses"] if h["id"] == cause["hypothesis"]}
     used = [run for run in record["runs"] if run["id"] in cited]
     used += [run for run in reproduction(record) if run["hits"]]
+    unseen = [run["manual"] for run in used]
     if gate == "done":
         after = _after_runs(record)
-        used += after
-        if record["fix"]["outside_tree"] or after[-1]["code"] is None:
-            return True
-    return any(run["manual"] for run in used)
+        unseen += [run["manual"] or run["code"] is None for run in after]
+        unseen.append(record["fix"]["outside_tree"] is not None)
+    return any(unseen)

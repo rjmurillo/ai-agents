@@ -8,10 +8,11 @@ from tests.lib.expectations import expect, expect_equal
 from tests.skills.debug.support import expect_in, load_script
 
 LUCK = 0.05
+Field = dict[str, str] | bool | float | str | None
 rules = load_script("debug_rules")
 
 
-def run(seq: int, kind: str, count: int, hits: int, tree: str = "red", **extra: object) -> dict:
+def run(seq: int, kind: str, count: int, hits: int, tree: str = "red", **extra: Field) -> dict:
     codes = [1] * hits + [0] * (count - hits)
     base = {
         "id": f"R{seq}", "seq": seq, "as": kind, "argv": ["t"], "cwd": "/w", "timeout": 300.0,

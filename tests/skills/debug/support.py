@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
+import runpy
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
 
 from tests.lib.expectations import expect, expect_equal
-
-if TYPE_CHECKING:
-    from types import ModuleType
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "debug" / "scripts"
 SCRIPT = SCRIPTS / "debug_record.py"
@@ -25,13 +22,8 @@ CALL_SECONDS = 120.0
 OK, EVIDENCE, USAGE = 0, 1, 2
 
 
-def load_script(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(f"debug_skill_{name}", SCRIPTS / f"{name}.py")
-    if spec is None or spec.loader is None:
-        raise ImportError(name)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def load_script(name: str) -> SimpleNamespace:
+    return SimpleNamespace(**runpy.run_path(str(SCRIPTS / f"{name}.py")))
 
 
 process = load_script("debug_process")

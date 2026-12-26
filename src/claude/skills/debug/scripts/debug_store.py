@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import os
 import re
-from importlib.util import module_from_spec, spec_from_file_location
+import runpy
 from pathlib import Path
 from typing import Any
+
+from debug_process import RefusedError
 
 RECORD_DIR = "scratch/debug"
 PATHS = Path(__file__).resolve().parents[3] / "lib" / "paths.py"
@@ -25,26 +27,14 @@ SHAPE: dict[str, type | tuple[type, ...]] = {
 Record = dict[str, Any]
 
 
-class RecordError(Exception):
-    """The request or the record cannot be used."""
-
-
 def default_path(root: Path) -> Path:
     """Ask the plugin's own path helper, so its override holds here too.
 
     Returns:
         Where the record of this repository goes.
-
-    Raises:
-        RecordError: The plugin has no path helper.
     """
-    spec = spec_from_file_location("debug_paths", PATHS)
-    if spec is None or spec.loader is None:
-        message = f"this plugin has no {PATHS}: pass --record PATH"
-        raise RecordError(message)
-    paths = module_from_spec(spec)
-    spec.loader.exec_module(paths)
-    return Path(paths.artifact_dir(RECORD_DIR, base=root)) / "record.json"
+    artifact_dir = runpy.run_path(str(PATHS))["artifact_dir"]
+    return Path(artifact_dir(RECORD_DIR, base=root)) / "record.json"
 
 
 def hide(folder: Path) -> None:
@@ -55,15 +45,6 @@ def hide(folder: Path) -> None:
         marker.write_text("*\n", encoding="utf-8")
 
 
-def _is_record(value: object) -> bool:
-    if not isinstance(value, dict):
-        return False
-    if not all(key in value and isinstance(value[key], kind) for key, kind in SHAPE.items()):
-        return False
-    base = value["base"]
-    return base is None or re.fullmatch(r"[0-9a-f]{40,64}", base) is not None
-
-
 def load(path: Path) -> Record:
     """Read a record.
 
@@ -71,19 +52,22 @@ def load(path: Path) -> Record:
         The record, with every top-level key present.
 
     Raises:
-        RecordError: The file is missing, unreadable, or not a record.
+        RefusedError: The file is missing, unreadable, or not a record.
     """
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         message = f"no record at {path}: run `start` first"
-        raise RecordError(message) from None
+        raise RefusedError(message) from None
     except (OSError, ValueError) as error:
         message = f"cannot read {path}: {error}"
-        raise RecordError(message) from error
-    if not _is_record(record):
+        raise RefusedError(message) from error
+    whole = isinstance(record, dict) and all(
+        isinstance(record.get(key, ...), kind) for key, kind in SHAPE.items()
+    )
+    if not whole or not re.fullmatch(r"([0-9a-f]{40,64})?", record["base"] or ""):
         message = f"{path} is not a debug record"
-        raise RecordError(message)
+        raise RefusedError(message)
     return dict(record)
 
 
