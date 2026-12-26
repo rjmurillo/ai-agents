@@ -130,7 +130,7 @@ Set up GitHub billing alerts at:
 | copilot-setup-steps | $1-2 | ✅ ARM, concurrency, path filter |
 | label-pr | $1-2 | ✅ ARM, concurrency |
 | validate-paths | $1-2 | ✅ ARM, concurrency |
-| validate-planning-artifacts | $1-2 | ✅ ARM, concurrency, path filter |
+| validate-planning-artifacts | $0 | Workflow deleted 2026-12-25 |
 
 ## Exception Process
 

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """ADR-108 template contract for pipeline-validator; see _template_contract.py."""
 
 from __future__ import annotations

@@ -145,7 +145,7 @@ def test_policy_reason_message_and_classes_match():
     )
 
     assert f"`{mod.UNAVAILABLE_REASON}`" in policy
-    assert "Review model unavailable, deferring to human." in policy
+    assert mod.UNAVAILABLE_MESSAGE in policy
     for failure_class in ("timeout", "5xx", "rate-limit", "invalid-output", "quota"):
         assert f"`{failure_class}`" in policy
         assert failure_class in mod.FAILURE_CLASSES

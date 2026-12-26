@@ -1,3 +1,3 @@
 ## Constraints
 
-- `validate-planning-artifacts.yml` fires on `planning/**`: estimate divergence (20%) and orphan conditions, not task coverage.
+- No gate checks estimates or conditions in `.project-toolkit/planning/**`; the path and dash gates still scan it.

@@ -1,12 +1,12 @@
 """Run log (ledger) files for sol-loop: read, count rounds, write, and total.
 
 One JSON file per run. The round count for a branch is the number of runs
-with status ``ok`` plus the number of open ``started`` runs, all with that
-branch's key. ``gate`` writes a ``started`` run when it prints PROCEED, so a
+with status ``ok`` or ``objection`` plus the number of open ``started`` runs,
+all with that branch's key. ``gate`` writes a ``started`` run when it prints PROCEED, so a
 round whose reply is never recorded still uses one of the rounds. A later run
 for the same round (``record``, ``review``, ``unavailable``) names the started
 file in its ``completes`` field. A completed ``started`` run no longer counts:
-the ``ok`` run takes its place, and a failed round (``unavailable``) frees it.
+the ``ok`` or ``objection`` run takes its place, and a failed round (``unavailable``) frees it.
 """
 
 from __future__ import annotations
@@ -105,14 +105,17 @@ def round_of(record: dict) -> int:
 
 
 def prior_rounds(log_dir: Path, key: str) -> int:
-    """Count Sol rounds already used for this branch: recorded ok runs and open started runs."""
+    """Count the Sol rounds used for this branch: ok, objection, and open started runs."""
     records, _ = load_runs(log_dir)
     completed = _completed_names(records)
     return sum(
         1
         for p, r in records
         if r.get("key") == key
-        and (r.get("status") == "ok" or (r.get("status") == STARTED and p.name not in completed))
+        and (
+            r.get("status") in {"ok", "objection"}
+            or (r.get("status") == STARTED and p.name not in completed)
+        )
     )
 
 
@@ -169,7 +172,7 @@ def summarize(log_dir: Path) -> dict:
     # A completed started run is the same round as the run that completed it.
     runs = [r for p, r in records if p.name not in completed]
     totals: dict = {"runs": len(runs), "unreadable": unreadable}
-    for status in ("ok", "skipped", "unavailable", "escalated", STARTED):
+    for status in ("ok", "objection", "skipped", "unavailable", "escalated", STARTED):
         totals[status] = sum(1 for r in runs if r.get("status") == status)
     for key in ("kept", "dropped", "sol_only", "overlap"):
         totals[key] = sum(int((r.get("counts") or {}).get(key) or 0) for r in runs)

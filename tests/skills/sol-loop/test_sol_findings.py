@@ -65,7 +65,7 @@ def test_verdict_line_variants(verdict_line):
 
 def test_reply_without_verdict_raises():
     with pytest.raises(rules.ReplyError):
-        rules.parse_reply("S1 [should] a.py:1 bug. Repro: x.\n")
+        rules.parse_reply("Looks good to me.\n")
 
 
 def test_parses_backticked_location_and_bullets():
