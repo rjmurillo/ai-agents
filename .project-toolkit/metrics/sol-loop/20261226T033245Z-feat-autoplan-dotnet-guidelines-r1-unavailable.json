@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/autoplan-dotnet-guidelines",
+  "completes": "20261226T014747Z-feat-autoplan-dotnet-guidelines-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "bba90e9d46d74e8cec372d6503c8170710767979a729dbeec6c5991ee88138e8",
+  "dropped": [],
+  "failure_class": "quota",
+  "findings": [],
+  "head_sha": "98c420279d503a67d59a4dffd34bc3441ceee749",
+  "key": "feat/autoplan-dotnet-guidelines",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "unavailable",
+  "timestamp": "2026-12-26T03:32:45Z",
+  "verdict": ""
+}
