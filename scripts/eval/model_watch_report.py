@@ -59,6 +59,7 @@ class ModelEntry(TypedDict):
     corpora: list[CorpusRow]
     issue_error: NotRequired[str]
     claim_url: NotRequired[str]
+    fidelity: NotRequired[str]
 
 
 class ProviderCount(TypedDict):
@@ -165,6 +166,8 @@ def render_model(model: ModelEntry) -> str:
         lines += ["", "SMOKE rows ran a corpus subset. They prove the path, not the score."]
     if any("transport" in row for row in rows):
         lines += ["", NOISE_LINE]
+    if "fidelity" in model:
+        lines += ["", f"Recorded behavior: {model['fidelity']}"]
     if "issue_error" in model:
         lines += ["", f"Issue update failed: {md_code(model['issue_error'])}"]
     return "\n".join(lines)

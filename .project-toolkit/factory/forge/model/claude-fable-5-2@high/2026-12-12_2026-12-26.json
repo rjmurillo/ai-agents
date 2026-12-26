@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:1acae3c7ec3a83c0d93fb342cbc79042a4e8a5abb7619767e8b9abb99a57fc7b",
+  "digest": "sha256:69699c54fb8d1392bf49677245c560c35b91b6d99ef51a2e09dbb03dec675dd8",
   "effort": "high",
   "gradeable": false,
   "graded_source": "transcripts",
@@ -62,6 +62,11 @@
         "tool_share": null
       },
       "population": "every hub client of the pick, all projects",
+      "query": {
+        "pick": "claude-fable-5-2@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
       "status": "present"
     },
     "transcripts": {

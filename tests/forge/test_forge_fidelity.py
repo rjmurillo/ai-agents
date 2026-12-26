@@ -11,14 +11,23 @@ from typing import NamedTuple
 
 import pytest
 
-from scripts.forge.__main__ import DEFAULT_STORE, ROUTER, grade
-from scripts.forge.build import current_picks
+from scripts.forge.measure import grade
 from scripts.forge.schema import NotGradeableError, Subject
-from scripts.forge.store import Forge
+from scripts.forge.store import DEFAULT_STORE, Forge
 
 STORE = Forge(DEFAULT_STORE)
 OPUS_55 = Subject("model", "claude-opus-5-5", "high")
 REVIEW = Subject("skill", "review")
+PICKS = [
+    Subject("model", name, "high")
+    for name in (
+        "claude-opus-5-6",
+        "gpt-6.2-sol",
+        "claude-opus-5-5",
+        "claude-fable-5-2",
+        "gpt-6.3-astra",
+    )
+]
 FIRST, SECOND = "2026-11-28_2026-12-12", "2026-12-12_2026-12-26"
 
 
@@ -36,7 +45,7 @@ PINS = [
         OPUS_55,
         "2026-12-12",
         FIRST,
-        "sha256:cb1aa1f0bb4c47b1fa787d145347fec54e3f4ee2fd171183702b4abf9201283f",
+        "sha256:47d5e7473ea804039c34742495774f39be6f8db88382c4f08c4344010efca9a6",
     ),
     Pin(
         REVIEW,
@@ -78,9 +87,16 @@ def test_every_stored_version_is_intact() -> None:
         STORE.load(subject, version)
 
 
-def test_the_worker_picks_have_a_gradeable_baseline() -> None:
-    # The picks of 2026-12-26. A later router change needs a new build, not an edit here.
-    for name in ("claude-opus-5-6", "gpt-6.2-sol"):
-        pick = Subject("model", name, "high")
-        assert STORE.baseline(pick, "2026-12-26")["gradeable"]
-    assert current_picks(ROUTER)
+def test_each_router_pick_has_a_profile_and_the_workers_are_gradeable() -> None:
+    # The picks and verdicts of 2026-12-26. A new pick needs a new build.
+    stored = {
+        pick.name: STORE.baseline(pick, "2026-12-26", require_gradeable=False)["gradeable"]
+        for pick in PICKS
+    }
+    assert stored == {
+        "claude-opus-5-6": True,
+        "gpt-6.2-sol": True,
+        "claude-opus-5-5": True,
+        "claude-fable-5-2": False,
+        "gpt-6.3-astra": False,
+    }

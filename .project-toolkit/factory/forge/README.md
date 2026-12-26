@@ -19,6 +19,11 @@ means there is none, or the input is wrong.
 In a test, call `Forge(DEFAULT_STORE).baseline(subject, at)` and pin the digest.
 `tests/forge/test_forge_fidelity.py` is the working example.
 
+`scripts/eval/model_watch.py` is the first consumer. For a new model in a pinned
+family it fetches the baseline named in `evals/model-watch/registry.json` and
+adds a "Recorded behavior" line to the report. Its corpus scores stay in their
+own result files, because they grade answers and not behavior.
+
 ## Grade a later version
 
 ```bash
@@ -91,7 +96,10 @@ is a published Claude or GPT id. Every other name is counted as `other`. The lis
 are in `scripts/forge/transcripts.py`. Error text is reduced to a closed list of
 failure modes.
 
-Session ids are published as shortened SHA-256 values. This command resolves
+A hub profile links to its raw rows by `query`: the view, the pick, and the
+window. It holds no session list, because one pick can have over 10,000 sessions.
+
+Session ids of transcripts are published as shortened SHA-256 values. This command resolves
 them to files on the build host:
 
 ```bash

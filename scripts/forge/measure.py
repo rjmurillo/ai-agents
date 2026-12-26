@@ -15,7 +15,9 @@ from scripts.forge.schema import (
     MIN_SESSIONS,
     OUTPUT_RATIO_RANGE,
     Check,
+    ForgeError,
     Metrics,
+    Profile,
 )
 
 if TYPE_CHECKING:
@@ -195,3 +197,22 @@ def holds(checks: Sequence[Check]) -> bool:
         and all(status.get(name) == "pass" for name in REQUIRED_CHECKS)
         and any(status.get(name) == "pass" for name in ERROR_CHECKS)
     )
+
+
+def grade(baseline: Profile, candidate: Profile) -> tuple[bool, list[Check]]:
+    """Grade a candidate against a baseline. This is the fidelity test.
+
+    Returns:
+        Whether the candidate behaves like the baseline, and each check.
+
+    Raises:
+        ForgeError: The two profiles were measured from different stores.
+    """
+    if baseline["graded_source"] != candidate["graded_source"]:
+        message = (
+            f"baseline is from {baseline['graded_source']}, "
+            f"candidate is from {candidate['graded_source']}"
+        )
+        raise ForgeError(message)
+    checks = compare(baseline["metrics"], candidate["metrics"])
+    return holds(checks), checks

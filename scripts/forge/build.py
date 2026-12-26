@@ -96,13 +96,20 @@ def _profile(
     return profile
 
 
-def _hub_source(subject: Subject, hub: Mapping[str, HubHalves]) -> Source:
+def _hub_source(subject: Subject, window: Window, hub: Mapping[str, HubHalves]) -> Source:
     if subject.kind != "model":
         return {"status": "not_used", "reason": "a hub request names no skill or agent"}
     answer = hub.get(subject.slug)
     if answer is None:
         return {"status": "empty", "reason": "no request in the window"}
-    return {"status": "present", "population": HUB_POPULATION, "metrics": answer["whole"]}
+    # These three values select the raw rows, so they are the link back to them.
+    query = {"view": "hub.requests_meta", "pick": subject.slug, "window": window.version}
+    return {
+        "status": "present",
+        "population": HUB_POPULATION,
+        "query": query,
+        "metrics": answer["whole"],
+    }
 
 
 def graded_source(subject: Subject) -> str:
@@ -131,7 +138,7 @@ def build_profile(
     Returns:
         The profile, or None when that store did not see the subject.
     """
-    sources: dict[str, Source] = {"hub": _hub_source(subject, hub), "hindsight": HINDSIGHT}
+    sources: dict[str, Source] = {"hub": _hub_source(subject, window, hub), "hindsight": HINDSIGHT}
     if graded_source(subject) == "hub":
         answer = hub.get(subject.slug)
         if answer is None:

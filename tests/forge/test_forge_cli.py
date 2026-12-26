@@ -11,6 +11,7 @@ import pytest
 from scripts.forge import __main__ as forge
 from scripts.forge.build import build_profile, current_picks
 from scripts.forge.hub import hub_call, parse_results
+from scripts.forge.measure import grade
 from scripts.forge.schema import ForgeError
 from scripts.forge.store import Forge, digest_of
 from tests.forge.forge_helpers import (
@@ -131,7 +132,7 @@ def test_grade_refuses_profiles_from_different_stores() -> None:
     left, right = profile(), copy.deepcopy(profile())
     right["graded_source"] = "hub"
     with pytest.raises(ForgeError, match="candidate is from hub"):
-        forge.grade(left, right)
+        grade(left, right)
 
 
 def test_the_digest_covers_every_field() -> None:

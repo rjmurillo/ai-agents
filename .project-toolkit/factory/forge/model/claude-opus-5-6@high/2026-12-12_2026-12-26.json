@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:d757d9646d51c6a74b8d73705e5cf335760e5610e595602e89c8688c08780e41",
+  "digest": "sha256:2b06b766215438d6b283e6fedb8a8b672535e98703a3a707e2c0bdb804b97ed3",
   "effort": "high",
   "gradeable": true,
   "graded_source": "transcripts",
@@ -61,6 +61,11 @@
         "tool_share": null
       },
       "population": "every hub client of the pick, all projects",
+      "query": {
+        "pick": "claude-opus-5-6@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
       "status": "present"
     },
     "transcripts": {

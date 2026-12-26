@@ -86,6 +86,14 @@ class Corpus(NamedTuple):
     error_paths: tuple[str, ...] = ()
 
 
+class FidelityRule(NamedTuple):
+    """The model whose recorded behavior is the baseline for one family."""
+
+    pattern: re.Pattern[str]
+    model: str
+    effort: str
+
+
 class Registry(NamedTuple):
     """The parsed registry plus the raw JSON, so `auto-runs` can write it back."""
 
@@ -95,6 +103,7 @@ class Registry(NamedTuple):
     known_models: frozenset[str]
     corpora: list[Corpus]
     raw: JsonObject
+    fidelity: tuple[FidelityRule, ...] = ()
 
 
 class NewModel(NamedTuple):
@@ -179,17 +188,31 @@ def _require_object(raw: JsonValue, where: str) -> JsonObject:
     return raw
 
 
-def _parse_provider(raw: JsonValue, index: int) -> Provider:
-    where = f"providers[{index}]"
-    obj = _require_object(raw, where)
+def _model_pattern(obj: JsonObject, where: str) -> re.Pattern[str]:
     source = _require_str(obj, "model_pattern", where)
     try:
-        pattern = re.compile(source, re.ASCII)
+        return re.compile(source, re.ASCII)
     except re.error as exc:
         msg = f"{where}.model_pattern does not compile: {exc}"
         raise WatchError(msg, EXIT_CONFIG) from exc
+
+
+def _parse_provider(raw: JsonValue, index: int) -> Provider:
+    where = f"providers[{index}]"
+    obj = _require_object(raw, where)
+    pattern = _model_pattern(obj, where)
     return Provider(
         _require_str(obj, "name", where), _require_str(obj, "catalog_key", where), pattern
+    )
+
+
+def _parse_fidelity(raw: JsonValue, index: int) -> FidelityRule:
+    where = f"fidelity[{index}]"
+    obj = _require_object(raw, where)
+    return FidelityRule(
+        _model_pattern(obj, where),
+        _require_str(obj, "model", where),
+        _require_str(obj, "effort", where),
     )
 
 
@@ -261,7 +284,8 @@ def load_registry(path: Path) -> Registry:
         msg = "registry has duplicate corpus ids"
         raise WatchError(msg, EXIT_CONFIG)
     known = _optional_str_list(raw, "known_models", "registry", MODEL_ID_RE)
-    return Registry(path, catalog_url, providers, frozenset(known), corpora, raw)
+    fidelity = tuple(_parse_fidelity(f, i) for i, f in enumerate(_object_list(raw, "fidelity")))
+    return Registry(path, catalog_url, providers, frozenset(known), corpora, raw, fidelity)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -25,15 +25,15 @@ from typing import TYPE_CHECKING
 
 from scripts.forge.build import build_all, catalog, current_picks
 from scripts.forge.hub import hub_call, parse_results
-from scripts.forge.measure import compare, holds
+from scripts.forge.measure import grade
 from scripts.forge.schema import ForgeError, NotGradeableError, Subject, Window
-from scripts.forge.store import Forge
+from scripts.forge.store import DEFAULT_STORE, Forge
 from scripts.forge.transcripts import collect, session_ref, transcript_paths
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from scripts.forge.schema import Check, Profile
+    from scripts.forge.schema import Profile
     from scripts.friction_judge.schema import TranscriptSettings
 
 EXIT_OK = 0
@@ -41,30 +41,10 @@ EXIT_LOGIC = 1
 EXIT_CONFIG = 2
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_STORE = REPO_ROOT / ".project-toolkit/factory/forge"
 ROUTER = REPO_ROOT / ".project-toolkit/factory/router/router.yaml"
 JUDGE_CONFIG = REPO_ROOT / ".project-toolkit/operations/friction-judge/config.json"
 PLUGIN = REPO_ROOT / "src/claude"
 TOP_LIMIT = 10
-
-
-def grade(baseline: Profile, candidate: Profile) -> tuple[bool, list[Check]]:
-    """Grade a candidate against a baseline. This is the fidelity test.
-
-    Returns:
-        Whether the candidate behaves like the baseline, and each check.
-
-    Raises:
-        ForgeError: The two profiles were measured from different stores.
-    """
-    if baseline["graded_source"] != candidate["graded_source"]:
-        message = (
-            f"baseline is from {baseline['graded_source']}, "
-            f"candidate is from {candidate['graded_source']}"
-        )
-        raise ForgeError(message)
-    checks = compare(baseline["metrics"], candidate["metrics"])
-    return holds(checks), checks
 
 
 def _print(value: object) -> None:

@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from model_watch_catalog import Fetch, forced_models, load_catalog, scan
 from model_watch_corpus import RACED_REASON, CheckOptions, evaluate_corpus, row_head
+from model_watch_fidelity import fidelity_line
 from model_watch_registry import Corpus, NewModel, Registry, WatchError
 from model_watch_report import (
     CorpusRow,
@@ -217,6 +218,8 @@ def _run_models(registry: Registry, opts: CheckOptions, tools: Tools, report: Re
                 _record_partial(new, rows, report, handled, tools)
                 raise
         entry = _entry(new, rows, existing=new.model in handled)
+        if line := fidelity_line(registry, new.model, report["checked_at"][:10]):
+            entry["fidelity"] = line
         report["new_models"].append(entry)
         _file_issue(entry, opts, tools, report["checked_at"])
 

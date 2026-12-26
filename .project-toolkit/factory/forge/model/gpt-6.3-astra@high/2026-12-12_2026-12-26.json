@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:f2c1e2213c48743e47e92fdc52621b2979ed83ad05c2d932505d761b3e755c16",
+  "digest": "sha256:330c27ddec67c4451f36ea106d63bc5ec5988ef39d41f3772974b6743361e9b7",
   "effort": "high",
   "gradeable": false,
   "graded_source": "hub",
@@ -43,6 +43,11 @@
         "tool_share": null
       },
       "population": "every hub client of the pick, all projects",
+      "query": {
+        "pick": "gpt-6.3-astra@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
       "status": "present"
     },
     "transcripts": {

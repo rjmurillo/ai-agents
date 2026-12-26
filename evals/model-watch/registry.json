@@ -29,6 +29,13 @@
     "claude-sonnet-5",
     "claude-sonnet-5-5"
   ],
+  "fidelity": [
+    {
+      "model_pattern": "^claude-opus-\\d+(-\\d{1,2})?$",
+      "model": "claude-opus-5-5",
+      "effort": "high"
+    }
+  ],
   "corpora": [
     {
       "id": "code-review-catch-rate",

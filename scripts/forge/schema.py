@@ -127,6 +127,7 @@ class Source(TypedDict):
     population: NotRequired[str]
     reason: NotRequired[str]
     session_refs: NotRequired[list[str]]
+    query: NotRequired[dict[str, str]]
     metrics: NotRequired[Metrics]
 
 

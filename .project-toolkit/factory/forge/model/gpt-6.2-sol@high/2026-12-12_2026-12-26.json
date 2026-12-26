@@ -1,5 +1,5 @@
 {
-  "digest": "sha256:fb4e16b6a3f5e8b2d0e0ef8e558949accbe25690ec0fdcfe7d38b7a2700f55bf",
+  "digest": "sha256:09c6e7187da1310369f4adeb7ec2441055581e0be94c898a27089f1519812559",
   "effort": "high",
   "gradeable": true,
   "graded_source": "hub",
@@ -43,6 +43,11 @@
         "tool_share": null
       },
       "population": "every hub client of the pick, all projects",
+      "query": {
+        "pick": "gpt-6.2-sol@high",
+        "view": "hub.requests_meta",
+        "window": "2026-12-12_2026-12-26"
+      },
       "status": "present"
     },
     "transcripts": {

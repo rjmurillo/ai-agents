@@ -5,7 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import TYPE_CHECKING, cast
+from pathlib import Path
+from typing import cast
 
 from scripts.forge.schema import (
     SCHEMA_VERSION,
@@ -16,9 +17,7 @@ from scripts.forge.schema import (
     check_date,
 )
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
+DEFAULT_STORE = Path(__file__).resolve().parents[2] / ".project-toolkit/factory/forge"
 _STRING_LIST_RE = re.compile(r'\[\s+"[^"]*"(?:,\s+"[^"]*")*\s+\]')
 
 
