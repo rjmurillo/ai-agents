@@ -15,7 +15,7 @@ dependencies = [
     # parser.
     "markdown-it-py>=4.2.0,<4.4",
     "python-frontmatter==1.3.0",
-    "PyYAML==6.0.3",
+    "PyYAML==6.0.5",
     "referencing>=0.37.0",
     "tiktoken>=0.13.0",
     "tree-sitter==0.27.0",

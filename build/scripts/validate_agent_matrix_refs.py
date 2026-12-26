@@ -298,12 +298,13 @@ class FrontmatterLoader(yaml.SafeLoader):
     """A ``SafeLoader`` that refuses YAML alias references.
 
     ``safe_load`` blocks arbitrary object construction but not resource
-    exhaustion. ``SafeConstructor.flatten_mapping`` expands a merge key by
-    copying every entry of the mapping it references, so a chain of merge keys
-    that each reference the previous level nine times multiplies the entry count
-    by nine per level. A 433 byte frontmatter block held this scan for 21
-    seconds; two further levels reach half an hour. The validator runs on
-    ``pull_request``, so a fork supplies that file.
+    exhaustion. Before PyYAML 6.0.4, ``SafeConstructor.flatten_mapping`` copied
+    every entry of a merged mapping once per alias, so a chain of merge keys that
+    each reference the previous level nine times multiplied the entry count by
+    nine per level. A 433 byte frontmatter block held this scan for 21 seconds.
+    PyYAML 6.0.5 drops the repeated keys, but its cost still grows with the number
+    of aliases. The validator runs on ``pull_request``, so a fork supplies that
+    file.
 
     Anchors are harmless on their own, and a merge key cannot amplify without an
     alias to reference, so refusing the alias closes the amplification with one
