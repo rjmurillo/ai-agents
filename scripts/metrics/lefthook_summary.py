@@ -11,10 +11,8 @@ the summary still carries a truecolor SGR sequence
 (``\x1b[38;2;56;56;56m``), so every line is stripped of ANSI escapes before
 parsing. This module reads only a job's name, duration, and pass/fail
 status. It never infers scheduling (which jobs overlapped, which were
-piped) from the summary's arithmetic: ci-scripts.md MUST-17 records that a
-parallel group's reported duration is the sum of its members regardless of
-scheduling, so that arithmetic carries no scheduling information. Callers
-that need scheduling read it from ``lefthook.yml`` via
+piped) from the summary's arithmetic (ci-scripts.md MUST-17). Callers that
+need scheduling read it from ``lefthook.yml`` via
 ``scripts.ci.lefthook_budget_model``.
 
 Verified this session against lefthook 2.1.12, two independent real runs,
@@ -42,12 +40,28 @@ reader can see exactly what lefthook printed.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
-_SUMMARY_LINE_RE = re.compile(r"^summary:\s+\(done in (?P<seconds>[0-9.]+)\s+seconds?\)\s*$")
+# Up to 2.2: "summary: (done in <n> seconds)", then "<marker> <name> (<n> seconds)".
+_SUMMARY_LINE_RE = re.compile(
+    r"^summary:\s+\(done in (?P<duration>(?P<s>[0-9.]+)\s+seconds?)\)\s*$"
+)
 _JOB_LINE_RE = re.compile(
-    r"^(?P<indent>\s*)(?P<marker>\S+)\s+(?P<name>.+?)\s+\((?P<seconds>[0-9.]+)\s+seconds?\)\s*$"
+    r"^(?P<indent>\s*)(?P<marker>\S+)\s+(?P<name>.+?)\s+"
+    r"\((?P<duration>(?P<s>[0-9.]+)\s+seconds?)\)\s*$"
+)
+# From 2.3: a totals line, then "  <marker> <name>  <dot> <duration>[ <dot> <reason>]".
+# Lefthook prints a duration in one of these three forms only.
+# tests/test_lefthook_runner_real_binary.py runs both against the pinned binary.
+_DURATION = r"(?P<duration><1ms|(?P<ms>\d+)ms|(?P<s>\d+\.\d+)s)"
+_TOTALS_LINE_RE = re.compile(
+    r"^[\u2713\u2717\u25cb] \d+ (?:failed|passed|skipped)(?: \u00b7 \d+ (?:passed|skipped))*"
+    rf"(?: \u00b7 {_DURATION})?\s*$"
+)
+_ROW_RE = re.compile(
+    r"^ {2}(?P<indent>(?: {2})*)(?P<marker>[\u2713\u2717\u25cb]) (?P<name>\S.*?)"
+    rf"(?: +\u00b7 (?:{_DURATION}(?=\s|$))?.*)?$"
 )
 
 _PASS_BASE_MARKERS = frozenset({"✓", "✔", "✅"})
@@ -90,67 +104,66 @@ def classify_marker(marker: str) -> str:
     return "unknown"
 
 
+def _seconds(match: re.Match[str]) -> float | None:
+    """Read the duration of a matched line.
+
+    Returns:
+        The seconds, 0.0 for ``<1ms``, or None when the line gives no duration.
+    """
+    parts = match.groupdict()
+    if parts["duration"] is None:
+        return None
+    if parts.get("ms"):
+        return int(parts["ms"]) / 1000
+    return float(parts["s"] or 0)
+
+
+def _read_rows(lines: list[str], pattern: re.Pattern[str]) -> list[JobSample]:
+    """Read job rows up to the first line that is not one.
+
+    A row with no duration is a job that never ran, so it gives no sample.
+
+    Lefthook prints a group's own row above its members. Up to 2.3.1 that row's
+    duration is the sum of its members, so a parallel group can report more than
+    the whole hook took. From 2.3.2 it is the time the group ran (upstream
+    evilmartians/lefthook#1700). ``is_group`` is set here because the ordering
+    is gone once the samples are folded.
+
+    Returns:
+        One sample per job or group that ran, in the printed order.
+    """
+    samples: list[JobSample] = []
+    for line in filter(str.strip, lines):
+        row = pattern.match(line)
+        if row is None:
+            break
+        seconds = _seconds(row)
+        if seconds is not None:
+            marker = row["marker"]
+            status = classify_marker(marker)
+            samples.append(JobSample(row["name"], seconds, status, marker, len(row["indent"])))
+    next_depths = [*(sample.depth for sample in samples[1:]), 0]
+    return [
+        replace(sample, is_group=next_depth > sample.depth)
+        for sample, next_depth in zip(samples, next_depths, strict=False)
+    ]
+
+
 def parse_summary(stdout: str) -> tuple[list[JobSample], float | None]:
     """Parse lefthook's summary block out of a hook run's raw stdout.
 
-    Returns ``([], None)`` when no ``summary:`` line is found in the
-    (ANSI-stripped) text. A malformed or absent summary never raises: it
-    yields zero samples, so the caller's own ``jobs_parsed`` count exposes
-    the gap instead of the sampler crashing mid-run.
+    Returns ``([], None)`` when the (ANSI-stripped) text has neither a
+    ``summary:`` line (up to 2.2) nor a totals line (from 2.3). A malformed or
+    absent summary never raises: it yields zero samples, so the caller's own
+    ``jobs_parsed`` count exposes the gap instead of the sampler crashing
+    mid-run.
     """
-    text = _ANSI_ESCAPE_RE.sub("", stdout)
-    lines = text.splitlines()
-    reported_seconds: float | None = None
-    summary_index: int | None = None
+    lines = _ANSI_ESCAPE_RE.sub("", stdout).splitlines()
     for index, line in enumerate(lines):
-        match = _SUMMARY_LINE_RE.match(line)
-        if match is not None:
-            reported_seconds = float(match.group("seconds"))
-            summary_index = index
-            break
-    if summary_index is None:
-        return [], None
-
-    samples: list[JobSample] = []
-    for line in lines[summary_index + 1 :]:
-        if not line.strip():
-            continue
-        match = _JOB_LINE_RE.match(line)
-        if match is None:
-            break
-        marker = match.group("marker")
-        samples.append(
-            JobSample(
-                name=match.group("name"),
-                seconds=float(match.group("seconds")),
-                status=classify_marker(marker),
-                marker=marker,
-                depth=len(match.group("indent")),
-            )
-        )
-    # lefthook prints a group's own row above its members, indented one level
-    # less. That row's duration is the SUM of its members, not wall clock, so a
-    # parallel group routinely reports more than the whole hook took
-    # (ci-scripts.md MUST-17). Marking it here, where the ordering is still
-    # available, is what lets a reader tell a group total from a leaf job once
-    # the samples are folded and the ordering is gone.
-    return _mark_groups(samples), reported_seconds
-
-
-def _mark_groups(samples: list[JobSample]) -> list[JobSample]:
-    """Flag every row whose successor is indented deeper than it."""
-    marked: list[JobSample] = []
-    for index, sample in enumerate(samples):
-        following = samples[index + 1] if index + 1 < len(samples) else None
-        is_group = following is not None and following.depth > sample.depth
-        marked.append(
-            JobSample(
-                name=sample.name,
-                seconds=sample.seconds,
-                status=sample.status,
-                marker=sample.marker,
-                depth=sample.depth,
-                is_group=is_group,
-            )
-        )
-    return marked
+        if summary := _SUMMARY_LINE_RE.match(line):
+            return _read_rows(lines[index + 1 :], _JOB_LINE_RE), _seconds(summary)
+    # A job can print a line that looks like a totals line, so the last one wins.
+    for index in reversed(range(len(lines))):
+        if totals := _TOTALS_LINE_RE.match(lines[index]):
+            return _read_rows(lines[index + 1 :], _ROW_RE), _seconds(totals)
+    return [], None
