@@ -13,6 +13,14 @@ reviewed this amendment while it sat in the ADR, and `ADR-134-debate-log-8.md`
 reviewed the edits that followed its votes. `ADR-134-debate-log-9.md` reviewed
 the move. Set 9 is void since 2026-12-24, and the ADR says why.
 
+The row on `87082c2063` (2026-12-23) names one limit of the rename. Two more
+exist. The watch thread of a worker looks only for the first name of the
+directory, every 0.2 s. A child of a gate that makes the directory again with
+its parents inside that time hides the stop from the thread. Also, a write
+after the last removal of the renamed tree leaves a part of that tree in the
+temp root. `6dad185a0c` and `269793b12d` (2026-12-24) made that second case
+smaller and did not close it.
+
 ## Amendment 2026-12-24, timing set 9
 
 The amendment of 2026-12-23 says that a later change under the paths of the
