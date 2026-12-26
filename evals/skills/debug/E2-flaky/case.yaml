@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: "debug.E2-flaky"
+context:
+  scaffold_script: "scaffold"
