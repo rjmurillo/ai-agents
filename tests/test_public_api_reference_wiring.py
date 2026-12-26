@@ -82,9 +82,18 @@ def test_autoplan_runs_the_design_stages_for_small_changes_too() -> None:
     rule = _rule("skills/autoplan/SKILL.md")
 
     expect(
-        "Pass design and design review before build or a `debug` fix, at any tier" in rule,
+        "At any tier, pass design and design review before build, "
+        "or once `debug` proves the cause, before it fixes" in rule,
         "Standard tier or a bug fix skips design",
     )
+
+
+def test_autoplan_states_the_exception_before_both_instructions() -> None:
+    rule = _rule("skills/autoplan/SKILL.md")
+    exception = rule.index("unless its only callers are built and deployed with it.")
+
+    expect(exception < rule.index("pass design and design review"), "design is not exempt")
+    expect(exception < rule.index("Name the"), "the reference is not exempt")
 
 
 @pytest.mark.parametrize("dropped", ["design (`domain-design`), ", "review, "])

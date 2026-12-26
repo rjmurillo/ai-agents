@@ -31,7 +31,7 @@ for the user's decisions.
 Stable identity `project-toolkit:autoplan`. This repository's `.claude/skills` shows `autoplan`,
 the packaged plugin `project-toolkit:autoplan`; both select this router.
 `/autoplan` stays this repository's local alias. gstack ships an
-unrelated `autoplan` (four-phase CEO/design/engineering/DX review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. This router never selects gstack's by an unqualified
+unrelated `autoplan` (a review pipeline). In a mixed catalog (`project-toolkit:autoplan` and `gstack:autoplan`), reach either only by qualified name, never a bare `autoplan`. This router never selects gstack's by an unqualified
 request: that skill has no `intents` for the long-tail resolver to match.
 
 ## Triggers
@@ -91,7 +91,7 @@ review, ref-assembly updates, changelog, breaking-change policy) and route
 public-API work through them: land an API proposal and maintainer review before
 writing the implementation.
 
-To add, change, or fix the API of a .NET library that others reference, or an HTTP contract with outside callers, do two things, unless its only callers are built and deployed with it. Pass design and design review before build or a `debug` fix, at any tier. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
+To add, change, or fix the API of a .NET library that others reference, or an HTTP contract with outside callers, do two things, unless its only callers are built and deployed with it. At any tier, pass design and design review before build, or once `debug` proves the cause, before it fixes. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
 
 **Issue with an in-flight blocking PR.** Before routing an
 `autoplan <issue-url>` request to new work, run
