@@ -65,13 +65,13 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 - Wrap a list in an object with an array field. A bare top-level array cannot gain a sibling field.
 - Leave out a field that has no value instead of sending `null` (Azure). In a merge patch, `null` means delete.
 - Never return a secret from GET.
-- Send dates as RFC 3339. Put the unit in the name of a numeric duration, such as `timeoutInSeconds`. Graph prefers its Duration type over a number.
+- Send dates in JSON and query strings as RFC 3339. Headers use the HTTP date format. Put the unit in the name of a numeric duration, such as `timeoutInSeconds`. Graph prefers its Duration type over a number.
 - Keep integers within the range that a JSON number carries exactly in every client language.
 
 ### Lists
 
 - Page from the first release if the list can ever grow. Adding server paging later is a break, because old clients read page one and stop.
-- Return an absolute link to the next page that carries every query parameter. Leave the link out on the last page.
+- Return an absolute link to the next page that carries every query parameter the service needs to serve it. Leave the link out on the last page.
 - Say in the documentation that items can repeat or go missing when data changes between pages.
 - Apply the same filter and order to every page. End the sort with a unique key, so items with equal values keep one order.
 
@@ -112,7 +112,7 @@ The old single `Guidelines.md` at the root of the source repository is deprecate
 | Add much latency | Yes, by the Graph definition |
 | Reorder properties, or change the format of new opaque IDs | No, if every ID already issued still works |
 
-A break needs a new version, with the old version unchanged beside it for a published period. A schema diff tool finds the rows that touch the schema. It cannot find the others.
+A break needs a new version, with the old version unchanged beside it for a published period. There are two exceptions. In Azure, a security or compliance fix can break the old version after approval, ample notice to clients, and a long deprecation period. Graph allows breaks on its beta endpoint. A schema diff tool finds the rows that touch the schema. It cannot find the others.
 
 ## Reviewing a Change
 
@@ -123,9 +123,9 @@ A break needs a new version, with the old version unchanged beside it for a publ
 
 | Situation | Severity |
 |---|---|
-| A break of a public contract with no new version | Blocks the merge |
-| A secret in a response, or a 403 that reveals a hidden resource | Blocks the merge |
-| A new contract that cannot evolve: a bare array, no paging, a closed enum, an operation unsafe to retry | Fix before it ships |
+| A break of a public contract with no new version and no exception above | Blocks the merge |
+| A secret in a GET response, a secret in any response that does not have to issue it, or a 403 that reveals a hidden resource | Blocks the merge |
+| A new contract that cannot evolve: a bare array, a growable list without paging, a closed enum for a changeable set, an operation unsafe to retry | Fix before it ships |
 | A public contract that violates a guideline | Note it. Do not change it. |
 | A new endpoint that uses the other house style | Match the service |
 
@@ -133,7 +133,7 @@ A break needs a new version, with the old version unchanged beside it for a publ
 
 - Did you pick one house style and name it?
 - Can a client safely retry every call?
-- Can every list, enum, and object grow without a break?
+- Can every list, enum, and object that may change grow without a break?
 - Are the error codes documented and stable?
 - Did you check behavior changes that no schema diff shows?
 
