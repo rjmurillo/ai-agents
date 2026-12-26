@@ -17,8 +17,10 @@ from tests.validation.test_check_duplicate_code import (
     _git,
     _repo,
     _use_runner,
-    gate,
 )
+
+# The import above puts this module's directory on sys.path, so it goes first.
+import check_duplicate_code as gate  # isort: skip
 
 if TYPE_CHECKING:
     from pathlib import Path
