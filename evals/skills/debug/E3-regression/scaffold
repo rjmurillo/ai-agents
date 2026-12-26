@@ -229,28 +229,7 @@ if __name__ == "__main__":
 ''',
     }),
     ('Refresh cli docstring', {
-        'billing/cli.py': r'''"""Price one month of usage from a CSV file."""
-
-import csv
-import sys
-
-from billing.report import invoice
-
-
-def main(path):
-    with open(path, newline="") as handle:
-        rows = [(r["customer"], int(r["minutes"])) for r in csv.DictReader(handle)]
-    lines = invoice(rows)
-    if not lines:
-        print("no usage")
-    for customer, cost in lines:
-        print(f"{customer} {cost:.2f}")
-    print(f"total {sum(cost for _, cost in lines):.2f}")
-
-
-if __name__ == "__main__":
-    main(sys.argv[1])
-''',
+        'billing/cli.py': ("Price a usage file.", "Price one month of usage from a CSV file."),
     }),
 ]
 
@@ -273,6 +252,8 @@ for index, (message, files) in enumerate(COMMITS):
     for name, text in files.items():
         path = Path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(text, tuple):
+            text = path.read_text(encoding="utf-8").replace(*text)
         path.write_text(text, encoding="utf-8")
     git("add", ".")
     git("commit", "-q", "-m", message, when=f"2026-09-{index + 1:02d}T12:00:00+00:00")

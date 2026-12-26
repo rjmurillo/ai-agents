@@ -1,72 +1,117 @@
-"""Run one command to its end or its time limit, for debug_record.py."""
+"""Run one command to its end or its time limit, for the debug record."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
-import shutil
 import signal
-import subprocess
-import sys
-import tempfile
-from typing import IO
+from tempfile import TemporaryFile
+from typing import IO, TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 OUTPUT_HALF = 10_000_000
 TAIL_LINES = 30
 TAIL_CHARS = 3000
+STOP_SECONDS = 30.0
+POSIX = os.name == "posix"
 
 
 class CannotStartError(Exception):
     """The command does not exist or cannot run."""
 
 
-def _stop(process: subprocess.Popen[bytes]) -> None:
-    """Kill the command and its children, so a hang leaves nothing behind."""
-    if os.name == "posix":
+class Finished(NamedTuple):
+    """What a command left. The code is None when it hit the time limit."""
+
+    code: int | None
+    out: bytes
+    err: bytes
+
+
+async def _stop(child: asyncio.subprocess.Process) -> None:
+    # Children too: a hang must leave nothing behind.
+    if POSIX:
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
+            os.killpg(child.pid, signal.SIGKILL)
     else:
-        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                capture_output=True,
-                check=False,
-                timeout=30,
+        with contextlib.suppress(OSError):
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/F",
+                "/T",
+                "/PID",
+                str(child.pid),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
             )
-        process.kill()
-    process.wait()
+            await asyncio.wait({asyncio.ensure_future(killer.wait())}, timeout=STOP_SECONDS)
+        with contextlib.suppress(ProcessLookupError):
+            child.kill()
+    await child.wait()
 
 
-def run_once(argv: list[str], timeout: float) -> tuple[int | None, str]:
-    """Run one command. The exit code is None when it hit the timeout."""
-    # Windows starts `npm` only by its full name, npm.cmd.
-    found = shutil.which(argv[0]) if sys.platform == "win32" else None
+async def _run(
+    argv: list[str],
+    limit: float,
+    streams: tuple[IO[bytes], IO[bytes] | int],
+    place: tuple[Path | None, dict[str, str] | None],
+) -> int | None:
+    child = await asyncio.create_subprocess_exec(
+        *argv,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=streams[0],
+        stderr=streams[1],
+        cwd=place[0],
+        env=place[1],
+        start_new_session=POSIX,
+    )
+    try:
+        await asyncio.wait({asyncio.ensure_future(child.wait())}, timeout=limit)
+        return child.returncode
+    finally:
+        if child.returncode is None:
+            await _stop(child)
+
+
+def run_tool(argv: list[str], limit: float, cwd: Path, env: dict[str, str] | None) -> Finished:
+    """Run a helper program and keep its two streams apart.
+
+    Returns:
+        The exit code and both streams.
+    """
+    with TemporaryFile() as out, TemporaryFile() as err:
+        code = asyncio.run(_run(argv, limit, (out, err), (cwd, env)))
+        out.seek(0)
+        err.seek(0)
+        return Finished(code, out.read(), err.read())
+
+
+def run_check(argv: list[str], limit: float) -> tuple[int | None, str]:
+    """Run the user's command once, with its two streams in one text.
+
+    Returns:
+        The exit code, or None at the time limit, and the output.
+
+    Raises:
+        CannotStartError: The program is missing or cannot run.
+    """
     # A file, not a pipe: a grandchild that keeps a pipe open would block the read.
-    with tempfile.TemporaryFile() as output:
+    with TemporaryFile() as output:
+        streams = (output, asyncio.subprocess.STDOUT)
         try:
-            process = subprocess.Popen(
-                [found or argv[0], *argv[1:]],
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                start_new_session=os.name == "posix",
-            )
+            code = asyncio.run(_run(argv, limit, streams, (None, None)))
         except (OSError, ValueError) as error:
-            raise CannotStartError(f"cannot start {argv[0]!r}: {error}") from error
-        code: int | None
-        try:
-            code = process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            _stop(process)
-            code = None
-        except BaseException:
-            _stop(process)
-            raise
-        return code, _read_output(output)
+            hint = "" if POSIX else ". Windows needs the full name, such as npm.cmd"
+            message = f"cannot start {argv[0]!r}: {error}{hint}"
+            raise CannotStartError(message) from error
+        return code, _read(output)
 
 
-def _read_output(output: IO[bytes]) -> str:
-    """Return the text, without the middle of a very large output."""
+def _read(output: IO[bytes]) -> str:
+    # A very large output keeps its two ends.
     size = output.seek(0, os.SEEK_END)
     output.seek(0)
     data = output.read(OUTPUT_HALF)
@@ -77,4 +122,9 @@ def _read_output(output: IO[bytes]) -> str:
 
 
 def tail(text: str) -> str:
+    """Cut a text to what a reader needs.
+
+    Returns:
+        The last lines.
+    """
     return "\n".join(text.splitlines()[-TAIL_LINES:])[-TAIL_CHARS:]

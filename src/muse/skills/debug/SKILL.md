@@ -58,7 +58,7 @@ When no plugin root holds `lib/ptk_run.py`, run the script beside this SKILL.md 
 python3 "<folder that holds this SKILL.md>/scripts/debug_record.py" check --gate cause
 ```
 
-`debug_rules.py`, `debug_tree.py`, and `debug_process.py` are its parts and are never run alone.
+`debug_rules.py`, `debug_tree.py`, `debug_process.py`, and `debug_store.py` are its parts and are never run alone.
 
 | Step | Command |
 |---|---|
@@ -75,7 +75,7 @@ Exit 0: recorded, or the gate holds. Exit 1: the evidence does not hold; read ea
 
 Text you did not write (a log line, an error, a user's words) goes in a file, written with the file tool, and you pass `@PATH` in place of the value. A quote in pasted text can end your argument and run the rest. Make one call at a time. The record can hold log text, so never commit it.
 
-The default record sits in the repository root. From a scratch copy or another worktree, pass `--record` with the full path of the first one.
+The default record belongs to the current repository, and `start` prints its path. From a scratch copy or another worktree, pass that path to `--record`. If no folder is writable, run the same steps by hand, quote their output, and write "Verdict: not recorded".
 
 ## Process
 
@@ -121,7 +121,7 @@ After three experiments that rule nothing out, stop. Question the assumption the
 1. Remove your probes and logging. A later edit reopens the gate.
 2. `run --as after` with the same command, folder, and timeout. The script sets how many clean runs an intermittent failure needs. If a run failed for a reason outside the code, record `fix` again with `--outside-tree WHY`, then run again.
 3. Run the tests around the change, and the full suite when it is affordable. Compare failures with the base before you call one unrelated.
-4. `check --gate done`. `test` owns the wider merge gates.
+4. `check --gate done`. Read its `CHANGED:` line: if it names the check and not the faulty code, the green run proves nothing. `test` owns the wider merge gates.
 
 ## Which skill does what
 
