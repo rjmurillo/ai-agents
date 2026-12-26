@@ -91,7 +91,7 @@ review, ref-assembly updates, changelog, breaking-change policy) and route
 public-API work through them: land an API proposal and maintainer review before
 writing the implementation.
 
-To add, change, or fix the API of a .NET library that others reference, or an HTTP contract with outside callers, pass design and design review before build or a `debug` fix, at any tier. Skip this when its only callers are built and deployed with it. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
+To add, change, or fix the API of a .NET library that others reference, or an HTTP contract with outside callers, do two things, unless its only callers are built and deployed with it. Pass design and design review before build or a `debug` fix, at any tier. Name the `software-engineering-library` skill's `references/dotnet-api-design.md` or `references/rest-api-design.md` in the brief of each stage that runs: spec, plan, design (`domain-design`), design review (`architect`), build, test, review, and ship.
 
 **Issue with an in-flight blocking PR.** Before routing an
 `autoplan <issue-url>` request to new work, run

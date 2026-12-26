@@ -82,7 +82,7 @@ def test_autoplan_runs_the_design_stages_for_small_changes_too() -> None:
     rule = _rule("skills/autoplan/SKILL.md")
 
     expect(
-        "pass design and design review before build or a `debug` fix, at any tier" in rule,
+        "Pass design and design review before build or a `debug` fix, at any tier" in rule,
         "Standard tier or a bug fix skips design",
     )
 
