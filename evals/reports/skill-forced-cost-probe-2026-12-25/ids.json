@@ -1,0 +1,20 @@
+[
+ "astropy__astropy-13398",
+ "astropy__astropy-14369",
+ "django__django-10554",
+ "django__django-13212",
+ "django__django-13837",
+ "django__django-15629",
+ "django__django-16263",
+ "pydata__xarray-6992",
+ "pylint-dev__pylint-4551",
+ "pytest-dev__pytest-10356",
+ "pytest-dev__pytest-5787",
+ "sphinx-doc__sphinx-11510",
+ "sphinx-doc__sphinx-7590",
+ "sphinx-doc__sphinx-9461",
+ "sympy__sympy-13852",
+ "sympy__sympy-16597",
+ "sympy__sympy-17630",
+ "sympy__sympy-18199"
+]

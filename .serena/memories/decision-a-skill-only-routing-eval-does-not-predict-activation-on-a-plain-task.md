@@ -38,3 +38,4 @@ Related evidence:
 - [Historical control ablation](decisions/decision-always-loaded-files-added-one-accepted-task-at-nearly-double-the-cost.md)
 - [Instruction budget gate](decision-the-instruction-budget-gate-already-exists.md)
 - [Passive context threshold](decisions/decision-a-borrowed-passive-context-threshold-was-exceeded-12x-with-no-gate.md)
+- 2026-12-24: activation is not zero on short PR prompts. See [the newer record](decision-skills-start-on-short-pr-prompts-and-eval-wording-suppresses-them.md).
