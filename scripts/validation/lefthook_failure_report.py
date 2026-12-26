@@ -40,10 +40,20 @@ CLAUDE_SMOKE_SKIP_NOTICE = (
 RUNBOOK_PATH = "docs/runbooks/local-hook-failure.md"
 # Seconds an interrupted Lefthook gets to exit after SIGTERM before it is killed.
 TERMINATE_GRACE_SECONDS = 5.0
-# Lefthook lists each failed job as "<boxing glove> <name> (<n> seconds)"; an
-# unnamed group is "group (<n>)" and is not a job that `--job` can select.
+# Both formats stay: min_version in lefthook.yml is 2.1.10, and lefthook_runner.py
+# falls back to any installed binary.
+# Up to 2.2: "<boxing glove> <name>[: <reason>] (<n> seconds)".
 _FAILED_JOB = re.compile(r"^\s*\U0001F94A (?P<name>.+?) \(\d+(?:\.\d+)? seconds?\)\s*$")
-_UNNAMED_GROUP = re.compile(r"^group \(\d+\)$")
+# From 2.3: a closing table row, "  <ballot x> <name>  <dot> <duration> <dot> <reason>",
+# indented two more spaces per group level. A job that never started has a row
+# here and nowhere else. The dot separator is required, so a job's own "x" lines
+# are less likely to be read as rows.
+# tests/test_lefthook_runner_real_binary.py runs both patterns' current side.
+_FAILED_ROW = re.compile(r"^(?: {2})+\u2717 (?P<name>\S.*?) +\u00b7 (?P<meta>.*?)\s*$")
+_DURATION = re.compile(r"^(?:<1ms|\d+ms|\d+\.\d+s)$")
+# An unnamed group is "group (<n>)" or, from 2.3, "group #<n>". `--job` cannot
+# select either.
+_UNNAMED_GROUP = re.compile(r"^group (?:\(\d+\)|#\d+)$")
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -79,25 +89,38 @@ def hook_name(arguments: Sequence[str]) -> str | None:
     return None
 
 
+def _failed_job(line: str) -> tuple[str, bool] | None:
+    """Return the failed job a line names, and whether the line gives a reason."""
+    row = _FAILED_ROW.match(line)
+    if row is not None:
+        parts = row.group("meta").split(" \u00b7 ")
+        return row.group("name"), any(_DURATION.match(part) is None for part in parts)
+    match = _FAILED_JOB.match(line)
+    if match is None:
+        return None
+    name, separator, _reason = match.group("name").partition(": ")
+    return name, bool(separator)
+
+
 def split_output(text: str) -> tuple[str, list[str]]:
     """Split Lefthook ``failure`` output into the text to show and failed jobs.
 
     A failed-job line is removed because the report that follows lists the job
-    with a rerun command. A line that carries a reason after the name, such as
-    ``name: exit status 128`` for a job that never started, stays in the text:
-    nothing else says why the job failed. A job name holds no ``": "``
+    with a rerun command. A line that carries a reason, such as ``exit status
+    128`` for a job that never started, stays in the text: nothing else says why
+    the job failed. A job name holds no ``": "``
     (``tests/test_lefthook_runner_failure_report.py`` pins that for
     ``lefthook.yml``).
     """
     shown: list[str] = []
     jobs: list[str] = []
     for line in text.splitlines(keepends=True):
-        match = _FAILED_JOB.match(_ANSI.sub("", line))
-        if match is None:
+        failed = _failed_job(_ANSI.sub("", line))
+        if failed is None:
             shown.append(line)
             continue
-        name, separator, _reason = match.group("name").partition(": ")
-        if separator:
+        name, has_reason = failed
+        if has_reason:
             shown.append(line)
         if _UNNAMED_GROUP.match(name) is None and name not in jobs:
             jobs.append(name)

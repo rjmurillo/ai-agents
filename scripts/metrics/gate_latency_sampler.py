@@ -68,7 +68,9 @@ _HOOK_TIMEOUT_SECONDS = 3600.0
 # measured subprocess alone: ``output`` changes what lefthook prints, never
 # which jobs run. ``failure`` makes lefthook print a failing job's output too;
 # this module reads only the summary and keeps none of that output.
-_LEFTHOOK_OUTPUT = "summary,failure"
+# ``success`` is needed from Lefthook 2.3, where ``summary`` alone prints only
+# totals and no row per passed job.
+_LEFTHOOK_OUTPUT = "summary,failure,success"
 
 
 _URL_USERINFO_RE = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<userinfo>[^/@\s]+)@")

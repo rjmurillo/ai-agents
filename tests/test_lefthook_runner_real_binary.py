@@ -28,6 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="POSIX sh")
 _LEFTHOOK = resolve_lefthook()
 FIGHT = "\U0001f94a"
+CROSS = "\u2717"
 
 
 def _hook_repo(tmp_path: Path, hook: str, jobs: str) -> tuple[Path, dict[str, str]]:
@@ -106,6 +107,7 @@ def test_real_pre_commit_failure_names_stage_path_and_a_rerun_that_fails_the_sam
     assert "pre-commit FAILED (exit 1)" in first.stderr
     assert "job: format-check" in first.stderr
     assert FIGHT not in combined
+    assert f"{CROSS} format-check" not in combined
 
     rerun = subprocess.run(
         ["sh", "-c", _rerun_line(first.stderr) + " --force"],
@@ -206,11 +208,14 @@ def test_real_failure_text_appears_while_a_slower_job_is_still_running(tmp_path:
         errors="replace",
     )
     assert process.stdout is not None
-    first_line = process.stdout.readline()
+    # Lefthook 2.3 prints a "name > reason" line before the job's own output.
+    early = [process.stdout.readline()]
+    if "FASTFAIL" not in early[0]:
+        early.append(process.stdout.readline())
     seen_after = time.monotonic() - start
     process.communicate()
 
-    assert first_line.strip() == "FASTFAIL"
+    assert early[-1].strip() == "FASTFAIL", early
     assert seen_after < 4, (
         f"failure text arrived after {seen_after:.1f}s, bound 4s, with the slow job at 6s"
     )
@@ -236,3 +241,22 @@ def test_real_job_killed_at_its_timeout_still_names_the_hung_gate(tmp_path: Path
     assert "[SLOW] Hung Gate still running after 0.3s" in result.stdout
     assert "held text" not in combined
     assert "job: hung-gate" in result.stderr
+
+
+@POSIX_ONLY
+@pytest.mark.skipif(_LEFTHOOK is None, reason="lefthook not installed")
+def test_real_report_names_a_job_that_never_started_and_a_job_inside_a_group(
+    tmp_path: Path,
+) -> None:
+    jobs = (
+        "    - name: range-check\n      files: git diff --name-only nosuchref...HEAD\n"
+        "      run: echo {files}\n"
+        "    - group:\n        jobs:\n          - name: inner\n            run: exit 2\n"
+    )
+    repo, env = _hook_repo(tmp_path, "pre-commit", jobs)
+
+    result = _run_runner(repo, env, ["run", "pre-commit", "--force"])
+
+    named = [line.strip() for line in result.stderr.splitlines() if line.startswith("  job: ")]
+    assert named == ["job: range-check", "job: inner"], result.stdout + result.stderr
+    assert "exit status 128" in result.stdout

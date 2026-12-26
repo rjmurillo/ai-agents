@@ -11,9 +11,9 @@ the summary still carries a truecolor SGR sequence
 (``\x1b[38;2;56;56;56m``), so every line is stripped of ANSI escapes before
 parsing. This module reads only a job's name, duration, and pass/fail
 status. It never infers scheduling (which jobs overlapped, which were
-piped) from the summary's arithmetic: ci-scripts.md MUST-17 records that a
-parallel group's reported duration is the sum of its members regardless of
-scheduling, so that arithmetic carries no scheduling information. Callers
+piped) from the summary's arithmetic: ci-scripts.md MUST-17 records that up
+to Lefthook 2.3.1 a parallel group's reported duration is the sum of its
+members, so that arithmetic carries no scheduling information. Callers
 that need scheduling read it from ``lefthook.yml`` via
 ``scripts.ci.lefthook_budget_model``.
 
@@ -49,6 +49,18 @@ _SUMMARY_LINE_RE = re.compile(r"^summary:\s+\(done in (?P<seconds>[0-9.]+)\s+sec
 _JOB_LINE_RE = re.compile(
     r"^(?P<indent>\s*)(?P<marker>\S+)\s+(?P<name>.+?)\s+\((?P<seconds>[0-9.]+)\s+seconds?\)\s*$"
 )
+# Lefthook 2.3 replaced the "summary:" header with a totals line, and the rows
+# under it read "  <marker> <name>  <dot> <duration>[ <dot> <reason>]".
+# tests/metrics/test_lefthook_summary.py runs both against the pinned binary.
+_TOTALS_LINE_RE = re.compile(
+    r"^[\u2713\u2717\u25cb] \d+ (?:failed|passed|skipped)(?: \u00b7 \d+ (?:passed|skipped))*"
+    r"(?: \u00b7 (?P<duration><1ms|\d+ms|[0-9.]+s))?\s*$"
+)
+_ROW_RE = re.compile(
+    r"^(?P<indent>(?: {2})+)(?P<marker>[\u2713\u2717\u25cb]) (?P<name>\S.*?)"
+    r"(?: +\u00b7 (?P<meta>.*?))?\s*$"
+)
+_SKIP_MARKER = "\u25cb"
 
 _PASS_BASE_MARKERS = frozenset({"✓", "✔", "✅"})
 _FAIL_BASE_MARKERS = frozenset({"✗", "✖", "✘", "❌"})
@@ -90,13 +102,57 @@ def classify_marker(marker: str) -> str:
     return "unknown"
 
 
+def _seconds(duration: str) -> float:
+    """Convert a 2.3 duration to seconds. ``<1ms``, a reason, or nothing is 0.0."""
+    if duration.startswith("<"):
+        return 0.0
+    if re.fullmatch(r"\d+ms", duration):
+        return int(duration[:-2]) / 1000
+    if re.fullmatch(r"[0-9.]+s", duration):
+        return float(duration[:-1])
+    return 0.0
+
+
+def _parse_table(lines: list[str]) -> tuple[list[JobSample], float | None]:
+    """Parse the Lefthook 2.3 totals line and the rows under it.
+
+    Skipped rows are left out, as the 2.2 summary never listed them.
+    """
+    totals = [(i, m) for i, line in enumerate(lines) if (m := _TOTALS_LINE_RE.match(line))]
+    if not totals:
+        return [], None
+    index, total = totals[-1]
+    samples: list[JobSample] = []
+    for line in lines[index + 1 :]:
+        if not line.strip():
+            continue
+        row = _ROW_RE.match(line)
+        if row is None:
+            break
+        marker = row.group("marker")
+        if marker == _SKIP_MARKER:
+            continue
+        samples.append(
+            JobSample(
+                name=row.group("name"),
+                seconds=_seconds((row.group("meta") or "").split(" \u00b7 ")[0]),
+                status=classify_marker(marker),
+                marker=marker,
+                depth=len(row.group("indent")) - 2,
+            )
+        )
+    duration = total.group("duration")
+    return _mark_groups(samples), None if duration is None else _seconds(duration)
+
+
 def parse_summary(stdout: str) -> tuple[list[JobSample], float | None]:
     """Parse lefthook's summary block out of a hook run's raw stdout.
 
-    Returns ``([], None)`` when no ``summary:`` line is found in the
-    (ANSI-stripped) text. A malformed or absent summary never raises: it
-    yields zero samples, so the caller's own ``jobs_parsed`` count exposes
-    the gap instead of the sampler crashing mid-run.
+    Returns ``([], None)`` when the (ANSI-stripped) text has neither a
+    ``summary:`` line (up to 2.2) nor a totals line (from 2.3). A malformed or
+    absent summary never raises: it yields zero samples, so the caller's own
+    ``jobs_parsed`` count exposes the gap instead of the sampler crashing
+    mid-run.
     """
     text = _ANSI_ESCAPE_RE.sub("", stdout)
     lines = text.splitlines()
@@ -109,7 +165,7 @@ def parse_summary(stdout: str) -> tuple[list[JobSample], float | None]:
             summary_index = index
             break
     if summary_index is None:
-        return [], None
+        return _parse_table(lines)
 
     samples: list[JobSample] = []
     for line in lines[summary_index + 1 :]:
@@ -129,11 +185,12 @@ def parse_summary(stdout: str) -> tuple[list[JobSample], float | None]:
             )
         )
     # lefthook prints a group's own row above its members, indented one level
-    # less. That row's duration is the SUM of its members, not wall clock, so a
-    # parallel group routinely reports more than the whole hook took
-    # (ci-scripts.md MUST-17). Marking it here, where the ordering is still
-    # available, is what lets a reader tell a group total from a leaf job once
-    # the samples are folded and the ordering is gone.
+    # less. Up to 2.3.1 that row's duration is the SUM of its members, so a
+    # parallel group can report more than the whole hook took (ci-scripts.md
+    # MUST-17). From 2.3.2 it is the time the group ran.
+    # Marking it here, where the ordering is still available, is what lets a
+    # reader tell a group total from a leaf job once the samples are folded and
+    # the ordering is gone.
     return _mark_groups(samples), reported_seconds
 
 
