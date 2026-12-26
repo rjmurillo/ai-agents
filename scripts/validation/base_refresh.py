@@ -33,16 +33,25 @@ REFRESH_TIMEOUTS_SECONDS = (15, 45)
 
 _Result = tuple[int, str, str]
 
+#: The command and result of each retry of a run, as ``retried_snapshot`` returns them.
+Retried = tuple[tuple[tuple[str, ...], _Result], ...]
+
 # Retry results this run, good or bad, by command. About ten gates refresh the same
 # base, and up to a minute for each would outlast the pre-push job's 9m limit.
 _retried: dict[tuple[str, ...], _Result] = {}
 
 
 class BaseRefreshTimeoutError(Exception):
-    """The remote did not answer a base refresh within the retry limit."""
+    """The remote did not answer a base refresh within the retry limit.
 
-    def __init__(self, base_ref: str, detail: str) -> None:
-        super().__init__(
+    Raise it with the base ref and the stderr of the last attempt. Both stay in
+    ``args``: a gate that raises in a pool worker sends this exception to the caller
+    through a pickle, which rebuilds it from ``args``.
+    """
+
+    def __str__(self) -> str:
+        base_ref, detail = self.args
+        return (
             f"could not refresh {base_ref} after {len(REFRESH_TIMEOUTS_SECONDS)} attempts "
             f"({detail.strip()}). The remote or this host is slow, so this gate gave no "
             "verdict on the diff. Re-run when the load drops."
@@ -92,6 +101,27 @@ def run_with_timeout_retry(
     return result
 
 
-def reset_refresh_timeouts() -> None:
-    """Forget remembered results so the next run asks the remote again."""
+def reset_refresh_timeouts(adopted: Retried = ()) -> None:
+    """Forget remembered results so the next run asks the remote again.
+
+    A pool worker passes ``adopted``, the :func:`retried_snapshot` of the caller, and
+    remembers those results in place of none.
+    """
     _retried.clear()
+    _retried.update(adopted)
+
+
+def retried_snapshot() -> Retried:
+    """Copy the remembered results, to hand to the gate workers with the other base-ref state.
+
+    A worker starts empty. With these results a gate in a worker raises
+    :class:`BaseRefreshTimeoutError` for a command that timed out in the caller, as
+    a gate in a serial run does. One difference stays: a timeout first met after the
+    pool started is remembered only in the process that met it. That is a worker, or
+    the caller when it runs a gate whose worker gave no result. Another process can
+    then ask the remote once more, where a serial run would not.
+
+    Returns:
+        The command and result of each remembered retry, as a tuple that pickles.
+    """
+    return tuple(_retried.items())

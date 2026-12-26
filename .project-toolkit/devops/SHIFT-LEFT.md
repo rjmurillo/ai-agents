@@ -30,16 +30,100 @@ uv run --frozen python scripts/validation/pre_pr.py
 uv run --frozen python scripts/validation/pre_pr.py --quick
 ```
 
-`--quick`, `--markdown-lint-only`, `--compact`, and `--summary-json` are the
-flags. The runner reads every argument it declares.
+`--quick`, `--markdown-lint-only`, `--compact`, `--jobs`, and `--summary-json` are
+the flags. The runner reads every argument it declares.
 
-`--compact` prints only the gates that did not pass. A gate that passes, or that
-the pre-push fast stage already ran, prints nothing. Any other skip, and every
-failing gate, keeps its own output (file and line), name, and verdict. A gate still running after 30 seconds prints one `[SLOW]` line with its
-name, so a job that Lefthook kills at its timeout still leaves the hung gate's name
-in the log. A child process a gate starts writes to the terminal directly, so its
-output can print above that gate's `=== name ===` header. The pre-push
-`pre-pr-validation` job passes `--compact`.
+The pre-push `pre-pr-validation` job uses `--compact`. It hides stdout
+for a pass or a skip because the fast stage already ran the gate. For
+other results the runner prints the gate's name, output and verdict.
+Stderr stays visible. In serial mode a child process can write directly
+to the terminal before the header. After 30 s a timer prints `[SLOW]`
+with the gate name. If the timer cannot start, the runner prints the
+name immediately.
+
+`--jobs N` caps the worker count at the available CPU count. An effective
+count of one or less runs the gates in the caller without a pool or a
+worker-count notice. This includes a one-CPU cap. The runner reports gates
+in sequence order. If a worker dies or cannot send the result,
+the main process runs that gate. It prints a note for the first gate that
+a cause cost its result. A cause is an error type with the first line of
+its message, without the file name that an operating system error gives.
+When one cause cost more gates, one more note at
+the end of the pool gives the count. When the pool refuses
+a gate, it stops taking work. The main process runs the remaining gates.
+The pool starts only where `/proc` gives a process its child list and a
+start time, because the main process stops the children of a lost worker
+through both. Elsewhere, macOS included, the gates run one at a time and a
+note says so. Workers that have no gate left and do not end by the pool
+time limit are stopped, and a note gives the seconds of that wait.
+The summary JSON names each gate that ran in the main process for one of
+these reasons (`worker_pool`). `PRE_PR_POOL_DEBUG=1` also prints, on
+stderr, the traceback of an error for which `pre_pr_pool`,
+`pre_pr_pooled_gate`, `pre_pr_pool_worker` or `pre_pr_jobs` prints a note. It prints one
+too for a gate that raises in a worker, so that gate's stderr then differs
+from a serial run. The code that records and stops a worker's child
+processes prints no traceback.
+A worker captures both output streams, including writes by child
+processes. The caller replays the streams in gate order. Workers keep
+stderr in a file per submission. If a result times out, the caller prints
+up to the last 65,536 bytes of flushed stderr under a note that names the
+gate. Completed gates retain
+all stderr. Workers send stdout over 65,536 characters as a file.
+In compact mode, the caller also spools stdout to disk above 65,536 bytes. It drops quiet output and
+copies the rest to the log in chunks. A `[SLOW]` line reports a wait in
+the caller. The summary uses the gate's own time for completed work.
+After a result timeout, the failed row identifies its duration as caller
+wait time. The caller still reports completed results, marks other
+unfinished waits as interrupted and stops the pool.
+
+Each worker uses `spawn` and inherits the environment at launch, including
+citation and review enforcement settings. Workers set `SKIP_AUTOFIX=1`.
+Startup, result waits and shutdown share a 210 s deadline. It also counts
+the caller's base-ref work before the pool starts. Each submission has at
+most 30 s to start. A timeout while a gate has no result fails validation.
+A push that fails this way can be pushed again: the deadline counts one run.
+With the CPUs limited to 2, the job took 108.8 s at `84762e298d` (2026-12-21
+UTC, `.project-toolkit/metrics/gate-latency-w8-proofs.md`). A failure on the
+deadline at a start load under 16.0 is a re-evaluation trigger of ADR-134,
+which also gives the way back to the serial run.
+When every gate has its result and a worker has not ended at the deadline,
+the caller removes the pool directory, which stops that worker, and the run
+goes on. Startup uses a temporary
+alarm on the POSIX main thread. A blocked alarm, an earlier alarm or a
+repeating timer forces serial fallback. If the caller cannot start a
+shutdown thread, it requests worker termination. If the first submission
+fails, the caller stops workers without joining a manager that may never
+have started. Workers unblock SIGTERM and watch for caller exit or removal
+of the pool directory. On Linux, a worker checks `/proc` for child processes
+to stop before a hard exit. If the pool directory cannot be removed, it
+stays in the temporary directory and the run still writes its summary.
+A stop renames the pool directory before it removes the tree. The caller
+removes the renamed tree again at the end of the pool, and a worker does so
+before its hard exit, each only when the tree has the owner of the pool
+directory. A part of the tree can still stay.
+
+The caller selects serial execution before pool setup if autofix is enabled
+or Generated Artifact Staleness will run. Both can rewrite files. A run
+selected as serial takes no fetch lock. Outside the POSIX main thread the
+runner skips the initial pool fetch. Executor construction can fail after
+the initial locked fetch. In either fallback, the runner prints a note and
+restores the previous lock before running gates in the caller.
+
+Before workers start, the caller checks the base ref. CI supplies its own
+fetch. Outside CI, the caller fetches a simple branch name from `origin`.
+For a branch name with a slash, it compares the cached ref with
+`git ls-remote`. On a mismatch, run `git fetch origin <branch>` and retry.
+An initial failure prints a retry note without remote details;
+`PRE_PR_POOL_DEBUG=1` prints the cause. Gates that require the base check it
+again. Worker-mode fetches share a lock
+(`scripts/validation/base_fetch_lock.py`). After a 30 s wait, a fetch
+can run without the lock and prints a note. Each worker sets
+`PYTEST_DEBUG_TEMPROOT` to a directory of its own in the pool directory, so
+two gates that start pytest in two workers share no `pytest-current` link.
+The record of each path that the pooled gates write, with its lock or atomic
+write, is `.project-toolkit/metrics/gate-latency-w8-shared-writes.md`.
+The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
+of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
 
 `--quick` skips YAML Style Validation, Path Normalization, and Agent Drift
 Detection. Measured 2026-08-19, those three gates and Planning Artifacts
@@ -189,6 +273,10 @@ parent state, the counts per state, the declared policy, one row per gate with
 its state, reason code, scope, revision, and counts, and the subset that
 blocked. A run with only licensed `FAIL` rows has the parent state `ADVISORY`
 and exits 0. Those rows keep `FAIL`, and `advisory_count` counts them.
+`worker_pool` holds the worker count (`workers`; 0 for a serial run, and 0
+when every offered gate ran in the caller), the count of gates offered to
+the pool (`gates_offered`), and the names of the offered gates that ran in
+the caller instead (`gates_run_in_caller`).
 
 ```bash
 uv run --frozen python scripts/validation/pre_pr.py --summary-json /tmp/pre-pr.json

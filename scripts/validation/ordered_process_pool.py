@@ -40,8 +40,16 @@ def split_batches(items: list[Item], count: int) -> list[list[Item]]:
 
 
 def worker_count(items: list[Item]) -> int:
-    """Workers worth starting for ``items``; 1 means scan in this process."""
+    """Workers worth starting for ``items``; 1 means scan in this process.
+
+    A process that a pool started scans in itself. Its own workers would be
+    children of a forkserver, so a stop of the process does not reach them.
+    A probe on 2026-12-23 (Python 3.14.10) killed the owner of such a pool:
+    its forkserver ended, and both workers still ran 12 s later.
+    """
     if sum(len(text) for _, text in items) < MIN_BYTES:
+        return 1
+    if multiprocessing.parent_process() is not None:
         return 1
     return min(os.process_cpu_count() or 1, MAX_WORKERS)
 
