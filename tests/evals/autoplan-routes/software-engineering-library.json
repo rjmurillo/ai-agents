@@ -188,6 +188,285 @@
         ]
       },
       "rationale": "Negative control: refreshing an old pull request belongs to the pr skill (modernize procedure), not to the version-uplift reference."
+    },
+    {
+      "id": "lt-software-engineering-library-fdg",
+      "family": "long-tail-single-domain",
+      "request": "Apply the Framework Design Guidelines to this class library.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "The guideline set's own name must route to the skill that owns its reference."
+    },
+    {
+      "id": "lt-software-engineering-library-net-api-design",
+      "family": "long-tail-single-domain",
+      "request": "Design a public .NET API for this library.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "Designing a .NET public API needs the dotnet-api-design reference."
+    },
+    {
+      "id": "lt-software-engineering-library-net-api-review",
+      "family": "long-tail-single-domain",
+      "request": "Review the .NET API surface before we ship 1.0.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "Reviewing a .NET public surface needs the same reference."
+    },
+    {
+      "id": "lt-software-engineering-library-csharp-public-api",
+      "family": "long-tail-single-domain",
+      "request": "Review this C# public API surface.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "A C# public surface is a .NET public surface under another name."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-api",
+      "family": "long-tail-single-domain",
+      "request": "Design the API for our NuGet package.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "A NuGet package's API is a shipped public contract."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-breaking",
+      "family": "long-tail-single-domain",
+      "request": "Is this a breaking change for my NuGet package?",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "Compatibility questions about a shipped package need the breaking-change section."
+    },
+    {
+      "id": "lt-software-engineering-library-http-api-guidelines",
+      "family": "long-tail-single-domain",
+      "request": "Check our HTTP API against the Microsoft guidelines.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "The Microsoft REST API guidelines must route to the skill that owns the reference."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-api-review",
+      "family": "long-tail-single-domain",
+      "request": "Review this REST API design.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator",
+          "pr"
+        ]
+      },
+      "rationale": "Reviewing REST conventions needs the rest-api-design reference, not a new domain model."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-behavior-design-negative",
+      "family": "long-tail-single-domain",
+      "request": "Do the API design for customer refunds.",
+      "expect": {
+        "kind": "specialist",
+        "route": "domain-design",
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: shaping an API from business behavior stays with domain-design."
+    },
+    {
+      "id": "lt-software-engineering-library-net-api-bug-negative",
+      "family": "negative-noise",
+      "request": "The .NET API returns a stale price.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a bug in a service that happens to be a .NET API is not a design review."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-restore-negative",
+      "family": "negative-noise",
+      "request": "Fix the NuGet package restore error.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a restore failure is a build problem, not an API question."
+    },
+    {
+      "id": "lt-software-engineering-library-brand-guidelines-negative",
+      "family": "negative-noise",
+      "request": "Write the brand design guidelines for the website.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: design guidelines with no framework or API context must not route to the library."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-security-review-negative",
+      "family": "negative-noise",
+      "request": "Security review of the REST API.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a security review belongs to security-review, not to API conventions."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-pr-review-negative",
+      "family": "negative-noise",
+      "request": "Review PR 123 for our REST API.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a pull request review belongs to the review and pr skills."
+    },
+    {
+      "id": "lt-software-engineering-library-net-pr-review-negative",
+      "family": "negative-noise",
+      "request": "Review the .NET API pull request.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a pull request review belongs to the review and pr skills."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-publish-negative",
+      "family": "negative-noise",
+      "request": "Publish the API NuGet package.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: publishing is a release task."
+    },
+    {
+      "id": "lt-software-engineering-library-c-header-negative",
+      "family": "negative-noise",
+      "request": "Review the C public API header.",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a C header does not match. C# folds to the token c, so a C or C++ request that says 'public API surface' does match, an accepted limit."
+    },
+    {
+      "id": "lt-software-engineering-library-nuget-update-breaking",
+      "family": "long-tail-single-domain",
+      "request": "Does this NuGet update contain a breaking change?",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator"
+        ]
+      },
+      "rationale": "Matching is ordered, so the reversed word order needs its own intent."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-versioning",
+      "family": "long-tail-single-domain",
+      "request": "Choose a REST API versioning scheme.",
+      "expect": {
+        "kind": "specialist",
+        "route": "software-engineering-library",
+        "routes_absent": [
+          "orchestrator"
+        ]
+      },
+      "rationale": "Versioning a REST contract needs the rest-api-design reference."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-design-domain-negative",
+      "family": "long-tail-single-domain",
+      "request": "Design a REST API for orders.",
+      "expect": {
+        "kind": "specialist",
+        "route": "domain-design",
+        "routes_absent": [
+          "software-engineering-library"
+        ]
+      },
+      "rationale": "Negative control: a new API starts from business behavior in domain-design, which then points to the contract reference."
+    },
+    {
+      "id": "lt-software-engineering-library-rest-version-question-negative",
+      "family": "negative-noise",
+      "request": "What version of the REST API are we on?",
+      "expect": {
+        "kind": "none",
+        "route": null,
+        "routes_absent": ["software-engineering-library"]
+      },
+      "rationale": "Negative control: a question about a version is not a versioning design."
     }
   ]
 }

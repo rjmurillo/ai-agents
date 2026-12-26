@@ -20,6 +20,7 @@ metadata:
     intents:
       - domain design
       - api design
+      - design rest api
       - schema design
       - database design
       - module boundary
@@ -202,7 +203,7 @@ page the decision procedure; move long worked examples into a reference file.
 ## Related skills
 
 - `cva-analysis`: abstraction discovery, once behavior and invariants justify an abstraction.
-- `software-engineering-library`: book-depth reference on domain-driven design, data-intensive applications, and enterprise patterns.
+- `software-engineering-library`: book-depth reference on domain-driven design, data-intensive applications, and enterprise patterns. Once the boundary is derived, its .NET API and REST API references shape the contract.
 - `review`: its architect axis calls this skill when a diff changes an API, schema, or module boundary.
 
 ## Verification

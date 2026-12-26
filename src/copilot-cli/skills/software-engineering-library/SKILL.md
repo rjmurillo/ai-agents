@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Engineering references for architecture boundaries, legacy code, consistency, resilience."
+description: "References: architecture boundaries, legacy code, resilience, .NET and REST API guidelines."
 license: Apache-2.0
 metadata:
   routing:
@@ -20,6 +20,21 @@ metadata:
       - upgrade net
       - upgrade python
       - upgrade node js
+      - framework design guidelines
+      - design net api
+      - net api design
+      - review net api surface
+      - review net api design
+      - c public api surface
+      - design api nuget package
+      - breaking change nuget
+      - nuget breaking change
+      - http api guidelines
+      - rest api guidelines
+      - review rest api design
+      - review http api design
+      - review rest api contract
+      - rest api versioning
 ---
 
 # Software Engineering Library
@@ -62,6 +77,8 @@ For the everyday default, none loads on every turn and unified-software-engineer
 - Use `references/data-intensive-applications.md` when state, storage, schema evolution, consistency, ordering, or delivery semantics are central.
 - Use `references/release-it.md` when production resilience, timeouts, circuit breakers, bulkheads, retries, and operational failure modes are central.
 - Use `references/pragmatic-programmer.md` when DRY at the knowledge level, orthogonality, tracer-bullet delivery, automation, feedback loops, broken windows, or design by contract drive the decision.
+- Use `references/dotnet-api-design.md` when adding, reviewing, or changing the public surface of a .NET library: type and member design, exceptions, extensibility, breaking changes, and package and build checks.
+- Use `references/rest-api-design.md` when adding, reviewing, or changing an HTTP contract with outside callers: methods, errors, paging, enums, versioning, and breaking changes.
 - Use `references/forbidden-patterns.md` when reviewing a diff or generating code against the design, architecture, data-and-production, or change-and-legacy blocklist.
 
 ## Task To Reference Router
@@ -77,6 +94,8 @@ For the everyday default, none loads on every turn and unified-software-engineer
 | Data systems / consistency / schema evolution | `references/data-intensive-applications.md` |
 | Production resilience / timeouts / bulkheads | `references/release-it.md` |
 | DRY at the knowledge level / orthogonality / tracer bullets / automation / feedback loops / broken windows / design by contract | `references/pragmatic-programmer.md` |
+| .NET library public API / Framework Design Guidelines / binary and source compatibility | `references/dotnet-api-design.md` |
+| REST or HTTP contract / Microsoft REST API guidelines / API versioning | `references/rest-api-design.md` |
 | Reviewing a diff or generating code against the forbidden-patterns blocklist | `references/forbidden-patterns.md` |
 
 ## Process

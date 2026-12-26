@@ -12,7 +12,7 @@ Designs an API, schema, or module boundary from the business behavior it must su
 
 - A change reuses an existing contract unchanged: skip this skill.
 - You need abstraction discovery: use [`cva-analysis`](cva-analysis.md) instead.
-- You need book-depth reference on domain-driven design or enterprise patterns: use [`software-engineering-library`](software-engineering-library.md) instead.
+- You need book-depth reference on domain-driven design or enterprise patterns, or the .NET and REST conventions for a contract you already derived: use [`software-engineering-library`](software-engineering-library.md) instead.
 
 ## Quick start
 
