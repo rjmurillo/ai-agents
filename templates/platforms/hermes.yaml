@@ -75,8 +75,8 @@ artifacts:
         skills:
           [context-optimizer, skill-bootstrap, skillforge, skillify, skillopt]
       azure-devops:
-        description: "Project Toolkit skills for Azure DevOps pipeline validation and OneBranch pipeline image updates."
-        skills: [pipeline-validator, windows-image-updater]
+        description: "Project Toolkit skill for Azure DevOps pipeline validation."
+        skills: [pipeline-validator]
     # Hermes runs plugin_guard on every install and blocks a dangerous verdict.
     # Exclusion is transitive: a skill that refers to an excluded skill is
     # excluded too, because its reference would point at nothing.

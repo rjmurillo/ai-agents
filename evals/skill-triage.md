@@ -6,7 +6,7 @@ Per-skill classification for the skills under `.claude/skills/`. Decides which s
 
 This triage covers every `.claude/skills/<name>/SKILL.md` present on `feat/evals-skill-coverage` at 2026-05-26. It extends the prior 15-skill triage (`.serena/memories/skills/triage-eval-2026-05-09.md`) to full skill coverage.
 
-A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Rows that have gone this way include `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), `exploring-knowledge-graph` and the retired memory-backend skill (#5574), `world-model-diagnostic` (#8012), `metrics` (#8076), `github-url-intercept` (#8077), `reflect` (folded into `retrospective`, #8078), and `planner`, `requirements-interview`, and `execution-plans` (folded into `plan`, #8080).
+A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Rows that have gone this way include `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), `exploring-knowledge-graph` and the retired memory-backend skill (#5574), `world-model-diagnostic` (#8012), `metrics` (#8076), `github-url-intercept` (#8077), `reflect` (folded into `retrospective`, #8078), and `planner`, `requirements-interview`, and `execution-plans` (folded into `plan`, #8080), and `windows-image-updater` (#7599).
 
 ## Two eval systems
 
@@ -27,8 +27,8 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 |---|---|---|
 | Already covered | 8 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 28 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 13 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **49** | |
+| Utility-skip | 12 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **48** | |
 
 ### Decision rule
 
@@ -88,7 +88,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (13, no scaffold)
+## Utility-skip (12, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -106,7 +106,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | steering-matcher | Glob-pattern matcher. |
 | stuck-detection | Topic-signature similarity check. |
 | taste-lints | Lints with remediation. |
-| windows-image-updater | Automated Windows-container image bump. |
 
 A utility skill that grows a judgment surface (e.g., a future scoring or ranking step) should be reclassified.
 
