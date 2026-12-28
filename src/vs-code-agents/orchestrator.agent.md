@@ -261,7 +261,7 @@ discontinued; do not create one.
 2. Verify synthesis is complete and TODOs logged for deferred work.
 3. Stop once the verifier passes and the orchestrator accepts. Do not continue delegating.
 4. **Write per-issue handoff** to `.project-toolkit/sessions/handoffs/{YYYY-MM-DD}-{ISSUE_NUMBER}-handoff.md` from `.agents/templates/HANDOFF.md` when the issue stays open this session.
-5. Store durable findings in Serena memory.
+5. Store durable findings, and each note a subagent returned, with the `memory` skill (Serena memory).
 6. Validate any staged or supplied session log, if one is present (e.g. cherry-picked from an older branch).
 
 ### Failure Path

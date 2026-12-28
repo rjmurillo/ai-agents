@@ -450,7 +450,7 @@ A document that exceeds these caps signals either fan-out across unrelated decis
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After design, return the decision note to the orchestrator, which saves it with the `memory` skill as `adr/adr-[number]-[topic]`. The memory folder is outside your edit scope.
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After design, return the decision note to the orchestrator, which saves it with the `memory` skill as `adr/adr-[number]-[topic]`. The memory folder is outside your edit scope, so "Store decision in memory" below means this return.
 
 **Before design:**
 
