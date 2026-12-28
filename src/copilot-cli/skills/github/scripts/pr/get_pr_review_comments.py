@@ -973,6 +973,11 @@ def main(argv: list[str] | None = None) -> int:
             code,
         )
         raise
+    except subprocess.TimeoutExpired as exc:
+        message = f"A gh call for PR #{args.pull_request} passed its {exc.timeout:g} second limit."
+        print(message, file=sys.stderr)
+        _emit_error(args, message, 3)
+        return 3
 
     if args.output_format == "human":
         if isinstance(result, list):

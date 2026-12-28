@@ -570,6 +570,27 @@ class TestEnvelope:
         assert document["Error"]["Type"] == "InvalidParams"
         assert message in captured.err
 
+    @pytest.mark.parametrize("output_format", ["json", "human"])
+    def test_a_gh_timeout_exits_3_and_json_gets_an_envelope(self, output_format, capsys):
+        with (
+            patch("get_pr_review_comments.assert_gh_authenticated"),
+            patch(
+                "get_pr_review_comments.resolve_repo_params",
+                side_effect=subprocess.TimeoutExpired(["gh"], 30),
+            ),
+        ):
+            rc = main(["--pull-request", "7", "--output-format", output_format])
+
+        captured = capsys.readouterr()
+        message = "A gh call for PR #7 passed its 30 second limit."
+        assert rc == 3
+        assert message in captured.err
+        if output_format == "human":
+            assert captured.out == ""
+        else:
+            error = json.loads(captured.out)["Error"]
+            assert (error["Message"], error["Code"], error["Type"]) == (message, 3, "ApiError")
+
     @pytest.mark.parametrize(
         ("code", "error_code", "error_type"),
         [

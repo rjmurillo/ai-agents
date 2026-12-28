@@ -559,25 +559,32 @@ def _create_pr(
     """
     print("Creating PR...")
     sys.stdout.flush()
-    result = subprocess.run(
-        _build_gh_args(args, head, body),
-        input=body if body or args.body_file else None,
-        stdout=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
-    )
-    exit_code = result.returncode
-    created = [match for word in result.stdout.split() if (match := _PR_URL.fullmatch(word))]
+    try:
+        result = subprocess.run(
+            _build_gh_args(args, head, body),
+            input=body if body or args.body_file else None,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        exit_code, printed = result.returncode, result.stdout
+    except subprocess.TimeoutExpired as exc:
+        # POSIX hands back bytes here even when the call asked for text.
+        partial = exc.stdout or ""
+        printed = partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial
+        exit_code = 3
+        print("gh pr create passed its 60 second limit", file=sys.stderr)
+    created = [match for word in printed.split() if (match := _PR_URL.fullmatch(word))]
     url = created[-1].group(0) if created else None
     number = int(created[-1].group(1)) if created else None
     if outcome is not None:
         outcome["number"] = number
         outcome["url"] = url
-    if url is None and result.stdout.strip():
-        print(result.stdout.strip())
+    if url is None and printed.strip():
+        print(printed.strip())
 
     if exit_code == 0:
         print()
@@ -592,6 +599,8 @@ def _create_pr(
         print("  - Address any validation failures before merge")
         print("  - Wait for required approvals")
     else:
+        if url is not None:
+            print(f"PR: number={number} url={url}")
         print(f"PR creation failed (exit code: {exit_code})", file=sys.stderr)
 
     return exit_code

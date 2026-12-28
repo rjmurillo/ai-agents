@@ -68,6 +68,22 @@ def test_a_human_review_on_the_head_is_fresh():
     )
 
 
+def test_a_listed_machine_account_is_a_bot_without_the_app_suffix(monkeypatch):
+    monkeypatch.setattr(_mod, "get_bot_authors", lambda: ["Machine-Account"])
+
+    reviews = change_request_reviews(
+        _pr(
+            review_node(login="machine-account", kind="User"),
+            review_node(login="person-bot", kind="User"),
+        )
+    )
+
+    expect_equal(
+        [(review["Author"], review["IsBot"]) for review in reviews],
+        [("machine-account", True), ("person-bot", False)],
+    )
+
+
 def test_only_change_requests_are_kept_and_each_one_is_named():
     reviews = change_request_reviews(
         _pr(

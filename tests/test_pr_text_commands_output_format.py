@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -138,6 +139,38 @@ def test_new_pr_text_keeps_what_a_failed_gh_call_printed(new_pr, capsys):
     expect("partial output" in captured.out, captured.out)
     expect("PR created successfully!" not in captured.out, captured.out)
     expect("PR creation failed (exit code: 1)" in captured.err, captured.err)
+
+
+def test_new_pr_text_names_the_pull_request_of_a_failed_gh_call(new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout="https://github.com/o/r/pull/9\n", rc=1)
+
+    rc = new_pr(*_CREATE)
+
+    captured = capsys.readouterr()
+    expect_equal(rc, 1)
+    expect("PR: number=9 url=https://github.com/o/r/pull/9" in captured.out, captured.out)
+    expect("PR created successfully!" not in captured.out, captured.out)
+
+
+@pytest.mark.parametrize(
+    ("partial", "number"),
+    [
+        (b"https://github.com/o/r/pull/9\n", 9),
+        ("https://github.com/o/r/pull/9\n", 9),
+        (None, None),
+    ],
+)
+def test_new_pr_json_reports_a_gh_call_that_times_out(partial, number, new_pr, capsys):
+    new_pr.gh.side_effect = subprocess.TimeoutExpired(["gh"], 60, output=partial)
+
+    rc = new_pr(*_CREATE, *_AS_JSON)
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    expect_equal(
+        (rc, result["exit_code"], result["success"], result["number"]), (3, 3, False, number)
+    )
+    expect("passed its 60 second limit" in captured.err, captured.err)
 
 
 @pytest.mark.parametrize(("code", "expected"), [(1, 1), ("message", 1), (None, 0)])

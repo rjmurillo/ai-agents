@@ -43,6 +43,7 @@ from github_core.api import (
     gh_graphql,
     resolve_repo_params,
 )
+from github_core.bot_config import get_bot_authors
 from github_core.branch_rules import (
     branch_rules_endpoint,
     fetch_branch_rules,
@@ -448,22 +449,25 @@ def change_request_reviews(pr: dict[str, Any]) -> list[dict[str, Any]]:
     replace a change request, because on GitHub it does not clear one.
     ``IsStale`` is None when the payload lacks the head or the review commit.
     ``Author`` carries the ``[bot]`` suffix that the REST API gives a bot.
+    ``IsBot`` is also true for a machine account that ``bot-authors.yml`` lists,
+    the rule ``detect_stale_bot_review.py`` applies.
     """
     head = pr.get("headRefOid")
     nodes = (pr.get("latestOpinionatedReviews") or {}).get("nodes") or []
+    machine_accounts = {name.lower() for name in get_bot_authors()}
     reviews = []
     for node in nodes:
         if not node or node.get("state") != "CHANGES_REQUESTED":
             continue
         author = node.get("author") or {}
-        is_bot = author.get("__typename") == "Bot"
+        is_app = author.get("__typename") == "Bot"
         login = author.get("login") or "ghost"
         commit = (node.get("commit") or {}).get("oid")
         review_id = node.get("fullDatabaseId")
         reviews.append(
             {
-                "Author": f"{login}[bot]" if is_bot else login,
-                "IsBot": is_bot,
+                "Author": f"{login}[bot]" if is_app else login,
+                "IsBot": is_app or login.lower() in machine_accounts,
                 "ReviewId": int(review_id) if review_id else None,
                 "Commit": commit,
                 "IsStale": commit != head if commit and head else None,
