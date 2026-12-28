@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.request import Request
 
 import pytest
 
@@ -84,7 +85,13 @@ def closed_port() -> int:
 
 
 @pytest.fixture
-def replies_with() -> Iterator[Callable[[bytes], int]]:
+def requests_seen() -> list[bytes]:
+    """The requests that the `replies_with` peers read, in order."""
+    return []
+
+
+@pytest.fixture
+def replies_with(requests_seen: list[bytes]) -> Iterator[Callable[[bytes], int]]:
     """Start a peer that reads one request, sends these bytes, and closes."""
     servers: list[socket.socket] = []
 
@@ -99,7 +106,7 @@ def replies_with() -> Iterator[Callable[[bytes], int]]:
                 except OSError:
                     return
                 with peer:
-                    peer.recv(4096)
+                    requests_seen.append(peer.recv(4096))
                     peer.sendall(reply)
 
         threading.Thread(target=serve, daemon=True).start()
@@ -239,14 +246,19 @@ def test_a_reply_that_trickles_in_does_not_extend_the_check(hub_env: pytest.Monk
 def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatch) -> None:
     """The CLI may trust a private CA, so this check must not refuse the run."""
 
+    asked: list[str] = []
+
     class _Untrusted:
-        def open(self, *_args: object, **_kwargs: object) -> None:
+        def open(self, request: Request, **_kwargs: object) -> None:
+            asked.append(request.full_url)
             raise URLError(ssl.SSLCertVerificationError(1, "self-signed certificate"))
 
     hub_env.setattr(gateway, "build_opener", lambda *_: _Untrusted())
     hub_env.setenv("ANTHROPIC_BASE_URL", "https://hub.example")
 
     gateway.require_reachable_gateway()
+
+    assert [url.rstrip("/") for url in asked] == ["https://hub.example"]
 
 
 @pytest.mark.parametrize(
@@ -330,17 +342,24 @@ def test_the_check_asks_the_host_the_cli_calls(hub_env: pytest.MonkeyPatch, host
 
 
 def test_a_hub_that_answers_through_the_proxy_passes(
-    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
+    hub_env: pytest.MonkeyPatch,
+    replies_with: Callable[[bytes], int],
+    requests_seen: list[bytes],
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
     hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
 
     gateway.require_reachable_gateway(timeout=1)
 
+    assert [seen.startswith(b"HEAD http://hub.example") for seen in requests_seen] == [True]
+
 
 def test_a_status_through_an_https_tunnel_is_the_hub_reply(hub_env: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
     class _Tunnel:
-        def open(self, *_args: object, **_kwargs: object) -> None:
+        def open(self, request: Request, **_kwargs: object) -> None:
+            asked.append(request.full_url)
             raise HTTPError("https://hub.example", 503, "busy", Message(), None)
 
     hub_env.setattr(gateway, "build_opener", lambda *_: _Tunnel())
@@ -349,15 +368,22 @@ def test_a_status_through_an_https_tunnel_is_the_hub_reply(hub_env: pytest.Monke
 
     gateway.require_reachable_gateway(timeout=1)
 
+    assert [url.rstrip("/") for url in asked] == ["https://hub.example"]
+
 
 def test_no_proxy_makes_the_check_direct(
-    hub_env: pytest.MonkeyPatch, closed_port: int, replies_with: Callable[[bytes], int]
+    hub_env: pytest.MonkeyPatch,
+    closed_port: int,
+    replies_with: Callable[[bytes], int],
+    requests_seen: list[bytes],
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
     hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{closed_port}")
     hub_env.setenv("NO_PROXY", "127.0.0.1,localhost")
 
     gateway.require_reachable_gateway(timeout=1)
+
+    assert len(requests_seen) == 1
 
 
 @pytest.mark.parametrize(
@@ -369,8 +395,12 @@ def test_a_proxy_this_check_cannot_use_leaves_the_run_alone(
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
     hub_env.setenv(name, proxy)
+    opened: list[object] = []
+    hub_env.setattr(gateway, "build_opener", lambda *handlers: opened.append(handlers))
 
     gateway.require_reachable_gateway(timeout=1)
+
+    assert opened == []
 
 
 def test_a_child_without_the_proxy_gets_a_direct_check(
