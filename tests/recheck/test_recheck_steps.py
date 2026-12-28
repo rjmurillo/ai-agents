@@ -118,6 +118,22 @@ class TestSteps:
             steps.refuse_installed_project()
 
     @staticmethod
+    def test_a_step_reads_its_standard_input_with_the_places_filled_in(repo: Repo) -> None:
+        echo = "import sys; print(sys.stdin.read())"
+        row: RawDefinition = RESTART | {
+            "steps": [
+                {
+                    "name": "a",
+                    "run": ["{python}", "-c", echo],
+                    "stdin": "late {tree}",
+                    "expect": {"stdout_has": ["late "], "stdout_lacks": ["{tree}"]},
+                }
+            ]
+        }
+        found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
+        expect_equal(found[0].problems, ())
+
+    @staticmethod
     def test_a_step_that_hangs_fails(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)
         row: RawDefinition = RESTART | {

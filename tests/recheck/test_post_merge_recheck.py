@@ -171,7 +171,8 @@ class TestCommand:
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.setattr(command, "check_one", lambda *_: row("error"))
-        expect_equal(command.main(["--pr", "9", "--out", str(tmp_path / "o")]), 2)
+        out = str(tmp_path / "o")
+        expect(command.main(["--pr", "9", "--out", out]) == 2, "an error must end with exit 2")
 
     @staticmethod
     def test_a_merge_that_changes_the_recheck_goes_to_the_parent_s_copy(

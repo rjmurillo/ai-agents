@@ -88,6 +88,8 @@ class TestFailureReport:
         "change",
         [
             {"pr": "9"},
+            {"pr": True},
+            {"pr": -9},
             {"merge": "main"},
             {"definitions_from": None},
             {"definitions_from": int("1" * 40)},
