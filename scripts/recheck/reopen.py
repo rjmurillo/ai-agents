@@ -36,6 +36,10 @@ def last_row(line: bytes, path: Path, *, only: bool) -> list[Row]:
     Returns:
         The row after the last line break, or nothing when the run stopped inside it. A file
         that holds only such a line is not a file of rows, so its error stands.
+
+    Raises:
+        ValueError: The file holds only a line that is not JSON.
+        RecursionError: The same, for a line that nests too deeply.
     """
     try:
         return [json.loads(line)] if line else []
