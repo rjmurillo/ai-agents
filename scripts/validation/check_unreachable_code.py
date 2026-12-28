@@ -46,6 +46,8 @@ _TERMINATORS = (ast.Return, ast.Raise, ast.Continue, ast.Break)
 
 # At 65 bytes each, about 3 MB. One checkout needs about 5,400 digests (2026-12-28).
 _MAX_CACHED_DIGESTS = 50_000
+# A run that the hook's time limit stops keeps the results it saved, so the next one finishes.
+_SAVE_EVERY = 500
 
 
 class ScanError(RuntimeError):
@@ -130,25 +132,39 @@ def _find_in_block(
     return findings
 
 
-def _cache_file() -> Path:
-    return cache_home(os.environ) / "unreachable-code-clean-digests"
+def _cache_file() -> Path | None:
+    """The cache's path, or None for a user without a home folder, who gets full scans."""
+    try:
+        return cache_home(os.environ) / "unreachable-code-clean-digests"
+    except RuntimeError:
+        return None
 
 
 def _digest_seed() -> bytes:
-    """What a verdict depends on besides the source: this Python and this checker."""
-    return hashlib.sha256(sys.version.encode() + Path(__file__).read_bytes()).digest()
+    """What a verdict depends on besides the source: this checker, this Python, its settings.
+
+    ``-W error`` and the limit on integer digits each turn some source into a ``SyntaxError``.
+    """
+    python = repr((sys.version, sys.flags, sys.warnoptions))
+    return hashlib.sha256(python.encode() + Path(__file__).read_bytes()).digest()
 
 
-def _read_clean_digests(cache_file: Path) -> set[str]:
+def _read_clean_digests(cache_file: Path | None) -> set[str]:
     """Return the stored digests, or none when the cache cannot be read."""
+    if cache_file is None or not cache_file.is_file():
+        return set()
     try:
         return set(cache_file.read_text(encoding="ascii").splitlines())
     except (OSError, UnicodeDecodeError):
         return set()
 
 
-def _write_clean_digests(cache_file: Path, digests: set[str]) -> None:
-    """Replace the cache in one step. A failure costs only the time of the next run."""
+def _write_clean_digests(cache_file: Path | None, known: set[str], clean: set[str]) -> None:
+    """Add ``clean`` to the cache in one step. A failure costs only the time of the next run."""
+    if cache_file is None or clean <= known:
+        return
+    merged = known | clean
+    digests = merged if len(merged) <= _MAX_CACHED_DIGESTS else clean
     temporary = ""
     try:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +203,7 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
     cache_file = _cache_file()
     known = _read_clean_digests(cache_file)
     clean: set[str] = set()
+    parsed = 0
     for path in files:
         try:
             mode = path.stat(follow_symlinks=False).st_mode
@@ -197,16 +214,20 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
         try:
             source = path.read_bytes()
             digest = hashlib.sha256(seed + source).hexdigest()
-            found = [] if digest in known or digest in clean else _find_in_source(source, path)
+            if digest in known or digest in clean:
+                clean.add(digest)
+                continue
+            found = _find_in_source(source, path)
         except (OSError, UnicodeDecodeError, SyntaxError) as exc:
             raise ScanError(f"could not analyze Python source {path}: {exc}") from exc
         if found:
             findings.extend(found)
         else:
             clean.add(digest)
-    if not clean <= known:
-        merged = known | clean
-        _write_clean_digests(cache_file, merged if len(merged) <= _MAX_CACHED_DIGESTS else clean)
+        parsed += 1
+        if parsed % _SAVE_EVERY == 0:
+            _write_clean_digests(cache_file, known, clean)
+    _write_clean_digests(cache_file, known, clean)
     return findings, len(files)
 
 

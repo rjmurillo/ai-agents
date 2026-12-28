@@ -145,7 +145,7 @@ def test_a_cut_digest_matches_nothing(
     assert parsed == ["a.py"]
 
 
-@pytest.mark.parametrize("changed", ["python", "checker"])
+@pytest.mark.parametrize("changed", ["python", "warnings", "checker"])
 def test_another_python_or_checker_does_not_use_the_old_results(
     repo: Path,
     track: Track,
@@ -159,6 +159,8 @@ def test_another_python_or_checker_does_not_use_the_old_results(
     parsed.clear()
     if changed == "python":
         monkeypatch.setattr(sys, "version", "another Python")
+    elif changed == "warnings":
+        monkeypatch.setattr(sys, "warnoptions", ["error"])
     else:
         edited = tmp_path / "edited_checker.py"
         edited.write_bytes(SCRIPT.read_bytes() + b"# edited\n")
@@ -178,6 +180,57 @@ def test_a_cache_that_cannot_be_saved_keeps_the_verdict(
 
     assert gate._scan(repo) == ([(dirty, "f", 3)], 2)
     assert "cache not saved" in capsys.readouterr().err
+
+
+def test_a_user_without_a_home_folder_gets_a_full_scan(
+    repo: Path, track: Track, monkeypatch: pytest.MonkeyPatch, parsed: list[str]
+) -> None:
+    def no_home(_source: object) -> Path:
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(gate, "cache_home", no_home)
+    track("clean.py", CLEAN)
+    dirty = track("dirty.py", DIRTY)
+
+    for _run in range(2):
+        assert gate._scan(repo) == ([(dirty, "f", 3)], 2)
+    assert parsed == ["clean.py", "dirty.py"] * 2
+
+
+def test_a_stopped_run_keeps_the_results_it_saved(
+    repo: Path, track: Track, monkeypatch: pytest.MonkeyPatch, parsed: list[str]
+) -> None:
+    monkeypatch.setattr(gate, "_SAVE_EVERY", 1)
+    track("a.py", CLEAN)
+    last = track("b.py", CLEAN + "# b\n")
+    record = gate._find_in_source
+
+    def stop_at_the_last_file(source: bytes, path: Path) -> list[tuple[Path, str, int]]:
+        if path == last:
+            raise KeyboardInterrupt
+        return record(source, path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gate, "_find_in_source", stop_at_the_last_file)
+        with pytest.raises(KeyboardInterrupt):
+            gate._scan(repo)
+
+    assert gate._scan(repo) == ([], 2)
+    assert parsed == ["a.py", "b.py"]
+
+
+def test_a_new_version_keeps_the_results_of_the_old_one(
+    repo: Path, track: Track, parsed: list[str]
+) -> None:
+    """Two checkouts that differ share the cache and do not push each other out."""
+    path = track("a.py", CLEAN)
+    gate._scan(repo)
+    path.write_text(CLEAN + "# other checkout\n", encoding="utf-8")
+    gate._scan(repo)
+    path.write_text(CLEAN, encoding="utf-8")
+    gate._scan(repo)
+
+    assert parsed == ["a.py", "a.py"]
 
 
 def test_a_failed_replace_leaves_no_partial_file(
