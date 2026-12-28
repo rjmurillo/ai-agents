@@ -213,7 +213,7 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
         try:
             result.set_result(_replies(address, proxy, timeout))
         except (OSError, ValueError, http.client.InvalidURL) as exc:
-            # A fault on this side, such as a bad `SSLKEYLOGFILE`: `result()` raises it again.
+            # An `OSError` here is a fault on this side, such as a bad `SSLKEYLOGFILE`.
             result.set_exception(exc)
 
     threading.Thread(target=check, name="gateway-check", daemon=True).start()
@@ -245,8 +245,8 @@ def require_reachable_gateway(
     the check does too.
 
     Raises:
-        GatewayUnusableError: The base URL has no `http://` or `https://`, or
-            the hub does not answer.
+        GatewayUnusableError: The base URL has no `http://` or `https://`, the
+            hub does not answer, or this machine cannot run the check.
     """
     if not usable_base_url(os.environ):
         message = (
@@ -271,6 +271,9 @@ def require_reachable_gateway(
         # The original text can quote the proxy URL, password included.
         message = f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
         raise GatewayUnusableError(message) from None
+    except OSError as exc:
+        message = f"the gateway check failed on this machine: {exc}"
+        raise GatewayUnusableError(message) from exc
     if not answered:
         way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
         hint = "add the host to NO_PROXY, " if proxied else ""

@@ -237,7 +237,7 @@ def test_a_fault_on_this_side_is_not_a_stopped_hub(
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{port}")
     hub_env.setenv("SSLKEYLOGFILE", str(tmp_path / "absent" / "keys.log"))
 
-    with pytest.raises(FileNotFoundError, match=r"keys\.log"):
+    with pytest.raises(errors.GatewayUnusableError, match=r"on this machine: .*keys\.log"):
         REAL_CHECK(5)
 
     # The hub is not saved as down: with the fault gone, the next check passes.
