@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/text-code-sync",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "b6651ee353fd823695cd331c963c6afd486328c421ec3bde3d22d234710e83e8",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "2f1d2243f93f4457835590c9fdab49cf2e5eb3cb",
+  "key": "t3/text-code-sync",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T20:48:37Z",
+  "verdict": ""
+}

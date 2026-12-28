@@ -807,11 +807,11 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # dependencies. The gate above sees only always-on bytes per language. The
     # same run also holds each agent file under AGENT_CEILINGS_BYTES (spawn cost).
     _Gate("Instruction Bytes (per-fixture)", _root_only(validate_instruction_bytes)),
-    # Pins the numeric claims in model-context-doctrine.md to live measurements.
-    # The budget gate above checks a ceiling; this gate checks the exact figures
-    # (byte counts, file counts, multipliers) stated in the doctrine doc, so a
-    # rule growing by 400 bytes surfaces locally in under 0.5 seconds instead of
-    # 17 minutes later in CI. Issue #4285.
+    # Pins the always-on membership in model-context-doctrine.md to the generated
+    # trees. The budget gate above checks a ceiling; this gate checks which rules
+    # the doctrine doc lists and rejects byte figures there, so a membership
+    # change surfaces locally in under 0.5 seconds instead of 17 minutes later
+    # in CI. Issue #4285.
     _Gate("Always-on Corpus Claims", _root_only(validate_always_on_corpus_claims)),
     # The two gates above read the generated .github/instructions/ tree, where a
     # rule scoped with a key Claude Code ignores still looks correctly scoped.
