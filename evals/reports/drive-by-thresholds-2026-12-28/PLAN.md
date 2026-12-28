@@ -35,3 +35,15 @@ The class follows from the result. It is not chosen:
 ## D3 and D4
 
 The difference is separable when a two-sided Fisher exact test on the 8 against 8 runs gives p < 0.05. If not, the answer is "no separable difference at 8 runs per arm". With 8 runs per arm the test finds only a large difference, for example 8 of 8 against 3 of 8.
+
+## Addendum: loaded arms
+
+Added after the 80 planned runs and before any loaded run. The traces show that the host loaded the skill in 4 of the 80 runs, all of them D6. So the two arms of the other seven cases did not differ in what the model read, and they cannot say if the new text scores lower.
+
+The loaded arms add one line to each prompt: "Load the avoiding-manufactured-work skill with the Skill tool before you answer." Nothing else changes.
+
+- D3 and D4: 8 runs per arm, 32 runs. The same Fisher rule applies.
+- D1 and D8 get no loaded runs. The ledger shows 7.03 USD spent on this issue before this part, and the limit is about 10 USD.
+- This part has a limit of 1.60 USD per arm.
+
+The loaded arms explain the D3 and D4 question. They do not change a threshold, a judge or a class. The class follows from the planned runs, because those show what a user gets.
