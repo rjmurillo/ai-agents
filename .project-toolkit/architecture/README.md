@@ -181,7 +181,7 @@ These bind today.
 | [ADR-126](ADR-126-repository-resolved-memory-store.md) | Repository-Resolved Memory Store | 2026-11-25 | Each repository has exactly one memory store, resolved by folder. |
 | [ADR-127](ADR-127-workflow-skills-are-script-drivers.md) | Workflow Skills Are Script Drivers, and Evals Gate Skill Rewrites | 2026-12-12 | A skill declares `metadata.shape` as `driver` or `reference`. |
 | [ADR-129](ADR-129-always-on-core-rule-admitted-by-eval.md) | An Always-On Core Rule, Admitted by Eval | 2026-11-26 | `core` is a new rule that loads on every path, with `priority: critical`. |
-| [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-19 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. |
+| [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-28 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. |
 | [ADR-132](ADR-132-workflow-value-paired-eval.md) | Workflow-Value Paired Eval With a Deterministic Gate, an Advisory Judge, and a Frozen Protocol | 2026-12-18 | Adopt the workflow-value paired eval as the method for the question above. |
 | [ADR-133](ADR-133-fenced-lease-consultation-ledger.md) | A Fenced Lease on the Consultation Ledger | 2026-12-25 | The ledger lock is a lease, in `scripts/eval/ledger_lease.py`. |
 | [ADR-134](ADR-134-pre-push-gate-worker-pool.md) | The Pre-Push Gate Runner Starts Its Gates in Worker Processes | 2026-12-26 | `pre_pr.py --jobs N` starts its gates in worker processes and reads the results in sequence order. |

@@ -178,16 +178,14 @@ class TestValidatorRouting:
         assert "Invoke explicitly" in description
         assert "not for GitHub PRs" in description
 
-    def test_validator_integration_table_names_only_real_skills(self) -> None:
-        """Every skill the validator lists as a caller must exist as a template."""
-        table = section(
+    def test_validator_integration_section_names_no_caller(self) -> None:
+        """The last caller is retired (issue #7599), so no caller row may stay."""
+        integration = section(
             VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8"), "Integration with Other Skills"
         )
-        callers = re.findall(r"^\| `(?P<name>[a-z0-9-]+)` \|", table, re.MULTILINE)
-        assert callers, "integration table lists no callers"
-        templates = REPO_ROOT / "templates" / "skills"
-        missing = [c for c in callers if not (templates / f"{c}.SKILL.md.tmpl").exists()]
-        assert missing == []
+        callers = re.findall(r"^\| `(?P<name>[a-z0-9-]+)` \|", integration, re.MULTILINE)
+        assert "No skill in this toolkit calls this skill" in integration
+        assert callers == []
 
 
 def commands_waiting_on_all_checks(text: str) -> list[str]:

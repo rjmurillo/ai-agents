@@ -69,7 +69,7 @@ fi
 cp -R src/muse/lib ~/workspace/lib
 # Retired skills: the loop below never visits them, so move old copies aside.
 # `metrics` is now part of `observability`; the others are listed in the training guide.
-for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics negotiation; do
+for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics negotiation windows-image-updater; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mkdir -p "$backup"/custom-skills
     mv ~/workspace/custom-skills/"$name" "$backup"/custom-skills/"$name"

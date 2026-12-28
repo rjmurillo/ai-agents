@@ -14,9 +14,9 @@ metadata:
   routing:
     role: explicit-only
     invoker: user
-    trigger: a user, or an Azure DevOps change-making skill listed under Integration with Other Skills, asks to validate Azure DevOps pipelines for a branch or PR
+    trigger: a user, or an Azure DevOps change-making skill as Integration with Other Skills allows, asks to validate Azure DevOps pipelines for a branch or PR
     user-facing: true
-    rationale: Automatic routing would be unsafe. It defaults to a single Azure DevOps org and commits and pushes fixes without confirmation. The Integration with Other Skills table is the only sanctioned skill-to-skill path. ship checks GitHub CI through get_pr_checks.py instead.
+    rationale: Automatic routing would be unsafe. It defaults to a single Azure DevOps org and commits and pushes fixes without confirmation. The Integration with Other Skills section is the only sanctioned skill-to-skill path. ship checks GitHub CI through get_pr_checks.py instead.
 ---
 
 # Pipeline Validator
@@ -161,11 +161,7 @@ Consider marking the PR as ready for review.
 
 ## Integration with Other Skills
 
-An Azure DevOps change-making skill may call this skill after it creates a PR. GitHub skills must not. Add this line at the end of that skill's PR phase: "After the PR is created, invoke the **pipeline-validator** skill to validate all pipelines pass."
-
-| Skill | Integration point |
-|---|---|
-| `windows-image-updater` | After Phase 4 PR creation |
+No skill in this toolkit calls this skill. An Azure DevOps change-making skill of your own may call it after it creates a PR. GitHub skills must not. Add this line at the end of that skill's PR phase: "After the PR is created, invoke the **pipeline-validator** skill to validate all pipelines pass."
 
 ## Verification
 
