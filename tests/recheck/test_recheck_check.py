@@ -371,10 +371,10 @@ class TestScheduled:
     @pytest.mark.parametrize(
         ("old", "new", "verdict"),
         [
-            ("success", "success", "pass"),
+            ("success", "success", check.RUN_ONLY),
             ("success", "failure", "needs-person"),
             ("failure", "failure", "broken-before"),
-            ("failure", "success", "pass"),
+            ("failure", "success", check.RUN_ONLY),
         ],
     )
     def test_the_first_run_after_the_merge_decides(
@@ -402,7 +402,7 @@ class TestScheduled:
     ) -> None:
         later = ("2026-12-22T00:00:00Z", "success")
         runs = ((self.OLD, "success"), (self.NEW, "cancelled"), later)
-        expect_equal(self.judge(repo, monkeypatch, *runs), "pass")
+        expect_equal(self.judge(repo, monkeypatch, *runs), check.RUN_ONLY)
 
     def test_a_job_that_never_finishes_after_the_merge_needs_a_person(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch

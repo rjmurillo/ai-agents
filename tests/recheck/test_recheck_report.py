@@ -211,7 +211,7 @@ class TestFailureReport:
     @staticmethod
     def test_a_deeply_nested_file_is_not_readable(tmp_path: Path) -> None:
         path = tmp_path / "rows.jsonl"
-        path.write_text("[" * 200_000, encoding="utf-8")
+        path.write_text("[" * 200_000 + "\n", encoding="utf-8")
         with pytest.raises(RecheckError, match="not readable"):
             reopen.read_rows(path)
 
@@ -284,7 +284,7 @@ class TestSummary:
 
     @staticmethod
     def test_a_pass_of_a_scheduled_run_alone_is_not_in_the_rate() -> None:
-        only = row("pass")
+        only = row("scheduled-run-only")
         del only["checks"][0]["steps"]
         both = row("pass")
         both["checks"] += only["checks"]

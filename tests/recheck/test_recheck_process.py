@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.ci import post_merge_recheck as command
-from scripts.recheck import definitions, report, steps, tools
+from scripts.recheck import definitions, reopen, report, steps, tools
 from scripts.recheck.check import Merge
 from tests.lib.expectations import expect, expect_equal
+from tests.recheck.fake_gh import row
 from tests.recheck.small_repo import RESTART, Repo
 
 if TYPE_CHECKING:
@@ -159,3 +160,26 @@ def test_a_failed_row_of_the_parent_s_copy_keeps_its_note(
     found = command.check_with_parent(tmp_path, merge, "HEAD")
     expect_equal(found["verdict"], "needs-person")
     expect(found["note"].startswith("stopped: x; the merge also changed"), repr(found["note"]))
+
+
+@pytest.mark.parametrize("cut", [b'{"pr": 1', b'{"note": "\xc3'])
+def test_a_row_that_was_cut_does_not_hide_the_whole_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], cut: bytes
+) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_bytes(json.dumps(row("fail")).encode("utf-8") + b"\n" + cut)
+    expect_equal(reopen.read_rows(path), [row("fail")])
+    expect("the last row was cut" in capsys.readouterr().err, "no note about the cut row")
+
+
+def test_a_whole_last_row_counts_without_a_line_break(tmp_path: Path) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_text(json.dumps(row("fail")), encoding="utf-8")
+    expect_equal(reopen.read_rows(path), [row("fail")])
+
+
+def test_a_broken_line_before_the_end_is_not_readable(tmp_path: Path) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_text('{"pr": 1\n' + json.dumps(row("fail")) + "\n", encoding="utf-8")
+    with pytest.raises(tools.RecheckError, match="not readable"):
+        reopen.read_rows(path)

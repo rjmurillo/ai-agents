@@ -23,31 +23,36 @@ A step also fails when it runs for more than 60 s or prints more than 16 MiB.
 - `fail`: a step passed on the parent, failed on the merge, and still fails the same way on
   `main`.
 - `fixed-since`: the same, but the step does not fail on `main` any more.
-- `needs-person`: something is wrong and the recheck cannot say that the merge did it. A
-  scheduled run failed or never finished, a new command has no parent result, a command
-  needs a module that this environment can lack, `main` fails with another output now, a check ran
-  a file before the merge and does not run it after, or the merge also changed the recheck.
+- `needs-person`: something is wrong and the recheck cannot say that the merge did it:
+  - A scheduled run failed or never finished.
+  - A new command has no parent result.
+  - A command needs a module that this environment can lack.
+  - `main` fails with another output now.
+  - A check ran a file before the merge and does not run it after.
+  - The merge also changed the recheck.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
+- `scheduled-run-only`: the scheduled run after the merge passed, and no other check covers it.
 - `pending`: the scheduled run did not happen yet.
 - `uncovered`: no definition applies.
 - `error`: the recheck of this merge stopped, and no other check of it failed. The note names
   the checks that finished. The other merges still run.
 
 The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
-A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
-merge. The summary shows it as `scheduled-run-only`.
+So is `scheduled-run-only`, because such a run can never fail a merge.
 Only `fail` reopens an issue. Three results make the run red, and the failure alert reports
 that: `fail`, `error`, and a failed check that a person must judge, because the merge also
 changed the recheck or a later merge changed the check. The other verdicts are only in the summary of a green run, so a person has to read it each week.
 
 ## Who can change a check
 
-The definitions come from the tip of `main`, not from the merge. A merge that changes this
-folder, `scripts/recheck/`, the command, its workflow, or a script that it imports
-(`scripts/__init__.py`, `scripts/redact_secrets.py`, `scripts/cli_exec.py`,
-`scripts/ci/merge_tree_materialization.py`, or a file that Python would import in place of one
-of these or before it) is judged by the copy on its parent, code and definitions both. So a
-change to a definition or a verdict does not judge itself.
+The definitions come from the tip of `main`, not from the merge. A merge that changes the
+recheck gets the copy on its parent, code and definitions both. So a change to a definition or
+a verdict does not judge itself. These paths belong to the recheck:
+
+- this folder, `scripts/recheck/`, the command, and its workflow
+- the scripts that it imports: `scripts/__init__.py`, `scripts/redact_secrets.py`,
+  `scripts/cli_exec.py`, and `scripts/ci/merge_tree_materialization.py`
+- a file that Python would import in place of one of these or before it
 
 This does not stop a worker who attacks the recheck on purpose:
 
@@ -89,7 +94,7 @@ uv sync --frozen --extra dev --no-install-project
 
 `--pr 8522 --report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
 It does this once per merge when the account of the workflow reports. Give it the `--pr`, or
-the window and the sample, of the run that wrote the rows, on the same UTC day. It asks
+the window, the sample, and the `--day`, of the run that wrote the rows. It asks
 GitHub for those merges again and refuses a row of another one, because the rows come from a
 job that ran merged code. A false row can still fail a merge that the sample holds. An issue
 that a person or another merge closed last stays closed. A merge that closed no issue gets

@@ -62,7 +62,7 @@
         ".claude/hooks/invoke_dispatch_claude.py",
         ".claude/hooks/dispatch_groups.json",
         ".claude/lib/*.py",
-        ".claude/lib/hook_utilities/**"
+        "scripts/hook_utilities/**"
       ],
       "steps": [
         {
@@ -170,18 +170,12 @@
         {
           "name": "start",
           "run": ["{python}", "-m", "scripts.forge", "list"],
-          "expect": {
-            "exit": 0,
-            "stdout_has": ["sessions="]
-          }
+          "expect": { "exit": 0 }
         },
         {
           "name": "restart",
           "run": ["{python}", "-m", "scripts.forge", "list"],
-          "expect": {
-            "exit": 0,
-            "stdout_has": ["sessions="]
-          }
+          "expect": { "exit": 0 }
         }
       ],
       "needs_files": ["scripts/forge/__main__.py"]

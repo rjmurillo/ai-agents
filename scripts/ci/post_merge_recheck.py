@@ -28,7 +28,7 @@ import os
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -183,9 +183,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--pr", type=int, action="append", default=[], help="a merged pull request")
     parser.add_argument(
-        "--since-days", type=days_or_count, help="start of the window, in days before now"
+        "--since-days", type=days_or_count, help="start of the window, in days before --day"
     )
     parser.add_argument("--until-days", type=days_or_count, default=0, help="end of the window")
+    parser.add_argument(
+        "--day", type=date.fromisoformat, help="the day that the window counts from; today in UTC"
+    )
     parser.add_argument(
         "--sample", type=days_or_count, default=0, help="merges to check; 0 is all of them"
     )
@@ -218,8 +221,8 @@ def chosen_merges(options: argparse.Namespace) -> list[Merge]:
     """
     if options.pr:
         return named_merges(options.pr)
-    window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
-    return sampled_merges(*window)
+    today = options.day or datetime.now(UTC).date()
+    return sampled_merges(options.since_days, options.until_days, options.sample, today)
 
 
 def code_of(row: Row) -> int:
