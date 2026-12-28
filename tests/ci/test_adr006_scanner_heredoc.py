@@ -219,6 +219,20 @@ class TestCodeThatBashRunsStaysVisible:
         first = (f"x={opened}cat <<{quoted}", "body", end)
         assert _violates(*first, *_LIVE, "cat <<'EOF'", "body", "EOF")
 
+    def test_a_backtick_that_ends_the_body_on_any_line(self) -> None:
+        assert _violates("x=`cat <<'EOF'", "body`", *_LIVE, "y=`cat <<'EOF'", "body", "EOF", "`")
+
+    @pytest.mark.parametrize(("quoted", "end"), [(r"\$X", "$X"), ("$'EOF'", "EOF")])
+    def test_an_opener_the_lexer_cannot_read(self, quoted: str, end: str) -> None:
+        """The ``<<'Y'`` is body text, so the later ``Y`` ends nothing."""
+        assert _violates(f"cat <<{quoted}", "text <<'Y'", end, *_LIVE, "cat <<'Y'", "Y")
+
+    @pytest.mark.parametrize("pattern", ["a[0]%'\"'", "!v%'\"'", "v^'\"'"])
+    def test_a_quote_the_lexer_misreads(self, pattern: str) -> None:
+        """The lexer stays in the ``${``. The lone ``}`` then swaps code and string."""
+        before = (f'w="${{{pattern}}}"', "f() { :", "}", "echo \"usage: <<'EOF'", 'more"')
+        assert _violates("v=a; a=(b)", *before, *_LIVE, "cat <<'EOF'", "EOF")
+
     def test_an_escape_in_the_delimiter_with_its_raw_text_later(self) -> None:
         """Bash ends the body at ``a$b``, and ``a\\$b`` is a later line."""
         assert _violates(r'cat <<"a\$b"', "body", "a$b", *_LIVE, r": <<'X'", r"a\$b", "X")
