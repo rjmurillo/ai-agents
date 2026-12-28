@@ -84,6 +84,13 @@ _SHELL_WORD = (
     r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
     r"|\\[\s\S]|[^\s\"'\\%s])+"
 )
+# Where a GitHub token can start: not inside a word, or right after an escape, whose last
+# letter or digit is no part of the word (`\n`, `\u000a`, `%3D`, and the color code `[0m`).
+# Not inside any word: a rule that takes a part of a name such as `highs_x_secret` hides
+# the name from the assignment rule, and its value stays readable.
+_GITHUB_TOKEN_START = (
+    r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt])|(?<=\\u[0-9A-Fa-f]{4})|(?<=%[0-9A-Fa-f]{2})|(?<=[0-9]m))"
+)
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -101,22 +108,17 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1" + _REDACTED,
     ),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + _REDACTED),
-    # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`. Do not take
-    # any word after `ghs_`: that eats a name such as `highs_x_secret`, and the assignment
-    # rule then leaves its value readable.
-    # No boundary before a prefix: an escaped newline in a JSON log puts an `n` there.
     (
         re.compile(
-            r"(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b"
-            r"|ghs_(?:[A-Za-z0-9]{20,}|[A-Za-z0-9]+_eyJ[A-Za-z0-9._-]*)"
+            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*|"
+            + _GITHUB_TOKEN_START
+            + r"gh[oprsu]_[A-Za-z0-9]{20,}\b"
         ),
         _REDACTED,
     ),
     (
-        re.compile(
-            r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"
-            r"|github_pat_[A-Za-z0-9]{20,}[A-Za-z0-9_]*"
-        ),
+        re.compile(_GITHUB_TOKEN_START + r"github_pat_[A-Za-z0-9]{20,}[A-Za-z0-9_]*"),
         _REDACTED,
     ),
     (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),

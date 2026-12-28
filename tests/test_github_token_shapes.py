@@ -55,6 +55,8 @@ CONTEXTS = [
     pytest.param("Authorization: token {} end", id="header"),
     pytest.param('{{"value": "{}"}} end', id="json"),
     pytest.param(r'{{"log": "a\n{}"}} end', id="escaped-newline"),
+    pytest.param(r'{{"log": "a\u000a{}"}} end', id="escaped-code-point"),
+    pytest.param("\x1b[0m{} end", id="terminal-color"),
     pytest.param("a%3D{} end", id="url-encoded"),
     pytest.param("https://x-access-token:{}@github.com/a/b end", id="url"),
 ]
@@ -104,7 +106,13 @@ def test_a_short_name_with_the_prefix_stays(redactor: Callable[[str], str]) -> N
         "highs_production_service_account_client_secret",
         "ghs_production_service_account_client_secret",
         "highs_readonly_access_token",
+        "highs_productionServiceAccountClientSecret",
+        "highs_1_eyJ_client_secret",
+        "ghs_productionServiceAccountDeployments_client_secret",
         "my_github_pat_for_the_production_client_secret",
+        "my_github_pat_productiondeployments_client_secret",
+        "github_pat_for_the_production_client_secret",
+        "github_pat_readonly_access_token",
     ],
 )
 def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(

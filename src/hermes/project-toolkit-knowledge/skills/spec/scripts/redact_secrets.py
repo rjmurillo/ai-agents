@@ -33,6 +33,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import NoReturn
 
+# Where a GitHub token can start: not inside a word, or right after an escape, whose last
+# letter or digit is no part of the word (`\n`, `\u000a`, `%3D`, and the color code `[0m`).
+# Not inside any word: a rule that takes a part of a name such as `highs_x_secret` hides
+# the name from the assignment rule, and its value stays readable.
+_GITHUB_TOKEN_START = (
+    r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt])|(?<=\\u[0-9A-Fa-f]{4})|(?<=%[0-9A-Fa-f]{2})|(?<=[0-9]m))"
+)
+
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
 _RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -44,23 +52,18 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
             re.DOTALL,
         ),
     ),
-    # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`. Do not take
-    # any word after `ghs_`: that eats a name such as `highs_x_secret`, and the assignment
-    # rule then leaves its value readable.
-    # No boundary before a prefix: an escaped newline in a JSON log puts an `n` there.
     (
         "github-token",
         re.compile(
-            r"(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b"
-            r"|ghs_(?:[A-Za-z0-9]{36,}|[A-Za-z0-9]+_eyJ[A-Za-z0-9._-]*)"
+            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*|"
+            + _GITHUB_TOKEN_START
+            + r"gh[oprsu]_[A-Za-z0-9]{36,}\b"
         ),
     ),
     (
         "github-pat",
-        re.compile(
-            r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"
-            r"|github_pat_[A-Za-z0-9]{22,}[A-Za-z0-9_]*"
-        ),
+        re.compile(_GITHUB_TOKEN_START + r"github_pat_[A-Za-z0-9]{20,}[A-Za-z0-9_]*"),
     ),
     ("stripe-key", re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b")),
     ("aws-access-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
