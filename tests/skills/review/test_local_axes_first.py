@@ -139,6 +139,7 @@ def test_the_no_subagent_paths_keep_the_order() -> None:
 def test_a_later_round_counts_local_findings_before_it_stops() -> None:
     path = REPO_ROOT / "src/claude/skills/review/resources/frozen-finding-contract.md"
     text = path.read_text(encoding="utf-8")
-    assert "set the axis verdict again from its counted findings alone" in text
+    assert "set a `FAIL` or `WARN` again from the counted findings alone" in text
+    assert "`UNKNOWN` stays `UNKNOWN`" in text
     assert "one that fails the axis by itself keeps `FAIL`" in text
     assert "only warnings make it `WARN`, and none makes it `PASS`" in text
