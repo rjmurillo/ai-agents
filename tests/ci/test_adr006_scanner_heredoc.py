@@ -237,7 +237,9 @@ class TestCodeThatBashRunsStaysVisible:
         """The first body ends at ``A``. The one in the backticks is empty."""
         assert _violates("cat <<'A' `cat <<'EOF'`", "body", "A", *_LIVE, "EOF")
 
-    @pytest.mark.parametrize("word", [(r"echo a\ #'",), ("echo a\\\t#'",), ("echo a\\", "#'")])
+    @pytest.mark.parametrize(
+        "word", [(r"echo a\ #'",), ("echo a\\\t#'",), ("echo a\u00a0#'",), ("echo a\\", "#'")]
+    )
     def test_a_hash_inside_a_word(self, word: tuple[str, ...]) -> None:
         """The quote after the ``#`` opens a string, and the ``<<`` is text in it."""
         assert _violates(*word, r"usage: <<\EOF", "'", *_LIVE, r"cat <<\EOF", "EOF")
@@ -315,9 +317,15 @@ class TestProseStaysMasked:
         assert not scanner.is_violation(block, scanner._DEFAULT_THRESHOLD)
 
     @pytest.mark.parametrize(
-        "line", ["# Retry if case sensitivity differs", 'echo "Fails if case differs"']
+        "line",
+        [
+            "# Retry if case sensitivity differs",
+            'echo "Fails if case differs"',
+            "# Follow up (required)#123",
+            "echo 'a\u00a0b' # c\u00a0d",
+        ],
     )
-    def test_the_words_of_a_condition_in_a_comment_or_a_string(self, line: str) -> None:
+    def test_text_that_only_looks_like_a_misread_line(self, line: str) -> None:
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
 
     @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])

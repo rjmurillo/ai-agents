@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/8547-adr006-heredoc-mask",
+  "completes": "20261228T053120Z-fix-8547-adr006-heredoc-mask-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "f1866ac3b9d1ea6eaa97f191b9b3be2c10d6a20a9d58e08d048075617eae82a6",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The lexer treats a nonbreaking space as a shell word boundary and mistakes the following `#` for a comment. The scanner then treats text inside a multiline string as a heredoc opener and blanks live code",
+      "evidence": "_ODD_SPACE stops the mask when the lexed line has whitespace other than space or tab; test_a_hash_inside_a_word has a no-break space case that fails without it",
+      "file": "scripts/ci/adr006_heredoc_mask.py",
+      "fix": "treat lexer whitespace that Bash reads as part of a word as ambiguous before applying the mask.",
+      "id": "S1",
+      "line": 222,
+      "outcome": "fixed",
+      "repro": "pass the lines `[\"EOF() { :; }\", \"echo x\\u00a0# '\", \"<<'EOF'\", \"'\", \"if true; then echo LIVE; fi\", \"EOF\"]` to `mask_quoted_heredocs`. Bash prints `LIVE`, but the mask blanks the `if` line and `scan_text` reports `has_logic=False` for the corresponding run block",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A `)#` inside an ordinary comment aborts scanning before a subsequent plain quoted heredoc",
+      "evidence": "the )# rule needs a backtick after it; test_text_that_only_looks_like_a_misread_line has the reported comment and fails with the old pattern",
+      "file": "scripts/ci/adr006_heredoc_mask.py",
+      "fix": "apply the `)#` guard only in the lexer context where it can affect backtick parsing.",
+      "id": "S2",
+      "line": 148,
+      "outcome": "fixed",
+      "repro": "pass `[\"# Follow up (required)#123\", \"cat <<'EOF'\", \"Look for missing entries.\", \"EOF\"]` to `mask_quoted_heredocs`. The prose stays visible and contributes a `for` logic marker",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "bca59788d8adcd59c197458ce476119001714d85",
+  "key": "fix/8547-adr006-heredoc-mask",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T05:33:00Z",
+  "verdict": "CHANGES"
+}

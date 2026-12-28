@@ -53,7 +53,10 @@ _CASE_AFTER_KEYWORD = re.compile(
 )
 
 # Inside backticks the lexer reads a comment joined to a ``)`` past the closing backtick.
-_COMMENT_AFTER_PAREN = re.compile(r"\)#")
+_COMMENT_AFTER_PAREN = re.compile(r"\)#.*`")
+
+# Bash splits words at spaces and tabs only. The lexer also splits at a no-break space.
+_ODD_SPACE = re.compile(r"[^\S \t]")
 
 # What can follow the delimiter word of a heredoc. Anything else is more of the word.
 _WORD_ENDS = " \t;|&<>()`"
@@ -147,6 +150,7 @@ def _is_misread(line: str, lexed: str, joined: bool) -> bool:
         or _ESCAPED_SPACE_HASH.search(line)
         or _COMMENT_AFTER_PAREN.search(line)
         or _CASE_AFTER_KEYWORD.search(lexed)
+        or _ODD_SPACE.search(lexed)
     )
 
 
@@ -206,8 +210,8 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     terminator line follows, a body line may end it early, the delimiter is not a
     plain word, the opener sits in backticks or after an open ``((`` or ``$((``, a quoted
     ``${`` spans lines, or a quote is still open at the block end. The same holds for text
-    that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``, and a
-    comment joined to a ``)``.
+    that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``, a
+    no-break space outside quotes, and a comment joined to a ``)`` inside backticks.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
