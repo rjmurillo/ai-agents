@@ -1,0 +1,17 @@
+=================================== FAILURES ===================================
+______________ test_escaped_grandchild_cannot_stretch_the_timeout ______________
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/eval/test_eval_controller.py:478: in test_escaped_grandchild_cannot_stretch_the_timeout
+    assert started_marker.exists()
+E   AssertionError: assert False
+E    +  where False = exists()
+E    +    where exists = PosixPath('/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw0/test_escaped_grandchild_cannot0/grandchild-started').exists
+----------------------------- Captured stderr call -----------------------------
+{"error": "optimize-artifact extract timed out after 1s"}
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/eval/test_eval_controller.py::test_escaped_grandchild_cannot_stretch_the_timeout - AssertionError: assert False
+ +  where False = exists()
+ +    where exists = PosixPath('/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw0/test_escaped_grandchild_cannot0/grandchild-started').exists
+============ 1 failed, 14157 passed, 9 skipped in 333.42s (0:05:33) ============
+##[error]Process completed with exit code 1.

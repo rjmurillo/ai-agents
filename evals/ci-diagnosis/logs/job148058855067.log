@@ -1,0 +1,21 @@
+=================================== FAILURES ===================================
+_______________ test_every_render_target_of_the_build_is_refused _______________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/build_scripts/test_plugin_run_fix.py:250: in test_every_render_target_of_the_build_is_refused
+    assert len(targets) > 150, "the build lists far more render targets than this"
+E   AssertionError: the build lists far more render targets than this
+E   assert 148 > 150
+E    +  where 148 = len({'.claude/hooks/PreCompact/invoke_compact_checkpoint.py', '.claude/hooks/PreToolUse/_bootstrap.py', '.claude/hooks/SessionEnd/invoke_memory_reflection.py', '.claude/hooks/SessionStart/invoke_checkout_freshness_check.py', '.claude/hooks/SessionStart/invoke_context_loader.py', '.claude/hooks/SessionStart/invoke_plugin_hook_drift_check.py', ...})
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3053) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/build_scripts/test_plugin_run_fix.py::test_every_render_target_of_the_build_is_refused - AssertionError: the build lists far more render targets than this
+assert 148 > 150
+ +  where 148 = len({'.claude/hooks/PreCompact/invoke_compact_checkpoint.py', '.claude/hooks/PreToolUse/_bootstrap.py', '.claude/hooks/SessionEnd/invoke_memory_reflection.py', '.claude/hooks/SessionStart/invoke_checkout_freshness_check.py', '.claude/hooks/SessionStart/invoke_context_loader.py', '.claude/hooks/SessionStart/invoke_plugin_hook_drift_check.py', ...})
+===== 1 failed, 13244 passed, 87 skipped, 2 warnings in 251.73s (0:04:11) ======
+##[error]Process completed with exit code 1.

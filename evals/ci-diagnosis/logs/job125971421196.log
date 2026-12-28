@@ -1,0 +1,29 @@
+=================================== FAILURES ===================================
+____________ test_expected_corpus_matches_committed_templates_tree _____________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/build_scripts/test_hook_templates_lossless.py:57: in test_expected_corpus_matches_committed_templates_tree
+    assert on_disk == EXPECTED_HOOK_TREE_FILES
+E   AssertionError: assert {'PreCompact/...heck.py', ...} == frozenset({'P...eck.py', ...})
+E     
+E     Extra items in the left set:
+E     'Stop/__pycache__/invoke_reflect_nudge.cpython-314.pyc'
+E     
+E     Full diff:
+E     - frozenset({
+E     + {...
+E     
+E     ...Full output truncated (18 lines hidden), use '-vv' to show
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/build_scripts/test_hook_templates_lossless.py::test_expected_corpus_matches_committed_templates_tree - AssertionError: assert {'PreCompact/...heck.py', ...} == frozenset({'P...eck.py', ...})
+  
+  Extra items in the left set:
+  'Stop/__pycache__/invoke_reflect_nudge.cpython-314.pyc'
+  
+  Full diff:
+  - frozenset({
+  + {...
+  
+  ...Full output truncated (18 lines hidden), use '-vv' to show
+=========== 1 failed, 12450 passed, 42 skipped in 333.21s (0:05:33) ============
+##[error]Process completed with exit code 1.

@@ -1,0 +1,13 @@
+=================================== FAILURES ===================================
+______________ TestCli.test_max_age_hours_blocks_an_old_artifact _______________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/metrics/test_metric_artifact_io.py:223: in test_max_age_hours_blocks_an_old_artifact
+    assert code == 1
+E   assert 0 == 1
+----------------------------- Captured stdout call -----------------------------
+PASS
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/metrics/test_metric_artifact_io.py::TestCli::test_max_age_hours_blocks_an_old_artifact - assert 0 == 1
+============ 1 failed, 8540 passed, 39 skipped in 263.49s (0:04:23) ============
+##[error]Process completed with exit code 1.

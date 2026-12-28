@@ -1,0 +1,17 @@
+##[group]Run uv run --frozen python scripts/testing/slow_test_budget.py artifacts/pytest-results-split-1.xml artifacts/pytest-results-split-2.xml artifacts/pytest-results-split-3.xml artifacts/pytest-results-split-4.xml artifacts/pytest-results-split-5.xml artifacts/pytest-results-safe-push.xml artifacts/pytest-results-pr-autofix.xml --budget pyproject.toml
+uv run --frozen python scripts/testing/slow_test_budget.py artifacts/pytest-results-split-1.xml artifacts/pytest-results-split-2.xml artifacts/pytest-results-split-3.xml artifacts/pytest-results-split-4.xml artifacts/pytest-results-split-5.xml artifacts/pytest-results-safe-push.xml artifacts/pytest-results-pr-autofix.xml --budget pyproject.toml
+shell: /usr/bin/bash -e {0}
+env:
+  UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+  UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+  pythonLocation: /opt/hostedtoolcache/Python/3.14.8/x64
+  PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.8/x64/lib/pkgconfig
+  Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.8/x64
+  Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.8/x64
+  Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.8/x64
+  LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.8/x64/lib
+  SKIP_AUTOFIX: 0
+##[endgroup]
+over budget: tests/validation/test_check_skill_md_portability.py recorded 56.73s against 40.00s
+budget: 1 over, 4 of 4 budgeted modules present, 1959 modules in this report
+##[error]Process completed with exit code 1.

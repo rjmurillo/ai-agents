@@ -1,0 +1,21 @@
+=================================== FAILURES ===================================
+______ test_declared_names_stays_linear_on_crafted_blocks[py-blank-lines] ______
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/doc-accuracy/test_example_declared_names.py:224: in test_declared_names_stays_linear_on_crafted_blocks
+    assert time.perf_counter() - start < 2.0
+E   assert (277.557803686 - 275.532120714) < 2.0
+E    +  where 277.557803686 = <built-in function perf_counter>()
+E    +    where <built-in function perf_counter> = time.perf_counter
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3253) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-5.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/doc-accuracy/test_example_declared_names.py::test_declared_names_stays_linear_on_crafted_blocks[py-blank-lines] - assert (277.557803686 - 275.532120714) < 2.0
+ +  where 277.557803686 = <built-in function perf_counter>()
+ +    where <built-in function perf_counter> = time.perf_counter
+===== 1 failed, 13598 passed, 21 skipped, 2 warnings in 348.60s (0:05:48) ======
+##[error]Process completed with exit code 1.

@@ -1,0 +1,13 @@
+=================================== FAILURES ===================================
+_______ test_lazy_lines_under_deep_nesting_are_classified_in_linear_time _______
+[gw3] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_citation_tables.py:459: in test_lazy_lines_under_deep_nesting_are_classified_in_linear_time
+    assert_linear_growth(_lazy_under_nesting, label="lazy lines under deep nesting")
+tests/linear_scaling_helpers.py:81: in assert_linear_growth
+    raise AssertionError(message)
+E   AssertionError: lazy lines under deep nesting grew 8.1x for 4x the input (0.0349s to 0.2840s); linear stays under 8x
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_citation_tables.py::test_lazy_lines_under_deep_nesting_are_classified_in_linear_time - AssertionError: lazy lines under deep nesting grew 8.1x for 4x the input (0.0349s to 0.2840s); linear stays under 8x
+= 1 failed, 15250 passed, 20 skipped, 14 subtests passed in 247.04s (0:04:07) ==
+##[error]Process completed with exit code 1.

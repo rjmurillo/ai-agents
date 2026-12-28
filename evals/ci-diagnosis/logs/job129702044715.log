@@ -1,0 +1,57 @@
+##[group]Run actions/[redacted: email]
+with:
+  pattern: pytest-results-*
+  merge-multiple: true
+  path: artifacts
+  repository: rjmurillo/ai-agents
+  run-id: 42777498480
+  skip-decompress: false
+  digest-mismatch: error
+env:
+  UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+  UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+  pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+  PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+  Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+  SKIP_AUTOFIX: 0
+##[endgroup]
+Found 8 artifact(s)
+Filtering artifacts by pattern 'pytest-results-*'
+Preparing to download the following artifacts:
+- pytest-results-split-1 (ID: 13745335097, Size: 737979, Expected Digest: sha256:cc3549227cda8be73a0470941f279f825e875511813dfda3e65c07e49caf04ea)
+- pytest-results-split-4 (ID: 13744447884, Size: 626310, Expected Digest: sha256:f1cc83dd4b5dc7df6286735332953055f83a860a6fd00beb7a4aeaa38d0b813c)
+- pytest-results-split-2 (ID: 13744393588, Size: 694559, Expected Digest: sha256:353e37a5ed876ab4de86d937a618d44fab3fc5c89ef4f4672ad1542f39e6c596)
+- pytest-results-split-5 (ID: 13744353919, Size: 644251, Expected Digest: sha256:958127890b681d1f5b14730fd58d9605a83d5e9b27973643b71dc3719148100b)
+- pytest-results-split-3 (ID: 13743994652, Size: 626898, Expected Digest: sha256:d4d547a651249ee3f0633f245ef917465c9f84923173bc9da87ea9a12ed0a8c1)
+- pytest-results-safe-push (ID: 13743884965, Size: 19659, Expected Digest: sha256:e983a18cf738250955502b8a8d28a8f0ad628e1ebf65437e076ca01bed3c54d6)
+- pytest-results-pr-autofix (ID: 13743819825, Size: 16809, Expected Digest: sha256:a6dfef9f2557a1581d42bb4a8a408b6a65b0c43449d2dda0cc95357cd353ad64)
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-12e4f0b1-7c9a-5da9-aad6-48aa9d5a3b3e/artifacts/db33b21dff99d703490f7e95d678fd6b3b94a467280468e9df5dc50658ed924c.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-da45126a-b7ee-51a0-a990-e6f57e86121a/artifacts/c9dc37a3cfddd292c14216798e4bb831c4006d3fdc5ffb77ceb2d73d9938a6f3.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-1e0939d2-7d59-5d71-ba6b-50270973e776/artifacts/661752f219d5b5314bfc9b91349050aa31abfe1c7f6b7e90df1e449bfe399627.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-93ac4c95-c0e8-57f2-bfb1-7c4b7f209741/artifacts/a6b9c683fa6205bfab8cf60215c91b2f829ebda24c6ce0f275ed49eb3e3b2187.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-094e48e2-70b0-5754-a98e-6be172acae27/artifacts/30e0ac9d6ab40bfa1d240da90421ece3b0ed45a05544139f493ba7f4c3bac503.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+Redirecting to blob download url: https://productionresultssa14.blob.core.windows.net/actions-results/8c458613-3087-8bc9-9888-31dfc2eb676c/workflow-job-run-88c1c827-be98-57c6-8fb4-e3c5e115c917/artifacts/f9136cf1566f37149f2875e6fdac0e9eda0aeef8f1f3a9363e7f2c85b6fdb8e4.zip
+Starting download of artifact to: /home/runner/work/ai-agents/ai-agents/artifacts
+(node:3257) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+SHA256 digest of downloaded artifact is e983a18cf738250955502b8a8d28a8f0ad628e1ebf65437e076ca01bed3c54d6
+Artifact download completed successfully.
+SHA256 digest of downloaded artifact is a6dfef9f2557a1581d42bb4a8a408b6a65b0c43449d2dda0cc95357cd353ad64
+Artifact download completed successfully.
+SHA256 digest of downloaded artifact is d4d547a651249ee3f0633f245ef917465c9f84923173bc9da87ea9a12ed0a8c1
+Artifact download completed successfully.
+SHA256 digest of downloaded artifact is cc3549227cda8be73a0470941f279f825e875511813dfda3e65c07e49caf04ea
+Artifact download completed successfully.
+SHA256 digest of downloaded artifact is 958127890b681d1f5b14730fd58d9605a83d5e9b27973643b71dc3719148100b
+Artifact download completed successfully.
+SHA256 digest of downloaded artifact is f1cc83dd4b5dc7df6286735332953055f83a860a6fd00beb7a4aeaa38d0b813c
+Artifact download completed successfully.
+##[error]Unable to download artifact(s): Failed to ListArtifacts: Unable to make request: ECONNRESET

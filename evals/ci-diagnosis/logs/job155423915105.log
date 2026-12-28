@@ -1,0 +1,75 @@
+##[group]Run actions/[redacted: email]
+with:
+  repository: rjmurillo/ai-agents
+  token: ***
+  ssh-strict: true
+  ssh-user: git
+  persist-credentials: true
+  clean: true
+  sparse-checkout-cone-mode: true
+  fetch-depth: 1
+  fetch-tags: false
+  show-progress: true
+  lfs: false
+  submodules: false
+  set-safe-directory: true
+##[endgroup]
+Syncing repository: rjmurillo/ai-agents
+##[group]Getting Git version info
+Working directory is '/home/runner/work/ai-agents/ai-agents'
+[command]/usr/bin/git version
+git version 2.56.1
+##[endgroup]
+Temporarily overriding HOME='/home/runner/work/_temp/1d0ef355-d2c7-469e-ba91-ca7383789dd8' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/ai-agents/ai-agents
+Deleting the contents of '/home/runner/work/ai-agents/ai-agents'
+##[group]Initializing the repository
+[command]/usr/bin/git init /home/runner/work/ai-agents/ai-agents
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/runner/work/ai-agents/ai-agents/.git/
+[command]/usr/bin/git remote add origin https://github.com/rjmurillo/ai-agents
+##[endgroup]
+##[group]Disabling automatic garbage collection
+[command]/usr/bin/git config --local gc.auto 0
+##[endgroup]
+##[group]Setting up auth
+Removing SSH command configuration
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+Removing HTTP extra header
+[command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+Removing includeIf entries pointing to credentials config files
+[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+[command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-323645b9-4277-4c08-ad09-0731687cf26a.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+[command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ai-agents/ai-agents/.git.path /home/runner/work/_temp/git-credentials-323645b9-4277-4c08-ad09-0731687cf26a.config
+[command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/ai-agents/ai-agents/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-323645b9-4277-4c08-ad09-0731687cf26a.config
+[command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-323645b9-4277-4c08-ad09-0731687cf26a.config
+[command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-323645b9-4277-4c08-ad09-0731687cf26a.config
+##[endgroup]
+##[group]Fetching the repository
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9d39b1c055f044fc0c26ea519da52c9394b4fb4f:refs/remotes/pull/8211/merge
+##[error]fatal: unable to access 'https://github.com/rjmurillo/ai-agents/': Failed to connect to github.com port 443 after 27 ms: Could not connect to server
+The process '/usr/bin/git' failed with exit code 128
+Waiting 15 seconds before trying again
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9d39b1c055f044fc0c26ea519da52c9394b4fb4f:refs/remotes/pull/8211/merge
+##[error]fatal: unable to access 'https://github.com/rjmurillo/ai-agents/': The requested URL returned error: 503
+The process '/usr/bin/git' failed with exit code 128
+Waiting 17 seconds before trying again
+[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +9d39b1c055f044fc0c26ea519da52c9394b4fb4f:refs/remotes/pull/8211/merge
+##[error]fatal: unable to access 'https://github.com/rjmurillo/ai-agents/': The requested URL returned error: 503
+##[error]The process '/usr/bin/git' failed with exit code 128

@@ -1,0 +1,135 @@
+##[group]Run github/codeql-action/[redacted: email]
+with:
+  category: /language:python
+  upload: true
+  output: .codeql/results/python.sarif
+  skip-queries: false
+  checkout_path: /home/runner/work/ai-agents/ai-agents
+  upload-database: true
+  wait-for-processing: true
+  token: ***
+  matrix: {
+  "language": "python",
+  "build-mode": "none"
+}
+  expect-error: false
+env:
+  CODEQL_ACTION_JOB_RUN_UUID: 2bcfe05b-58cf-47b9-bc48-178aa245b3db
+  CODEQL_ACTION_FEATURE_MULTI_LANGUAGE: false
+  CODEQL_ACTION_FEATURE_SANDWICH: false
+  CODEQL_ACTION_FEATURE_SARIF_COMBINE: true
+  CODEQL_ACTION_FEATURE_WILL_UPLOAD: true
+  CODEQL_ACTION_VERSION: 4.39.7
+  CODEQL_ACTION_INIT_HAS_RUN: true
+  CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/codeql-analysis.yml:analyze
+  CODEQL_WORKFLOW_STARTED_AT: 2026-12-24T16:10:04.308Z
+  CODEQL_ACTION_HAS_SET_UP_CODEQL: true
+  CODEQL_RAM: 14569
+  CODEQL_THREADS: 4
+##[endgroup]
+Existing job run UUID is 2bcfe05b-58cf-47b9-bc48-178aa245b3db.
+While resolving threads, found a cgroup CPUs file with 4 CPUs in /sys/fs/cgroup/cpuset.cpus.effective.
+##[group]Generating diff range extension pack
+Successfully created diff range extension pack at /home/runner/work/_temp/pr-diff-range.
+##[endgroup]
+##[group]Extracting python
+[command]/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/codeql database trace-command --use-build-mode --working-dir /home/runner/work/ai-agents/ai-agents /home/runner/work/_temp/codeql_databases/python
+Running command in /home/runner/work/ai-agents/ai-agents: [/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/python/tools/autobuild.sh]
+[2026-12-24 16:10:15] [build-stderr] /bin/sh: 1: python2: not found
+[2026-12-24 16:10:15] [build-stdout] No directories containing root identifiers were found. Returning working directory as root.
+[2026-12-24 16:10:15] [build-stdout] Will try to guess Python version, as it was not specified in `lgtm.yml`
+[2026-12-24 16:10:15] [build-stdout] Trying to guess Python version based on Trove classifiers in setup.py
+[2026-12-24 16:10:15] [build-stdout] Did not find setup.py (expected it to be at /home/runner/work/ai-agents/ai-agents/setup.py)
+[2026-12-24 16:10:15] [build-stdout] Trying to guess Python version based on travis file
+[2026-12-24 16:10:15] [build-stdout] Did not find any travis files (expected them at either ['/home/runner/work/ai-agents/ai-agents/.travis.yml', '/home/runner/work/ai-agents/ai-agents/travis.yml'])
+[2026-12-24 16:10:15] [build-stdout] Trying to guess Python version based on installed versions
+[2026-12-24 16:10:15] [build-stdout] Wanted to run Python 2, but it is not available. Using Python 3 instead
+[2026-12-24 16:10:15] [build-stdout] This script is running Python 3, but Python 2 is also available (as 'python3')
+[2026-12-24 16:10:15] [build-stdout] Could not guess Python version, will use default: Python 3
+[2026-12-24 16:10:15] [build-stdout] Calling python3 -S /opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/python/tools/python_tracer.py --verbosity 3 -z all -c /home/runner/work/_temp/codeql_databases/python/working/trap_cache -R scripts/ -R .github/workflows/ -R .github/actions/ -R .github/scripts/ -R .claude/skills/ -R .claude/hooks/ -R build/ -Y tests/ -Y .agents/ -Y .project-toolkit/ -Y docs/ --filter include:scripts/ --filter include:.github/workflows/ --filter include:.github/actions/ --filter include:.github/scripts/ --filter include:.claude/skills/ --filter include:.claude/hooks/ --filter include:build/ --filter exclude:tests/ --filter exclude:.agents/ --filter exclude:.project-toolkit/ --filter exclude:docs/ --filter exclude:**/*.md
+[2026-12-24 16:10:15] [build-stdout] INFO: The Python extractor has recently stopped extracting the standard library by default. If you encounter problems, please let us know by submitting an issue to https://github.com/github/codeql. It is possible to re-enable extraction of the standard library by setting the environment variable CODEQL_EXTRACTOR_PYTHON_EXTRACT_STDLIB.
+[2026-12-24 16:10:15] [build-stdout] [INFO] Extraction will use the Python 3 standard library.
+[2026-12-24 16:10:15] [build-stdout] [INFO] sys_path is: ['/opt/hostedtoolcache/CodeQL/2.27.7/x64/codeql/python/tools', '/usr/lib/python314.zip', '/usr/lib/python3.14', '/usr/lib/python3.14/lib-dynload']
+[2026-12-24 16:10:15] [build-stdout] [WARN] Failed to find dynload path
+[2026-12-24 16:10:15] [build-stdout] [INFO] Python version 3.14.4
+[2026-12-24 16:10:15] [build-stdout] [INFO] Python extractor version 7.2.1
+[2026-12-24 16:10:16] [build-stdout] [WARN] [2] Failed to find dynload path
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/modules/__init__.py in 7ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/modules/investigation_allowlist.py in 20ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted folder /home/runner/work/ai-agents/ai-agents/scripts/modules in 1ms
+[2026-12-24 16:10:16] [build-stdout] [WARN] [4] Failed to find dynload path
+[2026-12-24 16:10:16] [build-stdout] [WARN] [1] Failed to find dynload path
+[2026-12-24 16:10:16] [build-stdout] [WARN] [3] Failed to find dynload path
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/graphql_connection.py in 45ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/reviewer_intervention_fetch.py in 183ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/maintenance/_gc_files.py in 16ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/incoherence.py in 257ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted folder /home/runner/work/ai-agents/ai-agents/.claude/skills/ai-agents-architecture-contract in 0ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted folder /home/runner/work/ai-agents/ai-agents/.claude/skills/ai-agents-failure-archaeology in 0ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/run_with_receipt.py in 259ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/unused_arguments_git.py in 64ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted folder /home/runner/work/ai-agents/ai-agents/.claude/skills/ai-agents-research-methodology in 0ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/metrics/convert_copilot.py in 247ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/split_bundled_skills.py in 82ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [2] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/success_criterion.py in 90ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/.claude/skills/ai-agents-debugging-playbook/scripts/instruments.py in 44ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted folder /home/runner/work/ai-agents/ai-agents/.claude/skills/ai-agents-debugging-playbook in 0ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted folder /home/runner/work/ai-agents/ai-agents/.github/actions/test-installed-plugin-hooks in 0ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/testing/duration_schema.py in 54ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [1] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/ci/anti_slop_ts/factory/rules/test-utils-organization/index.js in 1ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/ci/invoke_copilot_cli.py in 229ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/unused_arguments_owner.py in 41ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/skill_rewrite_expected.py in 93ms
+[2026-12-24 16:10:16] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/nl_cardinality.py in 285ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/ci/pytest_module_split.py in 150ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/lefthook_failure_report.py in 153ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/eval/_routing_grader.py in 268ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/test_result_helpers/helpers.py in 24ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/eval/eval_durable_outcome.py in 63ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/check_git_hook_health.py in 230ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/bypass_allowlist.py in 176ms
+[2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted folder /home/runner/work/ai-agents/ai-agents/scripts/llm_classification in 2ms
+[... 1837 lines cut ...]
+Interpreted pathproblem query "Uncontrolled command line" (py/command-line-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-078/CommandInjection.bqrs.
+Interpreted pathproblem query "Clear-text storage of sensitive information" (py/clear-text-storage-sensitive-data) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-312/CleartextStorage.bqrs.
+Interpreted pathproblem query "Clear-text logging of sensitive information" (py/clear-text-logging-sensitive-data) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-312/CleartextLogging.bqrs.
+Interpreted pathproblem query "Binding a socket to all network interfaces" (py/bind-socket-all-network-interfaces) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CVE-2018-1281/BindToAllInterfaces.bqrs.
+Interpreted pathproblem query "XPath query built from user-controlled sources" (py/xpath-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-643/XpathInjection.bqrs.
+Interpreted problem query "CSRF protection weakened or disabled" (py/csrf-protection-disabled) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-352/CSRFProtectionDisabled.bqrs.
+Interpreted pathproblem query "SQL query built from user-controlled sources" (py/sql-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-089/SqlInjection.bqrs.
+Interpreted problem query "Failure to use secure cookies" (py/insecure-cookie) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-614/InsecureCookie.bqrs.
+Interpreted problem query "Flask app is run in debug mode" (py/flask-debug) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-215/FlaskDebug.bqrs.
+Interpreted pathproblem query "LDAP query built from user-controlled sources" (py/ldap-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-090/LdapInjection.bqrs.
+Interpreted pathproblem query "Polynomial regular expression used on uncontrolled data" (py/polynomial-redos) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-730/PolynomialReDoS.bqrs.
+Interpreted pathproblem query "Regular expression injection" (py/regex-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-730/RegexInjection.bqrs.
+Interpreted problem query "Inefficient regular expression" (py/redos) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-730/ReDoS.bqrs.
+Interpreted problem query "Jinja2 templating with autoescape=False" (py/jinja2/autoescape-false) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-079/Jinja2WithoutEscaping.bqrs.
+Interpreted problem query "Request without certificate validation" (py/request-without-cert-validation) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-295/RequestWithoutValidation.bqrs.
+Interpreted pathproblem query "Arbitrary file write during tarfile extraction" (py/tarslip) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-022/TarSlip.bqrs.
+Interpreted pathproblem query "Partial server-side request forgery" (py/partial-ssrf) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-918/PartialServerSideRequestForgery.bqrs.
+Interpreted pathproblem query "Unsafe shell command constructed from library input" (py/shell-command-constructed-from-input) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-078/UnsafeShellCommandConstruction.bqrs.
+Interpreted pathproblem query "Log Injection" (py/log-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-117/LogInjection.bqrs.
+Interpreted problem query "Overly permissive file permissions" (py/overly-permissive-file) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-732/WeakFilePermissions.bqrs.
+Interpreted diagnostic query "Extracted Python files" (py/diagnostics/successfully-extracted-files) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Diagnostics/ExtractedFiles.bqrs.
+Interpreted diagnostic query "Python extraction warnings" (py/diagnostics/extraction-warnings) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Diagnostics/ExtractionWarnings.bqrs.
+Interpreted metric query "Total lines of user written Python code in the database" (py/summary/lines-of-user-code) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Summary/LinesOfUserCode.bqrs.
+Interpreted metric query "Total lines of Python code in the database" (py/summary/lines-of-code) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Summary/LinesOfCode.bqrs.
+Reading source archive /home/runner/work/_temp/codeql_databases/python/src.zip
+Interpreting diagnostic messages...
+Found 6 raw diagnostic messages.
+Processed diagnostic messages (removed 0 due to limits, created 0 summary diagnostics for status page).
+Interpreted diagnostic messages (48ms).
+Exporting results to SARIF...
+Exported results to SARIF (292ms).
+##[endgroup]
+To speed up pull request analysis, file coverage information is only enabled when analyzing the default branch and protected branches.
+Post-processing sarif files: ["/home/runner/work/ai-agents/ai-agents/.codeql/results/python.sarif/python.sarif"]
+Adding fingerprints to SARIF file. See https://docs.github.com/en/code-security/reference/code-scanning/sarif-support-for-code-scanning#data-for-preventing-duplicated-alerts for more information.
+##[group]Uploading code scanning results
+Uploading results
+Successfully uploaded results
+##[endgroup]
+##[group]Waiting for processing to finish
+Analysis upload status is failed.
+##[endgroup]
+##[error]Code Scanning could not process the submitted SARIF file:

@@ -1,0 +1,53 @@
+=================================== FAILURES ===================================
+_ TestRunPsscriptAnalyzerIntegration.test_clean_script_passes_in_wildcard_named_temp_directory _
+[gw1] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_invoke_precommit_security.py:247: in test_clean_script_passes_in_wildcard_named_temp_directory
+    assert result.passed is True
+E   AssertionError: assert False is True
+E    +  where False = PreCommitResult(passed=False, findings=[], report_path=None, error_message='PSScriptAnalyzer failed for 1 file(s): /repo/clean.ps1', codeql_alerts=None).passed
+------------------------------ Captured log call -------------------------------
+ERROR    scripts.security.invoke_precommit_security:invoke_precommit_security.py:612 [FAIL] PSScriptAnalyzer failed for clean.ps1: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
+File name: 'System.Collections.Concurrent, Version=10.0.0.0, Culture=neutral, Puﾸ'
+   at System.Reflection.Assemb
+ERROR    scripts.security.invoke_precommit_security:invoke_precommit_security.py:671 PSScriptAnalyzer failed for 1 file(s): /repo/clean.ps1
+___ TestRunPsscriptAnalyzerIntegration.test_script_with_warning_is_reported ____
+[gw1] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_invoke_precommit_security.py:256: in test_script_with_warning_is_reported
+    assert [f.rule_name for f in result.findings] == ["PSAvoidUsingInvokeExpression"]
+E   AssertionError: assert [] == ['PSAvoidUsin...keExpression']
+E     
+E     Right contains one more item: 'PSAvoidUsingInvokeExpression'
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     + []
+E     - [
+E     -     'PSAvoidUsingInvokeExpression',
+E     - ]
+------------------------------ Captured log call -------------------------------
+ERROR    scripts.security.invoke_precommit_security:invoke_precommit_security.py:612 [FAIL] PSScriptAnalyzer failed for bad.ps1: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
+File name: 'System.Collections.Concurrent, Version=10.0.0.0, Culture=neutral, Puﾸ'
+   at System.Reflection.Assemb
+ERROR    scripts.security.invoke_precommit_security:invoke_precommit_security.py:671 PSScriptAnalyzer failed for 1 file(s): /repo/bad.ps1
+=============================== warnings summary ===============================
+tests/skills/github/test_run_completion_gate_plugin_root.py::TestFormatCommandExpandsThePluginRoot::test_each_form_resolves_as_the_shell_would[${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}-env0-/c]
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/subprocess.py:1036: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7370c5fe7e20>
+    self.stderr = io.TextIOWrapper(self.stderr,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_invoke_precommit_security.py::TestRunPsscriptAnalyzerIntegration::test_clean_script_passes_in_wildcard_named_temp_directory - AssertionError: assert False is True
+ +  where False = PreCommitResult(passed=False, findings=[], report_path=None, error_message='PSScriptAnalyzer failed for 1 file(s): /repo/clean.ps1', codeql_alerts=None).passed
+FAILED tests/test_invoke_precommit_security.py::TestRunPsscriptAnalyzerIntegration::test_script_with_warning_is_reported - AssertionError: assert [] == ['PSAvoidUsin...keExpression']
+  
+  Right contains one more item: 'PSAvoidUsingInvokeExpression'
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  + []
+  - [
+  -     'PSAvoidUsingInvokeExpression',
+  - ]
+= 2 failed, 16093 passed, 24 skipped, 1 warning, 8 subtests passed in 267.94s (0:04:27) =
+##[error]Process completed with exit code 1.

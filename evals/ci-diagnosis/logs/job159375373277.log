@@ -1,0 +1,16 @@
+=================================== FAILURES ===================================
+______________________ test_tree_conforms_to_ruff_format _______________________
+[gw1] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_ruff_format_enforced.py:194: in test_tree_conforms_to_ruff_format
+    assert _would_reformat_count(result.returncode, result.stdout) == 0, (
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/validation/test_ruff_format_enforced.py:51: in _would_reformat_count
+    assert match, (
+E   AssertionError: `ruff format --check` exited 2 without a 'N files would be reformatted' summary; output tail: 'io: No such file or directory (os error 2)\n--> tmp8cpr3dfg/.agents/qa/report.md:1:1\n\n17843 files already formatted\n'
+E   assert None
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-1.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_ruff_format_enforced.py::test_tree_conforms_to_ruff_format - AssertionError: `ruff format --check` exited 2 without a 'N files would be reformatted' summary; output tail: 'io: No such file or directory (os error 2)\n--> tmp8cpr3dfg/.agents/qa/report.md:1:1\n\n17843 files already formatted\n'
+assert None
+= 1 failed, 17187 passed, 51 skipped, 384 subtests passed in 355.96s (0:05:55) =
+##[error]Process completed with exit code 1.

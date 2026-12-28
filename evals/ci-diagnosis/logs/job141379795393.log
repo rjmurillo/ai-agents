@@ -1,0 +1,13 @@
+=================================== FAILURES ===================================
+______________________ test_proposer_timeout_is_external _______________________
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/eval/test_eval_controller.py:419: in test_proposer_timeout_is_external
+    assert "proposer step 1 timed out" in _events(tmp_path)[-1]["error"]
+E   AssertionError: assert 'proposer step 1 timed out' in 'optimize-artifact split timed out after 1s'
+----------------------------- Captured stderr call -----------------------------
+{"error": "optimize-artifact split timed out after 1s"}
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-5.xml -
+=========================== short test summary info ============================
+FAILED tests/eval/test_eval_controller.py::test_proposer_timeout_is_external - AssertionError: assert 'proposer step 1 timed out' in 'optimize-artifact split timed out after 1s'
+= 1 failed, 13904 passed, 60 skipped, 14 subtests passed in 481.11s (0:08:01) ==
+##[error]Process completed with exit code 1.

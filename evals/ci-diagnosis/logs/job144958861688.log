@@ -1,0 +1,12 @@
+=================================== FAILURES ===================================
+_________________________ test_run_git_flags_a_timeout _________________________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/skill-doctor/test_adr_drift_git.py:140: in test_run_git_flags_a_timeout
+    with pytest.raises(adr_git.GitError) as raised:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE GitError
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-6.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/skill-doctor/test_adr_drift_git.py::test_run_git_flags_a_timeout - Failed: DID NOT RAISE GitError
+=========== 1 failed, 14941 passed, 54 skipped in 367.10s (0:06:07) ============
+##[error]Process completed with exit code 1.

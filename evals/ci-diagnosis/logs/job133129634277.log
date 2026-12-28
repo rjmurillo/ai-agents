@@ -1,0 +1,15 @@
+=================================== FAILURES ===================================
+___________ test_return_bindings_stay_linear_in_a_deeply_nested_file ___________
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_subprocess_text_encoding.py:5173: in test_return_bindings_stay_linear_in_a_deeply_nested_file
+    flagged = _assert_linear(
+tests/test_subprocess_text_encoding.py:4882: in _assert_linear
+    assert ratio < _GROWTH_RATIO_LIMIT, (
+E   AssertionError: resolution at depth 90 over widths 500 then 2000: CPU time grew 8.4x for 4x the input, limit 8x (linear is about 4x)
+E   assert 8.412191326564443 < 8.0
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/test_subprocess_text_encoding.py::test_return_bindings_stay_linear_in_a_deeply_nested_file - AssertionError: resolution at depth 90 over widths 500 then 2000: CPU time grew 8.4x for 4x the input, limit 8x (linear is about 4x)
+assert 8.412191326564443 < 8.0
+= 1 failed, 14070 passed, 43 skipped, 14 subtests passed in 350.41s (0:05:50) ==
+##[error]Process completed with exit code 1.

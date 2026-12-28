@@ -1,0 +1,15 @@
+=================================== FAILURES ===================================
+________________ test_one_value_reading_many_names_stays_linear ________________
+[gw1] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_subprocess_text_encoding.py:5141: in test_one_value_reading_many_names_stays_linear
+    flagged = _assert_linear(
+tests/test_subprocess_text_encoding.py:4920: in _assert_linear
+    assert ratio < _GROWTH_RATIO_LIMIT, (
+E   AssertionError: chain resolution over 500 then 2000 links: CPU time grew 8.1x for 4x the input, limit 8x (linear is about 4x)
+E   assert 8.111896308099263 < 8.0
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-6.xml -
+=========================== short test summary info ============================
+FAILED tests/test_subprocess_text_encoding.py::test_one_value_reading_many_names_stays_linear - AssertionError: chain resolution over 500 then 2000 links: CPU time grew 8.1x for 4x the input, limit 8x (linear is about 4x)
+assert 8.111896308099263 < 8.0
+= 1 failed, 15519 passed, 12 skipped, 391 subtests passed in 221.81s (0:03:41) =
+##[error]Process completed with exit code 1.

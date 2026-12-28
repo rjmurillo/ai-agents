@@ -1,0 +1,13 @@
+=================================== FAILURES ===================================
+______________ test_command_timeout_kills_the_whole_process_group ______________
+[gw0] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/skill-bootstrap/test_drift.py:724: in test_command_timeout_kills_the_whole_process_group
+    assert not _alive(grandchild)
+E   assert not True
+E    +  where True = _alive(35814)
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/skill-bootstrap/test_drift.py::test_command_timeout_kills_the_whole_process_group - assert not True
+ +  where True = _alive(35814)
+=========== 1 failed, 27630 passed, 46 skipped in 393.23s (0:06:33) ============
+##[error]Process completed with exit code 1.

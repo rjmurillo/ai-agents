@@ -1,0 +1,19 @@
+=================================== FAILURES ===================================
+_ TestRunSubprocessTimeoutKillsProcessGroup.test_timeout_returns_promptly_when_a_grandchild_holds_the_pipe _
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_subprocess_runner.py:317: in test_timeout_returns_promptly_when_a_grandchild_holds_the_pipe
+    os.kill(grandchild, 9)
+E   ProcessLookupError: [Errno 3] No such process
+=============================== warnings summary ===============================
+tests/validation/test_pre_push_testmon_setup.py::test_the_hook_module_does_not_import_the_selector
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/ast.py:46: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f66b2328040>
+    return compile(source, filename, mode, flags,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_subprocess_runner.py::TestRunSubprocessTimeoutKillsProcessGroup::test_timeout_returns_promptly_when_a_grandchild_holds_the_pipe - ProcessLookupError: [Errno 3] No such process
+====== 1 failed, 13677 passed, 7 skipped, 1 warning in 330.87s (0:05:30) =======
+##[error]Process completed with exit code 1.

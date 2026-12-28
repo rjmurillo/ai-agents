@@ -1,0 +1,11 @@
+=================================== FAILURES ===================================
+_____________ test_concurrent_partitions_record_into_one_database ______________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_pre_push_testmon_concurrent_db.py:97: in test_concurrent_partitions_record_into_one_database
+    assert recorded == 2 * TESTS_PER_PARTITION
+E   assert 30 == (2 * 30)
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_pre_push_testmon_concurrent_db.py::test_concurrent_partitions_record_into_one_database - assert 30 == (2 * 30)
+============ 1 failed, 12117 passed, 7 skipped in 431.36s (0:07:11) ============
+##[error]Process completed with exit code 1.

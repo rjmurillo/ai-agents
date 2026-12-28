@@ -1,0 +1,15 @@
+=================================== FAILURES ===================================
+_________________ test_unpacking_a_wide_container_stays_linear _________________
+[gw0] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_subprocess_text_encoding.py:5105: in test_unpacking_a_wide_container_stays_linear
+    flagged = _assert_linear(
+tests/test_subprocess_text_encoding.py:4920: in _assert_linear
+    assert ratio < _GROWTH_RATIO_LIMIT, (
+E   AssertionError: unpacking 1000 then 4000 names: CPU time grew 8.1x for 4x the input, limit 8x (linear is about 4x)
+E   assert 8.10631792378624 < 8.0
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/test_subprocess_text_encoding.py::test_unpacking_a_wide_container_stays_linear - AssertionError: unpacking 1000 then 4000 names: CPU time grew 8.1x for 4x the input, limit 8x (linear is about 4x)
+assert 8.10631792378624 < 8.0
+= 1 failed, 14212 passed, 31 skipped, 14 subtests passed in 281.90s (0:04:41) ==
+##[error]Process completed with exit code 1.

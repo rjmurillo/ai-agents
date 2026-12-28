@@ -1,0 +1,33 @@
+=================================== FAILURES ===================================
+_______________ test_every_inheriting_spawn_flushes_stdout_first _______________
+[gw2] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_stdout_flush_before_spawn.py:302: in test_every_inheriting_spawn_flushes_stdout_first
+    assert offenders == [], (
+E   AssertionError: These spawns do not have sys.stdout.flush() immediately before them, so the child's output may appear ahead of the parent's in any piped or redirected log. Fix each:
+E       scripts/memory_enhancement/interpreter.py: line 111: no preceding sys.stdout.flush() found
+E   assert ['scripts/mem...lush() found'] == []
+E     
+E     Left contains one more item: 'scripts/memory_enhancement/interpreter.py: line 111: no preceding sys.stdout.flush() found'
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     'scripts/memory_enhancement/interpreter.py: line 111: no preceding '
+E     +     'sys.stdout.flush() found',
+E     + ]
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-1.xml -
+=========================== short test summary info ============================
+FAILED tests/test_stdout_flush_before_spawn.py::test_every_inheriting_spawn_flushes_stdout_first - AssertionError: These spawns do not have sys.stdout.flush() immediately before them, so the child's output may appear ahead of the parent's in any piped or redirected log. Fix each:
+    scripts/memory_enhancement/interpreter.py: line 111: no preceding sys.stdout.flush() found
+assert ['scripts/mem...lush() found'] == []
+  
+  Left contains one more item: 'scripts/memory_enhancement/interpreter.py: line 111: no preceding sys.stdout.flush() found'
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     'scripts/memory_enhancement/interpreter.py: line 111: no preceding '
+  +     'sys.stdout.flush() found',
+  + ]
+= 1 failed, 15486 passed, 36 skipped, 391 subtests passed in 233.92s (0:03:53) =
+##[error]Process completed with exit code 1.

@@ -1,0 +1,17 @@
+=================================== FAILURES ===================================
+____ test_eight_thousand_entries_sharing_an_id_are_numbered_in_linear_time _____
+[gw1] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/skill-bootstrap/test_adr_round2_reliability.py:178: in test_eight_thousand_entries_sharing_an_id_are_numbered_in_linear_time
+    assert elapsed < 2.0
+E   assert 2.1355609010000194 < 2.0
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3238) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/skill-bootstrap/test_adr_round2_reliability.py::test_eight_thousand_entries_sharing_an_id_are_numbered_in_linear_time - assert 2.1355609010000194 < 2.0
+===== 1 failed, 13024 passed, 15 skipped, 2 warnings in 409.44s (0:06:49) ======
+##[error]Process completed with exit code 1.
