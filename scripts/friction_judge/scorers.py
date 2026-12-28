@@ -378,7 +378,10 @@ def _incident_finding(
             "waste_events": sum(v["count"] for v in members),
             "session_tokens": tokens,
         },
-        first_seen=min(samples[s]["first_seen"] for s in sessions) or "unknown",
+        # A session with work only in its subagents has no first record of its own.
+        first_seen=min(
+            (first for s in sessions if (first := samples[s]["first_seen"])), default="unknown"
+        ),
         last_seen=max(samples[s]["last_seen"] for s in sessions) or "unknown",
         ids=sessions,
         search_terms=[incident.replace("-", " ")],

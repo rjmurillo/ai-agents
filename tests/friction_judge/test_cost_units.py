@@ -174,6 +174,15 @@ def test_history_that_a_resumed_session_repeats_is_not_measured_again(tmp_path: 
     expect_equal(row["first_seen"], "2026-12-13T00:00:00Z")
 
 
+def test_a_session_with_no_first_record_does_not_hide_the_start_of_the_incident() -> None:
+    verdicts = [_verdict(session, 0.4) for session in "ab"]
+    samples = {"a": SAMPLES["a"] | {"first_seen": "", "last_seen": ""}, "b": SAMPLES["b"]}
+    [finding] = scorers.findings_from_verdicts(verdicts, SCORER, samples)
+    expect_equal(finding.first_seen, SAMPLES["b"]["first_seen"])
+    [alone] = scorers.findings_from_verdicts(verdicts[:1], SCORER, samples)
+    expect_equal((alone.first_seen, alone.last_seen), ("unknown", "unknown"))
+
+
 def test_the_cli_names_what_is_wrong_with_the_blueprint(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
