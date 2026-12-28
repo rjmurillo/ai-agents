@@ -1815,6 +1815,14 @@ class TestRunnerLiveLoop:
 
         expect_equal(run([result("success")], *old_model, "--resume", run_id), (0, 1))
 
+        run_id = "20260503T130000Z-deadbeef"
+        run([result("error")] * 4, *old_model, "--n-runs", "2", "--run-id", run_id)
+
+        # The second repeat stays in the report as a zero score, unless this run repeats it.
+        expect_equal(run([], "--resume", run_id), (cli_mod.EXIT_CONFIG, 0))
+        resumed = run([result("success")] * 4, "--n-runs", "2", "--resume", run_id)
+        expect_equal(resumed, (0, 4))
+
     def test_resume_accepts_legacy_v1_records_with_default_seed(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-resume-v1")

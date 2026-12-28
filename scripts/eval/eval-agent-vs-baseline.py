@@ -859,10 +859,14 @@ def _run_live(
     engine = _scoring_engine.build_default_engine()
     if args.resume:
         by_id = {f.id: f for f in fixtures}
+        planned = set(product(by_id, plan.variants, range(plan.n_runs)))
         for saved in persistence.iter_records():
-            if saved.outcome == "success" and saved.model_id != plan.model_id:
+            cell = (saved.fixture_id, saved.variant, saved.run_index)
+            stays = saved.outcome == "success" or cell not in planned
+            if stays and saved.model_id != plan.model_id:
                 # Both variants must run on one model (ADR-058), and the
                 # default can change between the first run and the resume.
+                # Only a failed call that this run repeats leaves the report.
                 print(
                     f"error: saved runs used {saved.model_id}, not {plan.model_id}. "
                     f"Pass --model {saved.model_id}, or start a new run",
