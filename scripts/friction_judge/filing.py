@@ -66,10 +66,9 @@ def open_keys(gh: GitHub, label: str, trusts: Callable[[str], bool]) -> dict[str
     keys: dict[str, int] = {}
     for issue in gh.list_issues(label=label):
         body = gh.issue_body(int(issue["number"]))
+        held = recurrence.held_pattern(body)
         for key in KEY_MARKER_RE.findall(body):
-            if not is_pattern_key(key) or (
-                identity_marker(body) == key_marker(key) and trusts(issue.get("author", ""))
-            ):
+            if not is_pattern_key(key) or (key == held and trusts(issue.get("author", ""))):
                 keys.setdefault(key, int(issue["number"]))
     return keys
 

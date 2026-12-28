@@ -74,14 +74,31 @@ def test_a_session_with_work_only_in_subagents_counts(factory: Judge) -> None:
     expect_equal(factory.status()[:2], (1, 1))
 
 
-def test_an_issue_that_quotes_a_pattern_marker_does_not_hold_the_key(factory: Judge) -> None:
+@pytest.mark.parametrize("first", [key_marker("actions:red:x"), "My notes on the late check."])
+def test_an_issue_that_quotes_a_pattern_marker_does_not_hold_the_key(
+    factory: Judge, first: str
+) -> None:
     factory.run(Scored("a", LATE))
-    body = f"{key_marker('actions:red:x')}\n{key_marker(KEY)}\n"
+    body = f"{first}\n{key_marker(KEY)}\n"
     quote: IssueRecord = {"title": "t", "labels": ["friction"], "body": body, "author": "judge"}
     factory.gh.issues = {7: quote, **factory.gh.issues}
     factory.run(Scored("b", LATE))
     expect_equal(factory.gh.issues[7]["body"], body)
-    expect_equal((factory.status()[:2], len(factory.gh.created)), ((2, 2), 1))
+    factory.gh.close(7, iso_z(factory.now))
+    factory.run(Scored("c", LATE))
+    expect_equal((factory.status()[:2], len(factory.gh.created)), ((3, 3), 1))
+
+
+def test_the_report_restarts_when_the_issue_closes(
+    factory: Judge, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    factory.run(Scored("a", LATE), Scored("b"))
+    factory.gh.close(ISSUE, iso_z(factory.now))
+    factory.run(Scored("c", LATE))
+    monkeypatch.setattr(judge, "GitHub", lambda *_, **__: factory.gh)
+    expect_equal(judge.main(["recurrence", "--key", KEY, "--until", iso_z(factory.now)]), 0)
+    report = json.loads(capsys.readouterr().out)
+    expect_equal((report["failed_sessions"], report["scored_sessions"]), (["c"], ["c"]))
 
 
 def test_an_issue_that_lost_its_marker_gets_a_successor(factory: Judge) -> None:

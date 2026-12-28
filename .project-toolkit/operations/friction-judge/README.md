@@ -152,7 +152,7 @@ judge adds. Do not copy the schema here.
   | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
   | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
   | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](pattern-counts.md) | the distinct sessions that scorer judged in the same window |
-  | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer judged this cycle |
+  | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer scored this cycle, with a judgment or not |
 
   The hub reader runs two extra queries per scan: the request count per
   provider in the window, and the session count per client when spend

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge import scorers
 from scripts.friction_judge.findings import (
+    KEY_MARKER_RE,
     MAX_IDS,
     PATTERN_KEY_RE,
     Finding,
@@ -32,7 +33,7 @@ from scripts.friction_judge.findings import (
     scrub_home,
     slug,
 )
-from scripts.friction_judge.github_io import REPO_ROOT, identity_marker
+from scripts.friction_judge.github_io import REPO_ROOT
 from scripts.friction_judge.ledger import (
     TrustedAuthors,
     closed_ledger_history,
@@ -151,15 +152,19 @@ def restarts_between(
         closed = issue.get("closedAt") or ""
         if not start <= closed <= end or not trusted.trusts(issue.get("author", "")):
             continue
-        key = _marked_key(gh.issue_body(int(issue["number"])))
-        if is_pattern_key(key):
+        if key := held_pattern(gh.issue_body(int(issue["number"]))):
             restarts[key] = max(closed, restarts.get(key, ""))
     return restarts
 
 
-def _marked_key(body: str) -> str:
-    marker = identity_marker(body) or ""
-    return marker.removeprefix("<!-- friction-key: ").removesuffix(" -->")
+def held_pattern(body: str) -> str | None:
+    """Read the pattern key that an issue holds. A quoted marker further down holds nothing.
+
+    Returns:
+        The pattern key, or None when the body does not start with the marker of one.
+    """
+    marker = KEY_MARKER_RE.match(body.lstrip())
+    return marker[1] if marker and is_pattern_key(marker[1]) else None
 
 
 def read_rows(
