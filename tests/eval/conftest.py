@@ -35,6 +35,7 @@ def _hermetic_credential_sources(monkeypatch: pytest.MonkeyPatch):
     is the state every pre-existing transport test already assumed. A test
     about credential order replaces the spec again with `set_sources`.
     """
+    from tests.eval._cli_transport_test_support import _claude_cli
     from tests.eval._credential_test_support import install_inert_sources
 
     # The Claude CLI child inherits the parent environment, and an exported
@@ -43,6 +44,9 @@ def _hermetic_credential_sources(monkeypatch: pytest.MonkeyPatch):
     for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"):
         monkeypatch.delenv(name, raising=False)
     install_inert_sources(monkeypatch)
+    # A gateway test names a loopback hub that may run on this machine. The
+    # reachability check has its own tests, against a socket they own.
+    monkeypatch.setattr(_claude_cli, "require_reachable_gateway", lambda: None)
     yield
     from tests.eval._credential_test_support import reset_cache
 

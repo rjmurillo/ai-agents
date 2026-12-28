@@ -7,6 +7,15 @@ class MalformedProviderMetadataError(RuntimeError):
     """A provider returned metadata that cannot be recorded truthfully."""
 
 
+class GatewayUnusableError(RuntimeError):
+    """The Claude gateway cannot carry this run: half a pair, a bad URL, or no answer.
+
+    The cause is the operator's setup, so the same call fails the same way. A
+    retry loop reads this type as not transient. The message names the
+    variables and the host, never a token.
+    """
+
+
 class TemperatureDeprecatedError(RuntimeError):
     """The model rejected `temperature` as HTTP 400 `"temperature" is deprecated
     for this model`.

@@ -41,7 +41,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from _cli_child_env import inherited_process_env, minimal_process_env
+from _cli_child_env import (
+    behavior_setting_names,
+    inherited_process_env,
+    minimal_process_env,
+)
 
 #: A `subprocess.run` work-alike. Named so the fake a test installs and the
 #: real thing are one type, which is what lets `run_cli` call either without a
@@ -53,6 +57,7 @@ __all__ = [
     "TRUST_BOUNDARY",
     "Runner",
     "CLIProcessResult",
+    "behavior_setting_names",
     "build_envelope",
     "inherited_process_env",
     "minimal_process_env",

@@ -49,7 +49,7 @@ import select
 import stat
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -68,8 +68,10 @@ __all__ = [
     "CredentialSpec",
     "ResolvedCredential",
     "parse_dotenv",
+    "recorded_settings",
     "recorded_steps",
     "remember_resolution",
+    "remember_settings",
     "reset_credential_cache",
     "resolve_cached",
     "resolve_credential",
@@ -310,7 +312,24 @@ def remember_resolution(transport: str, resolved: ResolvedCredential) -> None:
     _RESOLVED.setdefault(transport, resolved)
 
 
+#: Setting names the Claude children of this process got. None until one starts.
+_SETTINGS: set[str] | None = None
+
+
+def remember_settings(names: Iterable[str]) -> None:
+    """Record the behavior-changing setting names one child got, for the report."""
+    global _SETTINGS
+    _SETTINGS = (_SETTINGS or set()) | set(names)
+
+
+def recorded_settings() -> list[str] | None:
+    """Names every child so far got, or None when no child started. Never a value."""
+    return None if _SETTINGS is None else sorted(_SETTINGS)
+
+
 def reset_credential_cache() -> None:
+    global _SETTINGS
+    _SETTINGS = None
     _RESOLVED.clear()
 
 
