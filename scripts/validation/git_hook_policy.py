@@ -570,8 +570,8 @@ WORKFLOW_LOCAL_TIMEOUT_SECONDS = 1_740
 # delta. Override the base ref for tests or non-standard remotes.
 WORKFLOW_LOCAL_BASE_REF_ENV = "WORKFLOW_LOCAL_BASE_REF"
 WORKFLOW_LOCAL_DEFAULT_BASE = "origin/main"
-# Kept below PYTHON_TESTS_JOB_CAP_SECONDS (15m) so this fires first and the
-# reader gets a diagnostic instead of a bare kill (ADR-086 Decision item 9).
+# Kept below the pytest budgets here (180s and 780s), so in a container it fires
+# first and the reader gets a diagnostic, not a bare kill (ADR-086 item 9).
 # Hard ceiling on any subprocess this module spawns while running inside a
 # managed remote container. A container is reclaimed after a period without
 # progress, so a hung child there does not merely slow the push down, it
@@ -624,12 +624,12 @@ TEST_SUITE_TIMEOUT_SECONDS = 780
 # whole-suite runs: 462s cold at the scaled cap, 575s at a cap of 4. The
 # no-database case never starts (see `_should_defer_cold_selection`); a run that still
 # passes 180s, for example after a lock change, stops and fails the run.
-PRE_PUSH_SELECTION_TIMEOUT_SECONDS = 180
+ON_DEMAND_SELECTION_TIMEOUT_SECONDS = 180
 # Job cap (15m) for an on-demand hook pytest run; a test pins cap above budget.
 # Issue #6609: a pytest run waits for host headroom before its budget clock
 # starts, so the wait is what this cap leaves above the budget, less a margin
 # for setup and teardown that the budget does not cover.
-PYTHON_TESTS_JOB_CAP_SECONDS = 900
+ON_DEMAND_PYTEST_CAP_SECONDS = 900
 HEADROOM_MARGIN_SECONDS = 60
 # pytest exits 5 when a collect-only run finds no tests; a partition can be empty.
 _PYTEST_NO_TESTS_COLLECTED = 5
@@ -650,7 +650,7 @@ _TESTMON_FLAGS = (
 )
 # Opt into building `.testmondata` here, with this many seconds for the whole run.
 # No hosted database exists (ADR-104, issue #7833), and a cold build runs every
-# test, far past PRE_PUSH_SELECTION_TIMEOUT_SECONDS. Unset, a run with no database
+# test, far past ON_DEMAND_SELECTION_TIMEOUT_SECONDS. Unset, a run with no database
 # collects instead.
 TESTMON_BUILD_BUDGET_ENV = "AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS"
 TESTMON_COVERAGE_CORE_ENV = "COVERAGE_CORE"
@@ -671,14 +671,14 @@ CLI_E2E_LOCAL_SMOKE_ENV = "AI_AGENTS_LOCAL_CLI_SMOKE"
 # npm packages that provide those binaries, named in the missing-CLI error.
 CLI_E2E_PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 # Issue #4823: direct and CI bulk pytest use xdist `auto`, one worker per
-# logical CPU. Local pre-push is different because it shares the machine with
-# sibling hook jobs, so issue #4710 adds a process-visible cap there only.
+# logical CPU. Pre-push shared the machine with sibling hook jobs while it ran
+# pytest (until 2026-11-26), so issue #4710 added the opt-in cap below.
 PYTEST_WORKERS_AUTO = "auto"
 PYTEST_WORKERS_DEFAULT = PYTEST_WORKERS_AUTO
 # Explicit developer override. Direct calls and CI otherwise keep `auto`.
 PYTEST_WORKERS_ENV = "AI_AGENTS_PYTEST_WORKERS"
-# Local pre-push sets this cap because it runs beside other CPU-heavy jobs in
-# one parallel Lefthook group. Issue #4710 measured 48 workers starving
+# Opt-in cap for an on-demand run beside other CPU-heavy work. No hook sets it
+# since pre-push dropped pytest. Issue #4710 measured 48 workers starving
 # subprocess tests until their 15-second caps fired. The cap never exceeds the
 # host's visible CPU count, and an explicit PYTEST_WORKERS_ENV value wins.
 # A positive integer is a fixed cap. The word below asks for a cap scaled to the
@@ -687,9 +687,9 @@ PYTEST_WORKERS_ENV = "AI_AGENTS_PYTEST_WORKERS"
 # bulk subset 1.8x faster than 4, and more than 16 gains little because a few
 # slow tests set the wall-time floor.
 PYTEST_WORKER_CAP_ENV = "AI_AGENTS_PYTEST_WORKER_CAP"
-# Issue #5383: the cap above bounds this job alone. Sibling CPU-bound jobs in
-# the same Lefthook group (`pre-pr-validation` is the heaviest) draw on the same
-# cores, so the hook names how many CPUs those siblings hold. xdist gets the
+# Issue #5383: the cap above bounds the pytest run alone. Other CPU-bound work
+# on the host draws on the same cores, so the caller names how many CPUs that
+# work holds. No hook sets this since pre-push dropped pytest. xdist gets the
 # remainder, never fewer than one worker. Read only when the cap is read.
 PYTEST_CPU_RESERVE_ENV = "AI_AGENTS_PYTEST_CPU_RESERVE"
 PYTEST_WORKER_CAP_SCALED = "scaled"
@@ -7867,7 +7867,7 @@ def _visible_cpu_count() -> int:
 
 
 def _pytest_parallel_flags() -> list[str]:
-    """Return the xdist argv fragment for the bulk pre-push partition."""
+    """Return the xdist argv fragment for the bulk partition."""
     worker_override = os.environ.get(PYTEST_WORKERS_ENV)
     workers = parse_pytest_workers(worker_override)
     cap_raw = os.environ.get(PYTEST_WORKER_CAP_ENV)
@@ -7951,7 +7951,7 @@ def _testmon_commands(repo_root: Path) -> list[list[str]]:
     ``-m "not integration"``, and testmon 2.2.0 silently turns selection off
     whenever ``-m`` or ``-k`` is present ("selection automatically deactivated
     because -m was used", `testmon/configure.py::_get_noselect_reasons`), which
-    would run the whole suite on every push. The flag keeps selection on and
+    would run the whole suite every time. The flag keeps selection on and
     applies the marker filter as well.
 
     Same four partitions, worker policy, and serial safe-push and pr-autofix
@@ -8087,7 +8087,7 @@ def _suite_budget_seconds() -> float:
     """Return the whole-step budget: the build's own, the full suite's, or the selection's.
 
     The full-suite opt-in keeps the larger suite budget (issue #6200); the default
-    path gets `PRE_PUSH_SELECTION_TIMEOUT_SECONDS`.
+    path gets `ON_DEMAND_SELECTION_TIMEOUT_SECONDS`.
 
     Raises:
         ValueError: the build budget is not from 1 to 86400, the full-suite
@@ -8103,7 +8103,7 @@ def _suite_budget_seconds() -> float:
         )
     if build_budget is not None:
         return build_budget
-    return TEST_SUITE_TIMEOUT_SECONDS if full_suite else PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    return TEST_SUITE_TIMEOUT_SECONDS if full_suite else ON_DEMAND_SELECTION_TIMEOUT_SECONDS
 
 
 def _failure_code(returncode: int) -> int:
@@ -8358,15 +8358,15 @@ def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
     """How long pytest may wait for host headroom before its budget starts (issue #6609).
 
     Zero in a managed container (the process ceiling leaves no room) and in CI (one
-    runner runs one job). Otherwise the part of the lefthook cap that the budget and the
+    runner runs one job). Otherwise the part of the on-demand cap that the budget and the
     margin do not use. A build waits as a selection does: no hook, so no cap, bounds it.
     """
     if _testmon_build_budget() is not None:
-        suite_budget = PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+        suite_budget = ON_DEMAND_SELECTION_TIMEOUT_SECONDS
         budget = _container_clamped(suite_budget)  # its own budget can be under the clamp
     if budget < suite_budget or _in_ci():
         return 0.0
-    return max(0.0, PYTHON_TESTS_JOB_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
+    return max(0.0, ON_DEMAND_PYTEST_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
 
 
 def _semgrep_headroom_wait_seconds(budget: float) -> float:
@@ -8416,7 +8416,7 @@ def run_pytest(repo_root: Path) -> int:
     # child environment changes tests that verify the default worker policy.
     # The budget covers the whole pytest step, not one command. Splitting
     # the suite across processes must not multiply how long
-    # pre-push can block, or the hook outlives lefthook's own deadline and the
+    # an on-demand run can take, or the run outlives its stated budget and the
     # timeout looks nondeterministic.
     # Clamp the AGGREGATE, not only each child. `_run_command` bounds one
     # subprocess at CONTAINER_SUBPROCESS_CEILING_SECONDS, which says nothing
@@ -8432,7 +8432,7 @@ def run_pytest(repo_root: Path) -> int:
     budget = _container_clamped(suite_budget)
     # Issue #6609: wait for a host-wide slot and for load to drop BEFORE the
     # budget clock starts, so a busy host costs wait time, not a false timeout.
-    # The wait is bounded by the lefthook cap; when it runs out pytest still
+    # ON_DEMAND_PYTEST_CAP_SECONDS sizes the wait; when it runs out pytest still
     # runs, with a warning that names load.
     wait = _pytest_headroom_wait_seconds(suite_budget, budget)
     with _heavy_stage_slot("pytest", wait, settings=headroom):
@@ -8471,8 +8471,8 @@ def _collect_instead(
 ) -> int:
     """Collect every partition instead of running it; return the worst exit code.
 
-    Collection imports every test module, so a broken import still blocks the
-    push. Output is printed only for a failure: a whole-suite collection lists
+    Collection imports every test module, so a broken import still fails the
+    run. Output is printed only for a failure: a whole-suite collection lists
     tens of thousands of test ids. On success the notice names the deferred
     count and says CI runs it.
     """
@@ -8544,7 +8544,7 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
             file=sys.stderr,
         )
         return
-    if not outcome.timed_out or suite_budget != PRE_PUSH_SELECTION_TIMEOUT_SECONDS:
+    if not outcome.timed_out or suite_budget != ON_DEMAND_SELECTION_TIMEOUT_SECONDS:
         return
     print(
         f"ERROR: the tests testmon selected did not finish in {budget:g}s. CI runs every test "
@@ -8572,7 +8572,7 @@ def _run_selected_partitions(
     if lanes is not None:
         return _run_pytest_lanes(lanes, repo_root, env, deadline, budget)
     # Every partition runs even after one fails, so each records its tests in
-    # `.testmondata` and the next push selects from complete data. Stopping at
+    # `.testmondata` and the next run selects from complete data. Stopping at
     # the first failure left later partitions unrecorded, and the next run
     # re-ran all of them (about 170 tests, 3 minutes). The exit code is the
     # worst partition's.
