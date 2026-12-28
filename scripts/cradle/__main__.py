@@ -29,6 +29,7 @@ from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
 from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import NAME, find_scenario
+from scripts.eval.actionability_io import atomic_write_text
 from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
@@ -56,8 +57,7 @@ def _validate(args: argparse.Namespace) -> int:
 
 
 def _write_raw(record: Record, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record), encoding="utf-8")
+    atomic_write_text(path, json.dumps(record))
 
 
 def _private_place(name: str) -> Path:

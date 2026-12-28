@@ -16,6 +16,7 @@ on:
       - .project-toolkit/factory/cradle/**
       - scripts/cradle/**
       - scripts/eval/_durable_process.py
+      - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py
       - tests/cradle/**
@@ -31,6 +32,7 @@ on:
       - .project-toolkit/factory/cradle/**
       - scripts/cradle/**
       - scripts/eval/_durable_process.py
+      - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py
       - tests/cradle/**
