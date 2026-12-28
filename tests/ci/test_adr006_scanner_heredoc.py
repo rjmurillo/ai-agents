@@ -264,6 +264,58 @@ class TestCodeThatBashRunsStaysVisible:
         """The ``<<'A'`` is live, so the ``<<'B'`` is body text and opens nothing."""
         assert _violates(line, "text <<'B'", "A", *_LIVE, "cat <<'B'", "B")
 
+    @pytest.mark.parametrize(
+        "line",
+        [
+            """echo "${a[0]%'"'}" '}" <<\\EOF # '""",
+            """echo "${v^^'"'}" '}" <<\\EOF # '""",
+            """echo "${!v%'"'}" '}" <<\\EOF # '""",
+            """echo "${v:-'"'}" '}" <<\\EOF # '""",
+            """echo "${v%${w}'"'}" '}" <<\\EOF # '""",
+            r"""echo `echo \\'` '` <<\EOF # '""",
+            "[[ x =~ (a)#'\nu <<\\EOF\n' ]]",
+            "x=${ echo a; # '`\n}\necho '} <<\\EOF # '",
+        ],
+    )
+    def test_a_quote_that_the_scanner_cannot_place(self, line: str) -> None:
+        assert _violates(*line.split("\n"), *_LIVE, "EOF")
+
+    @pytest.mark.parametrize("line", ["echo $[1<<b ]", "b=1; a[1<<b ]=3"])
+    def test_a_shift_with_a_word_that_ends_a_later_line(self, line: str) -> None:
+        assert _violates(line, "cat <<'X'", "b", "foo <<'Y'", "X", *_LIVE, "Y")
+
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            ("echo {a}#'", r"usage <<\EOF", "'"),
+            ("[[ x =~ (a #'", r") <<\EOF", "') ]]"),
+            ("[[ x == @(a #'", r") <<\EOF", "') ]]"),
+        ],
+    )
+    def test_a_hash_that_starts_no_comment(self, lines: tuple[str, ...]) -> None:
+        assert _violates(*lines, *_LIVE, "EOF")
+
+    @pytest.mark.parametrize("line", [r"cat <<\EOF $(", r"x=$(cat <<\EOF) y=$("])
+    def test_a_substitution_open_after_the_opener(self, line: str) -> None:
+        """Bash runs the lines after the first one. The second one leaves the body in doubt."""
+        assert _violates(line, *_LIVE, "EOF", ")", "body", "EOF")
+
+    def test_code_after_a_string_that_ends_on_the_next_line(self) -> None:
+        lines = [r"cat <<\EOF - 'a", f"b'; {_LIVE[0]}", "body", "EOF"]
+        assert mask_quoted_heredocs(lines) == lines
+
+    def test_a_terminator_joined_to_the_line_before(self) -> None:
+        """Bash joins ``path \\`` to the first ``EOF``, so the second one ends the body."""
+        body = ("path \\", "EOF", "usage: x <<'B'")
+        assert _violates("cat <<EOF", *body, "EOF", *_LIVE, "B")
+
+    def test_an_operator_split_by_a_continuation(self) -> None:
+        assert _violates("cat <\\", "<'A'", "foo <<'B'", "A", *_LIVE, "B")
+
+    def test_an_expansion_in_a_string_from_the_line_before(self) -> None:
+        lines = ("echo '", "${v%' <<'A' # '}'", "text <<'B'", "A")
+        assert _violates(*lines, *_LIVE, "cat <<'B'", "B")
+
     @pytest.mark.parametrize("keyword", ["if", "while", "until"])
     def test_a_case_as_a_condition_in_a_substitution(self, keyword: str) -> None:
         """The body ends at ``EOF)``, not at the ``EOF`` of the second heredoc."""
@@ -305,13 +357,13 @@ class TestCodeThatBashRunsStaysVisible:
         assert _violates(*opened, "))", "cat <<'EOF'", "X", *_LIVE, "EOF")
 
     @pytest.mark.parametrize(("quoted", "end"), [(r"\$X", "$X"), ("$'EOF'", "EOF")])
-    def test_an_opener_the_lexer_cannot_read(self, quoted: str, end: str) -> None:
+    def test_an_opener_with_an_unusual_delimiter(self, quoted: str, end: str) -> None:
         """The ``<<'Y'`` is body text, so the later ``Y`` ends nothing."""
         assert _violates(f"cat <<{quoted}", "text <<'Y'", end, *_LIVE, "cat <<'Y'", "Y")
 
     @pytest.mark.parametrize("pattern", ["a[0]%'\"'", "!v%'\"'", "v^'\"'"])
-    def test_a_quote_the_lexer_misreads(self, pattern: str) -> None:
-        """The lexer stays in the ``${``. The lone ``}`` then swaps code and string."""
+    def test_a_quote_in_an_unusual_expansion(self, pattern: str) -> None:
+        """Read as a string, the lone ``}`` would swap code and string."""
         before = (f'w="${{{pattern}}}"', "f() { :", "}", "echo \"usage: <<'EOF'", 'more"')
         assert _violates("v=a; a=(b)", *before, *_LIVE, "cat <<'EOF'", "EOF")
 
@@ -349,17 +401,19 @@ class TestProseStaysMasked:
     def test_text_that_only_looks_like_a_misread_line(self, line: str) -> None:
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
 
-    @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])
-    def test_a_quote_in_an_expansion_pattern(self, pattern: str) -> None:
-        assert not _violates(f'v="${{v{pattern}}}"', "cat <<'EOF'", *_PROSE, "EOF")
-
-    def test_an_escaped_quote_in_an_expansion_pattern(self) -> None:
-        line = """echo "${v//\\'/}" | awk '{print $1}'"""
-        assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
-
-    def test_a_body_starts_after_an_open_case(self) -> None:
-        opener = "( cat <<'EOF' | case x in"
-        assert not _violates(opener, *_PROSE, "EOF", "x) cat ;; esac )")
+    @pytest.mark.parametrize(
+        "line",
+        [
+            """v="${v%'"'}\"""",
+            r"""echo "${v//\'/}" """,
+            "(( a = 1 +\n2 ))",
+            "x=$(case y in y) echo z ;; esac)",
+            "echo `date`",
+        ],
+    )
+    def test_a_body_after_a_line_outside_the_plain_grammar_is_shown(self, line: str) -> None:
+        """The accepted cost: the scanner shows a real body when an earlier line is not plain."""
+        assert _violates(*line.split("\n"), "cat <<'EOF'", *_PROSE, "EOF")
 
     @pytest.mark.parametrize(
         "line",
@@ -368,11 +422,14 @@ class TestProseStaysMasked:
     def test_a_shift_or_a_quoted_operator_before_it(self, line: str) -> None:
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
 
-    @pytest.mark.parametrize(
-        "lines", [("(( a = 1 +", "2 ))"), ("if (( a > 1 &&", "b < 2 )); then :; fi")]
-    )
-    def test_arithmetic_that_spans_lines_before_it(self, lines: tuple[str, ...]) -> None:
-        assert not _violates(*lines, "cat <<'EOF'", *_PROSE, "EOF")
+    def test_a_case_before_it(self) -> None:
+        assert not _violates("case x in x) : ;; esac", "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_a_backslash_at_the_end_of_a_body_line(self) -> None:
+        assert not _violates("cat <<'EOF'", "path \\", *_PROSE, "EOF")
+
+    def test_a_terminator_after_tabs(self) -> None:
+        assert not _violates("cat <<-'EOF'", *_PROSE, "\tEOF")
 
     def test_a_here_string_before_it(self) -> None:
         assert not _violates('cat <<< "$y"', "cat <<'EOF'", *_PROSE, "EOF")
@@ -381,24 +438,12 @@ class TestProseStaysMasked:
         """Only a ``)`` after the delimiter ends the body early."""
         assert not _violates("x=$(cat <<'EOF'", "EOF tail", *_PROSE, "EOF", ")")
 
-    @pytest.mark.parametrize("opened", ["", "( "])
-    def test_a_body_line_that_starts_with_the_delimiter(self, opened: str) -> None:
+    def test_a_body_line_that_starts_with_the_delimiter(self) -> None:
         """Only ``$( )`` ends a body early."""
-        closed = ")" if opened else ""
-        lines = (f"{opened}cat <<'SUMMARY'", "SUMMARY (nightly)", *_PROSE, "SUMMARY", closed)
-        assert not _violates(*lines)
+        assert not _violates("cat <<'SUMMARY'", "SUMMARY (nightly)", *_PROSE, "SUMMARY")
 
-    def test_a_quoted_argument_that_ends_on_the_next_line(self) -> None:
-        assert not _violates(
-            "cat <<'EOF' | sed 's/a/b/", "s/c/d/'", "body", "EOF", "cat <<'EOF'", *_PROSE, "EOF"
-        )
-
-    @pytest.mark.parametrize(
-        ("opener", "closer"),
-        [("cat <<'EOF' | (", "cat )"), ("cat <<'EOF' | {", "cat; }")],
-    )
-    def test_a_body_starts_inside_a_group(self, opener: str, closer: str) -> None:
-        assert not _violates(opener, *_PROSE, "EOF", closer)
+    def test_a_body_starts_inside_a_group(self) -> None:
+        assert not _violates("cat <<'EOF' | {", *_PROSE, "EOF", "cat; }")
 
 
 if __name__ == "__main__":
