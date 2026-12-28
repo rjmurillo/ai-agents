@@ -367,6 +367,8 @@ def _with_headers(headers: str) -> dict[str, str]:
         (_with_headers("x: inner-secret"), "outer-inner-secret-end"),
         (_with_headers("x: end-of-it"), "outer-inner-secret-end-of-it"),
         (_with_headers('Authorization: Key token="a,quoted-key"'), "a,quoted-key"),
+        (_with_headers("x-keys: first-secret,second-secret"), "second-secret"),
+        ({"ANTHROPIC_BASE_URL": "https://u:%A3latin-one%C2@hub"}, "\u00a3latin-one\u00a3"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?a~query-key"}, "a%7Equery-key"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%20query%20key"}, "a+query+key"),
         ({"ANTHROPIC_AUTH_TOKEN": "tok/en\U0001f511&key"}, r"tok%2Fen\ud83d\udd11\u0026key"),

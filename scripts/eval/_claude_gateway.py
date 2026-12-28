@@ -107,6 +107,9 @@ _PLAIN_HEADERS = frozenset(
 )
 
 
+#: The UTF-8 bytes that continue a character.
+_INSIDE_CHARACTER = range(0x80, 0xC0)
+
 #: One percent-encoded byte or one JSON escape, a surrogate pair as one.
 _ESCAPE = re.compile(
     rb"%[0-9A-Fa-f]{2}|\\u[dD][89abAB][0-9A-Fa-f]{2}\\u[dD][c-fC-F][0-9A-Fa-f]{2}"
@@ -129,7 +132,7 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
             parts += [word.rstrip(";,") for word in value.split()]
             parts += re.findall(r'"([^"]+)"', value)
             pairs = re.split(r"[\s;,]+", value)
-            parts += [pair.partition("=")[2].strip('"') for pair in pairs]
+            parts += [word.strip('"') for pair in pairs for word in (pair, pair.partition("=")[2])]
     raw = env.get(BASE_URL_ENV, "").strip()
     try:
         url = urlsplit(raw)
@@ -213,6 +216,11 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
         for ends in _find_all(decoded, secret):
             near = [marks[bisect_right(marks, (end, len(data))) - 1] for end in ends]
             start, stop = (mark[1] + end - mark[0] for mark, end in zip(near, ends, strict=True))
+            # A percent-encoded byte can equal a part of a character. Take it whole.
+            while start and data[start] in _INSIDE_CHARACTER:
+                start -= 1
+            while stop < len(data) and data[stop] in _INSIDE_CHARACTER:
+                stop += 1
             spans.append((start, stop))
     pieces, last = [], 0
     for start, stop in sorted(spans):
