@@ -33,7 +33,8 @@ OLD = "claude-opus-5-6"
 ONE = catalog(**{OLD: "2026-12-21"})
 LIVE = ("--live", "--file-issues")
 WARNING = (
-    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
+    "::warning title=model-watch::live run needs EVAL_PROVIDER=claude-cli, or "
+    "ANTHROPIC_API_KEY in the environment; "
     "new models were deferred"
 )
 TWO_CORPORA = registry_dict([corpus_entry("alpha"), corpus_entry("beta")])

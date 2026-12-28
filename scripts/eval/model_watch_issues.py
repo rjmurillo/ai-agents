@@ -218,12 +218,13 @@ class GitHubIssues:
 
 
 def rerun_command(model_id: str) -> str:
-    """Name the hand re-run for one model.
+    """Name the hand re-run for one model, on the transport that needs no API key.
 
     Returns:
         The command line.
     """
-    return f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
+    command = f"python3 scripts/eval/model_watch.py check --model {model_id} --live"
+    return f"EVAL_PROVIDER=claude-cli {command}"
 
 
 def audit_command(model_id: str) -> str:
