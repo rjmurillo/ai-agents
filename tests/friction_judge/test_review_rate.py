@@ -401,7 +401,7 @@ def month(name: str, hits: int, merged: int) -> MonthRate:
     }
 
 
-def test_the_line_ends_with_two_months_of_the_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_line_carries_two_months_of_the_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     rates = [month("2026-10", 45, 752), month("2026-11", 56, 570)]
     asked: list[tuple[str, str, datetime]] = []
 
@@ -416,7 +416,7 @@ def test_the_line_ends_with_two_months_of_the_rate(monkeypatch: pytest.MonkeyPat
     expect(
         result["health_line"].endswith(
             "v0.7.0=0 DRIFT=growing_queue changes_requested_2026-10=45/752(6.0%) "
-            "changes_requested_2026-11=56/570(9.8%)"
+            "changes_requested_2026-11=56/570(9.8%) attempts_per_merged_pr=unavailable"
         ),
         result["health_line"],
     )
@@ -439,7 +439,8 @@ def test_an_outage_of_the_rate_read_is_named_and_keeps_the_queue_report(
     queue = FakeQueue()
     queue.unmilestoned = [issue(7)]
     result = queue_health.report(queue.github(), NOW)
-    expect(result["health_line"].endswith(" changes_requested=unavailable"), result["health_line"])
+    line = result["health_line"]
+    expect(line.endswith(" changes_requested=unavailable attempts_per_merged_pr=unavailable"), line)
     expect("HTTP 502" in str(result["changes_requested_error"]), "the error lost its cause")
     expect_equal([row["number"] for row in result["unmilestoned"]], [7])
 
@@ -454,6 +455,7 @@ def test_rejected_credentials_on_the_rate_read_keep_the_report_and_exit_4(
     monkeypatch.setattr(cli, "GitHub", lambda *_args, **_kwargs: queue.github())
     expect_equal(cli.main(["queue"]), 4)
     result = json.loads(capsys.readouterr().out)
-    expect(result["health_line"].endswith(" changes_requested=denied"), result["health_line"])
+    line = result["health_line"]
+    expect(line.endswith(" changes_requested=denied attempts_per_merged_pr=unavailable"), line)
     expect("Bad credentials" in result["changes_requested_error"], "the error lost its cause")
     expect_equal([row["number"] for row in result["unmilestoned"]], [7])

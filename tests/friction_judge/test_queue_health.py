@@ -19,11 +19,12 @@ if TYPE_CHECKING:
 
     from scripts.friction_judge.github_io import Runner
     from scripts.friction_judge.queue_health import Counts
-    from scripts.friction_judge.schema import IssueRow
+    from scripts.friction_judge.schema import CommentRow, IssueRow
 
 NOW = datetime(2026, 12, 18, 16, 30, tzinfo=UTC)
 LIST = "list_issues.py"
 PR_CHECK = "check_existing_pr_for_issue.py"
+COMMENTS = "get_issue_comments.py"
 
 
 class Completed(NamedTuple):
@@ -59,6 +60,7 @@ class FakeQueue:
         self.pr_error = "api down"
         self.list_fails = False
         self.list_exit = 3
+        self.comments: list[CommentRow] = []
         self.calls: list[list[str]] = []
 
     def _list(self, args: list[str]) -> Completed:
@@ -92,6 +94,9 @@ class FakeQueue:
     def __call__(self, argv: Sequence[str]) -> Completed:
         args = list(argv)
         self.calls.append(args)
+        if args[1].endswith(COMMENTS):
+            data = {"comments": self.comments}
+            return Completed(0, json.dumps({"Success": True, "Data": data, "Error": None}))
         return self._list(args) if args[1].endswith(LIST) else self._pr(args)
 
     def github(self) -> GitHub:
@@ -179,7 +184,8 @@ def test_report_builds_the_health_line_and_counts() -> None:
     expect_equal(
         result["health_line"],
         "queue 2026-12-18T16:30Z: open=3 unmilestoned=0 opened_7d=5 closed_7d=2 "
-        "median_age_days=4.0 v0.7.0=2 DRIFT=growing_queue changes_requested_2026-11=1/10(10.0%)",
+        "median_age_days=4.0 v0.7.0=2 DRIFT=growing_queue changes_requested_2026-11=1/10(10.0%) "
+        "attempts_per_merged_pr=unavailable",
     )
     expect_equal(result["drift"], ["growing_queue"])
     expect_equal(result["counts"]["release"], 2)
@@ -195,7 +201,8 @@ def test_a_clean_queue_has_no_drift_suffix_and_no_unmilestoned_list() -> None:
     expect_equal(
         result["health_line"],
         "queue 2026-12-18T16:30Z: open=1 unmilestoned=0 opened_7d=1 closed_7d=2 "
-        "median_age_days=3.0 v0.7.0=0 changes_requested_2026-11=1/10(10.0%)",
+        "median_age_days=3.0 v0.7.0=0 changes_requested_2026-11=1/10(10.0%) "
+        "attempts_per_merged_pr=unavailable",
     )
     expect_equal(result["drift"], [])
     expect_equal(result["unmilestoned"], [])

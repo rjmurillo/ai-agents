@@ -9,9 +9,10 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge queue
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
-queue health line, the drift findings, the unmilestoned issues, the orphan candidates, and
-the monthly changes-requested rate of merged pull requests. Drift is a finding in the JSON,
-not an exit code. So is an outage of the rate read alone.
+queue health line, the drift findings, the unmilestoned issues, the orphan candidates,
+the monthly changes-requested rate of merged pull requests, and the factory's attempts per
+merged pull request in the last week. Drift is a finding in the JSON, not an exit code. So is
+an outage of the rate read alone, or a dispatcher ledger that gives no attempts.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -31,7 +32,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -44,7 +45,15 @@ from scripts.friction_judge.transcripts import run_tokens
 
 if TYPE_CHECKING:
     from scripts.friction_judge.queue_health import QueueReport
-    from scripts.friction_judge.schema import CycleRecord, FilingPlan, IngestResult, ScanResult
+    from scripts.friction_judge.schema import (
+        Config,
+        CycleRecord,
+        DispatcherLedger,
+        FilingPlan,
+        IngestResult,
+        JsonObject,
+        ScanResult,
+    )
 
 
 def _pair(value: str) -> tuple[str, int]:
@@ -94,6 +103,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
+    # The key is optional. A partial one would crash the report after every other read.
+    if "dispatcher_ledger" not in config:
+        return None
+    ledger = config["dispatcher_ledger"]
+    fields = cast("JsonObject", ledger if isinstance(ledger, dict) else {})
+    numbers = [fields.get(key) for key in ("issue", "state_comment")]
+    author = fields.get("author")
+    if not all(isinstance(n, int) for n in numbers) or not isinstance(author, str) or not author:
+        message = (
+            "config dispatcher_ledger needs the integers issue and state_comment "
+            f"and the string author, got {ledger!r}"
+        )
+        raise cycle.CycleError(message, 2)
+    return ledger
+
+
 def _dispatch(
     args: argparse.Namespace,
 ) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport:
@@ -103,7 +129,8 @@ def _dispatch(
     )
     now = datetime.now(UTC)
     if args.command == "queue":
-        return queue_health.report(gh, now, config["release_milestone"])
+        ledger = _dispatcher_ledger(config)
+        return queue_health.report(gh, now, config["release_milestone"], ledger)
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)

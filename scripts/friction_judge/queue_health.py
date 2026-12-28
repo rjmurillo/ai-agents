@@ -11,6 +11,10 @@ that drew a changes-requested review, for the last two finished months
 ``changes_requested=unavailable``, or ``changes_requested=denied`` when GitHub rejected
 the credentials, and ``changes_requested_error`` holds the cause.
 
+``attempts_per_merged_pr`` is the factory rework number for the last seven days
+(``attempts.py``). Without a live, trusted dispatcher ledger the line says ``unavailable``, and
+``attempts_error`` holds the cause.
+
 Every list the module reads carries a ``truncated`` flag from ``list_issues.py``.
 A truncated list holds a lower bound, never an exact count. The health line marks
 it with ``>=``, and ``truncated`` in the report names the list.
@@ -28,14 +32,16 @@ from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
+from scripts.friction_judge.attempts import read_attempts
 from scripts.friction_judge.cycle import CycleError
 from scripts.friction_judge.github_io import GitHubError, token_denied
 from scripts.friction_judge.review_rate import read_rates
 
 if TYPE_CHECKING:
+    from scripts.friction_judge.attempts import AttemptCounts
     from scripts.friction_judge.github_io import GitHub
     from scripts.friction_judge.review_rate import MonthRate
-    from scripts.friction_judge.schema import IssueRow
+    from scripts.friction_judge.schema import DispatcherLedger, IssueRow
 
 DEFAULT_RELEASE_MILESTONE = "v0.7.0"
 WINDOW_DAYS = 7
@@ -74,6 +80,8 @@ class QueueReport(TypedDict):
     changes_requested: list[MonthRate]
     changes_requested_error: str | None
     changes_requested_denied: bool
+    attempts: AttemptCounts | None
+    attempts_error: str | None
 
 
 class Listing(NamedTuple):
@@ -209,7 +217,10 @@ def _reads(gh: GitHub, now: datetime, release_milestone: str) -> dict[str, Listi
 
 
 def report(
-    gh: GitHub, now: datetime, release_milestone: str = DEFAULT_RELEASE_MILESTONE
+    gh: GitHub,
+    now: datetime,
+    release_milestone: str = DEFAULT_RELEASE_MILESTONE,
+    dispatcher_ledger: DispatcherLedger | None = None,
 ) -> QueueReport:
     """Read the queue and build the report.
 
@@ -217,11 +228,12 @@ def report(
         gh: The GitHub client.
         now: The clock. Tests inject it; the CLI passes the current time.
         release_milestone: The release milestone to count, from ``config.json``.
+        dispatcher_ledger: Where the factory dispatcher keeps its state, from ``config.json``.
 
     Returns:
         The health line, the counts, the truncation flags, the drift findings,
-        the unmilestoned issues, the orphan candidates, and the monthly
-        changes-requested rates.
+        the unmilestoned issues, the orphan candidates, the monthly
+        changes-requested rates, and the factory attempts of the last week.
 
     Raises:
         CycleError: GitHub failed. Exit code 4 when the script reported an
@@ -236,6 +248,7 @@ def report(
         auth_failure = exc.exit_code == AUTH_EXIT or token_denied(detail)
         message = f"GitHub failed while reading the queue: {detail}"
         raise CycleError(message, AUTH_EXIT if auth_failure else 3) from exc
+    attempts = read_attempts(gh, now, dispatcher_ledger)
     counts: Counts = {
         "open": lists["open"].size,
         "unmilestoned": lists["unmilestoned"].size,
@@ -255,7 +268,7 @@ def report(
     line = health_line(now, counts, truncated, findings, release_milestone)
     return {
         "generated_at": _stamp(now),
-        "health_line": f"{line} {rates.text}",
+        "health_line": f"{line} {rates.text} {attempts.text}",
         "counts": counts,
         "truncated": truncated,
         "drift": findings,
@@ -264,4 +277,6 @@ def report(
         "changes_requested": rates.months,
         "changes_requested_error": rates.error,
         "changes_requested_denied": rates.denied,
+        "attempts": attempts.counts,
+        "attempts_error": attempts.error,
     }
