@@ -64,12 +64,11 @@ from hook_utilities.frontmatter_block import load_frontmatter, split_frontmatter
 
 # Import shared constants (optional - used for validation if available)
 try:
-    from _constants import SEMVER_REGEX, VALID_AGENT_TYPES
+    from _constants import VALID_AGENT_TYPES
 
     HAS_CONSTANTS = True
 except ImportError:
     HAS_CONSTANTS = False
-    SEMVER_REGEX = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?\Z"
     VALID_AGENT_TYPES = {"Explore", "Plan", "general-purpose"}
 
 

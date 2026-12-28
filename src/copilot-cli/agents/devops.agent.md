@@ -12,7 +12,6 @@ tools:
   - github/get_job_logs
   - github/list_releases
   - github/get_file_contents
-  - cloudmcp-manager/*
   - serena/*
 role: executor
 ---
