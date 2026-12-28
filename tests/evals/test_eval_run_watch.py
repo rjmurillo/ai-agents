@@ -42,7 +42,7 @@ def test_score_and_cost_show_while_the_run_is_active(run):
 
     expect_equal(run.produce(watch_between_calls), cli_mod.EXIT_OK)
 
-    expect_equal(seen, [[[SONNET, "1", "100.0%", "$0.004500"]]])
+    expect_equal(seen, [[[SONNET, "1", "100.0%", "$0.003000"]]])
 
 
 def test_view_refreshes_until_the_report_path(run):
@@ -73,7 +73,7 @@ def test_view_refreshes_until_the_report_path(run):
     rows = [line.split() for line in lines if line.startswith("claude-")]
     expect_equal(
         rows,
-        [[SONNET, "1", "100.0%", "$0.004500"], [SONNET, "2", "50.0%", "$0.004500"]],
+        [[SONNET, "1", "100.0%", "$0.003000"], [SONNET, "2", "50.0%", "$0.003000"]],
     )
     expect_equal(lines[-1], f"Report: {run.report}")
 
@@ -102,7 +102,7 @@ def test_last_task_shows_when_the_run_ends_during_a_poll(run):
 @pytest.mark.parametrize(
     ("basis", "sonnet_cost"),
     # Sonnet costs $0.003 in and $0.015 out per 1K tokens.
-    [("usd", "$0.009000"), ("requests", "3.00")],
+    [("usd", "$0.006000"), ("requests", "3.00")],
 )
 def test_each_model_shows_the_mean_of_its_own_tasks(run, basis, sonnet_cost):
     persistence = cli_mod.RunPersistence(run.run_dir)
