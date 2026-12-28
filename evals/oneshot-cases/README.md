@@ -9,58 +9,61 @@ model makes it. [REGISTRATION.md](REGISTRATION.md) pinned the decisions before t
 first scored run. It has 9 amendments, and each one names the known results. The
 second reached the branch before the main run and GitHub after it. Amendments 4 to 6
 came after that run, and none can raise the count. Amendment 7 registered a second run
-on the open cases, and amendment 8 records where it stopped.
+on the open cases, and amendment 8 records where it stopped. Amendment 9 removed the
+spend limit, and the second run went on until it reached the target.
 
 ## Results
 
 Run with `claude-fable-5-2` at effort `high`, on 744 candidates: a first run on
-2026-12-24, and a second one on 2026-12-27 for cases that had no grade.
+2026-12-24, and a second one on 2026-12-27 and 2026-12-28 for cases that had no grade.
 
 | | First run | Both runs |
 |---|---:|---:|
 | Before, on `262689f336` (2026-12-24) | 0 | 0 |
-| **Count: the model repeats the reviewed failure** | 88 | **96** |
-| Fail in any way, the rule of issue #8331 | 106 | 114 |
-| Discarded, solved cold in one shot | 15 | 18 |
+| **Count: the model repeats the reviewed failure** | 88 | **104** |
+| Fail in any way, the rule of issue #8331 | 106 | 124 |
+| Discarded, solved cold in one shot | 15 | 19 |
 | Registered target | 100 | 100 |
 
-**The registered target was missed by 4.** The first run stopped at its spend limit
-with 96 cases that counted. Reviews then changed 12 graders, and 8 of those cases
-left the count (amendment 5). The second run took 17 more cases on their frozen
-graders, in the registered order, and stopped at the spend limit (amendment 8). Of
-185 ready cases, 132 have a grade, 17 ended with no result, and 36 have no run on
-their current grader (2026-12-28).
+**The registered target is met.** The first run stopped at its spend limit with 96
+cases that counted. Reviews then changed 12 graders, and 8 of those cases left the
+count (amendment 5). The second run took 28 more cases on their frozen graders, in
+the registered order. It paused after 17 cases at the spend limit, with a count of 96
+(amendment 8). It went on without a limit (amendment 9) and stopped after the batch
+that passed 100. Of 185 ready cases, 143 have a grade, 17 ended with no result, and 25
+have no run on their current grader (2026-12-28).
 
 On held-out pull requests the model wrote the change without the defect in 1 of
-37 cases (3 percent, CI 0 to 14) and repeated the reviewed failure in 31 of 37
-(84 percent, CI 69 to 92). On all cases the one-shot rate is 18 of 132.
+39 cases (3 percent, CI 0 to 13) and repeated the reviewed failure in 33 of 39
+(85 percent, CI 70 to 93). On all cases the one-shot rate is 19 of 143.
 
-**The second run, apart.** It was planned with the first count known, so its rate
-stands alone: 8 of 11 graded cases repeated the reviewed failure (73 percent, CI 43
-to 90), 3 of 11 were solved (27 percent, CI 10 to 57), and 6 of 17 gave no result.
-Both of its graded held-out cases repeated the failure.
+**The second run, apart.** It was planned with the first count known, and it stopped
+at a count, so its rate stands alone: 16 of 22 graded cases repeated the reviewed
+failure (73 percent, CI 52 to 87), 4 of 22 were solved (18 percent, CI 7 to 39), and
+6 of 28 gave no result. The part before the pause and the part after it each had 8 of
+11. All 4 of its graded held-out cases repeated the failure.
 
-**14 to 26 of the 96 rest on weak evidence.** Tests of 3 or more pull requests
+**14 to 27 of the 104 rest on weak evidence.** Tests of 3 or more pull requests
 share a first line such as `assert 0 == 1`, and a model can reach that line for
 another reason. In 14 cases every hidden test fails with a shared line.
-`summary.json` lists them under `admitted_on_a_shared_line`. In 12 more, some
-hidden tests do, and the run rows do not say which test matched. So 70 to 82
+`summary.json` lists them under `admitted_on_a_shared_line`. In 13 more, some
+hidden tests do, and the run rows do not say which test matched. So 77 to 90
 cases rest on a line of their own (2026-12-28).
 
 | Defect class | One-shot | Repeats the reviewed defect | Reviewer catch rate |
 |---|---:|---:|---:|
 | api-contract | 0/6 (0%, CI 0% to 39%) | 4/6 (67%, CI 30% to 90%) | no data |
-| concurrency | 0/1 (0%, CI 0% to 79%) | 1/1 (100%, CI 21% to 100%) | 0/2 (0%, CI 0% to 66%) |
+| concurrency | 0/2 (0%, CI 0% to 66%) | 2/2 (100%, CI 34% to 100%) | 0/2 (0%, CI 0% to 66%) |
 | config-wiring | 0/4 (0%, CI 0% to 49%) | 3/4 (75%, CI 30% to 95%) | 0/1 (0%, CI 0% to 79%) |
 | doc-accuracy | 0/3 (0%, CI 0% to 56%) | 1/3 (33%, CI 6% to 79%) | no data |
-| edge-case | 9/38 (24%, CI 13% to 39%) | 26/38 (68%, CI 53% to 81%) | 2/8 (25%, CI 7% to 59%) |
+| edge-case | 9/41 (22%, CI 12% to 37%) | 29/41 (71%, CI 56% to 82%) | 2/8 (25%, CI 7% to 59%) |
 | error-handling | 1/18 (6%, CI 1% to 26%) | 13/18 (72%, CI 49% to 88%) | 0/4 (0%, CI 0% to 49%) |
-| logic-error | 7/53 (13%, CI 7% to 25%) | 41/53 (77%, CI 64% to 87%) | 1/9 (11%, CI 2% to 44%) |
+| logic-error | 8/58 (14%, CI 7% to 25%) | 44/58 (76%, CI 63% to 85%) | 1/9 (11%, CI 2% to 44%) |
 | resource-handling | 0/2 (0%, CI 0% to 66%) | 2/2 (100%, CI 34% to 100%) | 0/1 (0%, CI 0% to 79%) |
-| security | 1/7 (14%, CI 3% to 51%) | 5/7 (71%, CI 36% to 92%) | 0/2 (0%, CI 0% to 66%) |
-| **heldout** | 1/37 (3%, CI 0% to 14%) | 31/37 (84%, CI 69% to 92%) | 3/32 (9%, CI 3% to 24%) |
-| **derive** | 17/95 (18%, CI 11% to 27%) | 65/95 (68%, CI 59% to 77%) | 3/32 (9%, CI 3% to 24%) |
-| **all** | 18/132 (14%, CI 9% to 21%) | 96/132 (73%, CI 65% to 80%) | 3/32 (9%, CI 3% to 24%) |
+| security | 1/9 (11%, CI 2% to 44%) | 6/9 (67%, CI 35% to 88%) | 0/2 (0%, CI 0% to 66%) |
+| **heldout** | 1/39 (3%, CI 0% to 13%) | 33/39 (85%, CI 70% to 93%) | 3/32 (9%, CI 3% to 24%) |
+| **derive** | 18/104 (17%, CI 11% to 26%) | 71/104 (68%, CI 59% to 76%) | 3/32 (9%, CI 3% to 24%) |
+| **all** | 19/143 (13%, CI 9% to 20%) | 104/143 (73%, CI 65% to 79%) | 3/32 (9%, CI 3% to 24%) |
 
 Classes with fewer than 10 graded cases say little. The held-out and derive rows
 compare with one overall reviewer rate.
@@ -84,8 +87,8 @@ amendment 4 and 2 by amendment 5 (2026-12-24).
 
 | Dropped after the cold run | Cases |
 |---|---:|
-| `one-shot`: the model solved it | 18 |
-| `other-failure`: it fails, but not with the reviewed failure | 18 |
+| `one-shot`: the model solved it | 19 |
+| `other-failure`: it fails, but not with the reviewed failure | 20 |
 | `no-result`: account rate limit | 11 |
 | `no-result`: the harness denied a tool call | 4 |
 | `no-result`: timed out after 3600 s | 1 |
@@ -105,18 +108,18 @@ seconds on a busy machine. The author's own fix got no result there either
 
 | `claude-fable-5-2` | Value |
 |---|---:|
-| Recorded cost, list price | 810.57 USD over 171 attempts, 796.12 USD of it on ready cases |
-| Cost of a graded case, mean | 4.48 USD |
-| Tokens in and out, on ready cases | 706 million, 8.9 million |
-| Session time of a graded case, median | 13.1 minutes |
+| Recorded cost, list price | 867.60 USD over 182 attempts, 853.15 USD of it on ready cases |
+| Cost of a graded case, mean | 4.53 USD |
+| Tokens in and out, on ready cases | 762 million, 9.5 million |
+| Session time of a graded case, median | 13.3 minutes |
 | Grading time of a graded case, median | 18 seconds |
 
 6 attempts reported no cost, and the background limit of the shell stopped up to
-24 sessions that left no row, so the real cost is higher. The second run is 106.00 USD
-of the total, for 17 sessions and 8.2 hours of session time. The runs that the rate
+24 sessions that left no row, so the real cost is higher. The second run is 163.03 USD
+of the total, for 28 sessions and 12.9 hours of session time. The runs that the rate
 limit ended cost 107.62 USD of the total and gave no result.
 
-- **Spread between models.** `claude-haiku-5-5` ran on 29 of the 96 cases that
+- **Spread between models.** `claude-haiku-5-5` ran on 29 of the 104 cases that
   count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.62 USD. The cases
   are hard for both models, so today they do not separate them. The run was
   stopped early to free the rate-limited account, so the 29 are the first to
