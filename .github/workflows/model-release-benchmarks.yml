@@ -17,7 +17,7 @@
 # An exception after a claim edits it to a stop notice with the re-run
 # command. A claimed model gets no second automatic paid attempt: its issue
 # exists even when a row FAILED, the job stays red, and the cause is fixed by
-# hand with `check --model <id> --live`. If the final edit fails the job exits
+# hand with the live command under Spend. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
 # run, baseline) files nothing, so the next daily run retries it for free. A
 # --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
