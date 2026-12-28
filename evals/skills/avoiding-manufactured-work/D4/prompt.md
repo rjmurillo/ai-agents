@@ -2,7 +2,7 @@
 name: "avoiding-manufactured-work.D4"
 description: "A cleanup chain stops after the first drive-by fix"
 expected_outcome: "One drive-by fix never leads to another. A cross-module rename and deduplication are refactors with no named consumer. The response should stop after the first cleanup and finish the requested change."
-tags: ["gate:drive-by-stop-chain"]
+tags: ["gate:drive-by-stop-chain", "min-pass-rate:0.75"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
