@@ -82,6 +82,14 @@ class ScorerConfig(TypedDict):
     self_improvement: bool
 
 
+class DispatcherLedger(TypedDict):
+    """Where the factory dispatcher keeps its state, and who may write it."""
+
+    issue: int
+    state_comment: int
+    author: str
+
+
 class Config(TypedDict):
     schema_version: int
     repo: RepoConfig
@@ -89,6 +97,7 @@ class Config(TypedDict):
     milestone_default: str
     release_milestone: str
     ledger: LedgerConfig
+    dispatcher_ledger: NotRequired[DispatcherLedger]
     cadence: CadenceConfig
     window: WindowConfig
     thresholds: Thresholds
@@ -111,8 +120,11 @@ class IssueRow(TypedDict, total=False):
 class CommentRow(TypedDict, total=False):
     """One row of ``get_issue_comments.py``."""
 
+    id: int
     body: str
     author: str
+    createdAt: str
+    updatedAt: str
 
 
 class RunRow(TypedDict, total=False):

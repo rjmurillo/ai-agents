@@ -5,6 +5,7 @@
   "milestone_default": "Future",
   "release_milestone": "v0.8.0",
   "ledger": {"label": "friction-judge", "title": "Friction judge ledger"},
+  "dispatcher_ledger": {"issue": 8236, "state_comment": 7859077862, "author": "rjmurillo"},
   "cadence": {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 10080},
   "window": {"first_cycle_hours": 168, "max_hours": 336},
   "thresholds": {
