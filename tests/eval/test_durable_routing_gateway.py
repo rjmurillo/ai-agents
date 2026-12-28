@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -336,6 +337,11 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
     expect_equal(row["grades"], [{"changed_paths": ["src/[redacted].py"]}])
 
 
+def _with_headers(headers: str) -> dict[str, str]:
+    env = {"ANTHROPIC_BASE_URL": "https://hub/", "ANTHROPIC_AUTH_TOKEN": "outer-inner-secret-end"}
+    return env | {"ANTHROPIC_CUSTOM_HEADERS": headers}
+
+
 @pytest.mark.parametrize(
     ("env", "leaked"),
     [
@@ -352,14 +358,37 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
         ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/"}, "/path-secret"),
         ({"ANTHROPIC_BASE_URL": "https://hub/k/path-secret-123456/v1"}, "path-secret-123456"),
         ({"ANTHROPIC_BASE_URL": "https://[bad-secret"}, "https://[bad-secret"),
-        ({"ANTHROPIC_CUSTOM_HEADERS": 'x: quo"te\\secret'}, json.dumps('quo"te\\secret')),
-        ({"ANTHROPIC_CUSTOM_HEADERS": "x: s\u00e9cret-key"}, json.dumps("s\u00e9cret-key")),
+        ({"ANTHROPIC_AUTH_TOKEN": "tok!en/va*lue(1)"}, "tok!en%2Fva*lue(1)"),
+        ({"ANTHROPIC_AUTH_TOKEN": "t\u00f6k&token-1"}, "t\u00f6k\\u0026token-1"),
+        (_with_headers('x: quo"te\\secret'), json.dumps('quo"te\\secret')),
+        (_with_headers("x: s\u00e9cret-key"), json.dumps("s\u00e9cret-key")),
+        (_with_headers("Cookie: session=cookie-secret; a=b"), "cookie-secret"),
+        (_with_headers("x: inner-secret"), "outer-inner-secret-end"),
     ],
 )
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
     seen = gateway.redact_gateway_secrets(leaked, env).strip('"')
 
     expect_equal(set(seen.split()), {"[redacted]"})
+
+
+def test_a_near_match_of_a_backslash_run_is_fast() -> None:
+    """A pattern with one choice per character needs seconds for this text."""
+    text = "\\" * 44 + "!"
+    start = time.monotonic()
+
+    seen = gateway.redact_gateway_secrets(text, {"ANTHROPIC_AUTH_TOKEN": "\\" * 24 + "x"})
+
+    expect_equal(seen, text)
+    expect(time.monotonic() - start < 1, "the redaction took a second or more")
+
+
+def test_a_header_that_no_child_gets_changes_no_text() -> None:
+    env = {"ANTHROPIC_CUSTOM_HEADERS": "x-role: assistant"}
+
+    expect_equal(
+        gateway.redact_gateway_secrets("the assistant stopped", env), "the assistant stopped"
+    )
 
 
 def test_text_without_a_secret_is_kept() -> None:

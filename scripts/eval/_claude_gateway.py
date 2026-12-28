@@ -108,6 +108,9 @@ _PLAIN_HEADERS = frozenset(
 #: One percent-encoded byte. A peer can change the case of its hex digits.
 _PERCENT_BYTE = re.compile(r"%[0-9A-Fa-f]{2}")
 
+#: What JavaScript `encodeURIComponent` leaves as it is, and `quote` does not.
+_JS_UNQUOTED = "!'()*"
+
 #: What a Go JSON encoder also escapes.
 _GO_ESCAPES = str.maketrans({"&": r"\u0026", "<": r"\u003c", ">": r"\u003e"})
 
@@ -119,10 +122,13 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
         Each part a text could repeat, short and empty ones included.
     """
     parts = env.get(AUTH_TOKEN_ENV, "").split()
-    for line in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines():
+    # A child gets the headers only with the pair, so without it they cannot leak.
+    headers = env.get("ANTHROPIC_CUSTOM_HEADERS", "") if gateway_configured(env) else ""
+    for line in headers.splitlines():
         name, _, value = line.partition(":")
         if name.strip().lower() not in _PLAIN_HEADERS:
-            parts += value.split()
+            words = [word.rstrip(";,") for word in value.split()]
+            parts += words + [word.partition("=")[2].strip('"') for word in words]
     raw = env.get(BASE_URL_ENV, "").strip()
     try:
         url = urlsplit(raw)
@@ -145,13 +151,16 @@ def _spellings(secret: str) -> set[str]:
         in JSON as Python, JavaScript, PHP and Go write it.
     """
     escaped = json.dumps(secret)[1:-1]
+    readable = json.dumps(secret, ensure_ascii=False)[1:-1]
     forms = {
         secret,
         quote(secret, safe="", errors="surrogateescape"),
+        quote(secret, safe=_JS_UNQUOTED, errors="surrogateescape"),
         escaped,
         escaped.replace("/", "\\/"),
         escaped.translate(_GO_ESCAPES),
-        json.dumps(secret, ensure_ascii=False)[1:-1],
+        readable,
+        readable.translate(_GO_ESCAPES),
     }
     lower = {_PERCENT_BYTE.sub(lambda byte: byte[0].lower(), form) for form in forms}
     upper = {_PERCENT_BYTE.sub(lambda byte: byte[0].upper(), form) for form in forms}
