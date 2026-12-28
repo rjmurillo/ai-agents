@@ -620,6 +620,19 @@ def _fetch_inputs(
     return latest, _ci_state(checks), reviews, comments
 
 
+def _print_next_steps(data: dict[str, Any]) -> None:
+    """Print what the verdict line leaves out: each reason, bot action and handoff."""
+    for reason in data["reasons"]:
+        print(f"Reason: {reason}")
+    for bot in data["bots"]:
+        line = f"{bot['login']}: {bot['action']} (review {bot['review_id']})"
+        if bot["rereview_trigger"]:
+            line = f"{line}, re-review trigger: {bot['rereview_trigger']}"
+        print(line)
+    if data["handoff"]:
+        print(data["handoff"])
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     fmt = get_output_format(args.output_format)
@@ -653,11 +666,11 @@ def main(argv: list[str] | None = None) -> int:
         data,
         output_format=fmt,
         human_summary=f"PR #{pr}: {data['verdict']}",
-        status="PASS",
+        status="WARNING" if data["bots"] else "PASS",
         script_name=_SCRIPT,
     )
-    if fmt == "human" and data["handoff"]:
-        print(data["handoff"])
+    if fmt == "human":
+        _print_next_steps(data)
     return 0
 
 

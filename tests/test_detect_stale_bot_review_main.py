@@ -312,7 +312,37 @@ class TestMain:
         rereview = _review(101, CODERABBIT, "COMMENTED", HEAD, "2026-09-02T00:00:00Z")
         fake = _siblings(_pr(), (0, _checks()), [_stale_cr(), rereview], [])
         assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
-        assert "dismiss_pr_review.py" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "[WARNING] PR #7: DISMISSAL_HANDOFF" in out
+        assert "dismiss_pr_review.py" in out
+
+    def test_human_format_names_the_reasons_and_the_next_step(self, capsys):
+        """PR #7730: a blocked PR read as `[PASS] PR #7730: NOT_READY`."""
+        fake = _siblings(_pr(), (1, _checks("FAILURE", False)), [_stale_cr()], [])
+        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
+        out = capsys.readouterr().out
+        assert "[WARNING] PR #7: NOT_READY" in out
+        assert "[PASS]" not in out
+        assert "Reason: CI is not passing\n" in out
+        assert f"{CODERABBIT}: REQUEST_REREVIEW (review 100)" in out
+        assert "re-review trigger: @coderabbitai review\n" in out
+
+    def test_human_format_omits_a_trigger_the_bot_does_not_have(self, capsys):
+        fake = _siblings(_pr(), (0, _checks()), [_stale_cr("other[bot]")], [])
+        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
+        out = capsys.readouterr().out
+        assert "other[bot]: DISMISSAL_HANDOFF (review 100)" in out
+        assert "re-review trigger" not in out
+
+    def test_human_format_passes_without_a_bot_blocker(self, capsys):
+        fake = _siblings(_pr(), (0, _checks()), [], [])
+        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
+        assert capsys.readouterr().out.count("\n") == 1
+
+    def test_json_format_prints_only_the_envelope(self, capsys):
+        fake = _siblings(_pr(), (1, _checks("FAILURE", False)), [_stale_cr()], [])
+        assert _run_main(fake) == 0
+        assert json.loads(capsys.readouterr().out)["Data"]["reasons"] == ["CI is not passing"]
 
 
 class TestRunSibling:
