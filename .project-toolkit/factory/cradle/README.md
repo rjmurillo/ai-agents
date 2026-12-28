@@ -52,10 +52,14 @@ for any other bad input or a host that cannot do the work.
 the day of the first counted run. It counts a record the way the Forge counts a transcript, and
 it uses the Forge's checks and limits. Give it all runs of one arm: it grades them as
 one group. It needs no sandbox, network, or model, and prints the verdict as JSON.
-It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable,
-and with 2 when a record does not open, there is no baseline, the baseline is not from
-Claude Code transcripts, a run is in the list twice, or the records differ in model,
-effort, arm, or settings.
+It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable.
+
+It exits with 2 in these cases:
+
+- A record does not open.
+- There is no baseline, or the baseline is not from Claude Code transcripts.
+- The list has one run twice.
+- The records differ in model, effort, arm, or settings.
 
 A run in which a second model answered, such as a cheaper subagent, does not count. A
 record does not say which model made a tool call. `not_counted` names each such run and
