@@ -3,9 +3,75 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import IO, cast
 
 from path_validation import get_repo_root, validate_path_within_repo
+
+_INDEX_READER: ContextVar[subprocess.Popen[bytes] | None] = ContextVar("index_reader", default=None)
+
+
+@contextmanager
+def shared_index_reader(repo_root: Path) -> Iterator[None]:
+    """Serve each staged read in the block from one Git process.
+
+    A check reads over a hundred files. One process per file takes longer than
+    the commit hook allows on a busy machine. The process reads the index once,
+    so the index must not change inside the block.
+    """
+    try:
+        reader = subprocess.Popen(
+            ["git", "cat-file", "--batch"],
+            cwd=repo_root,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+    except OSError as error:
+        raise RuntimeError("Unable to read the Git index") from error
+    token = _INDEX_READER.set(reader)
+    try:
+        yield
+    finally:
+        _INDEX_READER.reset(token)
+        reader.communicate()
+
+
+def _read_shared(reader: subprocess.Popen[bytes], relative_path: str) -> bytes | None:
+    """Ask the shared Git process for one staged file, or None when absent."""
+    # Both streams are pipes, so neither is None.
+    requests = cast("IO[bytes]", reader.stdin)
+    answers = cast("IO[bytes]", reader.stdout)
+    try:
+        requests.write(f":{relative_path}\n".encode())
+        requests.flush()
+        header = answers.readline()
+        if header.endswith(b" missing\n"):
+            return None
+        size = int(header.split()[-1])
+        content = answers.read(size)
+        end = answers.read(1)
+    except (OSError, IndexError, ValueError) as error:
+        raise RuntimeError("Unable to read the Git index") from error
+    if end != b"\n":
+        raise RuntimeError("Unable to read the Git index")
+    return content
+
+
+def _read_alone(relative_path: str, repo_root: Path) -> bytes | None:
+    """Read one staged file with its own Git process, or None when absent."""
+    try:
+        result = subprocess.run(
+            ["git", "show", f":{relative_path}"],
+            cwd=repo_root,
+            capture_output=True,
+            check=False,
+        )
+    except OSError as error:
+        raise RuntimeError("Unable to read the Git index") from error
+    return result.stdout if result.returncode == 0 else None
 
 
 def _resolved_repo_root(repo_root: Path | None) -> Path:
@@ -21,19 +87,16 @@ def _repo_relative_path(path: Path, repo_root: Path) -> str:
 def _read_staged_text(path: Path, repo_root: Path) -> str | None:
     """Read a UTF-8 file from the Git index, returning None when absent."""
     relative_path = _repo_relative_path(path, repo_root)
-    try:
-        result = subprocess.run(
-            ["git", "show", f":{relative_path}"],
-            cwd=repo_root,
-            capture_output=True,
-            check=False,
-        )
-    except OSError as error:
-        raise RuntimeError("Unable to read the Git index") from error
-    if result.returncode != 0:
+    reader = _INDEX_READER.get()
+    # The shared process takes one path per line, so a path with a line break goes alone.
+    if reader is None or "\n" in relative_path:
+        content = _read_alone(relative_path, repo_root)
+    else:
+        content = _read_shared(reader, relative_path)
+    if content is None:
         return None
     try:
-        return result.stdout.decode("utf-8")
+        return content.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ValueError(f"Git index file is not UTF-8: {path}") from error
 
