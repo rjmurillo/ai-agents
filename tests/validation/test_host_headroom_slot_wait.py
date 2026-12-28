@@ -99,6 +99,11 @@ def _patch_semgrep(monkeypatch: pytest.MonkeyPatch, busy: _Host, container_cap: 
     source = git_hook_policy.PushRef("refs/heads/a", "1" * 40, "refs/heads/a", "2" * 40)
     update = git_hook_policy.PushUpdate(source, "base", "head", "base..head", "a")
     scanned: list[str] = []
+
+    def scan(head: str, *_args: object, **_kwargs: object) -> int:
+        scanned.append(head)
+        return 0
+
     for name, value in {
         "_push_updates": lambda *_a: [update],
         "_changed_commit_paths": lambda *_a: ["source.py"],
@@ -107,7 +112,7 @@ def _patch_semgrep(monkeypatch: pytest.MonkeyPatch, busy: _Host, container_cap: 
         "_pushed_root_moves": lambda *_a: set(),
         "_container_clamped": lambda seconds: min(seconds, container_cap),
         "_heavy_stage_slot": busy.slot,
-        "_scan_pushed_head": lambda head, *_a, **_k: scanned.append(head) or 0,
+        "_scan_pushed_head": scan,
     }.items():
         monkeypatch.setattr(git_hook_policy, name, value)
     return scanned
@@ -242,6 +247,22 @@ def test_a_record_of_a_finished_process_reads_as_unknown(host: Callable[..., _Ho
     assert host_headroom.slot_holders(busy.settings) == "slot 0: holder unknown"
 
 
+def test_a_process_of_another_user_counts_as_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(_pid: int, _signal: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(os, "kill", refuse)
+    assert host_headroom._pid_alive(1)
+
+
+def test_a_slot_budget_below_the_wait_budget_does_not_shorten_the_wait(
+    host: Callable[..., _Host],
+) -> None:
+    busy = host(frees_at=50.0)
+    with busy.slot("late-stage", 60, slot_budget=0) as claim:
+        assert claim.slot is not None
+
+
 def test_control_characters_do_not_reach_the_terminal(host: Callable[..., _Host]) -> None:
     busy = host(None)
     (busy.settings.slot_dir / "slot-0.lock").write_bytes(_record(cwd="/w\x1b[2J\nERROR"))
@@ -254,7 +275,7 @@ def test_a_record_that_cannot_be_written_still_grants_the_slot(
     def refuse(*_args: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(host_headroom.os, "ftruncate", refuse)
+    monkeypatch.setattr(os, "ftruncate", refuse)
     settings = host_headroom.Settings(slots=1, max_load=8.0, slot_dir=tmp_path / "slots")
     stream = io.StringIO()
     with host_headroom.heavy_stage_slot(

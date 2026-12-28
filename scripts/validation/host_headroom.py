@@ -81,7 +81,7 @@ class Grant:
 
 
 class HeadroomTimeoutError(SystemExit):
-    """Raised with exit code 3 when every slot stays occupied for ``wait_budget``."""
+    """Raised with exit code 3 when every slot stays occupied for the slot budget."""
 
 
 def default_max_load(cpus: int | None = None) -> float:
