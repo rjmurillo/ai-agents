@@ -27,17 +27,8 @@ import shutil
 import sys
 from collections.abc import Sequence
 
+import _billing_matrix as matrix
 import _claude_gateway as gateway
-from _billing_matrix import (
-    BILLING_MODES,
-    HARNESSES,
-    PAYER_GATEWAY,
-    BillingMatrixError,
-    MatrixCell,
-    cells,
-    format_matrix,
-    resolve_selection,
-)
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -66,7 +57,7 @@ _CELL_REQUIRED_SETTINGS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _executable_for(cell: MatrixCell) -> tuple[str, str] | None:
+def _executable_for(cell: matrix.MatrixCell) -> tuple[str, str] | None:
     """Return the executable to probe and a label safe to print for it.
 
     Two values because they are not the same thing. The probe needs the real
@@ -88,7 +79,7 @@ def _executable_for(cell: MatrixCell) -> tuple[str, str] | None:
     return default, default
 
 
-def _gateway_host(cell: MatrixCell) -> str | None:
+def _gateway_host(cell: matrix.MatrixCell) -> str | None:
     """Name the gateway host a run on this cell would reach.
 
     The token is tested by name only, for the reason `_has_env_var` gives, so
@@ -108,7 +99,7 @@ def _gateway_host(cell: MatrixCell) -> str | None:
     return host
 
 
-def _missing_requirements(cell: MatrixCell) -> list[str]:
+def _missing_requirements(cell: matrix.MatrixCell) -> list[str]:
     """Return every hard reason this cell cannot run on this machine.
 
     All of them, not the first: an operator fixing one at a time pays a round
@@ -130,7 +121,7 @@ def _missing_requirements(cell: MatrixCell) -> list[str]:
     return missing
 
 
-def _has_env_var(cell: MatrixCell) -> bool:
+def _has_env_var(cell: matrix.MatrixCell) -> bool:
     """Report whether any of the cell's variables is set, reading no value.
 
     `name in os.environ` rather than `os.environ.get(name)` on purpose. The
@@ -153,7 +144,7 @@ def _has_env_var(cell: MatrixCell) -> bool:
     return any(name in os.environ for name in cell.env_vars_read)
 
 
-def _verdict(cell: MatrixCell, missing: list[str]) -> str:
+def _verdict(cell: matrix.MatrixCell, missing: list[str]) -> str:
     if missing:
         return NOT_READY
     if _gateway_host(cell) is not None:
@@ -163,7 +154,7 @@ def _verdict(cell: MatrixCell, missing: list[str]) -> str:
     return READY
 
 
-def _readiness(cell: MatrixCell) -> dict[str, object]:
+def _readiness(cell: matrix.MatrixCell) -> dict[str, object]:
     missing = _missing_requirements(cell)
     verdict = _verdict(cell, missing)
     if verdict == UNKNOWN:
@@ -177,7 +168,7 @@ def _readiness(cell: MatrixCell) -> dict[str, object]:
     return {
         "harness": cell.harness,
         "billing": cell.payer,
-        "payer": PAYER_GATEWAY if gateway_host else cell.payer,
+        "payer": matrix.PAYER_GATEWAY if gateway_host else cell.payer,
         "gateway_host": gateway_host,
         "cell": cell.name,
         "provider": cell.provider,
@@ -192,13 +183,13 @@ def _readiness(cell: MatrixCell) -> dict[str, object]:
 
 
 def _render_text(rows: Sequence[dict[str, object]]) -> str:
-    lines = [format_matrix(), "", "Readiness on this machine:"]
+    lines = [matrix.format_matrix(), "", "Readiness on this machine:"]
     for row in rows:
         missing = row["missing"]
         reasons = missing if isinstance(missing, list) else []
         details = [str(item) for item in reasons] or ["nothing missing"]
         if row["gateway_host"] is not None:
-            details.append(f"{PAYER_GATEWAY} at {row['gateway_host']} decides who pays")
+            details.append(f"{matrix.PAYER_GATEWAY} at {row['gateway_host']} decides who pays")
         lines.append(f"  {row['cell']}: {row['readiness']} ({'; '.join(details)})")
     return "\n".join(lines)
 
@@ -209,8 +200,10 @@ def _build_parser() -> argparse.ArgumentParser:
             "Print the eval harness x billing matrix and whether each cell can run on this machine."
         )
     )
-    parser.add_argument("--harness", choices=HARNESSES, help="Limit to one harness.")
-    parser.add_argument("--billing", choices=BILLING_MODES, help="Limit to one billing mode.")
+    parser.add_argument("--harness", choices=matrix.HARNESSES, help="Limit to one harness.")
+    parser.add_argument(
+        "--billing", choices=matrix.BILLING_MODES, help="Limit to one billing mode."
+    )
     parser.add_argument("--provider", help="Limit to the cell this provider name selects.")
     parser.add_argument("--json", action="store_true", help="Emit JSON instead of text.")
     parser.add_argument(
@@ -225,7 +218,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _selected_cells(args: argparse.Namespace) -> list[MatrixCell]:
+def _selected_cells(args: argparse.Namespace) -> list[matrix.MatrixCell]:
     """Return the cells the flags name, in matrix order.
 
     A fully specified selection goes through `resolve_selection` so this
@@ -235,7 +228,7 @@ def _selected_cells(args: argparse.Namespace) -> list[MatrixCell]:
     """
     if args.provider or (args.harness and args.billing):
         return [
-            resolve_selection(
+            matrix.resolve_selection(
                 provider=args.provider,
                 harness=args.harness,
                 billing=args.billing,
@@ -244,7 +237,7 @@ def _selected_cells(args: argparse.Namespace) -> list[MatrixCell]:
         ]
     return [
         cell
-        for cell in cells()
+        for cell in matrix.cells()
         if (args.harness is None or cell.harness == args.harness)
         and (args.billing is None or cell.payer == args.billing)
     ]
@@ -254,7 +247,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         selected = _selected_cells(args)
-    except BillingMatrixError as exc:
+    except matrix.BillingMatrixError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     rows = [_readiness(cell) for cell in selected]

@@ -131,7 +131,7 @@ class TestMain:
 
         assert code == 0
         assert len(fake.calls) == 1
-        reloaded = replay.load_checkpoint(checkpoint)
+        reloaded = replay.gap_checkpoint.load_checkpoint(checkpoint)
         assert sorted(r["revision"] for r in reloaded) == ["TG001", "TG002"]
 
     def test_a_resume_of_a_subset_ignores_rows_outside_it(

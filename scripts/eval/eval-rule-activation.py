@@ -72,6 +72,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 import _claude_skill_harness
+import _decision_grade as decision_grade
 import _load_bearing
 from _anthropic_api import DEFAULT_MODEL, verify_model_available
 from _anthropic_api import call_api as _call_api
@@ -79,14 +80,6 @@ from _anthropic_api import (
     load_api_key_for_selected_provider as _load_api_key,
 )
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
-from _decision_grade import (
-    VERDICT_FAIL_DECISION,
-    decision_gate,
-    grade_decision,
-    render_decision_check,
-    summarize_decisions,
-    validate_decision_spec,
-)
 from _eval_common import (
     EST_TOKENS_PER_CALL,
     MalformedProviderMetadataError,
@@ -1750,7 +1743,9 @@ def eval_one_scenario(
             else:
                 # Graded on the response itself, so rule vocabulary in the
                 # prose cannot move it. The judge scores above are unchanged.
-                mechanism_result["decision"] = grade_decision(decision_spec, response).to_dict()
+                mechanism_result["decision"] = decision_grade.grade_decision(
+                    decision_spec, response
+                ).to_dict()
         _add_mechanism_metadata(mechanism_result, routing, fingerprint)
         if harness is not None:
             mechanism_result["harness"] = harness
@@ -3004,7 +2999,7 @@ def _validate_scenarios_shape(data: dict[str, Any], spath: Path) -> int | None:
                 print(f"ERROR: scenarios[{idx}]: {proof_error} in {spath}", file=sys.stderr)
                 return 2
         if "decision" in sc:
-            decision_error = validate_decision_spec(sc["decision"])
+            decision_error = decision_grade.validate_decision_spec(sc["decision"])
             if decision_error is not None:
                 print(f"ERROR: scenarios[{idx}]: {decision_error} in {spath}", file=sys.stderr)
                 return 2
@@ -3477,7 +3472,7 @@ def _process_one_rule(
     summary = aggregate(scenario_results, routed=reference_path is not None)
     if load_bearing:
         summary["load_bearing"] = _evaluate_load_bearing(load_bearing, scenario_results)
-    decision_check = summarize_decisions(scenario_results, MECHANISMS)
+    decision_check = decision_grade.summarize_decisions(scenario_results, MECHANISMS)
     if decision_check["declared"]:
         # Before the table, so the verdict it prints is the one the run exits on.
         _apply_decision_gate(summary, decision_check)
@@ -3486,7 +3481,7 @@ def _process_one_rule(
     if "load_bearing" in summary:
         print("\n".join(_load_bearing.render(summary["load_bearing"])))
     if decision_check["declared"]:
-        print(render_decision_check(decision_check, MECHANISMS))
+        print(decision_grade.render_decision_check(decision_check, MECHANISMS))
     arms = (*MECHANISMS, CONTROL_MECHANISM) if control_instruction else MECHANISMS
     return (
         rule_id,
@@ -3682,10 +3677,12 @@ def _apply_decision_gate(summary: dict[str, Any], decision_check: dict[str, Any]
     positive pool is read on `description`, the mechanism the positive verdict
     certifies; the negative pool on the mechanisms the negative floor reads.
     """
-    gate = decision_gate(decision_check, ["description"], summary["negative_gate_mechanisms"])
+    gate = decision_grade.decision_gate(
+        decision_check, ["description"], summary["negative_gate_mechanisms"]
+    )
     decision_check["gate"] = gate
     if summary["verdict"] == "PASS" and (gate["failed"] or gate["incomplete"]):
-        summary["verdict"] = VERDICT_FAIL_DECISION
+        summary["verdict"] = decision_grade.VERDICT_FAIL_DECISION
 
 
 def _build_run_provenance(args: argparse.Namespace) -> dict[str, Any]:
