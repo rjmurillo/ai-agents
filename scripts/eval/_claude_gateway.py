@@ -125,27 +125,36 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     # whole path and each long segment.
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
-    # An error can echo a query value as it was sent, or decoded.
-    hidden += [part.partition("=")[2] for part in url.query.split("&")]
+    hidden += [part.partition("=")[2] or part for part in url.query.split("&")]
     hidden += [value for _, value in parse_qsl(url.query)]
     return parts + hidden + [unquote(part) for part in hidden]
+
+
+def _spellings(char: str) -> str:
+    """Build a pattern for one character of a secret, as a peer can echo it.
+
+    Returns:
+        A regular expression for the character as it is, percent-encoded, or
+        escaped in JSON.
+    """
+    percent = "".join(f"%{byte:02x}" for byte in char.encode("utf-8", "surrogateescape"))
+    escaped = {json.dumps(char)[1:-1], json.dumps(char, ensure_ascii=False)[1:-1]} - {char}
+    escaped |= {percent, "\\/"} if char == "/" else {percent}
+    return f"(?:{re.escape(char)}|(?i:{'|'.join(re.escape(form) for form in sorted(escaped))}))"
 
 
 def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -> str:
     """Remove the gateway token, custom header values and URL credentials.
 
     A child on the gateway step holds them, so a hub error or the agent under
-    test can repeat them, also escaped inside JSON.
+    test can repeat them, also percent-encoded or escaped inside JSON.
 
     Returns:
         `text` with `[redacted]` in place of each one.
     """
     found = {part for part in _gateway_secrets(environ) if len(part) >= _MIN_SECRET_LENGTH}
-    forms = found | {
-        json.dumps(p, ensure_ascii=ascii_)[1:-1] for p in found for ascii_ in (False, True)
-    }
-    for part in sorted(forms, key=len, reverse=True):
-        text = text.replace(part, "[redacted]")
+    for part in sorted(found, key=len, reverse=True):
+        text = re.sub("".join(map(_spellings, part)), "[redacted]", text)
     return text
 
 
