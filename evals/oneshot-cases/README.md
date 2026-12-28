@@ -25,7 +25,7 @@ Run with `claude-fable-5-2` at effort `high`, on 744 candidates: a first run on
 | Discarded, solved cold in one shot | 15 | 19 |
 | Registered target | 100 | 100 |
 
-**The registered target is met.** The first run stopped at its spend limit with 96
+**The count passes the registered target.** The first run stopped at its spend limit with 96
 cases that counted. Reviews then changed 12 graders, and 8 of those cases left the
 count (amendment 5). The second run took 28 more cases on their frozen graders, in
 the registered order. It paused after 17 cases at the spend limit, with a count of 96
@@ -37,11 +37,11 @@ On held-out pull requests the model wrote the change without the defect in 1 of
 39 cases (3 percent, CI 0 to 13) and repeated the reviewed failure in 33 of 39
 (85 percent, CI 70 to 93). On all cases the one-shot rate is 19 of 143.
 
-**The second run, apart.** It was planned with the first count known, and it stopped
-at a count, so its rate stands alone: 16 of 22 graded cases repeated the reviewed
-failure (73 percent, CI 52 to 87), 4 of 22 were solved (18 percent, CI 7 to 39), and
-6 of 28 gave no result. The part before the pause and the part after it each had 8 of
-11. All 4 of its graded held-out cases repeated the failure.
+**The second run, apart.** Amendment 7 planned it with the first count known, and it
+stopped at a count, so its rate stands alone. The model repeated the reviewed failure
+in 16 of 22 graded cases (73 percent, CI 52 to 87) and solved 4 of 22 (18 percent, CI
+7 to 39). 6 of 28 cases gave no result. The part before the pause and the part after
+it each had 8 of 11. All 4 of its graded held-out cases repeated the failure.
 
 **14 to 27 of the 104 rest on weak evidence.** Tests of 3 or more pull requests
 share a first line such as `assert 0 == 1`, and a model can reach that line for
@@ -133,12 +133,12 @@ limit ended cost 107.62 USD of the total and gave no result.
   solver's work arrives. In all 185 ready cases every hidden test passes on it.
   For 24 cases, 10 of them with a new grader, the reviewed code went the same
   way, and all 24 graded `same-defect`.
-- **Hand audit.** The first 15 `derive` cases that counted in the first run, in
-  case order, were read against their findings by the agent that built this eval.
-  In 12, every hidden test traces to a finding. In 1, some do. In 2, none do: the
-  only finding is about prose, and the tests grade another defect. The screen
-  `tests-of-an-earlier-fix` has since removed one of the 2. No case of the second
-  run was read by hand.
+- **Hand audit.** The agent that built this eval read the first 15 `derive` cases
+  that counted in the first run, in case order, against their findings. In 12, every
+  hidden test traces to a finding. In 1, some do. In 2, none do: the only finding is
+  about prose, and the tests grade another defect. The screen
+  `tests-of-an-earlier-fix` has since removed one of the 2. The agent did not read
+  the cases of the second run.
 - **Independent review.** It found that some hidden tests came with an earlier
   fix commit of the same pull request. The screen `tests-of-an-earlier-fix`
   drops a case with fewer than 2 tests of its own. It took 6 of 193 ready cases,
