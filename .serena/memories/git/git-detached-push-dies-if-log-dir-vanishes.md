@@ -50,12 +50,13 @@ Then verify the process actually exists before trusting the wait:
 
 ```bash
 sleep 5
-test -f "$S/push-$SLUG.log" || echo "log missing, the redirect failed"
+test -f "$S/push-$SLUG.log" || echo "log missing, read the table below"
 ps -eo pid,etime,args | grep "git push" | grep -v grep
 ```
 
-An absent log file five seconds in, with no process, means the launch failed,
-not that the push is quiet.
+An absent log file five seconds in, with no process, means one of two things: the
+launch failed, or the directory went away and the push ended. Compare the remote
+ref with your head before you relaunch.
 
 The log alone cannot tell you which of four states you are in. Read it together
 with the process table and the `REAL_EXIT` sentinel.
