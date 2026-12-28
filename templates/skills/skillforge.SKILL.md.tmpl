@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route, create, or improve skills. Not context audits (use context-optimizer) or eval (use skillopt)."
+description: "Route/create/improve skills. Do NOT use for context placement/compression/optimization/indexing/audits (use context-optimizer) or eval (use skillopt)."
 license: MIT
 user-invocable: true
 allowed-tools:

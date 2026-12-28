@@ -4,7 +4,7 @@ Issue #8341. Governing decision: ADR-131. The plan, the queries and the gate wer
 
 ## Result
 
-Six of eight trimmed descriptions passed the per-skill gate and ship. Two failed and got their old text back.
+Six of eight trimmed descriptions passed the per-skill gate. Four of them ship. The two that failed got their old text back. Two that passed also got their old text back, because existing tests pin words that the trim removed.
 
 | Skill | Own prompts correct, before to after | Prompts taken from other skills | Held-out before to after | Verdict |
 |---|---|---|---|---|
@@ -13,11 +13,13 @@ Six of eight trimmed descriptions passed the per-skill gate and ship. Two failed
 | `ai-agents-external-claims` | 11 to 12 | 0 to 0 | none | PASS |
 | `llm-council` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
 | `skill-doctor` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
-| `skillforge` | 11 to 11 | 0 to 0 | 3/3 to 3/3 | PASS |
+| `skillforge` | 11 to 11 | 0 to 0 | 3/3 to 3/3 | PASS, reverted for a test pin |
 | `stuck-detection` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
-| `using-serena-symbols` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
+| `using-serena-symbols` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS, reverted for a test pin |
 
 The counts add the three cells. The failure is one query, `adr-review:ind-r2-3`. In all three cells it moved from `adr-review` to `adr-generator`.
+
+The pins are `test_skillforge_redirect_covers_every_moved_trigger` and `test_distinguishing_request_terms_keep_their_owner_visible`. No test changed.
 
 ## Cells
 
@@ -37,7 +39,7 @@ Total: 8.43 USD.
 
 ## What this does not show
 
-- The six skills that ship were measured in a catalog that also held the two trimmed ADR descriptions. No run used the exact catalog that ships.
+- The four skills that ship were measured in a catalog that also held the four trimmed descriptions that went back. No run used the exact catalog that ships.
 - Each query ran once per arm and cell. The gate finds a skill that loses requests, not a small change in rate.
 - `ai-agents-external-claims` had no held-out query.
 
@@ -47,11 +49,11 @@ Total: 8.43 USD.
 
 | Root | Skills | Before, at `3ab3357d9` | After | Ceiling before | Ceiling after |
 |---|---|---|---|---|---|
-| `src/copilot-cli/skills` | 64 | 14,674 | 14,371 | 14,869 | 14,571 |
-| `src/claude/skills` | 65 | 14,974 | 14,671 | 15,169 | 14,871 |
-| `.claude/skills` | 82 | 20,170 | 19,867 | 20,365 | 20,067 |
+| `src/copilot-cli/skills` | 64 | 14,674 | 14,457 | 14,869 | 14,657 |
+| `src/claude/skills` | 65 | 14,974 | 14,757 | 15,169 | 14,957 |
+| `.claude/skills` | 82 | 20,170 | 19,953 | 20,365 | 20,153 |
 
-Each new ceiling is the measured value plus the 200 characters of issue #7832. The target of 12,000 is not met. The Copilot root is 2,371 characters above it.
+Each new ceiling is the measured value plus the 200 characters of issue #7832. The target of 12,000 is not met. The Copilot root is 2,457 characters above it.
 
 ## Rerun
 
