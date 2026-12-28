@@ -186,6 +186,8 @@ def test_an_answer_with_no_token_count_is_incomplete() -> None:
     record["requests"][0]["output_tokens"] = None
     tally = tally_of(record)
     expect_equal((tally["records"], tally["complete"]), (1, 0))
+    # It is no reply of 0 tokens either, which would lower the median.
+    expect_equal(tally["requests"], {})
 
 
 @pytest.mark.parametrize("status", ["completed", "timed_out"])

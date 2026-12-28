@@ -98,10 +98,12 @@ def tally_of(record: Record) -> SessionTally:
     tally = new_tally(record["run_id"], record["started_at"])
     for row in _answered(record):
         tally["records"] += 1
-        tally["complete"] += row["output_tokens"] is not None
         tally["models"][label] += 1
-        fresh = sum(row[field] or 0 for field in FRESH_FIELDS)
-        add_request(tally, str(row["index"]), row["output_tokens"] or 0, fresh)
+        # A reply that broke off has no count. It is incomplete, and not a reply of 0 tokens.
+        if row["output_tokens"] is not None:
+            tally["complete"] += 1
+            fresh = sum(row[field] or 0 for field in FRESH_FIELDS)
+            add_request(tally, str(row["index"]), row["output_tokens"], fresh)
     for action in record["actions"]:
         tally["tools"][tool_name(action["tool"][:TOOL_NAME_CHARS])] += 1
         tally["tool_results"] += _has_answer(action)

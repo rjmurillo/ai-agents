@@ -53,12 +53,14 @@ the day of the first counted run. It counts a record the way the Forge counts a 
 it uses the Forge's checks and limits. Give it all runs of one arm: it grades them as
 one group. It needs no sandbox, network, or model, and prints the verdict as JSON.
 It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable,
-and with 2 when there is no baseline or the records are not of one arm.
+and with 2 when there is no baseline, the baseline is not from Claude Code transcripts,
+a run is in the list twice, or the records differ in model, effort, arm, or settings.
 
 A run in which a second model answered, such as a cheaper subagent, does not count. A
 record does not say which model made a tool call. `not_counted` names each such run and
 the reason. A run with an infrastructure error does not count either, and neither does a
-run that no model answered.
+run that no model answered. A record holds no effort per request, so a helper of the same
+model at another effort counts as the subject.
 
 One run that does not count keeps its group from an answer, whatever the other runs
 show. A worker can take its own run out, for example when it stops its harness, so the
