@@ -177,13 +177,17 @@ def require_reachable_gateway(
             "https:// and name a host."
         )
     shown = endpoint_host(os.environ)
-    scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
+    parts = urlsplit(os.environ[BASE_URL_ENV].strip())
+    scheme, host = parts.scheme, parts.hostname or ""
     proxies = getproxies_environment() if child_has_proxy else {}
     proxied = (scheme in proxies or "all" in proxies) and not proxy_bypass(shown)
     proxy = proxies.get(scheme) if proxied else None
     if proxied and not _is_http_proxy(proxy):
         return
-    key = (f"{scheme}://{shown.encode('idna').decode('ascii')}", proxied)
+    # HTTP needs the DNS form of the host. Without the port: IDNA reads it as
+    # part of the last label.
+    dns_shown = shown.replace(host, host.encode("idna").decode("ascii"), 1)
+    key = (f"{scheme}://{dns_shown}", proxied)
     try:
         with _PROBE_LOCK:
             if key not in _ANSWERED:

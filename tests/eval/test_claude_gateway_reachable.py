@@ -273,7 +273,18 @@ def test_an_unreadable_proxy_url_fails_without_its_password(
     assert excinfo.value.__suppress_context__
 
 
-def test_a_non_ascii_host_is_checked_by_its_dns_name(hub_env: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("host", "dns_name"),
+    [
+        ("b\u00fccher.example", "xn--bcher-kva.example"),
+        ("b\u00fccher", "xn--bcher-kva"),
+        ("h" * 63, "h" * 63),
+        ("[::1]", "[::1]"),
+    ],
+)
+def test_the_check_uses_the_dns_name_of_the_host(
+    hub_env: pytest.MonkeyPatch, host: str, dns_name: str
+) -> None:
     checks: list[str] = []
 
     def answer(address: str, _proxy: str | None, _timeout: float) -> bool:
@@ -281,11 +292,11 @@ def test_a_non_ascii_host_is_checked_by_its_dns_name(hub_env: pytest.MonkeyPatch
         return True
 
     hub_env.setattr(gateway, "_answers", answer)
-    hub_env.setenv("ANTHROPIC_BASE_URL", "https://b\u00fccher.example:8443")
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"https://{host}:8443")
 
     gateway.require_reachable_gateway()
 
-    assert checks == ["https://xn--bcher-kva.example:8443"]
+    assert checks == [f"https://{dns_name}:8443"]
 
 
 def test_a_hub_that_answers_through_the_proxy_passes(
