@@ -44,15 +44,16 @@ _LEXER_FOLDER = (
 )
 
 
-def _load_lexer() -> ModuleType:
-    """Import the Bash lexer of the ``security-scan`` skill, which is stdlib only."""
+def _load_lexer(name: str) -> ModuleType:
+    """Import a Bash lexer module of the ``security-scan`` skill, which is stdlib only."""
     folder = str(_LEXER_FOLDER)
     if folder not in sys.path:
         sys.path.append(folder)
-    return importlib.import_module("scan_bash_lexer")
+    return importlib.import_module(name)
 
 
-_lexer = _load_lexer()
+_lexer = _load_lexer("scan_bash_lexer")
+_heredoc = _load_lexer("scan_bash_heredoc")
 
 EXIT_OK = 0
 EXIT_OVER_MAX = 1
@@ -133,6 +134,39 @@ def _strip_static_output(line: str) -> str:
     return _blank_static_operands(line)
 
 
+# Bash honours single quotes in the pattern of ``"${v%'"'}"``. The lexer reads them as
+# literal text there and would take the ``"`` between them for a closing quote.
+_PATTERN_EXPANSION = re.compile(r"""\$\{!?[\w@*]+(?:\[[^\]]*\])?[%#/^,](?:'[^']*'|[^'"}])*\}""")
+_SINGLE_QUOTED = re.compile(r"'[^']*'")
+
+# What can follow the delimiter word of a heredoc. Anything else is more of the word.
+_WORD_ENDS = " \t;|&<>()`"
+
+# Lexer modes that a heredoc body can start inside: ``(`` and ``case``. Any other mode
+# (a quote, a substitution, arithmetic) must close before the shell reads the body.
+_BODY_MODES = frozenset({_lexer._MODE_GROUP, _lexer._MODE_CASE})
+
+
+class _Openers(deque[Any]):
+    """Heredocs the lexer found, each paired with its nesting depth in ``stack``."""
+
+    def __init__(self, stack: list[str]) -> None:
+        super().__init__()
+        self._stack = stack
+
+    def append(self, heredoc: object) -> None:
+        super().append((heredoc, len(self._stack)))
+
+
+def _hide_pattern_quotes(line: str) -> str:
+    """Replace the quoted text in ``${v%'"'}`` patterns, keeping the line length."""
+
+    def _hide(match: re.Match[str]) -> str:
+        return _SINGLE_QUOTED.sub(lambda quoted: "_" * len(quoted[0]), match[0])
+
+    return _PATTERN_EXPANSION.sub(_hide, line)
+
+
 def _continues(line: str, lexed: str) -> bool:
     """True when ``line`` ends in a live backslash, so the command goes on.
 
@@ -141,6 +175,15 @@ def _continues(line: str, lexed: str) -> bool:
     """
     trailing = len(line) - len(line.rstrip("\\"))
     return trailing % 2 == 1 and len(lexed) == len(line)
+
+
+def _has_joined_delimiter(line: str) -> bool:
+    """True when a delimiter is built from pieces, as in ``<<'END-'OF``.
+
+    The lexer reads only the first piece, so it would look for the wrong terminator.
+    """
+    openers = _heredoc._HEREDOC_RE.finditer(line)
+    return any(line[match.end() : match.end() + 1] not in _WORD_ENDS for match in openers)
 
 
 def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
@@ -158,23 +201,38 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     quoted string, in an unquoted heredoc body, or in a ``<<<`` here-string opens
     nothing. Reading one as an opener blanked the live code after it and passed
     the block (issue #8547).
+
+    Text stays visible when its end is in doubt: no terminator line follows, the
+    delimiter is built from pieces, or a quote is still open at the block end.
     """
-    masked: list[str] = []
+    masked = list(lines)
+    margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
+    text = [_hide_pattern_quotes(line[margin:]) for line in lines]
     stack: list[str] = []
-    pending: deque[Any] = deque()
-    in_body = False
-    for line in lines:
-        if in_body:
-            ends = line.strip() == pending[0].delimiter
-            masked.append(line if ends or not pending[0].inert else "")
-            if ends:
-                pending.popleft()
-                in_body = bool(pending)
-            continue
-        masked.append(line)
+    pending = _Openers(stack)
+    index = 0
+    while index < len(text):
+        line = text[index]
         lexed = _lexer._lex_line(line, stack, pending)
-        in_body = bool(pending) and not _continues(line, lexed)
-    return masked
+        index += 1
+        if not pending:
+            continue
+        if _has_joined_delimiter(line):
+            return masked
+        opened_inside = stack[pending[0][1] :]
+        if _continues(line, lexed) or not _BODY_MODES.issuperset(opened_inside):
+            continue
+        while pending:
+            heredoc, _depth = pending.popleft()
+            end = index
+            while end < len(text) and not _heredoc.is_terminator(text[end], heredoc):
+                end += 1
+            if end == len(text):
+                return masked
+            if heredoc.inert:
+                masked[index:end] = [""] * (end - index)
+            index = end + 1
+    return list(lines) if stack else masked
 
 
 def _strip_static_output_body(lines: Sequence[str]) -> list[str]:

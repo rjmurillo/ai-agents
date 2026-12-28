@@ -92,18 +92,18 @@ class TestQuotedHeredocBodies:
         )
         assert block.has_logic is True
 
-    def test_an_unterminated_heredoc_masks_to_the_end(self) -> None:
-        """Edge: no closing delimiter means the body runs to the block end.
+    def test_an_unterminated_heredoc_masks_nothing(self) -> None:
+        """Edge: with no terminator line, the scanner cannot tell body from code.
 
-        The shell would reject this, so the conservative reading is that
-        everything after the opener is still body text.
+        Bash ends such a body early at ``EOF)`` inside ``$( )`` and runs the rest,
+        so a gate that hides it can hide live code.
         """
         block = _run_block(
             "cat <<'EOF' > out.md",
             "plain text",
             "if [ -s out.md ]; then exit 1; fi",
         )
-        assert block.has_logic is False
+        assert block.has_logic is True
 
     def test_the_static_comment_workflow_is_clean(self) -> None:
         """Edge: the live block this fix clears reports no violation."""
@@ -180,3 +180,59 @@ class TestWhereARealBodyStartsAndEnds:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+_LIVE = ("if :; then echo ran; fi",) * 11
+_PROSE = ("wait for item",) * 11
+
+
+def _violates(*lines: str) -> bool:
+    return scanner.is_violation(_run_block(*lines), scanner._DEFAULT_THRESHOLD)
+
+
+class TestCodeThatBashRunsStaysVisible:
+    """Bash runs every ``_LIVE`` line below, so the block must stay a violation."""
+
+    @pytest.mark.parametrize(
+        "before",
+        [
+            pytest.param(("cat <<' EOF'", "body", " EOF"), id="leading-space"),
+            pytest.param(("cat <<'EOF '", "body", "EOF "), id="trailing-space"),
+            pytest.param(("cat <<'END-'OF", "body", "END-OF"), id="joined-pieces"),
+            pytest.param(("cat <<'E'OF", "body", "EOF"), id="joined-letter"),
+            pytest.param((r"cat <<\E\O\F", "body", "EOF"), id="escaped-letters"),
+            pytest.param((r"cat <<\E'OF'", "body", "EOF"), id="escaped-then-quoted"),
+            pytest.param((r'cat <<"a\$b"', "body", "a$b"), id="escape-in-double-quotes"),
+            pytest.param((r"x=$(cat <<\EOF", "body", "EOF)"), id="closed-by-the-paren"),
+        ],
+    )
+    def test_the_code_is_a_violation(self, before: tuple[str, ...]) -> None:
+        # A later line that reads like the wrong terminator must not matter.
+        assert _violates(*before, *_LIVE, "E")
+
+    @pytest.mark.parametrize(("opened", "closed"), [('"$(', ')"'), ("$(", ")"), ("`", "`")])
+    def test_a_substitution_opened_after_the_delimiter(self, opened: str, closed: str) -> None:
+        assert _violates(f"cat <<'EOF' - {opened}", *_LIVE, closed, "body", "EOF")
+
+    def test_an_open_quote_at_the_block_end_masks_nothing(self) -> None:
+        assert _violates("cat <<'EOF'", *_LIVE, "EOF", 'echo "open')
+
+
+class TestProseStaysMasked:
+    """Bash prints every ``_PROSE`` line below, so the block must stay clean."""
+
+    @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])
+    def test_a_quote_in_an_expansion_pattern(self, pattern: str) -> None:
+        assert not _violates(f'v="${{v{pattern}}}"', "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_a_quoted_argument_that_ends_on_the_next_line(self) -> None:
+        assert not _violates(
+            "cat <<'EOF' | sed 's/a/b/", "s/c/d/'", "body", "EOF", "cat <<'EOF'", *_PROSE, "EOF"
+        )
+
+    @pytest.mark.parametrize(
+        ("opener", "closer"),
+        [("cat <<'EOF' | (", "cat )"), ("cat <<'EOF' | {", "cat; }")],
+    )
+    def test_a_body_starts_inside_a_group(self, opener: str, closer: str) -> None:
+        assert not _violates(opener, *_PROSE, "EOF", closer)
