@@ -27,6 +27,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import yaml
 
@@ -192,22 +193,6 @@ class _FakeProcess:
         return None
 
 
-class _NoopJob:
-    """Stand in for the Windows job object, which refuses a child with no real handle."""
-
-    def __init__(self, _process: object) -> None:
-        return None
-
-    def resume(self, _process: object) -> None:
-        return None
-
-    def terminate(self) -> None:
-        return None
-
-    def close(self) -> None:
-        return None
-
-
 def _loaded_runners() -> list[Any]:
     """Return the subprocess runner under each name it has: package import and bare import."""
     return [
@@ -250,7 +235,8 @@ def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
         "Popen": Popen,
     }
     patches = [(subprocess, name, replacement) for name, replacement in replacements.items()]
-    patches += [(runner, "_WindowsJob", _NoopJob) for runner in _loaded_runners()]
+    # The real Windows job object refuses a child that has no process handle.
+    patches += [(runner, "_WindowsJob", MagicMock()) for runner in _loaded_runners()]
     saved = [(owner, name, getattr(owner, name)) for owner, name, _ in patches]
     for owner, name, replacement in patches:
         setattr(owner, name, replacement)
