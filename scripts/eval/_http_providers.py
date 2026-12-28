@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Any, cast
 import _anthropic_response
 import _eval_api_adapter_constants as _constants
 import _eval_common
-from _billing_matrix import OPENAI_API_BASE_URL
 
 if TYPE_CHECKING:  # imported lazily at runtime; typed here for the client factory
     from anthropic.types import MessageParam
@@ -37,6 +36,7 @@ if TYPE_CHECKING:  # imported lazily at runtime; typed here for the client facto
 # The GitHub Models endpoint returned HTTP 410 on 2026-09-16.
 # Kept so archived provider strings resolve.
 GITHUB_MODELS_BASE_URL = "https://models.github.ai/inference"
+OPENAI_API_BASE_URL = _constants.OPENAI_API_BASE_URL
 
 __all__ = [
     "GITHUB_MODELS_BASE_URL",

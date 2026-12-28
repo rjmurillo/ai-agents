@@ -23,6 +23,8 @@ from typing import cast
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
 
@@ -1715,7 +1717,7 @@ class TestRunnerLiveLoop:
         for line in lines:
             payload = json.loads(line)
             assert payload["schemaVersion"] == RUN_RECORD_SCHEMA_VERSION
-            assert payload["model_id"] == "claude-sonnet-4-6"
+            expect_equal(payload["model_id"], "claude-sonnet-5-5")
 
     def test_resume_does_not_recall_completed_triples(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)
@@ -1773,6 +1775,53 @@ class TestRunnerLiveLoop:
         )
         assert rc2 == 0
         assert adapter2.call_count == 0
+
+    def test_resume_refuses_to_mix_models(self, tmp_path, monkeypatch, capsys):
+        """The default model can change between the first run and the resume (#7652)."""
+        self._setup(tmp_path, monkeypatch)
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-resume-model")
+        fixtures_dir = tmp_path / "fixtures"
+        fixtures_dir.mkdir()
+        _write_fixture(fixtures_dir, "F001.json", _valid_fixture_payload())
+        run_id = "20260503T130000Z-cafebabe"
+        args = ["--agent", "security", "--fixtures", str(fixtures_dir), "--n-runs", "1"]
+        old_model = ["--model", "claude-sonnet-4-6"]
+
+        def result(outcome: str) -> APICallResult:
+            success = outcome == "success"
+            return APICallResult(
+                outcome=outcome,
+                raw_response="IDENTIFY: ok" if success else None,
+                tokens_in=10,
+                tokens_out=5,
+                latency_ms=5.0,
+                error_category=None if success else "server_error",
+                attempts=1,
+            )
+
+        def run(results: list[APICallResult], *extra: str) -> tuple[int, int]:
+            adapter = _StubAdapter(results)
+            monkeypatch.setattr(cli_mod, "AnthropicAPIAdapter", lambda **_: adapter)
+            return cli_main([*args, *extra]), adapter.call_count
+
+        run([result("success"), result("error")], *old_model, "--run-id", run_id)
+        capsys.readouterr()
+
+        expect_equal(run([result("success")], "--resume", run_id), (cli_mod.EXIT_CONFIG, 0))
+        expect(
+            "Pass --model claude-sonnet-4-6" in capsys.readouterr().err,
+            '"Pass --model claude-sonnet-4-6" is missing from capsys.readouterr().err',
+        )
+
+        expect_equal(run([result("success")], *old_model, "--resume", run_id), (0, 1))
+
+        run_id = "20260503T130000Z-deadbeef"
+        run([result("error")] * 4, *old_model, "--n-runs", "2", "--run-id", run_id)
+
+        # The second repeat stays in the report as a zero score, unless this run repeats it.
+        expect_equal(run([], "--resume", run_id), (cli_mod.EXIT_CONFIG, 0))
+        resumed = run([result("success")] * 4, "--n-runs", "2", "--resume", run_id)
+        expect_equal(resumed, (0, 4))
 
     def test_resume_accepts_legacy_v1_records_with_default_seed(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)

@@ -126,7 +126,7 @@ def test_an_unattributed_final_message_reports_no_model() -> None:
         {"type": "assistant.message", "data": {"content": "done"}},
     ]
 
-    assert parity._copilot_result(events) == ("done", None)
+    assert parity.runtime_output.copilot_result(events) == ("done", None)
 
 
 def test_a_mixed_model_sequence_reports_no_model() -> None:
@@ -135,7 +135,7 @@ def test_a_mixed_model_sequence_reports_no_model() -> None:
         {"type": "assistant.message", "data": {"content": "done", "model": "m2"}},
     ]
 
-    assert parity._copilot_result(events) == ("part\ndone", None)
+    assert parity.runtime_output.copilot_result(events) == ("part\ndone", None)
 
 
 def test_every_content_bearing_message_attributed_reports_the_model() -> None:
@@ -144,7 +144,7 @@ def test_every_content_bearing_message_attributed_reports_the_model() -> None:
         {"type": "assistant.message", "data": {"content": "done", "model": "m1"}},
     ]
 
-    assert parity._copilot_result(events) == ("part\ndone", "m1")
+    assert parity.runtime_output.copilot_result(events) == ("part\ndone", "m1")
 
 
 def test_earlier_copilot_message_is_included_in_assertion_scoring() -> None:
@@ -164,7 +164,7 @@ def test_earlier_copilot_message_is_included_in_assertion_scoring() -> None:
         if fixture.fixture_id == "resume-phase-3"
     )
 
-    response, _ = parity._copilot_result(events)
+    response, _ = parity.runtime_output.copilot_result(events)
     results = parity.score_assertions(fixture, response, {})
 
     assert results[0]["passed"] is False
@@ -174,7 +174,7 @@ def test_earlier_copilot_message_is_included_in_assertion_scoring() -> None:
 def test_no_content_reports_no_model() -> None:
     events = [{"type": "assistant.message", "data": {"content": "  ", "model": "m1"}}]
 
-    assert parity._copilot_result(events) == ("", None)
+    assert parity.runtime_output.copilot_result(events) == ("", None)
 
 
 def test_a_version_probe_timeout_returns_the_external_exit_code(capsys) -> None:
@@ -384,17 +384,20 @@ class TestQuestionMechanismClassifier:
     def test_a_claude_question_tool_call_reports_a_structured_event(self):
         tools = [{"type": "tool_use", "name": "AskUserQuestion"}]
 
-        assert parity.question_mechanism(tools, "anything") == "structured_event"
+        assert parity.runtime_output.question_mechanism(tools, "anything") == "structured_event"
 
     def test_a_copilot_question_event_reports_a_structured_event(self):
         tools = [{"type": "tool.execution_start", "data": {"toolName": "ask_user"}}]
 
-        assert parity.question_mechanism(tools, "anything") == "structured_event"
+        assert parity.runtime_output.question_mechanism(tools, "anything") == "structured_event"
 
     def test_prose_with_no_question_tool_reports_the_text_fallback(self):
         tools = [{"type": "tool_use", "name": "Edit"}]
 
-        assert parity.question_mechanism(tools, "Should we do A or B?") == "text_fallback"
+        assert (
+            parity.runtime_output.question_mechanism(tools, "Should we do A or B?")
+            == "text_fallback"
+        )
 
     def test_no_tools_and_no_response_reports_no_answer(self):
-        assert parity.question_mechanism([], "   ") == "no_answer"
+        assert parity.runtime_output.question_mechanism([], "   ") == "no_answer"

@@ -56,22 +56,6 @@ BILLING_MODES: tuple[str, ...] = ("api", "subscription")
 #: gateway publishes no token price, so there is no dollar figure to quote.
 PAYER_GATEWAY = "gateway"
 
-#: Endpoint names that `_transport_record` shares with the providers. They live
-#: here because the provider modules need the vendor SDKs, and a record does not.
-#: The first is the openai SDK's own default, named so an empty OPENAI_BASE_URL can
-#: be replaced with it: the SDK would otherwise read the empty string itself.
-OPENAI_API_BASE_URL = "https://api.openai.com/v1"
-
-#: The copilot/api cell names no endpoint by default, on purpose. GitHub
-#: Models used to fill it and was retired on 2026-07-30; probed 2026-08-02 it
-#: returns HTTP 410. No other GitHub-billed, OpenAI-compatible endpoint is
-#: documented in a primary source this repository has read, so a baked-in
-#: default would be a guess wearing a constant's clothes. The operator supplies
-#: the base URL they are entitled to use, and an unset variable refuses the run
-#: with the reason rather than silently calling api.openai.com on an
-#: OPENAI_API_KEY, which would put an OpenAI-billed run in a Copilot cell.
-COPILOT_API_BASE_URL_ENV = "COPILOT_API_BASE_URL"
-
 #: `cost_basis` values. `usd` means a published per-token rate exists and the
 #: report may quote dollars. `requests` means the run spends an allowance
 #: nobody publishes a token price for, so the USD column stays empty rather

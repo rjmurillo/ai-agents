@@ -33,6 +33,7 @@ if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
 import _transport_record as transports
+from _anthropic_api import DEFAULT_MODEL
 from _anthropic_api import call_api as _call_api
 from _eval_common import MalformedProviderMetadataError
 from _oneshot_bench_core import (
@@ -71,7 +72,6 @@ EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 
-DEFAULT_MODEL = "claude-sonnet-4-6"
 _AGENT_MAX_TOKENS = 1500
 _JUDGE_MAX_TOKENS = 600
 _DEFAULT_FIXTURES = Path("evals/oneshot-vs-shipped/corpus")

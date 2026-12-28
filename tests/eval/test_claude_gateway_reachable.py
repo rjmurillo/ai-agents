@@ -15,9 +15,9 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import HTTPServer
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -34,6 +34,7 @@ from tests.eval._gateway_test_support import (
     GATEWAY_TOKEN,
     MODEL,
     ClaudeProvider,
+    RefusesCheck,
     clear_claude_env,
     export_gateway,
 )
@@ -49,21 +50,6 @@ errors = sys.modules["_eval_errors"]
 REAL_CHECK = gateway.require_reachable_gateway
 
 _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
-
-
-class _Refuses(BaseHTTPRequestHandler):
-    """A hub that answers, and refuses the unauthenticated check."""
-
-    seen: ClassVar[list[str]] = []
-
-    def do_HEAD(self) -> None:
-        type(self).seen.append(str(self.headers))
-        self.send_response(401)
-        self.end_headers()
-
-    @override
-    def log_message(self, format: str, *args: str) -> None:
-        """Keep the access log out of the test output."""
 
 
 @pytest.fixture
@@ -136,8 +122,8 @@ def replies_with(requests_seen: list[bytes]) -> Iterator[Callable[[bytes], int]]
 
 
 def test_a_hub_that_answers_passes_and_sees_no_token(hub_env: pytest.MonkeyPatch) -> None:
-    _Refuses.seen = []
-    server = HTTPServer(("127.0.0.1", 0), _Refuses)
+    RefusesCheck.seen = []
+    server = HTTPServer(("127.0.0.1", 0), RefusesCheck)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -149,8 +135,8 @@ def test_a_hub_that_answers_passes_and_sees_no_token(hub_env: pytest.MonkeyPatch
         server.server_close()
         thread.join()
 
-    expect_equal(len(_Refuses.seen), 1)
-    expect(GATEWAY_TOKEN not in _Refuses.seen[0], "GATEWAY_TOKEN is in _Refuses.seen[0]")
+    expect_equal(len(RefusesCheck.seen), 1)
+    expect(GATEWAY_TOKEN not in RefusesCheck.seen[0], "GATEWAY_TOKEN is in RefusesCheck.seen[0]")
 
 
 def test_a_stopped_hub_fails_before_the_cli_starts(
