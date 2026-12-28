@@ -25,12 +25,15 @@ if TYPE_CHECKING:
 SAME = "same behavior"
 DIFFERENT = "different behavior"
 TOO_FEW = "too few runs"
-UNSTABLE = "unstable runs"
+NOT_GRADEABLE = "not gradeable"
 NOT_GRADED = "not graded"
 
 HTTP_OK = 200
+MAIN = "main"
 #: The one store whose sessions hold what a record holds: Claude Code's own.
 COMPARABLE_SOURCE = "transcripts"
+#: The API allows no longer tool name. A forged one can be of any length.
+TOOL_NAME_CHARS = 128
 FRESH_FIELDS = ("input_tokens", "output_tokens", "cache_write_tokens")
 
 
@@ -49,6 +52,8 @@ class Verdict(TypedDict):
     subject: str
     runs: list[str]
     not_counted: list[str]
+    #: Tool calls of subagents that no one can match to a model.
+    calls_left_out: int
     baseline: str
     digest: str
     checks: list[Check]
@@ -56,31 +61,42 @@ class Verdict(TypedDict):
     stability: list[Check]
 
 
+def _has_answer(action: Record) -> bool:
+    """A run can end while a call is open. The record then has no text and no exit code.
+
+    Returns:
+        Whether the call got a result.
+    """
+    return bool(action["output"]) or action["exit_code"] is not None or action["is_error"]
+
+
 def tally_of(record: Record) -> SessionTally:
     """Count a record the way the Forge counts the transcript of a session.
 
-    Returns:
-        The tally of the calls that the subject's model answered.
+    The Forge gives each tool call to the model that made it. A record names the actor
+    and not the model. So when a second model answered in the run, only the calls of the
+    main agent count, because the subject's model made those.
 
-    Raises:
-        CradleError: Another model answered too, so no one knows whose the tool calls are.
+    Returns:
+        The tally of what the subject's model did.
     """
     model = record["subject"]["model"]
     answered = [row for row in record["requests"] if row["http_status"] == HTTP_OK]
-    others = sorted({row["model"] for row in answered} - {model})
-    if others:
-        message = f"{record['run_id']}: {', '.join(others)} answered calls of a {model} run"
-        raise CradleError(message)
+    alone = all(row["model"] == model for row in answered)
     tally = new_tally(record["run_id"], record["started_at"])
     for row in answered:
+        if row["model"] != model:
+            continue
         tally["records"] += 1
         tally["complete"] += row["output_tokens"] is not None
         tally["models"][model_label(model)] += 1
         fresh = sum(row[field] or 0 for field in FRESH_FIELDS)
         add_request(tally, str(row["index"]), row["output_tokens"] or 0, fresh)
     for action in record["actions"]:
-        tally["tools"][tool_name(action["tool"])] += 1
-        tally["tool_results"] += 1
+        if not alone and action["actor"] != MAIN:
+            continue
+        tally["tools"][tool_name(action["tool"][:TOOL_NAME_CHARS])] += 1
+        tally["tool_results"] += _has_answer(action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
     return tally
@@ -115,7 +131,7 @@ def _word(checks: Sequence[Check], stability: Sequence[Check]) -> str:
     if any(c["name"] == "sessions" and c["status"] != "pass" for c in (*checks, *stability)):
         return TOO_FEW
     if not holds(stability):
-        return UNSTABLE
+        return NOT_GRADEABLE
     return SAME if holds(checks) else DIFFERENT
 
 
@@ -147,6 +163,8 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
         subject=pick.subject.slug,
         runs=[record["run_id"] for record in counted],
         not_counted=[r["run_id"] for r in records if r["status"] == "infrastructure_error"],
+        calls_left_out=sum(len(record["actions"]) for record in counted)
+        - sum(tally["tools"].total() for tally in tallies),
         baseline=baseline["version"],
         digest=baseline["digest"],
         checks=checks,

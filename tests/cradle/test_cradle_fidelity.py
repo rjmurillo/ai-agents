@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
@@ -10,10 +11,10 @@ import pytest
 from scripts.cradle import __main__ as cli
 from scripts.cradle.fidelity import (
     DIFFERENT,
+    NOT_GRADEABLE,
     NOT_GRADED,
     SAME,
     TOO_FEW,
-    UNSTABLE,
     fidelity,
     tally_of,
 )
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
 #: The smallest group that the Forge grades: 30 runs in each half.
 ENOUGH = 60
 CALLS = 20
-RECORDS = sorted((STORE / "fixtures").glob("*.json"))
+PAID = ("issue-7820-non-utf8-skill", "issue-8171-ignored-validators")
 #: The baseline of the paid runs. Its window ended before they started.
 LIVE_BASELINE = (
     "2026-12-12_2026-12-26",
@@ -99,10 +100,11 @@ def store(tmp_path: Path) -> Forge:
     return forge
 
 
-@pytest.mark.parametrize("path", RECORDS, ids=lambda path: path.stem)
+@pytest.mark.parametrize("name", PAID)
 def test_a_paid_record_gets_a_fidelity_verdict_with_no_manual_step(
-    path: Path, capsys: pytest.CaptureFixture[str]
+    name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    path = STORE / "fixtures" / f"{name}.json"
     code = cli.main(["fidelity", str(path)])
     verdict = json.loads(capsys.readouterr().out)
     status = {check["name"]: check["status"] for check in verdict["checks"]}
@@ -150,7 +152,7 @@ def test_runs_that_disagree_with_each_other_get_no_answer(store: Forge) -> None:
     half = ENOUGH // 2
     mixed = runs(half) + [a_run(half + n, Act(tool="Read")) for n in range(half)]
     verdict = fidelity(mixed, store)
-    expect_equal(verdict["verdict"], UNSTABLE)
+    expect_equal(verdict["verdict"], NOT_GRADEABLE)
     failed = [c["name"] for c in verdict["stability"] if c["status"] == "fail"]
     expect_equal(failed, ["tool_share"])
 
@@ -186,11 +188,55 @@ def test_an_answer_with_no_token_count_is_incomplete() -> None:
     expect_equal((tally["records"], tally["complete"]), (1, 0))
 
 
-def test_tool_calls_that_two_models_share_are_refused(store: Forge) -> None:
-    record = a_run()
-    record["requests"].append({**record["requests"][0], "index": 1, "model": "claude-haiku-5-5"})
-    with pytest.raises(CradleError, match="claude-haiku-5-5"):
-        fidelity([record], store)
+def test_a_call_with_no_answer_is_no_result(store: Forge) -> None:
+    open_call = make_action(CALLS, tool="Read", exit_code=None, exit_code_source="not_applicable")
+    group = runs()
+    for run in group:
+        # 1 error in 19 answers is over the limit. In 20 it is not.
+        run["actions"] = [*a_run(act=Act(errors=1))["actions"][:19], open_call]
+    expect_equal(tally_of(group[0])["tool_results"], 19)
+    failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
+    expect_equal(failed, ["tool_error_rate"])
+
+
+@pytest.mark.parametrize(
+    ("fields", "answers"),
+    [
+        ({"output": "", "exit_code": 0}, 1),
+        ({"output": "text", "exit_code": None}, 1),
+        ({"output": "", "exit_code": None, "is_error": True}, 1),
+        ({"output": "", "exit_code": None}, 0),
+    ],
+)
+def test_each_trace_of_an_answer_counts(fields: dict[str, JsonValue], answers: int) -> None:
+    record = a_run(actions=[make_action() | fields])
+    expect_equal(tally_of(record)["tool_results"], answers)
+
+
+def test_a_second_model_leaves_only_the_calls_of_the_main_agent(store: Forge) -> None:
+    group = runs()
+    mixed = group[0]
+    helper = make_action(CALLS, tool="Read", actor="toolu_0", is_error=True, output="no")
+    mixed["actions"].append(helper)
+    expect_equal(tally_of(mixed)["tools"], {"Bash": CALLS, "Read": 1})
+    mixed["requests"].append({**mixed["requests"][0], "index": 1, "model": "claude-haiku-5-5"})
+    tally = tally_of(mixed)
+    expect_equal((tally["records"], tally["tools"]), (1, {"Bash": CALLS}))
+    expect_equal((tally["models"], tally["failure_modes"]), ({"claude-opus-5-6": 1}, {}))
+    verdict = fidelity(group, store)
+    expect_equal((verdict["verdict"], verdict["calls_left_out"]), (SAME, 1))
+
+
+def test_runs_with_no_tool_call_are_not_gradeable(store: Forge) -> None:
+    verdict = fidelity([{**run, "actions": []} for run in runs()], store)
+    expect_equal((verdict["verdict"], verdict["calls_left_out"]), (NOT_GRADEABLE, 0))
+
+
+def test_a_forged_tool_name_costs_no_time() -> None:
+    record = a_run(actions=[make_action(tool="mcp__" + "a__" * 40_000 + "\nx")])
+    started = time.monotonic()
+    tally_of(record)
+    expect(time.monotonic() - started < 1, "the name was read in full")
 
 
 def test_a_broken_run_is_named_and_not_counted(store: Forge) -> None:
@@ -237,8 +283,9 @@ def test_the_baseline_never_holds_behavior_from_after_the_run(store: Forge) -> N
         pytest.fail("no later version")
     store.add([built])
     early = a_run(started_at="2026-12-10T00:00:00Z")
-    expect_equal(fidelity([early], store)["baseline"], WEEK.version)
     expect_equal(fidelity([a_run()], store)["baseline"], later.version)
+    # The first run of the group decides, wherever it is in the list.
+    expect_equal(fidelity([a_run(1), early], store)["baseline"], WEEK.version)
 
 
 @pytest.mark.usefixtures("store")

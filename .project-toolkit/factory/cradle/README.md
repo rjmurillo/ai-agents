@@ -52,13 +52,18 @@ for any other bad input or a host that cannot do the work.
 the day of the first run. It counts a record the way the Forge counts a transcript, and
 it uses the Forge's checks and limits. Give it all runs of one arm: it grades them as
 one group. It needs no sandbox, network, or model, and prints the verdict as JSON.
+It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable,
+and with 2 when there is no baseline or the records are not of one arm.
+
+When a second model answered in a run, such as a cheaper subagent, only the calls of the
+main agent count. `calls_left_out` says how many tool calls that drops.
 
 | Verdict | Meaning | Exit code |
 | --- | --- | --- |
 | `same behavior` | No measured check is outside its limit | 0 |
 | `different behavior` | At least one is. `checks` says which | 1 |
 | `too few runs` | Under 60 runs, so under 30 in each half | 1 |
-| `unstable runs` | The earlier runs differ from the later ones. `stability` says how | 1 |
+| `not gradeable` | The earlier runs differ from the later ones, or a needed value is missing. `stability` says which | 1 |
 | `not graded` | Every run ended in an infrastructure error | 1 |
 
 Read the checks of a small group as numbers and not as an answer, because one session
