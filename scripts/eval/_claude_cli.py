@@ -261,7 +261,7 @@ class _ClaudeCLIProvider:
             )
         denied = set(_BLOCKED_BILLING_ENV)
         if gateway:
-            require_reachable_gateway()
+            require_reachable_gateway(child_has_proxy=inherit)
         else:
             denied |= _GATEWAY_ONLY_ENV
         overrides: dict[str, str] = {}

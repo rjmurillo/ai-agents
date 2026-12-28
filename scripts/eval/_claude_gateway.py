@@ -126,12 +126,16 @@ def _answers(scheme: str, host: str, port: int | None, timeout: float) -> bool:
     return True
 
 
-def require_reachable_gateway(timeout: float = PROBE_TIMEOUT_SECONDS) -> None:
+def require_reachable_gateway(
+    timeout: float = PROBE_TIMEOUT_SECONDS, *, child_has_proxy: bool = True
+) -> None:
     """Raise `GatewayUnusableError` when the exported gateway cannot take a call.
 
     It stops a base URL with no `http://` or `https://`, and a hub that does
     not answer. Behind a proxy it checks only the URL: the CLI goes through the
-    proxy, so a direct connection from here proves nothing.
+    proxy, so a direct connection from here proves nothing. Pass
+    `child_has_proxy=False` when the child does not get the proxy variables: it
+    connects directly, so the check does too.
     """
     if not usable_base_url(os.environ):
         raise GatewayUnusableError(
@@ -140,7 +144,7 @@ def require_reachable_gateway(timeout: float = PROBE_TIMEOUT_SECONDS) -> None:
         )
     shown = endpoint_host(os.environ)
     parts = urlsplit(os.environ[BASE_URL_ENV].strip())
-    proxies = getproxies_environment()
+    proxies = getproxies_environment() if child_has_proxy else {}
     if (parts.scheme in proxies or "all" in proxies) and not proxy_bypass(shown):
         return
     address = f"{parts.scheme}://{shown}"

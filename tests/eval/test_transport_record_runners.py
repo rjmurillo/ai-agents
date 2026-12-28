@@ -429,6 +429,20 @@ def test_a_full_resume_names_no_payer(hub_run: pytest.MonkeyPatch, tmp_path: Pat
     assert _agent_run(case, "--resume", "t")["transport"] is None
 
 
+def test_a_partial_resume_counts_the_old_rows(hub_run: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    case = _Case(tmp_path, hub_run)
+    _copy_fixtures(case, 2)
+    _agent_run(case, "--run-id", "t")
+    rows_file = next(tmp_path.rglob("runs.jsonl"))
+    rows = rows_file.read_text(encoding="utf-8").splitlines(keepends=True)
+    rows_file.write_text("".join(rows[:-1]), encoding="utf-8")
+
+    transport = _agent_run(case, "--resume", "t")["transport"]
+
+    assert transport["payer"] == "gateway"
+    assert transport["resumed_records"] == len(rows) - 1
+
+
 def test_a_judge_record_leaves_out_the_login_of_the_arms(
     hub_run: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

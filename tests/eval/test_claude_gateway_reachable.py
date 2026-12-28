@@ -14,6 +14,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -191,6 +192,20 @@ def test_a_proxied_gateway_is_not_checked_directly(
         gateway.require_reachable_gateway()
 
 
+def test_a_child_without_the_proxy_gets_a_direct_check(
+    hub_env: pytest.MonkeyPatch, closed_port: int, tmp_path: Path
+) -> None:
+    """The skill harness drops the proxy names, so its child connects directly."""
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{closed_port}")
+    hub_env.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    provider = _claude_cli._ClaudeCLIProvider()
+    step = gateway.ResolvedCredential(gateway.STEP_GATEWAY)
+
+    provider._build_env(tmp_path, step)
+    with pytest.raises(errors.GatewayUnusableError, match="no answer"):
+        provider._build_env(tmp_path, step, inherit=False)
+
+
 def _adapter_failure(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[float]]:
     from tests.eval._anthropic_stop_metadata_test_support import _eval_api_adapter
 
@@ -212,7 +227,7 @@ def test_the_retry_loop_tries_a_stopped_hub_once(
 
 
 def test_the_retry_loop_tries_a_vanished_pair_once(hub_env: pytest.MonkeyPatch) -> None:
-    hub_env.setattr(_claude_cli, "require_reachable_gateway", lambda: None)
+    hub_env.setattr(_claude_cli, "require_reachable_gateway", lambda **_: None)
     recorder = Recorder(stdout=claude_payload(model=MODEL))
     install_runner(hub_env, recorder)
     _claude_cli._ClaudeCLIProvider().complete(messages=MESSAGES, model=MODEL)
