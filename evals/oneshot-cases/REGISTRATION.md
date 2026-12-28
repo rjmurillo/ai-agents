@@ -26,7 +26,7 @@ often does it avoid the defect a reviewer later caught in that change?
 | Split | `heldout` is pull request #7381 and later, the cut of `evals/review-feedback-90d`. The headline is the held-out rate |
 | Case order | SHA-256 of the case id. Iteration 1 takes the first case of each pull request |
 | Interval | 95 percent Wilson |
-| Spend | 700 USD at list price for the admitting model, over all iterations. See "Amendments" |
+| Spend | 830 USD at list price for the admitting model, over all iterations. See "Amendments" |
 
 ## Fairness rules
 
@@ -91,7 +91,8 @@ held-out failure was read before this file was committed.
 
 ## Amendments
 
-The first 5 date from 2026-12-24, the sixth from 2026-12-25. The first 2 precede
+The first 5 date from 2026-12-24, the sixth from 2026-12-25, the seventh from
+2026-12-27. The first 2 precede
 every case but the first 8. At that point 4 verdicts were `same-defect`, 1 was
 `other-failure`, and 3 runs had timed out. The first 4 change no grader of a case
 that stays. The fifth does, and a run on an old grader no longer counts. None
@@ -132,6 +133,16 @@ not count, so rules version 1 stays.
    change, to `unrelated-failure`. Neither verdict counts, so the count stays 88
    (2026-12-25). Later runs are a little stricter on `one-shot` than the
    published one.
+7. **Open cases, with results known.** Amendment 3 was the last raise of the
+   first run. It ended 12 below the target of 100, and issue #8331 stayed open
+   for that gap. On 2026-12-27, 64 ready cases had no graded result: 45 had no
+   run and 19 had only `no-result`. They run now on their frozen graders. The
+   order is the registered one, SHA-256 of the case id. Batch 1 is the first 20.
+   Each later batch is the next 8. The run stops after the batch that brings the
+   count to 100, or when no open case is left, or at the limit. The limit goes
+   from 700 to 830 USD over all runs. 704.57 USD of it was used before. A stop at
+   a count can bias a rate, so the report gives the rate of these batches apart
+   from the rate of the first run.
 
 ## Pilot
 
