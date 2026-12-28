@@ -254,6 +254,12 @@ def _argv_text(argv: Any) -> str:
     return str(argv)
 
 
+def _starts_python(argv: Any) -> bool:
+    """True when a word of ``argv`` names a Python program, not a path that holds "python"."""
+    words = argv if isinstance(argv, (list, tuple)) else ()
+    return any(re.fullmatch(r"python[\d.]*(\.exe)?", Path(str(word)).name) for word in words)
+
+
 def observe_gates(
     gates: list[tuple[str, Callable[[Path, argparse.Namespace], Any]]],
     repo_root: Path,
@@ -273,7 +279,11 @@ def observe_gates(
                 verdict = None
         # Every script exits 0 here, so a gate that only wraps one must pass. A gate
         # that judges the tree in process is left out: a content defect fails it.
-        if verdict is False and any("python" in _argv_text(argv) for argv in spawned):
+        if (
+            verdict in (False, None)
+            and name not in observed.errors
+            and any(map(_starts_python, spawned))
+        ):
             observed.failed.add(name)
         for validator in executed:
             observed.note(validator, name)

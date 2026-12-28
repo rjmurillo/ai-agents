@@ -144,7 +144,10 @@ def observed() -> inventory.Observed:
     gates = [(gate.name, gate.run) for gate in pre_pr_sequence._SEQUENCE]
     args = pre_pr.build_parser().parse_args([])
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        return inventory.observe_gates(gates, REPO_ROOT, args, _VALIDATION_DIR)
+        with pytest.MonkeyPatch.context() as patch:  # a gate skips itself under CI
+            patch.delenv("CI", raising=False)
+            patch.delenv("GITHUB_ACTIONS", raising=False)
+            return inventory.observe_gates(gates, REPO_ROOT, args, _VALIDATION_DIR)
 
 
 def uncovered(
