@@ -38,6 +38,8 @@ from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from scripts.cradle.record import Record
 
 FILES = {
@@ -173,12 +175,8 @@ def test_the_result_is_the_tree_that_the_worker_left(
     tmp_path: Path, change: str, want: list[str] | str
 ) -> None:
     repo = make_repo(tmp_path)
-    (repo / "pkg").mkdir()
-    (repo / "pkg/a.py").write_text("OLD = 1\n", encoding="utf-8")
     symlink_or_skip(repo / "link", Path("pkg"))
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "base")
-    base = git(repo, "rev-parse", "HEAD").strip()
+    base = commit(repo, {"pkg/a.py": "OLD = 1\n"}, "base")
     work, scratch = tmp_path / "work", tmp_path / "scratch"
     scratch.mkdir()
     issue = ("one", "owner/name", 7, "Title", "Body")
@@ -435,17 +433,35 @@ def test_a_hub_address_that_is_no_url_is_bad_input(url: str) -> None:
 
 
 MIXED = '{"type": "system", "subtype": "init", "tools": ["Bash", 1], "skills": []}'
-NESTED = f'{{"x": {"[" * 60_000}{"]" * 60_000}}}'
-CALL = '{"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": @}'
-DEEP = f'{{"type": "assistant", "message": {{"content": [{CALL.replace("@", NESTED)}]}}}}'
+CALL = '{"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": {"x": @}}'
+DEEP = f'{{"type": "assistant", "message": {{"content": [{CALL}]}}}}'
+
+
+def too_deep() -> str:
+    """Find a value that Python reads but cannot write.
+
+    The size of the stack sets both limits. The read limit is about 13% higher.
+
+    Returns:
+        An event of the stream that holds such a value.
+    """
+    depth = 10_000
+    while True:
+        value = "[" * depth + "]" * depth
+        held = json.loads(value)
+        try:
+            json.dumps(held)
+        except RecursionError:
+            return DEEP.replace("@", value)
+        depth += depth // 20
 
 
 @needs_sandbox
-@pytest.mark.parametrize("odd", [MIXED, DEEP], ids=["mixed-types", "too-deep"])
+@pytest.mark.parametrize("odd", [lambda: MIXED, too_deep], ids=["mixed-types", "too-deep"])
 def test_a_paid_run_is_kept_when_its_stream_is_odd(
-    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, odd: str
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, odd: Callable[[], str]
 ) -> None:
-    record = fake_worker_record(bench, tmp_path, monkeypatch, odd)[0]
+    record = fake_worker_record(bench, tmp_path, monkeypatch, odd())[0]
     expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
     expect("the stream is unreadable" in record["status_detail"], record["status_detail"])
     expect_equal((len(record["requests"]), record["result"]["changed_paths"]), (1, ["brief.txt"]))
