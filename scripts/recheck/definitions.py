@@ -114,10 +114,11 @@ def is_protected(path: str) -> bool:
     """
     Returns:
         Whether a path holds the recheck itself, or a file that Python imports in its
-        place or before it: a package, a compiled module, or a parent ``__init__``.
+        place or before it: a package, a compiled or cached module, or a parent ``__init__``.
     """
     file = PurePosixPath(path)
-    name = str(file.with_name(file.name.split(".")[0] or file.name))
+    folder = file.parent.parent if file.parent.name == "__pycache__" else file.parent
+    name = str(folder / (file.name.split(".")[0] or file.name))
     before = {*MODULES, *PACKAGES, *(f"{folder}/__init__" for folder in PACKAGES)}
     return name in before or path.startswith((*PROTECTED, *(f"{item}/" for item in MODULES)))
 
