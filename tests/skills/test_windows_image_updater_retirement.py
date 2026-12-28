@@ -34,6 +34,9 @@ _CLEANUP_LOOPS = 2
 _PACK = REPO_ROOT / "src" / "hermes" / "project-toolkit-azure-devops"
 _RETIRED_ROOTS = (*RENDERED_SKILL_ROOTS, _PACK / "skills", REPO_ROOT / ".agents" / "skills")
 _SHIPPED_ROOTS = (REPO_ROOT / "src", REPO_ROOT / "templates")
+# Its install block moves old copies of retired skills aside, so it must name them.
+# tests/test_muse_install_steps.py replays that block.
+_MUSE_README = REPO_ROOT / "src" / "muse" / "README.md"
 _TEXT_SUFFIXES = {".md", ".tmpl", ".mustache", ".yaml", ".yml", ".json", ".py"}
 
 
@@ -73,8 +76,14 @@ def test_retired_sources_are_absent() -> None:
 
 @pytest.mark.parametrize("root", _SHIPPED_ROOTS, ids=lambda p: p.name)
 def test_no_shipped_file_names_the_retired_skill(root: Path) -> None:
-    found = _files_that_name(root, _RETIRED)
+    found = [path for path in _files_that_name(root, _RETIRED) if path != _MUSE_README]
     verify(not found, f"files name the retired skill: {found}")
+
+
+def test_muse_readme_names_the_retired_skill_only_in_its_cleanup_loop() -> None:
+    lines = [line for line in read_text(_MUSE_README).splitlines() if _RETIRED in line]
+    verify(len(lines) == 1, f"the Muse README names the retired skill in {len(lines)} lines")
+    verify(lines[0].startswith("for name in "), f"not a cleanup loop: {lines[0]}")
 
 
 def test_the_scan_finds_a_skill_that_ships() -> None:
