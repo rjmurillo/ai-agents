@@ -100,7 +100,7 @@ Return one JSON object per session, and nothing else:
 - `score` is the score of the `label` in the table above.
 - `waste_source` is one of `rework`, `iteration_cycles`, `stage_overhead`,
   `cost_to_human`, `information_gathering`, `failed_tool_calls`, `flailing`,
-  or `none` for an efficient run.
+  or `none` for an efficient run. `ingest` refuses a failing label with `none`.
 - `count` is a non-negative integer: how many times the dominant waste happened.
 - `pattern` is one value from the `patterns` table above. Choose it by the fix
   that would have removed the dominant waste, not by the stage or the tool. The

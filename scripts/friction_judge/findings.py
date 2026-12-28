@@ -142,12 +142,15 @@ def _require_loop_unit(key: str, cost: Cost) -> None:
         raise CostUnitError(key, cost.unit)
 
 
-def _counts_problem(counts: dict[str, float]) -> str:
+def _counts_problem(key: str, counts: dict[str, float]) -> str:
     values = [counts.get(name) for name in RUN_COUNTS]
     # type() is int, not isinstance: bool subclasses int, and True would render as 1/1 measured.
     if not all(is_int(v) for v in values):
         return f"{' and '.join(RUN_COUNTS)} must be whole numbers, got {values}"
     failed, total = counts["failed_runs"], counts["total_runs"]
+    if failed == total == 0 and is_pattern_key(key):
+        # An open pattern issue stays honest when every scored session left the window.
+        return ""
     if total <= 0:
         return f"total_runs is {total}: a run rate needs a total above 0, and none is known"
     if failed < 0 or failed > total:
@@ -218,7 +221,7 @@ class Finding:
         problem = _identity_problem(fields["key"], fields["friction_class"])
         if problem:
             raise ValueError(problem)
-        count_problem = _counts_problem(fields["counts"])
+        count_problem = _counts_problem(fields["key"], fields["counts"])
         if count_problem:
             raise FindingCountsError(fields["key"], count_problem)
         _require_loop_unit(fields["key"], fields["cost"])
@@ -346,8 +349,24 @@ def failure_percent(failed: int, total: int) -> int:
     return (200 * failed + total) // (2 * total)
 
 
+def _cost_lines(finding: Finding) -> list[str]:
+    cost = finding.cost
+    if not finding.counts["total_runs"]:
+        return [
+            "- cost: unmeasured",
+            "- Reason: the judge scored no session in the count window",
+            "- Closing measurement: a later cycle that scores a session writes the counts here",
+        ]
+    lines = [_measured(cost.value, cost.unit, finding)]
+    if cost.tokens is not None:
+        lines.append(_measured(cost.tokens, "tokens", finding))
+    return lines
+
+
 def _run_rate_lines(finding: Finding) -> list[str]:
     failed, total = int(finding.counts["failed_runs"]), int(finding.counts["total_runs"])
+    if not total:
+        return [f"- {name}: unmeasured" for name in (*RUN_COUNTS, "failure_rate")]
     percent = failure_percent(failed, total)
     return [
         f"- failed_runs: {failed}",
@@ -411,18 +430,18 @@ def issue_body(
         The Markdown body, with home directories scrubbed and HTML comment
         openers in free text made visible. The identity marker stays a comment.
     """
-    cost = finding.cost
     lines = [
         f"Friction class: `{finding.friction_class}`. Source: `{finding.source}`.",
         f"Scan window: {window[0]} to {window[1]}.",
         "",
         "## Measured cost",
         "",
-        _measured(cost.value, cost.unit, finding),
+        *_cost_lines(finding),
+        "",
+        "## Evidence",
+        "",
+        *_run_rate_lines(finding),
     ]
-    if cost.tokens is not None:
-        lines.append(_measured(cost.tokens, "tokens", finding))
-    lines += ["", "## Evidence", "", *_run_rate_lines(finding)]
     others = sorted((n, v) for n, v in finding.counts.items() if n not in RUN_COUNTS)
     lines += [_count_line(name, val, finding) for name, val in others]
     if finding.ids:

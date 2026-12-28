@@ -6,12 +6,14 @@ import json
 from copy import copy
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
 from scripts.friction_judge import __main__ as judge
 from scripts.friction_judge import cycle, recurrence, scorers
 from scripts.friction_judge.findings import key_marker
+from scripts.friction_judge.github_io import GitHubError
 from scripts.friction_judge.sources import iso_z
 from tests.friction_judge.fake_github import CONFIG, LEDGER_ISSUE
 from tests.friction_judge.pattern_judge import (
@@ -69,9 +71,52 @@ def test_the_cost_counts_overlapping_spans_of_one_session_once(
     expect_equal((counts["failed_runs"], finding["cost"]["value"]), (1, events))
 
 
-def test_a_session_with_work_only_in_subagents_counts(factory: Judge) -> None:
-    factory.run(Scored("a", LATE, hours=0))
-    expect_equal(factory.status()[:2], (1, 1))
+def test_a_failing_verdict_without_a_waste_source_is_refused(factory: Judge) -> None:
+    run_dir = factory.scan([Scored("a", LATE)])
+    verdict = make_verdict(Scored("a", LATE))
+    verdict["waste_source"] = "none"
+    with pytest.raises(cycle.CycleError, match="must name its waste_source"):
+        cycle.ingest(CONFIG, run_dir, [verdict])
+
+
+def test_a_merge_compares_no_session_with_itself(factory: Judge) -> None:
+    factory.run(Scored("a", LATE), Scored("b", LATE))
+    merged = factory.now + timedelta(hours=5, minutes=30)
+    # ``c`` was at work while the merge landed, so it is evidence for neither side.
+    factory.run(Scored("a"), Scored("c", LATE))
+    factory.run(Scored("a"), Scored("b"), Scored("c"), Scored("d"))
+    before, after = (
+        recurrence.report(CONFIG, factory.gh, factory.now, KEY, period)
+        for period in (
+            recurrence.Period(until=iso_z(merged)),
+            recurrence.Period(since=iso_z(merged)),
+        )
+    )
+    expect_equal((before["scored_sessions"], after["scored_sessions"]), (["a", "b"], ["d"]))
+
+
+def test_a_failed_record_loses_no_session_when_it_runs_again(factory: Judge) -> None:
+    run_dir = factory.scan([Scored("a", LATE)])
+    cycle.ingest(CONFIG, run_dir, [make_verdict(Scored("a", LATE))])
+    factory.file(run_dir)
+    with factory.patch.context() as patch:
+        patch.setattr(factory.gh, "comment", Mock(side_effect=GitHubError("down")))
+        with pytest.raises(cycle.CycleError, match="while recording"):
+            cycle.record(CONFIG, factory.gh, run_dir, scan_tokens=1, now=factory.now)
+    cycle.record(CONFIG, factory.gh, run_dir, scan_tokens=1, now=factory.now)
+    factory.run(Scored("b", LATE))
+    expect_equal(factory.status(), (2, 2, "below_threshold"))
+
+
+def test_a_retry_never_replaces_the_issue_that_a_timeout_search_found(factory: Judge) -> None:
+    run_dir = factory.scan([Scored("a", LATE)])
+    cycle.ingest(CONFIG, run_dir, [make_verdict(Scored("a", LATE))])
+    plan = factory.file(run_dir)
+    body = f"A report that quotes the marker.\n{key_marker(KEY)}\n"
+    factory.gh.issues[ISSUE] |= {"body": body, "author": "stranger"}
+    plan = factory.file(run_dir)
+    expect_equal((factory.gh.issues[ISSUE]["body"], plan["updated"]), (body, {}))
+    expect("does not hold this key" in plan["not_updated"][KEY], "the plan gives no reason")
 
 
 @pytest.mark.parametrize("first", [key_marker("actions:red:x"), "My notes on the late check."])

@@ -142,10 +142,10 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
     """A redacted, bounded view of one session for a judge: prompts, tool calls, errors, replies.
 
     Returns:
-        The text and the first and last record timestamps inside the window.
+        The text and the first and last timestamps inside the window, subagents included.
     """
     lines: list[str] = []
-    stamps: list[str] = []
+    runs, stamps = _subagent_lines(path, start, end)
     for record in iter_records(path):
         stamp = record.get("timestamp")
         if not isinstance(stamp, str) or not start <= stamp < end or _is_not_own(record):
@@ -154,19 +154,16 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
         lines.extend(_record_lines(record, stamp[:19]))
     # redact_text bounds its own input, so each line is redacted on its own.
     main = "\n".join(redact_text(line) for line in lines)
-    subagents = "\n".join(redact_text(line) for line in _subagent_lines(path, start, end))
+    subagents = "\n".join(redact_text(line) for line in runs)
     budget = max_chars - min(len(subagents), max_chars // 4)
     if len(main) > budget:
         head = budget // 3
         main = main[:head] + "\n[... middle of session cut ...]\n" + main[-(budget - head) :]
-    text = main + (
-        "\n\nSUBAGENT RUNS (most tokens first):\n" + subagents[: max_chars // 4]
-        if subagents
-        else ""
-    )
+    if subagents:
+        main += "\n\nSUBAGENT RUNS (most tokens first):\n" + subagents[: max_chars // 4]
     first = min(stamps)[:19] + "Z" if stamps else ""
     last = max(stamps)[:19] + "Z" if stamps else ""
-    return text, first, last
+    return main, first, last
 
 
 def _block_line(stamp: str, block: JsonObject, *, user: bool) -> str:
@@ -189,36 +186,41 @@ def _block_line(stamp: str, block: JsonObject, *, user: bool) -> str:
 
 class _SubagentStats(NamedTuple):
     first: str
+    last: str
     brief: str
     calls: int
     errors: int
 
 
 def _subagent_stats(sub: Path, start: str, end: str) -> _SubagentStats:
-    first = brief = ""
+    first = last = brief = ""
     calls = errors = 0
     for record in iter_records(sub):
         stamp = record.get("timestamp")
         message = record.get("message")
         if not isinstance(stamp, str) or not start <= stamp < end or not isinstance(message, dict):
             continue
-        first = first or stamp
+        first, last = first or stamp, stamp
         content = message.get("content")
         blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         if record.get("type") == "user" and not brief:
             brief = _text(content if isinstance(content, list) else [{"text": content}])[:200]
         calls += sum(b.get("type") == "tool_use" for b in blocks)
         errors += sum(b.get("type") == "tool_result" and bool(b.get("is_error")) for b in blocks)
-    return _SubagentStats(first, brief, calls, errors)
+    return _SubagentStats(first, last, brief, calls, errors)
 
 
-def _subagent_lines(path: Path, start: str, end: str, limit: int = 40) -> list[str]:
+def _subagent_lines(
+    path: Path, start: str, end: str, limit: int = 40
+) -> tuple[list[str], list[str]]:
     # One line per subagent run: tokens, tool calls, errors, and the start of its brief.
     folder = path.with_suffix("") / "subagents"
     rows: list[tuple[int, str]] = []
+    stamps: list[str] = []
     for sub in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
         stats = _subagent_stats(sub, start, end)
         if stats.first:
+            stamps += [stats.first, stats.last]
             tokens = session_tokens(sub)
             summary = f"{tokens} tokens, {stats.calls} tool calls, {stats.errors} errors."
             rows.append(
@@ -228,7 +230,7 @@ def _subagent_lines(path: Path, start: str, end: str, limit: int = 40) -> list[s
     lines = [line for _, line in rows[:limit]]
     if len(rows) > limit:
         lines.append(f"... {len(rows) - limit} more subagent runs")
-    return lines
+    return lines, stamps
 
 
 def write_samples(
@@ -353,6 +355,8 @@ def _pattern_problems(
     allowed = [*sorted(patterns), OTHER_PATTERN]
     if failing and verdict["pattern"] not in allowed:
         return [f"pattern of a failing verdict must be one of {allowed}"]
+    if failing and verdict["waste_source"] not in WASTE_CLASSES:
+        return ["a failing verdict must name its waste_source"]
     if verdict["pattern"] not in {*allowed, NO_PATTERN}:
         return [f"pattern must be {NO_PATTERN} or one of {allowed}"]
     return []
@@ -381,13 +385,12 @@ def fails(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -
     """Tell whether a valid verdict of ``scorer`` is friction.
 
     Returns:
-        True for a label below the passing score with a known waste source.
+        True for a label below the passing score.
     """
     return (
         verdict["scorer"] == scorer["name"]
         and verdict["label"] != INSUFFICIENT
         and labels[verdict["label"]] < scorer["passing_score"]
-        and verdict["waste_source"] in WASTE_CLASSES
     )
 
 

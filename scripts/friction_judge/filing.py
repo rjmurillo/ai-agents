@@ -220,18 +220,23 @@ class Filer:
     def _pattern_counts(self, opened: dict[str, int]) -> list[Finding]:
         # The new counts of each open pattern issue, also when no failed session is left.
         self.pattern_issues = {k: n for k, n in opened.items() if is_pattern_key(k)}
-        self.pattern_issues |= {
-            k: n for k, n in self.plan["filed"].items() if n and is_pattern_key(k)
-        }
+        for key, number in self.plan["filed"].items():
+            # After a timeout the number comes from a title search, so check it again here.
+            if number and is_pattern_key(key) and self.pattern_issues.get(key) != number:
+                reason = f"#{number} from an earlier pass does not hold this key"
+                self.plan["not_updated"][key] = reason
         counted = [f for f in self.found if f.key in self.pattern_issues]
         quiet = self.pattern_issues.keys() - {f.key for f in counted}
         if quiet:
             state = recurrence.load_state(self.run_dir)
             scored = self.meta.get("scored", ())
             counted += recurrence.quiet_findings(self.config, state, scored, quiet)
-        for key in self.pattern_issues.keys() - {f.key for f in counted}:
-            reason = "no session was scored in the count window, or the rubric dropped the pattern"
-            self.plan["not_updated"][key] = reason
+        known = {f.key for f in counted}
+        self.plan["not_updated"] |= {
+            key: f"the rubric dropped the pattern of #{number}"
+            for key, number in self.pattern_issues.items()
+            if key not in known
+        }
         return counted
 
     def _update_issue(self, finding: Finding, body_text: str) -> None:

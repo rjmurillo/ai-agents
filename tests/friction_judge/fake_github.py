@@ -217,7 +217,6 @@ def recurrence_state() -> Recurrence:
         "schema_version": recurrence.VERSION,
         "count_start": "2026-12-06T00:00:00Z",
         "count_end": "2026-12-20T00:00:00Z",
-        "cycle_start": "2026-12-19T00:00:00Z",
         "restarts": {},
         "rows": [],
     }

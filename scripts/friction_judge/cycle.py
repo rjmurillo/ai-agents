@@ -207,7 +207,7 @@ def scan(
     }
     write_findings(run_dir / "findings.json", found, meta)
     (run_dir / "samples.json").write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
-    _write_recurrence(config, gh, run_dir, (found_ledger, history), (start, end))
+    _write_recurrence(config, gh, run_dir, (found_ledger, history), end)
     return {**meta, "findings": len(found), "samples": len(samples)}
 
 
@@ -216,10 +216,10 @@ def _write_recurrence(
     gh: GitHub,
     run_dir: Path,
     found: tuple[tuple[int, str] | None, list[CycleRecord]],
-    cycle: tuple[datetime, datetime],
+    end: datetime,
 ) -> None:
     try:
-        recurrence.write_state(run_dir, recurrence.read_state(gh, config, found, cycle))
+        recurrence.write_state(run_dir, recurrence.read_state(gh, config, found, end))
     except GitHubError as exc:
         message = f"cannot read the closed friction issues or ledgers: {exc}"
         raise CycleError(message, 3) from exc

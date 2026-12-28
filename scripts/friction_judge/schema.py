@@ -206,7 +206,6 @@ class ScoredRow(TypedDict):
     scorer: str
     pattern: str
     incident: str
-    cause: str
     waste_source: str
     count: int
     session_tokens: int
@@ -223,7 +222,6 @@ class Recurrence(TypedDict):
     schema_version: int
     count_start: str
     count_end: str
-    cycle_start: str
     restarts: dict[str, str]
     rows: list[ScoredRow]
 

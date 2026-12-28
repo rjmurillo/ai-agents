@@ -242,6 +242,21 @@ def test_condense_is_redacted_bounded_and_windowed(tmp_path: Path) -> None:
     expect_equal((first, last), ("2026-12-12T00:00:00Z", "2026-12-12T00:02:00Z"))
 
 
+def test_condense_takes_its_times_from_the_subagents_too(tmp_path: Path) -> None:
+    def event(moment: str) -> str:
+        row = {"type": "user", "timestamp": moment, "message": {"content": "review the diff"}}
+        return json.dumps(row) + "\n"
+
+    path = tmp_path / "s.jsonl"
+    path.write_text(event("2026-12-10T00:00:00Z"), encoding="utf-8")
+    sub = tmp_path / "s" / "subagents" / "agent-x.jsonl"
+    sub.parent.mkdir(parents=True)
+    times = ("2026-12-12T01:00:00Z", "2026-12-12T02:00:00Z")
+    sub.write_text("".join(map(event, times)), encoding="utf-8")
+    _, first, last = scorers.condense(path, "2026-12-11", "2026-12-18", max_chars=LONG_BUDGET)
+    expect_equal((first, last), times)
+
+
 def test_condense_keeps_long_sessions_and_summarizes_subagents(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
     records = [

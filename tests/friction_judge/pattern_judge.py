@@ -37,8 +37,7 @@ class Scored(NamedTuple):
     """One session that a cycle scores.
 
     ``pattern`` is ``none`` for a pass and ``insufficient_evidence`` for no judgment.
-    ``hours`` is the length of the span before the scan, and 0 for a session with work
-    only in its subagents.
+    ``hours`` is the length of the span before the scan.
     """
 
     session: str
@@ -73,7 +72,7 @@ def _sample(row: Scored, moment: datetime) -> SampleRow:
         "session_id": row.session,
         "thread": None,
         "why_sampled": "random",
-        "first_seen": iso_z(moment - timedelta(hours=row.hours)) if row.hours else "",
+        "first_seen": iso_z(moment - timedelta(hours=row.hours)),
         "last_seen": iso_z(moment - timedelta(minutes=5)),
         "session_tokens": SAMPLE_TOKENS * row.hours,
         "condensed": f"{row.session}.txt",
@@ -120,9 +119,10 @@ class Judge:
         return cycle.record(CONFIG, self.gh, run_dir, scan_tokens=1, now=self.now)
 
     def status(self, number: int = ISSUE) -> tuple[int | None, int | None, str]:
-        parsed = loop_queue.parse_finding(self.gh.issues[number]["body"], LOOP["judge_format"])
-        expect_equal(parsed.problems, [])
-        state = loop_queue.classify_finding(parsed, LOOP)
+        body = self.gh.issues[number]["body"]
+        parsed = loop_queue.parse_finding(body, LOOP["judge_format"])
+        state = loop_queue.issue_status({"body": body}, parsed, LOOP)
+        expect_equal(parsed.problems if state != "unmeasured" else [], [])
         return parsed.failed_runs, parsed.total_runs, state
 
 

@@ -29,7 +29,6 @@ from scripts.friction_judge.findings import (
     PATTERN_KEY_RE,
     Finding,
     is_pattern_key,
-    one_line,
     scrub_home,
     slug,
 )
@@ -60,7 +59,6 @@ if TYPE_CHECKING:
 
 FILE_NAME = "recurrence.json"
 VERSION = 1
-MAX_CAUSE_CHARS = 200
 
 
 class RecurrenceFileError(RuntimeError):
@@ -170,32 +168,30 @@ def held_pattern(body: str) -> str | None:
 def read_rows(
     gh: GitHub, config: Config, history: list[CycleRecord], period: tuple[str, str]
 ) -> list[ScoredRow]:
-    """Read the rows first seen inside ``period``, also from a ledger that closed in it.
+    """Read the rows whose whole span is in ``period``, also from a ledger closed in it.
 
     Returns:
         The rows of the closed ledgers, then the rows of ``history``.
     """
     start, end = period
     rows = history_rows([*closed_ledger_history(gh, config, start), *history])
-    return [row for row in rows if start <= row["first_seen"] <= end]
+    return [row for row in rows if start <= row["first_seen"] and row["last_seen"] <= end]
 
 
 def read_state(
     gh: GitHub,
     config: Config,
     ledger: tuple[tuple[int, str] | None, list[CycleRecord]],
-    cycle: tuple[datetime, datetime],
+    end: datetime,
 ) -> Recurrence:
     """Collect what the counts need from GitHub, so that ``ingest`` reads no network.
 
-    ``ledger`` is the open ledger and its records. ``cycle`` is the start and the end of
-    this scan.
+    ``ledger`` is the open ledger and its records. ``end`` is the end of this scan.
 
     Returns:
         The state that ``write_state`` stores in the run directory.
     """
     found, history = ledger
-    start, end = cycle
     count_start = iso_z(end - timedelta(hours=config["window"]["recurrence_hours"]))
     period = (count_start, iso_z(end))
     trusted = TrustedAuthors(gh, config, found)
@@ -203,7 +199,6 @@ def read_state(
         "schema_version": VERSION,
         "count_start": count_start,
         "count_end": period[1],
-        "cycle_start": iso_z(start),
         "restarts": restarts_between(gh, config["label"], trusted, period),
         "rows": read_rows(gh, config, history, period),
     }
@@ -262,7 +257,7 @@ def score_cycle(
         raise ValueError(message)
     labels = scorers.label_scores(rubric)
     rows = [
-        _row(v, samples[v["session_id"]], state, failing=scorers.fails(v, scorer, labels))
+        _row(v, samples[v["session_id"]], failing=scorers.fails(v, scorer, labels))
         for v in verdicts
     ]
     for name, pattern in scorers.rubric_patterns(rubric).items():
@@ -281,7 +276,7 @@ def quiet_findings(
     Their failed sessions left the window, so an open issue must show the lower count.
 
     Returns:
-        One finding for each key that a rubric still names and that has a scored session.
+        One finding for each key that a rubric still names.
     """
     found = []
     for scorer in config["scorers"]:
@@ -289,33 +284,25 @@ def quiet_findings(
             key = pattern_key(scorer["name"], name)
             if key in keys:
                 counted = tally([*state["rows"], *scored], key, since(state, key))
-                if counted.scored:
-                    found.append(_finding(key, pattern, counted, scorer, state))
+                found.append(_finding(key, pattern, counted, scorer, state))
     return found
 
 
-def _row(verdict: Verdict, sample: SampleRow, state: Recurrence, *, failing: bool) -> ScoredRow:
-    # A session with work only in its subagents has no first record of its own.
-    first = sample["first_seen"] or state["cycle_start"]
+def _row(verdict: Verdict, sample: SampleRow, *, failing: bool) -> ScoredRow:
     unjudged = verdict["label"] == scorers.INSUFFICIENT
     passed = scorers.INSUFFICIENT if unjudged else scorers.NO_PATTERN
     return {
         "session_id": scrub_home(verdict["session_id"]),
         "scorer": verdict["scorer"],
         "pattern": verdict["pattern"] if failing else passed,
-        "incident": slug(_public(verdict["incident"]), 60) if failing else "",
-        "cause": _public(verdict["fixable_cause"])[:MAX_CAUSE_CHARS] if failing else "",
+        # The ledger is a public issue, so a row holds no other text that a model wrote.
+        "incident": slug(scrub_home(redact_text(verdict["incident"])), 60) if failing else "",
         "waste_source": verdict["waste_source"] if failing else "none",
         "count": verdict["count"] if failing else 0,
         "session_tokens": int(sample["session_tokens"]),
-        "first_seen": first,
-        "last_seen": sample["last_seen"] or first,
+        "first_seen": sample["first_seen"],
+        "last_seen": sample["last_seen"],
     }
-
-
-def _public(text: str) -> str:
-    # The ledger is a public issue: remove secrets and home directories, keep one line.
-    return one_line(scrub_home(redact_text(text)))
 
 
 def _distinct_spans(rows: Iterable[ScoredRow]) -> list[ScoredRow]:
@@ -382,9 +369,10 @@ def _evidence(key: str, counted: Tally, state: Recurrence) -> list[str]:
         ),
     ]
     latest = {r["session_id"]: r for r in counted.failing}
-    for row in list(latest.values())[-MAX_IDS:]:
-        what = f"{row['incident']}: {row['cause']}"
-        lines.append(f"Session `{row['session_id']}` ({row['first_seen']}): {what}")
+    lines += [
+        f"Session `{row['session_id']}` ({row['first_seen']}): {row['incident']}"
+        for row in list(latest.values())[-MAX_IDS:]
+    ]
     return lines
 
 
@@ -408,7 +396,9 @@ def report(
     """List the sessions behind a pattern's count, for a person or the live check.
 
     Without a start time, the count starts where ``ingest`` started it for a scan at the
-    end time, so a count that ends at a merge gives the numbers from before the fix.
+    end time, so a count that ends at a merge gives the numbers from before the fix. With
+    a start time, a session that also has an earlier row is left out, so the counts from
+    before and after a merge share no session.
 
     Returns:
         Both counts, with every session id.
@@ -425,10 +415,14 @@ def report(
     end = end or iso_z(now)
     if start is None:
         moment = datetime.fromisoformat(end)
-        state = read_state(gh, config, (found, history), (moment, moment))
+        state = read_state(gh, config, (found, history), moment)
         start, rows = since(state, key), state["rows"]
     else:
-        rows = read_rows(gh, config, history, (start, end))
+        window = timedelta(hours=config["window"]["recurrence_hours"])
+        lookback = iso_z(datetime.fromisoformat(start) - window)
+        rows = read_rows(gh, config, history, (lookback, end))
+        earlier = {row["session_id"] for row in rows if row["first_seen"] < start}
+        rows = [row for row in rows if row["session_id"] not in earlier]
     counted = tally(rows, key, start, sessions)
     return {
         "key": key,

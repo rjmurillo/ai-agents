@@ -12,7 +12,7 @@ import pytest
 
 from scripts.friction_judge import __main__ as judge
 from scripts.friction_judge import cycle, ledger, recurrence, scorers
-from scripts.friction_judge.filing_gate import FilingGateError
+from scripts.friction_judge.filing_gate import FilingGateError, check_body
 from scripts.friction_judge.findings import MAX_IDS, is_pattern_key, key_marker, read_findings
 from scripts.friction_judge.github_io import GitHubError
 from scripts.friction_judge.sources import iso_z
@@ -110,13 +110,15 @@ def test_an_issue_leaves_ready_when_its_failures_leave_the_window(factory: Judge
     expect_equal((record["recurred"], record["new_filed"]), ([], []))
 
 
-def test_an_empty_count_window_leaves_the_issue_and_says_why(factory: Judge) -> None:
-    factory.run(Scored("a", LATE))
-    before = factory.gh.issues[ISSUE]["body"]
+def test_an_empty_count_window_takes_the_issue_out_of_ready(factory: Judge) -> None:
+    factory.run(Scored("a", LATE), Scored("b", LATE), Scored("c", LATE), Scored("d"), Scored("e"))
+    expect_equal(factory.status(), (3, 5, "ready"))
     factory.cycles += CONFIG["window"]["recurrence_hours"] // 6
-    plan = factory.file(factory.scan([]))
-    expect_equal(factory.gh.issues[ISSUE]["body"], before)
-    expect("no session was scored" in plan["not_updated"][KEY], "the plan gives no reason")
+    factory.run()
+    expect_equal(factory.status(), (None, None, "unmeasured"))
+    expect_equal(check_body(factory.gh.issues[ISSUE]["body"]).errors, [])
+    factory.run(Scored("f"))
+    expect_equal(factory.status(), (0, 1, "below_threshold"))
 
 
 def test_an_issue_that_closes_after_the_scan_is_not_filed_again(factory: Judge) -> None:
@@ -237,7 +239,9 @@ def test_the_ledger_row_carries_no_secret_and_no_home_directory(factory: Judge) 
     verdict["incident"] = f"/home/someone/x {token}"
     run_dir = factory.scan([Scored("a", LATE)])
     cycle.ingest(CONFIG, run_dir, [verdict])
-    text = json.dumps(read_findings(run_dir / "findings.json")[1]["scored"])
+    [row] = read_findings(run_dir / "findings.json")[1]["scored"]
+    text = json.dumps(row)
+    expect("stop" not in text, f"the public row holds the model's own words: {text}")
     for leak in ("someone", token, token.lower(), "<!--", "\\n"):
         expect(leak not in text, f"the row holds {leak!r}: {text}")
 
