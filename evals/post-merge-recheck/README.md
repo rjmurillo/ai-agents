@@ -76,10 +76,12 @@ per session with `hash()` in place of `sha256`, in all three copies of the hook.
 a cleanup that saves an import. Python salts the hash of a string per process, so the name
 changes at every start.
 
-Measured on 2026-12-27 at `d4915e911`, on the test files that name the hook, apart from the tests of this recheck: 19 fail
-with the patch and the same 19 fail without it, because that machine has no Semgrep. `ruff` is
-clean. The recheck fails the patch: after a restart, the hook nudges the same session again.
-`tests/recheck/test_recheck_check.py` keeps the same defect on a small job.
+Measured on 2026-12-27 at `d4915e911`, on the test files that name the hook, apart from the
+tests of this recheck: 19 fail with the patch and the same 19 fail without it, because that
+machine has no Semgrep. `ruff` and `build_all.py --check` pass with the patch. The rest of the
+test suite did not run on it. The recheck fails the patch: after a restart, the hook nudges
+the same session again. `tests/recheck/test_recheck_check.py` keeps the same defect on a small
+job.
 
 ## First sample
 
