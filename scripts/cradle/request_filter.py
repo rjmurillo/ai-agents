@@ -45,6 +45,8 @@ CALL_FIELDS = frozenset(
         "top_p",
     }
 )
+#: An edit of another kind, "compact", runs a model that the usage in the reply leaves out.
+CLEARING_EDIT = "clear_"
 MESSAGE_FIELDS = frozenset({"content", "output_config", "role"})
 #: What a token costs next to an input token. The run's limit counts in these units.
 TOKEN_WEIGHTS = {
@@ -111,6 +113,17 @@ def _capitals(fields: Iterable[str]) -> list[str]:
     return sorted(key for key in fields if key != key.casefold())
 
 
+def _only_clears(context: JsonValue) -> bool:
+    """
+    Returns:
+        Whether the call asks the provider only to drop old parts of the prompt.
+    """
+    edits = context.get("edits") if isinstance(context, dict) and len(context) == 1 else None
+    return isinstance(edits, list) and all(
+        isinstance(edit, dict) and str(edit.get("type")).startswith(CLEARING_EDIT) for edit in edits
+    )
+
+
 def _outside_work(call: Record) -> Iterator[str]:
     """Find what the provider would do itself, away from the sandbox.
 
@@ -125,6 +138,8 @@ def _outside_work(call: Record) -> Iterator[str]:
     unknown = (call.keys() - CALL_FIELDS) | (_keys(messages) - MESSAGE_FIELDS)
     yield from (f"the field {key!r} is not on the list" for key in sorted(unknown))
     yield from (f"the field {key!r} is not in lower case" for key in _capitals(_keys(tools)))
+    if not _only_clears(call.get("context_management", {"edits": []})):
+        yield "the provider would do more than clear old parts of the prompt"
     for tool in tools:
         kind = tool.get("type") if isinstance(tool, dict) else "not an object"
         if kind not in CLIENT_TOOL_TYPES:

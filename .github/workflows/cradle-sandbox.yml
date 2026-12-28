@@ -15,6 +15,7 @@ on:
     paths:
       - .github/workflows/cradle-sandbox.yml
       - .project-toolkit/factory/cradle/**
+      - .python-version
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
@@ -23,6 +24,7 @@ on:
       - scripts/eval/_durable_process.py
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
+      - scripts/maintenance/**
       - scripts/oneshot_cases/**
       - scripts/testing/packed_refs.py
       - scripts/testing/system_temp_git_guard.py
@@ -35,6 +37,8 @@ on:
       - tests/eval/conftest.py
       - tests/eval/oneshot_cases_support.py
       - tests/eval/test_oneshot_cases_sandbox.py
+      - tests/gc_real_git.py
+      - tests/git_config_isolation.py
       - tests/lib/**
       - uv.lock
   pull_request:
@@ -44,6 +48,7 @@ on:
     paths:
       - .github/workflows/cradle-sandbox.yml
       - .project-toolkit/factory/cradle/**
+      - .python-version
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
@@ -52,6 +57,7 @@ on:
       - scripts/eval/_durable_process.py
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
+      - scripts/maintenance/**
       - scripts/oneshot_cases/**
       - scripts/testing/packed_refs.py
       - scripts/testing/system_temp_git_guard.py
@@ -64,6 +70,8 @@ on:
       - tests/eval/conftest.py
       - tests/eval/oneshot_cases_support.py
       - tests/eval/test_oneshot_cases_sandbox.py
+      - tests/gc_real_git.py
+      - tests/git_config_isolation.py
       - tests/lib/**
       - uv.lock
   workflow_dispatch:

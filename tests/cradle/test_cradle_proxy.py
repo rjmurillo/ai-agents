@@ -48,8 +48,10 @@ def test_a_plain_model_call_may_pass(target: str) -> None:
 
 def test_each_field_that_claude_code_sends_may_pass() -> None:
     message: Record = {"role": "user", "content": "hi", "output_config": {}}
-    more = ("context_management", "metadata", "output_config", "stream", "system", "thinking")
-    expect_equal(refuse({**CALL, **dict.fromkeys(more), "messages": [message]}), None)
+    more = dict.fromkeys(("metadata", "output_config", "stream", "system", "thinking"))
+    clear = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
+    call = {**CALL, **more, "context_management": clear, "messages": [message]}
+    expect_equal(refuse(call), None)
 
 
 @pytest.mark.parametrize(
@@ -82,6 +84,11 @@ def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
         {**CALL, "tools": {"type": "web_search_20250305"}},
         {**CALL, "mcp_servers": [{"type": "url", "url": "https://example.com"}]},
         {**CALL, "container": "c1"},
+        {**CALL, "context_management": {"edits": [{"type": "compact_20260112"}]}},
+        {**CALL, "context_management": {"edits": [{"type": "clear_x"}, "compact"]}},
+        {**CALL, "context_management": {"edits": [], "compact": True}},
+        {**CALL, "context_management": {}},
+        {**CALL, "context_management": []},
         {**CALL, "a_later_feature": {"url": "https://example.com"}},
         {**CALL, "messages": [{"role": "user", "content": "hi", "tools": []}]},
         {**CALL, "Tools": [{"type": "web_search_20250305", "name": "web_search"}]},
@@ -438,7 +445,7 @@ def test_only_known_headers_reach_the_gateway(tmp_path: Path, gateway: Gateway) 
     ):
         expect(b" 200 " in send_raw(tmp_path / "s", raw), "the call failed")
     known = {"host", "content-length", "authorization", "accept-encoding", "anthropic-beta"}
-    expect_equal(set(gateway.seen[0][1]), known)
+    expect_equal(set(gateway.seen[0][1]), known | {"content-type"})
 
 
 def test_an_empty_transfer_encoding_cannot_hide_a_second_one(

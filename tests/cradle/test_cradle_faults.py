@@ -95,28 +95,6 @@ def test_a_refusal_for_a_reason_of_the_gateway_counts(status: int, *, starved: b
     expect_equal((log.admit("claude-x"), log.starved()), (None, starved))
 
 
-def test_calls_that_fail_side_by_side_lose_the_time_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [100.0]
-    monkeypatch.setattr("scripts.cradle.proxy.time.monotonic", lambda: clock[0])
-    log = GatewayLog(9)
-    rows = [log.admit("claude-x") or {} for _ in range(3)]
-    clock[0] = 110.0
-    for row in rows:
-        log.finish(row, 502, Reply())
-    expect_equal([log.stalled(seconds) for seconds in (0.0, 100.0, 101.0)], [False, True, False])
-
-
-def test_a_slow_call_that_works_loses_no_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = [100.0]
-    monkeypatch.setattr("scripts.cradle.proxy.time.monotonic", lambda: clock[0])
-    log, reply = GatewayLog(9), Reply()
-    row = log.admit("claude-x") or {}
-    clock[0] = 190.0
-    reply.tokens["output_tokens"] = 1
-    log.finish(row, 200, reply)
-    expect(not log.stalled(100.0), "a good call counts as lost time")
-
-
 def test_a_run_with_calls_left_is_not_starved() -> None:
     log = GatewayLog(9)
     for _ in range(8):

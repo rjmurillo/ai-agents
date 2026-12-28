@@ -19,12 +19,12 @@ import json
 import math
 import socketserver
 import threading
-import time
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
+from scripts.cradle.lost_time import LostTime
 from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, is_plain, price, refusal
 
 if TYPE_CHECKING:
@@ -35,8 +35,12 @@ if TYPE_CHECKING:
     from scripts.cradle.record import Record
     from scripts.friction_judge.schema import JsonValue
 
-PASSED_HEADERS = ("accept", "content-type", "user-agent", "x-app")
+PASSED_HEADERS = ("accept", "user-agent", "x-app")
 PASSED_HEADER_FAMILIES = ("anthropic-", "x-stainless-", "x-claude-")
+#: The filter read the body as UTF-8 JSON. The worker may not name another reading.
+BODY_TYPE = "application/json"
+#: A caller needs the second one to know when to call again.
+REPLY_HEADERS = {"Content-Type": BODY_TYPE, "Retry-After": None}
 #: A million tokens of text are about 4 MB.
 MAX_BODY_BYTES = 8 * 1024 * 1024
 #: Each caller holds a thread and a body on the host, so their number has a limit.
@@ -94,6 +98,8 @@ class Reply:
         self.lost = False
         #: The caller hung up first, so the gateway is not to blame for a missing end.
         self.abandoned = False
+        #: The caller left before the gateway said anything, so it waited for nothing.
+        self.late = False
         self._pending = b""
         self._stream = False
         self._open: dict[str, JsonValue] = {}
@@ -162,10 +168,8 @@ class GatewayLog:
         self.exhausted = False
         self._failed = 0
         self._failed_units = 0.0
-        self._failed_seconds = 0.0
-        self._last_failure = 0.0
+        self._lost_time = LostTime()
         self._held: dict[int, float] = {}
-        self._started: dict[int, float] = {}
         self._closed = False
         self._fixed = False
         self._turn = threading.Condition()
@@ -190,7 +194,7 @@ class GatewayLog:
             row = {"index": len(self.requests), "model": model, "http_status": None}
             row |= dict.fromkeys(TOKEN_FIELDS)
             self._held[len(self.requests)] = cost
-            self._started[len(self.requests)] = time.monotonic()
+            self._lost_time.start(len(self.requests))
             self.requests.append(row)
             return row
 
@@ -200,9 +204,10 @@ class GatewayLog:
         A record is built from these rows, so a late reply may not write to them.
         """
         with self._turn:
+            self._lost_time.stop()
             self._closed = True
             self._turn.notify_all()
-            self._turn.wait_for(lambda: not self._held, settle)
+            self._turn.wait_for(lambda: self._fixed or not self._held, settle)
             self._fixed = True
 
     def admit_count(self) -> bool:
@@ -219,6 +224,12 @@ class GatewayLog:
         with self._turn:
             if len(self.refused) < MAX_REFUSALS and not self._fixed:
                 self.refused.append({"method": method, "path": path[:200], "reason": reason})
+
+    def hear(self, row: Record | None) -> None:
+        """Note that the gateway still works on the call of this row."""
+        with self._turn:
+            if row is not None:
+                self._lost_time.hear(row["index"])
 
     def finish(self, row: Record, status: int, reply: Reply) -> None:
         """Close the row of a call. A reply with no final count costs its worst case."""
@@ -237,13 +248,11 @@ class GatewayLog:
             self.units += cost
             server_error = status >= http.HTTPStatus.INTERNAL_SERVER_ERROR
             broken = server_error or status in GATEWAY_REFUSALS or unfinished
-            if broken and not reply.abandoned:
+            failed = broken and not reply.abandoned
+            if failed:
                 self._failed += 1
                 self._failed_units += cost
-                # Calls that fail side by side lose the same seconds once.
-                now, start = time.monotonic(), self._started[row["index"]]
-                self._failed_seconds += now - max(start, self._last_failure)
-                self._last_failure = now
+            self._lost_time.end(row["index"], failed=failed or reply.late)
             self._turn.notify_all()
 
     def starved(self) -> bool:
@@ -264,10 +273,10 @@ class GatewayLog:
     def stalled(self, seconds: float) -> bool:
         """
         Returns:
-            Whether failed calls took a real share of a run of this length.
+            Whether the gateway lost a real share of a run of this length.
         """
         with self._turn:
-            return self._failed_seconds >= STARVED_SHARE * seconds > 0
+            return self._lost_time.seconds() >= STARVED_SHARE * seconds > 0
 
 
 class _Server(socketserver.ThreadingUnixStreamServer):
@@ -383,7 +392,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _forward(self, body: bytes, passed: dict[str, str], row: Record | None) -> None:
         up = self.server.upstream
-        headers = passed | {"Authorization": f"Bearer {up.token}", "Accept-Encoding": "identity"}
+        headers = passed | {
+            "Authorization": f"Bearer {up.token}",
+            "Accept-Encoding": "identity",
+            "Content-Type": BODY_TYPE,
+        }
         url = urlsplit(self.path)
         target = f"{up.path}{url.path}?{url.query}" if url.query else f"{up.path}{url.path}"
         link = http.client.HTTPConnection(up.host, up.port, timeout=UPSTREAM_TIMEOUT_SECONDS)
@@ -400,7 +413,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             status = answer.status
             try:
-                self._pass_on(answer, reply)
+                self._pass_on(answer, reply, row)
             except OSError:
                 reply.abandoned = True
         finally:
@@ -409,11 +422,17 @@ class _Handler(BaseHTTPRequestHandler):
             if row is not None:
                 self.server.log.finish(row, status, reply)
 
-    def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply) -> None:
+    def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply, row: Record | None) -> None:
+        self.server.log.hear(row)
         self.send_response(answer.status)
-        self.send_header("Content-Type", answer.getheader("Content-Type", "application/json"))
+        for name, default in REPLY_HEADERS.items():
+            if value := answer.getheader(name, default):
+                self.send_header(name, value)
+        reply.late = True
         self.end_headers()
+        reply.late = False
         for chunk in _chunks(answer, reply):
+            self.server.log.hear(row)
             self.wfile.write(chunk)
             self.wfile.flush()
 
