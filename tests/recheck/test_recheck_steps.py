@@ -282,7 +282,14 @@ class TestCommittedRestart:
 
     @staticmethod
     @pytest.mark.parametrize(
-        "name", [".claude/hooks/invoke_dispatch_claude.py", ".claude/lib/claude_hook_dispatch.py"]
+        "name",
+        [
+            ".claude/hooks/invoke_dispatch_claude.py",
+            ".claude/lib/claude_hook_dispatch.py",
+            ".claude/lib/hook_dispatch_timeout.py",
+            ".claude/lib/output_capture.py",
+            ".claude/lib/shim_loader.py",
+        ],
     )
     def test_the_program_that_starts_the_hooks_is_covered(repo: Repo, name: str) -> None:
         for folder in (".claude/hooks", ".claude/lib", "scripts/failure_classifier"):

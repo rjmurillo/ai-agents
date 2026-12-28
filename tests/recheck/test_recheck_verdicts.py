@@ -68,6 +68,29 @@ def test_each_path_of_a_definition_is_in_git() -> None:
     expect_equal(dead, [])
 
 
+def test_a_check_covers_the_files_that_it_loads_and_no_other() -> None:
+    rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))["definitions"]
+    known = {row["id"]: definitions.read_definition(row) for row in rows}
+    unused = ".claude/lib/qa_report.py"
+    expect((REPO / unused).is_file(), f"{unused} is gone: name another file that no hook loads")
+    expect_equal(definitions.covered(known["hook-dispatch-restart"], [unused]), [])
+    loaded = "src/claude/lib/failure_classifier/classifier.py"
+    expect_equal(definitions.covered(known["nudge-hook-restart"], [loaded]), [loaded])
+    forge = next(row for row in rows if row["id"] == "forge-command")
+    profiles = [name for name in forge["needs_files"] if name.startswith(".project-toolkit/")]
+    expect(bool(profiles), "the output that the Forge check expects needs a stored profile")
+    expect_equal(definitions.covered(known["forge-command"], profiles), profiles)
+
+
+def test_a_merge_that_removes_a_needed_file_goes_to_a_person(repo: Repo) -> None:
+    changes: RawDefinition = {"touches": ["app/**"], "needs_files": ["app/data.json"]}
+    repo.commit(suite(RESTART | changes) | {"app/job.py": COUNTER, "app/data.json": "1"})
+    (repo.path / "app/data.json").unlink()
+    row = judged(repo, repo.commit({}))
+    expect_equal(row["verdict"], "needs-person")
+    expect("does not run: restart, start" in row["checks"][0]["evidence"], repr(row["checks"]))
+
+
 @pytest.mark.parametrize(
     ("verdicts", "steps", "expected"),
     [

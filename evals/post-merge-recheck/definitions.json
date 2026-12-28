@@ -5,7 +5,11 @@
       "id": "nudge-hook-restart",
       "kind": "steps",
       "condition": "restart, and data that arrives after the restart",
-      "touches": [".claude/hooks/Stop/**", "scripts/failure_classifier/**"],
+      "touches": [
+        ".claude/hooks/Stop/**",
+        "scripts/failure_classifier/**",
+        "src/claude/lib/failure_classifier/**"
+      ],
       "steps": [
         {
           "name": "first stop event nudges",

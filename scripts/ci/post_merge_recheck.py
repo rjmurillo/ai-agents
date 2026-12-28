@@ -7,7 +7,8 @@ merge that changed the recheck itself is judged by the copy on its parent.
 
 The Python that starts this must not have the project installed. ``--report`` is the other
 half: it reopens the issues of the failed rows and runs no code of a merge. Give it the
-``--pr``, or the window and sample, of the run that wrote the rows. It refuses other merges.
+``--pr``, or the window, sample, and ``--day``, of the run that wrote the rows. It refuses
+other merges.
 
 Usage::
 
