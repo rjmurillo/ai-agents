@@ -127,9 +127,10 @@ prints one JSON report. It names the run that it grades on stderr.
   tokens read from the cache, and the seconds. Do not add cache reads to fresh tokens:
   they have a different price. The cost is the number that Claude Code reports. The
   tokens come from the log on the host, with the calls for a compaction included.
-- `per_accepted` is the spend of all runs of the arm for each accepted result. A run that
-  did not complete is never accepted, and its spend counts. It is null when no result is
-  accepted or a run did not measure the value. `at_least` is then the part that is known.
+- `per_accepted` is the spend of all runs of the arm for each accepted result. The report
+  never accepts a run that did not complete, and it counts the spend of that run. The
+  value is null when the arm has no accepted result, or when a run did not measure the
+  spend. `at_least` then gives the known part.
 - `incomplete` lists what the comparison lacks: a second arm, three runs of each
   scenario in each arm, equal numbers of runs, a grade, a value, or an attempt. A lost
   attempt hides its result, so give all of them, the broken ones too. The report cannot
@@ -142,7 +143,15 @@ prints one JSON report. It names the run that it grades on stderr.
 | --- | --- |
 | 0 | `complete` is true. It does not say that an arm is better |
 | 1 | The report prints and is not complete. Or a record is invalid, and no report prints |
-| 2 | No report. A file does not open, `--venv` has no Python, a run is in the list twice, one arm has two groups of settings, or the runs differ in model, effort, harness, version, transport, base, or brief |
+| 2 | No report prints, because the command cannot compare these runs |
+
+The command exits with 2 in these cases:
+
+- A file does not open, or `--venv` has no Python.
+- The list has one run twice.
+- One arm has two groups of settings.
+- The runs differ in model, effort, harness, version, or transport.
+- The runs of one scenario differ in base or brief.
 
 A record does not hold the dollar limit, the time limit, or the call limit of its run.
 Use the same `--budget` in all arms. The two scenarios are short: a default run made 16
