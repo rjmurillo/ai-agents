@@ -18,6 +18,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -138,6 +139,21 @@ def test_semgrep_does_not_wait_for_a_slot_in_a_managed_container(
     assert (busy.now, scanned) == (0.0, [])
 
 
+def test_semgrep_waits_less_after_a_slow_start(
+    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 310 seconds spent before the wait come out of it, not out of the job cap."""
+    busy = host(None)
+    scanned = _patch_semgrep(monkeypatch, busy, container_cap=float("inf"))
+    clock = iter([0.0, 310.0])
+    fake_time = SimpleNamespace(monotonic=lambda: next(clock))
+    monkeypatch.setattr("scripts.validation.git_hook_policy.time", fake_time)
+    with pytest.raises(host_headroom.HeadroomTimeoutError) as caught:
+        git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path)
+    assert (caught.value.code, scanned) == (3, [])
+    assert busy.now == pytest.approx(290)
+
+
 def test_semgrep_keeps_time_to_scan_after_the_longest_slot_wait() -> None:
     policy = git_hook_policy
     assert policy.SEMGREP_HEADROOM_WAIT_SECONDS < policy.SEMGREP_SLOT_WAIT_SECONDS
@@ -215,6 +231,19 @@ def _finished_pid() -> int:
     with subprocess.Popen([sys.executable, "-c", ""]) as process:
         process.wait()
     return process.pid
+
+
+def test_a_slot_file_that_is_a_link_keeps_its_target(tmp_path: Path) -> None:
+    settings = host_headroom.Settings(slots=1, max_load=0.0, slot_dir=tmp_path / "slots")
+    settings.slot_dir.mkdir()
+    target = tmp_path / "target"
+    target.write_text("keep me", encoding="utf-8")
+    (settings.slot_dir / "slot-0.lock").symlink_to(target)
+    out = io.StringIO()
+    with host_headroom.heavy_stage_slot("pytest", 0, settings=settings, stream=out) as claim:
+        assert claim.slot is None
+    assert "cannot use heavy-stage slots" in out.getvalue()
+    assert target.read_text(encoding="utf-8") == "keep me"
 
 
 @pytest.mark.parametrize(

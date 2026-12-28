@@ -350,7 +350,9 @@ def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, i
         config.slot_dir.mkdir(parents=True, exist_ok=True)
         for index in range(config.slots):
             path = config.slot_dir / _SLOT_LOCK_TEMPLATE.format(index)
-            fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+            # O_NOFOLLOW: the holder record must not overwrite a file somewhere else.
+            flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(path, flags, 0o600)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

@@ -4759,11 +4759,14 @@ def _scan_updates(
             continue
         if not holding:
             wait = _semgrep_headroom_wait_seconds(budget)
+            # The work above spent part of the deadline. Keep the time to scan.
+            scan_seconds = SEMGREP_TIMEOUT_SECONDS - SEMGREP_SLOT_WAIT_SECONDS
+            longest = max(0.0, deadline - time.monotonic() - scan_seconds)
             slot.enter_context(
                 _heavy_stage_slot(
                     "semgrep",
-                    wait,
-                    slot_budget=SEMGREP_SLOT_WAIT_SECONDS if wait else 0.0,
+                    min(wait, longest),
+                    slot_budget=min(SEMGREP_SLOT_WAIT_SECONDS, longest) if wait else 0.0,
                     settings=headroom,
                 )
             )
