@@ -19,12 +19,12 @@ import json
 import math
 import socketserver
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
-from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, price, refusal
+from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, is_plain, price, refusal
 
 if TYPE_CHECKING:
     import socket
@@ -43,6 +43,8 @@ MAX_CALLERS = 32
 #: How long the last replies may take to arrive after the worker ended.
 SETTLE_SECONDS = 5.0
 MAX_REFUSALS = 200
+#: One failed call does not explain why a long run used up its limit. This share does.
+STARVED_SHARE = 0.1
 UPSTREAM_TIMEOUT_SECONDS = 900.0
 #: A caller that sends nothing gives its place back.
 CALLER_TIMEOUT_SECONDS = 60.0
@@ -87,6 +89,8 @@ class Reply:
         self.tool_uses: list[str] = []
         #: The gateway got the call and never answered, so it can still cost tokens.
         self.lost = False
+        #: The caller hung up first, so the gateway is not to blame for a missing end.
+        self.abandoned = False
         self._pending = b""
         self._stream = False
         self._open: dict[str, JsonValue] = {}
@@ -221,9 +225,11 @@ class GatewayLog:
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
             )
             cut_off = status == http.HTTPStatus.OK and reply.tokens["output_tokens"] is None
-            cost = max(held, spent) if cut_off or reply.lost else spent
+            unfinished = cut_off or reply.lost
+            cost = max(held, spent) if unfinished else spent
             self.units += cost
-            if status >= http.HTTPStatus.INTERNAL_SERVER_ERROR:
+            broken = status >= http.HTTPStatus.INTERNAL_SERVER_ERROR or unfinished
+            if broken and not reply.abandoned:
                 self._failed += 1
                 self._failed_units += cost
             self._turn.notify_all()
@@ -231,13 +237,17 @@ class GatewayLog:
     def starved(self) -> bool:
         """
         Returns:
-            Whether the run would have had calls and tokens left if no call had failed
-            at the gateway. The worker is not to blame for that end.
+            Whether failures of the gateway took a real share of the limit that
+            ended the run. The worker is not to blame for that end.
         """
         with self._turn:
-            calls, units = len(self.requests) - self._failed, self.units - self._failed_units
-            enough = calls < self.max_requests and units < self.max_units
-            return self.exhausted and self._failed > 0 and enough
+            limits = (
+                (len(self.requests), self._failed, self.max_requests),
+                (self.units, self._failed_units, self.max_units),
+            )
+            return self.exhausted and any(
+                used >= limit and failed >= STARVED_SHARE * limit for used, failed, limit in limits
+            )
 
 
 class _Server(socketserver.ThreadingUnixStreamServer):
@@ -284,6 +294,18 @@ class _Server(socketserver.ThreadingUnixStreamServer):
         """A client that hangs up is normal here, so it prints no traceback."""
 
 
+def _chunks(answer: http.client.HTTPResponse, reply: Reply) -> Generator[bytes]:
+    """Read a reply to its end, or to the point where the gateway breaks off.
+
+    Yields:
+        The next bytes, after ``reply`` read them.
+    """
+    with suppress(OSError, http.client.HTTPException):
+        while chunk := answer.read1(CHUNK):
+            reply.feed(chunk)
+            yield chunk
+
+
 class _Handler(BaseHTTPRequestHandler):
     server: _Server
     timeout = CALLER_TIMEOUT_SECONDS
@@ -307,33 +329,39 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(int(length))
 
-    def handle_call(self) -> None:
-        body, log = self._body(), self.server.log
-        if body is None or "Transfer-Encoding" in self.headers:
-            reason: str | None = "the body has no usable length"
-        else:
-            with self.server.parsing:
-                reason = refusal(self.command, self.path, body)
-                model, cost = ("", 0.0) if reason else price(body)
-        if reason or body is None:
-            log.refuse(self.command, self.path, reason or "")
-            self._answer(403, reason or "")
-            return
-        is_message = urlsplit(self.path).path == MESSAGES
-        row = log.admit(model, cost) if is_message else None
-        if row is None and (is_message or not log.admit_count()):
-            self._answer(403, "this run used all its model calls")
-            return
-        self._forward(body, row)
-
-    def _forward(self, body: bytes, row: Record | None) -> None:
-        up = self.server.upstream
-        headers = {
+    def _passed_headers(self) -> dict[str, str]:
+        return {
             name: value
             for name, value in self.headers.items()
             if name.lower() in PASSED_HEADERS or name.lower().startswith(PASSED_HEADER_FAMILIES)
         }
-        headers |= {"Authorization": f"Bearer {up.token}", "Accept-Encoding": "identity"}
+
+    def handle_call(self) -> None:
+        body, log, headers = self._body(), self.server.log, self._passed_headers()
+        is_message = False
+        if body is None or "Transfer-Encoding" in self.headers:
+            reason: str | None = "the body has no usable length"
+        elif not is_plain("".join([*headers, *headers.values()])):
+            # The proxy could not send it, and the gateway would get the blame.
+            reason = "a header is not plain text"
+        else:
+            with self.server.parsing:
+                reason = refusal(self.command, self.path, body)
+                is_message = not reason and urlsplit(self.path).path == MESSAGES
+                model, cost = price(body) if is_message else ("", 0.0)
+        if reason or body is None:
+            log.refuse(self.command, self.path, reason or "")
+            self._answer(403, reason or "")
+            return
+        row = log.admit(model, cost) if is_message else None
+        if row is None and (is_message or not log.admit_count()):
+            self._answer(403, "this run used all its model calls")
+            return
+        self._forward(body, headers, row)
+
+    def _forward(self, body: bytes, passed: dict[str, str], row: Record | None) -> None:
+        up = self.server.upstream
+        headers = passed | {"Authorization": f"Bearer {up.token}", "Accept-Encoding": "identity"}
         url = urlsplit(self.path)
         target = f"{up.path}{url.path}?{url.query}" if url.query else f"{up.path}{url.path}"
         link = http.client.HTTPConnection(up.host, up.port, timeout=UPSTREAM_TIMEOUT_SECONDS)
@@ -349,18 +377,23 @@ class _Handler(BaseHTTPRequestHandler):
                 self._answer(502, f"the gateway did not answer: {type(exc).__name__}")
                 return
             status = answer.status
-            self.send_response(status)
-            self.send_header("Content-Type", answer.getheader("Content-Type", "application/json"))
-            self.end_headers()
-            while chunk := answer.read1(CHUNK):
-                reply.feed(chunk)
-                self.wfile.write(chunk)
-                self.wfile.flush()
+            try:
+                self._pass_on(answer, reply)
+            except OSError:
+                reply.abandoned = True
         finally:
             link.close()
             reply.close()
             if row is not None:
                 self.server.log.finish(row, status, reply)
+
+    def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply) -> None:
+        self.send_response(answer.status)
+        self.send_header("Content-Type", answer.getheader("Content-Type", "application/json"))
+        self.end_headers()
+        for chunk in _chunks(answer, reply):
+            self.wfile.write(chunk)
+            self.wfile.flush()
 
 
 #: ``BaseHTTPRequestHandler`` finds the method of a verb by its name.

@@ -93,7 +93,7 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
         (done.fault, "infrastructure_error", done.fault),
         (done.code is None, "timed_out", f"stopped after {done.wall_seconds} s"),
         (strays, "infrastructure_error", "the stream has tool calls that the gateway never sent"),
-        (log.starved(), "infrastructure_error", "the gateway failed until no calls were left"),
+        (log.starved(), "infrastructure_error", "failures of the gateway used up the run"),
         (log.exhausted, "budget_exhausted", "used all the model calls or tokens"),
         (kind == "error_max_budget_usd", "budget_exhausted", "used the dollar limit"),
         (not result, "infrastructure_error", silence),

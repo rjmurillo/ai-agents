@@ -1,0 +1,166 @@
+"""Tests for who gets the blame when a model call ends badly."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import socket
+import threading
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from tests.cradle.cradle_helpers import STREAM, serve_gateway, wait_until
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+BODY = json.dumps({"model": "claude-x", "max_tokens": 100, "messages": []}).encode()
+#: The gateway sends the start of a reply and then closes the link.
+CUT = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + STREAM[:200]
+#: The same, but the gateway said how much would come.
+SHORT = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfff\r\n" + STREAM[:200]
+ERROR = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"
+    b'event: error\ndata: {"type": "error", "error": {"type": "overloaded_error"}}\n\n'
+)
+
+
+def raw_call(target: bytes = b"/v1/messages", extra: bytes = b"", body: bytes = BODY) -> bytes:
+    head = b"POST %b HTTP/1.1\r\n%bContent-Length: %d\r\n\r\n"
+    return head % (target, extra, len(body)) + body
+
+
+def ask(path: Path, raw: bytes) -> bytes:
+    """Send one call.
+
+    Returns:
+        All that came back.
+    """
+    with socket.socket(socket.AF_UNIX) as link, link.makefile("rb") as answer:
+        link.settimeout(10)
+        link.connect(str(path))
+        link.sendall(raw)
+        return answer.read()
+
+
+def answer_all(server: socket.socket, reply: bytes, calls: int) -> None:
+    for _ in range(calls):
+        link = server.accept()[0]
+        with link, link.makefile("rb") as call:
+            call.readline()
+            call.read(int(http.client.parse_headers(call)["Content-Length"]))
+            link.sendall(reply)
+
+
+def end(log: GatewayLog, status: int, *, tokens: int | None = 1) -> None:
+    row, reply = log.admit("claude-x", 10.0), Reply()
+    reply.tokens["output_tokens"] = tokens
+    log.finish(row or {}, status, reply)
+
+
+@pytest.mark.parametrize(("failed", "starved"), [(0, False), (1, False), (3, False), (4, True)])
+def test_a_few_failed_calls_do_not_excuse_a_run_that_used_all_its_calls(
+    failed: int, *, starved: bool
+) -> None:
+    log = GatewayLog(40)
+    for index in range(40):
+        end(log, 529 if index < failed else 200)
+    expect_equal((log.admit("claude-x"), log.starved()), (None, starved))
+
+
+@pytest.mark.parametrize(("failed", "starved"), [(1, False), (20, True)])
+def test_a_few_lost_tokens_do_not_excuse_a_run_that_used_all_its_tokens(
+    failed: int, *, starved: bool
+) -> None:
+    log = GatewayLog(400, max_units=400)
+    for _ in range(failed):
+        end(log, 200, tokens=None)
+    while row := log.admit("claude-x", 10.0):
+        reply = Reply()
+        reply.tokens["output_tokens"] = 2
+        log.finish(row, 200, reply)
+    expect_equal(log.starved(), starved)
+
+
+def test_a_run_with_calls_left_is_not_starved() -> None:
+    log = GatewayLog(9)
+    for _ in range(8):
+        end(log, 529)
+    expect(not log.starved(), "the run had a call left")
+
+
+def test_only_the_limit_that_ended_the_run_counts() -> None:
+    log = GatewayLog(40, max_units=60)
+    end(log, 200, tokens=None)
+    for _ in range(39):
+        end(log, 200, tokens=0)
+    expect_equal((log.admit("claude-x"), log.units), (None, 10.0))
+    expect(not log.starved(), "one lost call of forty excuses the run")
+
+
+@pytest.mark.parametrize("reply", [CUT, SHORT, ERROR, b""])
+def test_a_gateway_that_breaks_off_gets_the_blame(tmp_path: Path, reply: bytes) -> None:
+    log = GatewayLog(3)
+    with socket.create_server(("127.0.0.1", 0)) as rude:
+        threading.Thread(target=answer_all, args=(rude, reply, 3), daemon=True).start()
+        upstream = Upstream("127.0.0.1", rude.getsockname()[1], "", "key")
+        with serving(tmp_path / "s", upstream, log):
+            for _ in range(4):
+                ask(tmp_path / "s", raw_call())
+    expect_equal((len(log.requests), log.starved()), (3, True))
+
+
+def call_and_hang_up(path: Path, log: GatewayLog) -> None:
+    before = log.units
+    with socket.socket(socket.AF_UNIX) as link:
+        link.connect(str(path))
+        link.sendall(raw_call())
+    wait_until(lambda: log.units > before)
+
+
+def test_a_caller_that_hangs_up_gets_the_blame(tmp_path: Path) -> None:
+    log, path = GatewayLog(2), tmp_path / "s"
+    with (
+        serve_gateway(pause=0.3) as slow,
+        serving(path, Upstream("127.0.0.1", slow.port, "", "key"), log),
+    ):
+        call_and_hang_up(path, log)
+        call_and_hang_up(path, log)
+        expect(b" 403 " in ask(path, raw_call()), "a third call passed")
+    expect_equal((len(log.requests), log.exhausted, log.starved()), (2, True, False))
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        raw_call(b"/v1/messages?\x01"),
+        raw_call(b"/v1/messages?\x7f"),
+        raw_call(b"/v1/messages?\xe9"),
+        raw_call(extra=b"Anthropic-Beta: a\xe9\r\n"),
+        raw_call(extra=b"Anthropic-Beta: a\r\n b\r\n"),
+        raw_call(extra=b"X-App: \x01\r\n"),
+        raw_call(extra=b"Anthropic-\xe9: a\r\n"),
+    ],
+)
+def test_a_call_that_cannot_be_sent_is_refused(tmp_path: Path, raw: bytes) -> None:
+    log = GatewayLog(9)
+    with serve_gateway() as gateway:
+        with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", "key"), log):
+            expect(b" 403 " in ask(tmp_path / "s", raw), "the proxy did not refuse")
+        expect_equal((gateway.seen, log.requests, len(log.refused)), ([], [], 1))
+
+
+@pytest.mark.parametrize("longest", [None, "10", 10**400])
+def test_a_token_count_needs_no_reply_limit(tmp_path: Path, longest: str | int | None) -> None:
+    log = GatewayLog(9)
+    body = json.dumps({"model": "claude-x", "messages": [], "max_tokens": longest}).encode()
+    call = raw_call(b"/v1/messages/count_tokens", body=body)
+    with (
+        serve_gateway() as gateway,
+        serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", "key"), log),
+    ):
+        expect(b" 200 " in ask(tmp_path / "s", call), "the count failed")
+    expect_equal((log.requests, log.counts), ([], 1))

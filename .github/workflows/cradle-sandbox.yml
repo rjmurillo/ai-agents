@@ -3,7 +3,8 @@
 # Attacks the sandbox that holds copies of factory workers (issue #8534): pushes,
 # GitHub writes, other network calls, host files, and the gateway token. The main
 # test job has no bubblewrap and skips these tests, so this job installs it and
-# sets CRADLE_REQUIRE_SANDBOX, which turns each skip into a failure. No model runs.
+# sets CRADLE_REQUIRE_SANDBOX, so a missing bubblewrap fails and does not skip. No
+# model runs.
 
 name: Cradle Sandbox
 
@@ -24,6 +25,8 @@ on:
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py
+      - scripts/validation/models.py
+      - tests/ci/publish_wiki_helpers.py
       - tests/cradle/**
       - tests/conftest.py
       - tests/eval/conftest.py
@@ -48,6 +51,8 @@ on:
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py
+      - scripts/validation/models.py
+      - tests/ci/publish_wiki_helpers.py
       - tests/cradle/**
       - tests/conftest.py
       - tests/eval/conftest.py

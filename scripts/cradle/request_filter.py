@@ -109,6 +109,14 @@ def _outside_work(call: Record) -> Iterator[str]:
             yield f"the provider would fetch a {source.get('type')!r} source"
 
 
+def is_plain(text: str) -> bool:
+    """
+    Returns:
+        Whether ``text`` can be part of the head of a request.
+    """
+    return text.isascii() and text.isprintable()
+
+
 def refusal(method: str, target: str, body: bytes) -> str | None:
     """Judge one request.
 
@@ -119,7 +127,7 @@ def refusal(method: str, target: str, body: bytes) -> str | None:
         url = urlsplit(target)
     except ValueError:
         return "the target is not a URL"
-    strange = url.scheme or url.netloc or "#" in target
+    strange = url.scheme or url.netloc or "#" in target or not is_plain(target)
     if method != "POST" or strange or url.path not in ALLOWED_PATHS:
         return "only message calls may leave the sandbox"
     try:
@@ -149,10 +157,10 @@ def worst_case(call: Record, size: int) -> float:
 
 
 def price(body: bytes) -> tuple[str, float]:
-    """Read what the log needs from a body that may pass, and keep no more of it.
+    """Read what the log needs from a message call that may pass, and keep no more of it.
 
     Returns:
-        The model, and the most that a message call can cost. A count costs nothing.
+        The model, and the most that the call can cost.
     """
     call = json.loads(body)
-    return call["model"], worst_case(call, len(body)) if "max_tokens" in call else 0.0
+    return call["model"], worst_case(call, len(body))
