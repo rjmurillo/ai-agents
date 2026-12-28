@@ -620,7 +620,7 @@ def _fetch_inputs(
     return latest, _ci_state(checks), reviews, comments
 
 
-def _print_next_steps(data: dict[str, Any]) -> None:
+def _print_next_steps(data: _Json) -> None:
     """Print what the verdict line leaves out: each reason, bot action and handoff."""
     for reason in data["reasons"]:
         print(f"Reason: {reason}")

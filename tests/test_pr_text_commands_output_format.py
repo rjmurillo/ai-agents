@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -161,7 +160,7 @@ def test_new_pr_text_names_the_pull_request_of_a_failed_gh_call(new_pr, capsys):
     ],
 )
 def test_new_pr_json_reports_a_gh_call_that_times_out(partial, number, new_pr, capsys):
-    new_pr.gh.side_effect = subprocess.TimeoutExpired(["gh"], 60, output=partial)
+    new_pr.gh.side_effect = _mod.subprocess.TimeoutExpired(["gh"], 60, output=partial)
 
     rc = new_pr(*_CREATE, *_AS_JSON)
 

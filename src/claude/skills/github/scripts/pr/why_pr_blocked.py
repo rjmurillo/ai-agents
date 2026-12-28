@@ -31,7 +31,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -441,7 +441,7 @@ def _fetch_remaining_threads(
 _SHORT_SHA = 10
 
 
-def change_request_reviews(pr: dict[str, Any]) -> list[dict[str, Any]]:
+def change_request_reviews(pr: dict) -> list[dict]:
     """Return each review in a pull request payload that still requests changes.
 
     ``latestOpinionatedReviews`` holds the latest approving, change-requesting or
@@ -451,6 +451,9 @@ def change_request_reviews(pr: dict[str, Any]) -> list[dict[str, Any]]:
     ``Author`` carries the ``[bot]`` suffix that the REST API gives a bot.
     ``IsBot`` is also true for a machine account that ``bot-authors.yml`` lists,
     the rule ``detect_stale_bot_review.py`` applies.
+
+    Returns:
+        One entry per review, in the order GitHub lists them.
     """
     head = pr.get("headRefOid")
     nodes = (pr.get("latestOpinionatedReviews") or {}).get("nodes") or []
@@ -483,8 +486,12 @@ _STALENESS = {
 }
 
 
-def describe_change_requests(reviews: list[dict[str, Any]]) -> str:
-    """Name each review by author, id, commit and staleness. Empty when none."""
+def describe_change_requests(reviews: list[dict]) -> str:
+    """Name each review by author, id, commit and staleness.
+
+    Returns:
+        One clause per review, joined by semicolons. Empty when there is none.
+    """
     return "; ".join(
         f"{review['Author']} review {review['ReviewId'] or '<no id>'} "
         f"on {(review['Commit'] or '<no commit>')[:_SHORT_SHA]} "

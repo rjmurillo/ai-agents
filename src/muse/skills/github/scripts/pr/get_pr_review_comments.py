@@ -899,16 +899,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _flag_conflict(args: argparse.Namespace) -> str | None:
-    """Return the message for a flag pair that cannot run together, or None."""
+    """Find a flag pair that cannot run together.
+
+    Returns:
+        The message for the first such pair, or None.
+    """
+    message = None
     if args.exclude_stale and not args.detect_stale:
-        return "--exclude-stale requires --detect-stale"
-    if args.only_stale and not args.detect_stale:
-        return "--only-stale requires --detect-stale"
-    if args.exclude_stale and args.only_stale:
-        return "--exclude-stale and --only-stale are mutually exclusive"
-    if args.bot_only and not args.only_unaddressed:
-        return "--bot-only requires --only-unaddressed"
-    return None
+        message = "--exclude-stale requires --detect-stale"
+    elif args.only_stale and not args.detect_stale:
+        message = "--only-stale requires --detect-stale"
+    elif args.exclude_stale and args.only_stale:
+        message = "--exclude-stale and --only-stale are mutually exclusive"
+    elif args.bot_only and not args.only_unaddressed:
+        message = "--bot-only requires --only-unaddressed"
+    return message
 
 
 # The exit codes `error_and_exit` uses here, per ADR-035.
@@ -929,8 +934,12 @@ def _emit_error(args: argparse.Namespace, message: str, exit_code: int) -> None:
     )
 
 
-def _fetch(args: argparse.Namespace) -> dict[str, Any]:
-    """Resolve the repository and read the comments the flags select."""
+def _fetch(args: argparse.Namespace) -> dict:
+    """Resolve the repository and read the comments the flags select.
+
+    Returns:
+        The document that ``get_pr_review_comments`` builds.
+    """
     assert_gh_authenticated()
 
     resolved = resolve_repo_params(args.owner, args.repo)

@@ -60,11 +60,10 @@ copilot_classify_reviewer_priority = _copilot_mod.classify_reviewer_priority
 
 
 def _payload(capsys):
-    """Return `Data` after a check that stdout holds one success envelope."""
+    # `Data`, after a check that stdout holds one success envelope.
     document = json.loads(capsys.readouterr().out)
-    assert list(document) == ["Success", "Data", "Error", "Metadata"]
-    assert document["Success"] is True
-    assert document["Error"] is None
+    expect_equal(list(document), ["Success", "Data", "Error", "Metadata"])
+    expect_equal((document["Success"], document["Error"]), (True, None))
     return document["Data"]
 
 
@@ -525,114 +524,108 @@ def test_human_comment_is_listed_and_counted(capsys):
     expect("LifecycleState" not in output["Comments"][0], "unexpected LifecycleState")
 
 
-# ---------------------------------------------------------------------------
-# Tests: the output envelope (issue #7849)
-# ---------------------------------------------------------------------------
-
-
-class TestEnvelope:
-    @pytest.mark.parametrize("output_format", ["json", "auto"])
-    def test_success_wraps_the_result(self, output_format, capsys):
-        rc = _run_main(
-            ["--pull-request", "7", "--output-format", output_format],
-            review=[_review_comment(1, "human-dev", "Rename this")],
-        )
-
-        assert rc == 0
-        document = json.loads(capsys.readouterr().out)
-        assert document["Success"] is True
-        assert document["Error"] is None
-        assert document["Data"]["PullRequest"] == 7
-        assert len(document["Data"]["Comments"]) == 1
-        assert document["Metadata"]["Script"] == "get_pr_review_comments.py"
-
-    @pytest.mark.parametrize(
-        ("flags", "message"),
-        [
-            (["--exclude-stale"], "--exclude-stale requires --detect-stale"),
-            (["--only-stale"], "--only-stale requires --detect-stale"),
-            (
-                ["--detect-stale", "--exclude-stale", "--only-stale"],
-                "--exclude-stale and --only-stale are mutually exclusive",
-            ),
-            (["--bot-only"], "--bot-only requires --only-unaddressed"),
-        ],
+@pytest.mark.parametrize("output_format", ["json", "auto"])
+def test_envelope_wraps_a_success(output_format, capsys):
+    rc = _run_main(
+        ["--pull-request", "7", "--output-format", output_format],
+        review=[_review_comment(1, "human-dev", "Rename this")],
     )
-    def test_flag_conflict_prints_an_error_envelope(self, flags, message, capsys):
-        rc = _run_main(["--pull-request", "7", *flags])
 
-        captured = capsys.readouterr()
-        document = json.loads(captured.out)
-        assert rc == 1
-        assert document["Success"] is False
-        assert document["Error"]["Message"] == message
-        assert document["Error"]["Code"] == 1
-        assert document["Error"]["Type"] == "InvalidParams"
-        assert message in captured.err
+    document = json.loads(capsys.readouterr().out)
+    expect_equal((rc, document["Success"], document["Error"]), (0, True, None))
+    expect_equal((document["Data"]["PullRequest"], len(document["Data"]["Comments"])), (7, 1))
+    expect_equal(document["Metadata"]["Script"], "get_pr_review_comments.py")
 
-    @pytest.mark.parametrize("output_format", ["json", "human"])
-    def test_a_gh_timeout_exits_3_and_json_gets_an_envelope(self, output_format, capsys):
-        with (
-            patch("get_pr_review_comments.assert_gh_authenticated"),
-            patch(
-                "get_pr_review_comments.resolve_repo_params",
-                side_effect=subprocess.TimeoutExpired(["gh"], 30),
-            ),
-        ):
-            rc = main(["--pull-request", "7", "--output-format", output_format])
 
-        captured = capsys.readouterr()
-        message = "A gh call for PR #7 passed its 30 second limit."
-        assert rc == 3
-        assert message in captured.err
-        if output_format == "human":
-            assert captured.out == ""
-        else:
-            error = json.loads(captured.out)["Error"]
-            assert (error["Message"], error["Code"], error["Type"]) == (message, 3, "ApiError")
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--exclude-stale"], "--exclude-stale requires --detect-stale"),
+        (["--only-stale"], "--only-stale requires --detect-stale"),
+        (
+            ["--detect-stale", "--exclude-stale", "--only-stale"],
+            "--exclude-stale and --only-stale are mutually exclusive",
+        ),
+        (["--bot-only"], "--bot-only requires --only-unaddressed"),
+    ],
+)
+def test_envelope_reports_a_flag_conflict(flags, message, capsys):
+    rc = _run_main(["--pull-request", "7", *flags])
 
-    @pytest.mark.parametrize(
-        ("code", "error_code", "error_type"),
-        [
-            (1, 1, "InvalidParams"),
-            (3, 3, "ApiError"),
-            (4, 4, "AuthError"),
-            (2, 2, "General"),
-            ("text", 1, "InvalidParams"),
-        ],
-    )
-    def test_fetch_failure_keeps_the_exit_and_prints_an_envelope(
-        self, code, error_code, error_type, capsys
+    captured = capsys.readouterr()
+    document = json.loads(captured.out)
+    error = document["Error"]
+    expect_equal((rc, document["Success"]), (1, False))
+    expect_equal((error["Message"], error["Code"], error["Type"]), (message, 1, "InvalidParams"))
+    expect(message in captured.err, captured.err)
+
+
+_TIMEOUT_MESSAGE = "A gh call for PR #7 passed its 30 second limit."
+
+
+def _run_with_a_gh_timeout(output_format, capsys):
+    with (
+        patch("get_pr_review_comments.assert_gh_authenticated"),
+        patch(
+            "get_pr_review_comments.resolve_repo_params",
+            side_effect=subprocess.TimeoutExpired(["gh"], 30),
+        ),
     ):
-        with (
-            patch(
-                "get_pr_review_comments.assert_gh_authenticated",
-                side_effect=SystemExit(code),
-            ),
-            pytest.raises(SystemExit) as exc,
-        ):
-            main(["--pull-request", "7"])
+        rc = main(["--pull-request", "7", "--output-format", output_format])
+    captured = capsys.readouterr()
+    expect_equal(rc, 3)
+    expect(_TIMEOUT_MESSAGE in captured.err, captured.err)
+    return captured.out
 
-        document = json.loads(capsys.readouterr().out)
-        assert exc.value.code == code
-        assert document["Success"] is False
-        assert document["Error"]["Code"] == error_code
-        assert document["Error"]["Type"] == error_type
-        assert "PR #7" in document["Error"]["Message"]
 
-    def test_human_errors_stay_on_stderr(self, capsys):
-        rc = _run_main(["--pull-request", "7", "--only-stale", "--output-format", "human"])
+def test_envelope_reports_a_gh_timeout(capsys):
+    error = json.loads(_run_with_a_gh_timeout("json", capsys))["Error"]
 
-        captured = capsys.readouterr()
-        assert rc == 1
-        assert captured.out == ""
-        assert "--only-stale requires --detect-stale" in captured.err
+    expect_equal(
+        (error["Message"], error["Code"], error["Type"]), (_TIMEOUT_MESSAGE, 3, "ApiError")
+    )
 
-    def test_human_success_prints_no_envelope(self, capsys):
-        rc = _run_main(
-            ["--pull-request", "7", "--output-format", "human"],
-            review=[_review_comment(1, "human-dev", "Rename this")],
-        )
 
-        assert rc == 0
-        assert capsys.readouterr().out == "PR #7: 1 review comment\n"
+def test_human_output_of_a_gh_timeout_is_empty(capsys):
+    expect_equal(_run_with_a_gh_timeout("human", capsys), "")
+
+
+@pytest.mark.parametrize(
+    ("code", "error_code", "error_type"),
+    [
+        (1, 1, "InvalidParams"),
+        (3, 3, "ApiError"),
+        (4, 4, "AuthError"),
+        (2, 2, "General"),
+        ("text", 1, "InvalidParams"),
+    ],
+)
+def test_envelope_of_a_failed_fetch_keeps_the_exit(code, error_code, error_type, capsys):
+    with (
+        patch("get_pr_review_comments.assert_gh_authenticated", side_effect=SystemExit(code)),
+        pytest.raises(SystemExit) as exc,
+    ):
+        main(["--pull-request", "7"])
+
+    document = json.loads(capsys.readouterr().out)
+    error = document["Error"]
+    expect_equal((exc.value.code, document["Success"]), (code, False))
+    expect_equal((error["Code"], error["Type"]), (error_code, error_type))
+    expect("PR #7" in error["Message"], error["Message"])
+
+
+def test_human_errors_stay_on_stderr(capsys):
+    rc = _run_main(["--pull-request", "7", "--only-stale", "--output-format", "human"])
+
+    captured = capsys.readouterr()
+    expect_equal((rc, captured.out), (1, ""))
+    expect("--only-stale requires --detect-stale" in captured.err, captured.err)
+
+
+def test_human_success_prints_no_envelope(capsys):
+    rc = _run_main(
+        ["--pull-request", "7", "--output-format", "human"],
+        review=[_review_comment(1, "human-dev", "Rename this")],
+    )
+
+    expect_equal((rc, capsys.readouterr().out), (0, "PR #7: 1 review comment\n"))

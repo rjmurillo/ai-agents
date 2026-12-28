@@ -150,12 +150,13 @@ def test_a_failed_ruleset_lookup_on_a_blocked_pr_still_exits_1(ruleset, capsys):
     _check((exit_code, reasons), (1, [_NO_RULESET, _UNKNOWN]))
 
 
-def test_the_query_reads_the_review_decision():
+def test_the_query_reads_the_review_decision_and_reviews():
     with patch("test_pr_merge_ready.gh_graphql", return_value=_payload()) as graphql:
         check_merge_readiness("o", "r", 42)
 
     (query, *_), _ = graphql.call_args
-    _check((query.count("reviewDecision"),), (1,))
+    wanted = ("reviewDecision", "latestOpinionatedReviews(first: 100)")
+    _check([query.count(field) for field in wanted], [1, 1])
 
 
 def _reviewed(decision: str | None, *reviews: dict) -> dict:
@@ -196,8 +197,3 @@ _NEXT_STEP = ". Run detect_stale_bot_review.py for the next step"
 )
 def test_a_change_request_names_the_review(pr_data: dict, expected: list[str]) -> None:
     _check(_verdict(pr_data), (expected, False))
-
-
-def test_the_query_asks_for_the_latest_deciding_reviews() -> None:
-    wanted = "latestOpinionatedReviews(first: 100)"
-    _check((wanted in _mod._MERGE_READY_QUERY,), (True,))

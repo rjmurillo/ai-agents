@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
 from tests.test_detect_stale_bot_review import (
     _MODULE,
     CODERABBIT,
@@ -313,36 +314,52 @@ class TestMain:
         fake = _siblings(_pr(), (0, _checks()), [_stale_cr(), rereview], [])
         assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
         out = capsys.readouterr().out
-        assert "[WARNING] PR #7: DISMISSAL_HANDOFF" in out
+        expect("[WARNING] PR #7: DISMISSAL_HANDOFF" in out, out)
         assert "dismiss_pr_review.py" in out
 
-    def test_human_format_names_the_reasons_and_the_next_step(self, capsys):
-        """PR #7730: a blocked PR read as `[PASS] PR #7730: NOT_READY`."""
-        fake = _siblings(_pr(), (1, _checks("FAILURE", False)), [_stale_cr()], [])
-        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
-        out = capsys.readouterr().out
-        assert "[WARNING] PR #7: NOT_READY" in out
-        assert "[PASS]" not in out
-        assert "Reason: CI is not passing\n" in out
-        assert f"{CODERABBIT}: REQUEST_REREVIEW (review 100)" in out
-        assert "re-review trigger: @coderabbitai review\n" in out
 
-    def test_human_format_omits_a_trigger_the_bot_does_not_have(self, capsys):
-        fake = _siblings(_pr(), (0, _checks()), [_stale_cr("other[bot]")], [])
-        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
-        out = capsys.readouterr().out
-        assert "other[bot]: DISMISSAL_HANDOFF (review 100)" in out
-        assert "re-review trigger" not in out
+_AS_TEXT = ["--pull-request", "7", "--output-format", "human"]
 
-    def test_human_format_passes_without_a_bot_blocker(self, capsys):
-        fake = _siblings(_pr(), (0, _checks()), [], [])
-        assert _run_main(fake, ["--pull-request", "7", "--output-format", "human"]) == 0
-        assert capsys.readouterr().out.count("\n") == 1
 
-    def test_json_format_prints_only_the_envelope(self, capsys):
-        fake = _siblings(_pr(), (1, _checks("FAILURE", False)), [_stale_cr()], [])
-        assert _run_main(fake) == 0
-        assert json.loads(capsys.readouterr().out)["Data"]["reasons"] == ["CI is not passing"]
+def test_text_names_the_reasons_and_the_next_step(capsys):
+    # PR #7730: a blocked PR read as `[PASS] PR #7730: NOT_READY`.
+    fake = _siblings(_pr(), (1, _checks("FAILURE", all_passing=False)), [_stale_cr()], [])
+
+    expect_equal(_run_main(fake, _AS_TEXT), 0)
+
+    out = capsys.readouterr().out
+    for part in (
+        "[WARNING] PR #7: NOT_READY",
+        "Reason: CI is not passing\n",
+        f"{CODERABBIT}: REQUEST_REREVIEW (review 100)",
+        "re-review trigger: @coderabbitai review\n",
+    ):
+        expect(part in out, out)
+    expect("[PASS]" not in out, out)
+
+
+def test_text_omits_a_trigger_the_bot_does_not_have(capsys):
+    fake = _siblings(_pr(), (0, _checks()), [_stale_cr("other[bot]")], [])
+
+    expect_equal(_run_main(fake, _AS_TEXT), 0)
+
+    out = capsys.readouterr().out
+    expect("other[bot]: DISMISSAL_HANDOFF (review 100)" in out, out)
+    expect("re-review trigger" not in out, out)
+
+
+def test_text_passes_without_a_bot_blocker(capsys):
+    fake = _siblings(_pr(), (0, _checks()), [], [])
+
+    expect_equal(_run_main(fake, _AS_TEXT), 0)
+    expect_equal(capsys.readouterr().out.count("\n"), 1)
+
+
+def test_json_prints_only_the_envelope(capsys):
+    fake = _siblings(_pr(), (1, _checks("FAILURE", all_passing=False)), [_stale_cr()], [])
+
+    expect_equal(_run_main(fake), 0)
+    expect_equal(json.loads(capsys.readouterr().out)["Data"]["reasons"], ["CI is not passing"])
 
 
 class TestRunSibling:

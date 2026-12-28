@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.lib.expectations import expect_equal
+from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
 
 _mod = import_skill_script(
@@ -29,7 +29,7 @@ def review_node(
         "fullDatabaseId": review_id,
         "state": state,
         "author": {"__typename": kind, "login": login},
-        "commit": None if commit is None else {"oid": commit},
+        "commit": {"oid": commit} if commit is not None else None,
     }
 
 
@@ -105,7 +105,8 @@ def test_an_unknown_commit_or_head_leaves_staleness_unknown(commit, head):
     reviews = change_request_reviews(_pr(review_node(commit=commit), head=head))
 
     expect_equal(reviews[0]["IsStale"], None)
-    expect_equal("(stale or fresh unknown)" in describe_change_requests(reviews), True)
+    text = describe_change_requests(reviews)
+    expect("(stale or fresh unknown)" in text, text)
 
 
 def test_a_deleted_author_and_a_missing_id_still_name_the_review():
@@ -115,7 +116,8 @@ def test_a_deleted_author_and_a_missing_id_still_name_the_review():
     reviews = change_request_reviews(_pr(node))
 
     expect_equal((reviews[0]["Author"], reviews[0]["ReviewId"]), ("ghost", None))
-    expect_equal(describe_change_requests(reviews).startswith("ghost review <no id> on"), True)
+    text = describe_change_requests(reviews)
+    expect(text.startswith("ghost review <no id> on"), text)
 
 
 @pytest.mark.parametrize("pr", [{}, {"latestOpinionatedReviews": None}, _pr()])

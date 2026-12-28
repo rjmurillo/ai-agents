@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.lib.expectations import expect, expect_equal
 from tests.test_change_request_reviews import HEAD, OLD, review_node
 
 # ---------------------------------------------------------------------------
@@ -1202,7 +1203,8 @@ class TestReviewDecisionDiagnose:
 
 class TestReviewDecisionFetch:
     def test_query_requests_review_decision(self):
-        assert "reviewDecision" in _mod._PR_QUERY
+        wanted = ("reviewDecision", "headRefOid", "latestOpinionatedReviews(first: 100)")
+        assert [field for field in wanted if field not in _mod._PR_QUERY] == []
 
     def test_fetch_returns_decision(self):
         gql = _gql_pr(review_decision="CHANGES_REQUESTED")
@@ -1570,27 +1572,30 @@ class TestReviewDecisionMain:
             capsys, decision="CHANGES_REQUESTED", rule=True, reviews=[review_node()]
         )
         data = json.loads(out)["Data"]
-        assert rc == 1
-        assert data["HasBlocker"] is True
-        assert data["ChangesRequestedReviews"] == [
-            {
-                "Author": "coderabbitai[bot]",
-                "IsBot": True,
-                "ReviewId": 6094621176,
-                "Commit": OLD,
-                "IsStale": True,
-            }
-        ]
+        expect_equal((rc, data["HasBlocker"]), (1, True))
+        expect_equal(
+            data["ChangesRequestedReviews"],
+            [
+                {
+                    "Author": "coderabbitai[bot]",
+                    "IsBot": True,
+                    "ReviewId": 6094621176,
+                    "Commit": OLD,
+                    "IsStale": True,
+                }
+            ],
+        )
 
     def test_a_stale_bot_review_is_named_in_the_human_summary(self, capsys):
         rc, out, err, _ = self._run(
             capsys, decision="CHANGES_REQUESTED", rule=True, reviews=[review_node()], fmt="human"
         )
-        assert rc == 1
-        assert (
+        named = (
             "a review requesting changes: coderabbitai[bot] review 6094621176 on 9def445636 "
             "(stale: head moved past it)"
-        ) in out + err
+        )
+        expect_equal(rc, 1)
+        expect(named in out + err, out + err)
 
     @pytest.mark.parametrize(("decision", "state"), [("APPROVED", "APPROVED"), (None, "COMMENTED")])
     def test_an_approved_or_commented_bot_review_is_no_blocker(self, decision, state, capsys):
@@ -1598,13 +1603,7 @@ class TestReviewDecisionMain:
             capsys, decision=decision, rule=True, reviews=[review_node(state)]
         )
         data = json.loads(out)["Data"]
-        assert rc == 0
-        assert data["HasBlocker"] is False
-        assert data["ChangesRequestedReviews"] == []
-
-    def test_the_query_asks_for_the_latest_deciding_reviews(self):
-        assert "latestOpinionatedReviews(first: 100)" in _mod._PR_QUERY
-        assert "headRefOid" in _mod._PR_QUERY
+        expect_equal((rc, data["HasBlocker"], data["ChangesRequestedReviews"]), (0, False, []))
 
     def test_output_contract_keeps_old_keys_and_adds_four(self, capsys):
         _, out, _, _ = self._run(capsys, decision="APPROVED", rule=True)
