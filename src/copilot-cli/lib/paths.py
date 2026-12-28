@@ -102,7 +102,8 @@ def _normalize_relpath(relpath: str | Path) -> Path:
     """
     raw = os.fspath(relpath)
     if "\0" in raw:
-        raise ValueError(f"relpath must not contain a NUL byte: {relpath!r}")
+        message = f"relpath must not contain a NUL byte: {relpath!r}"
+        raise ValueError(message)
     rel = Path(raw)
     if str(rel) == ".":
         raise ValueError(f"relpath must not be empty or '.': {relpath!r}")

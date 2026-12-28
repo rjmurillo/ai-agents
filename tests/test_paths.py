@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PATHS_MODULE = REPO_ROOT / ".claude" / "lib" / "paths.py"
 # No generator writes the Copilot copy, so a fix to one file can miss the other.
@@ -49,7 +51,7 @@ def paths():
 
 @pytest.fixture(params=[PATHS_MODULE, COPILOT_PATHS_MODULE], ids=["claude", "copilot"])
 def each_paths(request: pytest.FixtureRequest):
-    """Both hand-maintained copies, for checks that must hold in each."""
+    # Both hand-maintained copies, for checks that must hold in each.
     return _load_paths(request.param)
 
 
@@ -268,7 +270,7 @@ def test_skill_resource_rejects_absolute_skill(each_paths) -> None:
 
 
 def test_skill_resource_rejects_skill_parent_traversal(each_paths) -> None:
-    with pytest.raises(ValueError, match="'..'"):
+    with pytest.raises(ValueError, match=r"'\.\.'"):
         each_paths.resolve_skill_resource("../escape", "secret.md")
 
 
@@ -334,14 +336,17 @@ def test_skill_name_rejects_nul_byte(each_paths) -> None:
 
 
 @pytest.mark.parametrize("ok", ["pr:123", "logs/pr:123", "a.b/c", Path("scripts/s.py")])
-def test_relpath_keeps_relative_names_that_have_no_drive(each_paths, ok: str | Path) -> None:
+def test_relpath_keeps_relative_names_that_have_no_drive(
+    each_paths, ok: str | Path, tmp_path: Path
+) -> None:
     # A colon is a drive mark only after a single leading character.
-    assert each_paths._normalize_relpath(ok) == Path(ok)
+    root = each_paths.artifact_dir("x", base=tmp_path).parent
+    expect_equal(each_paths.artifact_dir(ok, base=tmp_path), root / ok)
 
 
 @pytest.mark.parametrize("bad", ["..\\..\\x", "logs\\..\\..\\x"])
 def test_relpath_rejects_backslash_traversal_on_every_host(each_paths, bad: str) -> None:
-    with pytest.raises(ValueError, match="'..'"):
+    with pytest.raises(ValueError, match=r"'\.\.'"):
         each_paths.artifact_dir(bad)
 
 
