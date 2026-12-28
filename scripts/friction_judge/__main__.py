@@ -8,7 +8,7 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
     uv run --frozen python -m scripts.friction_judge queue
     uv run --frozen python -m scripts.friction_judge recurrence --key KEY [--since ISO]
-        [--until ISO]
+        [--until ISO] [--sessions N]
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
 queue health line, the drift findings, the unmilestoned issues, the orphan candidates,
@@ -161,7 +161,8 @@ def _pattern_report(
         raise cycle.CycleError(str(exc), 2) from exc
     except GitHubError as exc:
         message = f"GitHub failed while counting: {exc}"
-        raise cycle.CycleError(message, 3) from exc
+        code = queue_health.AUTH_EXIT if exc.exit_code == queue_health.AUTH_EXIT else 3
+        raise cycle.CycleError(message, code) from exc
 
 
 def _dispatch(

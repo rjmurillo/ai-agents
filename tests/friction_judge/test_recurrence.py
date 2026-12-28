@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 USAGE_EXIT = 2
 EXTERNAL_EXIT = 3
+AUTH_EXIT = 4
 
 
 def test_ten_failing_sessions_in_thirty_become_ready_on_the_count_path(factory: Judge) -> None:
@@ -295,11 +296,12 @@ def test_recurrence_command_exit_codes(
     expect_equal(judge.main(["recurrence", *args]), code)
 
 
-def test_a_github_failure_stops_the_count(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("code", [EXTERNAL_EXIT, AUTH_EXIT])
+def test_a_github_failure_stops_the_count(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
     gh = FakeGitHub()
-    gh.fail = True
+    monkeypatch.setattr(gh, "list_issues", Mock(side_effect=GitHubError("no", exit_code=code)))
     monkeypatch.setattr(judge, "GitHub", lambda *_, **__: gh)
-    expect_equal(judge.main(["recurrence", "--key", KEY]), EXTERNAL_EXIT)
+    expect_equal(judge.main(["recurrence", "--key", KEY]), code)
 
 
 def test_scan_stops_when_the_closed_issues_cannot_be_read(

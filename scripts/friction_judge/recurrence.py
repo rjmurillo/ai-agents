@@ -148,7 +148,7 @@ def restarts_between(
     restarts: dict[str, str] = {}
     for issue in gh.list_issues(label=label, state="closed"):
         closed = issue.get("closedAt") or ""
-        if not start <= closed <= end or not trusted.trusts(issue.get("author", "")):
+        if not start <= closed < end or not trusted.trusts(issue.get("author", "")):
             continue
         if key := held_pattern(gh.issue_body(int(issue["number"]))):
             restarts[key] = max(closed, restarts.get(key, ""))

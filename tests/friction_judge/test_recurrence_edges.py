@@ -40,7 +40,8 @@ def test_the_count_before_a_merge_stays_the_same_after_the_issue_closes(
     run_cycles(factory, late=10, passed=20)
     merged = iso_z(factory.now)
     factory.run(Scored("after", LATE), Scored("clean"))
-    factory.gh.close(ISSUE, iso_z(factory.now))
+    # A close in the second of the merge still belongs to the time after it.
+    factory.gh.close(ISSUE, merged)
     monkeypatch.setattr(judge, "GitHub", lambda *_, **__: factory.gh)
     expect_equal(judge.main(["recurrence", "--key", KEY, "--until", merged]), 0)
     report = json.loads(capsys.readouterr().out)
