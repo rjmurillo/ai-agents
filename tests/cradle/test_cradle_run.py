@@ -24,7 +24,7 @@ from scripts.cradle.run import (
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario
 from scripts.cradle.stream import Transcript, read_transcript
-from scripts.cradle.tree import Finished, collect_result, copied_to, launch, own_git, prepare
+from scripts.cradle.tree import Finished, Limit, collect_result, copied_to, launch, own_git, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import (
@@ -38,8 +38,6 @@ from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from scripts.cradle.record import Record
 
 FILES = {
@@ -181,7 +179,7 @@ def test_the_result_is_the_tree_that_the_worker_left(
     scratch.mkdir()
     issue = ("one", "owner/name", 7, "Title", "Body")
     prepare(repo, Scenario(*issue, base, base, ("t.py",), ("t::a",)), work)
-    expect_equal(launch(["sh", "-c", f"cd {work}; {change}"], "", scratch, 10).code, 0)
+    expect_equal(launch(["sh", "-c", f"cd {work}; {change}"], "", scratch, Limit(10)).code, 0)
     result = collect_result(repo, base, work, scratch)
     found = listed(scratch / "result", result["tree_sha"])
     expect_equal(found, want.split("|") if isinstance(want, str) else want)
@@ -197,7 +195,7 @@ def test_the_files_move_so_a_large_cache_needs_no_second_place(bench: Bench) -> 
 
 def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
     doors = "for door in '>' '<' '<>'; do (eval \"exec 3$door/proc/$$/fd/1\") || echo shut; done"
-    done = launch(["sh", "-c", f"echo first; {doors} 2>/dev/null"], "", tmp_path, 10)
+    done = launch(["sh", "-c", f"echo first; {doors} 2>/dev/null"], "", tmp_path, Limit(10))
     expect_equal((done.code, done.stream), (0, b"first\n" + 3 * b"shut\n"))
 
 
@@ -205,7 +203,7 @@ LONG_THEN_HANG = "yes 0123456789 | head -c 20000000; exec sleep 30"
 
 
 def test_a_killed_run_keeps_the_end_of_a_long_output(tmp_path: Path) -> None:
-    done = launch(["sh", "-c", LONG_THEN_HANG], "", tmp_path, 2)
+    done = launch(["sh", "-c", LONG_THEN_HANG], "", tmp_path, Limit(2))
     expect_equal((done.code, done.fault), (None, ""))
     expect(len(done.stream) > len(b"0123456789\n") * 1000, "the output is short")
     whole = b"0123456789\n" * (len(done.stream) // 11 + 1)
@@ -213,12 +211,12 @@ def test_a_killed_run_keeps_the_end_of_a_long_output(tmp_path: Path) -> None:
 
 
 def test_a_long_output_arrives_whole(tmp_path: Path) -> None:
-    done = launch(["head", "-c", "3000000", "/dev/zero"], "", tmp_path, 30)
+    done = launch(["head", "-c", "3000000", "/dev/zero"], "", tmp_path, Limit(30))
     expect_equal((done.code, len(done.stream)), (0, 3_000_000))
 
 
 def test_a_killed_run_keeps_its_output(tmp_path: Path) -> None:
-    done = launch(["sh", "-c", "cat; echo err >&2; exec sleep 30"], "in\n", tmp_path, 0.5)
+    done = launch(["sh", "-c", "cat; echo err >&2; exec sleep 30"], "in\n", tmp_path, Limit(0.5))
     expect_equal((done.code, done.stream, done.stderr), (None, b"in\n", "err\n"))
 
 
@@ -227,7 +225,7 @@ def test_an_endless_output_ends_the_run_as_a_fault_of_the_host(
 ) -> None:
     limit = 1_000_000
     monkeypatch.setattr(tree, "MAX_OUTPUT_BYTES", limit)
-    done = launch(["sh", "-c", "exec yes"], "", tmp_path, 30)
+    done = launch(["sh", "-c", "exec yes"], "", tmp_path, Limit(30))
     expect(done.code not in {0, None}, f"the command ran on: {done.code}")
     expect(len(done.stream) <= limit, "the output has no limit")
     status, why = judge_status(done, read_transcript(b""), GatewayLog(9))
@@ -252,20 +250,20 @@ def test_a_git_output_that_is_not_whole_is_an_error(
 
 
 def test_a_command_ends_with_its_own_code(tmp_path: Path) -> None:
-    expect_equal(launch(["sh", "-c", "exit 7"], "", tmp_path, 10).code, 7)
+    expect_equal(launch(["sh", "-c", "exit 7"], "", tmp_path, Limit(10)).code, 7)
 
 
 def test_the_host_environment_does_not_reach_a_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CRADLE_CANARY", "canary")
-    seen = launch(["env"], "", tmp_path, 10).stream.decode()
+    seen = launch(["env"], "", tmp_path, Limit(10)).stream.decode()
     expect("canary" not in seen, seen)
 
 
 def test_a_command_that_cannot_start_is_no_timeout(tmp_path: Path) -> None:
     with pytest.raises(CradleError):
-        launch(["true"] * 3_000_000, "", tmp_path, 10)
+        launch(["true"] * 3_000_000, "", tmp_path, Limit(10))
 
 
 def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
@@ -338,7 +336,7 @@ def test_a_leaked_token_is_found_in_a_diff_that_is_not_text() -> None:
 
 def test_the_run_folder_is_not_the_callers(tmp_path: Path) -> None:
     before = Path.cwd()
-    seen = launch(["pwd"], "", tmp_path, 10).stream.decode().strip()
+    seen = launch(["pwd"], "", tmp_path, Limit(10)).stream.decode().strip()
     expect_equal((Path(seen).resolve(), Path.cwd()), (tmp_path.resolve(), before))
 
 
@@ -433,35 +431,23 @@ def test_a_hub_address_that_is_no_url_is_bad_input(url: str) -> None:
 
 
 MIXED = '{"type": "system", "subtype": "init", "tools": ["Bash", 1], "skills": []}'
-CALL = '{"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": {"x": @}}'
-DEEP = f'{{"type": "assistant", "message": {{"content": [{CALL}]}}}}'
-
-
-def too_deep() -> str:
-    """Find a value that Python reads but cannot write.
-
-    The size of the stack sets both limits. The read limit is about 13% higher.
-
-    Returns:
-        An event of the stream that holds such a value.
-    """
-    depth = 10_000
-    while True:
-        value = "[" * depth + "]" * depth
-        held = json.loads(value)
-        try:
-            json.dumps(held)
-        except RecursionError:
-            return DEEP.replace("@", value)
-        depth += depth // 20
 
 
 @needs_sandbox
-@pytest.mark.parametrize("odd", [lambda: MIXED, too_deep], ids=["mixed-types", "too-deep"])
+@pytest.mark.parametrize("deep", [False, True], ids=["mixed-types", "too-deep"])
 def test_a_paid_run_is_kept_when_its_stream_is_odd(
-    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, odd: Callable[[], str]
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, deep: bool
 ) -> None:
-    record = fake_worker_record(bench, tmp_path, monkeypatch, odd())[0]
+    def write(record: Record, token: str) -> Record:
+        # The size of the stack sets the depth that JSON can write, so no fixed depth works.
+        if record["actions"]:
+            message = "too deep"
+            raise RecursionError(message)
+        return publishable(record, token)
+
+    if deep:
+        monkeypatch.setattr(run, "publishable", write)
+    record = fake_worker_record(bench, tmp_path, monkeypatch, "" if deep else MIXED)[0]
     expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
     expect("the stream is unreadable" in record["status_detail"], record["status_detail"])
     expect_equal((len(record["requests"]), record["result"]["changed_paths"]), (1, ["brief.txt"]))

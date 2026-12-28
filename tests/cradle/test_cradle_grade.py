@@ -13,7 +13,7 @@ from scripts.cradle.grade import displaces, grade_record, scenario_tests
 from scripts.cradle.record import STORE, load
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario, find_scenario
-from scripts.cradle.tree import collect_result, launch, prepare
+from scripts.cradle.tree import Limit, collect_result, launch, prepare
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import make_record, needs_sandbox
 from tests.eval.oneshot_cases_support import commit, make_repo
@@ -140,7 +140,7 @@ def test_a_solution_may_change_the_kind_of_a_path(lab: Lab, change: str) -> None
     (lab.scratch / "right").write_text(RIGHT, encoding="utf-8")
     shell = lab.scratch / "shell"
     shell.mkdir()
-    expect_equal(launch(["sh", "-ec", f"cd {work}; {change}"], "", shell, 10).code, 0)
+    expect_equal(launch(["sh", "-ec", f"cd {work}; {change}"], "", shell, Limit(10)).code, 0)
     grade = grade_record(lab.finish(work), lab.scenario, VENV, lab.repo)
     expect_equal((grade.accepted, grade.reason), (True, grade.reason))
 

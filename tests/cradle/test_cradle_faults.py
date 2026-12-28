@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
-from scripts.cradle.tree import launch
+from scripts.cradle.tree import Limit, held_interrupt, launch
 from tests.cradle.cradle_helpers import STREAM, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
 
@@ -183,23 +183,37 @@ def test_a_token_count_needs_no_reply_limit(tmp_path: Path, longest: str | int |
     expect_equal((log.requests, log.counts), ([], 1))
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot signal one thread")
-def test_ctrl_c_stops_a_run_and_keeps_its_output(
-    tmp_path: Path,
-) -> None:
-    before = signal.signal(signal.SIGINT, signal.default_int_handler)
-    main, limit = threading.main_thread().ident or 0, 20
+@pytest.mark.parametrize("before", [True, False], ids=["before-the-start", "while-it-runs"])
+def test_a_stopped_command_keeps_its_output(tmp_path: Path, *, before: bool) -> None:
+    stop, limit = threading.Event(), 20
 
     def press() -> None:
         wait_until((tmp_path / "ready").exists)
-        signal.pthread_kill(main, signal.SIGINT)
+        stop.set()
 
     person = threading.Thread(target=press)
-    person.start()
-    try:
-        done = launch(["sh", "-c", "echo paid; : >ready; exec sleep 30"], "", tmp_path, limit)
-    finally:
-        person.join()
-        signal.signal(signal.SIGINT, before)
-    expect_equal((done.code, done.stream, done.fault), (None, b"paid\n", "Ctrl+C stopped the run"))
+    if before:
+        stop.set()
+    else:
+        person.start()
+    argv = ["sh", "-c", "echo paid; : >ready; exec sleep 30"]
+    done = launch(argv, "", tmp_path, Limit(limit, stop))
+    expect_equal((done.code, done.fault), (None, "Ctrl+C stopped the run"))
+    expect(before or done.stream == b"paid\n", f"the output is {done.stream!r}")
     expect(done.wall_seconds < limit, "the command ran on")
+
+
+def test_only_the_second_ctrl_c_interrupts() -> None:
+    old = signal.getsignal(signal.SIGINT)
+    with held_interrupt() as stop:
+        expect(not stop.is_set(), "nobody pressed yet")
+        signal.raise_signal(signal.SIGINT)
+        expect(stop.is_set(), "the first press is lost")
+        with pytest.raises(KeyboardInterrupt):
+            signal.raise_signal(signal.SIGINT)
+    expect_equal(signal.getsignal(signal.SIGINT), old)
+
+
+def test_a_command_has_its_own_session(tmp_path: Path) -> None:
+    code = "import os; print(os.getsid(0) == os.getpid())"
+    expect_equal(launch([sys.executable, "-c", code], "", tmp_path, Limit(20)).stream, b"True\n")

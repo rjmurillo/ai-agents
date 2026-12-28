@@ -15,13 +15,13 @@ from scripts.cradle.proxy import GatewayLog, serving
 from scripts.cradle.record import HTTP_OK, REPO_ROOT, SCHEMA_VERSION, TOKEN_FIELDS, Record
 from scripts.cradle.sandbox import CradleError, Sandbox, check_sandbox, read_upstream
 from scripts.cradle.stream import read_transcript
-from scripts.cradle.tree import Finished, collect_result, launch, prepare
+from scripts.cradle.tree import Finished, Limit, collect_result, launch, prepare
 from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from threading import Event
 
-    from scripts.cradle.proxy import Upstream
     from scripts.cradle.scenario import Scenario
     from scripts.cradle.stream import Transcript
     from scripts.friction_judge.schema import JsonValue
@@ -209,16 +209,19 @@ class _Work(NamedTuple):
     result: Record
     started_at: str
     ended_at: str
+    token: str
 
 
 def _work(
-    scenario: Scenario, subject: Subject, venv: Path, repo: Path, upstream: Upstream
+    scenario: Scenario, subject: Subject, venv: Path, repo: Path, stop: Event | None
 ) -> _Work:
     """Run the worker process in a folder that is gone afterwards.
 
     Returns:
         What it left behind.
     """
+    upstream = read_upstream(os.environ)
+    check_sandbox()
     log = GatewayLog(subject.max_requests, 2 * subject.max_budget_usd * UNITS_PER_USD)
     brief = scenario.brief()
     with tempfile.TemporaryDirectory(prefix="cradle-", ignore_cleanup_errors=True) as folder:
@@ -234,14 +237,14 @@ def _work(
         argv = box.argv(["env", *settings, *worker_argv(subject)])
         started_at = _now()
         with serving(box.socket, upstream, log):
-            done = launch(argv, brief, control, subject.timeout)
+            done = launch(argv, brief, control, Limit(subject.timeout, stop))
         ended_at = _now()
         try:
             result = collect_result(repo, scenario.base_sha, workspace, scratch)
         except (CradleError, SandboxError, OSError) as exc:
             # The run is paid for, so keep the rest of the record.
             result = {**NO_RESULT, "error": str(exc)[:300]}
-    return _Work(brief, done, log, result, started_at, ended_at)
+    return _Work(brief, done, log, result, started_at, ended_at, upstream.token)
 
 
 def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript) -> Record:
@@ -292,22 +295,24 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
 
 
 def run_scenario(
-    scenario: Scenario, subject: Subject, venv: Path, repo: Path = REPO_ROOT
+    scenario: Scenario,
+    subject: Subject,
+    venv: Path,
+    repo: Path = REPO_ROOT,
+    stop: Event | None = None,
 ) -> Record:
-    """Run one worker copy from launch base to record.
+    """Run one worker copy from launch base to record. ``stop`` ends the worker early.
 
     Returns:
         The run record.
     """
-    upstream = read_upstream(os.environ)
-    check_sandbox()
-    work = _work(scenario, subject, venv, repo, upstream)
+    work = _work(scenario, subject, venv, repo, stop)
     try:
         record = _fill(scenario, subject, work, read_transcript(work.done.stream))
-        return publishable(record, upstream.token)
+        return publishable(record, work.token)
     except UNREADABLE as exc:
         # The run is paid for, so keep the files and the host's own log of the calls.
         record = _fill(scenario, subject, work, read_transcript(b""))
         record["status"] = "infrastructure_error"
         record["status_detail"] = f"the stream is unreadable: {type(exc).__name__}: {exc}"[:300]
-        return publishable(record, upstream.token)
+        return publishable(record, work.token)

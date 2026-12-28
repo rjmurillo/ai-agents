@@ -30,6 +30,7 @@ from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
 from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import NAME, find_scenario
+from scripts.cradle.tree import held_interrupt
 from scripts.eval.actionability_io import atomic_write_text
 from scripts.oneshot_cases.sandbox import SandboxError
 
@@ -120,8 +121,10 @@ def _run(args: argparse.Namespace) -> int:
         message = f"--out {args.out} is a folder, and it must be a file"
         raise CradleError(message)
     subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
-    record = run_scenario(find_scenario(args.scenario), subject, args.venv)
-    out = _keep(record, args.out)
+    scenario = find_scenario(args.scenario)
+    with held_interrupt() as stop:
+        record = run_scenario(scenario, subject, args.venv, REPO_ROOT, stop)
+        out = _keep(record, args.out)
     usage = record["usage"]
     print(f"{record['status']}: {len(record['actions'])} actions, {usage['cost_usd']} USD, {out}")
     if record["status_detail"]:

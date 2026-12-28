@@ -10,6 +10,7 @@ import asyncio
 import base64
 import os
 import shutil
+import signal
 import socket
 import stat
 import tempfile
@@ -30,6 +31,7 @@ from scripts.oneshot_cases.sandbox import (
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
+    from types import FrameType
 
     from scripts.cradle.record import Record
     from scripts.cradle.scenario import Scenario
@@ -37,6 +39,8 @@ if TYPE_CHECKING:
 GIT_TIMEOUT_SECONDS = 180.0
 #: How long the last output may take to arrive after a command ends.
 DRAIN_SECONDS = 30.0
+#: How often a command that runs is checked for a Ctrl+C.
+STOP_CHECK_SECONDS = 0.2
 CHUNK = 65536
 #: The log of a long run is a few MB. The host reads it whole.
 MAX_OUTPUT_BYTES = 256 * 1024 * 1024
@@ -106,10 +110,45 @@ class Setup(NamedTuple):
     stderr: int
 
 
-async def _wait_for(
-    command: Sequence[str], limit: float, setup: Setup, faults: list[str]
-) -> int | None:
-    """Run a command to its end, to the time limit, or to a Ctrl+C.
+class Limit(NamedTuple):
+    """When the host stops a command: after some time, or when ``stop`` is set."""
+
+    seconds: float
+    stop: threading.Event | None = None
+
+    def reached(self) -> bool:
+        """
+        Returns:
+            Whether somebody asked for the stop.
+        """
+        return self.stop is not None and self.stop.is_set()
+
+
+@contextmanager
+def held_interrupt() -> Generator[threading.Event]:
+    """Turn the first Ctrl+C into a flag, so a paid run can still write its record.
+
+    A second Ctrl+C stops the command at once.
+
+    Yields:
+        The flag.
+    """
+    stop = threading.Event()
+
+    def press(*_: int | FrameType | None) -> None:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        stop.set()
+
+    before = signal.signal(signal.SIGINT, press)
+    try:
+        yield stop
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+async def _wait_for(command: Sequence[str], limit: Limit, setup: Setup) -> int | None:
+    """Run a command to its end or to its limit.
 
     Returns:
         The exit code, or None when the host stopped the command.
@@ -121,29 +160,32 @@ async def _wait_for(
         stderr=setup.stderr,
         cwd=setup.folder,
         env=setup.env,
+        # A Ctrl+C in a terminal goes to the whole session. Only this process may get it.
+        start_new_session=True,
     )
-    try:
-        return await asyncio.wait_for(process.wait(), limit)
-    except (TimeoutError, asyncio.CancelledError) as exc:
-        if isinstance(exc, asyncio.CancelledError):
-            # Python cancels the wait on a Ctrl+C. The run is paid for, so keep its output.
-            faults.append("Ctrl+C stopped the run")
+    end = asyncio.ensure_future(process.wait())
+    late = time.monotonic() + limit.seconds
+    while not (end.done() or limit.reached()) and (left := late - time.monotonic()) > 0:
+        await asyncio.wait({end}, timeout=min(left, STOP_CHECK_SECONDS))
+    stopped = not end.done()
+    if stopped:
         with suppress(ProcessLookupError):
             process.kill()
-        await process.wait()
-        return None
+        await end
+    return None if stopped else end.result()
 
 
 def launch(
     argv: Sequence[str],
     brief: str,
     folder: Path,
-    timeout: float,
+    limit: Limit,
     extra: Mapping[str, str] = NO_EXTRA,
 ) -> Finished:
     """Run a host command with its input and its output in files of ``folder``.
 
-    The output is on disk as it comes, so a killed run keeps what it wrote.
+    The output is on disk as it comes, so a killed run keeps what it wrote. A command
+    that ``limit.stop`` ended has a fault.
 
     Returns:
         How the command ended.
@@ -165,10 +207,12 @@ def launch(
     ):
         setup = Setup(folder, env, *(end.fileno() for end in (stdin, out, err)))
         try:
-            code = asyncio.run(_wait_for(argv, timeout, setup, faults))
+            code = asyncio.run(_wait_for(argv, limit, setup))
         except OSError as exc:
             message = f"{argv[0]} did not start: {type(exc).__name__}"
             raise CradleError(message) from exc
+        if limit.reached():
+            faults.append("Ctrl+C stopped the run")
     wall = round(time.monotonic() - started, 1)
     stderr = warned.read_text("utf-8", "replace")
     return Finished(code, said.read_bytes(), stderr, wall, "; ".join(faults))
@@ -217,7 +261,11 @@ def own_git(tree: Path, *args: str, extra: Mapping[str, str] = NO_EXTRA) -> byte
     env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **extra}
     with tempfile.TemporaryDirectory(prefix="cradle-git-") as folder:
         done = launch(
-            ["git", *ANY_NAME, "-C", str(tree), *args], "", Path(folder), GIT_TIMEOUT_SECONDS, env
+            ["git", *ANY_NAME, "-C", str(tree), *args],
+            "",
+            Path(folder),
+            Limit(GIT_TIMEOUT_SECONDS),
+            env,
         )
     if done.code != 0:
         message = f"git {args[0]} exited {done.code}: {done.stderr[-300:]}"

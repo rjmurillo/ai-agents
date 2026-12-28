@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import signal
 import tempfile
 from typing import TYPE_CHECKING
 
@@ -18,6 +19,7 @@ from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from threading import Event
 
     from scripts.cradle.record import Record
 
@@ -79,6 +81,21 @@ def test_a_paid_run_that_no_folder_takes_is_reported(
     monkeypatch.setattr(tempfile, "tempdir", str(shut))
     expect_equal(cli.main(["run", KNOWN]), 2)
     expect("no place takes the record" in capsys.readouterr().err, "the loss is silent")
+
+
+def test_ctrl_c_during_a_run_still_writes_the_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = []
+
+    def pressed(*args: Event) -> Record:
+        signal.raise_signal(signal.SIGINT)
+        seen.append(args[4].is_set())
+        return make_record()
+
+    monkeypatch.setattr(cli, "run_scenario", pressed)
+    cli.main(["run", KNOWN, "--out", str(tmp_path / "one.json")])
+    expect_equal((seen, load(tmp_path / "one.json")), ([True], make_record()))
 
 
 def never_run(*_: str) -> Record:

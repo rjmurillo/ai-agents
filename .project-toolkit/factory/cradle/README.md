@@ -22,8 +22,10 @@ uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 [`issue-7820-non-utf8-skill.json`](fixtures/issue-7820-non-utf8-skill.json) cost
 1.72 USD and took 25 minutes (2026-12-28, `claude-opus-5-6`, high effort). The command prints where
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
-did not, and with 2 when the host cannot do the work. Press Ctrl+C once to stop a
-run early. The command keeps the record, which then counts as an infrastructure error.
+did not, and with 2 for bad input or a host that cannot do the work.
+
+Press Ctrl+C once to stop a worker early. The command still writes the record, which
+then counts as an infrastructure error. A second Ctrl+C stops the command with no record.
 
 Git ignores that folder. To keep a record for the graders, pass
 `--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file.

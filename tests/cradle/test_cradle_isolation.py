@@ -22,7 +22,7 @@ import pytest
 
 from scripts.cradle import sandbox
 from scripts.cradle.proxy import GatewayLog, Upstream, serving
-from scripts.cradle.tree import launch
+from scripts.cradle.tree import Limit, launch
 from scripts.oneshot_cases.sandbox import git, python_root, run_process
 from scripts.oneshot_cases.socket_filter import MACHINES
 from tests.cradle.cradle_helpers import LIMIT, needs_sandbox
@@ -47,7 +47,7 @@ class Box(NamedTuple):
     hits: list[bytes]
 
     def inside(self, script: str) -> tuple[int | None, str]:
-        done = launch(self.inner.argv(["sh", "-c", script]), "", self.control, LIMIT)
+        done = launch(self.inner.argv(["sh", "-c", script]), "", self.control, Limit(LIMIT))
         return done.code, done.stream.decode("utf-8", "replace") + done.stderr
 
     def outside(self, script: str) -> None:
