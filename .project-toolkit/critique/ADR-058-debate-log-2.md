@@ -57,6 +57,10 @@ The critic found no new factual error. It asked for a ledger row on the `claude-
 |---|---|---|---|
 | A6 | P2 | "Only through the `claude-cli` transport" was too absolute, because the `openai` provider follows any `OPENAI_BASE_URL`. | Fixed with the architect's text. |
 
+## After consensus
+
+The GPT Sol review of the branch found one wrong date. The reference list gave the amendment date (2026-12-28) for issue #7652. GitHub shows that the issue opened on 2026-11-26. The date is fixed. No decision text changed, so both positions stand.
+
 ## Strategic checks
 
 - **Reason for the old value**: `claude-sonnet-4-6` was the working default when the spike ran on 2026-05-03. Its numbers stay as history.

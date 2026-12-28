@@ -1774,6 +1774,42 @@ class TestRunnerLiveLoop:
         assert rc2 == 0
         assert adapter2.call_count == 0
 
+    def test_resume_refuses_to_mix_models(self, tmp_path, monkeypatch, capsys):
+        """The default model can change between the first run and the resume (#7652)."""
+        self._setup(tmp_path, monkeypatch)
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-resume-model")
+        fixtures_dir = tmp_path / "fixtures"
+        fixtures_dir.mkdir()
+        _write_fixture(fixtures_dir, "F001.json", _valid_fixture_payload())
+        run_id = "20260503T130000Z-cafebabe"
+        args = ["--agent", "security", "--fixtures", str(fixtures_dir), "--n-runs", "1"]
+        old_model = ["--model", "claude-sonnet-4-6"]
+
+        def result(outcome: str) -> APICallResult:
+            success = outcome == "success"
+            return APICallResult(
+                outcome=outcome,
+                raw_response="IDENTIFY: ok" if success else None,
+                tokens_in=10,
+                tokens_out=5,
+                latency_ms=5.0,
+                error_category=None if success else "server_error",
+                attempts=1,
+            )
+
+        def run(results: list[APICallResult], *extra: str) -> tuple[int, int]:
+            adapter = _StubAdapter(results)
+            monkeypatch.setattr(cli_mod, "AnthropicAPIAdapter", lambda **_: adapter)
+            return cli_main([*args, *extra]), adapter.call_count
+
+        run([result("success"), result("error")], *old_model, "--run-id", run_id)
+        capsys.readouterr()
+
+        assert run([result("success")], "--resume", run_id) == (cli_mod.EXIT_CONFIG, 0)
+        assert "Pass --model claude-sonnet-4-6" in capsys.readouterr().err
+
+        assert run([result("success")], *old_model, "--resume", run_id) == (0, 1)
+
     def test_resume_accepts_legacy_v1_records_with_default_seed(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-resume-v1")

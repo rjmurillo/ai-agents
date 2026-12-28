@@ -488,5 +488,5 @@ The Anthropic dependency is already paid by ADR-057. Adding ADR-058 does not dee
 - `.project-toolkit/critique/ADR-058-amendment-debate-log.md` (2026-05-03): architect-led multi-perspective review of inflight amendments (second amendment, pre-diagnosis).
 - `.project-toolkit/critique/ADR-058-third-amendment-debate-log.md` (2026-05-03): architect-led multi-perspective review of the third amendment (v1 invalidation, v2 worked example, symmetry requirement, halt-due-to-flakiness outcome).
 - `.project-toolkit/critique/ADR-058-debate-log-2.md` (2026-12-28): review of the 2026-12-28 amendment (current eval model).
-- [Issue #7652](https://github.com/rjmurillo/ai-agents/issues/7652) (2026-12-28): stale eval model ids.
+- [Issue #7652](https://github.com/rjmurillo/ai-agents/issues/7652) (2026-11-26): stale eval model ids.
 - [Issue #1875](https://github.com/rjmurillo/ai-agents/issues/1875) (2026-05-03): tracker for follow-on form-factor methodology ADR.

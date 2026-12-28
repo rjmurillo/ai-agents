@@ -860,6 +860,15 @@ def _run_live(
     if args.resume:
         by_id = {f.id: f for f in fixtures}
         for saved in persistence.iter_records():
+            if saved.outcome == "success" and saved.model_id != plan.model_id:
+                # Both variants must run on one model (ADR-058), and the
+                # default can change between the first run and the resume.
+                print(
+                    f"error: saved runs used {saved.model_id}, not {plan.model_id}. "
+                    f"Pass --model {saved.model_id}, or start a new run",
+                    file=sys.stderr,
+                )
+                return EXIT_CONFIG
             if not resume_matches(saved, by_id, fixture_path_by_id, engine):
                 print(
                     f"error: incompatible saved grade for {saved.fixture_id}, start a new run",
