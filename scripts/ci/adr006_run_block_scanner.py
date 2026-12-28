@@ -26,12 +26,33 @@ Exit codes (AGENTS.md): 0 ok, 1 over --max or off --exact, 2 config error.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import sys
+from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+_LEXER_FOLDER = (
+    Path(__file__).resolve().parents[2] / "src" / "claude" / "skills" / "security-scan" / "scripts"
+)
+
+
+def _load_lexer() -> ModuleType:
+    """Import the Bash lexer of the ``security-scan`` skill, which is stdlib only."""
+    folder = str(_LEXER_FOLDER)
+    if folder not in sys.path:
+        sys.path.append(folder)
+    return importlib.import_module("scan_bash_lexer")
+
+
+_lexer = _load_lexer()
 
 EXIT_OK = 0
 EXIT_OVER_MAX = 1
@@ -112,9 +133,14 @@ def _strip_static_output(line: str) -> str:
     return _blank_static_operands(line)
 
 
-# A quoted heredoc delimiter (``<<'EOF'`` or ``<<"EOF"``) disables every
-# expansion, so the body is inert text the shell copies out verbatim.
-_HEREDOC_OPEN = re.compile(r"<<-?\s*(?P<q>[\"'])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=q)")
+def _continues(line: str, lexed: str) -> bool:
+    """True when ``line`` ends in a live backslash, so the command goes on.
+
+    The lexer drops a comment, so a shorter ``lexed`` means the backslash sits
+    in one and joins nothing.
+    """
+    trailing = len(line) - len(line.rstrip("\\"))
+    return trailing % 2 == 1 and len(lexed) == len(line)
 
 
 def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
@@ -127,21 +153,27 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     details", and that ``for`` alone marked a static comment as shell logic.
 
     An unquoted delimiter still expands, so those bodies are left alone.
+
+    The lexer decides what opens a heredoc. A ``<<'EOF'`` in a comment, in a
+    quoted string, in an unquoted heredoc body, or in a ``<<<`` here-string opens
+    nothing. Reading one as an opener blanked the live code after it and passed
+    the block (issue #8547).
     """
     masked: list[str] = []
-    delim: str | None = None
+    stack: list[str] = []
+    pending: deque[Any] = deque()
+    in_body = False
     for line in lines:
-        if delim is not None:
-            if line.strip() == delim:
-                masked.append(line)
-                delim = None
-            else:
-                masked.append("")
+        if in_body:
+            ends = line.strip() == pending[0].delimiter
+            masked.append(line if ends or not pending[0].inert else "")
+            if ends:
+                pending.popleft()
+                in_body = bool(pending)
             continue
         masked.append(line)
-        match = _HEREDOC_OPEN.search(line)
-        if match is not None:
-            delim = match.group("delim")
+        lexed = _lexer._lex_line(line, stack, pending)
+        in_body = bool(pending) and not _continues(line, lexed)
     return masked
 
 

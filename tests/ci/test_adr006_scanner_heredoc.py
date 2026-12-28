@@ -7,6 +7,10 @@ files build run blocks the same way.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from scripts.ci import adr006_run_block_scanner as scanner
 from tests.ci.test_adr006_run_block_scanner import REPO_ROOT, _run_block
 
@@ -112,7 +116,67 @@ class TestQuotedHeredocBodies:
         assert violations == []
 
 
-if __name__ == "__main__":
-    import pytest
+_LOGIC = tuple(f"if [ -s out-{i}.md ]; then exit 1; fi" for i in range(11))
 
+
+class TestTextThatOpensNoHeredoc:
+    """Issue #8547: text that only looks like an opener hid the code after it.
+
+    In each case the shell runs ``_LOGIC``, so the block must stay a violation.
+    """
+
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            pytest.param(("# usage: <<'EOF'",), id="comment"),
+            pytest.param(("true # <<'EOF'",), id="trailing-comment"),
+            pytest.param(("echo \"usage: <<'EOF'\"",), id="echo-operand"),
+            pytest.param(("log \"usage: <<'EOF'\"",), id="other-command-operand"),
+            pytest.param(('msg="first', "second <<'EOF'\""), id="multi-line-string"),
+            pytest.param(("cat <<<'EOF'",), id="here-string"),
+            pytest.param(("cat <<EOF", "don't type <<'X'", "EOF"), id="unquoted-body"),
+        ],
+    )
+    def test_the_code_after_it_is_still_a_violation(self, lines: tuple[str, ...]) -> None:
+        block = _run_block(*lines, *_LOGIC)
+        assert scanner.is_violation(block, scanner._DEFAULT_THRESHOLD)
+
+    def test_the_gate_exits_nonzero_on_the_reported_block(self, tmp_path: Path) -> None:
+        """The CI command must fail, not only the helper."""
+        workflow = tmp_path / ".github" / "workflows" / "hidden.yml"
+        workflow.parent.mkdir(parents=True)
+        body = "".join(f"          {line}\n" for line in ("# usage: <<'EOF'", *_LOGIC))
+        workflow.write_text(f"      - run: |\n{body}", encoding="utf-8")
+        assert scanner.main(["--root", str(tmp_path), "--max", "0"]) == scanner.EXIT_OVER_MAX
+
+
+class TestWhereARealBodyStartsAndEnds:
+    """The mask covers the body the shell reads, no more and no less."""
+
+    def test_an_opener_inside_a_quoted_substitution_is_masked(self) -> None:
+        """Negative: ``"$(cat <<'EOF'`` is a real opener although a quote is open."""
+        assert scanner._mask_quoted_heredocs(["b=\"$(cat <<'EOF'", "for you", "EOF", ')"']) == [
+            "b=\"$(cat <<'EOF'",
+            "",
+            "EOF",
+            ')"',
+        ]
+
+    def test_two_heredocs_on_one_line_mask_only_the_quoted_body(self) -> None:
+        lines = ["cat <<A <<'B'", "$(run)", "A", "for you", "B", "echo done"]
+        assert scanner._mask_quoted_heredocs(lines) == [*lines[:3], "", *lines[4:]]
+
+    def test_a_continued_opener_line_is_not_body(self) -> None:
+        """The shell joins the next line to the command before it reads the body."""
+        lines = ["cat <<'EOF' | \\", "  while read -r l; do run; done", "for you", "EOF"]
+        assert scanner._mask_quoted_heredocs(lines) == [*lines[:2], "", "EOF"]
+
+    @pytest.mark.parametrize("tail", ["# note \\", "x\\\\"])
+    def test_a_backslash_that_joins_nothing_starts_the_body(self, tail: str) -> None:
+        """Edge: a backslash in a comment, or an escaped one, continues nothing."""
+        lines = [f"cat <<'EOF' {tail}", "for you", "EOF"]
+        assert scanner._mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
+
+
+if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
