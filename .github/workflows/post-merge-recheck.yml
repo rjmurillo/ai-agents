@@ -17,6 +17,8 @@ jobs:
     name: Recheck merged work
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
+    outputs:
+      day: ${{ steps.day.outputs.day }}
     permissions:
       actions: read
       contents: read
@@ -37,6 +39,11 @@ jobs:
             raw.githubusercontent.com:443
             release-assets.githubusercontent.com:443
             releases.astral.sh:443
+
+      # The other job uses this day too, so a rerun of it on a later day reads the same window.
+      - name: Name the day that the window counts from
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout main with its history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,9 +70,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          DAY: ${{ steps.day.outputs.day }}
         run: >-
           .venv/bin/python -P scripts/ci/post_merge_recheck.py
-          --since-days 14 --until-days 7 --sample 40
+          --since-days 14 --until-days 7 --sample 40 --day "$DAY"
           --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
 
       # A recheck that runs out of time still has the rows of the merges it read.
@@ -125,7 +133,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          DAY: ${{ needs.recheck.outputs.day }}
         run: >-
           python -P scripts/ci/post_merge_recheck.py
-          --since-days 14 --until-days 7 --sample 40
+          --since-days 14 --until-days 7 --sample 40 --day "$DAY"
           --report "$RUNNER_TEMP/rows/post-merge-recheck.jsonl"

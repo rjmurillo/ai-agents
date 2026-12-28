@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,17 +31,38 @@ COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 TEXTS = ("id", "condition", "verdict", "evidence")
 
 
+def last_row(line: bytes, path: Path, *, only: bool) -> list[Row]:
+    """
+    Returns:
+        The row after the last line break, or nothing when the run stopped inside it. A file
+        that holds only such a line is not a file of rows, so its error stands.
+
+    Raises:
+        ValueError: The file holds only a line that is not JSON.
+        RecursionError: The same, for a line that nests too deeply.
+    """
+    try:
+        return [json.loads(line)] if line else []
+    except (ValueError, RecursionError):
+        if only:
+            raise
+        print(f"{path}: the last row was cut, so it does not count", file=sys.stderr)
+        return []
+
+
 def read_rows(path: Path) -> list[Row]:
-    """Read the rows of a run.
+    """Read the rows of a run. A run that stopped can leave half a row at the end.
 
     Returns:
-        One row per line that is not empty.
+        One row per line that is not empty, without a last line that was cut.
 
     Raises:
         RecheckError: The file is not there or is not readable.
     """
     try:
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+        *lines, last = path.read_bytes().split(b"\n")
+        rows = [json.loads(line) for line in lines if line]
+        rows += last_row(last, path, only=not rows)
     except (OSError, ValueError, RecursionError) as exc:
         message = f"{path} is not readable: {exc}"
         raise RecheckError(message) from exc
@@ -179,5 +201,5 @@ def report_rows(rows: Iterable[Row], merges: Sequence[Merge]) -> list[str]:
     for row in failed:
         with collected(errors):
             report_failure(row, sampled(row, sample), places)
-    raise_joined(errors, f"reported on {', '.join(places) or 'nothing'}; ")
+    raise_joined(errors, f"reported on {', '.join(places) or 'nothing'}")
     return places

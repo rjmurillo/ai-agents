@@ -167,7 +167,7 @@ class TestFailureReport:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.answer(monkeypatch, 3)
-        with pytest.raises(RecheckError, match=r"reported on #3; .*not usable"):
+        with pytest.raises(RecheckError, match=r"not usable.*; reported on #3$"):
             self.report(changed(row("fail"), {"pr": None}), row("fail"))
 
     def test_one_refused_issue_does_not_stop_the_next_one(
@@ -182,14 +182,14 @@ class TestFailureReport:
             return fake(*args)
 
         monkeypatch.setattr(reopen, "gh", refuse)
-        with pytest.raises(OutsideError, match=r"^reported on #3, #5; gh: locked$"):
+        with pytest.raises(OutsideError, match=r"^gh: locked; reported on #3, #5$"):
             self.report(row("fail"))
 
     def test_text_that_no_file_can_hold_does_not_stop_the_next_report(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.answer(monkeypatch, 3)
-        with pytest.raises(RecheckError, match=r"reported on #3; .*surrogates"):
+        with pytest.raises(RecheckError, match=r"surrogates.*; reported on #3$"):
             self.report(row("fail", evidence="\ud800"), row("fail"))
 
     def test_more_failed_rows_than_the_sample_holds_write_nothing(
@@ -211,7 +211,7 @@ class TestFailureReport:
     @staticmethod
     def test_a_deeply_nested_file_is_not_readable(tmp_path: Path) -> None:
         path = tmp_path / "rows.jsonl"
-        path.write_text("[" * 200_000, encoding="utf-8")
+        path.write_text("[" * 200_000 + "\n", encoding="utf-8")
         with pytest.raises(RecheckError, match="not readable"):
             reopen.read_rows(path)
 
@@ -284,7 +284,7 @@ class TestSummary:
 
     @staticmethod
     def test_a_pass_of_a_scheduled_run_alone_is_not_in_the_rate() -> None:
-        only = row("pass")
+        only = row("scheduled-run-only")
         del only["checks"][0]["steps"]
         both = row("pass")
         both["checks"] += only["checks"]

@@ -7,7 +7,8 @@ merge that changed the recheck itself is judged by the copy on its parent.
 
 The Python that starts this must not have the project installed. ``--report`` is the other
 half: it reopens the issues of the failed rows and runs no code of a merge. Give it the
-``--pr``, or the window and sample, of the run that wrote the rows. It refuses other merges.
+``--pr``, or the window, sample, and ``--day``, of the run that wrote the rows. The day
+is today or one of the 7 days before it. It refuses other merges.
 
 Usage::
 
@@ -28,7 +29,7 @@ import os
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,6 +43,7 @@ from scripts.recheck.check import (
     UNCOVERED,
     Merge,
     check_merge,
+    named,
 )
 from scripts.recheck.definitions import changed_files, is_protected
 from scripts.recheck.merges import named_merges, repository, sampled_merges
@@ -73,6 +75,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXIT_OK, EXIT_FAILED, EXIT_CONFIG = 0, 1, 2
 EXIT_EXTERNAL, EXIT_LOGIN = 3, 4
 PARENT_TIMEOUT_SECONDS = 1800
+#: The workflow keeps the rows of a run this long.
+ROWS_KEPT_DAYS = 7
 
 
 def exit_code(error: Exception) -> int:
@@ -150,6 +154,7 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
     if not (same and known and has_checks(row)):
         message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
         raise RecheckError(message)
+    row["verdict"] = named(row["verdict"], row["checks"])
     if row["verdict"] == FAIL:
         note = "the merge also changed the recheck, so the old check can be out of date"
         row["verdict"] = NEEDS_PERSON
@@ -172,6 +177,14 @@ def days_or_count(text: str) -> int:
     return value
 
 
+def is_recent(day: date) -> bool:
+    """
+    Returns:
+        Whether a run of that day can still have its rows. Another day is a wrong one.
+    """
+    return 0 <= (datetime.now(UTC).date() - day).days <= ROWS_KEPT_DAYS
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Describe the command line.
 
@@ -183,9 +196,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--pr", type=int, action="append", default=[], help="a merged pull request")
     parser.add_argument(
-        "--since-days", type=days_or_count, help="start of the window, in days before now"
+        "--since-days", type=days_or_count, help="start of the window, in days before --day"
     )
     parser.add_argument("--until-days", type=days_or_count, default=0, help="end of the window")
+    parser.add_argument(
+        "--day", type=date.fromisoformat, help="the day that the window counts from; today in UTC"
+    )
     parser.add_argument(
         "--sample", type=days_or_count, default=0, help="merges to check; 0 is all of them"
     )
@@ -218,8 +234,8 @@ def chosen_merges(options: argparse.Namespace) -> list[Merge]:
     """
     if options.pr:
         return named_merges(options.pr)
-    window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
-    return sampled_merges(*window)
+    today = options.day or datetime.now(UTC).date()
+    return sampled_merges(options.since_days, options.until_days, options.sample, today)
 
 
 def code_of(row: Row) -> int:
@@ -287,6 +303,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("give --out or --report, one of them")
     if options.since_days is not None and options.since_days <= options.until_days:
         parser.error("--since-days must be more than --until-days")
+    if options.report and options.day and not is_recent(options.day):
+        parser.error(f"--report takes today or one of the {ROWS_KEPT_DAYS} days before as --day")
     try:
         if options.report:
             places = report_rows(read_rows(options.report), chosen_merges(options))

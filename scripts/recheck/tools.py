@@ -68,7 +68,7 @@ def collected(errors: list[Exception]) -> Generator[None]:
         errors.append(exc)
 
 
-def raise_joined(errors: Sequence[Exception], before: str = "") -> None:
+def raise_joined(errors: Sequence[Exception], more: str = "") -> None:
     """Raise one error for all of them, of the kind that a rerun can repair if one is."""
     if errors:
         kind = RecheckError
@@ -76,7 +76,7 @@ def raise_joined(errors: Sequence[Exception], before: str = "") -> None:
             kind = OutsideError
         if any(isinstance(exc, LoginError) for exc in errors):
             kind = LoginError
-        raise kind(before + "; ".join(map(str, errors)))
+        raise kind("; ".join([*map(str, errors), *filter(None, [more])]))
 
 
 class Done(NamedTuple):
