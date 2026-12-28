@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "perf/unreachable-code-cost",
+  "completes": "20261228T043350Z-perf-unreachable-code-cost-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "003141b0301974ed0142e7c34d9c4262d6e0c4453be88bfad3c88d8ac2d90704",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A matching entry from an unverified cache can suppress a finding",
+      "evidence": "The fresh critic judged this dispute. It rejected the forged entry in the repro: only the same user can write the folder, and a key they can read adds nothing. It upheld an accidental route: a checker edited during a run stored the old code's results under the new code's digest. The commit after a2803a718 digests the source that was loaded, and test_an_edit_during_a_run_does_not_vouch_for_the_new_checker fails without it. A hand-forged entry is still accepted.",
+      "file": "scripts/validation/check_unreachable_code.py",
+      "fix": "Verify that cache entries came from a successful scan before using them to skip analysis.",
+      "id": "S1",
+      "line": 217,
+      "outcome": "fixed",
+      "repro": "Track a file containing `def f():\\n    return\\n    pass\\n` and put `hashlib.sha256(gate._digest_seed() + source).hexdigest()` in the cache. The exit code changes from 1 to 0",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Identical source at different paths can produce different parse verdicts under filename-specific warning filters",
+      "evidence": "a2803a718 adds the path to the digest when Python warning filters are set. test_a_warning_filter_for_one_file_applies_to_its_copy fails without it.",
+      "file": "scripts/validation/check_unreachable_code.py",
+      "fix": "Bypass digest reuse when warning filters can make the parse verdict depend on the filename.",
+      "id": "S2",
+      "line": 216,
+      "outcome": "fixed",
+      "repro": "Track `one.py` and `two.py`, both containing `x = \"\\q\"`, and run with an empty cache and `-W \"error::SyntaxWarning:$repo_dir/two\"` using the absolute repo path. HEAD exits 0 and the base exits 2",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "a2803a718d8d8727b74dc4ae651f2a8a344c831b",
+  "head_sha": "83aa6e24c38a4788bfd40d0d645fb29fe371b475",
+  "key": "perf/unreachable-code-cost",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T04:37:05Z",
+  "verdict": "CHANGES"
+}

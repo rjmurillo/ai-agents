@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "perf/unreachable-code-cost",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "003141b0301974ed0142e7c34d9c4262d6e0c4453be88bfad3c88d8ac2d90704",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "83aa6e24c38a4788bfd40d0d645fb29fe371b475",
+  "key": "perf/unreachable-code-cost",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T04:33:50Z",
+  "verdict": ""
+}
