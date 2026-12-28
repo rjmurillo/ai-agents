@@ -99,7 +99,6 @@ from checks_ci_parity import (
     validate_agent_skill_doc_review,
     validate_closure_manifest,
     validate_dependency_drift,
-    validate_duplicate_code,
     validate_hook_contracts,
     validate_import_boundaries,
     validate_memory_placement,
@@ -118,6 +117,7 @@ from checks_ci_parity import (
 )
 from checks_coverage import validate_review_marker
 from checks_dash import validate_dash_prohibition
+from checks_duplicate_code import validate_duplicate_code
 from checks_mypy import validate_mypy_changed_files
 from checks_plugin import (
     validate_agent_content_parity,
