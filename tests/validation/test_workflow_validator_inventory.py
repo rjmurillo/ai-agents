@@ -48,9 +48,18 @@ def test_a_crash_after_the_base_lookup_is_reported(query: list[str], tmp_path: P
             CheckOutcome.failed("gate", reason=REASON_ADVISORY_FINDINGS, findings=1, scope="tree"),
             {"gate"},
         ),
+        (
+            CheckOutcome.failed(
+                "validate_canonical_citations",
+                reason=REASON_ADVISORY_FINDINGS,
+                findings=1,
+                scope="tree",
+            ),
+            {"gate"},
+        ),
         (CheckOutcome.unknown("gate", reason=REASON_MALFORMED_OUTPUT), {"gate"}),
     ],
-    ids=["true", "false", "none", "typed-fail", "typed-unknown"],
+    ids=["true", "false", "none", "typed-fail", "advisory-fail", "typed-unknown"],
 )
 def test_a_wrapper_that_does_not_pass_is_reported(
     verdict: Any, failed: set[str], tmp_path: Path
@@ -71,7 +80,7 @@ def test_a_gate_that_starts_no_python_is_not_judged(tmp_path: Path) -> None:
 
 
 def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
-    """The recorder answers ``git ls-files`` with one file, and the answer is cached."""
+    """The recorder answers ``git ls-files -s`` with an empty list, and that is cached."""
     root = Path(__file__).resolve().parents[2]
     seen: list[bool] = []
 
@@ -79,6 +88,7 @@ def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
         seen.append(path_exists_in_repo(repo_root, "AGENTS.md"))
         return True
 
+    assert path_exists_in_repo(root, "AGENTS.md")  # the real list is cached before the sweep
     _observe(gate, root)
 
     assert (seen, path_exists_in_repo(root, "AGENTS.md")) == ([False], True)

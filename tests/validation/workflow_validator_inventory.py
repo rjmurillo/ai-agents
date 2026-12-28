@@ -31,7 +31,7 @@ from typing import Any
 
 import yaml
 
-from scripts.validation.evidence import coerce_outcome, pre_pr_policy
+from scripts.validation.evidence import EvidenceState, coerce_outcome, pre_pr_policy
 from scripts.validation.tracked_paths import clear_tracked_path_cache
 
 _SCRIPT_TOKEN = re.compile(r"scripts/validation/([A-Za-z0-9_]+)\.py")
@@ -276,6 +276,8 @@ def observe_gates(
     """Run each gate under the recorders and attribute what ran to that gate."""
     observed = Observed()
     policy = pre_pr_policy()
+    # A file list from an earlier test must not reach the gates, or theirs a later test.
+    clear_tracked_path_cache()
     for name, run in gates:
         spawned: list[Any] = []
         executed: set[str] = set()
@@ -285,11 +287,14 @@ def observe_gates(
             except BaseException as error:  # a gate may exit or raise
                 observed.errors[name] = f"{type(error).__name__}: {error}"
                 verdict = None
-        # Every script reports success here, so a gate that only wraps one must pass. A
-        # gate that judges the tree in process is left out: a content defect fails it.
+        # Every script gives its healthy answer here, so a gate that only wraps one must
+        # pass. The policy accepts some advisory failures, and a healthy script causes
+        # none. A gate that judges the tree in process is left out: a content defect
+        # fails it.
+        outcome = coerce_outcome(name, verdict)
         if (
             name not in observed.errors
-            and not policy.accepts(coerce_outcome(name, verdict))
+            and (outcome.state is EvidenceState.FAIL or not policy.accepts(outcome))
             and any(map(_starts_python, spawned))
         ):
             observed.failed.add(name)
@@ -299,6 +304,5 @@ def observe_gates(
             text = _argv_text(argv)
             for validator in validator_names(text):
                 observed.note(validator, name, text)
-    # The fake ``git ls-files`` answers must not reach a later test in this process.
     clear_tracked_path_cache()
     return observed
