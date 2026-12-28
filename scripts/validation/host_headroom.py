@@ -17,8 +17,6 @@ writes a record of itself into its lock file, and a waiter prints it.
 
 from __future__ import annotations
 
-import contextlib
-import json
 import math
 import os
 import random
@@ -30,6 +28,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
+
+from scripts.validation.slot_holder import clear_holder, describe_holders, write_holder
 
 _HAS_FLOCK = sys.platform != "win32"
 if _HAS_FLOCK:
@@ -49,7 +49,6 @@ POLL_JITTER_RATIO = 0.5
 _CPU_PSI_PATH = Path("/proc/pressure/cpu")
 _PROC_STAT_PATH = Path("/proc/stat")
 _SLOT_LOCK_TEMPLATE = "slot-{}.lock"
-_HOLDER_RECORD_BYTES = 8192
 
 # Slot files this process holds; `other_stages` skips them.
 _OWN_SLOTS: set[Path] = set()
@@ -292,58 +291,6 @@ def other_stages(settings: Settings) -> int:
     return held
 
 
-def _write_holder(fd: int, stage: str) -> None:
-    """Record this process in the lock file it holds. A failure costs only the record."""
-    with contextlib.suppress(OSError):
-        os.ftruncate(fd, 0)
-        record = {"stage": stage, "pid": os.getpid(), "since": time.time(), "cwd": os.getcwd()}
-        os.pwrite(fd, json.dumps(record).encode("utf-8"), 0)
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except PermissionError:
-        return True
-    except (OSError, OverflowError):
-        return False
-    return True
-
-
-def _describe_holder(path: Path) -> str:
-    """Name the holder that ``path`` records, or say that it is unknown.
-
-    A checkout older than issue #7843 takes the lock and writes no record, so
-    the file can be empty or can still name a process that is gone.
-    """
-    unknown = "holder unknown"
-    try:
-        with path.open("rb") as handle:
-            record = json.loads(handle.read(_HOLDER_RECORD_BYTES))
-    except (OSError, ValueError, RecursionError):
-        return unknown
-    if not isinstance(record, dict):
-        return unknown
-    stage, pid, since, cwd = (record.get(key) for key in ("stage", "pid", "since", "cwd"))
-    if not (isinstance(stage, str) and isinstance(cwd, str)):
-        return unknown
-    if type(pid) is not int or pid <= 0 or not _pid_alive(pid):
-        return unknown
-    if type(since) is not float or not math.isfinite(since):
-        return unknown
-    held = max(0.0, time.time() - since)
-    text = f"{stage}, pid {pid}, held {held:.0f}s, in {cwd}"
-    return "".join(char if char.isprintable() else "?" for char in text)
-
-
-def slot_holders(settings: Settings) -> str:
-    """Who holds each heavy-stage slot, for a message about a busy host."""
-    return "; ".join(
-        f"slot {index}: {_describe_holder(settings.slot_dir / _SLOT_LOCK_TEMPLATE.format(index))}"
-        for index in range(settings.slots)
-    )
-
-
 def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, int] | None, bool]:
     """Lock the first free slot file; disable slots with a warning on OS errors."""
     try:
@@ -363,7 +310,7 @@ def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, i
                 raise
             with _OWN_SLOTS_LOCK:
                 _OWN_SLOTS.add(path)
-            _write_holder(fd, stage)
+            write_holder(fd, stage)
             return (index, fd), True
     except OSError as error:
         print(
@@ -373,12 +320,6 @@ def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, i
         )
         return None, False
     return None, True
-
-
-def _pressure_detail(config: Settings, summary: str | None) -> str:
-    if summary is not None:
-        return summary
-    return "pressure check disabled" if config.max_load <= 0 else "host pressure unavailable"
 
 
 @contextmanager
@@ -409,6 +350,7 @@ def heavy_stage_slot(
     out = sys.stderr if stream is None else stream
     config = read_settings() if settings is None else settings
     use_slots = config.slots > 0 and _HAS_FLOCK
+    slot_files = [config.slot_dir / _SLOT_LOCK_TEMPLATE.format(i) for i in range(config.slots)]
     slot_limit = max(wait_budget, wait_budget if slot_budget is None else slot_budget)
     start = clock()
     announced: set[str] = set()
@@ -418,6 +360,9 @@ def heavy_stage_slot(
     try:
         while True:
             headroom, summary = _check_pressure(config, load)
+            detail = summary or (
+                "pressure check disabled" if config.max_load <= 0 else "host pressure unavailable"
+            )
             waited = clock() - start
             if headroom or waited >= wait_budget:
                 if use_slots:
@@ -429,12 +374,11 @@ def heavy_stage_slot(
             else:
                 limit = wait_budget
                 blocker = "pressure"
-            detail = _pressure_detail(config, summary)
             if waited >= limit:
                 print(
                     f"ERROR: {stage}: no free heavy-stage slot after {waited:g}s "
                     f"(all {config.slots} slots in use; {detail}). "
-                    f"Holders: {slot_holders(config)}. Refusing to run "
+                    f"Holders: {describe_holders(slot_files)}. Refusing to run "
                     f"{stage} uncapped to prevent a host contention stampede; "
                     "retry when a holder finishes.",
                     file=out,
@@ -444,7 +388,8 @@ def heavy_stage_slot(
                 reason = (
                     detail
                     if blocker == "pressure"
-                    else f"all {config.slots} heavy-stage slots are in use ({slot_holders(config)})"
+                    else f"all {config.slots} heavy-stage slots are in use "
+                    f"({describe_holders(slot_files)})"
                 )
                 print(
                     f"{stage}: waiting up to {limit:g}s for host headroom: {reason}.",
@@ -454,7 +399,6 @@ def heavy_stage_slot(
             delay = jitter(low, high)
             sleep(min(delay if math.isfinite(delay) and delay > 0 else low, limit - waited))
         if not headroom:
-            detail = _pressure_detail(config, summary)
             slot_note = f"holding slot {taken[0]}" if taken is not None else "slots disabled"
             print(
                 f"WARNING: {stage}: no host headroom after {waited:g}s ({detail}, "
@@ -471,8 +415,7 @@ def heavy_stage_slot(
             path = config.slot_dir / _SLOT_LOCK_TEMPLATE.format(taken[0])
             with _OWN_SLOTS_LOCK:
                 _OWN_SLOTS.discard(path)
-            with contextlib.suppress(OSError):
-                os.ftruncate(taken[1], 0)
+            clear_holder(taken[1])
             try:
                 fcntl.flock(taken[1], fcntl.LOCK_UN)
             finally:

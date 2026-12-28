@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from scripts.validation import git_hook_policy, host_headroom, pre_pr_headroom
+from scripts.validation import git_hook_policy, host_headroom, pre_pr_headroom, slot_holder
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="the slot lock uses fcntl.flock, which Windows lacks"
@@ -233,6 +233,10 @@ def test_a_short_record_replaces_the_long_one_of_a_killed_holder(tmp_path: Path)
         assert json.loads(lock.read_bytes())["cwd"] == str(Path.cwd())
 
 
+def _holders(busy: _Host) -> str:
+    return slot_holder.describe_holders([busy.settings.slot_dir / "slot-0.lock"])
+
+
 def _finished_pid() -> int:
     with subprocess.Popen([sys.executable, "-c", ""]) as process:
         process.wait()
@@ -272,14 +276,14 @@ def test_a_slot_file_that_is_a_link_keeps_its_target(tmp_path: Path) -> None:
 def test_a_damaged_record_reads_as_unknown(host: Callable[..., _Host], content: bytes) -> None:
     busy = host(None)
     (busy.settings.slot_dir / "slot-0.lock").write_bytes(content)
-    assert host_headroom.slot_holders(busy.settings) == "slot 0: holder unknown"
+    assert _holders(busy) == "slot 0: holder unknown"
 
 
 def test_a_record_of_a_finished_process_reads_as_unknown(host: Callable[..., _Host]) -> None:
     """An older checkout takes the lock without replacing the last record."""
     busy = host(None)
     (busy.settings.slot_dir / "slot-0.lock").write_bytes(_record(pid=_finished_pid()))
-    assert host_headroom.slot_holders(busy.settings) == "slot 0: holder unknown"
+    assert _holders(busy) == "slot 0: holder unknown"
 
 
 def test_a_process_of_another_user_counts_as_alive(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -287,7 +291,7 @@ def test_a_process_of_another_user_counts_as_alive(monkeypatch: pytest.MonkeyPat
         raise PermissionError
 
     monkeypatch.setattr(os, "kill", refuse)
-    assert host_headroom._pid_alive(1)
+    assert slot_holder._pid_alive(1)
 
 
 def test_a_slot_budget_below_the_wait_budget_does_not_shorten_the_wait(
@@ -301,7 +305,7 @@ def test_a_slot_budget_below_the_wait_budget_does_not_shorten_the_wait(
 def test_control_characters_do_not_reach_the_terminal(host: Callable[..., _Host]) -> None:
     busy = host(None)
     (busy.settings.slot_dir / "slot-0.lock").write_bytes(_record(cwd="/w\x1b[2J\nERROR"))
-    assert host_headroom.slot_holders(busy.settings).endswith("in /w?[2J?ERROR")
+    assert _holders(busy).endswith("in /w?[2J?ERROR")
 
 
 def test_a_record_that_cannot_be_written_still_grants_the_slot(
