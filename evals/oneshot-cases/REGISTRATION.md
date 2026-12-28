@@ -75,7 +75,8 @@ The metric is the number of cases that count. On commit `262689f336`
 - Iteration 1 runs one case per pull request.
 - Each later iteration adds the next case of each pull request.
 - Stop at the end of the iteration that reaches 100, after 2 iterations in a
-  row that add none, when no ready case is left, or at the spend limit.
+  row that add none, when no ready case is left, or at the spend limit
+  (amendment 9 removed the limit).
 
 No iteration changes a grader, a prompt, a rule, or a finished run.
 
@@ -150,6 +151,16 @@ not count, so rules version 1 stays.
    cost. At the mean cost per hour of the other sessions, it is about 30 USD, so the
    limit counts as used. The 3 cases left in the batch could bring the count to 99 at
    most, so the stop did not decide whether the target was met.
+9. **Spend limit removed, with results known.** The owner removed the spend limit
+   on 2026-12-28, because the models run on subscriptions. The cost is still
+   recorded. The run of amendment 7 continues on the frozen graders, with the same
+   model and effort, from a count of 96 (2026-12-28). 47 of its 64 cases have no
+   run yet. The order stays the registered one: the 3 cases left in batch 1, then
+   batches of 8. The 3 cases can bring the count to 99 at most, so batch 2 always
+   runs. The run stops after the batch that brings the count to 100, or when all 47
+   cases had a run. A case that ends with `no-result` is not tried again. The
+   report gives the rate of all batches after the first run apart from the rate of
+   the first run.
 
 ## Pilot
 
@@ -167,13 +178,3 @@ are not scored. It changed the harness in these ways:
 
 A sample of 12 `hidden-name` drops on `derive` (2026-12-24) found 12 that name
 a function, constant, or field the solver could not know.
-9. **Spend limit removed, with results known.** The owner removed the spend limit
-   on 2026-12-28, because the models run on subscriptions. The cost is still
-   recorded. The run of amendment 7 continues on the frozen graders, with the same
-   model and effort, from a count of 96 (2026-12-28). 47 of its 64 cases have no
-   run yet. The order stays the registered one: the 3 cases left in batch 1, then
-   batches of 8. The 3 cases can bring the count to 99 at most, so batch 2 always
-   runs. The run stops after the batch that brings the count to 100, or when all 47
-   cases had a run. A case that ends with `no-result` is not tried again. The
-   report gives the rate of all batches after the first run apart from the rate of
-   the first run.

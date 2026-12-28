@@ -47,8 +47,9 @@ failure (73 percent, CI 52 to 87), 4 of 22 were solved (18 percent, CI 7 to 39),
 share a first line such as `assert 0 == 1`, and a model can reach that line for
 another reason. In 14 cases every hidden test fails with a shared line.
 `summary.json` lists them under `admitted_on_a_shared_line`. In 13 more, some
-hidden tests do, and the run rows do not say which test matched. So 77 to 90
-cases rest on a line of their own (2026-12-28).
+hidden tests do, and the matches can all be on those tests, because the run rows do
+not say which test matched. So 77 to 90 cases rest on a line of their own
+(2026-12-28).
 
 | Defect class | One-shot | Repeats the reviewed defect | Reviewer catch rate |
 |---|---:|---:|---:|
@@ -132,11 +133,12 @@ limit ended cost 107.62 USD of the total and gave no result.
   solver's work arrives. In all 185 ready cases every hidden test passes on it.
   For 24 cases, 10 of them with a new grader, the reviewed code went the same
   way, and all 24 graded `same-defect`.
-- **Hand audit.** The first 15 `derive` cases that count, in case order, were
-  read against their findings by the agent that built this eval. In 12, every
-  hidden test traces to a finding. In 1, some do. In 2, none do: the only
-  finding is about prose, and the tests grade another defect. The screen
-  `tests-of-an-earlier-fix` has since removed one of the 2.
+- **Hand audit.** The first 15 `derive` cases that counted in the first run, in
+  case order, were read against their findings by the agent that built this eval.
+  In 12, every hidden test traces to a finding. In 1, some do. In 2, none do: the
+  only finding is about prose, and the tests grade another defect. The screen
+  `tests-of-an-earlier-fix` has since removed one of the 2. No case of the second
+  run was read by hand.
 - **Independent review.** It found that some hidden tests came with an earlier
   fix commit of the same pull request. The screen `tests-of-an-earlier-fix`
   drops a case with fewer than 2 tests of its own. It took 6 of 193 ready cases,
