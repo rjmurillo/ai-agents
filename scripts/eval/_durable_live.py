@@ -91,6 +91,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import _durable_review as durable_review
 from _claude_stream import Invocation, StreamFacts, parse_stream
 from _durable_codex import codex_argv, codex_env, parse_codex_run
 from _durable_live_record import Session, build_record, without_links
@@ -106,13 +107,6 @@ from _durable_process import (  # noqa: F401  (re-exported for callers and tests
     claude_env,
     run_claude,
     run_process,
-)
-from _durable_review import (
-    REVIEW_TOOLS,
-    REVIEWER_CONTROL_SUFFIX,
-    REVIEWER_INSTRUCTIONS,
-    review_prompt,
-    reviewer_identity,
 )
 from _outcome_record import OutcomeRecord
 from _routing_grader import GradeResult, Verdict, apply_changes, grade, materialize
@@ -198,7 +192,9 @@ def _invoke(
         )
     else:
         argv = (
-            claude_argv(settings, control_file, prompt, REVIEW_TOOLS, restrict_tools=True)
+            claude_argv(
+                settings, control_file, prompt, durable_review.REVIEW_TOOLS, restrict_tools=True
+            )
             if read_only
             else claude_argv(settings, control_file, prompt)
         )
@@ -285,12 +281,12 @@ def _run_review(
         shown = without_links(workdir, session.grades[-1].changed_paths)
         apply_changes(scenario, workdir, shown, copy)
         instructions = scratch / "reviewer.md"
-        instructions.write_text(REVIEWER_INSTRUCTIONS, encoding="utf-8")
+        instructions.write_text(durable_review.REVIEWER_INSTRUCTIONS, encoding="utf-8")
         return _invoke(
             scenario,
-            f"{control}{REVIEWER_CONTROL_SUFFIX}",
+            f"{control}{durable_review.REVIEWER_CONTROL_SUFFIX}",
             len(session.invocations),
-            review_prompt(scenario.requirement, shown),
+            durable_review.review_prompt(scenario.requirement, shown),
             workdir=copy,
             control_file=instructions,
             settings=reviewer_settings,
@@ -429,7 +425,7 @@ def run_experiment(
                 "harness": settings.harness,
                 "context_bytes": 0,
                 "retry_budget": settings.retry_budget,
-                "reviewer": reviewer_identity(settings.reviewer),
+                "reviewer": durable_review.reviewer_identity(settings.reviewer),
                 "control": control,
             }
             for scenario in scenarios:

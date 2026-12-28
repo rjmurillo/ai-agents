@@ -354,9 +354,9 @@ def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: s
 
 
 def test_text_without_a_secret_is_kept() -> None:
-    env = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8319", "ANTHROPIC_AUTH_TOKEN": "short"}
-    env["ANTHROPIC_CUSTOM_HEADERS"] = "Accept: application/json"
-    text = "http://127.0.0.1:8319 is a short url for application/json"
+    env = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8319/anthropic/v1"}
+    env |= {"ANTHROPIC_AUTH_TOKEN": "short", "ANTHROPIC_CUSTOM_HEADERS": "Accept: application/json"}
+    text = "http://127.0.0.1:8319 is a short url of anthropic for application/json"
 
     expect_equal(gateway.redact_gateway_secrets(text, env), text)
     expect_equal(gateway.redact_gateway_secrets(text, {}), text)
