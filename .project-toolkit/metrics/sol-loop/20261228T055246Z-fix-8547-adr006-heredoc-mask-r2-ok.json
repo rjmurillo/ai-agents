@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/8547-adr006-heredoc-mask",
+  "completes": "20261228T054516Z-fix-8547-adr006-heredoc-mask-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "5730b2dbb9403236dd7d5495f059925f590aaf85c2fbf4fa15086b8c98460d15",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The pattern rewrite can hide a real heredoc opener when `${v%` is literal text inside single quotes. The scanner then mistakes the real heredoc body for shell source and blanks a live command",
+      "evidence": "_hide_pattern_quotes rewrites only an expansion that the lexer reads as open. test_an_expansion_that_is_only_text fails without it. The same test covers $${ and $$( which the lexer also misread.",
+      "file": "scripts/ci/adr006_heredoc_mask.py",
+      "fix": "Rewrite pattern quotes only inside a confirmed active parameter expansion. Preserve the original lines when the quote context is uncertain.",
+      "id": "S3",
+      "line": 92,
+      "outcome": "fixed",
+      "repro": "Pass these five lines to `mask_quoted_heredocs`: `: '${v%' <<REAL # '}'`, `: <<'true'`, `REAL`, `echo LIVE`, `true`. Bash prints `LIVE` and exits 0. The mask blanks `REAL` and `echo LIVE`",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "e0493135a481d3ea3b5bac3c68c40abc5d4684b3",
+  "key": "fix/8547-adr006-heredoc-mask",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T05:52:46Z",
+  "verdict": "CHANGES"
+}
