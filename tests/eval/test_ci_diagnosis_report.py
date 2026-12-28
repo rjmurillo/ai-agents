@@ -65,9 +65,9 @@ def test_the_date_of_the_failure_sets_the_split() -> None:
     ("row", "word"),
     [
         ({"id": "a", "status": corpus.READY}, "has no commit"),
-        (case("a", **{"class": "gremlin"}), "unknown class"),
+        (case("a") | {"class": "gremlin"}, "unknown class"),
         (case("a", targets=[]), "needs a target"),
-        (case("a", **{"class": grade.FLAKE, "targets": []}), "needs a target"),
+        (case("a") | {"class": grade.FLAKE, "targets": []}, "needs a target"),
     ],
 )
 def test_an_unusable_case_is_refused(row: dict[str, Any], word: str) -> None:
