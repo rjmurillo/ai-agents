@@ -13,7 +13,7 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 ## Key Features
 
 1. **Optimized validation order**: Fast checks first (session end, tests, markdown), slow checks last (path normalization, agent drift)
-2. **Quick mode**: `--quick` skips YAML Style Validation, Path Normalization, and Agent Drift Detection. It saves about 1 to 2 seconds: 57.19s full against 55.84s quick on 2026-08-06 (one run per mode), and 1.89s of 103.25s on 2026-08-19. Do not pick it to save time. The `decision-a-documented-quick-flag-saving-*` memory holds the measurement. (Corrected 2026-12-28: this line claimed 50 to 90 seconds with no measurement behind it.)
+2. **Quick mode**: `--quick` skips YAML Style Validation, Path Normalization, and Agent Drift Detection. Two dated measurements found a small saving: 57.19s full against 55.84s quick on 2026-08-06 (one run per mode), and 1.89s of 103.25s on 2026-08-19. Path Normalization was a stub that skipped at 0.00s in the 2026-08-06 run. It is a real gate now and took 8.7s to 14.5s alone on 2026-12-28 (6 runs, busy host), so measure both modes before you quote a saving. The `decision-a-documented-quick-flag-saving-*` memory holds the 2026-08 measurements. (Corrected 2026-12-28: this line claimed 50 to 90 seconds with no measurement behind it.)
 3. **Run-all, aggregate at the end**: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` issues 35 sequential `run_validation` calls with no early exit, so one failure does not stop the rest. You see every failure in one run. (Corrected 2026-07-28: this section previously claimed fail-fast, which the code has never done.)
 4. **Consistent status indicators**: [PASS], [FAIL], [WARNING], [SKIP], [RUNNING]
 5. **NO_COLOR support**: Respects CI environments
@@ -31,7 +31,7 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 
 ## Performance
 
-Measured 2026-08-06, one run per mode on one branch: full 57.19s, quick 55.84s.
+Measured 2026-08-06, one run per mode on one branch, with Path Normalization still a stub: full 57.19s, quick 55.84s.
 
 ## Integration Points
 
