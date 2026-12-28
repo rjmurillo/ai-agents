@@ -200,7 +200,19 @@ def test_validate_reports_each_outcome(tmp_path: Path, capsys: pytest.CaptureFix
     expect_equal(main(["validate", str(bad), str(good)]), 1)
     shown = capsys.readouterr()
     expect_equal(("bad.json" in shown.err, "good.json" in shown.out), (True, True))
-    expect_equal(main(["validate", str(tmp_path / "none.json")]), 1)
+
+
+@pytest.mark.parametrize("name", ["none.json", ""], ids=["missing", "folder"])
+def test_validate_tells_a_file_that_does_not_open_from_an_invalid_record(
+    tmp_path: Path, name: str
+) -> None:
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    dump(make_record(), good)
+    bad.write_text("not JSON", encoding="utf-8")
+    expect_equal(main(["validate", str(bad)]), 1)
+    expect_equal(main(["validate", str(tmp_path / name), str(bad), str(good)]), 2)
+    with pytest.raises(OSError, match="Errno"):
+        load(tmp_path / name)
 
 
 def test_half_an_emoji_does_not_lose_the_record(tmp_path: Path) -> None:

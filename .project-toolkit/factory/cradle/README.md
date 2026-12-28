@@ -17,11 +17,11 @@ uv run python -m scripts.cradle validate .project-toolkit/factory/cradle/fixture
 ```
 
 Exit code 0 means that each record is valid. Exit code 1 means that a record is
-unreadable or breaks the format, and stderr names each problem. A command with a
-wrong argument exits with 2.
+not JSON or breaks the format, and stderr names each problem. A command with a
+wrong argument, or a file that does not open, exits with 2.
 
 In Python, call `load(path)` from `scripts.cradle.record`. It returns the record
-as a dictionary, or raises `RecordError`.
+as a dictionary, or raises `RecordError`. A file that does not open raises `OSError`.
 
 ## What the fields mean
 
