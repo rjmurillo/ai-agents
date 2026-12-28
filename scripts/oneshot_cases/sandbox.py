@@ -11,11 +11,9 @@ from __future__ import annotations
 import os
 import shutil
 import stat
-import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
-from functools import partial
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -29,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 from scripts.oneshot_cases import relay
 from scripts.oneshot_cases.socket_filter import guarded
 
-run_process = import_module("_durable_process").run_process
+_processes = import_module("_durable_process")
+run_process = _processes.run_process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORK = "/work"
@@ -59,10 +58,9 @@ def run_tool(command: Sequence[str], folder: Path) -> str:
         SandboxError: The command failed or did not finish.
     """
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    # A Ctrl+C in a terminal goes to the whole session, and it would stop git halfway.
-    runner = partial(subprocess.run, start_new_session=True)
+    # A Ctrl+C would stop git halfway.
     code, stdout, stderr, detail = run_process(
-        command, folder, env, runner=runner, timeout=GIT_TIMEOUT_SECONDS
+        command, folder, env, runner=_processes.OWN_SESSION, timeout=GIT_TIMEOUT_SECONDS
     )
     if code != 0:
         reason = detail or stderr.strip()[-ERROR_CHARS:]
