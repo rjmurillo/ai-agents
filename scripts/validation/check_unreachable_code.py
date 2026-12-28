@@ -26,7 +26,6 @@ Exit codes (ADR-035):
 from __future__ import annotations
 
 import ast
-import contextlib
 import hashlib
 import os
 import stat
@@ -36,11 +35,9 @@ import tempfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(_PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(_PROJECT_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.validation.host_headroom import cache_home  # noqa: E402
+from scripts.validation.host_headroom import cache_home
 
 # Read at import: pre_pr.py scans minutes later, and an edit in between must not make the
 # results of the loaded checker look like those of the new one.
@@ -93,7 +90,7 @@ def _tracked_python_files(repo_root: Path) -> list[Path]:
         raise ScanError("git reported zero tracked Python files")
     # A tracked file link (ADR-119 decision 14: .claude/lib/paths.py) is scanned
     # through its tracked target. A link to anything else stays in the list and
-    # fails the regular-file check in _scan.
+    # fails the regular-file check in scan.
     tracked = {path.resolve() for path in files if not path.is_symlink()}
     return [
         path for path in files if not (path.is_symlink() and _link_target_is_tracked(path, tracked))
@@ -137,7 +134,11 @@ def _find_in_block(
 
 
 def _cache_file() -> Path | None:
-    """The cache's path, or None for a user without a home folder, who gets full scans."""
+    """Locate the cache.
+
+    Returns:
+        Its path, or ``None`` for a user without a home folder, who gets full scans.
+    """
     try:
         return cache_home(os.environ) / "unreachable-code-clean-digests"
     except RuntimeError:
@@ -145,16 +146,37 @@ def _cache_file() -> Path | None:
 
 
 def _digest_seed() -> bytes:
-    """What a verdict depends on besides the source: this checker, this Python, its settings.
+    """Hash what a verdict depends on besides the source: this checker and this Python.
 
-    ``-W error`` and the limit on integer digits each turn some source into a ``SyntaxError``.
+    ``-W error`` and the limit on integer digits each turn some source into a ``SyntaxError``,
+    so the Python's settings count too.
+
+    Returns:
+        The bytes that start every digest.
     """
     python = repr((sys.version, sys.flags, sys.warnoptions))
     return hashlib.sha256(python.encode() + _CHECKER_SOURCE).digest()
 
 
+def _digest(seed: bytes, path: Path, source: bytes) -> str:
+    """Name one verdict in the cache.
+
+    A warning filter can name one file, so equal source can then differ by path.
+    The NUL, which no path can hold, keeps the path and the source apart.
+
+    Returns:
+        The digest of ``source``, and of ``path`` too when a warning filter is set.
+    """
+    scope = os.fsencode(path) + b"\0" if sys.warnoptions else b""
+    return hashlib.sha256(seed + scope + source).hexdigest()
+
+
 def _read_clean_digests(cache_file: Path | None) -> set[str]:
-    """Return the stored digests, or none when the cache cannot be read."""
+    """Read the cache.
+
+    Returns:
+        The stored digests, or none when the cache cannot be read.
+    """
     if cache_file is None or not cache_file.is_file():
         return set()
     try:
@@ -169,22 +191,29 @@ def _write_clean_digests(cache_file: Path | None, known: set[str], clean: set[st
         return
     merged = known | clean
     digests = merged if len(merged) <= _MAX_CACHED_DIGESTS else clean
-    temporary = ""
     try:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(dir=cache_file.parent, prefix=cache_file.name)
-        with open(descriptor, "w", encoding="ascii") as handle:
-            handle.write("\n".join(sorted(digests)))
-        os.replace(temporary, cache_file)
+        _replace_file(cache_file, "\n".join(sorted(digests)))
     except OSError as exc:
         print(f"note: unreachable-code cache not saved: {exc}", file=sys.stderr)
-        if temporary:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary)
 
 
-def _find_in_source(source: bytes, path: Path) -> list[tuple[Path, str, int]]:
-    """Find unreachable statements in every function of one file."""
+def _replace_file(target: Path, text: str) -> None:
+    """Write ``target`` in one step. After a failure, no temporary file stays behind."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="ascii", dir=target.parent, prefix=target.name, delete_on_close=False
+    ) as handle:
+        handle.write(text)
+        handle.close()
+        Path(handle.name).replace(target)
+
+
+def find_in_source(source: bytes, path: Path) -> list[tuple[Path, str, int]]:
+    """Find unreachable statements in every function of one file.
+
+    Returns:
+        ``(file, function_name, lineno)`` for each.
+    """
     tree = ast.parse(source.decode("utf-8"), filename=str(path))
     findings: list[tuple[Path, str, int]] = []
     for node in ast.walk(tree):
@@ -193,7 +222,7 @@ def _find_in_source(source: bytes, path: Path) -> list[tuple[Path, str, int]]:
     return findings
 
 
-def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
+def scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
     """Return ``(file, function_name, lineno)`` for each unreachable statement.
 
     A statement is unreachable when it follows a ``return``, ``raise``,
@@ -217,22 +246,17 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
             raise ScanError(f"Python source is not a regular file: {path}")
         try:
             source = path.read_bytes()
-            # A warning filter can name one file, so equal source can then differ by path.
-            # The NUL, which no path can hold, keeps the path and the source apart.
-            scope = os.fsencode(path) + b"\0" if sys.warnoptions else b""
-            digest = hashlib.sha256(seed + scope + source).hexdigest()
-            if digest in known or digest in clean:
-                clean.add(digest)
-                continue
-            found = _find_in_source(source, path)
+            digest = _digest(seed, path, source)
+            cached = digest in known or digest in clean
+            found = [] if cached else find_in_source(source, path)
         except (OSError, UnicodeDecodeError, SyntaxError) as exc:
             raise ScanError(f"could not analyze Python source {path}: {exc}") from exc
         if found:
             findings.extend(found)
         else:
             clean.add(digest)
-        parsed += 1
-        if parsed % _SAVE_EVERY == 0:
+        parsed += not cached
+        if not cached and parsed % _SAVE_EVERY == 0:
             _write_clean_digests(cache_file, known, clean)
     _write_clean_digests(cache_file, known, clean)
     return findings, len(files)
@@ -240,7 +264,7 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
 
 def find_unreachable_statements(repo_root: Path) -> list[tuple[Path, str, int]]:
     """Return ``(file, function_name, lineno)`` for each unreachable statement."""
-    return _scan(repo_root)[0]
+    return scan(repo_root)[0]
 
 
 def validate_unreachable_code(repo_root: Path) -> bool:
@@ -248,7 +272,7 @@ def validate_unreachable_code(repo_root: Path) -> bool:
     if not repo_root.is_dir():
         raise ScanError(f"repository root not found: {repo_root}")
 
-    findings, scanned_files = _scan(repo_root)
+    findings, scanned_files = scan(repo_root)
     if not findings:
         print(
             f"check_unreachable_code: OK. Scanned {scanned_files} Python file(s); "

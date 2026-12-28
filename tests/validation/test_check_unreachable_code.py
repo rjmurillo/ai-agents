@@ -17,6 +17,8 @@ Covers:
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -33,6 +35,8 @@ from check_unreachable_code import (
     main,
     validate_unreachable_code,
 )
+
+from tests.lib.expectations import expect, expect_equal
 
 
 @pytest.fixture(autouse=True)
@@ -340,43 +344,55 @@ def test_cli_exits_two_on_too_many_arguments(
 # ---------------------------------------------------------------------------
 
 
-def test_cli_exits_0_on_clean_tree(tmp_path: Path) -> None:
-    import shutil
-
-    _write(tmp_path, "ok.py", "def f():\n    return 1\n")
-    shutil.copy(
-        "scripts/validation/check_unreachable_code.py",
-        tmp_path / "check_unreachable_code.py",
-    )
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    result = subprocess.run(
+def _run_cli(repo: Path, **environment: str) -> subprocess.CompletedProcess[str]:
+    shutil.copy("scripts/validation/check_unreachable_code.py", repo / "check_unreachable_code.py")
+    return subprocess.run(
         [sys.executable, "check_unreachable_code.py"],
-        cwd=str(tmp_path),
+        cwd=repo,
+        env={**os.environ, **environment},
         capture_output=True,
         text=True,
         encoding="utf-8",
+        check=False,
     )
+
+
+def test_cli_exits_0_on_clean_tree(tmp_path: Path) -> None:
+    _write(tmp_path, "ok.py", "def f():\n    return 1\n")
+    result = _run_cli(tmp_path)
     assert result.returncode == 0
 
 
 def test_cli_exits_1_on_unreachable(tmp_path: Path) -> None:
     _write(tmp_path, "bad.py", "def f():\n    return 1\n    x = 2\n")
-    # Run from repo root so the script resolves, but cwd=tmp_path for scan
-    import shutil
-
-    shutil.copy(
-        "scripts/validation/check_unreachable_code.py",
-        tmp_path / "check_unreachable_code.py",
-    )
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    result = subprocess.run(
-        [sys.executable, "check_unreachable_code.py"],
-        cwd=str(tmp_path),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
+    result = _run_cli(tmp_path)
     assert result.returncode == 1
+
+
+def test_the_command_blocks_a_planted_statement_on_every_run(tmp_path: Path) -> None:
+    """The first run after the edit has no result for the file; the second reads the cache."""
+    _write(tmp_path, "clean.py", "def f():\n    return 1\n")
+    _write(tmp_path, "a.py", "def f():\n    return 1\n")
+    clean = _run_cli(tmp_path)
+    expect_equal((clean.returncode, clean.stderr), (0, ""))
+
+    _write(tmp_path, "a.py", "def f():\n    return 1\n    x = 2\n")
+
+    for _run in range(2):
+        blocked = _run_cli(tmp_path)
+        expect_equal(blocked.returncode, 1)
+        expect("a.py:3 in f()" in blocked.stderr, f"no finding in: {blocked.stderr!r}")
+
+
+def test_a_warning_filter_for_one_file_applies_to_its_copy(tmp_path: Path) -> None:
+    source = 'x = "\\q"\n'
+    _write(tmp_path, "one.py", source)
+    copy = _write(tmp_path, "two.py", source)
+
+    done = _run_cli(tmp_path, PYTHONWARNINGS=f"error::SyntaxWarning:{copy.with_suffix('')}")
+
+    expect_equal(done.returncode, 2)
+    expect("two.py" in done.stderr, f"the copy is not named in: {done.stderr!r}")
 
 
 def test_tracked_file_link_is_scanned_through_its_target(tmp_path: Path) -> None:
