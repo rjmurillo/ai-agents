@@ -1,0 +1,13 @@
+diff --git a/.claude/hooks/Stop/_reflect_nudge_state.py b/.claude/hooks/Stop/_reflect_nudge_state.py
+index 45eae4ead..c239221e7 100644
+--- a/.claude/hooks/Stop/_reflect_nudge_state.py
++++ b/.claude/hooks/Stop/_reflect_nudge_state.py
+@@ -134,7 +134,7 @@ def claim(directory: Path, name: str, body: Mapping[str, Any]) -> bool:
+     """
+     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+     try:
+-        fd = os.open(directory / name, flags, 0o600)
++        fd = os.open(directory / f"{os.getpid()}.{name}", flags, 0o600)
+     except FileExistsError:
+         return False
+     with os.fdopen(fd, "w", encoding="utf-8") as handle:

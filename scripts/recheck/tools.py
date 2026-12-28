@@ -1,0 +1,51 @@
+"""The two outside commands a recheck uses, and the errors that stop it (issue #8520)."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+TIMEOUT_SECONDS = 180
+
+
+class RecheckError(ValueError):
+    """The recheck cannot run: a definition or an argument is not usable."""
+
+
+class OutsideError(RecheckError):
+    """``git`` or ``gh`` did not answer, so the result is unknown."""
+
+
+def call(*command: str) -> str:
+    """Return the output of a command.
+
+    Raises:
+        OutsideError: The command failed or took too long.
+    """
+    shown = " ".join(command[:4])
+    try:
+        done = subprocess.run(
+            command,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        message = f"{shown} did not run: {exc}"
+        raise OutsideError(message) from exc
+    if done.returncode:
+        message = f"{shown} failed: {done.stderr.strip()[-300:]}"
+        raise OutsideError(message)
+    return done.stdout
+
+
+def git(repo: Path, *args: str) -> str:
+    """Return the output of a git command in a repository."""
+    return call("git", "-C", str(repo), *args)
+
+
+def gh(*args: str) -> str:
+    """Return the output of a GitHub command."""
+    return call("gh", *args)

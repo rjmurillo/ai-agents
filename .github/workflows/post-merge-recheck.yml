@@ -1,0 +1,60 @@
+name: Post-merge Recheck
+
+# Merges are 7 to 14 days old when this reads them, so each weekly scheduled job ran on them.
+on:
+  schedule:
+    - cron: '30 10 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: post-merge-recheck
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  recheck:
+    name: Recheck merged work
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout main with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup code environment
+        uses: ./.github/actions/setup-code-env
+        with:
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+          enable-git-hooks: false
+
+      # A failed recheck reopens the issue its merge closed, and exits 1.
+      - name: Recheck the merges of the week before last
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          uv run --frozen python scripts/ci/post_merge_recheck.py
+          --since-days 14 --until-days 7 --sample 40 --reopen
+          --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
+
+      - name: Upload the result rows
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: post-merge-recheck
+          path: ${{ runner.temp }}/post-merge-recheck.jsonl
+          if-no-files-found: ignore

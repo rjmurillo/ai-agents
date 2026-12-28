@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "definitions": [
+    {
+      "id": "nudge-hook-restart",
+      "kind": "steps",
+      "condition": "restart, and data that arrives after the restart",
+      "touches": [
+        ".claude/hooks/Stop/**",
+        "scripts/failure_classifier/**"
+      ],
+      "steps": [
+        {
+          "name": "first stop event nudges",
+          "write": {
+            "session.jsonl": "{\"type\": \"user\", \"promptSource\": \"typed\", \"message\": {\"content\": \"No, that's wrong.\"}}\n"
+          },
+          "run": [
+            "{python}",
+            ".claude/hooks/Stop/invoke_reflect_nudge.py"
+          ],
+          "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "systemMessage",
+              "1 correction"
+            ]
+          }
+        },
+        {
+          "name": "after a restart, the same session stays silent",
+          "run": [
+            "{python}",
+            ".claude/hooks/Stop/invoke_reflect_nudge.py"
+          ],
+          "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_lacks": [
+              "systemMessage"
+            ],
+            "stderr_has": [
+              "already nudged"
+            ]
+          }
+        },
+        {
+          "name": "a late correction nudges again",
+          "append": {
+            "session.jsonl": "{\"type\": \"user\", \"promptSource\": \"typed\", \"message\": {\"content\": \"No, try again.\"}}\n"
+          },
+          "run": [
+            "{python}",
+            ".claude/hooks/Stop/invoke_reflect_nudge.py"
+          ],
+          "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "systemMessage",
+              "2 correction"
+            ]
+          }
+        },
+        {
+          "name": "after a second restart, the late correction stays silent",
+          "run": [
+            "{python}",
+            ".claude/hooks/Stop/invoke_reflect_nudge.py"
+          ],
+          "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_lacks": [
+              "systemMessage"
+            ],
+            "stderr_has": [
+              "already nudged"
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        ".claude/hooks/Stop/invoke_reflect_nudge.py"
+      ]
+    },
+    {
+      "id": "cold-hook",
+      "kind": "each-file",
+      "condition": "a new process on a new clone, with an empty home folder, two times",
+      "touches": [
+        ".claude/hooks/*/invoke_*.py"
+      ],
+      "needs_text": [
+        "__main__"
+      ],
+      "steps": [
+        {
+          "name": "{file} (start)",
+          "run": [
+            "{python}",
+            "{file}"
+          ],
+          "stdin": "{}",
+          "expect": {
+            "exit": 0
+          }
+        },
+        {
+          "name": "{file} (restart)",
+          "run": [
+            "{python}",
+            "{file}"
+          ],
+          "stdin": "{}",
+          "expect": {
+            "exit": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "cold-command",
+      "kind": "each-file",
+      "condition": "a new process on a new clone, with an empty home folder, two times",
+      "touches": [
+        "scripts/**/*.py",
+        "build/**/*.py",
+        ".github/scripts/*.py",
+        ".claude/skills/*/scripts/**/*.py",
+        "src/claude/skills/*/scripts/**/*.py",
+        "src/hermes/**/scripts/**/*.py"
+      ],
+      "needs_text": [
+        "ArgumentParser(",
+        "__main__"
+      ],
+      "steps": [
+        {
+          "name": "{file} (start)",
+          "run": [
+            "{python}",
+            "{file}",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        },
+        {
+          "name": "{file} (restart)",
+          "run": [
+            "{python}",
+            "{file}",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "forge-command",
+      "kind": "steps",
+      "condition": "the package's command as a new process, two times",
+      "touches": [
+        "scripts/forge/**",
+        ".project-toolkit/factory/forge/**"
+      ],
+      "steps": [
+        {
+          "name": "start",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.forge",
+            "list"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "sessions="
+            ]
+          }
+        },
+        {
+          "name": "restart",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.forge",
+            "list"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "sessions="
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        "scripts/forge/__main__.py"
+      ]
+    },
+    {
+      "id": "friction-judge-command",
+      "kind": "steps",
+      "condition": "the package's command as a new process, two times",
+      "touches": [
+        "scripts/friction_judge/**"
+      ],
+      "steps": [
+        {
+          "name": "start",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.friction_judge",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        },
+        {
+          "name": "restart",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.friction_judge",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        "scripts/friction_judge/__main__.py"
+      ]
+    },
+    {
+      "id": "violations-ledger-command",
+      "kind": "steps",
+      "condition": "the package's command as a new process, two times",
+      "touches": [
+        "scripts/factory/**",
+        ".project-toolkit/factory/violations*"
+      ],
+      "steps": [
+        {
+          "name": "start",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.factory.violations_ledger"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "OK:"
+            ]
+          }
+        },
+        {
+          "name": "restart",
+          "run": [
+            "{python}",
+            "-m",
+            "scripts.factory.violations_ledger"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "OK:"
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        "scripts/factory/violations_ledger.py"
+      ]
+    },
+    {
+      "id": "improvement-loop-command",
+      "kind": "steps",
+      "condition": "the package's command as a new process, two times",
+      "touches": [
+        "scripts/factory/loop_*.py",
+        "scripts/factory/improvement_loop.py"
+      ],
+      "steps": [
+        {
+          "name": "start",
+          "run": [
+            "{python}",
+            "scripts/factory/improvement_loop.py",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        },
+        {
+          "name": "restart",
+          "run": [
+            "{python}",
+            "scripts/factory/improvement_loop.py",
+            "--help"
+          ],
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "usage:"
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        "scripts/factory/improvement_loop.py"
+      ]
+    },
+    {
+      "id": "scheduled-agent-metrics",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "agent-metrics.yml",
+      "touches": [
+        ".github/workflows/agent-metrics.yml",
+        "scripts/ci/check_metrics_thresholds.py",
+        "scripts/ci/collect_metrics_and_report.py",
+        "scripts/ci/write_metrics_threshold_summary.py",
+        "scripts/workflows/resolve_dispatch_input.py"
+      ]
+    },
+    {
+      "id": "scheduled-ruleset-drift",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "check-ruleset-drift.yml",
+      "touches": [
+        ".github/workflows/check-ruleset-drift.yml",
+        "scripts/validation/check_ruleset_params_drift.py"
+      ]
+    },
+    {
+      "id": "scheduled-agent-drift",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "drift-detection.yml",
+      "touches": [
+        ".github/workflows/drift-detection.yml",
+        "build/scripts/detect_agent_drift.py",
+        "scripts/ci/drift_*.py",
+        "scripts/ci/report_advisory_result.py",
+        "scripts/metrics/kill_criteria.py"
+      ]
+    },
+    {
+      "id": "scheduled-enforcement-closure",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "enforcement-closure.yml",
+      "touches": [
+        ".github/workflows/enforcement-closure.yml",
+        "scripts/validation/explain_dispatch_closure.py",
+        "scripts/validation/closure_manifest.py",
+        "scripts/ci/verify_dispatch_closure.py",
+        "scripts/ci/report_advisory_result.py"
+      ]
+    },
+    {
+      "id": "scheduled-model-watch",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "model-release-benchmarks.yml",
+      "touches": [
+        ".github/workflows/model-release-benchmarks.yml",
+        "scripts/eval/model_watch*.py"
+      ]
+    },
+    {
+      "id": "scheduled-ruleset-context",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "ruleset-context-drift.yml",
+      "touches": [
+        ".github/workflows/ruleset-context-drift.yml",
+        "scripts/ci/ruleset_context_drift.py"
+      ]
+    },
+    {
+      "id": "scheduled-coalescing-metrics",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "workflow-coalescing-metrics.yml",
+      "touches": [
+        ".github/workflows/workflow-coalescing-metrics.yml",
+        ".github/scripts/measure_workflow_coalescing.py"
+      ]
+    }
+  ]
+}
