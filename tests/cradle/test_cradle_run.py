@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import run, sandbox, tree
-from scripts.cradle.proxy import GatewayLog
+from scripts.cradle.proxy import GatewayLog, Reply
 from scripts.cradle.record import problems
 from scripts.cradle.run import (
     Subject,
@@ -23,7 +23,7 @@ from scripts.cradle.run import (
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario
 from scripts.cradle.stream import Transcript, read_transcript
-from scripts.cradle.tree import Finished, collect_result, copied_to, launch, prepare
+from scripts.cradle.tree import Finished, collect_result, copied_to, launch, own_git, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import (
@@ -244,6 +244,14 @@ def test_a_copy_that_cannot_be_written_does_not_block_the_writer(tmp_path: Path)
     expect_equal(faults, ["the host could not write the stdout: FileNotFoundError"])
 
 
+def test_a_git_output_that_is_not_whole_is_an_error(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tree, "MAX_OUTPUT_BYTES", 10)
+    with pytest.raises(CradleError, match="longer than 10 bytes"):
+        own_git(bench.work, "rev-parse", "HEAD")
+
+
 def test_a_command_ends_with_its_own_code(tmp_path: Path) -> None:
     expect_equal(launch(["sh", "-c", "exit 7"], "", tmp_path, 10).code, 7)
 
@@ -276,6 +284,7 @@ def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
         (0, DONE, "silent", "infrastructure_error"),
         (0, DONE, "one more", "infrastructure_error"),
         (1, DONE, "exhausted", "budget_exhausted"),
+        (1, DONE, "failing", "infrastructure_error"),
         (1, {"subtype": "error_max_budget_usd", "is_error": True}, "ok", "budget_exhausted"),
         (1, {}, "ok", "infrastructure_error"),
         (1, {**DONE, "is_error": True}, "ok", "infrastructure_error"),
@@ -286,7 +295,11 @@ def test_each_end_has_its_status(
     code: int | None, result: Record, gateway: str, status: str
 ) -> None:
     log = GatewayLog(5)
-    log.exhausted = gateway == "exhausted"
+    if gateway in {"exhausted", "failing"}:
+        reply = Reply()
+        reply.tokens["output_tokens"] = 1
+        while row := log.admit("claude-x"):
+            log.finish(row, 200 if gateway == "exhausted" else 502, reply)
     more = {"toolu_9"} if gateway == "one more" else set()
     log.tool_uses = set() if gateway == "silent" else {"toolu_0"} | more
     script = Transcript({}, [make_action()], [], result, "")

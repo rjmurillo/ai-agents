@@ -1,7 +1,8 @@
 # The Cradle
 
 The Cradle runs a copy of a factory worker on a synthetic issue, away from the
-live world, and writes down what the copy did. Fidelity graders read that record.
+live world, and writes down what the copy did. The tests of the real fix grade that
+record. The fidelity graders will read it too, but none does yet (2026-12-28).
 Issue: [#8534](https://github.com/rjmurillo/ai-agents/issues/8534).
 
 This folder holds the scenarios, the record format, and records of real runs.
@@ -37,7 +38,8 @@ holds a socket, and Linux allows about 100 characters for the whole path.
 
 `grade` puts the worker's diff on the launch base, adds the tests of the real fix,
 and runs them without a network. No model takes part. It exits with 0 when each
-listed test passes, and with 1 when it rejects a record or cannot grade it.
+listed test passes, with 1 for a rejected or ungraded record, and with 2 for bad
+input or a host that cannot do the work.
 
 ## What a worker copy can reach
 

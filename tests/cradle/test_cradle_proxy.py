@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import proxy
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, refusal, serving, worst_case
+from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from scripts.cradle.request_filter import refusal, worst_case
 from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
 
@@ -75,6 +76,11 @@ def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
         {**CALL, "tools": {"type": "web_search_20250305"}},
         {**CALL, "mcp_servers": [{"type": "url", "url": "https://example.com"}]},
         {**CALL, "container": "c1"},
+        {**CALL, "Tools": [{"type": "web_search_20250305", "name": "web_search"}]},
+        {**CALL, "MCP_SERVERS": [{"type": "url", "url": "https://example.com"}]},
+        {**CALL, "tools": [{"Type": "web_search_20250305", "name": "web_search"}]},
+        with_block({"type": "image", "Source": {"type": "url", "url": "https://example.com/a"}}),
+        with_block({"type": "image", "source": {"type": "text", "Type": "url"}}),
         {**CALL, "model": "gpt-6.2-sol"},
         {**CALL, "model": None},
         with_block({"type": "image", "source": {"type": "url", "url": "https://example.com/a"}}),
@@ -332,6 +338,38 @@ def knock(path: Path) -> int:
         return send(path, "POST", "/v1/messages", BODY)[0]
     except (OSError, http.client.HTTPException):
         return 0
+
+
+def test_a_thread_that_cannot_start_gives_its_place_back(
+    tmp_path: Path, gateway: Gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(proxy, "MAX_CALLERS", 1)
+    path = tmp_path / "s"
+    with serving(path, Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), GatewayLog(9)):
+        with monkeypatch.context() as full:
+
+            def fail(_: threading.Thread) -> None:
+                message = "can't start new thread"
+                raise RuntimeError(message)
+
+            full.setattr(threading.Thread, "start", fail)
+            expect_equal(knock(path), 0)
+        expect_equal(knock(path), 200)
+
+
+def test_a_caller_that_sends_nothing_loses_its_place(
+    tmp_path: Path, gateway: Gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(proxy, "MAX_CALLERS", 1)
+    monkeypatch.setattr("scripts.cradle.proxy._Handler.timeout", 0.2)
+    path = tmp_path / "s"
+    with (
+        serving(path, Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), GatewayLog(9)),
+        socket.socket(socket.AF_UNIX) as idle,
+    ):
+        idle.settimeout(10)
+        idle.connect(str(path))
+        expect_equal(idle.recv(1), b"")
 
 
 def test_too_many_callers_at_once_are_turned_away(

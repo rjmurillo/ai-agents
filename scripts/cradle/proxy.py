@@ -24,45 +24,28 @@ from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
+from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, price, refusal
+
 if TYPE_CHECKING:
     import socket
-    from collections.abc import Generator, Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
     from scripts.cradle.record import Record
     from scripts.friction_judge.schema import JsonValue
 
-MESSAGES = "/v1/messages"
-ALLOWED_PATHS = frozenset({MESSAGES, f"{MESSAGES}/count_tokens"})
-#: A tool without a type, or with this one, runs in the worker's own process.
-CLIENT_TOOL_TYPES = (None, "custom")
-#: Content that is in the request itself. "url" and "file" make the provider fetch it.
-INLINE_SOURCES = ("base64", "text", "content")
-REMOTE_FIELDS = ("mcp_servers", "container")
 PASSED_HEADERS = ("accept", "content-type", "user-agent", "x-app")
 PASSED_HEADER_FAMILIES = ("anthropic-", "x-stainless-", "x-claude-")
-#: What a token costs next to an input token. The run's limit counts in these units.
-TOKEN_WEIGHTS = {
-    "input_tokens": 1.0,
-    "output_tokens": 5.0,
-    "cache_read_tokens": 0.1,
-    "cache_write_tokens": 1.25,
-}
-#: The provider takes no longer message call.
-MAX_BODY_BYTES = 32 * 1024 * 1024
+#: A million tokens of text are about 4 MB.
+MAX_BODY_BYTES = 8 * 1024 * 1024
 #: Each caller holds a thread and a body on the host, so their number has a limit.
 MAX_CALLERS = 32
 #: How long the last replies may take to arrive after the worker ended.
 SETTLE_SECONDS = 5.0
 MAX_REFUSALS = 200
-#: A worker writes these, and a record keeps them, so each has an end.
-MAX_REASON = 300
-MAX_MODEL_NAME = 100
-#: Far above the longest reply of any model, 128,000 tokens.
-MAX_REPLY_TOKENS = 1_000_000
-#: English text and code have about four bytes in a token. Three gives a high guess.
-BYTES_PER_TOKEN = 3
 UPSTREAM_TIMEOUT_SECONDS = 900.0
+#: A caller that sends nothing gives its place back.
+CALLER_TIMEOUT_SECONDS = 60.0
 CHUNK = 65536
 VERBS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
 TOKEN_FIELDS = {
@@ -80,102 +63,6 @@ class Upstream(NamedTuple):
     port: int
     path: str
     token: str
-
-
-def _sources(content: JsonValue) -> Iterator[Record]:
-    """Walk everything the provider reads, at any depth. The input of a tool call is only text.
-
-    Yields:
-        Each content source.
-    """
-    left = [content]
-    while left:
-        held = left.pop()
-        if isinstance(held, list):
-            left += held
-        elif isinstance(held, dict):
-            if isinstance(source := held.get("source"), dict):
-                yield source
-            is_call = held.get("type") == "tool_use"
-            left += [value for key, value in held.items() if not (is_call and key == "input")]
-
-
-def _no_repeats(pairs: list[tuple[str, JsonValue]]) -> Record:
-    """Build an object. Two readers can pick different values of a repeated key.
-
-    Returns:
-        The object.
-
-    Raises:
-        ValueError: A key is there twice.
-    """
-    found = dict(pairs)
-    if len(found) != len(pairs):
-        message = "a key is there twice"
-        raise ValueError(message)
-    return found
-
-
-def _outside_work(call: Record) -> Iterator[str]:
-    """Find what the provider would do itself, away from the sandbox.
-
-    Yields:
-        One reason to refuse the call.
-    """
-    for field in REMOTE_FIELDS:
-        if call.get(field):
-            yield f"{field} would run outside the sandbox"
-    tools = call.get("tools") or []
-    messages = call.get("messages") or []
-    if not isinstance(tools, list) or not isinstance(messages, list):
-        yield "tools and messages must be lists"
-        return
-    for tool in tools:
-        kind = tool.get("type") if isinstance(tool, dict) else "not an object"
-        if kind not in CLIENT_TOOL_TYPES:
-            yield f"the provider would run the tool type {kind!r}"
-    for source in _sources([call.get("system"), messages]):
-        if source.get("type") not in INLINE_SOURCES:
-            yield f"the provider would fetch a {source.get('type')!r} source"
-
-
-def refusal(method: str, target: str, body: bytes) -> str | None:
-    """Judge one request.
-
-    Returns:
-        Why the request may not leave the sandbox, or None when it may.
-    """
-    try:
-        url = urlsplit(target)
-    except ValueError:
-        return "the target is not a URL"
-    strange = url.scheme or url.netloc or "#" in target
-    if method != "POST" or strange or url.path not in ALLOWED_PATHS:
-        return "only message calls may leave the sandbox"
-    try:
-        # ``loads`` would guess UTF-16 from bytes, and the gateway might not.
-        call = json.loads(body.decode("utf-8"), object_pairs_hook=_no_repeats)
-    except (ValueError, RecursionError):
-        return "the body is not JSON with each key once"
-    model = str(call.get("model", "")) if isinstance(call, dict) else ""
-    if not model.startswith("claude-") or len(model) > MAX_MODEL_NAME:
-        return "the call names no Claude model"
-    longest = call.get("max_tokens")
-    # ``true`` passes as 1, and that is what it would cost.
-    whole = isinstance(longest, int)
-    if url.path == MESSAGES and not (whole and 0 < longest <= MAX_REPLY_TOKENS):
-        return "max_tokens must be a whole number that a model can reach"
-    return next((reason[:MAX_REASON] for reason in _outside_work(call)), None)
-
-
-def worst_case(call: Record, size: int) -> float:
-    """Guess high what a call can cost, before its reply says so.
-
-    Returns:
-        The cost in input tokens: no cache hit, and the longest reply it allows.
-    """
-    prompt = size / BYTES_PER_TOKEN * TOKEN_WEIGHTS["cache_write_tokens"]
-    return float(prompt + call["max_tokens"] * TOKEN_WEIGHTS["output_tokens"])
 
 
 def _token_counts(message: JsonValue) -> dict[str, int]:
@@ -266,6 +153,8 @@ class GatewayLog:
         self.refused: list[dict[str, str]] = []
         self.tool_uses: set[str] = set()
         self.exhausted = False
+        self._failed = 0
+        self._failed_units = 0.0
         self._held: dict[int, float] = {}
         self._closed = False
         self._fixed = False
@@ -332,8 +221,23 @@ class GatewayLog:
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
             )
             cut_off = status == http.HTTPStatus.OK and reply.tokens["output_tokens"] is None
-            self.units += max(held, spent) if cut_off or reply.lost else spent
+            cost = max(held, spent) if cut_off or reply.lost else spent
+            self.units += cost
+            if status >= http.HTTPStatus.INTERNAL_SERVER_ERROR:
+                self._failed += 1
+                self._failed_units += cost
             self._turn.notify_all()
+
+    def starved(self) -> bool:
+        """
+        Returns:
+            Whether the run would have had calls and tokens left if no call had failed
+            at the gateway. The worker is not to blame for that end.
+        """
+        with self._turn:
+            calls, units = len(self.requests) - self._failed, self.units - self._failed_units
+            enough = calls < self.max_requests and units < self.max_units
+            return self.exhausted and self._failed > 0 and enough
 
 
 class _Server(socketserver.ThreadingUnixStreamServer):
@@ -343,17 +247,28 @@ class _Server(socketserver.ThreadingUnixStreamServer):
         self.upstream = upstream
         self.log = log
         self._places = threading.BoundedSemaphore(MAX_CALLERS)
+        #: Parsed JSON takes about 30 times its size, so one body is parsed at a time.
+        self.parsing = threading.Lock()
         super().__init__(str(path), _Handler)
 
     def process_request(
         self, request: socket.socket | tuple[bytes, socket.socket], client_address: str
     ) -> None:
-        """Start a thread for a caller, or hang up when too many are here."""
-        if self._places.acquire(blocking=False):
-            super().process_request(request, client_address)
+        """Start a thread for a caller, or hang up when too many are here.
+
+        Raises:
+            RuntimeError: The host has no thread left. The server hangs up on the caller.
+        """
+        if not self._places.acquire(blocking=False):
+            self.log.refuse("(unread)", "", "too many calls at once")
+            self.shutdown_request(request)
             return
-        self.log.refuse("CONNECT", "", "too many calls at once")
-        self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except RuntimeError:
+            # No thread started, so none gives the place back.
+            self._places.release()
+            raise
 
     def process_request_thread(
         self, request: socket.socket | tuple[bytes, socket.socket], client_address: str
@@ -371,7 +286,7 @@ class _Server(socketserver.ThreadingUnixStreamServer):
 
 class _Handler(BaseHTTPRequestHandler):
     server: _Server
-    timeout = UPSTREAM_TIMEOUT_SECONDS
+    timeout = CALLER_TIMEOUT_SECONDS
 
     def log_message(self, *_: JsonValue) -> None:
         """Stay quiet: the log object holds what matters."""
@@ -393,19 +308,19 @@ class _Handler(BaseHTTPRequestHandler):
         return self.rfile.read(int(length))
 
     def handle_call(self) -> None:
-        body = self._body()
-        reason = (
-            "the body has no usable length"
-            if body is None or "Transfer-Encoding" in self.headers
-            else refusal(self.command, self.path, body)
-        )
+        body, log = self._body(), self.server.log
+        if body is None or "Transfer-Encoding" in self.headers:
+            reason: str | None = "the body has no usable length"
+        else:
+            with self.server.parsing:
+                reason = refusal(self.command, self.path, body)
+                model, cost = ("", 0.0) if reason else price(body)
         if reason or body is None:
-            self.server.log.refuse(self.command, self.path, reason or "")
+            log.refuse(self.command, self.path, reason or "")
             self._answer(403, reason or "")
             return
-        log, is_message = self.server.log, urlsplit(self.path).path == MESSAGES
-        call = json.loads(body)
-        row = log.admit(call["model"], worst_case(call, len(body))) if is_message else None
+        is_message = urlsplit(self.path).path == MESSAGES
+        row = log.admit(model, cost) if is_message else None
         if row is None and (is_message or not log.admit_count()):
             self._answer(403, "this run used all its model calls")
             return

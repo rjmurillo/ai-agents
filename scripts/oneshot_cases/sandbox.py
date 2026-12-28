@@ -215,6 +215,7 @@ class Sandbox(NamedTuple):
             SandboxError: There is no socket filter for this machine type.
         """
         argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session"]
+        argv += ["--unshare-user", "--disable-userns", "--cap-drop", "ALL"]
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]
         argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SANDBOX_TMP]

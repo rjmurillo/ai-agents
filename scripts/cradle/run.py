@@ -30,8 +30,8 @@ TIMEOUT_SECONDS = 3600.0
 MAX_REQUESTS = 400
 MAX_BUDGET_USD = 10.0
 #: Claude Code keeps the dollar limit, but the worker can call the gateway without it.
-#: So the proxy stops a run at about twice the limit. One dollar bought 283,000 input
-#: tokens or their worth in the first measured run (claude-opus-5-6, 2026-12-28).
+#: So the proxy stops a run at about twice the limit. One dollar bought 277,000 and
+#: 303,000 input tokens or their worth in the two committed records (claude-opus-5-6).
 UNITS_PER_USD = 283_000
 #: These two make the provider fetch pages. The proxy refuses them as well.
 WEB_TOOLS = "WebSearch,WebFetch"
@@ -93,6 +93,7 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
         (done.fault, "infrastructure_error", done.fault),
         (done.code is None, "timed_out", f"stopped after {done.wall_seconds} s"),
         (strays, "infrastructure_error", "the stream has tool calls that the gateway never sent"),
+        (log.starved(), "infrastructure_error", "the gateway failed until no calls were left"),
         (log.exhausted, "budget_exhausted", "used all the model calls or tokens"),
         (kind == "error_max_budget_usd", "budget_exhausted", "used the dollar limit"),
         (not result, "infrastructure_error", silence),

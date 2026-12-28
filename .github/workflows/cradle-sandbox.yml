@@ -17,7 +17,10 @@ on:
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
+      - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
+      - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py
@@ -38,7 +41,10 @@ on:
       - conftest.py
       - pyproject.toml
       - scripts/cradle/**
+      - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
+      - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
       - scripts/validation/assert_smoke_ran.py

@@ -206,7 +206,7 @@ def own_git(tree: Path, *args: str, extra: Mapping[str, str] = NO_EXTRA) -> byte
         The stdout, byte for byte.
 
     Raises:
-        CradleError: The command failed.
+        CradleError: The command failed, or its output is not whole.
     """
     env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **extra}
     with tempfile.TemporaryDirectory(prefix="cradle-git-") as folder:
@@ -215,6 +215,9 @@ def own_git(tree: Path, *args: str, extra: Mapping[str, str] = NO_EXTRA) -> byte
         )
     if done.code != 0:
         message = f"git {args[0]} exited {done.code}: {done.stderr[-300:]}"
+        raise CradleError(message)
+    if done.fault:
+        message = f"git {args[0]}: {done.fault}"
         raise CradleError(message)
     return done.stream
 
