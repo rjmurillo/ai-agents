@@ -24,6 +24,7 @@ from tests.eval._control_ablation_test_support import (
     outcome,
     write_tasks,
 )
+from tests.lib.expectations import expect, expect_equal
 
 # ---------------------------------------------------------------------------
 # --dry-run (AC-2)
@@ -386,6 +387,51 @@ def test_start_repeat_offsets_every_recorded_repeat(tmp_path: Path) -> None:
     assert code == cli.EXIT_OK
     lines = (tmp_path / "out" / "records-reduced.jsonl").read_text(encoding="utf-8").splitlines()
     assert {json.loads(line)["repeat"] for line in lines} == {1, 2}
+
+
+def test_a_resume_refuses_records_of_another_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The default model can change between a batch and its resume (#7652)."""
+    tasks = load_tasks(tmp_path)
+    expect_equal(cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)), cli.EXIT_OK)
+    records = tmp_path / "out" / "records-reduced.jsonl"
+    saved = records.read_text(encoding="utf-8")
+    records.write_text(saved.replace("claude-sonnet-5-5", "claude-sonnet-5"), encoding="utf-8")
+    capsys.readouterr()
+    runner = FakeClaudeRunner(tasks)
+
+    code = cli.main(live_reduced_args(tmp_path, "--start-repeat", "1"), runner=runner)
+
+    expect_equal(code, cli.EXIT_CONFIG)
+    expect_equal(runner.calls, [])
+    expect(
+        "records model claude-sonnet-5, not claude-sonnet-5-5" in capsys.readouterr().err,
+        '"records model claude-sonnet-5, not claude-sonnet-5-5" is missing from ca...',
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "control", "code"),
+    [
+        ("records-reduced-backup.jsonl", "reduced", cli.EXIT_OK),
+        ("records-minus_a.md-old.jsonl", "minus:a.md", cli.EXIT_OK),
+        ("records-minus_a.md.jsonl", "minus:a.md", cli.EXIT_CONFIG),
+        ("records-full.jsonl", "full", cli.EXIT_CONFIG),
+    ],
+)
+def test_a_resume_reads_the_batch_files_and_no_backup(
+    tmp_path: Path, name: str, control: str, code: int
+) -> None:
+    """A control this run leaves out still counts; a copy beside it does not (#7652)."""
+    tasks = load_tasks(tmp_path)
+    expect_equal(cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)), cli.EXIT_OK)
+    row = {"config": {"model": "claude-sonnet-5", "control": control}}
+    (tmp_path / "out" / name).write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    resume = live_reduced_args(tmp_path, "--start-repeat", "1")
+
+    expect_equal(cli.main(resume, runner=FakeClaudeRunner(tasks)), code)
 
 
 def test_negative_start_repeat_refuses_before_any_model_call(tmp_path: Path) -> None:

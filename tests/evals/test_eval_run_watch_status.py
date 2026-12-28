@@ -92,7 +92,7 @@ def test_resume_without_new_calls_keeps_the_recorded_billing(run):
 
     run.watch()
 
-    expect_equal(run.rows(), [[SONNET, "2", "100.0%", "$0.004500"]])
+    expect_equal(run.rows(), [[SONNET, "2", "100.0%", "$0.003000"]])
 
 
 def test_resume_on_another_transport_shows_unknown_cost(run):
@@ -149,9 +149,9 @@ def test_failed_resume_does_not_offer_the_earlier_report(run):
 @pytest.mark.parametrize(
     ("report_json", "expected", "cost"),
     [
-        ('{"cost_basis": "usd"}', 0, "$0.004500"),
-        ('{"cost_basis": "usd", "recommendation": "halt-due-to-flakiness"}', 1, "$0.004500"),
-        ('{"cost_basis": "usd", "recommendation": "form-factor-invalid"}', 1, "$0.004500"),
+        ('{"cost_basis": "usd"}', 0, "$0.003000"),
+        ('{"cost_basis": "usd", "recommendation": "halt-due-to-flakiness"}', 1, "$0.003000"),
+        ('{"cost_basis": "usd", "recommendation": "form-factor-invalid"}', 1, "$0.003000"),
         ('{"spend_ceiling": {"incomplete": true}, "error_count": 1}', 1, "unknown"),
         ('{"spend_ceiling": {"incomplete": true}, "error_count": 0}', 0, "unknown"),
         ('{"spend_ceiling": {"incomplete": false}, "error_count": 1}', 0, "unknown"),

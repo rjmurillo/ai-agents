@@ -115,7 +115,7 @@ def test_structured_question_payload_is_scoreable(tools) -> None:
         if fixture.fixture_id == "consequential-choice"
     )
 
-    results = parity.score_assertions(fixture, parity.question_payload(tools), {})
+    results = parity.score_assertions(fixture, parity.runtime_output.question_payload(tools), {})
 
     assert all(result["passed"] for result in results)
 
@@ -218,7 +218,7 @@ def test_question_model_requires_attribution_on_the_question_event() -> None:
         },
     ]
 
-    assert parity.structured_tool_model(events) is None
+    assert parity.runtime_output.structured_tool_model(events) is None
 
 
 def test_empty_success_explains_the_fail_closed_result(tmp_path: Path) -> None:

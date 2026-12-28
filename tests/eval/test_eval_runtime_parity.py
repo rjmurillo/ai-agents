@@ -198,10 +198,11 @@ def test_commands_isolate_profiles_and_send_the_same_fixture() -> None:
     assert claude[claude.index("--print") + 1] == fixture.prompt
     assert copilot[copilot.index("--prompt") + 1] == fixture.prompt
     assert (
-        parity._redacted_argv(claude, "claude")[claude.index("--print") + 1] == "<fixture-prompt>"
+        parity.runtime_output.redacted_argv(claude, "claude")[claude.index("--print") + 1]
+        == "<fixture-prompt>"
     )
     assert (
-        parity._redacted_argv(copilot, "copilot")[copilot.index("--prompt") + 1]
+        parity.runtime_output.redacted_argv(copilot, "copilot")[copilot.index("--prompt") + 1]
         == "<fixture-prompt>"
     )
 
@@ -241,10 +242,10 @@ def test_parsers_capture_models_answers_and_tools() -> None:
         {"type": "subagent.started", "data": {"agentId": "a1"}},
     ]
 
-    assert parity._claude_result(claude_events) == ("done", "m1")
-    assert parity._copilot_result(copilot_events) == ("done", "m1")
-    claude_tools, claude_subagents = parity._traces(claude_events)
-    copilot_tools, copilot_subagents = parity._traces(copilot_events)
+    assert parity.runtime_output.claude_result(claude_events) == ("done", "m1")
+    assert parity.runtime_output.copilot_result(copilot_events) == ("done", "m1")
+    claude_tools, claude_subagents = parity.runtime_output.traces(claude_events)
+    copilot_tools, copilot_subagents = parity.runtime_output.traces(copilot_events)
     assert len(claude_tools) == 2
     assert len(claude_subagents) == 1
     assert len(copilot_tools) == 1

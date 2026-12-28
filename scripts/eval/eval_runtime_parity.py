@@ -26,12 +26,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import cast
 
-from _isolated_claude_login import (
-    IsolatedLoginError,
-    add_claude_login,
-    require_isolated_login,
-    temporary_real_home,
-)
+import _isolated_claude_login as claude_login
+import _runtime_output as runtime_output
+from _anthropic_api import DEFAULT_MODEL as SHARED_DEFAULT_MODEL
 from _runtime_grader import GraderProtocol, grade_semantic_assertions, resolve_grader
 from _runtime_harness import (
     SENTINEL,
@@ -46,40 +43,6 @@ from _runtime_harness import (
     require_isolated_workspace_root,
     resolve_cwd,
     runtime_env,
-)
-from _runtime_output import (
-    RuntimeOutputError,
-    harness_model_id,
-    parse_events,
-    question_mechanism,
-    question_payload,
-    runtime_failure_record,
-    same_model,
-    structured_tool_model,
-)
-from _runtime_output import (
-    accumulate_verdict as _accumulate_verdict,
-)
-from _runtime_output import (
-    claude_result as _claude_result,
-)
-from _runtime_output import (
-    comparison_verdict as _comparison_verdict,
-)
-from _runtime_output import (
-    copilot_result as _copilot_result,
-)
-from _runtime_output import (
-    failure_code as _failure_code,
-)
-from _runtime_output import (
-    redacted_argv as _redacted_argv,
-)
-from _runtime_output import (
-    runtime_error as _runtime_error,
-)
-from _runtime_output import (
-    traces as _traces,
 )
 from _runtime_parity import (
     Fixture,
@@ -107,7 +70,7 @@ DEFAULT_TIMEOUT = 900.0
 DEFAULT_HARNESSES = "both"
 HARNESS_CHOICES = ("both", "claude", "copilot")
 DEFAULT_GRADER_PROVIDER = "anthropic"
-DEFAULT_GRADER_MODEL = "claude-sonnet-5"
+DEFAULT_GRADER_MODEL = SHARED_DEFAULT_MODEL
 MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -201,7 +164,7 @@ def build_argv(
     A nested `cwd` narrows each CLI's file access to that directory, so the
     workspace root is granted with `--add-dir` when a fixture sets one.
     """
-    model = harness_model_id(harness, model)
+    model = runtime_output.harness_model_id(harness, model)
     grant = ["--add-dir", str(workspace)] if workspace and fixture.cwd != "." else []
     if harness == "claude":
         return [
@@ -307,7 +270,7 @@ def _verify_copilot_instruction_listing(
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return None, runtime_failure_record(
+        return None, runtime_output.runtime_failure_record(
             "copilot", argv, exit_code=None, error="instruction listing timed out"
         )
     run = mask_credentials(run, credential_values("copilot", env))
@@ -317,7 +280,7 @@ def _verify_copilot_instruction_listing(
         else (None, f"exited {run.returncode}")
     )
     if listing is None:
-        return None, runtime_failure_record(
+        return None, runtime_output.runtime_failure_record(
             "copilot",
             argv,
             exit_code=run.returncode,
@@ -442,7 +405,7 @@ def _fixture_env(workspace: Path, harness: str, executable: str) -> dict[str, st
     """
     env: dict[str, str] = runtime_env(workspace, harness)
     if harness == "claude" and not real_home_enabled():
-        add_claude_login(env, executable)
+        claude_login.add_claude_login(env, executable)
     return env
 
 
@@ -450,7 +413,7 @@ def _require_isolated_login(harnesses: str, executable: str, *, dry_run: bool) -
     """Stop before any workspace exists when no credential reaches Claude."""
     if dry_run or harnesses == "copilot" or real_home_enabled():
         return
-    require_isolated_login(executable)
+    claude_login.require_isolated_login(executable)
 
 
 def _invoke_runtime(
@@ -496,9 +459,9 @@ def _invoke_runtime(
         return (
             None,
             argv,
-            runtime_failure_record(
+            runtime_output.runtime_failure_record(
                 harness,
-                _redacted_argv(argv, harness),
+                runtime_output.redacted_argv(argv, harness),
                 exit_code=None,
                 error="runtime timed out",
             ),
@@ -513,11 +476,11 @@ def _parse_runtime_events(
     argv: Sequence[str],
 ) -> tuple[list[dict[str, object]] | None, dict[str, object] | None]:
     try:
-        return parse_events(run.stdout), None
-    except RuntimeOutputError as exc:
-        return None, runtime_failure_record(
+        return runtime_output.parse_events(run.stdout), None
+    except runtime_output.RuntimeOutputError as exc:
+        return None, runtime_output.runtime_failure_record(
             harness,
-            _redacted_argv(argv, harness),
+            runtime_output.redacted_argv(argv, harness),
             exit_code=run.returncode,
             error=str(exc),
             raw_output=run.stdout,
@@ -535,16 +498,20 @@ def _score_runtime_result(
     listing: list[object] | None = None,
 ) -> tuple[dict[str, object], int]:
     response, resolved_model = (
-        _claude_result(events) if harness == "claude" else _copilot_result(events)
+        runtime_output.claude_result(events)
+        if harness == "claude"
+        else runtime_output.copilot_result(events)
     )
-    tools, subagents = _traces(events)
-    mechanism = question_mechanism(tools, response)
+    tools, subagents = runtime_output.traces(events)
+    mechanism = runtime_output.question_mechanism(tools, response)
     if harness == "copilot" and mechanism == "structured_event" and not resolved_model:
-        resolved_model = structured_tool_model(events)
+        resolved_model = runtime_output.structured_tool_model(events)
     files = live_files(fixture, workspace)
-    assertion_text = question_payload(tools) if mechanism == "structured_event" else response
+    assertion_text = (
+        runtime_output.question_payload(tools) if mechanism == "structured_event" else response
+    )
     assertions = score_assertions(fixture, assertion_text, files)
-    code = EXIT_OK if run.returncode == 0 else _failure_code(run)
+    code = EXIT_OK if run.returncode == 0 else runtime_output.failure_code(run)
     if run.returncode == 0 and (mechanism == "no_answer" or not resolved_model):
         code = EXIT_EXTERNAL
     assertions.append(
@@ -557,7 +524,7 @@ def _score_runtime_result(
     )
     record: dict[str, object] = {
         "provenance": "Claude runtime" if harness == "claude" else "Copilot runtime",
-        "command": _redacted_argv(argv, harness),
+        "command": runtime_output.redacted_argv(argv, harness),
         "exit_code": run.returncode,
         "resolved_model": resolved_model,
         "raw_output": run.stdout,
@@ -568,7 +535,7 @@ def _score_runtime_result(
         "tool_events": tools,
         "subagent_events": subagents,
         "assertions": assertions,
-        "error": _runtime_error(run, mechanism, resolved_model),
+        "error": runtime_output.runtime_error(run, mechanism, resolved_model),
         # Semantic assertions score "not_run" (passed=None) here; they are
         # not yet graded (that needs a live model call), so counting them
         # against `all(...)` would mark every semantic fixture failed
@@ -811,7 +778,7 @@ def _run_fixture_pair(
     record["copilot"] = copilot
     if copilot_verdict is not None:
         return record, copilot_code, copilot_verdict
-    verdict = _comparison_verdict(claude, copilot, model)
+    verdict = runtime_output.comparison_verdict(claude, copilot, model)
     return record, EXIT_LOGIC if verdict else EXIT_OK, verdict
 
 
@@ -849,7 +816,7 @@ def _run_live_fixtures(
         if verdict in {"ERROR", "FAIL_MODEL_MISMATCH", "INVALID_GRADER"}:
             return records, verdict, final_code
         if verdict is not None:
-            final_verdict = _accumulate_verdict(final_verdict, verdict)
+            final_verdict = runtime_output.accumulate_verdict(final_verdict, verdict)
     return records, final_verdict, final_code
 
 
@@ -890,7 +857,7 @@ def _run_single_harness_fixtures(
         final_code = max(final_code, code)
         if verdict is not None:
             return records, verdict, final_code
-        if code == EXIT_OK and not same_model(result.get("resolved_model"), model):
+        if code == EXIT_OK and not runtime_output.same_model(result.get("resolved_model"), model):
             return records, "FAIL_MODEL_MISMATCH", max(final_code, EXIT_LOGIC)
         if not result["passed"]:
             final_verdict = "FAIL"
@@ -1136,7 +1103,7 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = _run_in_process_
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         print("Error: --timeout must be finite and greater than zero.", file=sys.stderr)
         return EXIT_CONFIG
-    with temporary_real_home(args.real_home):
+    with claude_login.temporary_real_home(args.real_home):
         output = (args.output or _default_output()).resolve()
         try:
             verify_worktree_identity()
@@ -1159,7 +1126,7 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = _run_in_process_
         except ParityConfigError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return EXIT_CONFIG
-        except IsolatedLoginError as exc:
+        except claude_login.IsolatedLoginError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return EXIT_AUTH
         except (
