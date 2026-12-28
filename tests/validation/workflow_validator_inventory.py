@@ -23,13 +23,19 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import yaml
+
+from scripts.validation.evidence import EvidenceState, coerce_outcome, pre_pr_policy
+from scripts.validation.tracked_paths import clear_tracked_path_cache
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping
 
 _SCRIPT_TOKEN = re.compile(r"scripts/validation/([A-Za-z0-9_]+)\.py")
 _MODULE_TOKEN = re.compile(r"scripts\.validation\.([A-Za-z0-9_]+)")
@@ -122,6 +128,7 @@ class Observed:
     by_validator: dict[str, set[str]] = field(default_factory=dict)
     argv: dict[str, list[str]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    failed: set[str] = field(default_factory=set)
 
     def note(self, validator: str, gate: str, argv: str = "") -> None:
         self.by_validator.setdefault(validator, set()).add(gate)
@@ -129,30 +136,46 @@ class Observed:
             self.argv.setdefault(validator, []).append(argv)
 
 
-def _stdout_for(argv: Any) -> str:
-    """Answer the one git query a diff gate needs a value from.
+_TEXT_KEYS = ("text", "encoding", "errors", "universal_newlines")
+_TRACKED_FILE = "scripts/__init__.py"
+_ENVELOPE_VALIDATOR = "validate_skill_output.py"
+
+
+def _stdout_for(argv: Any, kwargs: Mapping[str, object]) -> str | bytes:
+    """Answer the git queries a gate cannot run without, as str or bytes as asked.
 
     ``checks_ci_parity.require_base_ref`` fails closed on an empty answer to
-    ``git symbolic-ref``, so the recorder names a branch instead of "".
+    ``git symbolic-ref``, the whole-tree scanners fail closed when
+    ``git ls-files`` reports no files, and a PASS record or a base lookup needs
+    the commit that ``git rev-parse`` or ``git merge-base`` names. A gate that
+    stops at one of these never runs the code after it. A query that ends in an
+    option, such as ``rev-parse --show-toplevel``, asks for a path and gets none.
+
+    Returns:
+        The fake stdout, ``str`` in text mode and ``bytes`` otherwise.
     """
-    if isinstance(argv, (list, tuple)) and "symbolic-ref" in argv:
-        return "origin/main\n"
-    return ""
-
-
-class _Completed(subprocess.CompletedProcess[str]):
-    def __init__(self, argv: Any) -> None:
-        super().__init__(argv, 0, _stdout_for(argv), "")
+    words = argv if isinstance(argv, (list, tuple)) else ()
+    if "symbolic-ref" in words:
+        stdout = "origin/main\n"
+    elif "ls-files" in words and "-s" not in words:
+        stdout = _TRACKED_FILE + ("\0" if "-z" in words else "\n")
+    elif words and {"rev-parse", "merge-base"} & set(words) and str(words[-1])[:1] != "-":
+        stdout = "0" * 40 + "\n"
+    else:
+        stdout = ""
+    return stdout if any(kwargs.get(key) for key in _TEXT_KEYS) else stdout.encode()
 
 
 class _FakeProcess:
     returncode = 0
 
-    def __init__(self, argv: Any, *_: Any, **__: Any) -> None:
+    def __init__(self, argv: Any, *_: Any, **kwargs: Any) -> None:
         self.args = argv
+        self._kwargs = kwargs
 
-    def communicate(self, *_: Any, **__: Any) -> tuple[str, str]:
-        return _stdout_for(self.args), ""
+    def communicate(self, *_: Any, **__: Any) -> tuple[str | bytes, str | bytes]:
+        stdout = _stdout_for(self.args, self._kwargs)
+        return stdout, type(stdout)()
 
     def wait(self, *_: Any, **__: Any) -> int:
         return 0
@@ -170,21 +193,34 @@ class _FakeProcess:
         return None
 
 
+def _loaded_runners() -> list[Any]:
+    """Return the subprocess runner under each name it has: package import and bare import."""
+    return [
+        module
+        for name, module in list(sys.modules.items())
+        if name.rpartition(".")[2] == "subprocess_runner" and hasattr(module, "_WindowsJob")
+    ]
+
+
 @contextmanager
 def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
     """Replace every ``subprocess`` entry point with one that records and returns 0."""
 
-    def run(argv: Any, *_: Any, **__: Any) -> subprocess.CompletedProcess[str]:
+    def run(argv: Any, *_: Any, **kwargs: Any) -> subprocess.CompletedProcess[str | bytes]:
         spawned.append(argv)
-        return _Completed(argv)
+        if _argv_text(argv).endswith(_ENVELOPE_VALIDATOR):
+            # Its gate feeds it a malformed envelope and needs to see it refused.
+            return subprocess.CompletedProcess(argv, 1, "Error.Type", "")
+        stdout = _stdout_for(argv, kwargs)
+        return subprocess.CompletedProcess(argv, 0, stdout, type(stdout)())
 
     def call(argv: Any, *_: Any, **__: Any) -> int:
         spawned.append(argv)
         return 0
 
-    def check_output(argv: Any, *_: Any, **__: Any) -> str:
+    def check_output(argv: Any, *_: Any, **kwargs: Any) -> Any:
         spawned.append(argv)
-        return ""
+        return _stdout_for(argv, kwargs)
 
     class Popen(_FakeProcess):
         def __init__(self, argv: Any, *args: Any, **kwargs: Any) -> None:
@@ -198,14 +234,17 @@ def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
         "check_output": check_output,
         "Popen": Popen,
     }
-    saved = {name: getattr(subprocess, name) for name in replacements}
-    for name, replacement in replacements.items():
-        setattr(subprocess, name, replacement)
+    patches = [(subprocess, name, replacement) for name, replacement in replacements.items()]
+    # The real Windows job object refuses a child that has no process handle.
+    patches += [(runner, "_WindowsJob", MagicMock()) for runner in _loaded_runners()]
+    saved = [(owner, name, getattr(owner, name)) for owner, name, _ in patches]
+    for owner, name, replacement in patches:
+        setattr(owner, name, replacement)
     try:
         yield
     finally:
-        for name, original in saved.items():
-            setattr(subprocess, name, original)
+        for owner, name, original in saved:
+            setattr(owner, name, original)
 
 
 @contextmanager
@@ -240,6 +279,16 @@ def _argv_text(argv: Any) -> str:
     return str(argv)
 
 
+def _starts_python(argv: Any) -> bool:
+    """Tell a Python program from a path that holds "python".
+
+    Returns:
+        True when a word of ``argv`` names a Python program.
+    """
+    words = argv if isinstance(argv, (list, tuple)) else ()
+    return any(re.fullmatch(r"python[\d.]*(\.exe)?", Path(str(word)).name) for word in words)
+
+
 def observe_gates(
     gates: list[tuple[str, Callable[[Path, argparse.Namespace], Any]]],
     repo_root: Path,
@@ -248,18 +297,34 @@ def observe_gates(
 ) -> Observed:
     """Run each gate under the recorders and attribute what ran to that gate."""
     observed = Observed()
+    policy = pre_pr_policy()
+    # A file list from an earlier test must not reach the gates, or theirs a later test.
+    clear_tracked_path_cache()
     for name, run in gates:
         spawned: list[Any] = []
         executed: set[str] = set()
         with _spawn_recorder(spawned), _call_recorder(validation_dir, executed):
             try:
-                run(repo_root, args)
+                verdict = run(repo_root, args)
             except BaseException as error:  # a gate may exit or raise
                 observed.errors[name] = f"{type(error).__name__}: {error}"
+                verdict = None
+        # Every script gives its healthy answer here, so a gate that only wraps one must
+        # pass. The policy accepts some advisory failures, and a healthy script causes
+        # none. A gate that judges the tree in process is left out: a content defect
+        # fails it.
+        outcome = coerce_outcome(name, verdict)
+        if (
+            name not in observed.errors
+            and (outcome.state is EvidenceState.FAIL or not policy.accepts(outcome))
+            and any(map(_starts_python, spawned))
+        ):
+            observed.failed.add(name)
         for validator in executed:
             observed.note(validator, name)
         for argv in spawned:
             text = _argv_text(argv)
             for validator in validator_names(text):
                 observed.note(validator, name, text)
+    clear_tracked_path_cache()
     return observed
