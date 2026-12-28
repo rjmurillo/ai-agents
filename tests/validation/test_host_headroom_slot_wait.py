@@ -143,12 +143,16 @@ def test_semgrep_waits_for_a_slot_that_frees_after_the_pressure_wait(
     expect_equal(scanned, ["head"])
 
 
+@pytest.mark.parametrize("container_cap", [150, 700])
 def test_semgrep_does_not_wait_for_a_slot_in_a_managed_container(
-    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    host: Callable[..., _Host],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    container_cap: float,
 ) -> None:
-    """The container kills a push at 150 seconds, so a longer wait hides the error."""
+    """The container kills a push at its cap, so a longer wait hides the error."""
     busy = host(500.0)
-    scanned = _patch_semgrep(monkeypatch, busy, container_cap=150)
+    scanned = _patch_semgrep(monkeypatch, busy, container_cap=container_cap)
     with pytest.raises(host_headroom.HeadroomTimeoutError) as caught:
         git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path)
     expect_equal(caught.value.code, 3)
@@ -332,6 +336,16 @@ def test_a_slot_budget_below_the_wait_budget_does_not_shorten_the_wait(
     busy = host(frees_at=50.0)
     with busy.slot("late-stage", 60, slot_budget=0) as claim:
         expect(claim.slot is not None, "the late stage got no slot")
+
+
+def test_a_long_record_gives_a_short_message(host: Callable[..., _Host]) -> None:
+    busy = host(None)
+    lock = busy.settings.slot_dir / "slot-0.lock"
+    lock.write_bytes(_record(stage="s" * 3000, cwd="/w" * 1500 + "/end"))
+    holders = _holders(busy)
+    expect(holders.endswith("/end"), f"the end of the folder is cut: {holders!r}")
+    expect("s" * 201 not in holders, f"the stage is not cut: {holders!r}")
+    expect("/w" * 101 not in holders, f"the folder is not cut: {holders!r}")
 
 
 def test_control_characters_do_not_reach_the_terminal(host: Callable[..., _Host]) -> None:

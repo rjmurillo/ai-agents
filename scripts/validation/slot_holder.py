@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 _RECORD_BYTES = 8192
+_SHOWN_CHARS = 200
 
 
 def write_holder(fd: int, stage: str) -> None:
@@ -69,7 +70,8 @@ def _describe_holder(path: Path) -> str:
             "cwd": str(cwd),
         } if pid > 0 and _pid_alive(pid) and math.isfinite(since):
             held = max(0.0, time.time() - since)
-            text = f"{stage}, pid {pid}, held {held:.0f}s, in {cwd}"
+            name, folder = stage[:_SHOWN_CHARS], cwd[-_SHOWN_CHARS:]
+            text = f"{name}, pid {pid}, held {held:.0f}s, in {folder}"
             return "".join(char if char.isprintable() else "?" for char in text)
     return unknown
 
