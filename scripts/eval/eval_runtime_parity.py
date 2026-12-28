@@ -26,6 +26,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import cast
 
+from _anthropic_api import DEFAULT_MODEL as SHARED_DEFAULT_MODEL
 from _isolated_claude_login import (
     IsolatedLoginError,
     add_claude_login,
@@ -107,7 +108,7 @@ DEFAULT_TIMEOUT = 900.0
 DEFAULT_HARNESSES = "both"
 HARNESS_CHOICES = ("both", "claude", "copilot")
 DEFAULT_GRADER_PROVIDER = "anthropic"
-DEFAULT_GRADER_MODEL = "claude-sonnet-5"
+DEFAULT_GRADER_MODEL = SHARED_DEFAULT_MODEL
 MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 

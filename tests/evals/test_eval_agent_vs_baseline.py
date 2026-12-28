@@ -1715,7 +1715,7 @@ class TestRunnerLiveLoop:
         for line in lines:
             payload = json.loads(line)
             assert payload["schemaVersion"] == RUN_RECORD_SCHEMA_VERSION
-            assert payload["model_id"] == "claude-sonnet-4-6"
+            assert payload["model_id"] == "claude-sonnet-5-5"
 
     def test_resume_does_not_recall_completed_triples(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)

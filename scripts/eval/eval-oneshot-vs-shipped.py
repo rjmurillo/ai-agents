@@ -31,6 +31,7 @@ _REPO_ROOT = _EVAL_DIR.parents[1]
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
+from _anthropic_api import DEFAULT_MODEL  # noqa: E402
 from _anthropic_api import call_api as _call_api  # noqa: E402
 from _eval_common import MalformedProviderMetadataError  # noqa: E402
 from _oneshot_bench_core import (  # noqa: E402
@@ -69,7 +70,6 @@ EXIT_OK = 0
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 
-DEFAULT_MODEL = "claude-sonnet-4-6"
 _AGENT_MAX_TOKENS = 1500
 _JUDGE_MAX_TOKENS = 600
 _DEFAULT_FIXTURES = Path("evals/oneshot-vs-shipped/corpus")

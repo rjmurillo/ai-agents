@@ -30,8 +30,10 @@ if TYPE_CHECKING:
 
 ACTIVE_SPEND_CEILING: ContextVar[SpendCeiling | None] = ContextVar("spend_ceiling", default=None)
 
-# Default eval model, one source of truth (issue #2858). It replaced
-# `claude-sonnet-5`, which the CLIProxy hub rejects with HTTP 400 (2026-11-25).
+# Default eval model, one source of truth (issue #2858). The runners in this
+# folder import it, so a retired id changes in one place (issue #7652). The
+# CLIProxy hub answered it on 2026-12-28 and rejected `claude-sonnet-5`,
+# `claude-sonnet-4-6`, and `claude-sonnet-4-5` with HTTP 400.
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 _MODELS_ENDPOINT = "https://api.anthropic.com/v1/models"

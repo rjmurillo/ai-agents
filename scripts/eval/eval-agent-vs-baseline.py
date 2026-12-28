@@ -45,6 +45,7 @@ import _eval_api_adapter as api_adapter
 import _plan_runner as plan_runner
 import _report_aggregator as report_aggregator
 import _scoring_engine
+from _anthropic_api import DEFAULT_MODEL
 from _cli_credentials import recorded_steps
 from _eval_agent_types import (
     SCHEMA_VERSION,
@@ -86,7 +87,6 @@ EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
 EXIT_INTERRUPTED = 130  # 128 + SIGINT
 
-DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_N_RUNS = 3
 DEFAULT_SEED = 0
 ALLOWED_PROVENANCE = frozenset({"synthetic", "public-cve", "paraphrased-from-public"})

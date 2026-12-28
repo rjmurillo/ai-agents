@@ -43,6 +43,7 @@ import _control_ablation_history as history  # noqa: E402
 import _control_ablation_tasks as ablation_tasks  # noqa: E402
 import _durable_review as durable_review  # noqa: E402
 import _outcome_record as outcome_record  # noqa: E402
+from _anthropic_api import DEFAULT_MODEL  # noqa: E402
 from _isolated_claude_login import (  # noqa: E402
     IsolatedLoginError,
     isolated_login_values,
@@ -63,7 +64,6 @@ EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
 
 DEFAULT_TASKS = Path(__file__).parent / "examples" / "control-ablation-tasks.json"
-DEFAULT_MODEL = "claude-sonnet-5"
 DEFAULT_TIMEOUT = 900.0
 DEFAULT_MAX_RUNS = 30
 #: Reviewer notes that are not failures: the arm is off, or nothing was accepted to review.
