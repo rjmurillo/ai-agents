@@ -42,6 +42,14 @@ _SINGLE_QUOTED = re.compile(r"'[^']*'")
 # A heredoc operator, but not a ``<<<`` here-string.
 _OPENER = re.compile(r"(?<!<)<<(?!<)")
 
+# An escaped space joins the ``#`` to the word before it. The lexer reads a comment there
+# and misses a quote that opens after it.
+_ESCAPED_SPACE_HASH = re.compile(r"\\\s#")
+
+# The lexer does not know that a command, and so a ``case``, can follow these words. It
+# takes the ``)`` of the first pattern for the end of the ``$(`` around it.
+_CASE_AS_CONDITION = re.compile(r"\b(?:if|while|until)\s+case\s")
+
 # What can follow the delimiter word of a heredoc. Anything else is more of the word.
 _WORD_ENDS = " \t;|&<>()`"
 
@@ -123,6 +131,18 @@ def _may_end_early(line: str, delimiter: str) -> bool:
     return text.startswith(delimiter) and ")" in text
 
 
+def _is_misread(line: str, joined: bool) -> bool:
+    """True when the lexer is known to read ``line`` in another way than bash.
+
+    ``joined`` says that the line before ends in a live backslash.
+    """
+    return bool(
+        (joined and line.startswith("#"))
+        or _ESCAPED_SPACE_HASH.search(line)
+        or _CASE_AS_CONDITION.search(line)
+    )
+
+
 def _is_unclear(line: str, stack: Sequence[str], pending: _Openers) -> bool:
     """True when the scanner cannot tell where the bodies opened so far end."""
     # A quoted ``${`` still open here is most likely a quote the lexer misread.
@@ -178,7 +198,9 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     Text stays visible when the scanner cannot tell where a body starts or ends: no
     terminator line follows, a body line may end it early, the delimiter is not a
     plain word, the opener sits in backticks or after an open ``((`` or ``$((``, a quoted
-    ``${`` spans lines, or a quote is still open at the block end.
+    ``${`` spans lines, or a quote is still open at the block end. The same holds for text
+    that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``, and an
+    apostrophe in a comment inside backticks.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
@@ -186,13 +208,15 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     stack: list[str] = []
     pending = _Openers(stack)
     index = 0
+    joined = False
     while index < len(text):
         line = text[index]
         unread = _has_unread_opener(line, stack)
         lexed = _lexer._lex_line(line, stack, pending)
         index += 1
-        if unread or _is_unclear(line, stack, pending):
+        if unread or _is_misread(line, joined) or _is_unclear(line, stack, pending):
             return masked
+        joined = _continues(line, lexed)
         if not _body_follows(line, lexed, stack, pending):
             continue
         while pending:

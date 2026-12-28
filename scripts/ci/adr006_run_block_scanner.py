@@ -51,7 +51,7 @@ _SCAN_GLOBS = (
 # A run: key, optionally preceded by a YAML list dash, introducing a block
 # scalar (| or >). Inline one-line commands (no block scalar) are single
 # commands, not logic blocks, and are skipped.
-_RUN_KEY = re.compile(r"^(?P<indent>\s*)(?:-\s+)?run:\s*(?P<scalar>[|>][+-]?\d*)\s*$")
+_RUN_KEY = re.compile(r"^(?P<indent>\s*(?:-\s+)?)run:\s*(?P<scalar>[|>][+-]?\d*)\s*$")
 
 # High-signal logic markers, matching the manual-audit criteria: conditionals,
 # loops, parsing pipes, computed variables, and output assembly.

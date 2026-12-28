@@ -227,11 +227,29 @@ class TestCodeThatBashRunsStaysVisible:
 
     @pytest.mark.parametrize(
         "opener",
-        [r"x=`cat <<\EOF`", "x=`cat <<'E-F'`", r'echo "`cat <<\EOF`"', "cat <<'A' `cat <<'EOF'`"],
+        [r"x=`cat <<\EOF`", "x=`cat <<'E-F'`", r'echo "`cat <<\EOF`"'],
     )
     def test_backticks_that_close_on_the_opener_line(self, opener: str) -> None:
         """The body is empty: bash runs the next line."""
-        assert _violates(opener, *_LIVE, "EOF", "E-F", "A")
+        assert _violates(opener, *_LIVE, "EOF", "E-F")
+
+    def test_backticks_after_another_opener(self) -> None:
+        """The first body ends at ``A``. The one in the backticks is empty."""
+        assert _violates("cat <<'A' `cat <<'EOF'`", "body", "A", *_LIVE, "EOF")
+
+    @pytest.mark.parametrize("word", [(r"echo a\ #'",), ("echo a\\", "#'")])
+    def test_a_hash_inside_a_word(self, word: tuple[str, ...]) -> None:
+        """The quote after the ``#`` opens a string, and the ``<<`` is text in it."""
+        assert _violates(*word, r"usage: <<\EOF", "'", *_LIVE, r"cat <<\EOF", "EOF")
+
+    @pytest.mark.parametrize("keyword", ["if", "while", "until"])
+    def test_a_case_as_a_condition_in_a_substitution(self, keyword: str) -> None:
+        """The body ends at ``EOF)``, not at the ``EOF`` of the second heredoc."""
+        done = "fi" if keyword == "if" else "done"
+        then = "then" if keyword == "if" else "do"
+        condition = f"x=$({keyword} case $v in a) false;; *) false;; esac; {then} :; {done}"
+        opener = r"cat <<\EOF"
+        assert _violates(condition, opener, "z", "EOF)", *_LIVE, opener, "z", "EOF")
 
     @pytest.mark.parametrize(
         "opened",
@@ -264,6 +282,14 @@ def test_an_open_quote_at_the_block_end_masks_nothing() -> None:
 
 class TestProseStaysMasked:
     """Bash prints every ``_PROSE`` line below, so the block must stay clean."""
+
+    @pytest.mark.parametrize("sibling", ["env:", "working-directory: src", "# note"])
+    def test_a_line_after_a_run_key_on_the_dash(self, sibling: str) -> None:
+        """A line at the column of ``run:`` is not in the block."""
+        body = "\n".join(f"      {line}" for line in ("cat <<'EOF'", *_PROSE, "EOF"))
+        (block,) = scanner.scan_text(f"steps:\n  - run: |\n{body}\n    {sibling}\n")
+        assert sibling not in block.body
+        assert not scanner.is_violation(block, scanner._DEFAULT_THRESHOLD)
 
     @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])
     def test_a_quote_in_an_expansion_pattern(self, pattern: str) -> None:
