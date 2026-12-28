@@ -1,8 +1,8 @@
-"""The pre-push pytest job leaves CPUs for its sibling jobs (issue #5383).
+"""An on-demand pytest run leaves CPUs for other work on the host (issue #5383).
 
-``AI_AGENTS_PYTEST_WORKER_CAP`` bounds the xdist workers of one job. The
-``python-tests`` job runs beside ``pre-pr-validation`` in one parallel Lefthook
-group, so ``AI_AGENTS_PYTEST_CPU_RESERVE`` names the CPUs those siblings hold.
+``AI_AGENTS_PYTEST_WORKER_CAP`` bounds the xdist workers of one
+``git_hook_policy.py pytest`` run. ``AI_AGENTS_PYTEST_CPU_RESERVE`` names the
+CPUs that other work holds. No hook sets either (ADR-104, 2026-11-26).
 The worker count is ``min(cap, visible CPUs - reserve)``, never below one.
 ``AI_AGENTS_PYTEST_WORKERS`` still wins, and the reserve alone changes nothing.
 """

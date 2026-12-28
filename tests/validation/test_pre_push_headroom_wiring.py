@@ -89,11 +89,11 @@ def test_python_tests_is_not_a_pre_push_job() -> None:
 def test_on_demand_cap_leaves_room_above_budget_and_margin() -> None:
     """On-demand ``git_hook_policy.py pytest`` derives its headroom wait from the cap.
 
-    ``PYTHON_TESTS_JOB_CAP_SECONDS`` must stay above
+    ``ON_DEMAND_PYTEST_CAP_SECONDS`` must stay above
     ``TEST_SUITE_TIMEOUT_SECONDS + HEADROOM_MARGIN_SECONDS``.
     """
     assert (
-        policy.PYTHON_TESTS_JOB_CAP_SECONDS
+        policy.ON_DEMAND_PYTEST_CAP_SECONDS
         > policy.TEST_SUITE_TIMEOUT_SECONDS + policy.HEADROOM_MARGIN_SECONDS
     )
 
@@ -145,15 +145,15 @@ def test_a_database_build_waits_as_long_as_a_selection(
 
 def test_pytest_wait_budget_fits_the_job_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CI", raising=False)
-    selection = policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    selection = policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
     wait = policy._pytest_headroom_wait_seconds(selection, selection)
     assert wait == (
-        policy.PYTHON_TESTS_JOB_CAP_SECONDS - selection - policy.HEADROOM_MARGIN_SECONDS
+        policy.ON_DEMAND_PYTEST_CAP_SECONDS - selection - policy.HEADROOM_MARGIN_SECONDS
     )
-    assert wait + selection < policy.PYTHON_TESTS_JOB_CAP_SECONDS
+    assert wait + selection < policy.ON_DEMAND_PYTEST_CAP_SECONDS
     full = policy.TEST_SUITE_TIMEOUT_SECONDS
     assert policy._pytest_headroom_wait_seconds(full, full) == (
-        policy.PYTHON_TESTS_JOB_CAP_SECONDS - full - policy.HEADROOM_MARGIN_SECONDS
+        policy.ON_DEMAND_PYTEST_CAP_SECONDS - full - policy.HEADROOM_MARGIN_SECONDS
     )
 
 

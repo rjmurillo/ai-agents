@@ -1050,12 +1050,12 @@ def validate_skill_artifact_flow_declarations(repo_root: Path) -> bool:
 
 
 def validate_always_on_corpus_claims(repo_root: Path) -> bool:
-    """Pin the numeric claims in model-context-doctrine.md to live measurements.
+    """Pin the always-on membership in model-context-doctrine.md to the generated trees.
 
     Runs ``tests/validation/test_always_on_corpus_claims.py`` via pytest so the
-    byte counts, file counts, and multipliers stated in the doctrine doc never
-    drift silently from the actual always-on instruction corpus. The test file
-    itself runs in under 0.5 seconds. The instructions tree is absent in
+    rule names listed in the doctrine doc never drift silently from the actual
+    always-on instruction corpus. The tests also reject byte figures in that
+    doc. They run in under 0.5 seconds. The instructions tree is absent in
     downstream installs, so SKIP rather than FAIL when it is missing.
     """
     if not (repo_root / ".github" / "instructions").is_dir():
