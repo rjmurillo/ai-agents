@@ -346,13 +346,17 @@ def refuse_recorded_cells(
     control_names: Sequence[str],
     tasks: Sequence[Task],
     repeats: range,
+    model: str | None = None,
 ) -> None:
     """Refuse a batch that would append a (task, repeat) its records already hold.
 
     Records append, so a rerun into the same `--output-dir` would duplicate a
     cell and `eval_durable_outcome.py` would refuse the file. Resume with
-    `--only-tasks` and `--start-repeat` instead.
+    `--only-tasks` and `--start-repeat` instead. With `model`, it also refuses
+    records of another model, which that script would refuse after the spend.
     """
+    if model is not None:
+        _refuse_other_model(output_dir, model)
     planned = {(task.id, repeat) for task in tasks for repeat in repeats}
     for name in control_names:
         path = output_dir / records_filename(name)
@@ -364,6 +368,19 @@ def refuse_recorded_cells(
             raise ControlAblationConfigError(
                 f"{path} already records {clash}; use a new --output-dir or --start-repeat"
             )
+
+
+def _refuse_other_model(output_dir: Path, model: str) -> None:
+    """The default model can change between a batch and its resume (issue #7652)."""
+    for path in sorted(output_dir.glob("records-*.jsonl")):
+        for row in record_rows(path):
+            config = row.get("config")
+            recorded = config.get("model") if isinstance(config, dict) else None
+            if recorded != model:
+                raise ControlAblationConfigError(
+                    f"{path} records model {recorded}, not {model}; "
+                    "pass that model as --model, or use a new --output-dir"
+                )
 
 
 def record_rows(path: Path) -> Iterator[dict[str, object]]:

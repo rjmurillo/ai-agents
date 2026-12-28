@@ -388,6 +388,25 @@ def test_start_repeat_offsets_every_recorded_repeat(tmp_path: Path) -> None:
     assert {json.loads(line)["repeat"] for line in lines} == {1, 2}
 
 
+def test_a_resume_refuses_records_of_another_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The default model can change between a batch and its resume (#7652)."""
+    tasks = load_tasks(tmp_path)
+    assert cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)) == cli.EXIT_OK
+    records = tmp_path / "out" / "records-reduced.jsonl"
+    saved = records.read_text(encoding="utf-8")
+    records.write_text(saved.replace("claude-sonnet-5-5", "claude-sonnet-5"), encoding="utf-8")
+    capsys.readouterr()
+    runner = FakeClaudeRunner(tasks)
+
+    code = cli.main(live_reduced_args(tmp_path, "--start-repeat", "1"), runner=runner)
+
+    assert code == cli.EXIT_CONFIG
+    assert runner.calls == []
+    assert "records model claude-sonnet-5, not claude-sonnet-5-5" in capsys.readouterr().err
+
+
 def test_negative_start_repeat_refuses_before_any_model_call(tmp_path: Path) -> None:
     runner = FakeClaudeRunner(load_tasks(tmp_path))
 

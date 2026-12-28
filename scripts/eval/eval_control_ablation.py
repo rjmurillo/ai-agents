@@ -423,7 +423,7 @@ def _run(
                 f"--max-runs {args.max_runs}; refusing before any model call (AC-3)"
             )
         repeats = range(args.start_repeat, args.start_repeat + args.repeats)
-        batch.refuse_recorded_cells(output_dir, control_names, tasks, repeats)
+        batch.refuse_recorded_cells(output_dir, control_names, tasks, repeats, args.model)
         cap = args.max_cost_usd
         if cap is not None and (not math.isfinite(cap) or cap <= 0):
             raise ablation_tasks.ControlAblationConfigError("--max-cost-usd must be finite and > 0")

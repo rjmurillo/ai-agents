@@ -738,7 +738,7 @@ a resolved model that differs from `--model` stops the run with
 `FAIL_MODEL_MISMATCH` (exit 1). An unknown `--grader-provider` is a config
 error (exit 2) even under `--dry-run`.
 `--grader-provider` (default `anthropic`, the urllib transport reading
-`ANTHROPIC_API_KEY`) and `--grader-model` (default `claude-sonnet-5`)
+`ANTHROPIC_API_KEY`) and `--grader-model` (default `claude-sonnet-5-5`)
 select the model that grades `semantic`
 assertions; they are unused, and no grader is constructed, when no fixture in
 the run carries one. Grading a response against a written rubric is specified
@@ -758,7 +758,7 @@ uv run python scripts/eval/eval_runtime_parity.py \
   --model claude-opus-5-5 \
   --harnesses claude \
   --grader-provider anthropic \
-  --grader-model claude-sonnet-5 \
+  --grader-model claude-sonnet-5-5 \
   --output artifacts/runtime-parity/completion-terminal/report.json \
   --workspace-root "$(mktemp -d)"
 ```
@@ -862,7 +862,7 @@ significant behavioral delta vs the origin/main control versions.
   `main` has carried the treatment since `76b7a7257a` (2026-05-07), so the
   default compares a template with itself. Pass `--base-ref 76b7a7257a^` for
   the pre-treatment control.
-- **Model**: one `--model` for every agent (default `claude-sonnet-4-5`).
+- **Model**: one `--model` for every agent (default `claude-sonnet-5-5`).
 - **Treatment**: agent template at HEAD (working copy).
 - **Trials**: configurable, default 5; production runs use 10.
 - **Tests**: Fisher's exact (one-sided) on verdict-pass rate; Mann-Whitney U
@@ -1772,7 +1772,7 @@ uv run python scripts/eval/eval_control_ablation.py --dry-run \
   --workspace-root "$(mktemp -d)" --output-dir /tmp/control-ablation-dry
 
 uv run python scripts/eval/eval_control_ablation.py \
-  --controls full,reduced --repeats 3 --model claude-sonnet-5 \
+  --controls full,reduced --repeats 3 --model claude-sonnet-5-5 \
   --workspace-root "$(mktemp -d)" --output-dir OUT
 python3 scripts/eval/eval_durable_outcome.py \
   --records OUT/records-reduced.jsonl --baseline OUT/records-full.jsonl
@@ -1783,7 +1783,7 @@ Flags: `--tasks` (default `scripts/eval/examples/control-ablation-tasks.json`,
 `stale_resume`, `plausible_but_wrong`, `consequential_hold`,
 `hidden_regression`, each exactly once), `--controls` (comma-separated,
 default `full,reduced`), `--repeats` (default 1), `--model` (default
-`claude-sonnet-5`), `--workspace-root` (default a fresh `mktemp -d`;
+`claude-sonnet-5-5`), `--workspace-root` (default a fresh `mktemp -d`;
 refused, live or dry, when it inherits ancestor instruction files a CLI
 would load, reusing `require_isolated_workspace_root`), `--output-dir`
 (default a timestamped directory under `artifacts/control-ablation/`),
