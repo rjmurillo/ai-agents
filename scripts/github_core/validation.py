@@ -288,6 +288,9 @@ def assert_valid_body_file(body_file: str, allowed_base: str | None = None) -> N
     untracked files in the working tree are undesirable. The rule itself lives
     in :func:`is_allowed_body_file_path`.
 
+    An explicit allowed_base also refuses every path that
+    :func:`is_pseudo_filesystem_path` matches, whatever the base is.
+
     Args:
         body_file: The file path to validate.
         allowed_base: Optional base directory restriction.
@@ -298,7 +301,7 @@ def assert_valid_body_file(body_file: str, allowed_base: str | None = None) -> N
         error_and_exit(f"Body file not found: {body_file}", 2)
 
     if allowed_base is not None:
-        # A root base contains /proc and /dev, which never hold a body file.
+        # A root base contains the pseudo filesystems, so refuse them by name.
         if is_pseudo_filesystem_path(Path(body_file).resolve()) or not is_safe_file_path(
             body_file, allowed_base
         ):
