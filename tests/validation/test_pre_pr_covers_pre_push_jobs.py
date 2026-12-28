@@ -91,7 +91,7 @@ EXEMPT: dict[str, str] = {
     ),
     "security-scan": (
         "Semgrep over each pushed head. The job owns a 15 minute cap and reads the "
-        "ref payload, while pre-pr-validation has a 9 minute deadline, "
+        "ref payload, while pre-pr-validation keeps only 8 minutes for its gates, "
         "so a semgrep run cannot fit inside pre_pr."
     ),
     "pre-pr-validation": (

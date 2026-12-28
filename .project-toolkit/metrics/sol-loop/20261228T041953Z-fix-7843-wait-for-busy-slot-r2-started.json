@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7843-wait-for-busy-slot",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "08667994ae6ea83b2742a81d0abdd9c5c6cd5f0b074ea2395cd9cd59f6bb5db0",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "5b431ae0aad7260ee4a96aa2489f2b5cf97fda17",
+  "key": "fix/7843-wait-for-busy-slot",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T04:19:53Z",
+  "verdict": ""
+}
