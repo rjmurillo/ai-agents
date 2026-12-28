@@ -15,7 +15,7 @@ the slot wait.
 ``lefthook.yml``, and ``tests/validation/test_pre_pr_pool_lost.py`` checks both:
 
 - On a host, lefthook kills the job at ``pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS``.
-  The slot wait takes at most ``HEADROOM_WAIT_SECONDS`` of that.
+  The slot wait takes at most ``SLOT_WAIT_SECONDS`` of that.
 - In a container the slot wait is zero, and the job's declared run budget is
   ``PRE_PR_OUTER_CAP_SECONDS`` (``tests/ci/test_lefthook_container_bound.py``
   reads it). That budget is the smaller one, and ``POOL_SECONDS`` comes from it.

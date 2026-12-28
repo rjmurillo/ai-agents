@@ -647,7 +647,8 @@ pre-push:
     # level delivers the same full payload here as a piped group would
     # (verified on lefthook 2.1.10). Runs only after the fast stage passes.
     # Issue #6609: the scan takes one host-wide heavy-stage slot and waits for
-    # load to drop, at most 420s and inside its own 840s budget. It never skips;
+    # load to drop, inside its own 840s budget: at most 420s for load and 600s
+    # for a slot (issue #7843). It never skips;
     # see scripts/validation/host_headroom.py for the AI_AGENTS_HEAVY_STAGE_* knobs.
     # Off when CI is set.
     - name: security-scan
@@ -666,19 +667,21 @@ pre-push:
           # Issue #7845: the prior 300s headroom wait left at most 240s for
           # validation under sustained pressure. On the 48-CPU shared host,
           # two pushes hit that deadline before a gate reported a finding.
-          # Cap admission at 60s of the 540s deadline to reserve 480s for
-          # launch overhead and validation. The budget test binds the Python
-          # settings to this timeout. The wait applies in this hook via the
-          # marker below. Direct runs, CI, and containers skip the wait.
-          # When the wait expires, the gate reports the remaining budget.
+          # The wait for load stops at 60s. Issue #7843: a busy slot failed the
+          # push after those 60s, so the wait for a slot has 720s. The 20m
+          # deadline still reserves 480s for launch overhead and validation.
+          # The budget test binds the Python settings to this timeout. The
+          # waits apply in this hook via the
+          # marker below. Direct runs, CI, and containers skip them.
+          # When a wait expires, the gate reports the remaining budget.
           # With an available slot it validates even under sustained load.
-          # With every slot occupied it exits 3 so a retry can wait for room.
+          # With every slot occupied it exits 3 and names the holders.
           # See scripts/validation/host_headroom.py for pressure detection
           # and the AI_AGENTS_HEAVY_STAGE_* settings. This job remains in the
           # parallel group with the 20-minute e2e smokes, which determine the
           # group's declared budget.
           - name: pre-pr-validation
-            timeout: 9m
+            timeout: 20m
             run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
             env:
               SKIP_AUTOFIX: "1"

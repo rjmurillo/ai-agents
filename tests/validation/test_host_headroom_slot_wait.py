@@ -1,0 +1,236 @@
+"""A busy heavy-stage slot delays a push instead of failing it (issue #7843).
+
+- positive: a slot that frees after the pressure wait, and inside the slot
+  budget, is granted; the messages name who holds the slots.
+- negative: slots that never free still fail closed with exit 3, and a free slot
+  under load still waits only for the pressure budget.
+- edge: an old, damaged, or missing holder record reads as unknown.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts.validation import git_hook_policy, host_headroom, pre_pr_headroom
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="the slot lock uses fcntl.flock, which Windows lacks"
+)
+
+
+class _Host:
+    """One slot that another push holds until ``frees_at`` on a fake clock."""
+
+    def __init__(self, tmp_path: Path, frees_at: float | None, *, load: float = 1.0) -> None:
+        self.settings = host_headroom.Settings(slots=1, max_load=8.0, slot_dir=tmp_path / "slots")
+        self.now = 0.0
+        self.stream = io.StringIO()
+        self._load = load
+        self._frees_at = frees_at
+        self._holder = contextlib.ExitStack()
+        self._holder.enter_context(
+            host_headroom.heavy_stage_slot(
+                "other-stage", 0, settings=self.settings, load=lambda: 1.0, stream=io.StringIO()
+            )
+        )
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        if self._frees_at is not None and self.now >= self._frees_at:
+            self._holder.close()
+
+    def slot(self, stage: str, wait: float, **kwargs: Any) -> Any:
+        kwargs["settings"] = self.settings
+        return host_headroom.heavy_stage_slot(
+            stage,
+            wait,
+            clock=lambda: self.now,
+            sleep=self.sleep,
+            load=lambda: self._load,
+            stream=self.stream,
+            **kwargs,
+        )
+
+    def close(self) -> None:
+        self._holder.close()
+
+
+@pytest.fixture
+def host(tmp_path: Path, request: pytest.FixtureRequest) -> Callable[..., _Host]:
+    def make(frees_at: float | None, *, load: float = 1.0) -> _Host:
+        made = _Host(tmp_path, frees_at, load=load)
+        request.addfinalizer(made.close)
+        return made
+
+    return make
+
+
+def _in_the_hook(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv(pre_pr_headroom.FAST_STAGE_RAN_ENV, "1")
+    monkeypatch.setattr(pre_pr_headroom, "_in_container", lambda: False)
+
+
+def test_pre_pr_waits_for_a_slot_that_frees_after_the_pressure_wait(
+    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _in_the_hook(monkeypatch)
+    busy = host(300.0)
+    monkeypatch.setattr(pre_pr_headroom, "_heavy_stage_slot", busy.slot)
+    with pre_pr_headroom.headroom_stage() as waited:
+        assert waited is True
+    assert 300 <= busy.now <= 310
+
+
+def test_semgrep_waits_for_a_slot_that_frees_after_the_pressure_wait(
+    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    busy = host(500.0)
+    source = git_hook_policy.PushRef("refs/heads/a", "1" * 40, "refs/heads/a", "2" * 40)
+    update = git_hook_policy.PushUpdate(source, "base", "head", "base..head", "a")
+    scanned: list[str] = []
+    for name, value in {
+        "_push_updates": lambda *_a: [update],
+        "_changed_commit_paths": lambda *_a: ["source.py"],
+        "_commit_paths": lambda *_a: ["source.py"],
+        "_commit_link_paths": lambda *_a: {},
+        "_pushed_root_moves": lambda *_a: set(),
+        "_container_clamped": lambda seconds: seconds,
+        "_heavy_stage_slot": busy.slot,
+        "_scan_pushed_head": lambda head, *_a, **_k: scanned.append(head) or 0,
+    }.items():
+        monkeypatch.setattr(git_hook_policy, name, value)
+    assert git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path) == 0
+    assert scanned == ["head"]
+
+
+def test_semgrep_keeps_time_to_scan_after_the_longest_slot_wait() -> None:
+    policy = git_hook_policy
+    assert policy.SEMGREP_HEADROOM_WAIT_SECONDS < policy.SEMGREP_SLOT_WAIT_SECONDS
+    assert policy.SEMGREP_TIMEOUT_SECONDS - policy.SEMGREP_SLOT_WAIT_SECONDS >= 240
+
+
+@pytest.mark.parametrize("load", [1.0, 50.0], ids=["quiet", "loaded"])
+def test_slots_that_never_free_fail_closed_at_the_slot_budget(
+    host: Callable[..., _Host], load: float
+) -> None:
+    busy = host(None, load=load)
+    with pytest.raises(host_headroom.HeadroomTimeoutError) as caught:
+        with busy.slot("pytest", 60, slot_budget=200):
+            pytest.fail("the stage ran without a slot")
+    assert caught.value.code == 3
+    assert busy.now == pytest.approx(200)
+
+
+def test_a_free_slot_under_load_waits_only_for_the_pressure_budget(
+    host: Callable[..., _Host],
+) -> None:
+    loaded = host(None, load=50.0)
+    loaded.close()
+    with loaded.slot("pytest", 60, slot_budget=200) as grant:
+        assert grant.slot == 0
+        assert grant.headroom is False
+    assert loaded.now == pytest.approx(60)
+
+
+def test_a_loaded_host_with_busy_slots_waits_for_the_slot(host: Callable[..., _Host]) -> None:
+    busy = host(120.0, load=50.0)
+    with busy.slot("pytest", 60, slot_budget=200) as grant:
+        assert grant.slot == 0
+        assert grant.headroom is False
+    assert 120 <= busy.now <= 130
+    assert "waiting up to 60s for host headroom: load average" in busy.stream.getvalue()
+    assert "waiting up to 200s for host headroom: all 1 heavy" in busy.stream.getvalue()
+
+
+def test_the_messages_name_who_holds_the_slots(host: Callable[..., _Host]) -> None:
+    busy = host(None)
+    with pytest.raises(host_headroom.HeadroomTimeoutError):
+        with busy.slot("pytest", 0, slot_budget=30):
+            pytest.fail("the stage ran without a slot")
+    waiting, error = busy.stream.getvalue().splitlines()
+    for line in (waiting, error):
+        assert f"slot 0: other-stage, pid {os.getpid()}, held 0s, in {Path.cwd()}" in line
+
+
+def test_a_released_slot_keeps_no_record(host: Callable[..., _Host]) -> None:
+    busy = host(None)
+    lock = busy.settings.slot_dir / "slot-0.lock"
+    assert json.loads(lock.read_text(encoding="utf-8"))["stage"] == "other-stage"
+    busy.close()
+    assert lock.read_bytes() == b""
+
+
+def _record(**changes: object) -> bytes:
+    record = {"stage": "pytest", "pid": os.getpid(), "since": time.time(), "cwd": "/w"}
+    return json.dumps(record | changes).encode()
+
+
+def _finished_pid() -> int:
+    with subprocess.Popen([sys.executable, "-c", ""]) as process:
+        process.wait()
+    return process.pid
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b"", id="empty"),
+        pytest.param(b"{", id="cut-short"),
+        pytest.param(b"\xff\xfe", id="not-utf8"),
+        pytest.param(b"[]", id="not-an-object"),
+        pytest.param(b"[" * 8000, id="deeply-nested"),
+        pytest.param(b"{}", id="no-fields"),
+        pytest.param(_record(pid=True), id="pid-is-a-bool"),
+        pytest.param(_record(pid=-1), id="pid-is-a-group"),
+        pytest.param(_record(pid=10**30), id="pid-too-large"),
+        pytest.param(_record(since="now"), id="since-is-text"),
+        pytest.param(_record(since=float("nan")), id="since-is-nan"),
+        pytest.param(_record(cwd=None), id="no-directory"),
+    ],
+)
+def test_a_damaged_record_reads_as_unknown(host: Callable[..., _Host], content: bytes) -> None:
+    busy = host(None)
+    (busy.settings.slot_dir / "slot-0.lock").write_bytes(content)
+    assert host_headroom.slot_holders(busy.settings) == "slot 0: holder unknown"
+
+
+def test_a_record_of_a_finished_process_reads_as_unknown(host: Callable[..., _Host]) -> None:
+    """An older checkout takes the lock without replacing the last record."""
+    busy = host(None)
+    (busy.settings.slot_dir / "slot-0.lock").write_bytes(_record(pid=_finished_pid()))
+    assert host_headroom.slot_holders(busy.settings) == "slot 0: holder unknown"
+
+
+def test_control_characters_do_not_reach_the_terminal(host: Callable[..., _Host]) -> None:
+    busy = host(None)
+    (busy.settings.slot_dir / "slot-0.lock").write_bytes(_record(cwd="/w\x1b[2J\nERROR"))
+    assert host_headroom.slot_holders(busy.settings).endswith("in /w?[2J?ERROR")
+
+
+def test_a_record_that_cannot_be_written_still_grants_the_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(host_headroom.os, "ftruncate", refuse)
+    settings = host_headroom.Settings(slots=1, max_load=8.0, slot_dir=tmp_path / "slots")
+    stream = io.StringIO()
+    with host_headroom.heavy_stage_slot(
+        "pytest", 0, settings=settings, load=lambda: 1.0, stream=stream
+    ) as grant:
+        assert grant.slot == 0
+    assert stream.getvalue() == ""

@@ -7,11 +7,18 @@ bounded jitter to avoid lockstep wakeups, prefers Linux ``/proc/pressure/cpu``
 (``some avg10``) and ``/proc/stat`` (``procs_running``) over ``loadavg`` so
 D-state ``in_iowait`` threads cannot falsely peg the gate, and raises
 ``HeadroomTimeoutError`` (``SystemExit(3)``) if every slot stays occupied for
-``wait_budget`` instead of running uncapped.
+the slot budget instead of running uncapped.
+
+CPU pressure and a busy slot have separate budgets (issue #7843). A stage may
+run under pressure, so that wait is short. It may not run without a slot, so
+that wait can use all the time the caller's own deadline allows. Each holder
+writes a record of itself into its lock file, and a waiter prints it.
 """
 
 from __future__ import annotations
 
+import contextlib
+import json
 import math
 import os
 import random
@@ -42,6 +49,7 @@ POLL_JITTER_RATIO = 0.5
 _CPU_PSI_PATH = Path("/proc/pressure/cpu")
 _PROC_STAT_PATH = Path("/proc/stat")
 _SLOT_LOCK_TEMPLATE = "slot-{}.lock"
+_HOLDER_RECORD_BYTES = 8192
 
 # Slot files this process holds; `other_stages` skips them.
 _OWN_SLOTS: set[Path] = set()
@@ -284,6 +292,58 @@ def other_stages(settings: Settings) -> int:
     return held
 
 
+def _write_holder(fd: int, stage: str) -> None:
+    """Record this process in the lock file it holds. A failure costs only the record."""
+    with contextlib.suppress(OSError):
+        os.ftruncate(fd, 0)
+        record = {"stage": stage, "pid": os.getpid(), "since": time.time(), "cwd": os.getcwd()}
+        os.pwrite(fd, json.dumps(record).encode("utf-8"), 0)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
+def _describe_holder(path: Path) -> str:
+    """Name the holder that ``path`` records, or say that it is unknown.
+
+    A checkout older than issue #7843 takes the lock and writes no record, so
+    the file can be empty or can still name a process that is gone.
+    """
+    unknown = "holder unknown"
+    try:
+        with path.open("rb") as handle:
+            record = json.loads(handle.read(_HOLDER_RECORD_BYTES))
+    except (OSError, ValueError, RecursionError):
+        return unknown
+    if not isinstance(record, dict):
+        return unknown
+    stage, pid, since, cwd = (record.get(key) for key in ("stage", "pid", "since", "cwd"))
+    if not (isinstance(stage, str) and isinstance(cwd, str)):
+        return unknown
+    if type(pid) is not int or pid <= 0 or not _pid_alive(pid):
+        return unknown
+    if type(since) is not float or not math.isfinite(since):
+        return unknown
+    held = max(0.0, time.time() - since)
+    text = f"{stage}, pid {pid}, held {held:.0f}s, in {cwd}"
+    return "".join(char if char.isprintable() else "?" for char in text)
+
+
+def slot_holders(settings: Settings) -> str:
+    """Who holds each heavy-stage slot, for a message about a busy host."""
+    return "; ".join(
+        f"slot {index}: {_describe_holder(settings.slot_dir / _SLOT_LOCK_TEMPLATE.format(index))}"
+        for index in range(settings.slots)
+    )
+
+
 def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, int] | None, bool]:
     """Lock the first free slot file; disable slots with a warning on OS errors."""
     try:
@@ -301,6 +361,7 @@ def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, i
                 raise
             with _OWN_SLOTS_LOCK:
                 _OWN_SLOTS.add(path)
+            _write_holder(fd, stage)
             return (index, fd), True
     except OSError as error:
         print(
@@ -312,11 +373,18 @@ def _claim_slot(stage: str, config: Settings, out: TextIO) -> tuple[tuple[int, i
     return None, True
 
 
+def _pressure_detail(config: Settings, summary: str | None) -> str:
+    if summary is not None:
+        return summary
+    return "pressure check disabled" if config.max_load <= 0 else "host pressure unavailable"
+
+
 @contextmanager
 def heavy_stage_slot(
     stage: str,
     wait_budget: float,
     *,
+    slot_budget: float | None = None,
     settings: Settings | None = None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
@@ -324,72 +392,67 @@ def heavy_stage_slot(
     jitter: Callable[[float, float], float] = random.uniform,
     stream: TextIO | None = None,
 ) -> Iterator[Grant]:
-    """Hold a heavy-stage slot for the ``with`` body, waiting up to ``wait_budget``.
+    """Hold a heavy-stage slot for the ``with`` body.
+
+    CPU pressure delays the stage for at most ``wait_budget``. Busy slots delay
+    it for at most ``slot_budget``, counted from the same start; it defaults to
+    ``wait_budget`` and is never less.
 
     Slots are never hoarded while waiting on CPU pressure. Passing ``load=None``
     uses Linux ``/proc/pressure/cpu`` and ``/proc/stat`` (with ``load_average``
     fallback); passing an explicit ``load`` callable evaluates only that
-    callable. If ``wait_budget`` expires with all configured slots occupied,
+    callable. If ``slot_budget`` expires with all configured slots occupied,
     raises ``HeadroomTimeoutError`` (exit 3) instead of running uncapped.
     """
     out = sys.stderr if stream is None else stream
     config = read_settings() if settings is None else settings
     use_slots = config.slots > 0 and _HAS_FLOCK
+    slot_limit = max(wait_budget, wait_budget if slot_budget is None else slot_budget)
     start = clock()
-    announced = False
+    announced: set[str] = set()
     taken: tuple[int, int] | None = None
-    headroom = False
-    pressure_ok = True
-    summary: str | None = None
     low = POLL_SECONDS * (1.0 - POLL_JITTER_RATIO)
     high = POLL_SECONDS * (1.0 + POLL_JITTER_RATIO)
     try:
         while True:
-            pressure_ok, summary = _check_pressure(config, load)
-            if pressure_ok:
+            headroom, summary = _check_pressure(config, load)
+            waited = clock() - start
+            if headroom or waited >= wait_budget:
                 if use_slots:
                     taken, use_slots = _claim_slot(stage, config, out)
                 if not use_slots or taken is not None:
-                    headroom = True
                     break
-            remaining = wait_budget - (clock() - start)
-            if remaining <= 0:
-                break
-            if not announced:
-                reason = (
-                    summary
-                    if not pressure_ok and summary
-                    else f"all {config.slots} heavy-stage slots are in use"
-                )
-                print(
-                    f"{stage}: waiting up to {wait_budget:g}s for host headroom: {reason}.",
-                    file=out,
-                )
-                announced = True
-            delay = jitter(low, high)
-            sleep(min(delay if math.isfinite(delay) and delay > 0 else low, remaining))
-        waited = clock() - start
-        if not headroom:
-            if use_slots and taken is None and not pressure_ok:
-                taken, use_slots = _claim_slot(stage, config, out)
-            detail = (
-                summary
-                if summary is not None
-                else (
-                    "pressure check disabled"
-                    if config.max_load <= 0
-                    else "host pressure unavailable"
-                )
-            )
-            if use_slots and taken is None:
+                limit = slot_limit
+                blocker = "slots"
+            else:
+                limit = wait_budget
+                blocker = "pressure"
+            detail = _pressure_detail(config, summary)
+            if waited >= limit:
                 print(
                     f"ERROR: {stage}: no free heavy-stage slot after {waited:g}s "
-                    f"(all {config.slots} slots in use; {detail}). Refusing to run "
+                    f"(all {config.slots} slots in use; {detail}). "
+                    f"Holders: {slot_holders(config)}. Refusing to run "
                     f"{stage} uncapped to prevent a host contention stampede; "
-                    "retry when host load drops.",
+                    "retry when a holder finishes.",
                     file=out,
                 )
                 raise HeadroomTimeoutError(3)
+            if blocker not in announced:
+                reason = (
+                    detail
+                    if blocker == "pressure"
+                    else f"all {config.slots} heavy-stage slots are in use ({slot_holders(config)})"
+                )
+                print(
+                    f"{stage}: waiting up to {limit:g}s for host headroom: {reason}.",
+                    file=out,
+                )
+                announced.add(blocker)
+            delay = jitter(low, high)
+            sleep(min(delay if math.isfinite(delay) and delay > 0 else low, limit - waited))
+        if not headroom:
+            detail = _pressure_detail(config, summary)
             slot_note = f"holding slot {taken[0]}" if taken is not None else "slots disabled"
             print(
                 f"WARNING: {stage}: no host headroom after {waited:g}s ({detail}, "
@@ -406,6 +469,8 @@ def heavy_stage_slot(
             path = config.slot_dir / _SLOT_LOCK_TEMPLATE.format(taken[0])
             with _OWN_SLOTS_LOCK:
                 _OWN_SLOTS.discard(path)
+            with contextlib.suppress(OSError):
+                os.ftruncate(taken[1], 0)
             try:
                 fcntl.flock(taken[1], fcntl.LOCK_UN)
             finally:
