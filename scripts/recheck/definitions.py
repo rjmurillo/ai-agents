@@ -17,7 +17,13 @@ from scripts.recheck.tools import RecheckError, git
 SUITE = "evals/post-merge-recheck"
 DEFINITIONS = f"{SUITE}/definitions.json"
 #: A merge that touches one of these could change how it is checked.
-PROTECTED = (f"{SUITE}/", "scripts/recheck/", "scripts/ci/post_merge_recheck.py")
+PROTECTED = (
+    f"{SUITE}/",
+    "scripts/recheck/",
+    "scripts/ci/post_merge_recheck.py",
+    "scripts/redact_secrets.py",
+    ".github/workflows/post-merge-recheck.yml",
+)
 
 STEPS, EACH_FILE, SCHEDULED = "steps", "each-file", "scheduled"
 KINDS = (STEPS, EACH_FILE, SCHEDULED)

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from scripts.recheck.definitions import EACH_FILE
 from scripts.recheck.tools import RecheckError, git
+from scripts.redact_secrets import redact_ci_sink
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -52,11 +53,40 @@ def fill(text: str, places: Mapping[str, str]) -> str:
     return text
 
 
-def step_environment(tree: Path, home: Path) -> dict[str, str]:
-    """Return the environment of a step: a clean login on a machine with the tools."""
+def step_environment(home: Path) -> dict[str, str]:
+    """Return the environment of a step: a clean login on a machine with the tools.
+
+    It sets no ``PYTHONPATH``. A person who starts a command does not have one, and it
+    would hide a command that cannot find its own modules.
+    """
     kept = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
-    # The clone comes first, so an editable install of another checkout cannot answer.
-    return kept | {"HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(tree)}
+    return kept | {"HOME": str(home), "USERPROFILE": str(home)}
+
+
+def refuse_installed_project() -> None:
+    """Make sure that this interpreter does not bring its own copy of the project.
+
+    An editable install points at one checkout. Its modules would answer for the clone.
+
+    Raises:
+        RecheckError: The interpreter finds the project from an empty folder.
+    """
+    probe = "import importlib.util, sys; sys.exit(importlib.util.find_spec('scripts') is not None)"
+    with tempfile.TemporaryDirectory(prefix="recheck-") as folder:
+        place = Path(folder)
+        done = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=place,
+            env=step_environment(place),
+            check=False,
+            timeout=STEP_TIMEOUT_SECONDS,
+        )
+    if done.returncode:
+        message = (
+            f"{sys.executable} has the project installed, so it cannot judge a clone; "
+            "make an environment with `uv sync --no-install-project`"
+        )
+        raise RecheckError(message)
 
 
 def write_inputs(step: Mapping[str, Any], places: Mapping[str, str]) -> None:
@@ -95,7 +125,9 @@ def problems_of(expect: Mapping[str, Any], done: subprocess.CompletedProcess[str
             f"{stream} has {part!r}" for part in expect.get(f"{stream}_lacks", []) if part in text
         ]
     if found:
-        found.append("output ends: " + (done.stderr.strip() or done.stdout.strip())[-TAIL_CHARS:])
+        # Redact first: a cut token no longer has the shape that the redactor knows.
+        text = redact_ci_sink(done.stderr.strip() or done.stdout.strip()).text
+        found.append("output ends: " + text[-TAIL_CHARS:])
     return found
 
 
@@ -155,7 +187,7 @@ def run_definition(
         tree = clone_at(repo, commit, Path(folder) / "tree")
         if not all((tree / path).is_file() for path in definition.needs_files):
             return []
-        environment = step_environment(tree, home)
+        environment = step_environment(home)
         paths = {"python": Path(sys.executable), "tree": tree, "home": home, "work": work}
         places = {name: path.as_posix() for name, path in paths.items()}
         targets = files_to_run(definition, tree, files) if definition.kind == EACH_FILE else [""]

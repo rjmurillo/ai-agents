@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,13 @@ RESTART = {
         {"name": "start", "run": ["{python}", "app/job.py"], "expect": {"stdout_has": ["first"]}},
         {"name": "restart", "run": ["{python}", "app/job.py"], "expect": {"stdout_has": ["again"]}},
     ],
+}
+COLD = {
+    "id": "cold",
+    "kind": "each-file",
+    "condition": "a cold start",
+    "touches": ["app/*.py"],
+    "steps": [{"name": "{file}", "run": ["{python}", "{file}"]}],
 }
 SCHEDULED = {
     "id": "nightly",
@@ -99,6 +108,36 @@ class TestVerdicts:
         row = judged(repo, repo.commit({"app/job.py": FORGETFUL + "# more\n"}))
         assert row["verdict"] == "broken-before"
 
+    def test_a_failure_that_main_repaired_since_does_not_blame_the_merge_now(
+        self, repo: Repo
+    ) -> None:
+        merge = repo.commit({"app/job.py": FORGETFUL})
+        repo.commit({"app/job.py": COUNTER})
+        row = judged(repo, merge)
+        assert row["verdict"] == "fixed-since"
+        assert "restart: stdout lacks 'again'" in row["checks"][0]["evidence"]
+
+    @pytest.mark.parametrize(
+        ("later", "text"), [({}, "no such step"), ({"app/new.py": "print(1)\n"}, "do not fail at")]
+    )
+    def test_a_new_file_has_no_parent_result_to_blame_the_merge_with(
+        self, repo: Repo, later: dict[str, str], text: str
+    ) -> None:
+        repo.commit(suite(COLD))
+        merge = repo.commit({"app/new.py": "raise SystemExit(2)\n"})
+        if later:
+            repo.commit(later)
+        row = judged(repo, merge)
+        assert row["verdict"] == "needs-person"
+        assert text in row["checks"][0]["evidence"]
+
+    def test_a_merge_that_removes_what_the_check_runs_is_not_uncovered(self, repo: Repo) -> None:
+        repo.commit(suite(COLD))
+        (repo.path / "app/job.py").unlink()
+        row = judged(repo, repo.commit({}))
+        assert row["verdict"] == "needs-person"
+        assert "removed what cold runs" in row["checks"][0]["evidence"]
+
     def test_a_change_no_definition_covers_is_not_a_pass(self, repo: Repo) -> None:
         row = judged(repo, repo.commit({"README.md": "y"}))
         assert (row["verdict"], row["checks"]) == ("uncovered", [])
@@ -115,6 +154,9 @@ class TestVerdicts:
         ("found", "verdict"),
         [
             (["pass", "fail"], "fail"),
+            (["fixed-since", "fail"], "fail"),
+            (["needs-person", "fixed-since"], "fixed-since"),
+            (["pass", "needs-person"], "needs-person"),
             (["pass", "broken-before"], "broken-before"),
             (["pass", "pending"], "pass"),
             (["pending"], "pending"),
@@ -155,6 +197,8 @@ class TestTrust:
             ("scripts/recheck/check.py", True),
             ("scripts/ci/post_merge_recheck.py", True),
             ("evals/post-merge-recheck/definitions.json", True),
+            ("scripts/redact_secrets.py", True),
+            (".github/workflows/post-merge-recheck.yml", True),
             ("scripts/recheck_other.py", False),
         ],
     )
@@ -185,7 +229,7 @@ class TestScheduled:
         ("old", "new", "verdict"),
         [
             ("success", "success", "pass"),
-            ("success", "failure", "fail"),
+            ("success", "failure", "needs-person"),
             ("failure", "failure", "broken-before"),
             ("failure", "success", "pass"),
         ],
@@ -202,12 +246,25 @@ class TestScheduled:
         runs = ((self.OLD, "success"), (self.NEW, "cancelled"), later)
         assert self.judge(repo, monkeypatch, *runs) == "pass"
 
+    def test_a_job_that_never_finishes_after_the_merge_needs_a_person(
+        self, repo: Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runs = ((self.OLD, "success"), (self.NEW, "cancelled"))
+        assert self.judge(repo, monkeypatch, *runs) == "needs-person"
+
+    def test_the_latest_earlier_run_is_the_one_to_compare_with(
+        self, repo: Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        oldest = ("2026-12-18T00:00:00Z", "success")
+        runs = (oldest, (self.OLD, "failure"), (self.NEW, "failure"))
+        assert self.judge(repo, monkeypatch, *runs) == "broken-before"
+
     def test_a_later_run_does_not_hide_the_first_one(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         later = ("2026-12-22T00:00:00Z", "success")
         runs = ((self.OLD, "success"), (self.NEW, "failure"), later)
-        assert self.judge(repo, monkeypatch, *runs) == "fail"
+        assert self.judge(repo, monkeypatch, *runs) == "needs-person"
 
     @pytest.mark.parametrize("runs", [[(OLD, "success")], [(NEW, "failure")]])
     def test_without_a_run_to_judge_or_compare_it_waits(
@@ -218,7 +275,8 @@ class TestScheduled:
     def test_a_run_that_does_not_hold_the_merge_does_not_count(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        rows = [run_row(self.NEW, "success", "0" * 40)]
+        old = repo.git("rev-parse", "HEAD")
+        rows = [run_row(self.NEW, "success", head) for head in ("0" * 40, old)]
         monkeypatch.setattr(check, "gh", lambda *_: json.dumps({"workflow_runs": rows}))
         assert judged(repo, repo.commit({"nightly/a.py": "1"}))["verdict"] == "pending"
 
@@ -275,6 +333,32 @@ class TestSteps:
     def test_a_traceback_fails_a_step_that_exits_zero(self) -> None:
         done = subprocess.CompletedProcess([], 0, "", steps.TRACEBACK + "\n")
         assert "it printed a traceback" in steps.problems_of({}, done)
+
+    def test_a_token_at_the_cut_does_not_reach_the_evidence(self) -> None:
+        token = "ghp_" + "a1B2" * 9
+        output = f"{token} " + "x" * (steps.TAIL_CHARS - 10)
+        done = subprocess.CompletedProcess([], 1, "", output)
+        assert token[-9:] not in "".join(steps.problems_of({}, done))
+
+    def test_a_step_gets_no_module_path(self, tmp_path: Path) -> None:
+        assert "PYTHONPATH" not in steps.step_environment(tmp_path)
+
+    @pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shell script")
+    @pytest.mark.parametrize("installed", [True, False])
+    def test_an_interpreter_with_the_project_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed: bool
+    ) -> None:
+        # Without site packages, no install of this test run can answer.
+        start = f"PYTHONPATH='{REPO if installed else tmp_path}' exec '{sys.executable}' -S"
+        stand_in = tmp_path / "python"
+        stand_in.write_text(f'#!/bin/sh\n{start} "$@"\n', encoding="utf-8")
+        stand_in.chmod(0o755)
+        monkeypatch.setattr(sys, "executable", str(stand_in))
+        if installed:
+            with pytest.raises(RecheckError, match="has the project installed"):
+                steps.refuse_installed_project()
+        else:
+            steps.refuse_installed_project()
 
     def test_a_step_that_hangs_fails(self, repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)

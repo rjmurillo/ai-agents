@@ -13,40 +13,57 @@ each step is a new process.
 |---|---|---|
 | `steps` | A restart, and data that arrives after the restart | A step gives another result than the definition expects, or prints a traceback |
 | `each-file` | A cold start of each changed command or hook, two times | The same |
-| `scheduled` | The first scheduled run on `main` that contains the merge | That run did not succeed and the scheduled run before the merge did |
+| `scheduled` | The first scheduled run on `main` that contains the merge | Never. A failed run holds other merges too, so it goes to a person |
 
 ## Verdicts
 
 - `pass`: a check ran and nothing failed.
-- `fail`: a check failed on the merge and not on its parent.
+- `fail`: a step passed on the parent, failed on the merge, and still fails on `main`.
+- `fixed-since`: the same, but the step does not fail on `main` any more.
+- `needs-person`: something is wrong and the recheck cannot say that the merge did it. A
+  scheduled run failed or never finished, a new command has no parent result, the merge
+  removed what a check runs, or the merge also changed the recheck.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
 - `pending`: the scheduled run did not happen yet.
-- `uncovered`: no definition applies. It is not a pass, and the pass rate leaves it out.
+- `uncovered`: no definition applies.
+- `error`: the recheck of this merge stopped. The other merges still run.
+
+The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
+Only `fail` reopens an issue.
 
 ## Who can change a check
 
 The definitions come from the tip of `main`, not from the merge. A merge that changes this
-folder, `scripts/recheck/`, or `scripts/ci/post_merge_recheck.py` is judged by the copy on
-its parent, code and definitions both. So a worker cannot weaken the check of its own work
-in the same change. It can weaken a later check, and review is what stops that.
+folder, `scripts/recheck/`, the command, its workflow, or `scripts/redact_secrets.py` is
+judged by the copy on its parent, code and definitions both. So a worker cannot weaken the
+check of its own work in the same change. It can weaken a later check, and review is what
+stops that. The code of the merge runs as the same user as the recheck. A change that attacks
+the recheck on purpose is out of scope.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
 
 ## Use
 
+The Python that runs the recheck must not have the project installed, because an installed
+copy would answer for the clone. The command refuses one that does.
+
 ```bash
-uv run python scripts/ci/post_merge_recheck.py --pr 8522 --out rows.jsonl
-uv run python scripts/ci/post_merge_recheck.py --since-days 14 --until-days 7 --sample 40 \
-    --out rows.jsonl
+export UV_PROJECT_ENVIRONMENT="$HOME/.cache/recheck-venv"
+uv sync --frozen --extra dev --no-install-project
+"$UV_PROJECT_ENVIRONMENT/bin/python" scripts/ci/post_merge_recheck.py --pr 8522 --out rows.jsonl
+"$UV_PROJECT_ENVIRONMENT/bin/python" scripts/ci/post_merge_recheck.py \
+    --since-days 14 --until-days 7 --sample 40 --out rows.jsonl
 ```
 
-`--reopen` reopens the issue that a failed merge closed and adds the evidence, once per
-merge. A merge that closed no issue gets the comment on its pull request. The order of the
-sample is the hash of the merge commit, so nobody picks it. Dependency bots are out.
+`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence, once
+per merge. A merge that closed no issue gets the comment on its pull request. The order of
+the sample is the hash of the merge commit, so nobody picks it. Dependency bots are out.
 
 The [Post-merge Recheck](../../.github/workflows/post-merge-recheck.yml) workflow does this
-each Tuesday for merges that are 7 to 14 days old. By then each weekly job ran on them.
+each Tuesday for merges that are 7 to 14 days old. By then each weekly job ran on them. One
+job runs the merged code and can only read. A second job can write, runs no merged clone, and
+asks GitHub which issues the merge closed.
 
 ## The seeded bad change
 
@@ -60,8 +77,8 @@ nudges the same session again. `tests/recheck/test_recheck_check.py` keeps this 
 
 On 2026-12-27, at `d4915e911`, the command read 60 of the merges of the 14 days before, in
 hash order. 30 got a verdict and all 30 passed. 30 were uncovered: they changed only prose,
-tests, eval data, or a module that no command here runs. The cost was 425 s of machine time,
-7 s per merge, and no model token.
+tests, eval data, or a module that no command here runs. The cost was 452 s of machine time,
+8 s per merge, and no model token.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with

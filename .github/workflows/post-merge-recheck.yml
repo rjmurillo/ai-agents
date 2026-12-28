@@ -20,8 +20,8 @@ jobs:
     permissions:
       actions: read
       contents: read
-      issues: write
-      pull-requests: write
+      issues: read
+      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -35,20 +35,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup code environment
+      - name: Setup uv
         uses: ./.github/actions/setup-code-env
         with:
           gh-token: ${{ secrets.GITHUB_TOKEN }}
           enable-git-hooks: false
 
-      # A failed recheck reopens the issue its merge closed, and exits 1.
+      # An installed project would answer for the clone that the recheck runs.
+      - name: Make an environment without the project
+        run: uv sync --frozen --extra dev --no-install-project
+
+      # This job runs merged code, so its token can only read. It exits 1 on a failed recheck.
       - name: Recheck the merges of the week before last
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: >-
-          uv run --frozen python scripts/ci/post_merge_recheck.py
-          --since-days 14 --until-days 7 --sample 40 --reopen
+          .venv/bin/python scripts/ci/post_merge_recheck.py
+          --since-days 14 --until-days 7 --sample 40
           --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
 
       - name: Upload the result rows
@@ -58,3 +62,45 @@ jobs:
           name: post-merge-recheck
           path: ${{ runner.temp }}/post-merge-recheck.jsonl
           if-no-files-found: ignore
+
+  # This job can write, so it runs no merged clone. It reads the rows as data.
+  report:
+    name: Reopen the issues of failed merges
+    needs: recheck
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Download the result rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: post-merge-recheck
+          path: ${{ runner.temp }}/rows
+
+      - name: Report each failed merge once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          python scripts/ci/post_merge_recheck.py
+          --report "$RUNNER_TEMP/rows/post-merge-recheck.jsonl"
