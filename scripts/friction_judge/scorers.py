@@ -127,6 +127,11 @@ def _record_lines(record: JsonObject, stamp: str) -> list[str]:
     return []
 
 
+def _is_not_own(record: JsonObject) -> bool:
+    # A subagent row, or a row that a resumed session repeats from its source session.
+    return bool(record.get("isSidechain")) or "forkedFrom" in record
+
+
 def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple[str, str, str]:
     """A redacted, bounded view of one session for a judge: prompts, tool calls, errors, replies.
 
@@ -137,7 +142,7 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
     stamps: list[str] = []
     for record in iter_records(path):
         stamp = record.get("timestamp")
-        if not isinstance(stamp, str) or not start <= stamp < end or record.get("isSidechain"):
+        if not isinstance(stamp, str) or not start <= stamp < end or _is_not_own(record):
             continue
         stamps.append(stamp)
         lines.extend(_record_lines(record, stamp[:19]))
