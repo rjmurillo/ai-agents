@@ -112,6 +112,14 @@ def test_an_entry_without_attempts_counts_one_and_marks_a_lower_bound(
     expect(result["lower_bound"], "an unrecorded entry did not mark the lower bound")
 
 
+def test_a_list_without_a_first_run_marks_a_lower_bound() -> None:
+    result = counted(entry(1, pr=11, attempts=runs("nudge")))
+    expect_equal((result["attempts"], result["lower_bound"]), (1, True))
+    for first in ("launch", "relaunch"):
+        whole = counted(entry(1, pr=11, attempts=runs(first, "nudge")))
+        expect_equal((whole["attempts"], whole["lower_bound"]), (2, False))
+
+
 def test_two_issues_on_one_pull_request_are_one_merge() -> None:
     first = entry(1, pr=11, attempts=runs("launch", prefix="a"))
     second = entry(2, pr=11, attempts=runs("launch", prefix="b"))
@@ -211,6 +219,9 @@ def test_windows_line_ends_parse() -> None:
         ([state([entry(1, finished_at=5)])], "has the end time 5"),
         ([state([entry(1, attempts=3)])], "is not a list of objects"),
         ([state([entry(1, attempts=[{"kind": "nudge"}])])], "without a run and a kind"),
+        ([state([entry(1, attempts=[{"run": "", "kind": "nudge"}])])], "without a run and a kind"),
+        ([state([entry(1, attempts=[{"run": "a", "kind": "grant"}])])], "without a run and a kind"),
+        ([state([entry(1, attempts=[{"run": "a", "kind": []}])])], "without a run and a kind"),
         ([state([]), archive(2, []) | {"author": "someone"}], "comment 2 was not written by"),
         ([state([]), archive(2, []) | {"updatedAt": IN_WEEK}], "comment 2 was edited"),
         ([state([]), archive(2, {"issue": 1})], "comment 2 is not a list of objects"),
@@ -317,6 +328,7 @@ def test_the_dispatcher_defines_every_kind_and_copies_the_list() -> None:
         "first add each missing run that counts as an attempt, so never a grant.",
         "Then copy its `attempts` unchanged",
         "abandoned and stalled ones included",
+        "A list with no `launch` or `relaunch` is incomplete",
     ):
         expect(phrase in flat, f"the attempt rule lost {phrase!r}")
     steps = text.split("Each cycle:\n", 1)[1].split("\n## ", 1)[0]

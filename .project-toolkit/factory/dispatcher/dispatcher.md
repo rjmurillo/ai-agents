@@ -406,12 +406,14 @@ A finished entry, with the fields that this count reads:
 
 An entry from before the `attempts` field has no list. Keep it unchanged, never
 rebuild the list from a guess, and read a missing list as unknown, not as zero.
+A worker from before the field can still get a nudge. Record that nudge. A list
+with no `launch` or `relaunch` is incomplete, so its count is a lower bound.
 
 The attempts of an issue are the sum over its worker entry and its finished
 entries, archived ones included. Report attempts per merged PR beside tokens per
-merged PR in each cycle receipt that has merge evidence: the attempts on every
-entry that finished in the window, abandoned and stalled ones included, divided
-by the PRs merged on those entries. The friction judge prints the seven-day
+merged PR in each cycle receipt that has merge evidence. Count the attempts on
+every entry that finished in the window, abandoned and stalled ones included.
+Divide by the PRs merged on those entries. The friction judge prints the seven-day
 number on its [weekly queue health line](../../operations/friction-judge/README.md#health-line).
 
 ## Proactive quota routing

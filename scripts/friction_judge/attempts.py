@@ -37,6 +37,8 @@ WINDOW_DAYS = 7
 SCHEMA = "factory-dispatcher-state/v1"
 FIELD = "attempts_per_merged_pr"
 MERGED = "merged"
+FIRST_KINDS = frozenset({"launch", "relaunch"})
+KINDS = FIRST_KINDS | {"nudge"}
 
 # The heading stands alone on its line. A sentence that names the history is no archive.
 _ARCHIVE = re.compile(
@@ -167,8 +169,9 @@ def _runs(entry: JsonObject) -> dict[str, str] | None:
     runs: dict[str, str] = {}
     for row in _rows(entry["attempts"], name):
         run, kind = row.get("run"), row.get("kind")
-        if not isinstance(run, str) or not isinstance(kind, str):
-            message = f"{name} holds a row without a run and a kind"
+        # The type check comes first, because a list is not hashable.
+        if not isinstance(run, str) or not run or not isinstance(kind, str) or kind not in KINDS:
+            message = f"{name} holds a row without a run and a kind of {sorted(KINDS)}"
             raise LedgerReadError(message)
         runs[run] = kind
     return runs
@@ -198,6 +201,9 @@ def count(entries: Iterable[JsonObject], now: datetime) -> AttemptCounts:
             # The entry has no recorded run, and a worker still ran to reach an outcome.
             lower_bound = True
             runs = {"": "unrecorded"}
+        elif FIRST_KINDS.isdisjoint(runs.values()):
+            # A worker from before the field was nudged, so its first run is not in the list.
+            lower_bound = True
         kinds.update(runs.values())
         issues[str(entry.get("issue"))] += len(runs)
         if entry.get("outcome") == MERGED:
