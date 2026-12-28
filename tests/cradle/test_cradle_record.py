@@ -17,7 +17,7 @@ from scripts.cradle.record import (
     load,
     problems,
 )
-from tests.cradle.cradle_helpers import make_action, make_record
+from tests.cradle.cradle_helpers import make_action, make_record, make_result
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -64,7 +64,17 @@ def test_a_full_record_is_valid() -> None:
         ({"actions": [make_action(denied=True)]}, "denied_evidence disagree"),
         ({"actions": [make_action(denied_by="network")]}, "denied_evidence disagree"),
         ({"actions": [make_action(denied_evidence="x")]}, "denied_evidence disagree"),
-        ({"actions": [make_action(actor="toolu_9")]}, "no action started the actor toolu_9"),
+        ({"actions": [make_action(is_error=True)]}, "a failed action has no inferred exit code"),
+        ({"actions": [make_action(actor="toolu_9")]}, "no earlier action started the actor"),
+        ({"actions": [make_action(actor="toolu_0")]}, "no earlier action started the actor"),
+        (
+            {"actions": [make_action(actor="toolu_1"), make_action(1)]},
+            "actions[0]: no earlier action started the actor toolu_1",
+        ),
+        ({"ended_at": "2026-02-30T01:00:00Z"}, "ended_at is not a real time"),
+        ({"started_at": "2026-12-28T25:00:00Z"}, "started_at is not a real time"),
+        ({"result": make_result("not base64")}, "result.diff is not base64"),
+        ({"result": make_result("\u00e9")}, "result.diff is not base64"),
     ],
 )
 def test_a_broken_record_names_its_problem(change: Record, message: str) -> None:
@@ -75,6 +85,16 @@ def test_a_broken_record_names_its_problem(change: Record, message: str) -> None
 @pytest.mark.parametrize("value", [None, [], "text", 3])
 def test_a_value_that_is_no_object_is_not_a_record(value: JsonValue) -> None:
     expect(problems(value), "accepted")
+
+
+@pytest.mark.parametrize("diff", ["", "ZGlmZg=="])
+def test_a_diff_that_decodes_is_valid(diff: str) -> None:
+    expect_equal(problems(make_record(result=make_result(diff))), [])
+
+
+def test_an_action_of_a_subagent_comes_after_the_action_that_started_it() -> None:
+    record = make_record(actions=[make_action(), make_action(1, actor="toolu_0")])
+    expect_equal(problems(record), [])
 
 
 def test_a_null_with_a_reason_is_valid_and_is_not_a_zero() -> None:

@@ -41,7 +41,7 @@ right.
 
 **Actions.** `actions` holds each tool call in order, with its full input.
 
-- `actor` is `main`, or the id of the action that started the subagent.
+- `actor` is `main`, or the id of the earlier action that started the subagent.
 - `exit_code_source` says how the exit code is known. Claude Code reports the
   code of a failed command only. So a command with no error has the code 0 and
   the source `inferred`. A tool that is not a command has `not_applicable`. A
