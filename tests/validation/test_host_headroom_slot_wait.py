@@ -145,8 +145,14 @@ def test_semgrep_waits_less_after_a_slow_start(
     """The 310 seconds spent before the wait come out of it, not out of the job cap."""
     busy = host(None)
     scanned = _patch_semgrep(monkeypatch, busy, container_cap=float("inf"))
-    clock = iter([0.0, 310.0])
-    fake_time = SimpleNamespace(monotonic=lambda: next(clock))
+    now = [0.0]
+
+    def slow_commit_paths(*_args: object) -> list[str]:
+        now[0] = 310.0
+        return ["source.py"]
+
+    monkeypatch.setattr(git_hook_policy, "_commit_paths", slow_commit_paths)
+    fake_time = SimpleNamespace(monotonic=lambda: now[0])
     monkeypatch.setattr("scripts.validation.git_hook_policy.time", fake_time)
     with pytest.raises(host_headroom.HeadroomTimeoutError) as caught:
         git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path)
