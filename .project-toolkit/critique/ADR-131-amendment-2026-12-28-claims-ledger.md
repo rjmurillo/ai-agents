@@ -11,7 +11,7 @@ Scope: the retire of `windows-image-updater`. Checked on 2026-12-28 against the 
 | 5 | The harness margin is +0.03 | quote | Read `evals/reports/ado-skill-retire-routing-2026-12-04.md`, Method | VERIFIED |
 | 6 | The `azure-devops` pack lists `pipeline-validator` only | path | Read `templates/platforms/hermes.yaml`, key `azure-devops` | VERIFIED |
 | 7 | The retire frees 191 ListingChars per listing root | count | 93 + `len(name)` 21 + `len(description)` 77 | VERIFIED |
-| 8 | No shipped file names the skill | absence | `git grep -l windows-image-updater -- src templates .claude .agents` | VERIFIED: no match |
+| 8 | The only shipped file that names the skill is `src/muse/README.md`, in the cleanup line that moves an old copy aside | absence | `git grep -n windows-image-updater -- src templates .claude .agents` | VERIFIED: one match, `src/muse/README.md:72` |
 | 9 | ADR-115 Amendment 2026-12-19 states that both skills stay together | quote | Read `ADR-115-native-plugin-support-per-host.md:267-268` | VERIFIED |
 | 10 | The old procedure is readable at `9e4800e40e` | path | `git show 9e4800e40e:src/claude/skills/windows-image-updater/SKILL.md` | VERIFIED |
 | 11 | Each listing root is 195 ListingChars under its ceiling | count | `uv run python scripts/skill_description_budget.py` | VERIFIED: 20170 of 20365, 14974 of 15169, 14674 of 14869 |
