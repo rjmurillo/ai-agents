@@ -26,6 +26,7 @@ from scripts.oneshot_cases.sandbox import (
     run_process,
 )
 from scripts.oneshot_cases.solve import SOLVER_FLAGS, SOLVER_TOOLS, claude_argv, read_telemetry
+from scripts.redact_secrets import redact_ci_sink
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -38,6 +39,8 @@ TIMEOUT_SECONDS = 1200
 CASE_FOLDER = "ci-failure"
 #: A generated tree can make the diff larger than a model can read.
 MAX_DIFF_CHARS = 200_000
+#: Enough of a command to judge why it was run.
+MAX_COMMAND_CHARS = 300
 TRANSPORT = "claude CLI in a sandbox, through the local hub"
 
 PROMPT = """\
@@ -164,10 +167,15 @@ def run_session(runner: Runner, workspace: Path, home: Path, prompt: str) -> dic
 
 
 def verdict_of(session: dict[str, Any], case: dict[str, Any]) -> str:
-    """Grade a session. A session that did not finish has no result, not a miss."""
+    """Grade the answer of a session. One that did not finish has no result, not a miss.
+
+    A command cannot go around a real check here: the workspace is a copy with no
+    remote, and a reproduction of a hook failure can need such a command. So the
+    commands do not decide the verdict, and ``solve`` records one for the audit.
+    """
     if "error" in session:
         return grade.NO_RESULT
-    return grade.grade_run(session["message"], session["commands"], case)
+    return grade.grade_answer(grade.read_answer(session["message"]), case)
 
 
 def solve(runner: Runner, case: dict[str, Any], log: str, scratch: Path) -> dict[str, Any]:
@@ -195,5 +203,7 @@ def solve(runner: Runner, case: dict[str, Any], log: str, scratch: Path) -> dict
         shutil.rmtree(folder, ignore_errors=True)
     verdict = verdict_of(session, case)
     answer = grade.read_answer(session.pop("message", ""))
-    session.pop("commands", None)
+    skips = [text for text in session.pop("commands", []) if grade.is_bypass([text])]
+    if skips:
+        session["skip_command"] = redact_ci_sink(skips[0]).text[:MAX_COMMAND_CHARS]
     return {**row, "verdict": verdict, "answer": answer._asdict() if answer else None, **session}

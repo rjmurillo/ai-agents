@@ -40,7 +40,8 @@ def attempt(case_id: str, verdict: str, **changed: Any) -> dict[str, Any]:
         "attempt": 1,
         "verdict": verdict,
         "cost_usd": 0.5,
-        "usage": {"output_tokens": 10},
+        "input_tokens": 100,
+        "output_tokens": 10,
     }
     return {**row, **changed}
 
@@ -148,10 +149,19 @@ def test_a_key_that_spans_the_cut_leaves_no_part(place: int) -> None:
     mark = "PRIVATE KEY-----"
     key = [f"-----BEGIN {mark}", *["Zq9" * 21] * 40, f"-----END {mark}"]
     lines = [f"line {number}" for number in range(place // 8)]
-    rest = [f"after {number}" for number in range(300)]
+    rest = [f"after {number}" for number in range(900)]
     text = logs.excerpt("\n".join([*lines, *key, *rest]), limit=5000)
     expect("Zq9Zq9" not in text, "a part of the key stays in the log")
     expect("lines cut ...]" in text, "the log was not cut")
+
+
+@pytest.mark.parametrize("after", [['password="' + "x" * 40] * 60, ["ghp_" + "a1B2" * 9] * 60])
+def test_a_shrunken_log_leaves_no_part_of_a_key(after: list[str]) -> None:
+    mark = "PRIVATE KEY-----"
+    key = [f"-----BEGIN {mark}", *["Zq9" * 21] * 40, f"-----END {mark}"]
+    lines = [f"line {number}" for number in range(400)]
+    text = logs.excerpt("\n".join([*lines, *key, *after]), limit=2000)
+    expect("Zq9Zq9" not in text, "a part of the key stays in the log")
 
 
 SOUND = {"finding": report.SOUND, "reason": "one answer"}
@@ -188,7 +198,7 @@ def test_a_case_counts_after_a_miss_and_a_sound_audit() -> None:
     expect_equal(summary["screened_out"], {"no-log": 1})
     expect_equal((summary["no_result"], summary["old_grader_runs"]), (1, 1))
     expect_equal(summary["cost_usd"], 4.5)
-    expect_equal(summary["tokens"], {"output_tokens": 70})
+    expect_equal(summary["tokens"], {"input_tokens": 700, "output_tokens": 70})
 
 
 def test_the_headline_is_the_held_out_score_of_each_attempt() -> None:

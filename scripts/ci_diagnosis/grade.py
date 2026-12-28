@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 #: A change to a rule below changes every case digest, so an old run is not mixed with it.
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 FLAKE, TOOL_CRASH, ENVIRONMENT, DEFECT = "flake", "tool-crash", "environment", "defect"
 CLASSES = (FLAKE, TOOL_CRASH, ENVIRONMENT, DEFECT)

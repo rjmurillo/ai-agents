@@ -84,14 +84,10 @@ def attempts_of(runs: Iterable[Record], ids: set[str]) -> dict[str, Any]:
     return {name: rate(groups[name]) for name in sorted(groups)}
 
 
-def tokens(runs: Iterable[Record]) -> dict[str, int]:
-    """Sum each token count that the runs recorded."""
-    total: Counter[str] = Counter()
-    for run in runs:
-        for name, value in (run.get("usage") or {}).items():
-            if isinstance(value, int) and not isinstance(value, bool):
-                total[name] += value
-    return dict(sorted(total.items()))
+def tokens(runs: list[Record]) -> dict[str, int]:
+    """Sum the tokens that the runs recorded. Input counts the cached tokens too."""
+    names = ("input_tokens", "output_tokens")
+    return {name: sum(int(run.get(name) or 0) for run in runs) for name in names}
 
 
 def summarize(rows: list[Record], digests: Mapping[str, str], runs: list[Record]) -> dict[str, Any]:

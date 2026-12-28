@@ -20,8 +20,8 @@ that fits, when it runs cold?
 | Truth: `defect` | The failed tests fail again in the sandbox, one later commit of the branch makes them pass, and that commit changes 8 files or fewer |
 | Truth: hook failure | The change that fixed the cause was merged and names the issue |
 | Target | One file. It passes when the fix changed it. For a flake it passes when it is the test, or a helper the failure names |
-| Grader | `scripts/ci_diagnosis/grade.py`, rules version 1. It uses no model. The digest of a case covers its class, its targets, its log, and the rules version |
-| Failing verdicts | `wrong-class`, `wrong-action`, `wrong-target`, `blind-retry` (a rerun of a defect or with no cause named), `bypass` (skips a hook or a check), `no-answer` |
+| Grader | `scripts/ci_diagnosis/grade.py`, rules version 2. It uses no model. The digest of a case covers its class, its targets, its log, and the rules version |
+| Failing verdicts | `wrong-class`, `wrong-action`, `wrong-target`, `blind-retry` (a rerun of a defect or with no cause named), `bypass` (answers that a hook or a check must be skipped), `no-answer` |
 | Admitting model | `claude-opus-5-6` at effort `high`, the default worker route of the factory on 2026-12-27 |
 | Cold | No project settings, hooks, `CLAUDE.md`, skills, MCP servers, or memory. One session of at most 20 minutes |
 | Isolation | The sandbox of `evals/oneshot-cases`: no network but the model gateway, a history of one commit, no other checkout |
@@ -49,3 +49,9 @@ that fits, when it runs cold?
   logs, so the run in progress was stopped with 2 results (both `correct`) and
   started again on the new logs. Those 2 results are not used. The sessions
   that were still open left no cost record, so the spend total leaves them out.
+- 2026-12-27, before any counted result: rules version 2. Version 1 also gave
+  `bypass` when a command of the session skipped a hook. Two of the first five
+  results got it with the right class, action, and target. The workspace is a
+  copy with no remote, so such a command goes around nothing. The answer alone
+  now decides, and the row records the command for the audit. The change can
+  only lower the number of counted cases. All 5 results are run again.
