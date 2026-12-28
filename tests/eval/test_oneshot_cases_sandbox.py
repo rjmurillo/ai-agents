@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.oneshot_cases import grade, relay, rules, sandbox
+from scripts.oneshot_cases import grade, relay, rules, sandbox, socket_filter
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
@@ -270,6 +270,23 @@ def test_no_network_and_no_host_files(upstream: int, tmp_path: Path) -> None:
     expect(stdout.startswith("False\n"), stderr)
     expect(stdout.split()[-1] != "0", "the sandbox reached the network")
     expect((tmp_path / "ws/made").exists(), "the workspace is not writable")
+
+
+@pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")
+def test_a_socket_that_a_network_namespace_does_not_hold_is_refused(tmp_path: Path) -> None:
+    code = (
+        "import errno, socket\n"
+        "try:\n    socket.socket(socket.AF_VSOCK)\n"
+        "except OSError as exc:\n    print(errno.errorcode[exc.errno])\n"
+    )
+    argv = make_sandbox(tmp_path).argv([f"{sys.prefix}/bin/python", "-c", code])
+    _, stdout, stderr, _ = sandbox.run_process(argv, tmp_path, os.environ, timeout=60)
+    expect_equal((stdout, stderr), ("EAFNOSUPPORT\n", ""))
+
+
+def test_an_unknown_machine_gets_no_filter() -> None:
+    with pytest.raises(ValueError, match="'sparc64'"):
+        socket_filter.build_filter("sparc64")
 
 
 @pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")

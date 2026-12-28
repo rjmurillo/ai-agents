@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 from scripts.oneshot_cases import relay
+from scripts.oneshot_cases.socket_filter import guarded
 
 run_process = import_module("_durable_process").run_process
 
@@ -234,7 +235,7 @@ class Sandbox(NamedTuple):
             tail = [*bridge, str(gateway.port), "/opt/claude", *command[1:]]
         for name, value in env.items():
             argv += ["--setenv", name, value]
-        return [*argv, "--chdir", WORK, *tail]
+        return guarded([*argv, "--chdir", WORK, *tail])
 
 
 def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway, str]:
