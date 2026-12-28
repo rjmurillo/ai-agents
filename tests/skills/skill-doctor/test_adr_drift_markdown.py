@@ -43,3 +43,34 @@ def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
 )
 def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, live):
     assert _live(line, "after") == [live, "after"]
+
+
+def _status(*lines: str) -> str:
+    front, _, start = adr_text.parse_frontmatter(lines)
+    return adr_text.doc_status(front, lines, start)
+
+
+def test_a_comment_only_frontmatter_status_is_empty():
+    lines = ("---", "status: # Not set here", "---", "## Status", "", "Accepted")
+    assert _status(*lines) == "accepted"
+
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [
+        ('["ADR-001 # prior", "ADR-003"]', ['"ADR-001 # prior"', '"ADR-003"']),
+        ("'ADR-001 # it''s' # note", "'ADR-001 # it''s'"),
+        ('"ADR-001 \\" # prior" # note', '"ADR-001 \\" # prior"'),
+        ("it's done # note", "it's done"),
+    ],
+    ids=["flow-list", "doubled-quote", "escaped-quote", "apostrophe-in-plain-text"],
+)
+def test_a_hash_inside_a_quoted_frontmatter_value_is_not_a_comment(raw, value):
+    front, _, _ = adr_text.parse_frontmatter(["---", f"supersedes: {raw}", "---"])
+    assert front["supersedes"] == value
+
+
+def test_frontmatter_longer_than_80_lines_is_still_frontmatter():
+    lines = ["---", "status: superseded", *[f"k{i}: v" for i in range(90)], "---", "# Title"]
+    front, _, start = adr_text.parse_frontmatter(lines)
+    assert (front.get("status"), start) == ("superseded", len(lines) - 1)

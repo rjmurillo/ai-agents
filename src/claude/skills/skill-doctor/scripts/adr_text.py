@@ -54,18 +54,42 @@ def _field_value(value: str, key: str) -> str:
     return value if key in EDGE_FIELDS else value.strip("'\"")
 
 
-def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
-    """Drop a YAML comment: a `#` after whitespace. A linear scan, since `\\s+#` is quadratic."""
+def _comment_start(value: str) -> int:
+    """Where a YAML comment starts: a `#` after a blank, outside a quoted value.
+
+    A quote opens a quoted value only at the start, or at an item of a `[...]` list, so
+    an apostrophe inside plain text opens nothing. One pass, since `\\s+#` is quadratic.
+    """
+    flow = value.startswith("[")
+    quote = value[0] if value.startswith(("'", '"')) else ""
+    opens, escaped = flow, False
     for index in range(1, len(value)):
-        if value[index] == "#" and value[index - 1].isspace():
-            value = value[:index]
-            break
-    value = value.strip()
+        char = value[index]
+        if escaped:
+            escaped = False
+        elif quote:
+            if (quote == '"' and char == "\\") or (quote == "'" and value.startswith("''", index)):
+                escaped = True
+            elif char == quote:
+                quote = ""
+        elif value[index] == "#" and value[index - 1].isspace():
+            return index
+        elif opens and char in "'\"":
+            quote, opens = char, False
+        elif not char.isspace():
+            opens = flow and char in "[,"
+    return len(value)
+
+
+def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
+    """Drop a YAML comment and the blanks around the value."""
+    value = value[: _comment_start(value)].strip()
     return value if keep_quotes else value.strip("'\"")
 
 
 def _scalar(raw: str, key: str) -> Any:
-    value = _strip_comment(raw, keep_quotes=True)
+    # `raw` follows the blanks after the colon, so a leading `#` is all comment.
+    value = "" if raw.startswith("#") else _strip_comment(raw, keep_quotes=True)
     if value.startswith("[") and value.endswith("]"):
         return [
             _field_value(match[1], key) for match in FLOW_ITEM.finditer(value[1:-1]) if match[1]
@@ -80,7 +104,7 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
     keys: dict[str, Any] = {}
     key_lines: dict[str, int] = {}
     current: str | None = None
-    for index in range(1, min(len(lines), 80)):
+    for index in range(1, len(lines)):
         line = lines[index]
         if line.strip() == "---":
             return keys, key_lines, index + 1
