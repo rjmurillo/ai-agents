@@ -1,0 +1,63 @@
+diff --git a/.claude/hooks/Stop/invoke_reflect_nudge.py b/.claude/hooks/Stop/invoke_reflect_nudge.py
+index a444c76de..96c01900c 100644
+--- a/.claude/hooks/Stop/invoke_reflect_nudge.py
++++ b/.claude/hooks/Stop/invoke_reflect_nudge.py
+@@ -57,7 +57,6 @@
+ 
+ from __future__ import annotations
+ 
+-import hashlib
+ import importlib
+ import json
+ import os
+@@ -352,7 +351,7 @@ def has_signal(result: ScanResult) -> bool:
+ 
+ def signal_hash(result: ScanResult) -> str:
+     """Hash of the signal set, so a changed set earns a new nudge."""
+-    return hashlib.sha256(f"{result.high}:{result.med}".encode()).hexdigest()[:16]
++    return f"{hash(f'{result.high}:{result.med}') & 0xFFFFFFFFFFFFFFFF:016x}"
+ 
+ 
+ def claim_marker(directory: Path, session_id: str, result: ScanResult) -> bool:
+diff --git a/src/claude/hooks/Stop/invoke_reflect_nudge.py b/src/claude/hooks/Stop/invoke_reflect_nudge.py
+index a444c76de..96c01900c 100644
+--- a/src/claude/hooks/Stop/invoke_reflect_nudge.py
++++ b/src/claude/hooks/Stop/invoke_reflect_nudge.py
+@@ -57,7 +57,6 @@
+ 
+ from __future__ import annotations
+ 
+-import hashlib
+ import importlib
+ import json
+ import os
+@@ -352,7 +351,7 @@ def has_signal(result: ScanResult) -> bool:
+ 
+ def signal_hash(result: ScanResult) -> str:
+     """Hash of the signal set, so a changed set earns a new nudge."""
+-    return hashlib.sha256(f"{result.high}:{result.med}".encode()).hexdigest()[:16]
++    return f"{hash(f'{result.high}:{result.med}') & 0xFFFFFFFFFFFFFFFF:016x}"
+ 
+ 
+ def claim_marker(directory: Path, session_id: str, result: ScanResult) -> bool:
+diff --git a/templates/hooks/Stop/invoke_reflect_nudge.py b/templates/hooks/Stop/invoke_reflect_nudge.py
+index a444c76de..96c01900c 100644
+--- a/templates/hooks/Stop/invoke_reflect_nudge.py
++++ b/templates/hooks/Stop/invoke_reflect_nudge.py
+@@ -57,7 +57,6 @@
+ 
+ from __future__ import annotations
+ 
+-import hashlib
+ import importlib
+ import json
+ import os
+@@ -352,7 +351,7 @@ def has_signal(result: ScanResult) -> bool:
+ 
+ def signal_hash(result: ScanResult) -> str:
+     """Hash of the signal set, so a changed set earns a new nudge."""
+-    return hashlib.sha256(f"{result.high}:{result.med}".encode()).hexdigest()[:16]
++    return f"{hash(f'{result.high}:{result.med}') & 0xFFFFFFFFFFFFFFFF:016x}"
+ 
+ 
+ def claim_marker(directory: Path, session_id: str, result: ScanResult) -> bool:
