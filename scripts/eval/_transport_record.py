@@ -12,11 +12,15 @@ from __future__ import annotations
 import os
 import sys
 
-from _billing_matrix import PAYER_GATEWAY, cell_for_provider
+from _billing_matrix import (
+    COPILOT_API_BASE_URL_ENV,
+    OPENAI_API_BASE_URL,
+    PAYER_GATEWAY,
+    cell_for_provider,
+    is_default_anthropic,
+)
 from _claude_gateway import DEFAULT_ENDPOINT_HOST, endpoint_host, gateway_configured, url_host
 from _cli_credentials import STEP_GATEWAY, recorded_settings, recorded_steps
-from _http_providers import OPENAI_API_BASE_URL
-from _providers import COPILOT_API_BASE_URL_ENV, is_default_anthropic
 
 __all__ = ["reported_transport", "transport_line", "transport_record"]
 

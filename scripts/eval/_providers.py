@@ -56,7 +56,12 @@ from typing import Any, Protocol, cast
 # uses. A package-qualified import would bind a second copy of the module
 # when a caller has the repo root on sys.path, and a monkeypatch applied to
 # one copy would not reach the other.
-from _billing_matrix import DEFAULT_ANTHROPIC_NAMES, cell_for_provider, is_default_anthropic
+from _billing_matrix import (
+    COPILOT_API_BASE_URL_ENV,
+    DEFAULT_ANTHROPIC_NAMES,
+    cell_for_provider,
+    is_default_anthropic,
+)
 from _claude_cli import _ClaudeCLIProvider
 from _codex_cli import _CodexCLIProvider
 from _copilot_cli import _CopilotCLIProvider
@@ -178,15 +183,6 @@ def _make_anthropic_sdk() -> EvalProvider:
     return provider
 
 
-#: The copilot/api cell names no endpoint by default, on purpose. GitHub
-#: Models used to fill it and was retired on 2026-07-30; probed 2026-08-02 it
-#: returns HTTP 410. No other GitHub-billed, OpenAI-compatible endpoint is
-#: documented in a primary source this repository has read, so a baked-in
-#: default would be a guess wearing a constant's clothes. The operator supplies
-#: the base URL they are entitled to use, and an unset variable refuses the run
-#: with the reason rather than silently calling api.openai.com on an
-#: OPENAI_API_KEY, which would put an OpenAI-billed run in a Copilot cell.
-COPILOT_API_BASE_URL_ENV = "COPILOT_API_BASE_URL"
 COPILOT_API_HEADERS_ENV = "COPILOT_API_HEADERS"
 
 
