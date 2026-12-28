@@ -19,6 +19,8 @@ PLACEHOLDER = re.compile(r"YYYY|MM-DD|NNN|XXX|path/to", re.IGNORECASE)
 FILE_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 # Matched against a line with its leading blanks stripped, so one blank run stays linear.
 TABLE_SEPARATOR = re.compile(r"\|?\s*:?-{3,}")
+# A backtick fence takes no backtick after it, so ```` ```a``` ```` is a code span.
+FENCE_OPEN = re.compile(r"`{3,}(?=[^`]*$)|~{3,}")
 STATUS_WORDS = frozenset(
     {"accepted", "proposed", "draft", "approved", "superseded", "deprecated", "rejected"}
 )
@@ -99,15 +101,15 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
 
 def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str]]:
     """Yield (1-based line number, text), skipping fenced code and HTML comments."""
-    fenced = False
+    fence = ""  # the opening run of the fence that is still open
     commented = False
     for index in range(start, len(lines)):
         line = lines[index]
         stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            fenced = not fenced
-            continue
-        if fenced:
+        if fence:
+            # Only the same character, at least as long, with nothing after it, closes.
+            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
+                fence = ""
             continue
         if commented or stripped.startswith("<!--"):
             # On a line inside a comment or opening one, every comment is cut out and the
@@ -115,6 +117,10 @@ def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str
             live, commented = _cut_comments(line, commented)
             if live.strip():
                 yield index + 1, live
+            continue
+        opener = FENCE_OPEN.match(stripped)
+        if opener:
+            fence = opener.group()
             continue
         yield index + 1, line
 
