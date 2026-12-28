@@ -28,6 +28,7 @@ from adr_corpus import (
     cited_paths,
     find_h1,
     is_broken_link_target,
+    is_missing_path,
     is_unparseable_name,
     make_finding,
     next_number,
@@ -232,7 +233,7 @@ def _broken_link(
     )
 
 
-def check_cited_paths(repo: Path, docs: Sequence[AdrDoc]) -> list[Finding]:
+def check_cited_paths(repo: Path, docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
     findings: list[Finding] = []
     for doc in docs:
         word = status_word(doc.status)
@@ -241,9 +242,9 @@ def check_cited_paths(repo: Path, docs: Sequence[AdrDoc]) -> list[Finding]:
             continue
         for line, path in cited_paths(doc):
             first = path.split("/", 1)[0]
-            if not path_exists(repo / first) or path_exists(repo / path):
+            if not path_exists(repo / first) or not is_missing_path(repo / path, path, survey):
                 continue
-            if path_exists(doc.file.path.parent / path):
+            if not is_missing_path(doc.file.path.parent / path, path, survey):
                 continue
             evidence = {"path": doc.file.rel, "line": line, "cited": path}
             fix = (

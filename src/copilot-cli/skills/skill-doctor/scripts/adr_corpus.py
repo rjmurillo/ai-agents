@@ -186,6 +186,20 @@ def is_unaddressable(exc: OSError) -> bool:
     )
 
 
+def is_missing_path(path: Path, rel: str, survey: Survey) -> bool:
+    """True only when `stat` shows nothing there. A permission or I/O error is recorded."""
+    try:
+        path.stat()
+    except ValueError:
+        return True
+    except OSError as exc:
+        missing = is_unaddressable(exc)
+        if not missing:
+            survey.record_read_error(rel, exc)
+        return missing
+    return False
+
+
 def is_broken_link_target(path: Path, rel: str, survey: Survey) -> bool:
     try:
         return not S_ISREG(path.stat().st_mode)
@@ -211,12 +225,19 @@ MARKER_MAX_BYTES = 4096
 
 
 def _is_file(path: Path, rel: str, survey: Survey) -> bool | None:
-    """`Path.is_file`, or None after recording a read error: before 3.14 it raises."""
+    """Whether `path` is a regular file, or None after recording a read error.
+
+    It calls `stat` because `Path.is_file` reads a permission error as False on 3.14.
+    """
     try:
-        return path.is_file()
-    except (OSError, ValueError) as exc:
+        return S_ISREG(path.stat().st_mode)
+    except ValueError as exc:
         survey.read_errors.append({"path": rel, "error": str(exc)})
-        return None
+    except OSError as exc:
+        if is_unaddressable(exc):
+            return False
+        survey.record_read_error(rel, exc)
+    return None
 
 
 def _resolve(path: Path) -> Path | None:

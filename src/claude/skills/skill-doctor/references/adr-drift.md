@@ -173,7 +173,8 @@ Details that decide what fires:
 - Cited paths: backticked repo-relative paths whose first directory exists in
   the repository, anywhere in the prose, not only the Decision section. Only
   records whose status is accepted, proposed, draft, approved, or empty are
-  checked. Every other status is skipped.
+  checked. Every other status is skipped. A path that a permission or I/O error
+  hides is listed in `read_errors`, not reported as missing.
 - Supersession edges come from frontmatter (`supersedes`, `superseded-by`, and a
   MADR `status: superseded by ADR-N`), from `Supersedes:`, `Superseded by:`, and
   `Status:` lines, and from the adr-tools link form
