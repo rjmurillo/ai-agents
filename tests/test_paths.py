@@ -8,13 +8,13 @@ resolve_skill_resource (read path):
   - plugin-install-root candidate (walk-up to .claude-plugin/plugin.json)
   - candidate order (env beats cwd beats install-root)
   - returns None when no candidate exists
-  - rejects empty skill, absolute relpath, and `..` traversal
+  - rejects empty skill, an anchored relpath, `..` traversal, and NUL bytes
 
 resolve_artifact_root (write path):
   - default <cwd>/.project-toolkit/<subdir>, created lazily
   - AI_AGENTS_ARTIFACT_ROOT override
   - idempotent when the directory already exists
-  - rejects empty subdir, absolute subdir, and `..` traversal
+  - rejects empty subdir, an anchored subdir, `..` traversal, and NUL bytes
 
 The module lives outside any importable package, so it is loaded directly
 via importlib.util (same approach as tests/test_bootstrap.py).
@@ -29,10 +29,12 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PATHS_MODULE = REPO_ROOT / ".claude" / "lib" / "paths.py"
+# No generator writes the Copilot copy, so a fix to one file can miss the other.
+COPILOT_PATHS_MODULE = REPO_ROOT / "src" / "copilot-cli" / "lib" / "paths.py"
 
 
-def _load_paths():
-    spec = importlib.util.spec_from_file_location("paths_under_test", PATHS_MODULE)
+def _load_paths(source: Path = PATHS_MODULE):
+    spec = importlib.util.spec_from_file_location("paths_under_test", source)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -42,6 +44,12 @@ def _load_paths():
 @pytest.fixture
 def paths():
     return _load_paths()
+
+
+@pytest.fixture(params=[PATHS_MODULE, COPILOT_PATHS_MODULE], ids=["claude", "copilot"])
+def each_paths(request: pytest.FixtureRequest):
+    # Both hand-maintained copies, for checks that must hold in each.
+    return _load_paths(request.param)
 
 
 @pytest.fixture(autouse=True)
@@ -243,39 +251,39 @@ def test_skill_resource_returns_none_when_missing(
     assert result is None
 
 
-def test_skill_resource_rejects_empty_skill(paths) -> None:
+def test_skill_resource_rejects_empty_skill(each_paths) -> None:
     with pytest.raises(ValueError):
-        paths.resolve_skill_resource("", "references/x.md")
+        each_paths.resolve_skill_resource("", "references/x.md")
 
 
-def test_skill_resource_rejects_blank_skill(paths) -> None:
+def test_skill_resource_rejects_blank_skill(each_paths) -> None:
     with pytest.raises(ValueError):
-        paths.resolve_skill_resource("   ", "references/x.md")
+        each_paths.resolve_skill_resource("   ", "references/x.md")
 
 
-def test_skill_resource_rejects_absolute_skill(paths) -> None:
+def test_skill_resource_rejects_absolute_skill(each_paths) -> None:
+    with pytest.raises(ValueError, match="must be relative"):
+        each_paths.resolve_skill_resource("/etc", "passwd")
+
+
+def test_skill_resource_rejects_skill_parent_traversal(each_paths) -> None:
+    with pytest.raises(ValueError, match=r"'\.\.'"):
+        each_paths.resolve_skill_resource("../escape", "secret.md")
+
+
+def test_skill_resource_rejects_dot_skill(each_paths) -> None:
     with pytest.raises(ValueError):
-        paths.resolve_skill_resource("/etc", "passwd")
+        each_paths.resolve_skill_resource(".", "secret.md")
 
 
-def test_skill_resource_rejects_skill_parent_traversal(paths) -> None:
+def test_skill_resource_rejects_absolute_relpath(each_paths) -> None:
     with pytest.raises(ValueError):
-        paths.resolve_skill_resource("../escape", "secret.md")
+        each_paths.resolve_skill_resource("review", "/etc/passwd")
 
 
-def test_skill_resource_rejects_dot_skill(paths) -> None:
+def test_skill_resource_rejects_parent_traversal(each_paths) -> None:
     with pytest.raises(ValueError):
-        paths.resolve_skill_resource(".", "secret.md")
-
-
-def test_skill_resource_rejects_absolute_relpath(paths) -> None:
-    with pytest.raises(ValueError):
-        paths.resolve_skill_resource("review", "/etc/passwd")
-
-
-def test_skill_resource_rejects_parent_traversal(paths) -> None:
-    with pytest.raises(ValueError):
-        paths.resolve_skill_resource("review", "../../secrets.md")
+        each_paths.resolve_skill_resource("review", "../../secrets.md")
 
 
 # --- resolve_artifact_root: positive ---------------------------------------
