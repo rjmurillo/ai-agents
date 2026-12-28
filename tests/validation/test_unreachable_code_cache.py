@@ -162,6 +162,8 @@ def test_another_python_or_checker_does_not_use_the_old_results(
     monkeypatch: pytest.MonkeyPatch,
     changed: str,
 ) -> None:
+    # A filter in both runs: from none to one, the path joins the digest and hides a lost filter.
+    monkeypatch.setattr(sys, "warnoptions", ["ignore"])
     track("a.py", CLEAN)
     gate.scan(repo)
     parsed.clear()

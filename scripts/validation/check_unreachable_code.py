@@ -198,7 +198,7 @@ def _write_clean_digests(cache_file: Path | None, known: set[str], clean: set[st
 
 
 def _replace_file(target: Path, text: str) -> None:
-    """Write ``target`` in one step. After a failure, no temporary file stays behind."""
+    """Write ``target`` in one step. An error leaves no temporary file behind; a kill can."""
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         "w", encoding="ascii", dir=target.parent, prefix=target.name, delete_on_close=False
