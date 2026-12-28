@@ -152,3 +152,10 @@ def test_a_broken_link_fix_never_picks_another_folders_record_by_order(
 def test_an_angle_bracket_destination_may_hold_spaces(line):
     assert adr_text.link_targets(line) == ["ADR-002-use queue.md"]
     assert adr_text.adr_refs(line, include_paths=False) == [(2, "ADR-002-use queue.md")]
+
+
+@pytest.mark.parametrize("h1", ["#\tADR-002: Title", "#\t2. Title"], ids=["adr", "numbered"])
+def test_an_h1_with_a_tab_after_the_marker_is_checked(tmp_path, capsys, h1):
+    repo = seeded_repo(tmp_path / "repo", {adr_path(1): adr_body(1, h1=h1)})
+
+    assert kinds(scan(capsys, repo), "adr-title-number-mismatch")

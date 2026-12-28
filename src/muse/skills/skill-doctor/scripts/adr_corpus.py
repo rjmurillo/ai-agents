@@ -417,7 +417,7 @@ def next_number(dirs: Sequence[AdrDir]) -> int:
 def find_h1(doc: AdrDoc) -> tuple[int, str] | None:
     """First H1 that carries an ADR number, as (line number, text)."""
     for number, text in prose_lines(doc.lines, doc.body_start):
-        if text.startswith("# ") and h1_number(text) is not None:
+        if h1_number(text) is not None:
             return number, text.rstrip()
     return None
 
