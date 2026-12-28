@@ -115,9 +115,9 @@ def _usage_problems(record: Record) -> Iterator[str]:
     for name in TOKEN_FIELDS:
         counts = [row[name] for row in answered]
         total = record["usage"][name]
-        if total is None or not counts or None in counts:
-            continue
-        if total != sum(counts):
+        if total is not None and None in counts:
+            yield f"usage.{name} is {total}, and an answered request has no count"
+        elif total is not None and total != sum(counts):
             yield f"usage.{name} is {total}, and the answered requests add up to {sum(counts)}"
 
 

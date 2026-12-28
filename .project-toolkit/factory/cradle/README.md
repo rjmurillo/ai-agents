@@ -119,7 +119,8 @@ right.
 **Requests.** `requests` is the gateway's own list of the model calls. The worker
 cannot change it. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
-those of subagents.
+those of subagents. With no answered request, a total is 0 or null. A total is null
+when an answered request has no count.
 
 **Result.** `result` compares the final files with `subject.base_sha`. It covers
 committed, staged, and loose changes, and leaves out ignored files. The diff is
