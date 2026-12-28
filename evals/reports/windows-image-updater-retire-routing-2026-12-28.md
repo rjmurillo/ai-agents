@@ -54,4 +54,4 @@ Split by description visibility: the listing showed every skill with its descrip
 
 ## Files
 
-`windows-image-updater-retire-routing-2026-12-28/` holds the rows (`default-*.jsonl`, `lifted-*.jsonl`), the requests (`queries.json`), and the listing observations (`listing-visibility-*.json`). The arm file is not committed. To build it, run `extract_arms.py` against the retire commit and add the frontmatter of the retired skill at `9e4800e40e` (2026-12-28) to the before arm.
+`windows-image-updater-retire-routing-2026-12-28/` holds the rows (`default-*.jsonl`, `lifted-*.jsonl`), the requests (`queries.json`), and the listing observations (`listing-visibility-*.json`). The arm file is not committed. To build it, run `extract_arms.py` against a commit that no longer ships the skill and add the frontmatter of the retired skill at `9e4800e40e` (2026-12-28) to the before arm.
