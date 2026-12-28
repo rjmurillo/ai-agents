@@ -934,35 +934,6 @@ def _emit_error(args: argparse.Namespace, message: str, exit_code: int) -> None:
     )
 
 
-def _fetch(args: argparse.Namespace) -> dict:
-    """Resolve the repository and read the comments the flags select.
-
-    Returns:
-        The document that ``get_pr_review_comments`` builds.
-    """
-    assert_gh_authenticated()
-
-    resolved = resolve_repo_params(args.owner, args.repo)
-    owner = resolved.owner
-    repo = resolved.repo
-
-    return get_pr_review_comments(
-        owner,
-        repo,
-        args.pull_request,
-        author=args.author,
-        include_diff_hunk=args.include_diff_hunk,
-        include_issue_comments=args.include_issue_comments,
-        detect_stale=args.detect_stale,
-        exclude_stale=args.exclude_stale,
-        only_stale=args.only_stale,
-        group_by_domain=args.group_by_domain,
-        group_by_reviewer_priority=args.group_by_reviewer_priority,
-        only_unaddressed=args.only_unaddressed,
-        bot_only=args.bot_only,
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -973,7 +944,23 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        result = _fetch(args)
+        assert_gh_authenticated()
+        resolved = resolve_repo_params(args.owner, args.repo)
+        result = get_pr_review_comments(
+            resolved.owner,
+            resolved.repo,
+            args.pull_request,
+            author=args.author,
+            include_diff_hunk=args.include_diff_hunk,
+            include_issue_comments=args.include_issue_comments,
+            detect_stale=args.detect_stale,
+            exclude_stale=args.exclude_stale,
+            only_stale=args.only_stale,
+            group_by_domain=args.group_by_domain,
+            group_by_reviewer_priority=args.group_by_reviewer_priority,
+            only_unaddressed=args.only_unaddressed,
+            bot_only=args.bot_only,
+        )
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else 1
         _emit_error(
