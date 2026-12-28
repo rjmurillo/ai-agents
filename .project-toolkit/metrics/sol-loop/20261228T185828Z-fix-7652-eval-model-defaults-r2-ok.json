@@ -1,0 +1,40 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7652-eval-model-defaults",
+  "completes": "20261228T185358Z-fix-7652-eval-model-defaults-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "081d5ebabc957a86fd8783bdace8b738221bcbc4c9d31687091eda0d80d886ad",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "treats backup files as active control records",
+      "evidence": "393d15908 reads the batch's own files for every control and skips a backup; four parametrized cases",
+      "file": "scripts/eval/_control_ablation_batch.py",
+      "fix": "check canonical record files for all controls in the batch, including controls omitted from the current invocation.",
+      "id": "S4",
+      "line": 375,
+      "outcome": "fixed",
+      "repro": "run `reduced` on `claude-sonnet-5-5`, leave a `records-reduced-backup.jsonl` containing older `claude-sonnet-5` rows in the same output directory, and resume with `--start-repeat 1`. The fake-runner CLI returned exit 2. It returned exit 0 with the new scan bypassed",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "393d159085b7412c2e0cb19bf5dac15c05b89bfe",
+  "head_sha": "9e0632c3a50e4d0ee8015242d92d2c0e8a7e807e",
+  "key": "fix/7652-eval-model-defaults",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T18:58:28Z",
+  "verdict": "CHANGES"
+}
