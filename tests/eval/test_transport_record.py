@@ -381,6 +381,7 @@ _SETTINGS = {
     "NODE_EXTRA_CA_CERTS": "/secret-value-7.pem",
     "API_TIMEOUT_MS": "secret-value-8",
     "NODE_OPTIONS": "--secret-value-9",
+    "NODE_TLS_REJECT_UNAUTHORIZED": "secret-value-11",
 }
 
 

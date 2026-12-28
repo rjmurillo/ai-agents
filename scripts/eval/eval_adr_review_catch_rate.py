@@ -370,7 +370,12 @@ def rescore(args: argparse.Namespace) -> int:
         return 2
     wanted = _split(args.entries)
     rows = [r for r in rows if not wanted or r["entry"] in wanted]
-    meta = {"model": args.model, "trials": args.trials, "entries": len(corpus.entries)}
+    meta = {
+        "model": args.model,
+        "trials": args.trials,
+        "entries": len(corpus.entries),
+        "transport": None,
+    }
     print(_write_outputs(args, rows, meta))
     return 0
 
@@ -397,7 +402,7 @@ def execute(args: argparse.Namespace, jobs: list[Job], entry_count: int) -> int:
         "model": args.model,
         "trials": args.trials,
         "entries": entry_count,
-        "resumed_rows": len(jobs) - new_calls,
+        "resumed_rows": len(done),
         "transport": reported_transport(calls=new_calls),
     }
     print(_write_outputs(args, rows, meta))

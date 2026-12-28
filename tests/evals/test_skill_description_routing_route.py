@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / "evals" / "skill-description-routing"
 SONNET = "claude-sonnet-5-5"
@@ -327,6 +329,23 @@ def test_run_one_writes_the_serving_model_and_session_to_the_row(
     assert row["char_budget"] == 80000
     assert set(row) == ROW_KEYS
     assert QUERY["query"] not in json.dumps(row)
+
+
+def test_run_one_shows_why_a_run_failed(
+    route: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def dead_hub(*_args: str | float, **_kwargs: str | float) -> None:
+        message = "no answer from hub"
+        raise RuntimeError(message)
+
+    row = _run_one(route, monkeypatch, tmp_path, dead_hub)
+
+    expect_equal(row["outcome"], "error")
+    shown = capsys.readouterr().err
+    expect(f"{QUERY['id']} failed: RuntimeError: no answer from hub" in shown, shown)
 
 
 def test_run_one_writes_an_error_row_when_another_model_served(

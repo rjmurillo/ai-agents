@@ -232,7 +232,8 @@ account pays. The JSON report (stdout, or the `--output` file) says so in its
 The host is recorded without the token, the userinfo, or the URL path.
 `inherited_settings` names the exported settings that can change a Claude run:
 model and thinking overrides, custom headers, proxy and CA settings, the API
-timeout, and `NODE_OPTIONS`. It never carries a value. Payers are not
+timeout, `NODE_OPTIONS`, and `NODE_TLS_REJECT_UNAUTHORIZED`. It never carries a
+value. Payers are not
 comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the

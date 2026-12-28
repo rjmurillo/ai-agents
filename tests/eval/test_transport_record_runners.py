@@ -474,3 +474,15 @@ def test_a_judge_that_was_never_asked_names_no_payer(
 
     expect_equal(report["verdict"], "ERROR")
     expect(report["grader_transport"] is None, 'report["grader_transport"] is not None')
+
+
+def test_a_run_that_skips_every_agent_names_no_payer(
+    hub_run: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    case = _Case(tmp_path, hub_run)
+    prompts = _write_json(
+        tmp_path / "p.json", {"no-such-agent": [{"prompt": "a", "expected": "b"}]}
+    )
+    case.main("eval-agents.py", "--prompts-file", prompts, "--runs", "1", "--output", str(case.out))
+
+    expect_equal(case.result()["transport"], None)

@@ -27,6 +27,7 @@ __all__ = ["behavior_setting_names", "inherited_process_env", "minimal_process_e
 _BEHAVIOR_SETTINGS = re.compile(
     r"ANTHROPIC_(?:MODEL|SMALL_FAST_MODEL|DEFAULT_\w+_MODEL|CUSTOM_HEADERS)"
     r"|MAX_THINKING_TOKENS|API_TIMEOUT_MS|NODE_EXTRA_CA_CERTS|NODE_OPTIONS"
+    r"|NODE_TLS_REJECT_UNAUTHORIZED"
     r"|(?:HTTPS?|ALL|NO)_PROXY|(?:https?|all|no)_proxy"
 )
 

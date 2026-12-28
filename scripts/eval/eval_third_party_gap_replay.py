@@ -305,6 +305,7 @@ def rebuilt_meta(
         "split": args.split,
         "date": datetime.date.today().isoformat(),
         "corpus_sha256": corpus_sha,
+        "transport": None,
         "arms": arms,
     }
 

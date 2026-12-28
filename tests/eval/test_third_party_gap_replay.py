@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from tests.eval._third_party_gap_test_support import eval_path, load_script
+from tests.lib.expectations import expect_equal
 
 
 def _load() -> Any:
@@ -208,9 +209,11 @@ class TestMain:
             git,
         )
 
-        result = json.loads(capsys.readouterr().out)["result"]
+        printed = json.loads(capsys.readouterr().out)
+        result = printed["result"]
         assert code == 0
         assert result["all"]["all"]["caught"]["n"] == 1
+        expect_equal(printed["meta"].get("transport", "missing"), None)
 
     def test_rescore_without_checkpoint_exits_2(self, corpus: Path) -> None:
         assert replay.main(args(corpus, "--rescore"), caller(), git) == 2
