@@ -169,11 +169,7 @@ Consider marking the PR as ready for review.
 
 ## Integration with Other Skills
 
-An Azure DevOps change-making skill may call this skill after it creates a PR. GitHub skills must not. Add this line at the end of that skill's PR phase: "After the PR is created, invoke the **pipeline-validator** skill to validate all pipelines pass."
-
-| Skill | Integration point |
-|---|---|
-| `windows-image-updater` | After Phase 4 PR creation |
+No skill in this toolkit calls this skill. An Azure DevOps change-making skill of your own may call it after it creates a PR. GitHub skills must not. Add this line at the end of that skill's PR phase: "After the PR is created, invoke the **pipeline-validator** skill to validate all pipelines pass."
 
 ## Verification
 

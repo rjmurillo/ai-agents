@@ -134,13 +134,14 @@ def test_rerun_replaces_skills_and_lib_and_moves_old_copies_to_backup(tmp_path: 
     assert _bash(_install_section_blocks()[1], tmp_path).returncode == 0
 
 
-def test_rerun_moves_the_retired_negotiation_skill_to_backup(tmp_path: Path) -> None:
+@pytest.mark.parametrize("retired", ["negotiation", "windows-image-updater"])
+def test_rerun_moves_a_retired_skill_to_backup(retired: str, tmp_path: Path) -> None:
     """The install loop only visits shipped skills, so the retired folder needs its own move."""
     install, _ = _install_section_blocks()
     if _bash(install, tmp_path).returncode != 0:
         pytest.fail("the first install failed")
     workspace = tmp_path / "workspace"
-    old_copy = workspace / "custom-skills" / "negotiation"
+    old_copy = workspace / "custom-skills" / retired
     old_copy.mkdir()
     (old_copy / "SKILL.md").write_text("old release", encoding="utf-8")
 
@@ -149,11 +150,11 @@ def test_rerun_moves_the_retired_negotiation_skill_to_backup(tmp_path: Path) -> 
     if rerun.returncode != 0:
         pytest.fail(rerun.stderr)
     if old_copy.exists():
-        pytest.fail("negotiation is still active after the rerun")
+        pytest.fail(f"{retired} is still active after the rerun")
     (backup,) = workspace.glob(BACKUP_GLOB)
-    kept = backup / "custom-skills" / "negotiation" / "SKILL.md"
+    kept = backup / "custom-skills" / retired / "SKILL.md"
     if not kept.is_file() or kept.read_text(encoding="utf-8") != "old release":
-        pytest.fail("negotiation was not kept in the backup folder")
+        pytest.fail(f"{retired} was not kept in the backup folder")
 
 
 def test_personal_install_creates_no_agent_files(tmp_path: Path) -> None:
