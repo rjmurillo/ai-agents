@@ -135,8 +135,8 @@ prints one JSON report. It names the run that it grades on stderr.
   attempt hides its result, so give all of them, the broken ones too. The report cannot
   see that the last attempts of an arm are lost.
 - `notes` lists what can change the cost without the setting, such as a second model,
-  other tools, or a request that got an error. A request that broke off makes the tokens
-  and `peak_context_tokens` of its run unknown.
+  other tools, or a request that got an error. A request that broke off (`http_status`
+  null, 502, or 504) makes the tokens and `peak_context_tokens` of its run unknown.
 
 | Exit code | Meaning |
 | --- | --- |

@@ -239,9 +239,10 @@ def test_a_request_that_can_change_the_cost_gets_a_note(
     expect_equal(baseline(report)["runs"][0]["peak_context_tokens"], 8)
 
 
-def test_a_call_that_broke_off_leaves_the_tokens_unknown() -> None:
+@pytest.mark.parametrize("status", [None, 502, 504])
+def test_a_call_that_broke_off_leaves_the_tokens_unknown(status: int | None) -> None:
     row = a_run()["requests"][0]
-    lost = row | {"index": 1, "http_status": None}
+    lost = row | {"index": 1, "http_status": status}
     report = compare_with(a_run(requests=[row, lost]))
     names = ("fresh_tokens", "cache_read_tokens")
     expect_equal(

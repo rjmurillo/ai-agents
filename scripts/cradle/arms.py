@@ -31,6 +31,9 @@ FIXED = ("model", "effort", "harness", "transport")
 CONTEXT_FIELDS = ("input_tokens", "cache_read_tokens", "cache_write_tokens")
 #: A record does not hold the limits that these two statuses speak of.
 LIMITED = ("budget_exhausted", "timed_out")
+#: No reply came back: the run ended first, or a gateway lost a call that it had sent.
+#: The proxy writes 502 for a lost call too, and the provider can bill each of these.
+NO_REPLY = frozenset({None, 502, 504})
 DIGITS = 6
 
 
@@ -157,7 +160,7 @@ def grade_runs(records: Iterable[Record], grader: Callable[[Record], Grade]) -> 
 
 
 def _broken_off(record: Record) -> int:
-    return sum(row["http_status"] is None for row in record["requests"])
+    return sum(row["http_status"] in NO_REPLY for row in record["requests"])
 
 
 def _tokens(record: Record, fields: Sequence[str]) -> Spend:
@@ -293,7 +296,7 @@ def _missing_values(run: Graded) -> list[str]:
 def _notes(run: Graded) -> list[str]:
     record = run.record
     others = {row["model"] for row in record["requests"]} - {record["subject"]["model"]}
-    unanswered = sum(row["http_status"] not in {HTTP_OK, None} for row in record["requests"])
+    unanswered = sum(row["http_status"] not in {HTTP_OK, *NO_REPLY} for row in record["requests"])
     found = [f"it called {model} too" for model in sorted(others)]
     if unanswered:
         found.append(f"{unanswered} requests got no good answer, and their tokens are not counted")
