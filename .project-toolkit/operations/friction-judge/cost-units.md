@@ -6,8 +6,10 @@ other unit, so `scripts.friction_judge` refuses a finding that has one. The comm
 exits 1 and names the finding and the unit. A `findings.json` from before a unit left
 the list is refused the same way: run `scan` again in a new run directory.
 
-An issue filed by hand through the `friction` skill does not pass this check. Its gate
-accepts any unit word, so take the unit from the list.
+An issue filed by hand through the `friction` skill has its own gate. It refuses a
+measured cost with no unit from this list. A line with another unit can stand beside
+the listed one. The gate reads `COST_UNITS` in the skill's `friction_schema.py`, and a
+test compares that set with the blueprint.
 
 ## Scorer findings
 
