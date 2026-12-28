@@ -112,13 +112,15 @@ def test_only_change_requests_are_kept_and_each_one_is_named():
     expect_equal(describe_change_requests(reviews).count("; "), 1)
 
 
-@pytest.mark.parametrize(("commit", "head"), [(None, HEAD), (OLD, None)])
-def test_an_unknown_commit_or_head_leaves_staleness_unknown(commit, head):
+@pytest.mark.parametrize(
+    ("commit", "head", "named"), [(None, HEAD, "<no commit>"), (OLD, None, OLD[:10])]
+)
+def test_an_unknown_commit_or_head_leaves_staleness_unknown(commit, head, named):
     reviews = change_request_reviews(_pr(review_node(commit=commit), head=head))
 
     expect_equal(reviews[0]["IsStale"], None)
     text = describe_change_requests(reviews)
-    expect("(stale or fresh unknown)" in text, text)
+    expect(f"on {named} (stale or fresh unknown)" in text, text)
 
 
 def test_a_deleted_author_and_a_missing_id_still_name_the_review():

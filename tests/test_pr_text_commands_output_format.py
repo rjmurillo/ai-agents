@@ -140,6 +140,28 @@ def test_new_pr_text_keeps_what_a_failed_gh_call_printed(new_pr, capsys):
     expect("PR creation failed (exit code: 1)" in captured.err, captured.err)
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        (True, (), True),
+        (False, (), False),
+        (True, ("--body", "text"), False),
+        (True, _AS_JSON, False),
+    ],
+)
+def test_new_pr_leaves_gh_the_terminal_only_to_ask_for_a_body(case, new_pr, monkeypatch, capsys):
+    terminal, flags, prompts = case
+    new_pr.gh.return_value = _completed(stdout=None if prompts else f"{_URL}\n")
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: terminal)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: terminal)
+
+    rc = new_pr(*_CREATE, *flags)
+
+    expect_equal(rc, 0)
+    expect_equal(new_pr.gh.call_args.kwargs["stdout"], None if prompts else _mod.subprocess.PIPE)
+    expect("WARNING" not in capsys.readouterr().err, "it warned about a URL that gh showed")
+
+
 def test_new_pr_text_names_the_pull_request_of_a_failed_gh_call(new_pr, capsys):
     new_pr.gh.return_value = _completed(stdout="https://github.com/o/r/pull/9\n", rc=1)
 

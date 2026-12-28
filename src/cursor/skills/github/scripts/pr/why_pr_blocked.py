@@ -494,7 +494,7 @@ def describe_change_requests(reviews: list[dict]) -> str:
     """
     return "; ".join(
         f"{review['Author']} review {review['ReviewId'] or '<no id>'} "
-        f"on {(review['Commit'] or '<no commit>')[:_SHORT_SHA]} "
+        f"on {(review['Commit'] or '')[:_SHORT_SHA] or '<no commit>'} "
         f"({_STALENESS[review['IsStale']]})"
         for review in reviews
     )

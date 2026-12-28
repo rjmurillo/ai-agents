@@ -557,6 +557,11 @@ def _create_pr(
     ``gh`` writes only the PR URL to its stdout, so the run captures it, prints
     the number beside it, and records both in ``outcome`` for JSON output.
     """
+    # gh asks for a missing body only when its stdout is a terminal, so that run
+    # keeps the terminal and gh shows the URL there itself.
+    gh_prompts = (
+        not body and not args.body_file and args.output_format != "json" and sys.stdout.isatty()
+    )
     print("Creating PR...")
     sys.stdout.flush()
     timed_out = False
@@ -564,14 +569,14 @@ def _create_pr(
         result = subprocess.run(
             _build_gh_args(args, head, body),
             input=body if body or args.body_file else None,
-            stdout=subprocess.PIPE,
+            stdout=None if gh_prompts else subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=60,
             check=False,
         )
-        exit_code, printed = result.returncode, result.stdout
+        exit_code, printed = result.returncode, result.stdout or ""
     except subprocess.TimeoutExpired as exc:
         # POSIX hands back bytes here even when the call asked for text.
         partial = exc.stdout or ""
@@ -591,9 +596,9 @@ def _create_pr(
     if exit_code == 0:
         print()
         print("PR created successfully!")
-        if url is None:
+        if url is None and not gh_prompts:
             print("WARNING: gh printed no pull request URL", file=sys.stderr)
-        else:
+        elif url is not None:
             print(f"PR: number={number} url={url}")
         print()
         print("Next steps:")
