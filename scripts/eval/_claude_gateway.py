@@ -88,19 +88,27 @@ def gateway_preempt(environ: Mapping[str, str]) -> ResolvedCredential | None:
     return ResolvedCredential(STEP_GATEWAY) if gateway_configured(environ) else None
 
 
+#: Headers that carry no credential. Their values are ordinary words, and to
+#: remove those would damage a result.
+_PLAIN_HEADERS = frozenset(
+    {"accept", "anthropic-beta", "anthropic-version", "content-type", "user-agent"}
+)
+
+
 def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     """The token, the custom header values and what the base URL can hide."""
     parts = env.get(AUTH_TOKEN_ENV, "").split()
     for line in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines():
-        parts += line.partition(":")[2].split()
+        name, _, value = line.partition(":")
+        if name.strip().lower() not in _PLAIN_HEADERS:
+            parts += value.split()
     raw = env.get(BASE_URL_ENV, "").strip()
     try:
         url = urlsplit(raw)
     except ValueError:
         return [*parts, raw]
-    if url.path.strip("/"):
-        parts.append(raw)  # a path can hold a key, but a segment can be a plain word
-    hidden = [url.username or "", url.password or "", url.query]
+    # A path can hold a key. One segment can be a plain word, so take it whole.
+    hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [value for _, value in parse_qsl(url.query)]
     return parts + hidden + [unquote(part) for part in hidden]
 

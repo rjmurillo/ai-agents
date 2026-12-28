@@ -220,6 +220,10 @@ def plan_report(
     }
 
 
+def _write_json(path: Path, value: object) -> None:
+    path.write_text(json.dumps(redact_gateway_values(value), indent=2), "utf-8")
+
+
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
     lines = [json.dumps(redact_gateway_values(row), sort_keys=True) + "\n" for row in rows]
     path.write_text("".join(lines), "utf-8")
@@ -232,7 +236,7 @@ def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], in
         _write_jsonl(out / f"{control}.jsonl", [record_to_row(r) for r in records])
         if records:
             report = build_report(records)
-            (out / f"report-{control}.json").write_text(json.dumps(report, indent=2), "utf-8")
+            _write_json(out / f"report-{control}.json", report)
             summary[f"{control}_status"] = report["status"]
     if BASELINE_CONTROL not in result.records or CANDIDATE_CONTROL not in result.records:
         summary["comparison"] = "not run: a subset run holds one control"
@@ -244,7 +248,7 @@ def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], in
     except DurableOutcomeError as exc:
         summary["comparison"] = f"refused: {exc}"
         return summary, EXIT_HARNESS_FAILURE if result.harness_failures else EXIT_CONFIG
-    (out / "comparison.json").write_text(json.dumps(comparison, indent=2), "utf-8")
+    _write_json(out / "comparison.json", comparison)
     summary["comparison"] = comparison["result"]
     return summary, EXIT_UNVERIFIED_OR_WORSE if comparison[
         "result"
@@ -334,16 +338,16 @@ def _run_live(
             "first_repeat": args.first_repeat,
             "repeats": args.repeats,
             "launches": budget.used,
-            "harness_failures": redact_gateway_values(result.harness_failures),
-            "reviewer_failures": redact_gateway_values(result.reviewer_failures),
+            "harness_failures": [list(item) for item in result.harness_failures],
+            "reviewer_failures": [list(item) for item in result.reviewer_failures],
             "change_patches": len(result.patches),
             "control_bytes": {n: len(t.encode("utf-8")) for n, t in texts.items()},
         }
     )
     if args.harness == "claude":
         summary["transport"] = reported_transport(provider="claude-cli", calls=budget.used)
-    (out / "run-summary.json").write_text(json.dumps(summary, indent=2), "utf-8")
-    print(json.dumps(summary, indent=2))
+    _write_json(out / "run-summary.json", summary)
+    print(json.dumps(redact_gateway_values(summary), indent=2))
     failed = bool(result.harness_failures or result.reviewer_failures)
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 

@@ -16,7 +16,7 @@ import pytest
 
 from tests.eval._credential_test_support import reset_cache
 from tests.eval._durable_live_test_support import cli as durable_cli
-from tests.eval._durable_live_test_support import fake_runner, load
+from tests.eval._durable_live_test_support import fake_runner, load, stream_text
 from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, export_gateway
 from tests.eval._routing_runner_test_support import cli as routing_cli
 from tests.eval.test_routing_claude import StreamRunner, _invoke
@@ -105,15 +105,17 @@ def test_the_check_is_direct_because_the_child_has_no_proxy(
 
 
 def _durable_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False
+    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False, **said: Any
 ) -> tuple[int, list[dict[str, str]]]:
     """Run the CLI over one task. Returns (exit code, the environment of each child).
 
     With `leak`, the fake agent copies its token into the files it may edit and
-    into the name of a new file.
+    into the name of a new file. Its stream names the token as a model and a tool.
     """
     scenario = load("RB-01-bounded-implementation")
-    fake = fake_runner(scenario, ["known_good"])
+    if leak:
+        said |= {"model": GATEWAY_TOKEN, "tools": ("Edit", GATEWAY_TOKEN)}
+    fake = fake_runner(scenario, ["known_good"], stdout=lambda _i: stream_text(**said))
     envs: list[dict[str, str]] = []
 
     def runner(argv: Any, **kwargs: Any) -> Any:
@@ -251,8 +253,32 @@ def test_a_hub_error_in_a_routing_row_loses_the_credentials(
     assert GATEWAY_TOKEN not in repr(seen) and "header-secret" not in repr(seen)
 
 
-def test_a_token_the_agent_writes_to_a_file_is_not_saved(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_secret_goes_before_the_detail_is_cut(monkeypatch: pytest.MonkeyPatch) -> None:
+    export_gateway(monkeypatch)
+    limit = routing_claude._DETAIL_LIMIT
+
+    for used in range(limit - len(GATEWAY_TOKEN), limit):
+        detail = routing_claude.clean_detail("x" * used + f" {GATEWAY_TOKEN}")
+        assert GATEWAY_TOKEN[:4] not in detail
+
+
+def test_a_header_value_does_not_change_what_a_run_reports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stream is read before anything is removed from it."""
+    export_gateway(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "x-role: assistant")
+    init = {"type": "system", "subtype": "init", "apiKeySource": "none"}
+    said = {"type": "assistant", "message": {"model": "claude-haiku-5-5", "content": []}}
+    result = {"type": "result", "subtype": "success", "is_error": False, "result": "Done."}
+
+    seen = _invoke(StreamRunner("".join(f"{json.dumps(e)}\n" for e in (init, said, result))))
+
+    assert seen.observed_model == "claude-haiku-5-5"
+
+
+def test_a_token_the_agent_repeats_is_not_saved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     export_gateway(monkeypatch)
 
@@ -260,7 +286,9 @@ def test_a_token_the_agent_writes_to_a_file_is_not_saved(
 
     saved = [path.read_text(encoding="utf-8") for path in tmp_path.rglob("*") if path.is_file()]
     assert any("token = [redacted]" in text for text in saved)
-    assert not any(GATEWAY_TOKEN in text for text in saved)
+    assert any('"[redacted]"' in text for text in saved)
+    printed = capsys.readouterr()
+    assert not any(GATEWAY_TOKEN in text for text in [*saved, printed.out, printed.err])
 
 
 def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
@@ -280,7 +308,7 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
         ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "user-name p@ss-word"),
         ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "p%40ss-word"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=query%2Fsecret"}, "query/secret"),
-        ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/v1"}, "https://hub/path-secret/v1"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/"}, "/path-secret"),
         ({"ANTHROPIC_BASE_URL": "https://[bad-secret"}, "https://[bad-secret"),
         ({"ANTHROPIC_CUSTOM_HEADERS": 'x: quo"te\\secret'}, json.dumps('quo"te\\secret')),
         ({"ANTHROPIC_CUSTOM_HEADERS": "x: s\u00e9cret-key"}, json.dumps("s\u00e9cret-key")),
@@ -294,7 +322,19 @@ def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: s
 
 def test_text_without_a_secret_is_kept() -> None:
     env = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8319", "ANTHROPIC_AUTH_TOKEN": "short"}
-    text = "http://127.0.0.1:8319 is a short url"
+    env["ANTHROPIC_CUSTOM_HEADERS"] = "Accept: application/json"
+    text = "http://127.0.0.1:8319 is a short url for application/json"
 
     assert gateway.redact_gateway_secrets(text, env) == text
     assert gateway.redact_gateway_secrets(text, {}) == text
+
+
+def test_a_hub_error_in_a_durable_summary_loses_the_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export_gateway(monkeypatch)
+
+    _durable_run(monkeypatch, tmp_path, leak=True, subtype=f"error_{GATEWAY_TOKEN}")
+
+    printed = capsys.readouterr().out
+    assert "error_[redacted]" in printed and GATEWAY_TOKEN not in printed

@@ -68,6 +68,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
+from _claude_gateway import redact_gateway_secrets
 from _durable_process import claude_child_env
 
 #: Tools that exist in a worker session. Excludes `Agent`, so every process is
@@ -196,8 +197,12 @@ def _events(stdout: str) -> list[Mapping[str, Any]]:
 
 
 def clean_detail(text: str) -> str:
-    """One line, control characters removed, capped. CLI text is provider-controlled."""
-    flat = " ".join(_CONTROL_CHARS.sub(" ", text).split())
+    """One line, no control characters or gateway secrets, capped.
+
+    CLI text is provider-controlled. The secrets go before the cap, because a
+    cut secret no longer matches.
+    """
+    flat = " ".join(_CONTROL_CHARS.sub(" ", redact_gateway_secrets(text)).split())
     return flat if len(flat) <= _DETAIL_LIMIT else flat[:_DETAIL_LIMIT] + "..."
 
 

@@ -19,7 +19,6 @@ from typing import Any
 from _claude_gateway import (
     GATEWAY_ONLY_ENV,
     gateway_configured,
-    redact_gateway_secrets,
     require_reachable_gateway,
 )
 from _cli_credentials import (
@@ -201,4 +200,4 @@ def run_claude(
     """Launch one claude process. Returns (exit code or None, stdout, failure detail)."""
     env = claude_child_env()
     code, stdout, _, detail = run_process(argv, workdir, env, runner=runner, timeout=timeout)
-    return code, redact_gateway_secrets(stdout), detail
+    return code, stdout, detail
