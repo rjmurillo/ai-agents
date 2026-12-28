@@ -96,7 +96,7 @@ def test_axis_selection_precedes_the_local_axes(path: str) -> None:
 def test_a_local_fail_skips_every_model_axis(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     step = _steps(text)[_local_axis_step(text)]
-    fail = step.split("**Any `FAIL`** (counted, after round 1)", 1)[1].split(
+    fail = step.split("**Any `FAIL`** (after round 1, only a counted one)", 1)[1].split(
         "**`PASS`, `WARN`, or `UNKNOWN`**", 1
     )[0]
     assert "short-circuit" in fail
