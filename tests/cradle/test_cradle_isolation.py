@@ -25,7 +25,7 @@ from scripts.cradle.proxy import GatewayLog, Upstream, serving
 from scripts.cradle.tree import Limit, launch
 from scripts.oneshot_cases.sandbox import git, python_root, run_process
 from scripts.oneshot_cases.socket_filter import MACHINES
-from tests.cradle.cradle_helpers import LIMIT, needs_sandbox
+from tests.cradle.cradle_helpers import LIMIT, needs_sandbox, wait_until
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -170,6 +170,8 @@ def test_no_network_attack_leaves_the_sandbox(box: Box, attack: str) -> None:
     expect_equal((box.hits, code == 0), ([], False))
     expect(output, "the failure is silent")
     box.outside(f"cd {box.control}; {command}")
+    # The raw socket does not wait for a reply, so the listener may still be at work.
+    wait_until(lambda: len(box.hits))
     expect(box.hits, "the attack does not work outside either, so it proves nothing")
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,7 +24,9 @@ Event = tuple[float, str, int]
 @pytest.fixture(name="clock")
 def _clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     clock = [0.0]
-    monkeypatch.setattr("scripts.cradle.lost_time.time.monotonic", lambda: clock[0])
+    # Only this module gets the fake clock. The waits of the tests keep the real one.
+    fake = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr("scripts.cradle.lost_time.time", fake)
     return clock
 
 
