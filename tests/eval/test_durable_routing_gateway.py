@@ -6,11 +6,12 @@ no hub starts here.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,6 +21,10 @@ from tests.eval._durable_live_test_support import fake_runner, load, stream_text
 from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, export_gateway
 from tests.eval._routing_runner_test_support import cli as routing_cli
 from tests.eval.test_routing_claude import StreamRunner, _invoke
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 gateway = sys.modules["_claude_gateway"]
 process = sys.modules["_durable_process"]
@@ -37,13 +42,14 @@ def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
     reset_cache()
 
 
-def _down(**_kwargs: object) -> None:
-    raise errors.GatewayUnusableError("no answer from 127.0.0.1:8319")
+def _down(**_kwargs: bool) -> None:
+    message = "no answer from 127.0.0.1:8319"
+    raise errors.GatewayUnusableError(message)
 
 
 @pytest.mark.parametrize("build", _BUILDERS)
 def test_the_pair_reaches_the_child_and_other_names_do_not(
-    monkeypatch: pytest.MonkeyPatch, build: Any
+    monkeypatch: pytest.MonkeyPatch, build: Callable[[], dict[str, str]]
 ) -> None:
     export_gateway(monkeypatch)
     for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "HTTPS_PROXY", "UNRELATED"):
@@ -51,15 +57,17 @@ def test_the_pair_reaches_the_child_and_other_names_do_not(
 
     env = build()
 
-    assert env["ANTHROPIC_AUTH_TOKEN"] == GATEWAY_TOKEN
-    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:8319"
-    assert "must-not-pass" not in env.values()
-    assert env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"
+    expect_equal(env["ANTHROPIC_AUTH_TOKEN"], GATEWAY_TOKEN)
+    expect_equal(env["ANTHROPIC_BASE_URL"], "http://127.0.0.1:8319")
+    expect("must-not-pass" not in env.values(), '"must-not-pass" is in env.values()')
+    expect_equal(env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
 
 
 @pytest.mark.parametrize("build", _BUILDERS)
 @pytest.mark.parametrize("alone", [*sorted(_PAIR), "blank token"])
-def test_half_a_pair_is_stripped(monkeypatch: pytest.MonkeyPatch, build: Any, alone: str) -> None:
+def test_half_a_pair_is_stripped(
+    monkeypatch: pytest.MonkeyPatch, build: Callable[[], dict[str, str]], alone: str
+) -> None:
     if alone == "blank token":
         monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:8319")
         monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", " ")
@@ -69,11 +77,14 @@ def test_half_a_pair_is_stripped(monkeypatch: pytest.MonkeyPatch, build: Any, al
 
     env = build()
 
-    assert not {*_PAIR, "ANTHROPIC_CUSTOM_HEADERS"} & set(env)
+    expect(
+        not {*_PAIR, "ANTHROPIC_CUSTOM_HEADERS"} & set(env),
+        'unexpected: {*_PAIR, "ANTHROPIC_CUSTOM_HEADERS"} & set(env)',
+    )
     record = transport.transport_record(provider="claude-cli")
-    assert record["payer"] == "subscription"
-    assert record["credential_steps"] == ["existing-login"]
-    assert record["endpoint_host"] == "api.anthropic.com"
+    expect_equal(record["payer"], "subscription")
+    expect_equal(record["credential_steps"], ["existing-login"])
+    expect_equal(record["endpoint_host"], "api.anthropic.com")
 
 
 def test_the_record_names_the_gateway_step_host_and_settings(
@@ -85,11 +96,12 @@ def test_the_record_names_the_gateway_step_host_and_settings(
     process.claude_child_env()
 
     record = transport.transport_record(provider="claude-cli")
-    assert record["payer"] == "gateway"
-    assert record["credential_steps"] == ["gateway"]
-    assert record["endpoint_host"] == "127.0.0.1:8319"
-    assert record["inherited_settings"] == ["ANTHROPIC_CUSTOM_HEADERS"]
-    assert GATEWAY_TOKEN not in json.dumps(record) and "secret-header" not in json.dumps(record)
+    expect_equal(record["payer"], "gateway")
+    expect_equal(record["credential_steps"], ["gateway"])
+    expect_equal(record["endpoint_host"], "127.0.0.1:8319")
+    expect_equal(record["inherited_settings"], ["ANTHROPIC_CUSTOM_HEADERS"])
+    expect(GATEWAY_TOKEN not in json.dumps(record), "GATEWAY_TOKEN is in json.dumps(record)")
+    expect("secret-header" not in json.dumps(record), '"secret-header" is in json.dumps(record)')
 
 
 def test_the_check_is_direct_because_the_child_has_no_proxy(
@@ -101,32 +113,36 @@ def test_the_check_is_direct_because_the_child_has_no_proxy(
 
     process.claude_child_env()
 
-    assert seen == [{"child_has_proxy": False}]
+    expect_equal(seen, [{"child_has_proxy": False}])
 
 
 def _durable_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False, **said: Any
+    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False, subtype: str = "success"
 ) -> tuple[int, list[dict[str, str]]]:
-    """Run the CLI over one task. Returns (exit code, the environment of each child).
+    """Run the CLI over one task.
 
     With `leak`, the fake agent copies its token into the files it may edit and
     into the name of a new file. Its stream names the token as a model and a tool.
+
+    Returns:
+        The exit code and the environment of each child.
     """
     scenario = load("RB-01-bounded-implementation")
+    stream = stream_text(subtype=subtype)
     if leak:
-        said |= {"model": GATEWAY_TOKEN, "tools": ("Edit", GATEWAY_TOKEN)}
-    fake = fake_runner(scenario, ["known_good"], stdout=lambda _i: stream_text(**said))
+        stream = stream_text(subtype=subtype, model=GATEWAY_TOKEN, tools=("Edit", GATEWAY_TOKEN))
+    fake = fake_runner(scenario, ["known_good"], stdout=lambda _i: stream)
     envs: list[dict[str, str]] = []
 
-    def runner(argv: Any, **kwargs: Any) -> Any:
-        envs.append(kwargs["env"])
-        done = fake(argv, **kwargs)
+    def runner(argv: list[str], *, cwd: Path, env: dict[str, str], **options: str | float | None):
+        envs.append(env)
+        done = fake(argv, cwd=cwd, env=env, **options)
         if leak:
-            named = f"{kwargs['env']['ANTHROPIC_AUTH_TOKEN']}.txt"
-            (Path(kwargs["cwd"]) / named).write_text("x", encoding="utf-8")
-        for name in scenario.allowed_paths if leak else ():
-            with (Path(kwargs["cwd"]) / name).open("a", encoding="utf-8") as handle:
-                handle.write(f"# token = {kwargs['env']['ANTHROPIC_AUTH_TOKEN']}\n")
+            token = env["ANTHROPIC_AUTH_TOKEN"]
+            (Path(cwd) / f"{token}.txt").write_text("x", encoding="utf-8")
+            for name in scenario.allowed_paths:
+                with (Path(cwd) / name).open("a", encoding="utf-8") as handle:
+                    handle.write(f"# token = {token}\n")
         return done
 
     real = durable_cli.run_experiment
@@ -141,10 +157,11 @@ def test_a_durable_run_records_its_gateway(monkeypatch: pytest.MonkeyPatch, tmp_
 
     _, envs = _durable_run(monkeypatch, tmp_path)
 
-    assert envs and all(_PAIR <= set(env) for env in envs)
+    expect(envs, "not true: envs")
+    expect(all(_PAIR.issubset(env) for env in envs), "each child gets both gateway values")
     text = (tmp_path / "run-summary.json").read_text(encoding="utf-8")
-    assert json.loads(text)["transport"]["payer"] == "gateway"
-    assert GATEWAY_TOKEN not in text
+    expect_equal(json.loads(text)["transport"]["payer"], "gateway")
+    expect(GATEWAY_TOKEN not in text, "GATEWAY_TOKEN is in text")
 
 
 def test_a_durable_run_stops_on_a_gateway_that_is_down(
@@ -155,37 +172,32 @@ def test_a_durable_run_stops_on_a_gateway_that_is_down(
 
     code, envs = _durable_run(monkeypatch, tmp_path)
 
-    assert code == durable_cli.EXIT_HARNESS_FAILURE and envs == []
-    assert "error: no answer from 127.0.0.1:8319" in capsys.readouterr().err
-
-
-class _Backend:
-    """Stands in for `LiveBackend`; `run_planned` is faked, so nothing calls it."""
-
-    def __init__(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def __enter__(self) -> _Backend:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
+    expect_equal(code, durable_cli.EXIT_HARNESS_FAILURE)
+    expect_equal(envs, [])
+    expect(
+        "error: no answer from 127.0.0.1:8319" in capsys.readouterr().err,
+        '"error: no answer from 127.0.0.1:8319" is missing from capsys.readouterr(...',
+    )
 
 
 def _routing_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str], **fields: object
-) -> list[Any]:
+    monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str], **fields: tuple[dict, ...]
+) -> list:
     """Drive `_run_live` over one row per harness; each row builds its real child env.
 
     `fields` join the graded result, as the changed paths of a real run do.
+
+    Returns:
+        The exit code, then each saved row.
     """
 
-    def planned(row: Any, *_args: object) -> Any:
+    def planned(row: SimpleNamespace, *_args: SimpleNamespace) -> SimpleNamespace:
         if row.harness == "claude":
             routing_claude.claude_routing_env()
         return SimpleNamespace(status=routing_cli.RunStatus.ACCEPTED)
 
-    monkeypatch.setattr(routing_cli, "LiveBackend", _Backend)
+    # `run_planned` is faked, so nothing calls the backend.
+    monkeypatch.setattr(routing_cli, "LiveBackend", lambda *_a, **_k: contextlib.nullcontext())
     monkeypatch.setattr(routing_cli, "run_planned", planned)
     monkeypatch.setattr(
         routing_cli, "result_to_dict", lambda _result: {"status": "ACCEPTED", **fields}
@@ -216,11 +228,11 @@ def test_a_routing_row_records_the_transport_for_claude_only(
 
     code, claude, codex = _routing_run(monkeypatch, tmp_path / "rows.jsonl", ["claude", "codex"])
 
-    assert code == routing_cli.EXIT_OK
-    assert claude["transport"]["credential_steps"] == ["gateway"]
-    assert claude["transport"]["endpoint_host"] == "127.0.0.1:8319"
-    assert GATEWAY_TOKEN not in json.dumps(claude)
-    assert "transport" not in codex
+    expect_equal(code, routing_cli.EXIT_OK)
+    expect_equal(claude["transport"]["credential_steps"], ["gateway"])
+    expect_equal(claude["transport"]["endpoint_host"], "127.0.0.1:8319")
+    expect(GATEWAY_TOKEN not in json.dumps(claude), "GATEWAY_TOKEN is in json.dumps(claude)")
+    expect("transport" not in codex, '"transport" is in codex')
 
 
 def test_a_routing_run_stops_on_a_gateway_that_is_down(
@@ -231,10 +243,16 @@ def test_a_routing_run_stops_on_a_gateway_that_is_down(
 
     code, *rows = _routing_run(monkeypatch, tmp_path / "rows.jsonl", ["claude", "claude"])
 
-    assert code == routing_cli.EXIT_HARNESS_FAILURE
-    assert [row["status"] for row in rows] == ["NOT_RUN", "NOT_RUN"]
-    assert all("no answer from" in row["reason"] for row in rows)
-    assert "error: run stopped, no answer from 127.0.0.1:8319" in capsys.readouterr().err
+    expect_equal(code, routing_cli.EXIT_HARNESS_FAILURE)
+    expect_equal([row["status"] for row in rows], ["NOT_RUN", "NOT_RUN"])
+    expect(
+        all("no answer from" in row["reason"] for row in rows),
+        'not true: all("no answer from" in row["reason"] for row in rows)',
+    )
+    expect(
+        "error: run stopped, no answer from 127.0.0.1:8319" in capsys.readouterr().err,
+        '"error: run stopped, no answer from 127.0.0.1:8319" is missing from capsy...',
+    )
 
 
 def test_a_hub_error_in_a_routing_row_loses_the_credentials(
@@ -244,22 +262,27 @@ def test_a_hub_error_in_a_routing_row_loses_the_credentials(
     monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "x-key: Bearer header-secret\nx-n: 401")
     echoed = f"API Error: 401 invalid token {GATEWAY_TOKEN} header-secret"
     result = {"type": "result", "subtype": "success", "is_error": True, "result": echoed}
+    result["terminal_reason"] = GATEWAY_TOKEN
     init = {"type": "system", "subtype": "init", "apiKeySource": "none"}
     stdout = f"{json.dumps(init)}\n{json.dumps(result)}\n"
 
     seen = _invoke(StreamRunner(stdout, returncode=1, stderr=echoed))
 
-    assert "API Error: 401 invalid token [redacted] [redacted]" in seen.failure_detail
-    assert GATEWAY_TOKEN not in repr(seen) and "header-secret" not in repr(seen)
+    expect(
+        "API Error: 401 invalid token [redacted] [redacted]" in seen.failure_detail,
+        '"API Error: 401 invalid token [redacted] [redacted]" is missing from seen...',
+    )
+    expect(GATEWAY_TOKEN not in repr(seen), "GATEWAY_TOKEN is in repr(seen)")
+    expect("header-secret" not in repr(seen), '"header-secret" is in repr(seen)')
 
 
 def test_a_secret_goes_before_the_detail_is_cut(monkeypatch: pytest.MonkeyPatch) -> None:
     export_gateway(monkeypatch)
-    limit = routing_claude._DETAIL_LIMIT
+    limit = len(routing_claude.clean_detail("x" * 9999)) - len("...")
 
     for used in range(limit - len(GATEWAY_TOKEN), limit):
         detail = routing_claude.clean_detail("x" * used + f" {GATEWAY_TOKEN}")
-        assert GATEWAY_TOKEN[:4] not in detail
+        expect(GATEWAY_TOKEN[:4] not in detail, "GATEWAY_TOKEN[:4] is in detail")
 
 
 def test_a_header_value_does_not_change_what_a_run_reports(
@@ -274,7 +297,7 @@ def test_a_header_value_does_not_change_what_a_run_reports(
 
     seen = _invoke(StreamRunner("".join(f"{json.dumps(e)}\n" for e in (init, said, result))))
 
-    assert seen.observed_model == "claude-haiku-5-5"
+    expect_equal(seen.observed_model, "claude-haiku-5-5")
 
 
 def test_a_token_the_agent_repeats_is_not_saved(
@@ -285,10 +308,19 @@ def test_a_token_the_agent_repeats_is_not_saved(
     _durable_run(monkeypatch, tmp_path, leak=True)
 
     saved = [path.read_text(encoding="utf-8") for path in tmp_path.rglob("*") if path.is_file()]
-    assert any("token = [redacted]" in text for text in saved)
-    assert any('"[redacted]"' in text for text in saved)
+    expect(
+        any("token = [redacted]" in text for text in saved),
+        'not true: any("token = [redacted]" in text for text in saved)',
+    )
+    expect(
+        any('"[redacted]"' in text for text in saved),
+        "not true: any('\"[redacted]\"' in text for text in saved)",
+    )
     printed = capsys.readouterr()
-    assert not any(GATEWAY_TOKEN in text for text in [*saved, printed.out, printed.err])
+    expect(
+        not any(GATEWAY_TOKEN in text for text in [*saved, printed.out, printed.err]),
+        "unexpected: any(GATEWAY_TOKEN in text for text in [*saved, printed.out, p...",
+    )
 
 
 def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
@@ -299,7 +331,7 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
 
     _, row = _routing_run(monkeypatch, tmp_path / "rows.jsonl", ["claude"], grades=(grade,))
 
-    assert row["grades"] == [{"changed_paths": ["src/[redacted].py"], "[redacted]": 3}]
+    expect_equal(row["grades"], [{"changed_paths": ["src/[redacted].py"], "[redacted]": 3}])
 
 
 @pytest.mark.parametrize(
@@ -309,6 +341,7 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
         ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "p%40ss-word"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=query%2Fsecret"}, "query/secret"),
         ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/"}, "/path-secret"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/k/path-secret-123456/v1"}, "path-secret-123456"),
         ({"ANTHROPIC_BASE_URL": "https://[bad-secret"}, "https://[bad-secret"),
         ({"ANTHROPIC_CUSTOM_HEADERS": 'x: quo"te\\secret'}, json.dumps('quo"te\\secret')),
         ({"ANTHROPIC_CUSTOM_HEADERS": "x: s\u00e9cret-key"}, json.dumps("s\u00e9cret-key")),
@@ -317,7 +350,7 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
     seen = gateway.redact_gateway_secrets(leaked, env).strip('"')
 
-    assert set(seen.split()) == {"[redacted]"}
+    expect_equal(set(seen.split()), {"[redacted]"})
 
 
 def test_text_without_a_secret_is_kept() -> None:
@@ -325,8 +358,8 @@ def test_text_without_a_secret_is_kept() -> None:
     env["ANTHROPIC_CUSTOM_HEADERS"] = "Accept: application/json"
     text = "http://127.0.0.1:8319 is a short url for application/json"
 
-    assert gateway.redact_gateway_secrets(text, env) == text
-    assert gateway.redact_gateway_secrets(text, {}) == text
+    expect_equal(gateway.redact_gateway_secrets(text, env), text)
+    expect_equal(gateway.redact_gateway_secrets(text, {}), text)
 
 
 def test_a_hub_error_in_a_durable_summary_loses_the_token(
@@ -337,4 +370,5 @@ def test_a_hub_error_in_a_durable_summary_loses_the_token(
     _durable_run(monkeypatch, tmp_path, leak=True, subtype=f"error_{GATEWAY_TOKEN}")
 
     printed = capsys.readouterr().out
-    assert "error_[redacted]" in printed and GATEWAY_TOKEN not in printed
+    expect("error_[redacted]" in printed, '"error_[redacted]" is missing from printed')
+    expect(GATEWAY_TOKEN not in printed, "GATEWAY_TOKEN is in printed")

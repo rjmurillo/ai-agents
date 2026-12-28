@@ -26,6 +26,7 @@ from tests.eval._routing_runner_test_support import (
     result_mod,
     scenarios,
 )
+from tests.lib.expectations import expect_equal
 
 FIXTURES = Path(__file__).parent / "fixtures" / "harness_capability" / "claude-2.1.309"
 
@@ -146,7 +147,7 @@ def test_live_argv_dispatches_claude_to_the_adapter() -> None:
     )
 
 
-# --- environment: the subscription is the only billing path ---------------------
+# --- environment: the subscription pays, or a full gateway pair decides ---------
 
 
 @pytest.mark.parametrize(
@@ -190,7 +191,7 @@ def test_the_backend_hands_the_process_the_gateway_pair_and_no_other_billing_nam
     _invoke(runner)
 
     env = runner.calls[0]["env"]
-    assert set(BILLING_ENV) & set(env) == {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"}
+    expect_equal(set(BILLING_ENV) & set(env), {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"})
     assert runner.calls[0]["stdin"] == subprocess.DEVNULL and "shell" not in runner.calls[0]
 
 

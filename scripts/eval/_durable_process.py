@@ -16,18 +16,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from _claude_gateway import (
-    GATEWAY_ONLY_ENV,
-    gateway_configured,
-    require_reachable_gateway,
-)
-from _cli_credentials import (
-    STEP_EXISTING_LOGIN,
-    STEP_GATEWAY,
-    ResolvedCredential,
-    remember_resolution,
-    remember_settings,
-)
+import _claude_gateway as gateway
+import _cli_credentials as credentials
+from _claude_gateway import require_reachable_gateway
 from _cli_transport import BASE_ENV_ALLOWLIST, behavior_setting_names, minimal_process_env
 from _durable_review import ReviewerSpec
 
@@ -139,21 +130,24 @@ def claude_child_env() -> dict[str, str]:
     base URL or an auth token alone stays stripped: the login must not go to
     that host. The rest of the allowlist does not change, so the child gets no
     proxy. The step and the setting names are kept for `transport_record`.
-    Raises `GatewayUnusableError` for a gateway that is down.
+    A gateway that is down raises `GatewayUnusableError`.
+
+    Returns:
+        The environment for one `claude` process.
     """
-    if not gateway_configured(os.environ):
+    if not gateway.gateway_configured(os.environ):
         env = claude_env()
-        step = STEP_EXISTING_LOGIN
+        step = credentials.STEP_EXISTING_LOGIN
     else:
         require_reachable_gateway(child_has_proxy=False)
         env = minimal_process_env(
-            allow=BASE_ENV_ALLOWLIST | GATEWAY_ONLY_ENV,
-            blocked=_BLOCKED_BILLING_ENV - GATEWAY_ONLY_ENV,
+            allow=BASE_ENV_ALLOWLIST | gateway.GATEWAY_ONLY_ENV,
+            blocked=_BLOCKED_BILLING_ENV - gateway.GATEWAY_ONLY_ENV,
             overrides={"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"},
         )
-        step = STEP_GATEWAY
-    remember_resolution("claude-cli", ResolvedCredential(step))
-    remember_settings(behavior_setting_names(env))
+        step = credentials.STEP_GATEWAY
+    credentials.remember_resolution("claude-cli", credentials.ResolvedCredential(step))
+    credentials.remember_settings(behavior_setting_names(env))
     return env
 
 

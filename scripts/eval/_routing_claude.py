@@ -158,8 +158,11 @@ def claude_routing_env() -> dict[str, str]:
 
     Different from `claude_child_env` only by `DISABLE_AUTOUPDATER`: the CLI replaced
     2.1.307 with 2.1.309 in the middle of the probe session, and a version that
-    changes between rows would break the matrix pin. Billing variables stay
-    removed because `claude_child_env` removes them.
+    changes between rows would break the matrix pin. `claude_child_env` removes
+    the billing variables, except a full gateway pair.
+
+    Returns:
+        The environment for one routing row.
     """
     env: dict[str, str] = claude_child_env()
     env["DISABLE_AUTOUPDATER"] = "1"
@@ -197,10 +200,13 @@ def _events(stdout: str) -> list[Mapping[str, Any]]:
 
 
 def clean_detail(text: str) -> str:
-    """One line, no control characters or gateway secrets, capped.
+    """Make CLI text safe to print and to save.
 
-    CLI text is provider-controlled. The secrets go before the cap, because a
+    The text is provider-controlled. The secrets go before the cap, because a
     cut secret no longer matches.
+
+    Returns:
+        One line, capped, with no control characters or gateway secrets.
     """
     flat = " ".join(_CONTROL_CHARS.sub(" ", redact_gateway_secrets(text)).split())
     return flat if len(flat) <= _DETAIL_LIMIT else flat[:_DETAIL_LIMIT] + "..."
@@ -250,7 +256,7 @@ def parse_claude_run(stdout: str, stderr: str = "") -> ClaudeRunFacts:
         (e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), None
     )
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
-    failure = _failure(init, result, stderr)
+    failure = redact_gateway_secrets(_failure(init, result, stderr))
     raw = None if result is None else result.get("usage")
     usage: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
     key_source = None if init is None else init.get("apiKeySource")

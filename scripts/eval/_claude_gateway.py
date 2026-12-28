@@ -92,6 +92,12 @@ def gateway_preempt(environ: Mapping[str, str]) -> ResolvedCredential | None:
     return ResolvedCredential(STEP_GATEWAY) if gateway_configured(environ) else None
 
 
+#: A shorter part is no credential, and to remove it would damage the text.
+_MIN_SECRET_LENGTH = 8
+
+#: A path segment this long reads as a key, not as a word.
+_KEY_SEGMENT_LENGTH = 16
+
 #: Headers that carry no credential. Their values are ordinary words, and to
 #: remove those would damage a result.
 _PLAIN_HEADERS = frozenset(
@@ -100,7 +106,11 @@ _PLAIN_HEADERS = frozenset(
 
 
 def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
-    """The token, the custom header values and what the base URL can hide."""
+    """Collect the token, the custom header values and what the base URL can hide.
+
+    Returns:
+        Each part a text could repeat, short and empty ones included.
+    """
     parts = env.get(AUTH_TOKEN_ENV, "").split()
     for line in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines():
         name, _, value = line.partition(":")
@@ -111,20 +121,24 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
         url = urlsplit(raw)
     except ValueError:
         return [*parts, raw]
-    # A path can hold a key. One segment can be a plain word, so take it whole.
+    # A path can hold a key. A short segment can be a plain word, so take the
+    # whole path and each long segment.
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
+    hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
     hidden += [value for _, value in parse_qsl(url.query)]
     return parts + hidden + [unquote(part) for part in hidden]
 
 
-def redact_gateway_secrets(text: str, environ: Mapping[str, str] | None = None) -> str:
-    """`text` without the gateway token, custom header values or URL credentials.
+def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -> str:
+    """Remove the gateway token, custom header values and URL credentials.
 
     A child on the gateway step holds them, so a hub error or the agent under
-    test can repeat them, also escaped inside JSON. A part under 8 characters
-    is no credential, and to remove it would damage the text.
+    test can repeat them, also escaped inside JSON.
+
+    Returns:
+        `text` with `[redacted]` in place of each one.
     """
-    found = {p for p in _gateway_secrets(os.environ if environ is None else environ) if len(p) >= 8}
+    found = {part for part in _gateway_secrets(environ) if len(part) >= _MIN_SECRET_LENGTH}
     forms = found | {
         json.dumps(p, ensure_ascii=ascii_)[1:-1] for p in found for ascii_ in (False, True)
     }
@@ -134,14 +148,20 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] | None = None) 
 
 
 def redact_gateway_values(value: object) -> object:
-    """A JSON value with `redact_gateway_secrets` applied to each string and key."""
-    if isinstance(value, str):
-        return redact_gateway_secrets(value)
-    if isinstance(value, Mapping):
-        return {redact_gateway_values(k): redact_gateway_values(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [redact_gateway_values(item) for item in value]
-    return value
+    """Apply `redact_gateway_secrets` to each string and key of a JSON value.
+
+    Returns:
+        The same shape. A tuple becomes a list, as in JSON.
+    """
+    match value:
+        case str():
+            return redact_gateway_secrets(value)
+        case dict():
+            return {redact_gateway_values(k): redact_gateway_values(v) for k, v in value.items()}
+        case list() | tuple():
+            return [redact_gateway_values(item) for item in value]
+        case _:
+            return value
 
 
 def endpoint_host(environ: Mapping[str, str]) -> str:

@@ -44,7 +44,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from _claude_gateway import redact_gateway_secrets, redact_gateway_values
+import _claude_gateway as gateway
 from _durable_live import (
     CONTROLS,
     DEFAULT_MAX_TURNS,
@@ -65,6 +65,9 @@ from _outcome_record import DurableOutcomeError
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus, load_extension_corpus
 from _run_changes import write_patch
 from _transport_record import reported_transport
+
+#: One JSON object of a report.
+JsonFields = dict[str, object]
 
 EXIT_OK = 0
 EXIT_UNVERIFIED_OR_WORSE = 1
@@ -191,7 +194,7 @@ def plan_report(
     scenarios: Sequence[Scenario],
     texts: Mapping[str, str],
     args: argparse.Namespace,
-) -> dict[str, object]:
+) -> JsonFields:
     reviewer = _reviewer_spec(args)
     bound = max_invocations(
         len(scenarios),
@@ -220,18 +223,18 @@ def plan_report(
     }
 
 
-def _write_json(path: Path, value: object) -> None:
-    path.write_text(json.dumps(redact_gateway_values(value), indent=2), "utf-8")
+def _write_json(path: Path, value: JsonFields) -> None:
+    path.write_text(json.dumps(gateway.redact_gateway_values(value), indent=2), "utf-8")
 
 
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
-    lines = [json.dumps(redact_gateway_values(row), sort_keys=True) + "\n" for row in rows]
+    lines = [json.dumps(gateway.redact_gateway_values(row), sort_keys=True) + "\n" for row in rows]
     path.write_text("".join(lines), "utf-8")
 
 
-def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], int]:
+def _analyze(result: ExperimentResult, out: Path) -> tuple[JsonFields, int]:
     """Write per-control reports and the matched comparison. Return (summary, exit code)."""
-    summary: dict[str, object] = {}
+    summary: JsonFields = {}
     for control, records in result.records.items():
         _write_jsonl(out / f"{control}.jsonl", [record_to_row(r) for r in records])
         if records:
@@ -268,7 +271,7 @@ def _codex_version() -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> dict[str, object]:
+def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> JsonFields:
     """Requested and observed effort. Verified only when the backend named it every time.
 
     `effort_verified` covers producer launches only, so a reviewer on a different
@@ -284,7 +287,7 @@ def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> dict[s
     reviewers = [i for i in result.invocations if i.control.endswith(REVIEWER_CONTROL_SUFFIX)]
     seen = sorted({e for i in producers for e in i.facts.efforts})
     every = bool(producers) and all(i.facts.efforts for i in producers)
-    fields: dict[str, object] = {
+    fields: JsonFields = {
         "effort_verified": every and seen == [args.effort],
         "effort_observed": seen or "none: no backend frame named an effort",
     }
@@ -323,7 +326,7 @@ def _run_live(
     out: Path = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     for (control, task_id, repeat), patch in result.patches.items():
-        write_patch(out, control, task_id, repeat, redact_gateway_secrets(patch))
+        write_patch(out, control, task_id, repeat, gateway.redact_gateway_secrets(patch))
     _write_jsonl(out / "invocations.jsonl", [i.summary() for i in result.invocations])
     summary, code = _analyze(result, out)
     summary.update(
@@ -347,7 +350,7 @@ def _run_live(
     if args.harness == "claude":
         summary["transport"] = reported_transport(provider="claude-cli", calls=budget.used)
     _write_json(out / "run-summary.json", summary)
-    print(json.dumps(redact_gateway_values(summary), indent=2))
+    print(json.dumps(gateway.redact_gateway_values(summary), indent=2))
     failed = bool(result.harness_failures or result.reviewer_failures)
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 
