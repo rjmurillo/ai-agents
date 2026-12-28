@@ -1459,7 +1459,7 @@ scripts/eval/eval-model-sweep.py \
   --n-runs 3
 ```
 
-The default model (`claude-sonnet-4-6`) is always added as the comparison anchor.
+The default model (`DEFAULT_MODEL` in `_anthropic_api.py`) is always added as the comparison anchor.
 The metric is the **unweighted mean per-fixture pass rate** over the fixtures that
 are stable (non-flaky) for *every* swept model (the shared stable subset). The
 same metric drives both the point delta and the CI, so the gate never mixes

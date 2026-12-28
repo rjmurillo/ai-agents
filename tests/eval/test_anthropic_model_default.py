@@ -24,6 +24,7 @@ sys.path.insert(0, str(_EVAL_DIR))
 try:
     import _anthropic_api
     import _eval_common
+    import _model_panel_core
 
     # verify_model_available lazily does `from _providers import ...` at
     # runtime. Import it here so it is cached in sys.modules and resolves
@@ -103,6 +104,11 @@ def _default_model_literals(source: str) -> set[str]:
 @pytest.mark.parametrize("path", sorted(_EVAL_DIR.glob("*.py")), ids=lambda path: path.name)
 def test_no_runner_defaults_to_a_rejected_id(path: Path) -> None:
     assert not _default_model_literals(path.read_text(encoding="utf-8")) & _REJECTED_IDS
+
+
+def test_the_default_panel_names_no_rejected_id() -> None:
+    models = {tier.model for tier in _model_panel_core.default_panel().tiers}
+    assert not models & _REJECTED_IDS
 
 
 @pytest.mark.parametrize(

@@ -92,9 +92,9 @@ def default_panel() -> Panel:
     """
     return Panel(
         tiers=(
-            PanelTier("opus", ROLE_REFERENCE, "anthropic", "claude-opus-4-8"),
+            PanelTier("opus", ROLE_REFERENCE, "anthropic", "claude-opus-5-5"),
             PanelTier("sol", ROLE_REFERENCE, "openai", "openai/gpt-5.6"),
-            PanelTier("sonnet", ROLE_PROBE, "anthropic", "claude-sonnet-4-6"),
+            PanelTier("sonnet", ROLE_PROBE, "anthropic", "claude-sonnet-5-5"),
             PanelTier("terra", ROLE_PROBE, "openai", "openai/gpt-5.6-mini"),
         ),
     )
