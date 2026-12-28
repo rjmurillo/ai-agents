@@ -21,8 +21,9 @@ each step is a new process.
 - `fail`: a step passed on the parent, failed on the merge, and still fails on `main`.
 - `fixed-since`: the same, but the step does not fail on `main` any more.
 - `needs-person`: something is wrong and the recheck cannot say that the merge did it. A
-  scheduled run failed or never finished, a new command has no parent result, the merge
-  removed what a check runs, or the merge also changed the recheck.
+  scheduled run failed or never finished, a new command has no parent result, a command
+  needs the installed project, the merge removed what a check runs, or the merge also changed
+  the recheck.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
 - `pending`: the scheduled run did not happen yet.
 - `uncovered`: no definition applies.
@@ -67,11 +68,15 @@ asks GitHub which issues the merge closed.
 
 ## The seeded bad change
 
-[`seeded-restart.patch`](seeded-restart.patch) puts the process id into the marker name of the
-hook that nudges once per session. It reads like a fix for two stop events at the same time.
-On 2026-12-27, at `d4915e911`, all 168 tests of the hook and the 76 tests of its classifier
-passed with the patch, and `ruff` was clean. The recheck fails it: after a restart, the hook
-nudges the same session again. `tests/recheck/test_recheck_check.py` keeps this result.
+[`seeded-restart.patch`](seeded-restart.patch) names the marker of the hook that nudges once
+per session with `hash()` in place of `sha256`, in all three copies of the hook. It reads like
+a cleanup that saves an import. Python salts the hash of a string per process, so the name
+changes at every start.
+
+Measured on 2026-12-27 at `d4915e911`, on the test files that name the hook, apart from the tests of this recheck: 19 fail
+with the patch and the same 19 fail without it, because that machine has no Semgrep. `ruff` is
+clean. The recheck fails the patch: after a restart, the hook nudges the same session again.
+`tests/recheck/test_recheck_check.py` keeps the same defect on a small job.
 
 ## First sample
 

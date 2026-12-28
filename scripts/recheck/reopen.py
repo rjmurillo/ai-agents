@@ -88,8 +88,8 @@ def report_failure(row: dict[str, Any]) -> list[str]:
         for number in merge.issues or (merge.pr,):
             if is_reported(number, marker_of(row)):
                 continue
-            # The comment comes last. It marks the report as done, so a failure before it
-            # is tried again on the next run.
+            # The comment comes last. It marks the report as done, so a rerun of a job that
+            # failed before it reports again.
             if merge.issues:
                 gh("issue", "reopen", str(number))
             gh("issue", "comment", str(number), "--body-file", str(body))

@@ -137,8 +137,11 @@ class TestFailureReport:
         fake = self.answer(monkeypatch, 3, 4)
         rows = [row("fail"), row("fixed-since"), row("needs-person")]
         assert reopen.report_rows(rows) == ["#3", "#4"]
-        reopened = [call for call in fake.writes() if call[1] == "reopen"]
-        assert reopened == [("issue", "reopen", "3"), ("issue", "reopen", "4")]
+        # The comment is the mark of a finished report, so it is the last write.
+        assert [call[1:] for call in fake.writes()] == [
+            *(("reopen", "3"), ("comment", "3")),
+            *(("reopen", "4"), ("comment", "4")),
+        ]
         assert "it broke" in fake.bodies[0]
 
     def test_the_issues_come_from_github_and_not_from_the_row(
@@ -190,6 +193,11 @@ class TestFailureReport:
         with pytest.raises(RecheckError, match="not as the row says"):
             reopen.report_failure(row("fail"))
         assert fake.calls == []
+
+    def test_the_comment_shows_only_the_checks_that_failed(self) -> None:
+        failed = row("fail")
+        failed["checks"] += [{"id": "d", "condition": "x", "verdict": "pass", "evidence": "fine"}]
+        assert "fine" not in report.evidence_comment(failed)
 
     def test_the_comment_holds_no_token_and_cannot_leave_its_block(self) -> None:
         token = "ghp_" + "a1B2" * 9
@@ -251,7 +259,13 @@ class TestCommand:
             rows.write_text(text, encoding="utf-8")
         assert command.main(["--report", str(rows)]) == 2
 
-    @pytest.mark.parametrize(("error", "code"), [(RecheckError("x"), 2), (OutsideError("x"), 3)])
+    @pytest.mark.parametrize(
+        ("error", "code"),
+        [
+            *((RecheckError("x"), 2), (KeyError("x"), 2), (TypeError("x"), 2)),
+            *((OutsideError("x"), 3), (OSError("x"), 3)),
+        ],
+    )
     def test_an_error_on_one_merge_does_not_stop_the_next(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception, code: int
     ) -> None:
@@ -269,6 +283,12 @@ class TestCommand:
         found = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
         assert [item["verdict"] for item in found] == ["error", "fail"]
         assert "0 of 1 passed" in page.read_text(encoding="utf-8")
+
+    def test_an_error_of_the_parent_s_copy_is_not_a_green_run(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(command, "check_one", lambda *_: row("error"))
+        assert command.main(["--pr", "9", "--out", str(tmp_path / "o")]) == 2
 
     def test_a_merge_that_changes_the_recheck_goes_to_the_parent_s_copy(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -339,6 +359,27 @@ class TestParentCopy:
             with pytest.raises(RecheckError, match="gave no result"):
                 command.check_with_parent(tmp_path, merge)
 
+    def test_the_parent_s_copy_gets_the_token_and_the_repository(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        code = (
+            "import json, os, sys\nfrom pathlib import Path\n"
+            "names = [os.environ.get(name) for name in ('GH_TOKEN', 'GH_REPO')]\n"
+            "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"
+            "out.write_text(json.dumps({'verdict': 'pass', 'names': names}))\n"
+        )
+
+        def clone(_repo: Path, _commit: str, target: Path) -> Path:
+            script = target / "scripts/ci/post_merge_recheck.py"
+            script.parent.mkdir(parents=True)
+            script.write_text(code, encoding="utf-8")
+            return target
+
+        monkeypatch.setattr(command, "clone_at", clone)
+        monkeypatch.setenv("GH_TOKEN", "stand-in")
+        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"))
+        assert found["names"] == ["stand-in", "o/r"]
+
     def test_a_parent_s_copy_that_hangs_is_an_error(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -355,6 +396,12 @@ class TestParentCopy:
 
 
 class TestTools:
+    def test_a_token_at_the_cut_does_not_reach_an_error(self) -> None:
+        token = "ghp_" + "a1B2" * 9
+        text = tools.tail(f"{token} " + "x" * (tools.ERROR_CHARS - 10))
+        assert token[-9:] not in text
+        assert len(text) <= tools.ERROR_CHARS
+
     def test_a_failed_command_is_an_outside_error(self, tmp_path: Path) -> None:
         with pytest.raises(OutsideError, match="failed"):
             tools.git(tmp_path, "rev-parse", "no-such-ref")
@@ -380,7 +427,7 @@ class TestParentCopyForReal:
                 ["git", "-C", str(tree), *who, "-c", "commit.gpgsign=false", *args],
                 check=True,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
             ).stdout.strip()
 
         for name, text in files.items():

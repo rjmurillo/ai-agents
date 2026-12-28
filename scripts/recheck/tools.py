@@ -5,7 +5,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from scripts.redact_secrets import redact_ci_sink
+
 TIMEOUT_SECONDS = 180
+ERROR_CHARS = 300
 
 
 class RecheckError(ValueError):
@@ -14,6 +17,11 @@ class RecheckError(ValueError):
 
 class OutsideError(RecheckError):
     """``git`` or ``gh`` did not answer, so the result is unknown."""
+
+
+def tail(text: str) -> str:
+    """Return the end of an error text. It redacts first, because a cut token has no shape."""
+    return redact_ci_sink(text.strip()).text[-ERROR_CHARS:]
 
 
 def call(*command: str) -> str:
@@ -36,7 +44,7 @@ def call(*command: str) -> str:
         message = f"{shown} did not run: {exc}"
         raise OutsideError(message) from exc
     if done.returncode:
-        message = f"{shown} failed: {done.stderr.strip()[-300:]}"
+        message = f"{shown} failed: {tail(done.stderr)}"
         raise OutsideError(message)
     return done.stdout
 

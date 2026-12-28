@@ -1,95 +1,24 @@
-"""The recheck on small repositories: definitions, steps, scheduled runs, and verdicts."""
+"""The verdicts of the recheck on small repositories, for steps and for scheduled runs."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
-import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from scripts.recheck import check, definitions, steps
-from scripts.recheck.tools import OutsideError, RecheckError
-
-REPO = Path(__file__).resolve().parents[2]
-COUNTER = """\
-import pathlib, sys
-state = pathlib.Path.home() / "seen"
-print("again" if state.exists() else "first")
-state.write_text("x")
-"""
-#: Works in one process only: nothing reaches the home folder.
-FORGETFUL = "print('first')\n"
-RESTART = {
-    "id": "restart",
-    "kind": "steps",
-    "condition": "a restart",
-    "touches": ["app/*.py"],
-    "steps": [
-        {"name": "start", "run": ["{python}", "app/job.py"], "expect": {"stdout_has": ["first"]}},
-        {"name": "restart", "run": ["{python}", "app/job.py"], "expect": {"stdout_has": ["again"]}},
-    ],
-}
-COLD = {
-    "id": "cold",
-    "kind": "each-file",
-    "condition": "a cold start",
-    "touches": ["app/*.py"],
-    "steps": [{"name": "{file}", "run": ["{python}", "{file}"]}],
-}
-SCHEDULED = {
-    "id": "nightly",
-    "kind": "scheduled",
-    "condition": "the scheduled run",
-    "workflow": "nightly.yml",
-    "touches": ["nightly/**"],
-}
-
-
-class Repo:
-    """A repository on disk with one commit per call."""
-
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        path.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("config", "user.email", "t@example.invalid")
-        self.git("config", "user.name", "t")
-        self.git("config", "commit.gpgsign", "false")
-
-    def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(self.path), *args], check=True, capture_output=True, text=True
-        ).stdout.strip()
-
-    def commit(self, files: dict[str, str]) -> str:
-        for name, text in files.items():
-            target = self.path / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "c")
-        return self.git("rev-parse", "HEAD")
-
-
-def suite(*rows: dict[str, Any]) -> dict[str, str]:
-    return {definitions.DEFINITIONS: json.dumps({"definitions": list(rows)})}
-
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Repo:
-    made = Repo(tmp_path / "repo")
-    made.commit(suite(RESTART, SCHEDULED) | {"app/job.py": COUNTER, "README.md": "x"})
-    return made
-
-
-def judged(repo: Repo, commit: str) -> dict[str, Any]:
-    merge = check.Merge(7, commit, "2026-12-20T00:00:00Z", (3,))
-    return check.check_merge(repo.path, merge, repo.git("rev-parse", "HEAD"))
+from scripts.recheck import check, definitions
+from scripts.recheck.tools import OutsideError
+from tests.recheck.small_repo import (
+    COLD,
+    COUNTER,
+    FORGETFUL,
+    RESTART,
+    Repo,
+    judged,
+    suite,
+)
 
 
 class TestVerdicts:
@@ -136,7 +65,35 @@ class TestVerdicts:
         (repo.path / "app/job.py").unlink()
         row = judged(repo, repo.commit({}))
         assert row["verdict"] == "needs-person"
-        assert "removed what cold runs" in row["checks"][0]["evidence"]
+        assert "removed what this check runs: app/job.py" in row["checks"][0]["evidence"]
+
+    def test_a_merge_that_removes_one_command_and_edits_another_is_not_a_pass(
+        self, repo: Repo
+    ) -> None:
+        repo.commit(suite(COLD) | {"app/old.py": "print(1)\n", "app/data.py": "print(1)\n"})
+        (repo.path / "app/old.py").unlink()
+        row = judged(repo, repo.commit({"app/job.py": COUNTER + "# more\n"}))
+        assert row["verdict"] == "needs-person"
+        assert row["checks"][0]["evidence"].endswith("runs: app/old.py")
+
+    def test_a_removed_file_that_no_step_ran_does_not_change_a_pass(self, repo: Repo) -> None:
+        repo.commit(suite(COLD | {"needs_text": ["print"]}) | {"app/note.py": "x = 1\n"})
+        (repo.path / "app/note.py").unlink()
+        assert judged(repo, repo.commit({"app/job.py": COUNTER + "#\n"}))["verdict"] == "pass"
+
+    @pytest.mark.parametrize(
+        ("name", "verdict"),
+        [("scripts.x", "needs-person"), ("scripts_x", "fail"), ("yaml_8520", "fail")],
+    )
+    def test_a_command_that_wants_the_installed_project_goes_to_a_person(
+        self, repo: Repo, name: str, verdict: str
+    ) -> None:
+        text = f"raise ModuleNotFoundError({f'No module named {name!r}'!r})\n"
+        assert judged(repo, repo.commit({"app/job.py": text}))["verdict"] == verdict
+
+    def test_the_evidence_names_each_step_that_broke(self, repo: Repo) -> None:
+        row = judged(repo, repo.commit({"app/job.py": "print('?')\n"}))
+        assert row["checks"][0]["evidence"].count("stdout lacks") == 2
 
     def test_a_change_no_definition_covers_is_not_a_pass(self, repo: Repo) -> None:
         row = judged(repo, repo.commit({"README.md": "y"}))
@@ -239,6 +196,20 @@ class TestScheduled:
     ) -> None:
         assert self.judge(repo, monkeypatch, (self.NEW, new), (self.OLD, old)) == verdict
 
+    def test_it_asks_only_for_finished_scheduled_runs_on_main(
+        self, repo: Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[str] = []
+
+        def answer(*args: str) -> str:
+            asked.append(args[-1])
+            return json.dumps({"workflow_runs": []})
+
+        monkeypatch.setattr(check, "gh", answer)
+        judged(repo, repo.commit({"nightly/a.py": "1"}))
+        for part in ("nightly.yml/runs", "event=schedule", "branch=main", "status=completed"):
+            assert part in asked[0]
+
     def test_a_cancelled_run_says_nothing(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -291,166 +262,38 @@ class TestScheduled:
             judged(repo, repo.commit({"nightly/a.py": "1"}))
 
 
-class TestSteps:
-    def test_each_file_runs_only_the_present_files_of_its_sort(self, repo: Repo) -> None:
-        row = {
-            "id": "cold",
-            "kind": "each-file",
-            "condition": "cold",
-            "touches": ["app/**/*.py"],
-            "needs_text": ["print"],
-            "steps": [{"name": "{file}", "run": ["{python}", "{file}"]}],
-        }
-        commit = repo.commit({"app/a.py": "print(1)\n", "app/b.py": "1 / 0\n"})
-        files = ["app/a.py", "app/b.py", "app/gone.py"]
-        definition = definitions.read_definition(row)
-        found = steps.run_definition(definition, repo.path, commit, files)
-        assert [(item.name, item.problems) for item in found] == [("app/a.py", ())]
-
-    def test_late_data_reaches_the_next_process(self, repo: Repo) -> None:
-        show = ["{python}", "-c", "print(open(r'{work}/in').read())"]
-        row = RESTART | {
-            "steps": [
-                {"name": "a", "write": {"in": "1"}, "run": show},
-                {
-                    "name": "b",
-                    "append": {"in": "2"},
-                    "run": show,
-                    "expect": {"stdout_has": ["12"], "stdout_lacks": ["1\n"]},
-                },
-            ]
-        }
-        found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-        assert [item.problems for item in found] == [(), ()]
-
-    def test_an_input_outside_the_work_folder_is_refused(self, repo: Repo) -> None:
-        row = RESTART | {
-            "steps": [{"name": "a", "write": {"../x": "1"}, "run": ["{python}", "-V"]}]
-        }
-        with pytest.raises(RecheckError, match="leaves the work folder"):
-            steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-
-    def test_a_traceback_fails_a_step_that_exits_zero(self) -> None:
-        done = subprocess.CompletedProcess([], 0, "", steps.TRACEBACK + "\n")
-        assert "it printed a traceback" in steps.problems_of({}, done)
-
-    def test_a_token_at_the_cut_does_not_reach_the_evidence(self) -> None:
-        token = "ghp_" + "a1B2" * 9
-        output = f"{token} " + "x" * (steps.TAIL_CHARS - 10)
-        done = subprocess.CompletedProcess([], 1, "", output)
-        assert token[-9:] not in "".join(steps.problems_of({}, done))
-
-    def test_a_step_gets_no_module_path(self, tmp_path: Path) -> None:
-        assert "PYTHONPATH" not in steps.step_environment(tmp_path)
-
-    @pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shell script")
-    @pytest.mark.parametrize("installed", [True, False])
-    def test_an_interpreter_with_the_project_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed: bool
-    ) -> None:
-        # Without site packages, no install of this test run can answer.
-        start = f"PYTHONPATH='{REPO if installed else tmp_path}' exec '{sys.executable}' -S"
-        stand_in = tmp_path / "python"
-        stand_in.write_text(f'#!/bin/sh\n{start} "$@"\n', encoding="utf-8")
-        stand_in.chmod(0o755)
-        monkeypatch.setattr(sys, "executable", str(stand_in))
-        if installed:
-            with pytest.raises(RecheckError, match="has the project installed"):
-                steps.refuse_installed_project()
-        else:
-            steps.refuse_installed_project()
-
-    def test_a_step_that_hangs_fails(self, repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)
-        row = RESTART | {
-            "steps": [{"name": "a", "run": ["{python}", "-c", "import time; time.sleep(9)"]}]
-        }
-        found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-        assert found[0].problems == ("no result after 0.5 s",)
-
-    def test_a_missing_program_is_not_a_failed_change(self, repo: Repo) -> None:
-        row = RESTART | {"steps": [{"name": "a", "run": ["no-such-program-8520"]}]}
-        with pytest.raises(RecheckError, match="did not start"):
-            steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-
-
-class TestDefinitions:
-    @pytest.mark.parametrize(
-        ("glob", "path", "hit"),
-        [
-            ("scripts/**/*.py", "scripts/a.py", True),
-            ("scripts/**/*.py", "scripts/a/b.py", True),
-            ("scripts/*.py", "scripts/a/b.py", False),
-            ("scripts/ci/drift_*.py", "scripts/ci/drift_x.py", True),
-            ("a/**", "a/b/c.md", True),
-            ("a.py", "aXpy", False),
-            ("a.py", "a.py\n", False),
-        ],
-    )
-    def test_globs(self, glob: str, path: str, hit: bool) -> None:
-        assert bool(definitions.pattern_of(glob).match(path)) is hit
-
-    @pytest.mark.parametrize(
-        "change",
-        [
-            {"id": None},
-            {"kind": "other"},
-            {"touches": []},
-            {"steps": []},
-            {"steps": [{"name": "x"}]},
-            {"condition": None},
-            {"kind": "scheduled"},
-        ],
-    )
-    def test_an_unusable_definition_is_refused(self, change: dict[str, Any]) -> None:
-        with pytest.raises(RecheckError, match="not usable"):
-            definitions.read_definition(RESTART | change)
-
-    @pytest.mark.parametrize("text", ["{", "[]", '{"definitions": 3}', '{"definitions": [3]}'])
-    def test_an_unreadable_file_is_refused(self, repo: Repo, text: str) -> None:
-        repo.commit({definitions.DEFINITIONS: text})
-        with pytest.raises(RecheckError, match="not readable"):
-            definitions.load_definitions(repo.path, "HEAD")
-
-    def test_an_id_that_repeats_is_refused(self, repo: Repo) -> None:
-        repo.commit(suite(RESTART, RESTART))
-        with pytest.raises(RecheckError, match="repeats an id"):
-            definitions.load_definitions(repo.path, "HEAD")
-
-    def test_the_committed_definitions_point_at_files_that_exist(self) -> None:
-        rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
-        for row in map(definitions.read_definition, rows["definitions"]):
-            for glob in row.touches:
-                assert list(REPO.glob(glob)), f"{row.id}: {glob} matches nothing"
-            if row.workflow:
-                flow = REPO / ".github/workflows" / row.workflow
-                assert "schedule:" in flow.read_text(encoding="utf-8")
-
-
 class TestSeededChange:
-    """The seeded change passes the hook's own tests and breaks when the hook restarts."""
+    """The defect of ``seeded-restart.patch``, on a job small enough to test both ways.
 
-    PARTS = (".claude/hooks/Stop", ".claude/lib", "scripts/failure_classifier")
+    Python salts the hash of a string per process. A name made from it holds for as long as
+    the process lives, which is all that a test in one process can see.
+    """
 
-    @pytest.fixture
-    def hooks(self, tmp_path: Path) -> Repo:
-        made = Repo(tmp_path / "hooks")
-        for part in self.PARTS:
-            if (REPO / part).is_dir():
-                skip = shutil.ignore_patterns("__pycache__")
-                shutil.copytree(REPO / part, made.path / part, ignore=skip)
-        rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
-        only = [row for row in rows["definitions"] if row["id"] == "nudge-hook-restart"]
-        made.commit(suite(*only))
-        return made
+    CODE = """\
+import pathlib
 
-    def test_the_recheck_catches_it(self, hooks: Repo) -> None:
-        patch = REPO / "evals/post-merge-recheck/seeded-restart.patch"
-        hooks.git("apply", str(patch))
-        row = judged(hooks, hooks.commit({}))
+def run():
+    state = pathlib.Path.home() / f"seen-{hash('job'):x}"
+    text = "again" if state.exists() else "first"
+    state.write_text("x")
+    return text
+
+if __name__ == "__main__":
+    print(run())
+"""
+
+    def test_a_test_in_one_process_passes_and_the_recheck_fails(
+        self, repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Path, "home", lambda: tmp_path)
+        source = tmp_path / "job.py"
+        source.write_text(self.CODE, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("job", source)
+        assert spec and spec.loader
+        job = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(job)
+        assert [job.run(), job.run()] == ["first", "again"]
+        monkeypatch.undo()
+        row = judged(repo, repo.commit({"app/job.py": self.CODE}))
         assert row["verdict"] == "fail"
-        assert "after a restart, the same session stays silent" in row["checks"][0]["evidence"]
-
-    def test_the_unchanged_hook_passes(self, hooks: Repo) -> None:
-        row = judged(hooks, hooks.commit({".claude/hooks/Stop/note.md": "x"}))
-        assert row["verdict"] == "pass"
+        assert "restart: stdout lacks 'again'" in row["checks"][0]["evidence"]

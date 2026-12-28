@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     from scripts.recheck.definitions import Definition
 
-STEP_TIMEOUT_SECONDS = 600
+STEP_TIMEOUT_SECONDS = 60
 TAIL_CHARS = 600
 TRACEBACK = "Traceback (most recent call last)"
 #: Nothing else crosses into a step: no token, no session variable, no cache folder.

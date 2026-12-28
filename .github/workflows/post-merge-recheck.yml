@@ -55,8 +55,9 @@ jobs:
           --since-days 14 --until-days 7 --sample 40
           --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
 
+      # A job that runs out of time still has the rows of the merges it read.
       - name: Upload the result rows
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: post-merge-recheck

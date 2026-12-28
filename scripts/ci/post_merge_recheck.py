@@ -52,7 +52,7 @@ from scripts.recheck.steps import (  # noqa: E402
     refuse_installed_project,
     step_environment,
 )
-from scripts.recheck.tools import OutsideError, RecheckError, git  # noqa: E402
+from scripts.recheck.tools import OutsideError, RecheckError, git, tail  # noqa: E402
 from scripts.redact_secrets import redact_ci_sink  # noqa: E402
 
 if TYPE_CHECKING:
@@ -105,7 +105,7 @@ def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:
         if not rows:
             message = (
                 f"the parent's recheck gave no result for pull request {merge.pr}: "
-                f"{done.stderr.strip()[-300:]}"
+                f"{tail(done.stderr)}"
             )
             raise RecheckError(message)
     row = rows[-1]
@@ -167,11 +167,11 @@ def recheck(options: argparse.Namespace) -> int:
     for merge in merges:
         try:
             row = check_one(repo, merge, options)
-        except RecheckError as exc:
-            row = empty_row(merge, ERROR, str(exc))
-            code = max(code, EXIT_EXTERNAL if isinstance(exc, OutsideError) else EXIT_CONFIG)
-        if row["verdict"] == FAIL:
-            code = max(code, EXIT_FAILED)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            row = empty_row(merge, ERROR, f"{type(exc).__name__}: {exc}")
+            outside = isinstance(exc, (OutsideError, OSError))
+            code = max(code, EXIT_EXTERNAL if outside else EXIT_CONFIG)
+        code = max(code, {FAIL: EXIT_FAILED, ERROR: EXIT_CONFIG}.get(row["verdict"], EXIT_OK))
         rows.append(row)
         with options.out.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")

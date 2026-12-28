@@ -51,6 +51,12 @@ def changed_files(repo: Path, merge: str) -> list[str]:
     return [path for path in listed.split("\0") if path]
 
 
+def deleted_files(repo: Path, merge: str) -> list[str]:
+    """Return each path the merge commit removed from ``main``; a rename removes one."""
+    flags = ("--name-only", "--no-renames", "--diff-filter=D", "-z")
+    return [path for path in git(repo, "diff", *flags, f"{merge}^1", merge).split("\0") if path]
+
+
 def is_protected(path: str) -> bool:
     """Say whether a path holds the recheck itself."""
     return any(path == item or path.startswith(item) for item in PROTECTED)
