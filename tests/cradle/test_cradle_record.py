@@ -1,0 +1,194 @@
+"""Tests for the Cradle run record format (issue #8534)."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.cradle.__main__ import main
+from scripts.cradle.record import (
+    SCHEMA_PATH,
+    SCHEMA_VERSION,
+    STORE,
+    RecordError,
+    dump,
+    load,
+    problems,
+)
+from tests.cradle.cradle_helpers import make_action, make_record
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.cradle.record import Record
+    from scripts.friction_judge.schema import JsonValue
+
+EXAMPLES = sorted((STORE / "examples").glob("*.json"))
+
+
+def test_the_store_has_an_example() -> None:
+    expect(EXAMPLES, "no example record is committed")
+
+
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
+def test_each_committed_example_is_valid(path: Path) -> None:
+    record = load(path)
+    expect(record["actions"], "the example shows no action")
+    expect("/home/" not in json.dumps(record).replace("/home/worker", ""), "a host path is shown")
+
+
+def test_a_full_record_is_valid() -> None:
+    expect_equal(problems(make_record()), [])
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"schema_version": 2}, "schema_version"),
+        ({"status": "passed"}, "status"),
+        ({"extra": 1}, "extra"),
+        ({"source": {"repo": "owner/name"}}, "source"),
+        ({"source": {"repo": "owner/name", "issue": 1, "case_id": "x"}}, "source"),
+        ({"started_at": "2026-12-28"}, "started_at"),
+        ({"started_at": "2026-12-28T02:00:00Z"}, "ended_at is before started_at"),
+        ({"final_message": None}, "final_message is null and unmeasured gives no reason"),
+        ({"unmeasured": {"final_message": "x"}}, "unmeasured names final_message"),
+        ({"actions": [make_action(1)]}, "actions[0].index is 1"),
+        ({"actions": [make_action(0), make_action(1, id="toolu_0")]}, "two actions share one id"),
+        ({"actions": [make_action(exit_code=None)]}, "exit_code and exit_code_source disagree"),
+        ({"actions": [make_action(exit_code_source="unknown")]}, "exit_code and exit_code_source"),
+        ({"actions": [make_action(exit_code=7)]}, "only the exit code 0 can be inferred"),
+        ({"actions": [make_action(denied=True)]}, "denied_evidence disagree"),
+        ({"actions": [make_action(denied_by="network")]}, "denied_evidence disagree"),
+        ({"actions": [make_action(denied_evidence="x")]}, "denied_evidence disagree"),
+        ({"actions": [make_action(actor="toolu_9")]}, "no action started the actor toolu_9"),
+    ],
+)
+def test_a_broken_record_names_its_problem(change: Record, message: str) -> None:
+    found = problems(make_record(**change))
+    expect(any(message in problem for problem in found), f"{message!r} is not in {found}")
+
+
+@pytest.mark.parametrize("value", [None, [], "text", 3])
+def test_a_value_that_is_no_object_is_not_a_record(value: JsonValue) -> None:
+    expect(problems(value), "accepted")
+
+
+def test_a_null_with_a_reason_is_valid_and_is_not_a_zero() -> None:
+    record = make_record(unmeasured={"usage.cost_usd": "the run was killed"})
+    record["usage"]["cost_usd"] = None
+    expect_equal(problems(record), [])
+
+
+def test_one_reason_covers_the_same_null_in_every_request() -> None:
+    record = make_record()
+    record["requests"][0]["output_tokens"] = None
+    expect(problems(record), "a null in a request row needs a reason")
+    record["unmeasured"] = {"requests[].output_tokens": "the reply ended early"}
+    expect_equal(problems(record), [])
+
+
+def test_an_action_explains_its_own_missing_exit_code() -> None:
+    read = make_action(tool="Read", exit_code=None, exit_code_source="not_applicable")
+    expect_equal(problems(make_record(actions=[read])), [])
+
+
+def test_dump_and_load_return_the_same_record(tmp_path: Path) -> None:
+    record = make_record(final_message="line one\u2028line two \u00e9")
+    dump(record, tmp_path / "new" / "one.json")
+    expect_equal(load(tmp_path / "new" / "one.json"), record)
+
+
+def test_dump_writes_no_invalid_record(tmp_path: Path) -> None:
+    with pytest.raises(RecordError, match="status"):
+        dump(make_record(status="passed"), tmp_path / "one.json")
+    expect(not (tmp_path / "one.json").exists(), "an invalid record was written")
+
+
+@pytest.mark.parametrize("raw", [b"", b"{", b"\xff\xfe", b"[" * 200_000])
+def test_a_file_that_is_not_json_is_an_error(tmp_path: Path, raw: bytes) -> None:
+    path = tmp_path / "one.json"
+    path.write_bytes(raw)
+    with pytest.raises(RecordError, match="cannot read"):
+        load(path)
+
+
+def test_validate_reports_each_outcome(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    dump(make_record(), good)
+    bad.write_text("{}", encoding="utf-8")
+    expect_equal(main(["validate", str(good)]), 0)
+    expect("valid: " in capsys.readouterr().out, "the valid file is not named")
+    expect_equal(main(["validate", str(bad), str(good)]), 1)
+    shown = capsys.readouterr()
+    expect_equal(("bad.json" in shown.err, "good.json" in shown.out), (True, True))
+    expect_equal(main(["validate", str(tmp_path / "none.json")]), 1)
+
+
+def test_half_an_emoji_does_not_lose_the_record(tmp_path: Path) -> None:
+    path = tmp_path / "one.json"
+    dump(make_record(actions=[make_action(output="cut \ud83d")], final_message="caf\u00e9"), path)
+    record = load(path)
+    expect_equal((record["actions"][0]["output"], record["final_message"]), ("cut ?", "caf\u00e9"))
+
+
+@pytest.mark.parametrize(
+    ("part", "name"),
+    [
+        ("subject", "harness_version"),
+        ("inputs", "tools"),
+        ("inputs", "skills"),
+        ("result", "tree_sha"),
+        ("usage", "cost_usd"),
+    ],
+)
+def test_a_null_inside_an_object_needs_a_reason(part: str, name: str) -> None:
+    held = {part: make_record()[part] | {name: None}}
+    expect_equal(
+        problems(make_record(**held)), [f"{part}.{name} is null and unmeasured gives no reason"]
+    )
+    expect_equal(problems(make_record(**held, unmeasured={f"{part}.{name}": "why"})), [])
+
+
+@pytest.mark.parametrize(
+    ("part", "row", "name"),
+    [
+        (
+            "compactions",
+            {"before_action": 0, "trigger": "auto", "tokens_before": 9},
+            "tokens_before",
+        ),
+        ("requests", make_record()["requests"][0], "http_status"),
+        ("requests", make_record()["requests"][0], "output_tokens"),
+    ],
+)
+def test_a_null_in_a_row_needs_a_reason(part: str, row: Record, name: str) -> None:
+    expect_equal(problems(make_record(**{part: [row]})), [])
+    held = {part: [row | {name: None}]}
+    expect_equal(
+        problems(make_record(**held)), [f"{part}[].{name} is null and unmeasured gives no reason"]
+    )
+    expect_equal(problems(make_record(**held, unmeasured={f"{part}[].{name}": "why"})), [])
+
+
+def test_a_subagent_names_the_action_that_started_it() -> None:
+    actions = [make_action(0), make_action(1, actor="toolu_0")]
+    expect_equal(problems(make_record(actions=actions)), [])
+
+
+def test_a_number_that_json_does_not_have_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "one.json"
+    usage = make_record()["usage"] | {"cost_usd": float("nan")}
+    with pytest.raises(RecordError):
+        dump(make_record(usage=usage), path)
+    path.write_text(json.dumps(make_record(usage=usage)), encoding="utf-8")
+    with pytest.raises(RecordError, match="NaN"):
+        load(path)
+
+
+def test_the_code_and_the_schema_name_one_version() -> None:
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    expect_equal(schema["properties"]["schema_version"]["const"], SCHEMA_VERSION)
