@@ -92,7 +92,7 @@ held-out failure was read before this file was committed.
 ## Amendments
 
 The first 5 date from 2026-12-24, the sixth from 2026-12-25, the seventh from
-2026-12-27. The first 2 precede
+2026-12-27, the eighth from 2026-12-28. The first 2 precede
 every case but the first 8. At that point 4 verdicts were `same-defect`, 1 was
 `other-failure`, and 3 runs had timed out. The first 4 change no grader of a case
 that stays. The fifth does, and a run on an old grader no longer counts. None
@@ -143,6 +143,13 @@ not count, so rules version 1 stays.
    from 700 to 830 USD over all runs. 704.57 USD of it was used before. A stop at
    a count can bias a rate, so the report gives the rate of these batches apart
    from the rate of the first run.
+8. **Stop inside batch 1, with results known.** The run stopped after the first 17
+   cases of batch 1, in the registered order, with a count of 96 (2026-12-28). This
+   departs from amendment 7. By the recorded cost, 810.57 USD, 19.43 USD was left. But
+   one session timed out and the shell limit stopped 3 more, and no row holds their
+   cost. At the mean cost per hour of the other sessions, it is about 30 USD, so the
+   limit counts as used. The 3 cases left in the batch could bring the count to 99 at
+   most, so the stop did not decide whether the target was met.
 
 ## Pilot
 
