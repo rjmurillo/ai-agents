@@ -66,10 +66,21 @@ def read_events(raw: bytes) -> list[Event]:
     return events
 
 
+def _block_text(block: Event) -> str:
+    """A search for tools answers with their names, and a picture has no text at all.
+
+    Returns:
+        The text of a block, or what shows that the tool answered.
+    """
+    kind = block.get("type")
+    if kind is None or kind == "text":
+        return str(block.get("text") or "")
+    return str(block.get("tool_name") or f"[{kind}]")
+
+
 def _text(content: JsonValue) -> str:
     if isinstance(content, list):
-        parts = (block.get("text", "") for block in content if isinstance(block, dict))
-        return "\n".join(str(part) for part in parts)
+        return "\n".join(_block_text(block) for block in content if isinstance(block, dict))
     return content if isinstance(content, str) else ""
 
 
@@ -126,7 +137,9 @@ def _action(index: int, call: Event, actor: str, answer: Event | None) -> Event:
     output = _text(answer.get("content")) if answer else None
     is_error = bool(answer and answer.get("is_error"))
     code, source = _exit_code(tool, given, output, is_error=is_error)
-    text = output or ""
+    # An empty success must not look like a call that got no result.
+    silent = answer is not None and not output and not is_error and code is None
+    text = "[empty]" if silent else output or ""
     denied_by, evidence = _denial(tool, text, is_error=is_error)
     return {
         "index": index,
