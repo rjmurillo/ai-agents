@@ -38,8 +38,8 @@ Only `fail` reopens an issue.
 The definitions come from the tip of `main`, not from the merge. A merge that changes this
 folder, `scripts/recheck/`, the command, its workflow, or a script that it imports
 (`scripts/__init__.py`, `scripts/redact_secrets.py`, `scripts/cli_exec.py`,
-`scripts/ci/merge_tree_materialization.py`) is judged by the copy on its parent, code and
-definitions both. So a worker cannot weaken the check of its own work in the same change. It
+`scripts/ci/merge_tree_materialization.py`, or a file that Python would import in place of one
+of these or before it) is judged by the copy on its parent, code and definitions both. So a worker cannot weaken the check of its own work in the same change. It
 can weaken a later check, and review is what stops that. The code of the merge runs as the
 same user as the recheck, so it could read the token of the job from the parent process.
 That token can only read. A change that attacks the recheck on purpose is out of scope.

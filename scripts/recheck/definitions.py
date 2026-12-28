@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.recheck.tools import RecheckError, git
@@ -34,6 +35,10 @@ PROTECTED = (
 )
 
 STEPS, EACH_FILE, SCHEDULED = "steps", "each-file", "scheduled"
+#: The protected scripts as import paths.
+MODULES = tuple(item.removesuffix(".py") for item in PROTECTED if item.endswith(".py"))
+#: The folders that Python imports on the way to a protected script.
+PACKAGES = {str(folder) for item in MODULES for folder in PurePosixPath(item).parents} - {"."}
 KINDS = (STEPS, EACH_FILE, SCHEDULED)
 
 
@@ -108,10 +113,13 @@ def stopped_files(definition: Definition, repo: Path, merge: str, files: list[st
 def is_protected(path: str) -> bool:
     """
     Returns:
-        Whether a path holds the recheck itself. Python prefers a package to a module of
-        the same name, so the folder of a protected script counts too.
+        Whether a path holds the recheck itself, or a file that Python imports in its
+        place or before it: a package, a compiled module, or a parent ``__init__``.
     """
-    return path.startswith((*PROTECTED, *(item.removesuffix(".py") + "/" for item in PROTECTED)))
+    file = PurePosixPath(path)
+    name = str(file.with_name(file.name.split(".")[0] or file.name))
+    before = {*MODULES, *PACKAGES, *(f"{folder}/__init__" for folder in PACKAGES)}
+    return name in before or path.startswith((*PROTECTED, *(f"{item}/" for item in MODULES)))
 
 
 def trusted_commit(repo: Path, merge: str, tip: str) -> str:

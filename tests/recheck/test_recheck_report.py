@@ -94,10 +94,19 @@ class TestFailureReport:
         expect_equal(reopen.report_failure(row("fail")), ["#3"])
 
     @staticmethod
-    @pytest.mark.parametrize("order", ["::error::x", "  ::add-mask::x", "##[group]x"])
-    def test_evidence_gives_the_runner_no_order(order: str) -> None:
-        shown = report.summary([row("fail", evidence=f"a\n{order}\nb.py::test")])
-        expect_equal(shown.count(f"\n> {order}\nb.py::test"), 1)
+    @pytest.mark.parametrize(
+        ("order", "safe"),
+        [
+            ("\n::error::x", "\n> ::error::x"),
+            ("\n  ::add-mask::x", "\n>   ::add-mask::x"),
+            ("\r::error::x", "\r> ::error::x"),
+            ("\n##[group]x", "\n## [group]x"),
+            (" b ##[error]x", " b ## [error]x"),
+        ],
+    )
+    def test_evidence_gives_the_runner_no_order(order: str, safe: str) -> None:
+        shown = report.summary([row("fail", evidence=f"a{order}\nb.py::test")])
+        expect_equal(shown.count(f"a{safe}\nb.py::test"), 1)
 
     @pytest.mark.parametrize(
         "change",

@@ -8,6 +8,7 @@ a direct ``import subprocess`` raises the count that the anti-slop ratchet guard
 from __future__ import annotations
 
 import os
+import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.ci import merge_tree_materialization as runner
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN")
+#: The GitHub runner takes ``::`` as an order at the start of a line, ``##[`` anywhere in it.
+LINE_ORDER = re.compile(r"(?:^|(?<=\r))(?=\s*::)", re.MULTILINE)
 
 
 class RecheckError(ValueError):
@@ -51,6 +54,14 @@ def redacted(text: str) -> str:
     """
     own = [value for name in TOKENS if (value := os.environ.get(name))]
     return redact_ci_sink(text, secret_values=own).text
+
+
+def no_orders(text: str) -> str:
+    """
+    Returns:
+        A text that gives no order to the GitHub runner that prints it.
+    """
+    return LINE_ORDER.sub("> ", text.replace("##[", "## ["))
 
 
 def tail(text: str) -> str:

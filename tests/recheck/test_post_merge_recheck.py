@@ -170,6 +170,19 @@ class TestCommand:
         )
 
     @staticmethod
+    def test_a_printed_error_gives_the_runner_no_order(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        error = RecheckError("a\n::error::x ##[group]y")
+
+        def refuse(_: Path) -> list[Row]:
+            raise error
+
+        monkeypatch.setattr(command, "read_rows", refuse)
+        expect_equal(command.main(["--report", str(tmp_path / "rows.jsonl")]), 2)
+        expect_equal(capsys.readouterr().err, "error: a\n> ::error::x ## [group]y\n")
+
+    @staticmethod
     def test_the_note_of_an_error_holds_no_token(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("GH_TOKEN", "odd.token-shape_8520")
         note = command.empty_row(Merge(1, "a" * 40, "t"), "error", "x odd.token-shape_8520")["note"]

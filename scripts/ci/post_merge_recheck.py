@@ -50,7 +50,15 @@ from scripts.recheck.steps import (
     refuse_installed_project,
     step_environment,
 )
-from scripts.recheck.tools import OutsideError, RecheckError, git, redacted, run_process, tail
+from scripts.recheck.tools import (
+    OutsideError,
+    RecheckError,
+    git,
+    no_orders,
+    redacted,
+    run_process,
+    tail,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -237,7 +245,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_OK
         return recheck(options)
     except RecheckError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(no_orders(f"error: {exc}"), file=sys.stderr)
         return EXIT_EXTERNAL if isinstance(exc, OutsideError) else EXIT_CONFIG
 
 
