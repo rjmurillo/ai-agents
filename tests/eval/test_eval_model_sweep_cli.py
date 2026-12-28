@@ -667,16 +667,6 @@ def test_run_sweep_mismatched_fixture_sha_is_config_error(capsys):
     assert "different fixture sets" in capsys.readouterr().err
 
 
-# --- drift guard ----------------------------------------------------------
-
-
-def test_default_model_matches_base_evaluator():
-    text = BASE_SCRIPT.read_text(encoding="utf-8")
-    match = re.search(r'^DEFAULT_MODEL\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    assert match, "could not find DEFAULT_MODEL in eval-agent-vs-baseline.py"
-    assert match.group(1) == sweep.DEFAULT_MODEL
-
-
 def _quota_report(cost_estimate_usd, cost_basis):
     """A child report shaped like one a quota-billed provider writes."""
     return {

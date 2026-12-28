@@ -15,7 +15,7 @@ differences in critic, qa, and implementer agents vs the origin/main control?
   `76b7a7257a` (2026-05-07), `main` carries the treatment. Pass
   `--base-ref 76b7a7257a^` to compare against the pre-treatment templates.
 - **Treatment**: agent template at HEAD (PR #1894 framing).
-- **Model**: one `--model` for every agent (default `claude-sonnet-4-5`). The
+- **Model**: one `--model` for every agent (default `claude-sonnet-5-5`). The
   templates' `model_tier` plays no part in a run.
 - **Trials**: 10 per fixture per condition (binomial design).
 - **Test stack**:
