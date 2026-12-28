@@ -228,7 +228,10 @@ def test_an_https_gateway_that_does_not_reply_is_down(
 
 
 def test_a_fault_on_this_side_is_not_a_stopped_hub(
-    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int], tmp_path: Path
+    hub_env: pytest.MonkeyPatch,
+    replies_with: Callable[[bytes], int],
+    requests_seen: list[bytes],
+    tmp_path: Path,
 ) -> None:
     port = replies_with(b"HTTP/1.1 401 Unauthorized\r\n\r\n")
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{port}")
@@ -237,7 +240,10 @@ def test_a_fault_on_this_side_is_not_a_stopped_hub(
     with pytest.raises(FileNotFoundError, match=r"keys\.log"):
         REAL_CHECK(5)
 
-    expect_equal(gateway._ANSWERED, {})
+    # The hub is not saved as down: with the fault gone, the next check passes.
+    hub_env.delenv("SSLKEYLOGFILE")
+    REAL_CHECK(5)
+    expect_equal(len(requests_seen), 1)
 
 
 def test_a_redirect_is_a_reply_and_is_not_followed(
