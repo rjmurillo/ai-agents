@@ -65,6 +65,7 @@ DEFAULT_WORKFLOWS: list[str] = [
     "CodeQL Analysis",
     "Vernacular Gate",
     "Vernacular Suggestions",
+    "Cradle Sandbox",
 ]
 
 # ---------------------------------------------------------------------------

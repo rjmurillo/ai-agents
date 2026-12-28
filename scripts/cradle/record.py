@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 from jsonschema import Draft202012Validator
 
+from scripts.eval.actionability_io import atomic_write_text
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -41,6 +43,7 @@ class RecordError(ValueError):
 
     def __init__(self, path: Path, found: list[str]) -> None:
         super().__init__(f"{path}: {'; '.join(found)}")
+        self.found = found
 
 
 @cache
@@ -71,6 +74,8 @@ def _action_problems(actions: list[Record]) -> Iterator[str]:
     ids = [action["id"] for action in actions]
     if len(ids) != len(set(ids)):
         yield "two actions share one id"
+    if "main" in ids:
+        yield "an action has the id main, which names the main thread"
     actors = {"main"}
     for position, action in enumerate(actions):
         label = f"actions[{position}]"
@@ -229,6 +234,8 @@ def _readable(record: Record) -> Record:
 def dump(record: Record, path: Path) -> None:
     """Check a record and write it. An invalid record is never written.
 
+    The file appears in one step. A write that stops halfway leaves an older record whole.
+
     A tool can cut its output inside an emoji. The half that is left has no UTF-8
     form. It becomes a question mark in an output or in the final message, and a
     JSON escape in each other place, so two ids stay different. JSON joins two such
@@ -247,5 +254,4 @@ def dump(record: Record, path: Path) -> None:
         raise RecordError(path, [str(exc)]) from exc
     if json.loads(raw) != shown:
         raise RecordError(path, ["JSON does not give the same record back"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(raw)
+    atomic_write_text(path, raw.decode("utf-8"))

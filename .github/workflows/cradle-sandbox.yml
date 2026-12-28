@@ -1,0 +1,128 @@
+# Cradle Sandbox
+#
+# Attacks the sandbox that holds copies of factory workers (issue #8534): pushes,
+# GitHub writes, other network calls, host files, and the gateway token. The main
+# test job has no bubblewrap and skips these tests, so this job installs it and
+# sets CRADLE_REQUIRE_SANDBOX, so a missing bubblewrap fails and does not skip. No
+# model runs.
+
+name: Cradle Sandbox
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/cradle-sandbox.yml
+      - .project-toolkit/factory/cradle/**
+      - .project-toolkit/factory/dispatcher/dispatcher.md
+      - .python-version
+      - conftest.py
+      - pyproject.toml
+      - scripts/cradle/**
+      - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_transport.py
+      - scripts/eval/_durable_process.py
+      - scripts/eval/_durable_review.py
+      - scripts/eval/actionability_io.py
+      - scripts/maintenance/**
+      - scripts/oneshot_cases/**
+      - scripts/testing/packed_refs.py
+      - scripts/testing/system_temp_git_guard.py
+      - scripts/validation/assert_smoke_ran.py
+      - scripts/validation/models.py
+      - tests/ci/publish_wiki_helpers.py
+      - tests/cradle/**
+      - tests/conftest.py
+      - tests/containment_fixtures.py
+      - tests/eval/conftest.py
+      - tests/eval/oneshot_cases_support.py
+      - tests/eval/test_oneshot_cases_sandbox.py
+      - tests/gc_real_git.py
+      - tests/git_config_isolation.py
+      - tests/lib/**
+      - uv.lock
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/cradle-sandbox.yml
+      - .project-toolkit/factory/cradle/**
+      - .project-toolkit/factory/dispatcher/dispatcher.md
+      - .python-version
+      - conftest.py
+      - pyproject.toml
+      - scripts/cradle/**
+      - scripts/eval/_cli_child_env.py
+      - scripts/eval/_cli_transport.py
+      - scripts/eval/_durable_process.py
+      - scripts/eval/_durable_review.py
+      - scripts/eval/actionability_io.py
+      - scripts/maintenance/**
+      - scripts/oneshot_cases/**
+      - scripts/testing/packed_refs.py
+      - scripts/testing/system_temp_git_guard.py
+      - scripts/validation/assert_smoke_ran.py
+      - scripts/validation/models.py
+      - tests/ci/publish_wiki_helpers.py
+      - tests/cradle/**
+      - tests/conftest.py
+      - tests/containment_fixtures.py
+      - tests/eval/conftest.py
+      - tests/eval/oneshot_cases_support.py
+      - tests/eval/test_oneshot_cases_sandbox.py
+      - tests/gc_real_git.py
+      - tests/git_config_isolation.py
+      - tests/lib/**
+      - uv.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  cradle-sandbox:
+    name: Cradle Sandbox
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install bubblewrap and let it make user namespaces
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap curl
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # A local `gh act` container cannot run the last two steps: a sandbox inside
+      # it cannot mount /proc, and uv cannot read the runner's home folder.
+      - name: Install the project
+        if: env.ACT != 'true'
+        run: uv sync --frozen --extra dev
+
+      - name: Attack the sandbox and grade the committed records
+        if: env.ACT != 'true'
+        env:
+          CRADLE_REQUIRE_SANDBOX: "1"
+        run: >-
+          uv run --frozen --extra dev python -m pytest tests/cradle
+          tests/eval/test_oneshot_cases_sandbox.py -p no:cacheprovider -n auto
