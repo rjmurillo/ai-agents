@@ -401,14 +401,14 @@ Save to: `.project-toolkit/planning/impact-analysis-security-[feature].md`. Read
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read the repository memory folder that `memory-search` resolves. After assessment, save the finding with the `memory` skill as `security/[component]`. If you cannot run the skill, return the text to the orchestrator.
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After assessment, save the finding with the `memory` skill as `security/[component]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before assessment:**
 
 ```text
 serena/list_memories
 serena/read_memory
-memory_name: "security/[component]"
+memory_name: "[name from the list]"
 ```
 
 ## Security Checklist

@@ -141,7 +141,7 @@ Then provide:
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read the repository memory folder that `memory-search` resolves. After decisions, save the decision with the `memory` skill as `governance/strategic-decision-[topic]`. If you cannot run the skill, return the text to the orchestrator.
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After decisions, save the decision with the `memory` skill as `governance/strategic-decision-[topic]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before strategic decisions:**
 
