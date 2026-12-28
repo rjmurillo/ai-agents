@@ -19,6 +19,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -34,7 +35,12 @@ class _Outcome(TypedDict, total=False):
     head: str
     base: str
     draft: bool
+    number: int | None
     url: str | None
+
+
+# gh prints the URL of the new pull request on its own line.
+_PR_URL = re.compile(r"https://\S+/pull/(\d+)")
 
 
 def _load_sibling(name: str):
@@ -334,7 +340,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Output format. 'json' prints one JSON object on stdout and moves the "
             "progress text to stderr. 'human' and 'auto' print the progress text, "
-            "or the bare path with --prepare-body-file (default: auto)."
+            "or the bare path with --prepare-body-file (default: auto). Every "
+            "format reports the number and the URL of the new PR."
         ),
     )
     return parser
@@ -545,39 +552,68 @@ def _build_gh_args(
 def _create_pr(
     args: argparse.Namespace, head: str, body: str, outcome: _Outcome | None = None
 ) -> int:
-    """Create the pull request and report the result.
+    """Create the pull request and report its number and URL.
 
-    ``gh`` writes the PR URL to its stdout. JSON output captures it, so the URL
-    lands in ``outcome`` and the JSON object stays alone on this process's stdout.
+    ``gh`` writes only the PR URL to its stdout, so the run captures it, prints
+    the number beside it, and records both in ``outcome`` for JSON output.
     """
-    capture = args.output_format == "json"
+    # gh asks for a missing body only when its stdout is a terminal, so that run
+    # keeps the terminal and gh shows the URL there itself.
+    gh_prompts = (
+        not body and not args.body_file and args.output_format != "json" and sys.stdout.isatty()
+    )
     print("Creating PR...")
     sys.stdout.flush()
-    result = subprocess.run(
-        _build_gh_args(args, head, body),
-        input=body if body or args.body_file else None,
-        stdout=subprocess.PIPE if capture else None,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
-    )
-    exit_code = result.returncode
-    if capture and outcome is not None:
-        urls = [line for line in result.stdout.split() if line.startswith("https://")]
-        outcome["url"] = urls[-1] if urls else None
+    timed_out = False
+    try:
+        result = subprocess.run(
+            _build_gh_args(args, head, body),
+            input=body if body or args.body_file else None,
+            stdout=None if gh_prompts else subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        exit_code, printed = result.returncode, result.stdout or ""
+    except subprocess.TimeoutExpired as exc:
+        # POSIX hands back bytes here even when the call asked for text.
+        partial = exc.stdout or ""
+        printed = partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial
+        exit_code = 3
+        timed_out = True
+        print("gh pr create passed its 60 second limit", file=sys.stderr)
+    created = [match for word in printed.split() if (match := _PR_URL.fullmatch(word))]
+    url = created[-1].group(0) if created else None
+    number = int(created[-1].group(1)) if created else None
+    if outcome is not None:
+        outcome["number"] = number
+        outcome["url"] = url
+    if url is None and printed.strip():
+        print(printed.strip())
 
     if exit_code == 0:
         print()
         print("PR created successfully!")
+        if url is None and not gh_prompts:
+            print("WARNING: gh printed no pull request URL", file=sys.stderr)
+        elif url is not None:
+            print(f"PR: number={number} url={url}")
         print()
         print("Next steps:")
         print("  - CI will run additional validations (PR description, QA, security)")
         print("  - Address any validation failures before merge")
         print("  - Wait for required approvals")
     else:
-        print(f"PR creation failed (exit code: {exit_code})", file=sys.stderr)
+        if url is not None:
+            print(f"PR: number={number} url={url}")
+            problem = f"gh created PR #{number}, then failed. Do not create it again"
+        elif timed_out:
+            problem = "PR creation has an unknown result. Look for the PR before a retry"
+        else:
+            problem = "PR creation failed"
+        print(f"{problem} (exit code: {exit_code})", file=sys.stderr)
 
     return exit_code
 

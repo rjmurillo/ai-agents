@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.test_change_request_reviews import HEAD, review_node
 from tests.test_test_pr_merge_ready import (
     _add_failed_required_check,
     _add_unresolved_thread,
@@ -149,9 +150,50 @@ def test_a_failed_ruleset_lookup_on_a_blocked_pr_still_exits_1(ruleset, capsys):
     _check((exit_code, reasons), (1, [_NO_RULESET, _UNKNOWN]))
 
 
-def test_the_query_reads_the_review_decision():
+def test_the_query_reads_the_review_decision_and_reviews():
     with patch("test_pr_merge_ready.gh_graphql", return_value=_payload()) as graphql:
         check_merge_readiness("o", "r", 42)
 
     (query, *_), _ = graphql.call_args
-    _check((query.count("reviewDecision"),), (1,))
+    wanted = ("reviewDecision", "latestOpinionatedReviews(first: 100)")
+    _check([query.count(field) for field in wanted], [1, 1])
+
+
+def _reviewed(decision: str | None, *reviews: dict) -> dict:
+    pr_data = _payload(decision=decision)
+    pr_data["repository"]["pullRequest"].update(
+        headRefOid=HEAD, latestOpinionatedReviews={"nodes": list(reviews)}
+    )
+    return pr_data
+
+
+_NAMED = (
+    f"{_CHANGES}: coderabbitai[bot] review 6094621176 on 9def445636 (stale: head moved past it)"
+)
+_HUMAN = f"{_CHANGES}: octocat review 7 on e28f64baf5 (fresh: on the current head)"
+_NEXT_STEP = ". Run detect_stale_bot_review.py for the next step"
+
+
+@pytest.mark.parametrize(
+    ("pr_data", "expected"),
+    [
+        pytest.param(
+            _reviewed("CHANGES_REQUESTED", review_node()),
+            [_NAMED + _NEXT_STEP, _UNKNOWN],
+            id="stale-bot",
+        ),
+        pytest.param(
+            _reviewed(
+                "CHANGES_REQUESTED",
+                review_node(login="octocat", kind="User", commit=HEAD, review_id="7"),
+            ),
+            [_HUMAN, _UNKNOWN],
+            id="human-has-no-bot-step",
+        ),
+        pytest.param(_reviewed("CHANGES_REQUESTED"), [_CHANGES, _UNKNOWN], id="none-listed"),
+        pytest.param(_reviewed("APPROVED", review_node("APPROVED")), [_UNKNOWN], id="approved"),
+        pytest.param(_reviewed(None, review_node("COMMENTED")), [_UNKNOWN], id="commented"),
+    ],
+)
+def test_a_change_request_names_the_review(pr_data: dict, expected: list[str]) -> None:
+    _check(_verdict(pr_data), (expected, False))
