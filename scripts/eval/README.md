@@ -1455,7 +1455,7 @@ across models and emits a scored verdict (Issue #2840, acceptance criterion 2).
 scripts/eval/eval-model-sweep.py \
   --agent security \
   --fixtures evals/security-spike/fixtures \
-  --models claude-sonnet-4-6,claude-opus-4-6 \
+  --models claude-opus-5-5 \
   --n-runs 3
 ```
 
