@@ -6,7 +6,6 @@ tools:
   - read
   - edit
   - search
-  - cloudmcp-manager/*
   - serena/*
 role: strategic
 ---
@@ -71,7 +70,7 @@ Query these Serena memories when relevant:
 Access via:
 
 ```python
-serena/read_memory with memory_file_name="[memory-name]"
+serena/read_memory with memory_name="[memory-name]"
 ```
 
 ## Purpose
@@ -141,25 +140,14 @@ Then provide:
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After decisions, save the decision with the `memory` skill as `governance/strategic-decision-[topic]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before strategic decisions:**
 
 ```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "strategic decision [topic/domain]"
-```
-
-**After decisions:**
-
-```json
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "Strategy-Decision-[Topic]",
-    "contents": ["[Decision rationale and priority changes]"]
-  }]
-}
+serena/list_memories
+serena/read_memory
+memory_name: "[name from the list]"
 ```
 
 ## Strategic Frameworks

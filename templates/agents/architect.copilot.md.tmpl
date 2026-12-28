@@ -40,7 +40,7 @@ Query these Serena memories when relevant:
 Access via:
 
 ```python
-serena/read_memory with memory_file_name="[memory-name]"
+serena/read_memory with memory_name="[memory-name]"
 ```
 
 {{> architect-reference-loading}}
@@ -145,26 +145,14 @@ When reviewing an ADR exception request, apply Chesterton's Fence analysis per A
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After design, return the decision note to the orchestrator, which saves it with the `memory` skill as `adr/adr-[number]-[topic]`. The memory folder is outside your edit scope, so "Store decision in memory" below means this return.
 
 **Before design:**
 
 ```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "architecture decisions [component/topic]"
-```
-
-**After design:**
-
-```json
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "ADR-[Number]",
-    "entityType": "Decision",
-    "observations": ["[Decision rationale and context]"]
-  }]
-}
+serena/list_memories
+serena/read_memory
+memory_name: "[name from the list]"
 ```
 
 ## Strategic Architecture Principles

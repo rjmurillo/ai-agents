@@ -16,7 +16,7 @@
     "icon": "terminal"
   },
   "knowledge": {
-    "tools": ["cloudmcp-manager/*", "serena/*", "memory"],
+    "tools": ["serena/*", "memory"],
     "description": "Cross-session memory and knowledge persistence",
     "icon": "database"
   },

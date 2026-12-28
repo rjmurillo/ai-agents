@@ -7,7 +7,6 @@ tools:
   - read
   - edit
   - search
-  - cloudmcp-manager/*
   - serena/*
 role: executor
 isolation_required: true
@@ -569,25 +568,12 @@ Result: PASS | FAIL
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read `.serena/memories` when that folder exists, else the repository notes folder. After testing, save the pattern with the `memory` skill as `testing/pattern-[topic]`. If you cannot run the skill, return the text to the orchestrator.
 
-**Before test strategy:**
+**Before testing:**
 
-```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "QA patterns [component/feature]"
-```
-
-**After verification:**
-
-```json
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "Pattern-QA-[Component]",
-    "contents": ["[Test patterns and verification results]"]
-  }]
-}
+```bash
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "test strategies [feature/component]"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 ## Constraints
