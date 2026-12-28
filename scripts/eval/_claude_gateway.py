@@ -17,10 +17,12 @@ import os
 import re
 import ssl
 import threading
+from bisect import bisect_right
 from concurrent.futures import Future
+from functools import lru_cache
 from typing import IO, TYPE_CHECKING, override
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_to_bytes, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     ProxyHandler,
@@ -34,7 +36,7 @@ from _cli_credentials import STEP_GATEWAY, ResolvedCredential
 from _eval_errors import GatewayUnusableError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from http.client import HTTPMessage
 
 __all__ = [
@@ -105,14 +107,11 @@ _PLAIN_HEADERS = frozenset(
 )
 
 
-#: One percent-encoded byte. A peer can change the case of its hex digits.
-_PERCENT_BYTE = re.compile(r"%[0-9A-Fa-f]{2}")
-
-#: What JavaScript `encodeURIComponent` leaves as it is, and `quote` does not.
-_JS_UNQUOTED = "!'()*"
-
-#: What a Go JSON encoder also escapes.
-_GO_ESCAPES = str.maketrans({"&": r"\u0026", "<": r"\u003c", ">": r"\u003e"})
+#: One percent-encoded byte or one JSON escape, a surrogate pair as one.
+_ESCAPE = re.compile(
+    rb"%[0-9A-Fa-f]{2}|\\u[dD][89abAB][0-9A-Fa-f]{2}\\u[dD][c-fC-F][0-9A-Fa-f]{2}"
+    rb"|\\u[0-9A-Fa-f]{4}|\\[\"\\/bfnrt]"
+)
 
 
 def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
@@ -128,6 +127,7 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
         name, _, value = line.partition(":")
         if name.strip().lower() not in _PLAIN_HEADERS:
             parts += [word.rstrip(";,") for word in value.split()]
+            parts += re.findall(r'"([^"]+)"', value)
             pairs = re.split(r"[\s;,]+", value)
             parts += [pair.partition("=")[2].strip('"') for pair in pairs]
     raw = env.get(BASE_URL_ENV, "").strip()
@@ -140,32 +140,49 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
     hidden += [part.partition("=")[2] if "=" in part else part for part in url.query.split("&")]
-    hidden += [value for _, value in parse_qsl(url.query)]
+    values = [value for _, value in parse_qsl(url.query)]
+    hidden += values + [value.replace(" ", "+") for value in values]
     return parts + hidden + [unquote(part) for part in hidden]
 
 
-def _spellings(secret: str) -> set[str]:
-    """List the ways a peer can echo a secret.
+@lru_cache(maxsize=1024)
+def _decode(escape: bytes) -> bytes:
+    if escape.startswith(b"%"):
+        return bytes.fromhex(escape[1:].decode())
+    text: str = json.loads(b'"' + escape + b'"')
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _unescape(data: bytes) -> tuple[bytes, list[tuple[int, int]]]:
+    """Decode each percent-encoded byte and each JSON escape once.
 
     Returns:
-        The secret as it is, percent-encoded with either hex case, and escaped
-        in JSON as Python, JavaScript, PHP and Go write it.
+        The decoded bytes, and pairs of a position there and its position in
+        `data`, one pair at each end of an escape.
     """
-    escaped = json.dumps(secret)[1:-1]
-    readable = json.dumps(secret, ensure_ascii=False)[1:-1]
-    forms = {
-        secret,
-        quote(secret, safe="", errors="surrogateescape"),
-        quote(secret, safe=_JS_UNQUOTED, errors="surrogateescape"),
-        escaped,
-        escaped.replace("/", "\\/"),
-        escaped.translate(_GO_ESCAPES),
-        readable,
-        readable.translate(_GO_ESCAPES),
-    }
-    lower = {_PERCENT_BYTE.sub(lambda byte: byte[0].lower(), form) for form in forms}
-    upper = {_PERCENT_BYTE.sub(lambda byte: byte[0].upper(), form) for form in forms}
-    return forms | lower | upper
+    pieces: list[bytes] = []
+    marks = [(0, 0)]
+    size = last = 0
+    for match in _ESCAPE.finditer(data):
+        decoded = _decode(match[0])
+        pieces += [data[last : match.start()], decoded]
+        size += match.start() - last
+        last = match.end()
+        marks += [(size, match.start()), (size + len(decoded), last)]
+        size += len(decoded)
+    return b"".join([*pieces, data[last:]]), marks
+
+
+def _find_all(data: bytes, wanted: bytes) -> Iterator[tuple[int, int]]:
+    """Find a secret in a text.
+
+    Yields:
+        The start and the end of each match.
+    """
+    start = data.find(wanted)
+    while start >= 0:
+        yield start, start + len(wanted)
+        start = data.find(wanted, start + len(wanted))
 
 
 def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -> str:
@@ -177,11 +194,32 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
     Returns:
         `text` with `[redacted]` in place of each one.
     """
-    found = {part for part in _gateway_secrets(environ) if len(part) >= _MIN_SECRET_LENGTH}
-    forms = {form for part in found for form in _spellings(part)}
-    for form in sorted(forms, key=len, reverse=True):
-        text = text.replace(form, "[redacted]")
-    return text
+    secrets = {
+        part.encode("utf-8", "surrogatepass")
+        for part in _gateway_secrets(environ)
+        if len(part) >= _MIN_SECRET_LENGTH
+    }
+    if not secrets:
+        return text
+    data = text.encode("utf-8", "surrogatepass")
+    # Search the decoded text, so no spelling of a secret needs its own case. A
+    # secret that itself holds an escape can come back with that escape decoded.
+    decoded, marks = _unescape(data)
+    spans = [span for secret in secrets for span in _find_all(data, secret)]
+    looks = {look for part in secrets for look in (_unescape(part)[0], unquote_to_bytes(part))}
+    for secret in secrets | looks:
+        if len(secret) < _MIN_SECRET_LENGTH:
+            continue
+        for ends in _find_all(decoded, secret):
+            near = [marks[bisect_right(marks, (end, len(data))) - 1] for end in ends]
+            start, stop = (mark[1] + end - mark[0] for mark, end in zip(near, ends, strict=True))
+            spans.append((start, stop))
+    pieces, last = [], 0
+    for start, stop in sorted(spans):
+        if start >= last:
+            pieces += [data[last:start], b"[redacted]"]
+        last = max(last, stop)
+    return b"".join([*pieces, data[last:]]).decode("utf-8", "surrogatepass")
 
 
 def redact_gateway_values(value: object) -> object:

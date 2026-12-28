@@ -365,6 +365,13 @@ def _with_headers(headers: str) -> dict[str, str]:
         (_with_headers("Cookie: session=cookie-secret; a=b"), "cookie-secret"),
         (_with_headers('Authorization: Key id="k1",sig="sig-secret";a=b'), "sig-secret"),
         (_with_headers("x: inner-secret"), "outer-inner-secret-end"),
+        (_with_headers("x: end-of-it"), "outer-inner-secret-end-of-it"),
+        (_with_headers('Authorization: Key token="a,quoted-key"'), "a,quoted-key"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?a~query-key"}, "a%7Equery-key"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%20query%20key"}, "a+query+key"),
+        ({"ANTHROPIC_AUTH_TOKEN": "tok/en\U0001f511&key"}, r"tok%2Fen\ud83d\udd11\u0026key"),
+        ({"ANTHROPIC_AUTH_TOKEN": r"new\token\key"}, r"new\token\key new\\token\\key"),
+        ({"ANTHROPIC_AUTH_TOKEN": r"new%41token\key"}, r"new%41token\\key"),
     ],
 )
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
@@ -382,6 +389,15 @@ def test_a_near_match_of_a_backslash_run_is_fast() -> None:
 
     expect_equal(seen, text)
     expect(time.monotonic() - start < 1, "the redaction took a second or more")
+
+
+def test_only_the_secret_leaves_an_escaped_text() -> None:
+    env = {"ANTHROPIC_AUTH_TOKEN": "new/token-key"}
+    text = r'{"a\u00e9": "50%25 \"%s\" C:\\%s \u00e9"} caf\u00e9'
+
+    for echo in ("new/token-key", r"new\/token-key", "new%2Ftoken-key"):
+        seen = gateway.redact_gateway_secrets(text.replace("%s", echo), env)
+        expect_equal(seen, text.replace("%s", "[redacted]"))
 
 
 def test_a_header_that_no_child_gets_changes_no_text() -> None:
