@@ -215,7 +215,9 @@ provider for model`, and `claude-sonnet-5` gave `credit balance is too low`.
 
 Before the first call the runner checks that the hub answers, without sending
 the token. A stopped hub, a hung hub, or a URL with no scheme stops the run in
-about 5 seconds, and no retry repeats it. Behind a proxy only the URL is checked.
+about 5 seconds, and no retry repeats it. The check goes through an exported
+`HTTP_PROXY` or `HTTPS_PROXY`, as the CLI does. Behind a SOCKS or TLS proxy, or
+`ALL_PROXY` alone, only the URL is checked.
 
 A gateway run is not a direct subscription run: the gateway decides which
 account pays. The JSON report (stdout, or the `--output` file) says so in its

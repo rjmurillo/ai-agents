@@ -565,6 +565,10 @@ class AnthropicAPIAdapter:
             except Exception as exc:  # broad on purpose: categorize then decide
                 category = _categorize_error(exc)
                 latency_ms = (self._clock() - attempt_start) * 1000.0
+                if isinstance(exc, GatewayUnusableError):
+                    # This text names a host and variables, never a value, and
+                    # says what to fix. Other exception text stays unprinted.
+                    print(f"error: {exc}", file=sys.stderr)
                 _emit_log(
                     {
                         "fixture_id": fixture_id,

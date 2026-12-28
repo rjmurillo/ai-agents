@@ -290,10 +290,7 @@ def validate(
     }
 
 
-SUBSCRIPTION_PROVIDERS = ("claude-cli", "codex-cli", "copilot-cli")
-
-
-def _cost_note(provider: str, transport: dict[str, Any] | None, resumed_rows: int = 0) -> str:
+def _cost_note(transport: dict[str, Any] | None, resumed_rows: int = 0) -> str:
     """Who paid for the calls of this invocation. No dollar figure is computed here.
 
     `transport` is None when no call ran, so the note names no payer. A
@@ -307,7 +304,7 @@ def _cost_note(provider: str, transport: dict[str, Any] | None, resumed_rows: in
             f"{PAYER_GATEWAY} at {transport['endpoint_host']} decides the bill; "
             "dollars not reported"
         )
-    elif provider in SUBSCRIPTION_PROVIDERS:
+    elif transport["payer"] == "subscription":
         note = "subscription CLI, no metered spend; dollars not reported"
     else:
         note = "metered API; dollars not computed by this harness, see output_tokens"
@@ -337,7 +334,7 @@ def build_meta(
         "output_tokens": usage.output_tokens if usage else None,
         "resumed_rows": resumed_rows,
         "transport": transport,
-        "cost": _cost_note(provider, transport, resumed_rows),
+        "cost": _cost_note(transport, resumed_rows),
     }
 
 

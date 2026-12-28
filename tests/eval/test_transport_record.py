@@ -296,21 +296,22 @@ def test_the_catch_rate_cost_note_names_a_gateway_run(gateway_env: pytest.Monkey
     gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
     run_once(gateway_env)
 
-    note = _catch_rate_cli()._cost_note("claude-cli", transport.transport_record())
+    note = _catch_rate_cli()._cost_note(transport.transport_record())
 
     assert note.startswith("gateway at 127.0.0.1:8319")
     assert "no metered spend" not in note
     assert GATEWAY_TOKEN not in note
 
 
+@pytest.mark.parametrize("name", ["claude-cli", "claude-subscription"])
 def test_the_catch_rate_cost_note_keeps_the_seat_wording_for_a_direct_run(
-    clean_env: pytest.MonkeyPatch,
+    clean_env: pytest.MonkeyPatch, name: str
 ) -> None:
-    clean_env.setenv("EVAL_PROVIDER", "claude-cli")
+    clean_env.setenv("EVAL_PROVIDER", name)
     clean_env.setenv("CLAUDE_CODE_OAUTH_TOKEN", OAUTH_TOKEN)
     run_once(clean_env)
 
-    assert _catch_rate_cli()._cost_note("claude-cli", transport.transport_record()) == (
+    assert _catch_rate_cli()._cost_note(transport.transport_record()) == (
         "subscription CLI, no metered spend; dollars not reported"
     )
 
@@ -321,7 +322,7 @@ def test_the_catch_rate_cost_note_names_no_payer_when_no_call_ran(
     """A rescore reads stored rows, so this shell cannot say who paid for them."""
     gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
 
-    note = _catch_rate_cli()._cost_note("claude-cli", None, 3)
+    note = _catch_rate_cli()._cost_note(None, 3)
 
     assert note == "no completed model call in this run, so no payer is recorded"
     assert transport.reported_transport(calls=0) is None
@@ -331,10 +332,29 @@ def test_the_catch_rate_cost_note_leaves_resumed_rows_out(gateway_env: pytest.Mo
     gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
     run_once(gateway_env)
 
-    note = _catch_rate_cli()._cost_note("claude-cli", transport.transport_record(), 3)
+    note = _catch_rate_cli()._cost_note(transport.transport_record(), 3)
 
     assert note.startswith("gateway at 127.0.0.1:8319")
     assert note.endswith("covers new calls only, not the 3 resumed rows")
+
+
+@pytest.mark.parametrize(
+    ("provider", "env", "host"),
+    [
+        ("openai", {}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": ""}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": "http://127.0.0.1:8319/v1"}, "127.0.0.1:8319"),
+        ("copilot-api", {"COPILOT_API_BASE_URL": "https://u:pw@hub.example/v1"}, "hub.example"),
+        ("copilot-api", {}, None),
+    ],
+)
+def test_an_openai_compatible_run_names_its_host(
+    provider: str, env: dict[str, str], host: str | None
+) -> None:
+    record = transport.transport_record(env, provider=provider)
+
+    assert record["endpoint_host"] == host
+    assert "pw" not in str(record)
 
 
 # --- inherited settings (issue #7649) -----------------------------------------

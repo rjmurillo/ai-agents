@@ -13,11 +13,19 @@ import os
 import sys
 
 from _billing_matrix import PAYER_GATEWAY, cell_for_provider
-from _claude_gateway import DEFAULT_ENDPOINT_HOST, endpoint_host, gateway_configured
+from _claude_gateway import DEFAULT_ENDPOINT_HOST, endpoint_host, gateway_configured, url_host
 from _cli_credentials import STEP_GATEWAY, recorded_settings, recorded_steps
-from _providers import is_default_anthropic
+from _http_providers import OPENAI_API_BASE_URL
+from _providers import COPILOT_API_BASE_URL_ENV, is_default_anthropic
 
 __all__ = ["reported_transport", "transport_line", "transport_record"]
+
+#: The variable that names the endpoint of each OpenAI-compatible cell, and the
+#: URL its factory in `_providers` uses without one. `copilot-api` has none.
+_BASE_URL_CELLS = {
+    "openai": ("OPENAI_BASE_URL", OPENAI_API_BASE_URL),
+    "copilot-api": (COPILOT_API_BASE_URL_ENV, ""),
+}
 
 
 def transport_record(
@@ -53,6 +61,10 @@ def transport_record(
         # The urllib claude/api transport posts to this host whatever
         # ANTHROPIC_BASE_URL says (`_anthropic_api.py`).
         host = DEFAULT_ENDPOINT_HOST
+    elif cell is not None and cell.provider in _BASE_URL_CELLS:
+        name, default = _BASE_URL_CELLS[cell.provider]
+        url = env.get(name, "").strip() or default
+        host = url_host(url) if url else None
     payer = PAYER_GATEWAY if gateway else (cell.payer if cell is not None else None)
     return {
         "provider": cell.provider if cell is not None else selected or None,

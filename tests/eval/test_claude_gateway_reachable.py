@@ -8,14 +8,16 @@ belong to the test, so a hub on this machine changes nothing.
 from __future__ import annotations
 
 import socket
+import ssl
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.error import URLError
 
 import pytest
 
@@ -80,6 +82,35 @@ def closed_port() -> int:
     return port
 
 
+@pytest.fixture
+def replies_with() -> Iterator[Callable[[bytes], int]]:
+    """Start a peer that reads one request, sends these bytes, and closes."""
+    servers: list[socket.socket] = []
+
+    def start(reply: bytes) -> int:
+        server = socket.create_server(("127.0.0.1", 0))
+        servers.append(server)
+
+        def serve() -> None:
+            while True:
+                try:
+                    peer, _ = server.accept()
+                except OSError:
+                    return
+                with peer:
+                    peer.recv(4096)
+                    peer.sendall(reply)
+
+        threading.Thread(target=serve, daemon=True).start()
+        port: int = server.getsockname()[1]
+        return port
+
+    yield start
+    for server in servers:
+        server.shutdown(socket.SHUT_RDWR)
+        server.close()
+
+
 def test_a_hub_that_answers_passes_and_sees_no_token(hub_env: pytest.MonkeyPatch) -> None:
     _Refuses.seen = []
     server = HTTPServer(("127.0.0.1", 0), _Refuses)
@@ -128,8 +159,8 @@ def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatc
     """Runners call from many threads. Each must fail, and one check must do."""
     checks: list[str] = []
 
-    def no_answer(_scheme: str, host: str, _port: int | None, _timeout: float) -> bool:
-        checks.append(host)
+    def no_answer(address: str, _proxy: str | None, _timeout: float) -> bool:
+        checks.append(address)
         time.sleep(0.05)
         return False
 
@@ -142,18 +173,44 @@ def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatc
     with ThreadPoolExecutor(8) as pool:
         assert all(pool.map(call, range(24)))
 
-    assert checks == ["127.0.0.1"]
+    assert checks == ["http://127.0.0.1:8319"]
 
 
-def test_an_https_gateway_needs_an_open_port(
-    hub_env: pytest.MonkeyPatch, silent_port: int, closed_port: int
+def test_a_hub_that_closes_without_a_reply_is_down(
+    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
 ) -> None:
-    hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{silent_port}")
-    gateway.require_reachable_gateway(timeout=1)
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{replies_with(b'')}")
 
-    hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{closed_port}")
     with pytest.raises(errors.GatewayUnusableError, match="no answer"):
         gateway.require_reachable_gateway(timeout=1)
+
+
+@pytest.mark.parametrize("state", ["hung", "stopped", "closes"])
+def test_an_https_gateway_that_does_not_reply_is_down(
+    hub_env: pytest.MonkeyPatch,
+    silent_port: int,
+    closed_port: int,
+    replies_with: Callable[[bytes], int],
+    state: str,
+) -> None:
+    ports = {"hung": silent_port, "stopped": closed_port, "closes": replies_with(b"")}
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{ports[state]}")
+
+    with pytest.raises(errors.GatewayUnusableError, match="no answer"):
+        gateway.require_reachable_gateway(timeout=0.2)
+
+
+def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatch) -> None:
+    """The CLI may trust a private CA, so this check must not refuse the run."""
+
+    class _Untrusted:
+        def open(self, *_args: object, **_kwargs: object) -> None:
+            raise URLError(ssl.SSLCertVerificationError(1, "self-signed certificate"))
+
+    hub_env.setattr(gateway, "build_opener", lambda *_: _Untrusted())
+    hub_env.setenv("ANTHROPIC_BASE_URL", "https://hub.example")
+
+    gateway.require_reachable_gateway()
 
 
 @pytest.mark.parametrize(
@@ -176,28 +233,71 @@ def test_a_url_without_a_scheme_or_host_says_why(hub_env: pytest.MonkeyPatch, ur
         gateway.require_reachable_gateway()
 
 
-@pytest.mark.parametrize(("no_proxy", "stopped"), [("", False), ("127.0.0.1,localhost", True)])
-def test_a_proxied_gateway_is_not_checked_directly(
-    hub_env: pytest.MonkeyPatch, closed_port: int, no_proxy: str, stopped: bool
-) -> None:
-    """The CLI reaches it through the proxy, so a direct check proves nothing."""
-    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{closed_port}")
-    hub_env.setenv("HTTP_PROXY", "http://proxy.example:3128")
-    hub_env.setenv("NO_PROXY", no_proxy)
+_UNAUTHORIZED = b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"
+_BAD_GATEWAY = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
 
-    if stopped:
-        with pytest.raises(errors.GatewayUnusableError):
-            gateway.require_reachable_gateway()
-    else:
-        gateway.require_reachable_gateway()
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+@pytest.mark.parametrize("proxy_reply", [_BAD_GATEWAY, None])
+def test_a_hub_the_proxy_cannot_reach_is_down(
+    hub_env: pytest.MonkeyPatch,
+    closed_port: int,
+    replies_with: Callable[[bytes], int],
+    scheme: str,
+    proxy_reply: bytes | None,
+) -> None:
+    port = closed_port if proxy_reply is None else replies_with(proxy_reply)
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"{scheme}://hub.example")
+    hub_env.setenv(f"{scheme.upper()}_PROXY", f"http://user:proxy-secret@127.0.0.1:{port}")
+
+    with pytest.raises(errors.GatewayUnusableError, match="through the proxy") as excinfo:
+        gateway.require_reachable_gateway(timeout=1)
+
+    assert "NO_PROXY" in str(excinfo.value)
+    assert "proxy-secret" not in str(excinfo.value)
+
+
+def test_a_hub_that_answers_through_the_proxy_passes(
+    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
+) -> None:
+    hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
+    hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
+
+    gateway.require_reachable_gateway(timeout=1)
+
+
+def test_no_proxy_makes_the_check_direct(
+    hub_env: pytest.MonkeyPatch, closed_port: int, replies_with: Callable[[bytes], int]
+) -> None:
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
+    hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{closed_port}")
+    hub_env.setenv("NO_PROXY", "127.0.0.1,localhost")
+
+    gateway.require_reachable_gateway(timeout=1)
+
+
+@pytest.mark.parametrize(
+    ("name", "proxy"),
+    [("HTTP_PROXY", "socks5://127.0.0.1:1"), ("ALL_PROXY", "http://127.0.0.1:1")],
+)
+def test_a_proxy_this_check_cannot_use_leaves_the_run_alone(
+    hub_env: pytest.MonkeyPatch, name: str, proxy: str
+) -> None:
+    hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
+    hub_env.setenv(name, proxy)
+
+    gateway.require_reachable_gateway(timeout=1)
 
 
 def test_a_child_without_the_proxy_gets_a_direct_check(
-    hub_env: pytest.MonkeyPatch, closed_port: int, tmp_path: Path
+    hub_env: pytest.MonkeyPatch,
+    closed_port: int,
+    replies_with: Callable[[bytes], int],
+    tmp_path: Path,
 ) -> None:
     """The skill harness drops the proxy names, so its child connects directly."""
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{closed_port}")
-    hub_env.setenv("HTTP_PROXY", "http://proxy.example:3128")
+    hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
     provider = _claude_cli._ClaudeCLIProvider()
     step = gateway.ResolvedCredential(gateway.STEP_GATEWAY)
 
@@ -215,8 +315,8 @@ def _adapter_failure(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[float]]
     return adapter.call_model("Say PONG", MODEL, "F1", "agent", 1), waits
 
 
-def test_the_retry_loop_tries_a_stopped_hub_once(
-    hub_env: pytest.MonkeyPatch, closed_port: int
+def test_the_retry_loop_tries_a_stopped_hub_once_and_says_why(
+    hub_env: pytest.MonkeyPatch, closed_port: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{closed_port}")
 
@@ -224,6 +324,9 @@ def test_the_retry_loop_tries_a_stopped_hub_once(
 
     assert result.outcome == "error"
     assert waits == []
+    logged = capsys.readouterr().err
+    assert f"no answer from 127.0.0.1:{closed_port}" in logged
+    assert GATEWAY_TOKEN not in logged
 
 
 def test_the_retry_loop_tries_a_vanished_pair_once(hub_env: pytest.MonkeyPatch) -> None:

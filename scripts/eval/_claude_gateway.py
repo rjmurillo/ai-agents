@@ -14,11 +14,19 @@ from __future__ import annotations
 import http.client
 import os
 import re
-import socket
+import ssl
 import threading
 from collections.abc import Mapping
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import getproxies_environment, proxy_bypass
+from urllib.request import (
+    HTTPRedirectHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+    getproxies_environment,
+    proxy_bypass,
+)
 
 from _cli_credentials import STEP_GATEWAY, ResolvedCredential
 from _eval_errors import GatewayUnusableError
@@ -31,6 +39,7 @@ __all__ = [
     "gateway_configured",
     "gateway_preempt",
     "require_reachable_gateway",
+    "url_host",
     "usable_base_url",
 ]
 
@@ -48,9 +57,13 @@ UNPARSEABLE_HOST = "unparseable"
 #: Seconds a gateway gets to answer before the run stops.
 PROBE_TIMEOUT_SECONDS = 5.0
 
-#: Whether each base URL answered in this process. A run asks each one once,
-#: so a hung hub costs one timeout and not one per call.
-_ANSWERED: dict[str, bool] = {}
+#: What a proxy sends when the host behind it does not answer.
+_PROXY_GOT_NO_ANSWER = frozenset({502, 503, 504})
+
+#: Whether each base URL answered in this process, directly or through the
+#: proxy. A run asks each one once, so a hung hub costs one timeout and not one
+#: per call.
+_ANSWERED: dict[tuple[str, bool], bool] = {}
 _PROBE_LOCK = threading.Lock()
 
 
@@ -67,15 +80,18 @@ def gateway_preempt(environ: Mapping[str, str]) -> ResolvedCredential | None:
 
 
 def endpoint_host(environ: Mapping[str, str]) -> str:
-    """The host, with port, a `claude-cli` run reaches. Never the token or path.
+    """The host, with port, a `claude-cli` run reaches. Never the token or path."""
+    raw = environ.get(BASE_URL_ENV, "").strip()
+    return url_host(raw) if raw else DEFAULT_ENDPOINT_HOST
+
+
+def url_host(raw: str) -> str:
+    """The host, with port, that a URL names, for a report.
 
     Userinfo in the URL is dropped, so a credential embedded there is not
-    recorded. An unparseable base URL reads as `unparseable`, not as the
-    default host, because the default would misstate where the run went.
+    recorded. An unparseable URL reads as `unparseable`, not as a default
+    host, because the default would misstate where the run went.
     """
-    raw = environ.get(BASE_URL_ENV, "").strip()
-    if not raw:
-        return DEFAULT_ENDPOINT_HOST
     try:
         parts = urlsplit(raw)
         host = parts.hostname
@@ -102,28 +118,42 @@ def usable_base_url(environ: Mapping[str, str]) -> bool:
     return parts.scheme in ("http", "https") and re.search(r"[\s\x00-\x1f\x7f]", raw) is None
 
 
-def _answers(scheme: str, host: str, port: int | None, timeout: float) -> bool:
-    """True when something at the address answers. Sends no credential.
+class _NoRedirect(HTTPRedirectHandler):
+    """A redirect is an answer. To follow it would check another host."""
 
-    Over plain HTTP any reply counts, because a hung hub still accepts the
-    connection. Over TLS an open port counts: the CLI may trust a private CA
-    that Python does not, so a handshake here could refuse a working gateway.
+    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
+        return None
+
+
+def _answers(address: str, proxy: str | None, timeout: float) -> bool:
+    """True when the gateway at `address` replies. Sends no gateway credential.
+
+    An open port is not a reply, because a hung hub still accepts connections.
+    A failed TLS check is a reply: the CLI may trust a private CA or hold a
+    client certificate that this process does not.
     """
+    scheme = urlsplit(address).scheme
+    opener = build_opener(ProxyHandler({scheme: proxy} if proxy else {}), _NoRedirect)
     try:
-        if scheme == "https":
-            socket.create_connection((host, port or 443), timeout=timeout).close()
-            return True
-        connection = http.client.HTTPConnection(host, port or 80, timeout=timeout)
-        try:
-            connection.request("HEAD", "/")
-            connection.getresponse()
-        finally:
-            connection.close()
+        opener.open(Request(address, method="HEAD"), timeout=timeout).close()
+    except HTTPError as exc:
+        return proxy is None or exc.code not in _PROXY_GOT_NO_ANSWER
+    except http.client.RemoteDisconnected:
+        return False
     except http.client.HTTPException:
         return True
-    except OSError:
-        return False
+    except OSError as exc:
+        cause = exc.reason if isinstance(exc, URLError) else exc
+        return isinstance(cause, ssl.SSLError) and not isinstance(cause, ssl.SSLEOFError)
     return True
+
+
+def _is_http_proxy(proxy: str | None) -> bool:
+    """True for a proxy this process can use: `http://host` or a bare host."""
+    if proxy is None:
+        return False
+    scheme, separator, _ = proxy.partition("://")
+    return not separator or scheme.lower() == "http"
 
 
 def require_reachable_gateway(
@@ -132,10 +162,11 @@ def require_reachable_gateway(
     """Raise `GatewayUnusableError` when the exported gateway cannot take a call.
 
     It stops a base URL with no `http://` or `https://`, and a hub that does
-    not answer. Behind a proxy it checks only the URL: the CLI goes through the
-    proxy, so a direct connection from here proves nothing. Pass
-    `child_has_proxy=False` when the child does not get the proxy variables: it
-    connects directly, so the check does too.
+    not answer. The check takes the way the CLI takes, so it goes through an
+    exported `HTTP_PROXY` or `HTTPS_PROXY`. A SOCKS or TLS proxy, or
+    `ALL_PROXY` alone, gets the URL check only. Pass `child_has_proxy=False`
+    when the child does not get the proxy variables: it connects directly, so
+    the check does too.
     """
     if not usable_base_url(os.environ):
         raise GatewayUnusableError(
@@ -143,18 +174,22 @@ def require_reachable_gateway(
             "https:// and name a host."
         )
     shown = endpoint_host(os.environ)
-    parts = urlsplit(os.environ[BASE_URL_ENV].strip())
+    scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
     proxies = getproxies_environment() if child_has_proxy else {}
-    if (parts.scheme in proxies or "all" in proxies) and not proxy_bypass(shown):
+    proxied = (scheme in proxies or "all" in proxies) and not proxy_bypass(shown)
+    proxy = proxies.get(scheme) if proxied else None
+    if proxied and not _is_http_proxy(proxy):
         return
-    address = f"{parts.scheme}://{shown}"
+    key = (f"{scheme}://{shown}", proxied)
     with _PROBE_LOCK:
-        if address not in _ANSWERED:
-            _ANSWERED[address] = _answers(parts.scheme, parts.hostname or "", parts.port, timeout)
-        answered = _ANSWERED[address]
+        if key not in _ANSWERED:
+            _ANSWERED[key] = _answers(key[0], proxy, timeout)
+        answered = _ANSWERED[key]
     if not answered:
+        way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
+        hint = "add the host to NO_PROXY, " if proxied else ""
         raise GatewayUnusableError(
-            f"Claude gateway network error: no answer from {shown} within {timeout:g}s. "
-            f"Start the gateway, or unset {BASE_URL_ENV} and {AUTH_TOKEN_ENV} to use "
+            f"Claude gateway network error: no answer from {shown}{way} within {timeout:g}s. "
+            f"Start the gateway, {hint}or unset {BASE_URL_ENV} and {AUTH_TOKEN_ENV} to use "
             "another credential."
         )
