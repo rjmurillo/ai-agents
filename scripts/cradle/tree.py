@@ -128,7 +128,8 @@ class Limit(NamedTuple):
 def held_interrupt() -> Generator[threading.Event]:
     """Turn the first Ctrl+C into a flag, so a paid run can still write its record.
 
-    A second Ctrl+C stops the command at once.
+    A second Ctrl+C stops the command at once. A shell makes a command in the background
+    ignore Ctrl+C, and that stays so.
 
     Yields:
         The flag.
@@ -140,7 +141,9 @@ def held_interrupt() -> Generator[threading.Event]:
             raise KeyboardInterrupt
         stop.set()
 
-    before = signal.signal(signal.SIGINT, press)
+    before = signal.getsignal(signal.SIGINT)
+    if before != signal.SIG_IGN:
+        signal.signal(signal.SIGINT, press)
     try:
         yield stop
     finally:
@@ -153,6 +156,8 @@ async def _wait_for(command: Sequence[str], limit: Limit, setup: Setup) -> int |
     Returns:
         The exit code, or None when the host stopped the command.
     """
+    if limit.reached():
+        return None
     process = await asyncio.create_subprocess_exec(
         *command,
         stdin=setup.stdin,
@@ -165,14 +170,16 @@ async def _wait_for(command: Sequence[str], limit: Limit, setup: Setup) -> int |
     )
     end = asyncio.ensure_future(process.wait())
     late = time.monotonic() + limit.seconds
-    while not (end.done() or limit.reached()) and (left := late - time.monotonic()) > 0:
-        await asyncio.wait({end}, timeout=min(left, STOP_CHECK_SECONDS))
-    stopped = not end.done()
-    if stopped:
-        with suppress(ProcessLookupError):
-            process.kill()
-        await end
-    return None if stopped else end.result()
+    try:
+        while not (end.done() or limit.reached()) and (left := late - time.monotonic()) > 0:
+            await asyncio.wait({end}, timeout=min(left, STOP_CHECK_SECONDS))
+        return end.result() if end.done() else None
+    finally:
+        # A second Ctrl+C comes this way too, and nothing else would stop the command.
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            await end
 
 
 def launch(

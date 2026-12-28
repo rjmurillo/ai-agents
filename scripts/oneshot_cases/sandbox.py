@@ -11,9 +11,11 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from functools import partial
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -57,7 +59,11 @@ def run_tool(command: Sequence[str], folder: Path) -> str:
         SandboxError: The command failed or did not finish.
     """
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    code, stdout, stderr, detail = run_process(command, folder, env, timeout=GIT_TIMEOUT_SECONDS)
+    # A Ctrl+C in a terminal goes to the whole session, and it would stop git halfway.
+    runner = partial(subprocess.run, start_new_session=True)
+    code, stdout, stderr, detail = run_process(
+        command, folder, env, runner=runner, timeout=GIT_TIMEOUT_SECONDS
+    )
     if code != 0:
         reason = detail or stderr.strip()[-ERROR_CHARS:]
         message = f"{' '.join(command[:4])} exited {code}: {reason}"

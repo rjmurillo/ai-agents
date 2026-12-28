@@ -24,8 +24,9 @@ uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
 did not, and with 2 for bad input or a host that cannot do the work.
 
-Press Ctrl+C once to stop a worker early. The command still writes the record, which
-then counts as an infrastructure error. A second Ctrl+C stops the command with no record.
+Press Ctrl+C once to stop a worker early. The command still writes the record, and a
+run that was cut short counts as an infrastructure error. A second Ctrl+C stops the
+command with no record.
 
 Git ignores that folder. To keep a record for the graders, pass
 `--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file.

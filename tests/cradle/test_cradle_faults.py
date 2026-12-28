@@ -8,19 +8,24 @@ import signal
 import socket
 import sys
 import threading
+import time
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
-from scripts.cradle.tree import Limit, held_interrupt, launch
+from scripts.cradle.tree import STOP_CHECK_SECONDS, Limit, held_interrupt, launch
+from scripts.oneshot_cases.sandbox import run_tool
 from tests.cradle.cradle_helpers import STREAM, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 BODY = json.dumps({"model": "claude-x", "max_tokens": 100, "messages": []}).encode()
+#: How long a command runs when nothing stops it.
+COMMAND_SECONDS = 30
 #: The gateway sends the start of a reply and then closes the link.
 CUT = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + STREAM[:200]
 #: The same, but the gateway said how much would come.
@@ -203,6 +208,55 @@ def test_a_stopped_command_keeps_its_output(tmp_path: Path, *, before: bool) -> 
     expect(done.wall_seconds < limit, "the command ran on")
 
 
+@pytest.fixture
+def plain_ctrl_c() -> Generator[None]:
+    """Give Ctrl+C its usual meaning, whatever started pytest."""
+    old = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, old)
+
+
+@pytest.mark.usefixtures("plain_ctrl_c")
+def test_a_second_ctrl_c_kills_the_command_at_once(tmp_path: Path) -> None:
+    main = threading.main_thread().ident or 0
+
+    def press_twice() -> None:
+        wait_until((tmp_path / "ready").exists)
+        time.sleep(STOP_CHECK_SECONDS)
+        signal.pthread_kill(main, signal.SIGINT)
+        wait_until(stop.is_set)
+        signal.pthread_kill(main, signal.SIGINT)
+
+    started = time.monotonic()
+    argv = ["sh", "-c", f": >ready; sleep {COMMAND_SECONDS} & wait"]
+    with held_interrupt() as stop:
+        person = threading.Thread(target=press_twice)
+        person.start()
+        # The flag is not the limit's, so only the interrupt can end the wait.
+        with pytest.raises(KeyboardInterrupt):
+            launch(argv, "", tmp_path, Limit(COMMAND_SECONDS))
+    person.join()
+    expect(time.monotonic() - started < COMMAND_SECONDS / 2, "the command ran on")
+
+
+def test_a_stop_before_the_start_runs_nothing(tmp_path: Path) -> None:
+    stop = threading.Event()
+    stop.set()
+    launch(["sh", "-c", ": >ran"], "", tmp_path, Limit(COMMAND_SECONDS, stop))
+    expect(not (tmp_path / "ran").exists(), "the command started")
+
+
+def test_a_run_that_ignores_ctrl_c_goes_on() -> None:
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        with held_interrupt() as stop:
+            signal.raise_signal(signal.SIGINT)
+            expect(not stop.is_set(), "the press counts")
+    finally:
+        signal.signal(signal.SIGINT, old)
+
+
+@pytest.mark.usefixtures("plain_ctrl_c")
 def test_only_the_second_ctrl_c_interrupts() -> None:
     old = signal.getsignal(signal.SIGINT)
     with held_interrupt() as stop:
@@ -217,3 +271,4 @@ def test_only_the_second_ctrl_c_interrupts() -> None:
 def test_a_command_has_its_own_session(tmp_path: Path) -> None:
     code = "import os; print(os.getsid(0) == os.getpid())"
     expect_equal(launch([sys.executable, "-c", code], "", tmp_path, Limit(20)).stream, b"True\n")
+    expect_equal(run_tool([sys.executable, "-c", code], tmp_path), "True\n")

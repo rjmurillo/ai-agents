@@ -94,7 +94,11 @@ def test_ctrl_c_during_a_run_still_writes_the_record(
         return make_record()
 
     monkeypatch.setattr(cli, "run_scenario", pressed)
-    cli.main(["run", KNOWN, "--out", str(tmp_path / "one.json")])
+    old = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        cli.main(["run", KNOWN, "--out", str(tmp_path / "one.json")])
+    finally:
+        signal.signal(signal.SIGINT, old)
     expect_equal((seen, load(tmp_path / "one.json")), ([True], make_record()))
 
 
