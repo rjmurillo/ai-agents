@@ -69,10 +69,14 @@ def test_a_paid_run_that_no_folder_takes_is_reported(
     shut = tmp_path / "file"
     shut.write_text("", encoding="utf-8")
     monkeypatch.setattr(cli, "SCRATCH", shut)
-    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "last"))
+    last = tmp_path / "last"
+    last.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(last))
     expect_equal(cli.main(["run", KNOWN]), 0)
-    expect_equal(load(tmp_path / "last/one-baseline-1.json")["status"], "completed")
-    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(shut))
+    (folder,) = last.iterdir()
+    expect_equal(load(folder / "record.json")["status"], "completed")
+    expect_equal(folder.stat().st_mode & 0o777, 0o700)
+    monkeypatch.setattr(tempfile, "tempdir", str(shut))
     expect_equal(cli.main(["run", KNOWN]), 2)
     expect("no place takes the record" in capsys.readouterr().err, "the loss is silent")
 

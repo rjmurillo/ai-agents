@@ -55,8 +55,17 @@ def _write_raw(record: Record, path: Path) -> None:
     path.write_text(json.dumps(record), encoding="utf-8")
 
 
-def _write_first(write: Callable[[Path], None], places: Sequence[Path]) -> Path:
-    """Write to the first place that takes it.
+def _private_place(name: str) -> Path:
+    """Name a file in a new folder that only this user can open.
+
+    Returns:
+        The path. The shared temp folder itself would let another user plant a link there.
+    """
+    return Path(tempfile.mkdtemp(prefix="cradle-")) / name
+
+
+def _write_first(write: Callable[[Path], None], places: Sequence[Callable[[], Path]]) -> Path:
+    """Write to the first place that takes it. A place is made only when its turn comes.
 
     Returns:
         That place.
@@ -64,11 +73,12 @@ def _write_first(write: Callable[[Path], None], places: Sequence[Path]) -> Path:
     Raises:
         CradleError: No place takes it.
     """
-    for place in places:
+    for find_place in places:
         try:
+            place = find_place()
             write(place)
         except OSError as exc:
-            print(f"{place}: {exc}", file=sys.stderr)
+            print(f"cannot keep the record: {exc}", file=sys.stderr)
         else:
             return place
     message = "no place takes the record"
@@ -84,13 +94,17 @@ def _keep(record: Record, out: Path | None) -> Path:
     Raises:
         RecordError: The record breaks the format.
     """
-    name = f"{record['run_id']}.json"
-    places = [*([out] if out else []), SCRATCH / name, Path(tempfile.gettempdir()) / name]
+    named = [*([out] if out else []), SCRATCH / f"{record['run_id']}.json"]
+
+    def places(suffix: str) -> list[Callable[[], Path]]:
+        paths = [path.with_suffix(suffix) if suffix else path for path in named]
+        last = partial(_private_place, f"record{suffix or '.json'}")
+        return [*(partial(Path, path) for path in paths), last]
+
     try:
-        return _write_first(partial(dump, record), places)
+        return _write_first(partial(dump, record), places(""))
     except RecordError:
-        spares = [place.with_suffix(".invalid.json") for place in places]
-        kept = _write_first(partial(_write_raw, record), spares)
+        kept = _write_first(partial(_write_raw, record), places(".invalid.json"))
         print(f"the invalid record is in {kept}", file=sys.stderr)
         raise
 
