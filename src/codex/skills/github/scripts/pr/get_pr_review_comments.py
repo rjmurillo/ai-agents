@@ -45,6 +45,9 @@ from github_core.api import (
 )
 from github_core.bot_config import is_bot
 from github_core.comment_classification import classify_domain
+from github_core.output import write_skill_error, write_skill_output
+
+_SCRIPT_NAME = "get_pr_review_comments.py"
 
 # ---------------------------------------------------------------------------
 # Reviewer-priority classification
@@ -895,42 +898,46 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-
-    # Validate parameter combinations
+def _flag_conflict(args: argparse.Namespace) -> str | None:
+    """Return the message for a flag pair that cannot run together, or None."""
     if args.exclude_stale and not args.detect_stale:
-        print(
-            "--exclude-stale requires --detect-stale",
-            file=sys.stderr,
-        )
-        return 1
+        return "--exclude-stale requires --detect-stale"
     if args.only_stale and not args.detect_stale:
-        print(
-            "--only-stale requires --detect-stale",
-            file=sys.stderr,
-        )
-        return 1
+        return "--only-stale requires --detect-stale"
     if args.exclude_stale and args.only_stale:
-        print(
-            "--exclude-stale and --only-stale are mutually exclusive",
-            file=sys.stderr,
-        )
-        return 1
+        return "--exclude-stale and --only-stale are mutually exclusive"
     if args.bot_only and not args.only_unaddressed:
-        print(
-            "--bot-only requires --only-unaddressed",
-            file=sys.stderr,
-        )
-        return 1
+        return "--bot-only requires --only-unaddressed"
+    return None
 
+
+# The exit codes `error_and_exit` uses here, per ADR-035.
+_ERROR_TYPE_BY_EXIT_CODE = {1: "InvalidParams", 3: "ApiError", 4: "AuthError"}
+
+
+def _emit_error(args: argparse.Namespace, message: str, exit_code: int) -> None:
+    """Print the error envelope on stdout. Human output keeps stderr only."""
+    if args.output_format == "human":
+        return
+    write_skill_error(
+        message,
+        exit_code,
+        error_type=_ERROR_TYPE_BY_EXIT_CODE.get(exit_code, "General"),
+        output_format="json",
+        script_name=_SCRIPT_NAME,
+        extra={"pull_request": args.pull_request},
+    )
+
+
+def _fetch(args: argparse.Namespace) -> dict[str, Any]:
+    """Resolve the repository and read the comments the flags select."""
     assert_gh_authenticated()
 
     resolved = resolve_repo_params(args.owner, args.repo)
     owner = resolved.owner
     repo = resolved.repo
 
-    result = get_pr_review_comments(
+    return get_pr_review_comments(
         owner,
         repo,
         args.pull_request,
@@ -945,6 +952,27 @@ def main(argv: list[str] | None = None) -> int:
         only_unaddressed=args.only_unaddressed,
         bot_only=args.bot_only,
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    problem = _flag_conflict(args)
+    if problem:
+        print(problem, file=sys.stderr)
+        _emit_error(args, problem, 1)
+        return 1
+
+    try:
+        result = _fetch(args)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+        _emit_error(
+            args,
+            f"Could not read the comments of PR #{args.pull_request}. The cause is on stderr.",
+            code,
+        )
+        raise
 
     if args.output_format == "human":
         if isinstance(result, list):
@@ -966,7 +994,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"PR #{args.pull_request}: ? comment(s)")
     else:
-        print(json.dumps(result, indent=2))
+        write_skill_output(result, output_format="json", script_name=_SCRIPT_NAME)
     return 0
 
 
