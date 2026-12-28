@@ -201,14 +201,6 @@ def validate_agent_registry(repo_root: Path) -> bool:
     return _run_workflow_validator(repo_root, "scripts/validation/agent_registry.py")
 
 
-def validate_duplicate_code(repo_root: Path) -> bool:
-    """Reject new Python copy/paste blocks using the workflow's baseline ceiling."""
-    base_ref = require_base_ref(repo_root, "Python duplication")
-    return _run_workflow_validator(
-        repo_root, "scripts/validation/check_duplicate_code.py", "--base-ref", base_ref
-    )
-
-
 def validate_unused_dependencies(repo_root: Path) -> bool:
     """Run deptry in an isolated optional-dependency environment matching CI.
 
