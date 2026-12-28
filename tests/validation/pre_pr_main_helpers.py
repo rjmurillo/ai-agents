@@ -8,7 +8,6 @@ workers stay balanced; the stubs live here so the three files share one copy.
 
 from __future__ import annotations
 
-import subprocess
 from dataclasses import replace
 from typing import Any
 
@@ -36,46 +35,3 @@ def sequence_with_passing_gates(failing: str = "") -> tuple[Any, ...]:
 
 def sequence_with_failing_python_syntax() -> tuple[Any, ...]:
     return sequence_with_passing_gates(failing="Python Syntax (compile gate)")
-
-
-_NO_PROCESS = "RunBackedPopen starts no process: nothing may signal it"
-
-
-class RunBackedPopen:
-    """``subprocess.Popen`` stand-in that answers through the patched ``subprocess.run``.
-
-    ``_run_subprocess`` starts its child with ``Popen`` so it can kill the whole
-    process group on a timeout (#6412). These tests model every external tool
-    through one ``subprocess.run`` mock, so the stand-in looks ``subprocess.run``
-    up at call time and returns what that mock returns. Install it with
-    ``@patch("subprocess.Popen", new=RunBackedPopen)``.
-    """
-
-    def __init__(self, args: Any, **_kwargs: Any) -> None:
-        self._args = args
-        self.returncode: int | None = None
-
-    @property
-    def pid(self) -> int:
-        raise AssertionError(_NO_PROCESS)
-
-    def kill(self) -> None:
-        """Windows stops a child with ``kill`` and reads no pid. Refuse that route too."""
-        raise AssertionError(_NO_PROCESS)
-
-    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
-        result = subprocess.run(
-            self._args,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-        )
-        self.returncode = result.returncode
-        return result.stdout, result.stderr
-
-    def __enter__(self) -> RunBackedPopen:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None

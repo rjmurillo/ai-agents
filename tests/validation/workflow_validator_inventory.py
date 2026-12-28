@@ -31,6 +31,8 @@ from typing import Any
 
 import yaml
 
+from scripts.validation.tracked_paths import clear_tracked_path_cache
+
 _SCRIPT_TOKEN = re.compile(r"scripts/validation/([A-Za-z0-9_]+)\.py")
 _MODULE_TOKEN = re.compile(r"scripts\.validation\.([A-Za-z0-9_]+)")
 _HELP_COMMANDS = ("echo", "printf", "#")
@@ -122,6 +124,7 @@ class Observed:
     by_validator: dict[str, set[str]] = field(default_factory=dict)
     argv: dict[str, list[str]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    failed: set[str] = field(default_factory=set)
 
     def note(self, validator: str, gate: str, argv: str = "") -> None:
         self.by_validator.setdefault(validator, set()).add(gate)
@@ -264,13 +267,20 @@ def observe_gates(
         executed: set[str] = set()
         with _spawn_recorder(spawned), _call_recorder(validation_dir, executed):
             try:
-                run(repo_root, args)
+                verdict = run(repo_root, args)
             except BaseException as error:  # a gate may exit or raise
                 observed.errors[name] = f"{type(error).__name__}: {error}"
+                verdict = None
+        # Every script exits 0 here, so a gate that only wraps one must pass. A gate
+        # that judges the tree in process is left out: a content defect fails it.
+        if verdict is False and any("python" in _argv_text(argv) for argv in spawned):
+            observed.failed.add(name)
         for validator in executed:
             observed.note(validator, name)
         for argv in spawned:
             text = _argv_text(argv)
             for validator in validator_names(text):
                 observed.note(validator, name, text)
+    # The fake ``git ls-files`` answers must not reach a later test in this process.
+    clear_tracked_path_cache()
     return observed
