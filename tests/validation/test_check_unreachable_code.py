@@ -35,6 +35,12 @@ from check_unreachable_code import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _own_cache(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the tests, and the processes they start, out of the user's own cache."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("cache")))
+
+
 def _init_repo(tmp_path: Path) -> None:
     if not (tmp_path / ".git").exists():
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
