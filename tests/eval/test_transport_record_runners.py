@@ -24,6 +24,7 @@ import pytest
 
 from tests.eval import test_claude_skill_harness as skill_harness
 from tests.eval._cli_transport_test_support import _cli_transport, claude_payload
+from tests.eval._credential_test_support import reset_cache
 from tests.eval._gateway_test_support import (
     GATEWAY_TOKEN,
     MODEL,
@@ -301,8 +302,11 @@ def _worker_retry(case: _Case) -> dict[str, Any]:
     cases = module.load_cases(module.CASES)[:1]
     case.patch.setattr(module, "load_cases", lambda _path: cases)
     case.patch.setattr(module, "print", lambda text, **_: written.append(text), raising=False)
-    module.main(["--runs", "1"])
-    return json.loads(written[-1])
+    module.main(["--runs", "1", "--output", str(case.out)])
+    result: dict[str, Any] = json.loads(written[-1])
+    row = json.loads(written[-2])
+    assert row["transport"] == result["transport"], "a crash must keep the payer with the row"
+    return result
 
 
 def _verification(case: _Case) -> dict[str, Any]:
@@ -323,7 +327,7 @@ def _route_cli(case: _Case) -> dict[str, Any]:
     return case.rows()[0]
 
 
-def _runtime_parity_grader(case: _Case) -> dict[str, Any]:
+def _parity_report(case: _Case, arm_answer: str) -> dict[str, Any]:
     from tests.eval._runtime_parity_test_support import (
         FixedResponseRunner,
         corpus_with_instructions,
@@ -339,12 +343,16 @@ def _runtime_parity_grader(case: _Case) -> dict[str, Any]:
         copilot_bin="copilot",
         timeout=30,
         dry_run=False,
-        runner=FixedResponseRunner("CONTINUE_PHASE_3"),
+        runner=FixedResponseRunner(arm_answer),
         harnesses="claude",
         grader_provider="claude-cli",
         grader_model=MODEL,
     )
-    return {"transport": report["grader_transport"]}
+    return dict(report)
+
+
+def _runtime_parity_grader(case: _Case) -> dict[str, Any]:
+    return {"transport": _parity_report(case, "CONTINUE_PHASE_3")["grader_transport"]}
 
 
 _RUNNERS = [
@@ -390,3 +398,54 @@ def test_a_gateway_run_names_its_payer_and_host(
     everything += "".join(p.read_text("utf-8") for p in tmp_path.rglob("*") if p.is_file())
     assert GATEWAY_TOKEN not in everything
     assert "proxy-secret" not in everything
+
+
+def _agent_run(case: _Case, *extra: str) -> dict[str, Any]:
+    argv = ["--agent", "security", "--n-runs", "1", "--fixtures", str(case.tmp / "fixtures")]
+    case.main("eval-agent-vs-baseline.py", *argv, *extra, _assert_under_repo_root=case.under_tmp)
+    case.out = next(case.tmp.rglob("report.json"))
+    return case.result()
+
+
+def _copy_fixtures(case: _Case, count: int) -> None:
+    source = sorted((_REPO_ROOT / "evals/security-spike/fixtures").glob("*.json"))[:count]
+    (case.tmp / "fixtures").mkdir(exist_ok=True)
+    for path in source:
+        shutil.copy(path, case.tmp / "fixtures" / path.name)
+
+
+def test_a_full_resume_names_no_payer(hub_run: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The shell that resumes made no call, so its credential paid for nothing."""
+    case = _Case(tmp_path, hub_run)
+    _copy_fixtures(case, 2)
+    first = _agent_run(case, "--run-id", "t")
+    assert first["transport"]["payer"] == "gateway"
+    assert first["transport"]["resumed_records"] == 0
+    reset_cache()
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
+        hub_run.delenv(name)
+    hub_run.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-other-payer")
+
+    assert _agent_run(case, "--resume", "t")["transport"] is None
+
+
+def test_a_judge_record_leaves_out_the_login_of_the_arms(
+    hub_run: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    creds = sys.modules["_cli_credentials"]
+    creds.remember_resolution(
+        "claude-cli-isolated", creds.ResolvedCredential(creds.STEP_DISK, "arm-login")
+    )
+
+    report = _parity_report(_Case(tmp_path, hub_run), "CONTINUE_PHASE_3")
+
+    assert report["grader_transport"]["credential_steps"] == ["gateway"]
+
+
+def test_a_judge_that_was_never_asked_names_no_payer(
+    hub_run: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    report = _parity_report(_Case(tmp_path, hub_run), "")
+
+    assert report["verdict"] == "ERROR"
+    assert report["grader_transport"] is None

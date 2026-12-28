@@ -37,7 +37,7 @@ from _billing_matrix import (
     format_matrix,
     resolve_selection,
 )
-from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, UNPARSEABLE_HOST, endpoint_host
+from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host, usable_base_url
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -120,7 +120,7 @@ def _missing_requirements(cell: MatrixCell) -> list[str]:
         executable, label = probe
         if shutil.which(executable) is None:
             missing.append(f"{label} is not on PATH")
-    if _gateway_host(cell) == UNPARSEABLE_HOST:
+    if _gateway_host(cell) is not None and not usable_base_url(os.environ):
         missing.append(f"{BASE_URL_ENV} needs http:// or https:// and a host")
     return missing
 

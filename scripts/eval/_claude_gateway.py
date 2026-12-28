@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import http.client
 import os
+import re
 import socket
+import threading
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 from urllib.request import getproxies_environment, proxy_bypass
@@ -29,6 +31,7 @@ __all__ = [
     "gateway_configured",
     "gateway_preempt",
     "require_reachable_gateway",
+    "usable_base_url",
 ]
 
 #: The gateway pair. Both reach the child together or not at all: a base URL
@@ -45,8 +48,10 @@ UNPARSEABLE_HOST = "unparseable"
 #: Seconds a gateway gets to answer before the run stops.
 PROBE_TIMEOUT_SECONDS = 5.0
 
-#: Hosts that answered in this process. A run asks each one once.
-_REACHED: set[str] = set()
+#: Whether each base URL answered in this process. A run asks each one once,
+#: so a hung hub costs one timeout and not one per call.
+_ANSWERED: dict[str, bool] = {}
+_PROBE_LOCK = threading.Lock()
 
 
 def gateway_configured(environ: Mapping[str, str]) -> bool:
@@ -83,6 +88,20 @@ def endpoint_host(environ: Mapping[str, str]) -> str:
     return f"{shown}:{port}" if port is not None else shown
 
 
+def usable_base_url(environ: Mapping[str, str]) -> bool:
+    """True when the base URL starts with http(s):// and names a real host."""
+    if endpoint_host(environ) == UNPARSEABLE_HOST:
+        return False
+    raw = environ.get(BASE_URL_ENV, "").strip()
+    parts = urlsplit(raw)
+    try:
+        (parts.hostname or "").encode("idna")
+    except UnicodeError:
+        return False
+    # `urlsplit` drops a tab or a newline without a word, so look at the raw text.
+    return parts.scheme in ("http", "https") and re.search(r"[\s\x00-\x1f\x7f]", raw) is None
+
+
 def _answers(scheme: str, host: str, port: int | None, timeout: float) -> bool:
     """True when something at the address answers. Sends no credential.
 
@@ -114,25 +133,24 @@ def require_reachable_gateway(timeout: float = PROBE_TIMEOUT_SECONDS) -> None:
     not answer. Behind a proxy it checks only the URL: the CLI goes through the
     proxy, so a direct connection from here proves nothing.
     """
-    shown = endpoint_host(os.environ)
-    if shown in _REACHED:
-        return
-    parts = (
-        urlsplit(os.environ.get(BASE_URL_ENV, "").strip()) if shown != UNPARSEABLE_HOST else None
-    )
-    if parts is None or parts.hostname is None or parts.scheme not in ("http", "https"):
+    if not usable_base_url(os.environ):
         raise GatewayUnusableError(
             f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
             "https:// and name a host."
         )
+    shown = endpoint_host(os.environ)
+    parts = urlsplit(os.environ[BASE_URL_ENV].strip())
     proxies = getproxies_environment()
-    proxied = parts.scheme in proxies or "all" in proxies
-    if not (proxied and not proxy_bypass(shown)) and not _answers(
-        parts.scheme, parts.hostname, parts.port, timeout
-    ):
+    if (parts.scheme in proxies or "all" in proxies) and not proxy_bypass(shown):
+        return
+    address = f"{parts.scheme}://{shown}"
+    with _PROBE_LOCK:
+        if address not in _ANSWERED:
+            _ANSWERED[address] = _answers(parts.scheme, parts.hostname or "", parts.port, timeout)
+        answered = _ANSWERED[address]
+    if not answered:
         raise GatewayUnusableError(
             f"Claude gateway network error: no answer from {shown} within {timeout:g}s. "
             f"Start the gateway, or unset {BASE_URL_ENV} and {AUTH_TOKEN_ENV} to use "
             "another credential."
         )
-    _REACHED.add(shown)

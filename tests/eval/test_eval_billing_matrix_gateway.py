@@ -87,10 +87,11 @@ def test_half_a_pair_is_not_a_gateway(
     assert row["gateway_host"] is None
 
 
-def test_a_url_without_a_scheme_is_not_ready(
-    pair: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("url", ["127.0.0.1:8319", "ftp://hub.example", "http://bad host:80"])
+def test_a_url_the_run_refuses_is_not_ready(
+    pair: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], url: str
 ) -> None:
-    pair.setenv("ANTHROPIC_BASE_URL", "127.0.0.1:8319")
+    pair.setenv("ANTHROPIC_BASE_URL", url)
 
     row = _row(capsys)
 

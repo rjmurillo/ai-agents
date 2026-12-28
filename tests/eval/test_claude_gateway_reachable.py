@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
@@ -59,7 +60,7 @@ def hub_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     for name in _PROXY_NAMES:
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
-    monkeypatch.setattr(gateway, "_REACHED", set())
+    monkeypatch.setattr(gateway, "_ANSWERED", {})
     monkeypatch.setattr(_claude_cli, "require_reachable_gateway", REAL_CHECK)
     return monkeypatch
 
@@ -122,6 +123,27 @@ def test_a_hung_hub_fails_within_the_check_timeout(
     assert time.monotonic() - started < 5
 
 
+def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatch) -> None:
+    """Runners call from many threads. Each must fail, and one check must do."""
+    checks: list[str] = []
+
+    def no_answer(_scheme: str, host: str, _port: int | None, _timeout: float) -> bool:
+        checks.append(host)
+        time.sleep(0.05)
+        return False
+
+    def call(_index: int) -> bool:
+        with pytest.raises(errors.GatewayUnusableError):
+            gateway.require_reachable_gateway()
+        return True
+
+    hub_env.setattr(gateway, "_answers", no_answer)
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(call, range(24)))
+
+    assert checks == ["127.0.0.1"]
+
+
 def test_an_https_gateway_needs_an_open_port(
     hub_env: pytest.MonkeyPatch, silent_port: int, closed_port: int
 ) -> None:
@@ -134,7 +156,17 @@ def test_an_https_gateway_needs_an_open_port(
 
 
 @pytest.mark.parametrize(
-    "url", ["127.0.0.1:8319", "localhost:8319", "ftp://hub.example", "http://"]
+    "url",
+    [
+        "127.0.0.1:8319",
+        "localhost:8319",
+        "ftp://hub.example",
+        "http://",
+        "http://bad host:80",
+        "http://bad\thost:80",
+        "http://a..b:80",
+        "http://hub.example:port",
+    ],
 )
 def test_a_url_without_a_scheme_or_host_says_why(hub_env: pytest.MonkeyPatch, url: str) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", url)

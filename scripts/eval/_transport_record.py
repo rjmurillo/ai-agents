@@ -39,7 +39,7 @@ def transport_record(
     env = dict(os.environ) if environ is None else environ
     selected = (provider or env.get("EVAL_PROVIDER", "")).strip().lower()
     cell = cell_for_provider(selected or "anthropic")
-    steps = recorded_steps()
+    steps = recorded_steps(cell.provider if cell is not None else None)
     claude_cli = cell is not None and cell.provider == "claude-cli"
     # Before any call resolves a step, an exported pair still means the run
     # would go through the gateway, so a failure-path record says so too.

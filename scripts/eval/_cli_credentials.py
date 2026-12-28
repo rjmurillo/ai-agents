@@ -333,9 +333,17 @@ def reset_credential_cache() -> None:
     _RESOLVED.clear()
 
 
-def recorded_steps() -> list[str]:
-    """Steps chosen so far in this process, for the report. Never a value."""
-    return sorted({resolved.step for resolved in _RESOLVED.values()})
+def recorded_steps(transport: str | None = None) -> list[str]:
+    """Steps chosen so far in this process, for the report. Never a value.
+
+    `transport` keeps the steps of that one transport, real-HOME runs included.
+    An isolated arm resolves its own login under another name, and that login
+    is not the one a judge on the same CLI used.
+    """
+    names = None if transport is None else {transport, f"{transport}-real-home"}
+    return sorted(
+        {resolved.step for name, resolved in _RESOLVED.items() if names is None or name in names}
+    )
 
 
 def step_label(step: str) -> str:
