@@ -92,7 +92,7 @@ Scan window: <ISO-8601> to <ISO-8601>.
 <target>: <path or detail>
 ```
 
-- `<number>`: digits with optional commas and decimals, such as `1,703.8`, at most 10^12 for all cost lines together. `<unit>`: one word token, such as `tokens`, `failed_requests`, `blocked_hours`, `dollars`, `retries`. Each cost line says `measured` or `estimated` as the first word in the parentheses.
+- `<number>`: digits with optional commas and decimals, such as `1,703.8`, at most 10^12 for all cost lines together. `<unit>`: one word token. At least one line needs a unit the factory loop counts, such as `tokens`, `failed_requests`, `blocked_hours`, `wall_minutes`, `retries`; the gate prints the whole list when no line has one. A line with another unit, such as `dollars`, can stand beside it and is not ranked. Each cost line says `measured` or `estimated` as the first word in the parentheses.
 - When the cost cannot be measured yet, the cost section is exactly these three lines and nothing else. Never mix them with a number line.
 
 ```text

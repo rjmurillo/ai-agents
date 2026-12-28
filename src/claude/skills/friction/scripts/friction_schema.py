@@ -20,6 +20,26 @@ UNMEASURED_COST = "- cost: unmeasured"
 # The largest values the loop ranks. The gate refuses a larger one.
 MAX_COUNT = 10**9
 MAX_COST_VALUE = 10**12
+# The units the loop counts. ``judge_format.cost_units`` in its blueprint maps the same names
+# to cost parts and does not ship with the skill, so a test holds the two equal.
+COST_UNITS = frozenset(
+    {
+        "blocked_hours",
+        "excess_fresh_tokens",
+        "excess_tokens",
+        "failed_requests",
+        "failed_tool_calls",
+        "failed_tool_calls_events",
+        "fresh_tokens",
+        "iteration_cycles_events",
+        "retries",
+        "rework_events",
+        "runner_minutes_on_failed_runs",
+        "session_tokens",
+        "tokens",
+        "wall_minutes",
+    }
+)
 
 # A fenced finding, the loop's older format. The loop reads it before schema v1 sections.
 FINDING_FENCE = re.compile(r"```friction-finding[ \t]*\r?\n(.*?)\r?\n[ \t]*```", re.DOTALL)

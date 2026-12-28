@@ -209,6 +209,7 @@ class TestRealCorpus:
         }
 
         assert filtered == {
+            "cradle-sandbox.yml",
             "investigation-claim-backstop.yml",
             "synthesis-panel-gate.yml",
             "test-codeql-integration.yml",

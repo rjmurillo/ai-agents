@@ -302,6 +302,16 @@ def test_the_largest_cost_the_factory_reads_passes() -> None:
     expect_equal(validate_issue.validate(_cost("1,000,000,000,000")).errors, [])
 
 
+def test_a_cost_with_no_unit_the_loop_counts_is_refused() -> None:
+    errors = _errors(_cost("4").replace("retries", "dollars"))
+    expect(_has_error(errors, "unit the factory loop counts: .*retries"), str(errors))
+
+
+def test_another_unit_can_stand_beside_one_the_loop_counts() -> None:
+    body = _cost("4", "5").replace("5 retries", "5 dollars")
+    expect_equal(validate_issue.validate(body).errors, [])
+
+
 @pytest.mark.parametrize("values", [("1000000000001",), ("900000000000", "900000000000")])
 def test_a_cost_that_adds_up_above_the_factory_maximum_is_refused(values: tuple[str, ...]) -> None:
     errors = _errors(_cost(*values))

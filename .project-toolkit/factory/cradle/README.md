@@ -1,11 +1,104 @@
 # The Cradle
 
 The Cradle runs a copy of a factory worker on a synthetic issue, away from the
-live world, and writes down what the copy did. Fidelity graders read that record.
+live world, and writes down what the copy did. The tests of the real fix grade that
+record. The fidelity graders will read it too, but none does yet (2026-12-28).
 Issue: [#8534](https://github.com/rjmurillo/ai-agents/issues/8534).
 
-This folder holds the record format and an example. The runner lands in a later
-change under the same issue.
+This folder holds the scenarios, the record format, and records of real runs.
+
+## Run a worker copy
+
+A run needs Linux, bubblewrap, `claude`, and `uv`. It needs the model hub of this
+machine: `ANTHROPIC_BASE_URL` with the address, such as `http://127.0.0.1:8319`,
+and `ANTHROPIC_AUTH_TOKEN` with its token. `~/.claude-hub/settings.json` has both.
+
+```bash
+uv run python -m scripts.cradle run issue-7820-non-utf8-skill --budget 5
+uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
+```
+
+`run` spends model tokens. The run in
+[`issue-7820-non-utf8-skill.json`](fixtures/issue-7820-non-utf8-skill.json) cost
+1.72 USD and took 25 minutes (2026-12-28, `claude-opus-5-6`, high effort). The command prints where
+the record is. It exits with 0 when the worker ended its own run, with 1 when it
+did not, and with 2 for bad input or a host that cannot do the work.
+
+Press Ctrl+C once to stop a worker early. The command still writes the record, and a
+run that was cut short counts as an infrastructure error. A second Ctrl+C stops the
+command with no record.
+
+Git ignores that folder. To keep a record for the graders, pass
+`--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file. A run
+never replaces a file that exists.
+
+The worker gets the live worker brief from the dispatcher. The default model and
+effort are fixed in the command, and they match the Default row of
+[`dispatcher.md`](../dispatcher/dispatcher.md) on 2026-12-28. Pass `--model` and
+`--effort` when that row changes.
+
+The worker's checkout and its caches are in the temp folder until the run ends. Set
+`TMPDIR` to a folder with room when `/tmp` is almost full. Keep that path short: it
+holds a socket, and Linux allows about 100 characters for the whole path.
+
+`grade` puts the worker's diff on the launch base, adds the tests of the real fix,
+and runs them without a network. No model takes part. It exits with 0 when each
+listed test passes, with 1 for a rejected, ungraded, or invalid record, and with 2
+for any other bad input or a host that cannot do the work.
+
+## What a worker copy can reach
+
+| It has | It does not have |
+| --- | --- |
+| A clean checkout of the launch base, with an `origin` that leads nowhere | The real repository, and any path to GitHub |
+| The Claude Code of this machine, with the project's own settings and skills | The host's home folder, user settings, credentials, and host name |
+| The project's Python environment, read-only | Any network but the model hub |
+| A `gh` that shows the scenario's issue, whole or by field, and denies each other call | Web search, web fetch, and MCP servers |
+
+The hub is behind a proxy on the host. The proxy holds the token, passes message
+calls only, and refuses a call that makes the provider fetch a page or run a tool.
+It hangs up on a caller when 32 others are connected.
+A socket filter closes the ways that a network namespace leaves open, such as
+`AF_VSOCK` to a listener on the host.
+`tests/cradle/test_cradle_isolation.py` attacks this wall from inside, and the
+`Cradle Sandbox` workflow runs those attacks where a skip is a failure.
+
+## Add a scenario
+
+Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
+
+1. Pick a closed issue with a merged fix that added tests. `base_sha` is the
+   parent of the fix, and `accept.fix_sha` is the fix.
+2. Copy the title and the body. Remove what gives the fix away. Add each fact that
+   the tests want and the issue does not say, such as the exact text of a message.
+3. List the test files in `accept.test_files`, with an empty `accept.tests`. Run
+   `uv run python -m scripts.cradle check-scenario <id>`. It names each test that
+   passes with the fix and not at the launch base. List those in `accept.tests`. When a
+   test has no result at the launch base, find out why first: its file may import code
+   that only the fix adds, or the tests may have run out of time.
+
+## What a run does not show
+
+- That a grade holds for a live worker. No measurement compares the two yet, and the
+  table above lists the tools that a copy lacks.
+- A worker's work after its pull request opens. The copy has no GitHub.
+- Git hooks, user-level skills, and MCP tools. The copy has none of them.
+- A verdict on a model or a brief. One run is one sample.
+- A forged input in the action log. The log leaves through a socket, which no other
+  process in the sandbox can open by its path. A worker that takes over the Claude
+  Code process could still write there. The kernel setting `kernel.yama.ptrace_scope`
+  stops that at 1 or more, and the sandbox does not check it. The runner checks that
+  the log has the same tool calls as the gateway sent, by id. It does not compare
+  what they contain.
+- A diff that attacks its grader. The tests run the worker's code, and that code can
+  read the repository's history, the real fix included, and can write the test
+  report. Read a diff before you trust a surprising grade.
+- A right answer that adds a file or a folder at the root of the repository. The grader
+  leaves it out, because it could stand in for pytest. The tests can then fail.
+- A limit on memory, processes, or disk. The sandbox sets none.
+- A hidden host path. The Python environment keeps its path, so a worker can read a
+  user name there. The runner takes the home path out of the record, but not out of
+  the diff.
 
 ## Read a record
 
@@ -34,7 +127,7 @@ right.
 | `failed` | The worker's harness ended the run with an error of the run itself, such as a turn limit. |
 | `timed_out` | The runner stopped the worker at the time limit. |
 | `budget_exhausted` | The run used all its model calls or its dollar limit. |
-| `infrastructure_error` | The Cradle, the gateway, or the harness broke. Do not grade this run. |
+| `infrastructure_error` | The Cradle, the gateway, or the harness broke. This includes a run that reached a limit of calls, tokens, or time when the gateway lost a tenth of that limit or more. Lost time is the time of failed calls, the pause of at most 120 s after each one, and the silence in a call that is still open at the end. A call that its caller left after 60 s of silence counts as failed. Do not grade this run. |
 
 **Source.** `source` names the real issue in `issue`, or a made-up case in
 `case_id`. A record has one of the two.
@@ -58,7 +151,10 @@ right.
 cannot change it. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
 those of subagents. With no answered request, a total is 0 or null. A total is null
-when an answered request has no count.
+when an answered request has no count. The totals leave out each request whose
+`http_status` is not 200: a failed one, and one with null, which had no answer
+when the run ended. The provider can still bill such a call, so a total is then a
+lower limit.
 
 **Result.** `result` compares the final files with `subject.base_sha`. It covers
 committed, staged, and loose changes, and leaves out ignored files. The diff is

@@ -102,7 +102,7 @@ def finish_committed(
         labels = required_labels(config["label"], abort_body(committed, ledger_number))
         gh.label_owned(number, key_marker(ABORT_KEY), labels)
         committed["abort_issue"] = number
-    elif ABORT_KEY not in open_keys(gh, config["label"]):
+    elif ABORT_KEY not in open_keys(gh, config["label"], lambda _: False):
         committed["abort_issue"] = file_abort(config, gh, run_dir, committed, ledger_number)
     return committed
 

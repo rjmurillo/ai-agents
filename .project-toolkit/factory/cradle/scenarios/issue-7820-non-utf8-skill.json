@@ -1,0 +1,21 @@
+{
+  "id": "issue-7820-non-utf8-skill",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 7820
+  },
+  "base_sha": "a3c990137c3c7698566f7431993d572e93036b50",
+  "issue": {
+    "title": "fix(validation): skill_frontmatter aborts on a non-UTF-8 SKILL.md",
+    "body": "## Problem\n\n`validate_skill_file` in `scripts/validation/skill_frontmatter.py:669-672` catches only `OSError` around `file_path.read_text(encoding=\"utf-8\")`. A SKILL.md with non-UTF-8 bytes raises `UnicodeDecodeError`, a `ValueError`, so the exception escapes and aborts the whole gate run.\n\n## Impact\n\n`pre_pr.py` reports the gate as FAIL, so nothing passes silently. But the author gets a traceback, not the file name and a \"not UTF-8\" message, and the scan stops before it checks the other skill trees.\n\n## Fix\n\nCatch `UnicodeDecodeError` next to `OSError` and report the file as unreadable. The message is `File is not valid UTF-8`. Add a negative test with a non-UTF-8 SKILL.md.\n\nFound during #7755 (merged as 949a16e00d, 2026-11-27).\n\n## Step 0\n\n### Q3\n\nSkill authors: a non-UTF-8 SKILL.md crashes the Skill Frontmatter gate instead of naming the file\n\n### Q5\n\nscripts/validation/skill_frontmatter.py:669-672 at 83a51ef469 catches only OSError\n"
+  },
+  "accept": {
+    "fix_sha": "188bf5a1079c8755e1f66f83368e5c3298ba9c37",
+    "test_files": [
+      "tests/test_skill_frontmatter_corpus.py"
+    ],
+    "tests": [
+      "tests.test_skill_frontmatter_corpus::test_scan_reports_invalid_skills_across_trees[non-utf8]"
+    ]
+  }
+}

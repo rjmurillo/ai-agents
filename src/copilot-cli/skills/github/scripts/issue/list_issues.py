@@ -186,7 +186,7 @@ def _build_issue_list_args(args: argparse.Namespace, repo_flag: str) -> list[str
         "--limit",
         str(fetch_limit),
         "--json",
-        "number,title,state,labels,assignees,author,url,createdAt,updatedAt",
+        "number,title,state,labels,assignees,author,url,createdAt,updatedAt,closedAt",
     ]
 
     # Always forward --state. Omitting it makes gh fall back to its open-only
@@ -338,6 +338,7 @@ def _format_issue(issue: dict[str, Any]) -> dict[str, object]:
         "url": issue.get("url"),
         "createdAt": issue.get("createdAt"),
         "updatedAt": issue.get("updatedAt"),
+        "closedAt": issue.get("closedAt"),
     }
 
 

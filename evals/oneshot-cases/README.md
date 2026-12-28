@@ -236,7 +236,8 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   cheat could detect the test run. The grading sandbox also mounts the git
   objects read-only, because the repository's test harness reads its own HEAD.
   The solver's own sandbox has neither.
-- **The solver can reach the gateway.** The sandbox has no other network, but its
+- **The solver can reach the gateway.** The sandbox has no other network, and a
+  filter refuses the sockets that a network namespace does not hold, but its
   relay passes any request to the model endpoint, and the session holds the
   token. A gateway that runs web tools on its side would be a way out. No run
   was checked for this.
