@@ -171,7 +171,7 @@ EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> 
 through a local hub, start the command from inside a hub session (`claudex` on
 the owner's machine). The session exports `ANTHROPIC_BASE_URL` and
 `ANTHROPIC_AUTH_TOKEN`. `CLAUDE_CONFIG_DIR` alone is not enough: with the pair
-unset, every call failed (checked 2026-12-28). See "Running an eval through a
+unset, the one call tested failed (2026-12-28). See "Running an eval through a
 local hub" in `scripts/eval/README.md`.
 
 A live run in CI needs an owner decision. ADR-114 and ADR-101 require a job
@@ -263,6 +263,50 @@ a failed write leaves the registry as it was.
 - **Only the default transport in CI.** The runner has no packages or CLIs.
 - **Every new model already has an issue from the plan-only pass,** so the
   daily pass skips it. Run `check --model <id> --live` by hand for each.
+
+## Recorded live runs
+
+Two new models ran on every enrolled corpus on 2026-12-26 and 2026-12-27
+(issues #8496 and #8497). Transport: `claude-cli` through a local hub. Every
+final row is error free. The baseline model is `claude-sonnet-5`.
+
+| Corpus | Metric | Baseline | `claude-opus-5-6` | `claude-sonnet-5-6` |
+|---|---|---|---|---|
+| `code-review-catch-rate` | `caught_top5` | 3/32 | 15/32 | 19/32 |
+| `code-review-catch-rate` | `file_only_top5` | 10/32 | 26/32 | 28/32 |
+| `third-party-review-gap-heldout` | `caught` | 18/162 | 44/162 | 53/162 |
+| `third-party-review-gap-heldout` | `same_file` | 46/162 | 80/162 | 91/162 |
+| `adr-review-catch-rate` | `assisted_mentioned` | 5/5 | 4/5 | 4/5 |
+| `adr-review-catch-rate` | `assisted_flagged` | 2/5 | 3/5 | 3/5 |
+| `adr-review-catch-rate` | `assisted_blocked` | 1/5 | 3/5 | 3/5 |
+
+Both models beat the baseline on the two review corpora. On code review,
+paired by entry, Opus 5.6 gained 12 catches and Sonnet 5.6 gained 16, and
+neither lost one. On the third-party corpus, paired by defect-trial, Opus 5.6
+gained 33 and lost 7, and Sonnet 5.6 gained 40 and lost 5. These runs do not rank the two new models against each
+other: each is one run with no noise floor.
+
+No delta here is a model-only change:
+
+- **Payer.** The code-review baseline ran on a direct subscription login and
+  the third-party baseline through an OpenAI-compatible proxy. These runs went
+  through the hub. `scripts/eval/README.md` says not to compare a gateway score
+  with a direct one, so read the deltas as direction.
+- **ADR prompts.** The ADR runner reads its role prompts from the working tree.
+  Those prompts changed heavily after the 2026-10-13 baseline, and the assisted
+  arm has 5 entries. Treat that row as a new reading, not a model effect. The
+  code-review prompt changed only in wording and paths, and the third-party
+  prompt is pinned by `--prompt-ref`.
+- **No control.** `claude-sonnet-5` answered "Credit balance is too low" on the
+  hub on 2026-12-28, so the baseline model was not re-run on this route.
+
+The first Opus 5.6 attempt on 2026-12-26 failed 253 of 284 calls. The 31 good
+rows were kept through each runner's `--checkpoint`, and only the failed calls
+ran again. The registry baselines are unchanged.
+
+Files are named by date and model under `results/` (and `runs/` for full rows)
+in `evals/code-review-catch-rate/`, `evals/adr-review-catch-rate/` and
+`evals/third-party-review-gap/`.
 
 ## Enrolled corpora
 
