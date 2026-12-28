@@ -229,7 +229,7 @@ def test_the_pool_deadline_leaves_the_cleanup_reserve_in_the_hook_budget() -> No
     )
     # On a host the pool clock starts after the slot wait, and lefthook kills
     # the job at its timeout.
-    host = pre_pr_headroom.HEADROOM_WAIT_SECONDS + needed
+    host = pre_pr_headroom.SLOT_WAIT_SECONDS + needed
     expect(
         host <= pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS,
         f"the slot wait and the pool need {host} s of the "
