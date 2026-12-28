@@ -23,6 +23,14 @@ uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
 did not, and with 2 when the host cannot do the work.
 
+Git ignores that folder. To keep a record for the graders, pass
+`--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file.
+
+The worker gets the live worker brief from the dispatcher. The default model and
+effort are fixed in the command, and they match the Default row of
+[`dispatcher.md`](../dispatcher/dispatcher.md) on 2026-12-28. Pass `--model` and
+`--effort` when that row changes.
+
 The worker's checkout and its caches are in the temp folder until the run ends. Set
 `TMPDIR` to a folder with room when `/tmp` is almost full.
 
@@ -60,6 +68,8 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 
 ## What a run does not show
 
+- That a grade holds for a live worker. No measurement compares the two yet, and the
+  table above lists the tools that a copy lacks.
 - A worker's work after its pull request opens. The copy has no GitHub.
 - Git hooks, user-level skills, and MCP tools. The copy has none of them.
 - A verdict on a model or a brief. One run is one sample.
