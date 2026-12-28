@@ -232,7 +232,7 @@ def dump(record: Record, path: Path) -> None:
     A tool can cut its output inside an emoji. The half that is left has no UTF-8
     form. It becomes a question mark in an output or in the final message, and a
     JSON escape in each other place, so two ids stay different. JSON joins two such
-    halves into one character, so the bytes are checked too, before the write.
+    halves into one character, so a record that JSON does not give back is refused.
 
     Raises:
         RecordError: The record breaks the format.
@@ -240,12 +240,12 @@ def dump(record: Record, path: Path) -> None:
     found = problems(record)
     if found:
         raise RecordError(path, found)
+    shown = _readable(record)
     try:
-        raw = _layout(_readable(record)).encode("utf-8", "backslashreplace")
+        raw = _layout(shown).encode("utf-8", "backslashreplace")
     except ValueError as exc:
         raise RecordError(path, [str(exc)]) from exc
-    found = problems(json.loads(raw))
-    if found:
-        raise RecordError(path, found)
+    if json.loads(raw) != shown:
+        raise RecordError(path, ["JSON does not give the same record back"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw)

@@ -233,14 +233,22 @@ def test_half_an_emoji_in_an_id_or_an_input_is_kept(tmp_path: Path) -> None:
     expect_equal(actions[0]["input"], {"key \ud83d": "a", "key ?": "b"})
 
 
-def test_two_ids_that_json_makes_equal_are_not_written(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "action",
+    [
+        make_action(id="\ud83d\ude00"),
+        make_action(input={"\ud83d\ude00": "a", "\U0001f600": "b"}),
+        make_action(input={"text": ["\ud83d\ude00"]}),
+    ],
+    ids=["id", "key", "value"],
+)
+def test_a_record_that_json_would_change_is_not_written(tmp_path: Path, action: Record) -> None:
     path = tmp_path / "one.json"
-    halves = make_action(id="\ud83d\ude00")
-    record = make_record(actions=[halves, make_action(1, id="\U0001f600")])
+    record = make_record(actions=[action, make_action(1, id="\U0001f600")])
     expect_equal(problems(record), [])
-    with pytest.raises(RecordError, match="two actions share one id"):
+    with pytest.raises(RecordError, match="does not give the same record back"):
         dump(record, path)
-    expect(not path.exists(), "the bad record is on disk")
+    expect(not path.exists(), "the changed record is on disk")
 
 
 def test_a_diff_that_utf8_cannot_hold_is_refused(tmp_path: Path) -> None:
