@@ -42,17 +42,16 @@ focus, not as a study finding.
 
 | Guideline | Target | Basis |
 |-----------|--------|-------|
-| SKILL.md lines | <=300 ideal, 500 max | Repo convention, proxy for focus |
+| SKILL.md lines | 100 to 300 ideal, 500 max | Repo convention, proxy for focus |
 | Top-level sections (h2) | <=10 | Repo convention, signals single responsibility |
 | Progressive disclosure | Use scripts/, references/, templates/ | Keeps the prompt focused |
 | Modularity score | >=80 | Run the audit script |
 
-The audit script's length curve is one-sided. `_score_modularity` subtracts points above 300
-lines and subtracts nothing below, so a 40-line skill and a 280-line skill score identically
-on length, and no check flags a skill as too short. The table above says compact returned 2.5
-points less than standard length. An author who cuts toward the floor to protect the score is
-optimizing away from the measured optimum, and the tool stays silent. Tracked at
-<https://github.com/rjmurillo/ai-agents/issues/4327>.
+The audit script's length curve has two sides. `_score_modularity` subtracts 1 point per 10
+lines above 300 and 1 point per 10 lines below 100, at most 40 points on each side. A 40-line
+skill loses 6 points on length and a 280-line skill loses none. The 100-line floor comes from
+this repository's own skill sizes, not from the study. Do not cut a skill toward the floor to
+raise its score: any length from 100 to 300 lines scores the same.
 
 ## Compare against no skill before you claim the skill helps
 

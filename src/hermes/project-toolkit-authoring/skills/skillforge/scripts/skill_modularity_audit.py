@@ -8,13 +8,13 @@ documentation collapsed to +0.7 pp. The finding is focused over exhaustive, not
 shorter is always better. See references/modularity-guidelines.md.
 
 This script audits all skills in .claude/skills/ and produces a report with
-modularity scores and refactoring recommendations. Its length curve is one-sided:
-it subtracts above 300 lines and subtracts nothing below, so nothing signals that
-a skill has been cut past the standard range the study ranked first. Tracked at
-https://github.com/rjmurillo/ai-agents/issues/4327.
+modularity scores and refactoring recommendations. Its length curve has two sides:
+it subtracts 1 point per 10 lines above 300 and 1 point per 10 lines below 100, at
+most 40 points on each side.
 
 Modularity scoring:
-    - Lines: penalized above 300 (warning) and 500 (error) thresholds
+    - Lines: penalized above 300 and below 100; flagged above 300 (warning) and
+      500 (error)
     - Section density: high h2 count relative to size signals mixed concerns
     - Progressive disclosure: rewarded for using scripts/, references/, templates/
     - Focus: penalized for excessive top-level sections (>10 h2 headings)
