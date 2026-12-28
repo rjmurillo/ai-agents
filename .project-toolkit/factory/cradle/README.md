@@ -53,8 +53,9 @@ the day of the first counted run. It counts a record the way the Forge counts a 
 it uses the Forge's checks and limits. Give it all runs of one arm: it grades them as
 one group. It needs no sandbox, network, or model, and prints the verdict as JSON.
 It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable,
-and with 2 when there is no baseline, the baseline is not from Claude Code transcripts,
-a run is in the list twice, or the records differ in model, effort, arm, or settings.
+and with 2 when a record does not open, there is no baseline, the baseline is not from
+Claude Code transcripts, a run is in the list twice, or the records differ in model,
+effort, arm, or settings.
 
 A run in which a second model answered, such as a cheaper subagent, does not count. A
 record does not say which model made a tool call. `not_counted` names each such run and
@@ -80,6 +81,73 @@ you replaced: the verdict does not show it.
 Read the checks of a small group as numbers and not as an answer, because one session
 varies more than the limits allow. Of 23 live sessions of `claude-opus-5-6` at high
 effort (2026-12-26 to 2026-12-28, one host), 12 were outside the limit for the tool mix.
+
+## Compare two arms
+
+An arm is a group of runs with one group of settings. `run --setting NAME=VALUE` changes
+when Claude Code compacts the session, and `compare-arms` shows what an accepted result
+cost in each arm. This compares the default with a smaller window, three runs each:
+
+```bash
+arms=.project-toolkit/scratch/arms
+for n in 1 2 3; do
+  uv run python -m scripts.cradle run issue-8171-ignored-validators \
+    --attempt $n --out $arms/default-$n.json
+  uv run python -m scripts.cradle run issue-8171-ignored-validators \
+    --arm window-120k --setting CLAUDE_CODE_AUTO_COMPACT_WINDOW=120000 \
+    --attempt $n --out $arms/window-120k-$n.json
+done
+uv run python -m scripts.cradle compare-arms $arms/*.json
+```
+
+One run of each arm cost 1.80 and 2.62 USD (2026-12-28, `claude-opus-5-6`, high effort),
+so these six runs cost near 13 USD.
+
+| Setting | Values | Effect |
+| --- | --- | --- |
+| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | 100000 to 1000000 | The context size, in tokens, that the limit comes from |
+| `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | 1 to 100 | The part of the window, in percent, at which it compacts. It needs a window beside it |
+| `DISABLE_AUTO_COMPACT` | 1 | No automatic compaction. It goes with no other setting |
+
+Repeat `--setting` for a second one. A run with a setting needs its own `--arm` name. The
+command refuses any other name or value with exit code 2, before it spends a token.
+
+Claude Code keeps a part of the window free, so it compacts below these numbers. With
+harness 2.1.358, a window of 120000 compacted near 87,500 tokens. A window of 100000 with
+60 percent first compacted near 48,000, which is less than the context right after a
+compaction. Claude Code then stopped with "Autocompact is thrashing". The record calls
+that an infrastructure error, although the setting caused it. A high percentage changes
+nothing, because Claude Code never compacts later than its own limit. Read
+`tokens_before_compactions` in the report to see what a setting did.
+
+`compare-arms` grades each completed run in the sandbox, about 40 seconds each, and
+prints one JSON report. It names the run that it grades on stderr.
+
+- `spend` has the cost in USD, the fresh tokens (input, output, and cache writes), the
+  tokens read from the cache, and the seconds. Do not add cache reads to fresh tokens:
+  they have a different price. The cost is the number that Claude Code reports. The
+  tokens come from the log on the host, with the calls for a compaction included.
+- `per_accepted` is the spend of all runs of the arm for each accepted result. A run that
+  did not complete is never accepted, and its spend counts. It is null when no result is
+  accepted or a run did not measure the value. `at_least` is then the part that is known.
+- `incomplete` lists what the comparison lacks: a second arm, three runs of each
+  scenario in each arm, equal numbers of runs, a grade, a value, or an attempt. A lost
+  attempt hides its result, so give all of them, the broken ones too. The report cannot
+  see that the last attempts of an arm are lost.
+- `notes` lists what can change the cost without the setting, such as a second model,
+  other tools, or a request that got an error. A request that broke off makes the tokens
+  and `peak_context_tokens` of its run unknown.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | `complete` is true. It does not say that an arm is better |
+| 1 | The report prints and is not complete. Or a record is invalid, and no report prints |
+| 2 | No report. A file does not open, `--venv` has no Python, a run is in the list twice, one arm has two groups of settings, or the runs differ in model, effort, harness, version, transport, base, or brief |
+
+A record does not hold the dollar limit, the time limit, or the call limit of its run.
+Use the same `--budget` in all arms. The two scenarios are short: a default run made 16
+and 24 requests and never compacted. They show that a setting works and what it costs
+on a small task. They cannot show which setting is better for a long session.
 
 ## What a worker copy can reach
 
@@ -197,7 +265,8 @@ committed, staged, and loose changes, and leaves out ignored files. The diff is
 text, or base64 when it is not UTF-8. `diff_encoding` says which.
 
 **Experiment.** `experiment.arm` and `experiment.attempt` tell the runs of one
-comparison apart. `subject.settings` holds what the experiment changes.
+comparison apart. `subject.settings` holds what the experiment changes, by the
+name of the setting.
 
 **Null is not zero.** A value that nobody measured is null, and `unmeasured`
 gives the reason by field path. All rows of a list share one path, such as

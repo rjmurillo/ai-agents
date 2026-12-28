@@ -112,6 +112,16 @@ def tally_of(record: Record) -> SessionTally:
     return tally
 
 
+def refuse_repeats(records: Sequence[Record]) -> None:
+    """
+    Raises:
+        CradleError: A run is in the list twice.
+    """
+    if len({record["run_id"] for record in records}) != len(records):
+        message = "a run is in the list twice"
+        raise CradleError(message)
+
+
 def _pick(records: Sequence[Record]) -> Pick:
     picks = {
         Pick(
@@ -124,9 +134,7 @@ def _pick(records: Sequence[Record]) -> Pick:
     if len(picks) != 1:
         message = "one verdict needs records of one model, effort, arm, and settings"
         raise CradleError(message)
-    if len({record["run_id"] for record in records}) != len(records):
-        message = "a run is in the list twice"
-        raise CradleError(message)
+    refuse_repeats(records)
     return picks.pop()
 
 
