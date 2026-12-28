@@ -13,7 +13,7 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 ## Key Features
 
 1. **Optimized validation order**: Fast checks first (session end, tests, markdown), slow checks last (path normalization, agent drift)
-2. **Quick mode**: `--quick` flag skips slow validations (saves ~50-90s per run)
+2. **Quick mode**: `--quick` skips YAML Style Validation, Path Normalization, and Agent Drift Detection. It saves about 1 to 2 seconds: 57.19s full against 55.84s quick on 2026-08-06 (one run per mode), and 1.89s of 103.25s on 2026-08-19. Do not pick it to save time. The `decision-a-documented-quick-flag-saving-*` memory holds the measurement. (Corrected 2026-12-28: this line claimed 50 to 90 seconds with no measurement behind it.)
 3. **Run-all, aggregate at the end**: `run_all_validations` in `scripts/validation/pre_pr_sequence.py` issues 35 sequential `run_validation` calls with no early exit, so one failure does not stop the rest. You see every failure in one run. (Corrected 2026-07-28: this section previously claimed fail-fast, which the code has never done.)
 4. **Consistent status indicators**: [PASS], [FAIL], [WARNING], [SKIP], [RUNNING]
 5. **NO_COLOR support**: Respects CI environments
@@ -25,18 +25,13 @@ Unified validation orchestration that runs all shift-left validations in optimiz
 1. **Session End** (2-5s): Validate latest session log
 2. **Unit Tests**: no such gate. `validate_pester_tests` was deleted with the Pester stage (issue #4661), and the `--skip-tests` flag that nominally skipped it was itself removed once it was found to be parsed and never read. Passing `--skip-tests` now fails with argparse exit code 2. Run pytest directly with `uv run pytest tests/`
 3. **Markdown Lint** (5-10s): Auto-fix and validate markdown
-4. **Path Normalization** (15-30s, skip if --quick): Check for absolute paths
+4. **Path Normalization** (skipped by `--quick`): Check for absolute paths
 5. **Planning Artifacts**: no such gate. Deleted on 2026-12-25 because nothing writes the format it checked. See `.project-toolkit/analysis/planning-artifacts-gate-chestertons-fence.md`
-6. **Agent Drift** (20-40s, skip if --quick): Detect semantic drift
+6. **Agent Drift** (0.09s on 2026-08-06, skipped by `--quick`): Detect semantic drift
 
 ## Performance
 
-**Quick mode**: ~20-50s (validations 1-3)
-**Full mode**: ~60-120s (all validations)
-
-**Baseline** (Ubuntu 22.04, i7, 16GB RAM):
-- Quick: ~35s
-- Full: ~95s
+Measured 2026-08-06, one run per mode on one branch: full 57.19s, quick 55.84s.
 
 ## Integration Points
 
