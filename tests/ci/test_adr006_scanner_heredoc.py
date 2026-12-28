@@ -209,6 +209,8 @@ def test_code_that_bash_runs_is_a_violation(script: str) -> None:
         pytest.param(
             "a=\"$b/${c:-.}\" \\\n  d 2>&1\ncat <<'EOF'\nPROSE\nEOF", id="expansions-before"
         ),
+        pytest.param("# the history\ncat <<'EOF'\nPROSE\nEOF", id="option-name-in-a-comment"),
+        pytest.param("cat <<'EOF';# note\nPROSE\nEOF", id="comment-after-a-semicolon"),
     ],
 )
 def test_prose_that_bash_only_copies_is_clean(script: str) -> None:
@@ -221,6 +223,20 @@ def test_prose_that_bash_only_copies_is_clean(script: str) -> None:
 def test_a_body_after_shell_that_is_not_plain_is_shown(line: str) -> None:
     """The accepted cost: a false finding, never a hidden one."""
     expect(_violates(f"{line}\ncat <<'EOF'\nPROSE\nEOF"), "the scanner read past the line")
+
+
+@pytest.mark.parametrize("tail", ["         # note", "         # note\n\n        # more"])
+def test_a_yaml_comment_after_the_block_changes_nothing(tail: str) -> None:
+    """The comment is left of the script, so it is not part of the script's indentation."""
+    body = f"cat <<'EOF'\n{_PROSE}\nEOF".replace("\n", "\n          ")
+    (block,) = scanner.scan_text(f"      - run: |\n          {body}\n{tail}\n")
+    expect(not scanner.is_violation(block, _THRESHOLD), "the scanner read the body as code")
+
+
+def test_an_option_change_after_a_comment_still_shows_the_text() -> None:
+    """Only the comment is skipped, not the line after it."""
+    script = "# the history\nalias note='#'\nnote <<'A'\nLIVE\nA"
+    expect(_violates(script), "the scanner hid the live lines")
 
 
 def test_the_second_line_of_an_opener_is_not_body() -> None:

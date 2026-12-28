@@ -122,8 +122,9 @@ _PLAIN_SHELL = re.compile(
     rf"""
     (?P<newline>\n)
   | <<(?P<dash>-?)[ \t]*(?P<quote>['"])(?P<delimiter>[\w.-]+)(?P=quote)(?=[ \t\n;|&<>]|\Z)
+  | (?P<comment> (?<![^ \t\n;]) \#[^\n]* )
   | (?: [\w./:,+%=@-] | [ \t;|&>] | <(?!<)
-      | (?<![^ \t\n]) (?: \#[^\n]* | \\\n )
+      | (?<![^ \t\n]) \\\n
       | '[^'\n]*'
       | "(?: [^"\\$`\n] | \\[^\n] | {_PLAIN_EXPANSION} )*+"
       | {_PLAIN_EXPANSION}
@@ -151,7 +152,7 @@ def _quoted_heredoc_rows(lines: Sequence[str]) -> set[int]:
     pending: list[re.Match[str]] = []
     position = row = 0
     while token := _PLAIN_SHELL.match(text, position):
-        if _READING_CHANGE.search(token[0]):
+        if not token["comment"] and _READING_CHANGE.search(token[0]):
             return rows
         position = token.end()
         row += token[0].count("\n")
@@ -188,7 +189,13 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     An unquoted delimiter still expands, so those bodies are left alone. So is
     a body with no terminator, and every body after shell that is not plain.
     """
-    margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
+    texts = [line for line in lines if line.strip()]
+    indents = [len(line) - len(line.lstrip(" ")) for line in texts]
+    end = len(texts)
+    # A comment to the left of the first line is a YAML comment after the block.
+    while end and texts[end - 1].lstrip().startswith("#") and indents[end - 1] < indents[0]:
+        end -= 1
+    margin = min(indents[:end], default=0)
     hidden = _quoted_heredoc_rows([line[margin:] for line in lines])
     return ["" if index in hidden else line for index, line in enumerate(lines)]
 
