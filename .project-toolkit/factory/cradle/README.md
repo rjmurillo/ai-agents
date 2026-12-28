@@ -22,7 +22,8 @@ uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 [`issue-7820-non-utf8-skill.json`](fixtures/issue-7820-non-utf8-skill.json) cost
 1.72 USD and took 25 minutes (2026-12-28, `claude-opus-5-6`, high effort). The command prints where
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
-did not, and with 2 when the host cannot do the work.
+did not, and with 2 when the host cannot do the work. Press Ctrl+C once to stop a
+run early. The command keeps the record, which then counts as an infrastructure error.
 
 Git ignores that folder. To keep a record for the graders, pass
 `--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file.
@@ -38,8 +39,8 @@ holds a socket, and Linux allows about 100 characters for the whole path.
 
 `grade` puts the worker's diff on the launch base, adds the tests of the real fix,
 and runs them without a network. No model takes part. It exits with 0 when each
-listed test passes, with 1 for a rejected or ungraded record, and with 2 for bad
-input or a host that cannot do the work.
+listed test passes, with 1 for a rejected, ungraded, or invalid record, and with 2
+for any other bad input or a host that cannot do the work.
 
 ## What a worker copy can reach
 
@@ -86,6 +87,8 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 - A diff that attacks its grader. The tests run the worker's code, and that code can
   read the repository's history, the real fix included, and can write the test
   report. Read a diff before you trust a surprising grade.
+- A right answer that adds a file or a folder at the root of the repository. The grader
+  leaves it out, because it could stand in for pytest. The tests can then fail.
 - A limit on memory, processes, or disk. The sandbox sets none.
 - A hidden host path. The Python environment keeps its path, so a worker can read a
   user name there. The runner takes the home path out of the record, but not out of
