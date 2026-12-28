@@ -67,7 +67,8 @@ config:
       - completed_runs
     # Measured cost unit -> cost part (tokens, wall_minutes, retries, blocked_hours).
     # The friction judge reads this list too: it refuses a finding with any other unit.
-    # An event unit belongs here only when one event is one more attempt at the same work.
+    # An event unit belongs here only when one event is an attempt: work done again, or a
+    # call that failed.
     cost_units:
       excess_tokens: tokens
       excess_fresh_tokens: tokens

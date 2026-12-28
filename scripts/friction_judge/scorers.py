@@ -49,13 +49,15 @@ WASTE_CLASSES = {
     "cost_to_human": "agent-requirements",
     "stage_overhead": "model-provider",
 }
-# The waste sources whose events are attempts: one event is one more try at the same work.
+# The waste sources whose events are attempts: work done again, or a call that failed.
 # The other sources count something else, such as a sleep, a re-read, or a human message.
 EVENT_UNITS = {
     "rework": "rework_events",
     "iteration_cycles": "iteration_cycles_events",
     "failed_tool_calls": "failed_tool_calls_events",
 }
+# The attempts that are always repeats. A failed call that nobody repeats is not a retry.
+REPEAT_SOURCES = frozenset({"rework", "iteration_cycles"})
 VERDICT_FIELDS = (
     "session_id",
     "scorer",
@@ -336,16 +338,16 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
 
 
 def _incident_cost(lead: Verdict, members: list[Verdict], tokens: int) -> Cost:
-    # An event count is a cost only when every event is an attempt. Otherwise the measured
+    # An event count is a cost only when one unit names every event. Otherwise the measured
     # cost is the tokens of the sessions, an upper bound on the waste. ``Cost.tokens`` stays
     # unset: it adds a second body line, and the loop would count the same tokens twice.
     sources = {v["waste_source"] for v in members}
-    if not sources <= EVENT_UNITS.keys():
-        return Cost(unit="session_tokens", value=tokens)
     events = sum(v["count"] for v in members)
-    if len(sources) > 1:
+    if sources <= EVENT_UNITS.keys() and len(sources) == 1:
+        return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
+    if sources <= REPEAT_SOURCES:
         return Cost(unit="retries", value=events)
-    return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
+    return Cost(unit="session_tokens", value=tokens)
 
 
 def _incident_finding(

@@ -72,6 +72,12 @@ def test_two_kinds_of_attempt_in_one_incident_add_up_as_retries() -> None:
     expect_equal(finding.cost, Cost(unit="retries", value=2 * EVENTS))
 
 
+def test_a_failed_call_mixed_with_a_repeat_is_not_filed_as_a_retry() -> None:
+    finding = _scored("failed_tool_calls", "rework")
+    expect_equal(finding.cost, Cost(unit="session_tokens", value=2 * SAMPLE_TOKENS))
+    expect_equal(finding.counts["waste_events"], 2 * EVENTS)
+
+
 def test_an_attempt_and_another_waste_source_are_filed_as_session_tokens() -> None:
     finding = _scored("rework", "stage_overhead")
     expect_equal(finding.cost, Cost(unit="session_tokens", value=2 * SAMPLE_TOKENS))

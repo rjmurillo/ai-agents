@@ -11,9 +11,9 @@ accepts any unit word, so take the unit from the list.
 
 ## Scorer findings
 
-A scorer counts waste events. An event count is a cost only when each event is one more
-attempt at the same work, because the loop prices an attempt as a retry. The unit
-follows the verdict's waste source:
+A scorer counts waste events. An event count is a cost only when each event is an
+attempt: work done again, or a call that failed. The loop prices an attempt as a retry.
+The unit follows the verdict's waste source:
 
 | Waste source | One event is | Unit filed | Cost part |
 |---|---|---|---|
@@ -25,8 +25,9 @@ follows the verdict's waste source:
 | `information_gathering` | a repeated or oversized read | `session_tokens` | tokens |
 | `cost_to_human` | a human message that steers or corrects | `session_tokens` | tokens |
 
-- An incident whose sessions name two or more attempt sources files their sum as
-  `retries`. An incident with any other source files `session_tokens`.
+- An incident whose sessions name both `rework` and `iteration_cycles` files their sum as
+  `retries`. Any other mix files `session_tokens`. That includes a mix with
+  `failed_tool_calls`, because a failed call that nobody repeats is not a retry.
 - `session_tokens` is the fresh tokens (input, output, and cache write) of the sessions
   that show the waste, subagents included, inside the transcript window. History that a
   resumed session repeats counts in its source session only, and the scorer reads it there
