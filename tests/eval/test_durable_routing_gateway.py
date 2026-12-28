@@ -327,11 +327,13 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     export_gateway(monkeypatch)
-    grade = {"changed_paths": [f"src/{GATEWAY_TOKEN}.py"], GATEWAY_TOKEN: 3}
+    # A header value can equal a result key. The key stays, so a reader still finds it.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "x-field: changed_paths")
+    grade = {"changed_paths": [f"src/{GATEWAY_TOKEN}.py"]}
 
     _, row = _routing_run(monkeypatch, tmp_path / "rows.jsonl", ["claude"], grades=(grade,))
 
-    expect_equal(row["grades"], [{"changed_paths": ["src/[redacted].py"], "[redacted]": 3}])
+    expect_equal(row["grades"], [{"changed_paths": ["src/[redacted].py"]}])
 
 
 @pytest.mark.parametrize(
@@ -340,6 +342,8 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
         ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "user-name p@ss-word"),
         ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "p%40ss-word"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=query%2Fsecret"}, "query/secret"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%2Fquery%2Bkey&v=1"}, "a%2Fquery%2Bkey"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%2Fquery%2Bkey&v=1"}, "a/query+key"),
         ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/"}, "/path-secret"),
         ({"ANTHROPIC_BASE_URL": "https://hub/k/path-secret-123456/v1"}, "path-secret-123456"),
         ({"ANTHROPIC_BASE_URL": "https://[bad-secret"}, "https://[bad-secret"),

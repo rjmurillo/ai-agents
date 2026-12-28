@@ -125,6 +125,8 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     # whole path and each long segment.
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
+    # An error can echo a query value as it was sent, or decoded.
+    hidden += [part.partition("=")[2] for part in url.query.split("&")]
     hidden += [value for _, value in parse_qsl(url.query)]
     return parts + hidden + [unquote(part) for part in hidden]
 
@@ -148,7 +150,9 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
 
 
 def redact_gateway_values(value: object) -> object:
-    """Apply `redact_gateway_secrets` to each string and key of a JSON value.
+    """Apply `redact_gateway_secrets` to each string of a JSON value.
+
+    A key stays: the result schema names every key, and a reader needs it.
 
     Returns:
         The same shape. A tuple becomes a list, as in JSON.
@@ -157,7 +161,7 @@ def redact_gateway_values(value: object) -> object:
         case str():
             return redact_gateway_secrets(value)
         case dict():
-            return {redact_gateway_values(k): redact_gateway_values(v) for k, v in value.items()}
+            return {key: redact_gateway_values(item) for key, item in value.items()}
         case list() | tuple():
             return [redact_gateway_values(item) for item in value]
         case _:
