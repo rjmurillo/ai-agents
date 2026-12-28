@@ -208,11 +208,18 @@ def _cost_total(lines: list[str]) -> float:
     return sum(schema.cost_number(row.value) or 0.0 for row in rows)
 
 
+def _has_loop_unit(lines: list[str]) -> bool:
+    return any(row.unit in schema.COST_UNITS for row in map(schema.cost_row, lines) if row)
+
+
 def _check_measured_cost(bullets: list[str]) -> list[str]:
     lines = [line for line in bullets if line.startswith("- ")]
     if not lines:
         return ["Measured cost has no '- <number> <unit> (measured|estimated, <basis>)' line"]
     errors = [error for line in lines if (error := _cost_line_error(line))]
+    if not _has_loop_unit(lines):
+        units = ", ".join(sorted(schema.COST_UNITS))
+        errors.append(f"Measured cost needs a line with a unit the factory loop counts: {units}")
     if _cost_total(lines) > schema.MAX_COST_VALUE:
         errors.append(
             f"Measured cost adds up to more than {schema.MAX_COST_VALUE}, "

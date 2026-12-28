@@ -29,13 +29,16 @@ Groups: `control`, `fixed-8211` (the two cases PR 8211 fixed), `issue-case-1` to
 `tokenizer` (code fences), `range` (the factory's maximum values), and `override` (a
 `friction-finding` block that replaces the schema v1 sections).
 
-Known open: the gate accepts any unit word, such as `dollars`. The factory maps only the
-units in `judge_format.cost_units` of the blueprint, which does not ship with the skill.
+`unit` was the known open case until 2026-12-28: the gate accepted any unit word, such as
+`dollars`. The factory maps only the units in `judge_format.cost_units` of the blueprint.
+The blueprint does not ship with the skill, so `COST_UNITS` in `friction_schema.py` lists the
+same names, and `tests/factory/test_friction_parity.py` holds the two equal.
 
 ## Results
 
 - Before: 15 of 22 mismatches (commit 408fc3c7ef, 2026-12-24).
 - After: 0 of 22 mismatches (2026-12-24, the change for issue 8231).
+- With the `unit` case scored: 0 of 23 mismatches (2026-12-28).
 
 ## Run
 
