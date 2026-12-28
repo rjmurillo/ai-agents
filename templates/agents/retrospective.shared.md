@@ -9,7 +9,6 @@ tools_vscode:
 tools_copilot:
   - $toolset:editor
   - agent
-  - cloudmcp-manager/*
   - serena/*
 ---
 # Retrospective Agent (Reflector)
@@ -189,85 +188,20 @@ Evaluate the retrospective itself. Write the results into the artifact's closing
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for all persistence operations. Where a loaded skill reference shows `mcp__serena__write_memory` or `mcp__serena__edit_memory` (the Claude Code tool names), use the cloudmcp-manager tool below instead. This harness also grants `serena/*`; if you call a Serena write tool, follow the checkout guard after this section.
+Use the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. Each memory is one Markdown file, so relations go in its `## Relations` list.
 
-**Create root cause entity:**
+- **Create a root cause pattern**: save it with the `memory` skill as `retrospective/rootcause-{category}-{nnn}`. Title it `RootCause-{Category}-{NNN}`. The template is in `diagnosis-and-actions.md`.
+- **Create a skill**: save it with the `memory` skill as `skills/{domain}-{description}`, with the statement, evidence, and details.
+- **Add an observation**: update the existing memory with the `memory` skill.
 
-```text
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "RootCause-{Category}-{NNN}",
-    "entityType": "FailurePattern",
-    "observations": [
-      "Description: [What failed and why]",
-      "Frequency: [How often this occurs]",
-      "Impact: [Severity when it occurs]",
-      "Detection: [How to identify this pattern]",
-      "Prevention: [How to avoid it]",
-      "Source: [PR/Issue/Session reference]"
-    ]
-  }]
-}
-```
-
-**Create prevention relations:**
-
-```text
-mcp__cloudmcp-manager__memory-create_relations
-{
-  "relations": [
-    {"from": "RootCause-{Category}-{NNN}", "to": "Skill-{Prevention}", "relationType": "prevents_by"},
-    {"from": "RootCause-{Category}-{NNN}", "to": "Incident-{Ref}", "relationType": "caused"},
-    {"from": "RootCause-{Category}-{NNN}", "to": "Category-{Name}", "relationType": "belongs_to"}
-  ]
-}
-```
-
-**Create new skills:**
-
-```json
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "{domain}-{description}",
-    "entityType": "Skill",
-    "observations": ["[Skill statement with context and evidence]"]
-  }]
-}
-```
-
-**Add observations to existing entities:**
-
-```json
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "[Skill ID]",
-    "contents": ["[New observation with evidence source]"]
-  }]
-}
-```
-
-**Create relations between entities:**
-
-```json
-mcp__cloudmcp-manager__memory-create_relations
-{
-  "relations": [
-    {"from": "[Skill ID]", "to": "[Learning ID]", "relationType": "derived_from"},
-    {"from": "[Skill ID]", "to": "[Failure ID]", "relationType": "prevents"},
-    {"from": "[Skill ID]", "to": "[Old Skill ID]", "relationType": "supersedes"}
-  ]
-}
-```
+> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the read tool.
 
 ### Copilot overrides for loaded references
 
 The skill references were written for Claude Code. Where one differs from this list, follow this list in this harness:
 
 - **Traceability Health** (Phase 2): run `uv run --frozen python scripts/validation/traceability.py --strict`, the CI spec validator, in place of the graph command a reference shows.
-- **Search before you create** (skills and root cause patterns): use `mcp__cloudmcp-manager__memory-search_nodes` with a query such as `RootCause {Category} {Keywords from description}`, in place of `search_memory.py`. If a similar entity exists with more than 70% similarity, UPDATE it instead of creating a new one.
+- **Search before you create** (skills and root cause patterns): use `serena/list_memories`, then `serena/read_memory` on the closest names, in place of `search_memory.py`. If a similar entry exists with more than 70% similarity, UPDATE it instead of creating a new one.
 
 ### Serena memory writes: check the checkout first
 
@@ -319,4 +253,4 @@ When retrospective is complete:
 | **`plan` skill** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
 
-**Note**: Use cloudmcp-manager memory tools directly to persist skills, relations, and observations - no delegation to memory agent required.
+**Note**: Persist skills and observations yourself with the Memory Protocol above. No delegation to a memory agent is needed.
