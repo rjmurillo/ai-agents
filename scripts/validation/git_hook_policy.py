@@ -7951,7 +7951,7 @@ def _testmon_commands(repo_root: Path) -> list[list[str]]:
     ``-m "not integration"``, and testmon 2.2.0 silently turns selection off
     whenever ``-m`` or ``-k`` is present ("selection automatically deactivated
     because -m was used", `testmon/configure.py::_get_noselect_reasons`), which
-    would run the whole suite on every push. The flag keeps selection on and
+    would run the whole suite every time. The flag keeps selection on and
     applies the marker filter as well.
 
     Same four partitions, worker policy, and serial safe-push and pr-autofix
@@ -8471,8 +8471,8 @@ def _collect_instead(
 ) -> int:
     """Collect every partition instead of running it; return the worst exit code.
 
-    Collection imports every test module, so a broken import still blocks the
-    push. Output is printed only for a failure: a whole-suite collection lists
+    Collection imports every test module, so a broken import still fails the
+    run. Output is printed only for a failure: a whole-suite collection lists
     tens of thousands of test ids. On success the notice names the deferred
     count and says CI runs it.
     """
@@ -8572,7 +8572,7 @@ def _run_selected_partitions(
     if lanes is not None:
         return _run_pytest_lanes(lanes, repo_root, env, deadline, budget)
     # Every partition runs even after one fails, so each records its tests in
-    # `.testmondata` and the next push selects from complete data. Stopping at
+    # `.testmondata` and the next run selects from complete data. Stopping at
     # the first failure left later partitions unrecorded, and the next run
     # re-ran all of them (about 170 tests, 3 minutes). The exit code is the
     # worst partition's.
