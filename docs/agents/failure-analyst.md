@@ -6,6 +6,7 @@ Use `failure-analyst` to find a recurring cause across failed runs. It reads log
 
 - A workflow or eval suite has at least 20 failed runs in a defined time window.
 - You have run IDs, logs and access to the code that ran.
+- For more than 25 failed runs, you have a [random draw](#advanced-use) to supply. Without one, the agent stops with `NOT SAMPLED`.
 - You need to separate defects in the factory from outages and faults in the checks.
 
 ## When not to use it
@@ -58,11 +59,13 @@ The agent counts each failed, errored or timed-out run once across jobs and retr
 | --- | --- |
 | Fewer than 20 | Stop with `INSUFFICIENT SAMPLE`. |
 | 20 to 25 | Use every run. |
-| More than 25 | Draw 25 distinct random positions from 0 through N-1, where N is the pool size. |
+| More than 25 | Use the draw you supply: N, the pool size, and 25 distinct positions from 0 through N-1. Without a valid draw, stop with `NOT SAMPLED`. |
+
+The agent has no random number tool, and a sample it picks itself is not uniform, so it never draws its own. It rejects a draw whose N differs from its own count of the pool. A `NOT SAMPLED` report gives that count, so you can draw against it and run the agent again.
 
 The agent records the positions and selected IDs before it reads logs. Replay those positions against the same sorted pool to reproduce a sample. A fixed interval can pick the same point in every cycle. For example, positions 20, 60 and so on through 980 select only one phase of a 40-run cycle.
 
-For a seeded draw, the caller can run this Python example before the analysis and supply the positions. Set `n` to the number of distinct failed runs. Save the seed, Python version and positions with the report. The agent has no random number tool, so use this option when you need a uniform draw.
+For a seeded draw, run this Python example before the analysis. Set `n` to the number of distinct failed runs. Supply `n` and the positions to the agent. Save the seed, Python version and positions with the report.
 
 ```python
 import random
