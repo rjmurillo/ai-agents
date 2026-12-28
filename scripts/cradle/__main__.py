@@ -62,19 +62,24 @@ def _write_raw(record: Record, path: Path) -> None:
     atomic_write_text(path, json.dumps(record))
 
 
-def _private_place(name: str) -> Path:
-    """Name a file in a new folder that only this user can open.
+def _write_private(write: Callable[[Path], None], name: str) -> Path:
+    """Write to a new folder that only this user can open. No other run can take that path.
 
     Returns:
         The path. The shared temp folder itself would let another user plant a link there.
     """
-    return Path(tempfile.mkdtemp(prefix="cradle-")) / name
+    place = Path(tempfile.mkdtemp(prefix="cradle-")) / name
+    write(place)
+    return place
 
 
-def _write_new(write: Callable[[Path], None], place: Path) -> None:
+def _write_new(write: Callable[[Path], None], place: Path) -> Path:
     """Write beside a path, then link the whole file to it. An older record stays whole.
 
     A link never replaces a file, so two runs cannot take the same path.
+
+    Returns:
+        That path.
 
     Raises:
         RecordError: The record breaks the format.
@@ -89,25 +94,23 @@ def _write_new(write: Callable[[Path], None], place: Path) -> None:
         except RecordError as exc:
             raise RecordError(place, exc.found) from exc
         place.hardlink_to(whole)
+    return place
 
 
-def _write_first(write: Callable[[Path], None], places: Sequence[Callable[[], Path]]) -> Path:
-    """Write to the first place that takes it. A place is made only when its turn comes.
+def _first_that_works(attempts: Sequence[Callable[[], Path]]) -> Path:
+    """Make each attempt in turn until one keeps the record.
 
     Returns:
-        That place.
+        Where the record is.
 
     Raises:
         CradleError: No place takes it.
     """
-    for find_place in places:
+    for attempt in attempts:
         try:
-            place = find_place()
-            _write_new(write, place)
+            return attempt()
         except OSError as exc:
             print(f"cannot keep the record: {exc}", file=sys.stderr)
-        else:
-            return place
     message = "no place takes the record"
     raise CradleError(message)
 
@@ -123,15 +126,15 @@ def _keep(record: Record, out: Path | None) -> Path:
     """
     named = [*([out] if out else []), SCRATCH / f"{record['run_id']}.json"]
 
-    def places(suffix: str) -> list[Callable[[], Path]]:
+    def attempts(write: Callable[[Path], None], suffix: str) -> list[Callable[[], Path]]:
         paths = [path.with_suffix(suffix) if suffix else path for path in named]
-        last = partial(_private_place, f"record{suffix or '.json'}")
-        return [*(partial(Path, path) for path in paths), last]
+        last = partial(_write_private, write, f"record{suffix or '.json'}")
+        return [*(partial(_write_new, write, path) for path in paths), last]
 
     try:
-        return _write_first(partial(dump, record), places(""))
+        return _first_that_works(attempts(partial(dump, record), ""))
     except RecordError:
-        kept = _write_first(partial(_write_raw, record), places(".invalid.json"))
+        kept = _first_that_works(attempts(partial(_write_raw, record), ".invalid.json"))
         print(f"the invalid record is in {kept}", file=sys.stderr)
         raise
 

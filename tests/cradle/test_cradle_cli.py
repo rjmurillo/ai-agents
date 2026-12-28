@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import signal
+import sys
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,7 +21,6 @@ from tests.cradle.cradle_helpers import make_record
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from threading import Event
 
     from scripts.cradle.record import Record
@@ -156,6 +158,25 @@ def test_a_write_that_stops_halfway_leaves_nothing(
     expect_equal(list(tmp_path.iterdir()), [])
 
 
+@pytest.mark.parametrize(
+    ("status", "name"), [("completed", "record.json"), ("odd", "record.invalid.json")]
+)
+def test_a_paid_run_is_kept_where_no_file_system_has_hard_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str, name: str
+) -> None:
+    def refused(*_: Path) -> None:
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+
+    fake_run(monkeypatch, make_record(status=status))
+    monkeypatch.setattr(Path, "hardlink_to", refused)
+    monkeypatch.setattr(cli, "SCRATCH", tmp_path / "spare")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    cli.main(["run", KNOWN, "--out", str(tmp_path / "one.json")])
+    (kept,) = [path for path in tmp_path.rglob("*") if path.is_file()]
+    expect(kept.match(name), f"the record is in {kept}")
+    expect_equal(json.loads(kept.read_text(encoding="utf-8"))["status"], status)
+
+
 def never_run(*_: str) -> Record:
     message = "the run started"
     raise AssertionError(message)
@@ -171,6 +192,7 @@ def test_an_out_path_that_exists_is_refused_before_the_run(
     expect_equal((tmp_path / "one.json").read_text(encoding="utf-8"), "paid")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a link needs a right on Windows")
 def test_an_out_path_that_is_a_dead_link_is_refused_before_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
