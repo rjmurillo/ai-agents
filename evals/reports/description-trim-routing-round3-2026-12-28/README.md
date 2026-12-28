@@ -10,7 +10,7 @@ Six of eight trimmed descriptions passed the per-skill gate. Four of them ship. 
 |---|---|---|---|---|
 | `adr-generator` | 12 to 12 | 0 to 3 | 3/3 to 3/3 | FAIL, reverted |
 | `adr-review` | 12 to 9 | 0 to 0 | 3/3 to 0/3 | FAIL, reverted |
-| `ai-agents-external-claims` | 11 to 12 | 0 to 0 | none | PASS |
+| `ai-agents-external-claims` | 11 to 12 | 0 to 0 | 3/3 to 3/3 (kind `heldout-final`) | PASS |
 | `llm-council` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
 | `skill-doctor` | 12 to 12 | 0 to 0 | 3/3 to 3/3 | PASS |
 | `skillforge` | 11 to 11 | 0 to 0 | 3/3 to 3/3 | PASS, reverted for a test pin |
@@ -31,7 +31,7 @@ The pins are `test_skillforge_redirect_covers_every_moved_trigger` and `test_dis
 | lifted (80,000) | `claude-opus-5-6` | 36 of 36 | 35 of 36 | 4.05 USD | 326 s | 853,995 | 704,643 | 17,767 | 418 |
 | default | `claude-sonnet-5-6` | 35 of 36 | 35 of 36 | 2.19 USD | 417 s | 838,238 | 725,411 | 29,139 | 408 |
 
-Total: 8.43 USD.
+Total: 8.43 USD. The cost is the token counts at the list prices per million tokens of 2026-12-28: Opus 5.6 at 4 in, 20 out, 0.20 cache read and 5 cache write; Sonnet 5.6 at 2, 10, 0.10 and 2.50. The wall time was not recorded. Two workers ran each cell, so it is at least half of the summed run time.
 
 ## Visibility
 
@@ -41,13 +41,14 @@ Total: 8.43 USD.
 
 - The four skills that ship were measured in a catalog that also held the four trimmed descriptions that went back. No run used the exact catalog that ships.
 - Each query ran once per arm and cell. The gate finds a skill that loses requests, not a small change in rate.
-- `ai-agents-external-claims` had no held-out query.
+- The gate script prints `0/0` held-out for `ai-agents-external-claims`, because it counts only the kind `heldout-r2`. Its one held-out query has the kind `heldout-final`. It counts in the own-prompt column.
+- No Copilot CLI arm ran, for the reason in `PLAN.md`.
 
 ## Listing size
 
 `scripts/skill_description_budget.py`, 2026-12-28. ListingChars is the sum of 93, the name length and the description length for each skill.
 
-| Root | Skills | Before, at `3ab3357d9` | After | Ceiling before | Ceiling after |
+| Root | Skills | Before, at `7ba2fd794` (2026-12-28) | After | Ceiling before | Ceiling after |
 |---|---|---|---|---|---|
 | `src/copilot-cli/skills` | 64 | 14,674 | 14,457 | 14,869 | 14,657 |
 | `src/claude/skills` | 65 | 14,974 | 14,757 | 15,169 | 14,957 |
@@ -61,5 +62,5 @@ Each new ceiling is the measured value plus the 200 characters of issue #7832. T
 R=evals/reports/description-trim-routing-round3-2026-12-28
 uv run python $R/per_skill_gate.py $R
 uv run python evals/skill-description-routing/observe_listing.py \
-  --arms $R/arms.json --out listing-visibility.json --model claude-sonnet-5-6
+  --arms $R/arms.json --out $R/listing-visibility.json --model claude-sonnet-5-6
 ```
