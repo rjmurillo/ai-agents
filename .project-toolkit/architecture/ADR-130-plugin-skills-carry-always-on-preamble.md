@@ -180,7 +180,7 @@ Limits of this evidence:
 - With 4 negative scenarios, the smallest two-sided sign-flip p is 0.125. The
   negative check is a point estimate only.
 - Each judge sample is the mean of three 1 to 5 fields (activation, citation,
-  behavior; `scripts/eval/eval-rule-activation.py:948`), so scenario means
+  behavior; `scripts/eval/eval-rule-activation.py:941`), so scenario means
   fall on ninths, not thirds.
 
 ### 6. Tiers stay undecided

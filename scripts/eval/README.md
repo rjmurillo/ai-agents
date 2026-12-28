@@ -238,8 +238,9 @@ comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the
 block with `_transport_record.py`. JSONL runners write it on each row. A run that
-makes no call, such as a rescore, writes `null`, because this shell did not
-produce the stored rows. `eval_runtime_parity.py` writes it as `grader_transport`, for its
+plans no call, such as a rescore, writes `null`, because this shell did not
+produce the stored rows. A run whose calls all fail still names the transport
+that it was set to use. `eval_runtime_parity.py` writes it as `grader_transport`, for its
 judge only. `eval_billing_matrix.py` names the gateway host before a run.
 
 The base URL and the auth token reach the child only as a pair. A base URL

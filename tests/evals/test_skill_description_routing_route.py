@@ -349,7 +349,10 @@ def test_run_one_shows_why_a_run_failed(
 
 
 def test_run_one_writes_an_error_row_when_another_model_served(
-    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    route: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     stream = _stream(_init("s-8"), _assistant(OTHER, "review"), _result())
 
@@ -358,6 +361,23 @@ def test_run_one_writes_an_error_row_when_another_model_served(
     assert row["outcome"] == "error"
     assert row["served"] == [OTHER]
     assert row["session"] == "s-8"
+    shown = capsys.readouterr().err
+    expect(f"{QUERY['id']} failed: served by" in shown, shown)
+
+
+def test_run_one_shows_a_run_that_gave_no_result(
+    route: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stream = _stream(_init("s-8"), _assistant(SONNET))
+
+    row = _run_one(route, monkeypatch, tmp_path, lambda *_a, **_k: _Done(stream))
+
+    expect_equal(row["outcome"], "error")
+    shown = capsys.readouterr().err
+    expect(f"{QUERY['id']} failed: the run did not complete" in shown, shown)
 
 
 def test_run_one_records_no_serving_model_when_the_cli_fails(

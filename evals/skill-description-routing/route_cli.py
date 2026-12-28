@@ -252,7 +252,9 @@ def run_one(
     except Exception as exc:
         record["outcome"] = "error"
         record["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
-        print(f"{query['id']} failed: {record['error']}", file=sys.stderr, flush=True)
+    if record["outcome"] == "error":
+        why = record["error"] or "the run did not complete"
+        print(f"{query['id']} failed: {why}", file=sys.stderr, flush=True)
     record["seconds"] = round(time.time() - started, 1)
     record["transport"] = transports.transport_record(provider=PROVIDER)
     with _LOCK, out.open("a", encoding="utf-8") as handle:
