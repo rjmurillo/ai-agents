@@ -36,7 +36,7 @@ def _hermetic_credential_sources(monkeypatch: pytest.MonkeyPatch):
     about credential order replaces the spec again with `set_sources`.
     """
     from tests.eval._cli_transport_test_support import _claude_cli
-    from tests.eval._credential_test_support import install_inert_sources
+    from tests.eval._credential_test_support import install_inert_sources, reset_cache
 
     # The Claude CLI child inherits the parent environment, and an exported
     # gateway pair preempts every other step. A developer's hub session must
@@ -48,8 +48,6 @@ def _hermetic_credential_sources(monkeypatch: pytest.MonkeyPatch):
     # reachability check has its own tests, against a socket they own.
     monkeypatch.setattr(_claude_cli, "require_reachable_gateway", lambda **_: None)
     yield
-    from tests.eval._credential_test_support import reset_cache
-
     reset_cache()
 
 

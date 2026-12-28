@@ -42,9 +42,9 @@ import _adr_catch_rate_core as adr_core
 import _code_review_catch_rate_core as core
 import _code_review_catch_rate_report as report
 import _code_review_catch_rate_score as score
+import _transport_record as transports
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _billing_matrix import PAYER_GATEWAY
-from _transport_record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/code-review-catch-rate/corpus.json"
@@ -290,7 +290,7 @@ def validate(
     }
 
 
-def _cost_note(transport: dict[str, Any] | None, resumed_rows: int = 0) -> str:
+def cost_note(transport: transports.TransportRecord | None, resumed_rows: int = 0) -> str:
     """Who paid for the calls of this invocation. No dollar figure is computed here.
 
     `transport` is None when no call ran, so the note names no payer. A
@@ -322,7 +322,7 @@ def build_meta(
 ) -> dict[str, Any]:
     """`calls` and `output_tokens` count this invocation only; `resumed_rows` were reused."""
     provider = os.environ.get("EVAL_PROVIDER") or "anthropic"
-    transport = reported_transport(calls=usage.calls if usage else 0)
+    transport = transports.reported_transport(calls=usage.calls if usage else 0)
     return {
         "model": args.model,
         "provider": provider,
@@ -334,7 +334,7 @@ def build_meta(
         "output_tokens": usage.output_tokens if usage else None,
         "resumed_rows": resumed_rows,
         "transport": transport,
-        "cost": _cost_note(transport, resumed_rows),
+        "cost": cost_note(transport, resumed_rows),
     }
 
 

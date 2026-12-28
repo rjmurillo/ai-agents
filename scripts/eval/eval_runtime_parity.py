@@ -724,7 +724,11 @@ def _apply_semantic_grading(
 
 
 def _judge_ran(records: Sequence[Mapping[str, object]]) -> bool:
-    """True when the semantic grader was asked about any arm of any fixture."""
+    """Tell whether the semantic grader was asked about any arm of any fixture.
+
+    Returns:
+        True for a calibration or one graded assertion.
+    """
     arms = [record.get(harness) for record in records for harness in ("claude", "copilot")]
     return any(
         "calibration" in arm

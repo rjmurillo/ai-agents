@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 __all__ = ["behavior_setting_names", "inherited_process_env", "minimal_process_env"]
 
@@ -29,7 +32,11 @@ _BEHAVIOR_SETTINGS = re.compile(
 
 
 def behavior_setting_names(env: Mapping[str, str]) -> list[str]:
-    """Names in `env` that can change what a Claude run does. Never a value."""
+    """List what in `env` can change a Claude run.
+
+    Returns:
+        The names, sorted. Never a value.
+    """
     return sorted(name for name in env if _BEHAVIOR_SETTINGS.fullmatch(name))
 
 

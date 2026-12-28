@@ -29,7 +29,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO, cast
+
+if TYPE_CHECKING:
+    import _transport_record as transports
 
 # Must exist before the first scripts.* import below, so it cannot come from actionability_io.
 _BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
@@ -145,13 +148,15 @@ def _load_eval_module(name: str) -> ModuleType:
     eval_dir = str(Path(__file__).resolve().parent)
     if eval_dir not in sys.path:
         sys.path.insert(0, eval_dir)
-    if name == "_anthropic_api":
-        return importlib.import_module("_anthropic_api")
-    if name == "_providers":
-        return importlib.import_module("_providers")
-    if name == "_transport_record":
-        return importlib.import_module("_transport_record")
-    raise ValueError(f"not a loadable eval module: {name!r}")
+    match name:
+        case "_anthropic_api":
+            return importlib.import_module("_anthropic_api")
+        case "_providers":
+            return importlib.import_module("_providers")
+        case "_transport_record":
+            return importlib.import_module("_transport_record")
+        case _:
+            raise ValueError(f"not a loadable eval module: {name!r}")
 
 
 def _load_call_api() -> Callable[..., str]:
@@ -291,8 +296,12 @@ def _predict_config_error(args: argparse.Namespace, has_api_key: bool) -> str | 
     return None
 
 
-def _make_sink(handle: TextIO, transport: Callable[[], dict[str, object]]) -> Sink:
-    """Write one line per record, with the transport that answered it."""
+def _make_sink(handle: TextIO, transport: Callable[[], transports.TransportRecord]) -> Sink:
+    """Write one line per record, with the transport that answered it.
+
+    Returns:
+        The sink a run calls with each record.
+    """
 
     def sink(record: dict[str, Any]) -> None:
         line = {**record, "transport": transport()}

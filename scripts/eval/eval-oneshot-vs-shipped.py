@@ -19,6 +19,7 @@ Exit codes (AGENTS.md): 0 ok, 2 config (bad path, malformed fixture, missing
 credentials, report write failure), 3 external (API failure during a live run).
 """
 
+# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -31,9 +32,10 @@ _REPO_ROOT = _EVAL_DIR.parents[1]
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-from _anthropic_api import call_api as _call_api  # noqa: E402
-from _eval_common import MalformedProviderMetadataError  # noqa: E402
-from _oneshot_bench_core import (  # noqa: E402
+import _transport_record as transports
+from _anthropic_api import call_api as _call_api
+from _eval_common import MalformedProviderMetadataError
+from _oneshot_bench_core import (
     BenchmarkSummary,
     Fixture,
     FixtureError,
@@ -46,7 +48,6 @@ from _oneshot_bench_core import (  # noqa: E402
     parse_judge_response,
     select_hardest,
 )
-from _transport_record import reported_transport  # noqa: E402
 
 
 def _load_api_key_for_selected_provider(*args: object) -> str:
@@ -149,7 +150,7 @@ def run_live(fixtures: list[Fixture], *, api_key: str, model: str) -> BenchmarkS
 
 
 def summary_to_json(
-    summary: BenchmarkSummary, *, model: str, transport: dict[str, object] | None = None
+    summary: BenchmarkSummary, *, model: str, transport: transports.TransportRecord | None = None
 ) -> dict[str, object]:
     return {
         "model": model,
@@ -284,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG
 
     summary = run_live(fixtures, api_key=api_key, model=args.model)
-    result = summary_to_json(summary, model=args.model, transport=reported_transport())
+    result = summary_to_json(summary, model=args.model, transport=transports.reported_transport())
     if args.report is not None:
         try:
             report_path = _resolve_repo_child(args.report, arg_name="--report", require_dir=False)

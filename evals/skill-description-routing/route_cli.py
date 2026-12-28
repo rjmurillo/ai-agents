@@ -30,10 +30,10 @@ from typing import Any
 
 sys.path.insert(0, str(Path.cwd() / "scripts" / "eval"))
 
+import _transport_record as transports
 from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider
 from _claude_skill_harness import PROVIDER, ambient_instruction_paths
 from _cli_transport import run_cli
-from _transport_record import reported_transport, transport_record
 
 STUB_BODY = "\nRouting stub. Reply with the single word OK and stop.\n"
 SYNTHETIC_MODEL = "<synthetic>"
@@ -253,7 +253,7 @@ def run_one(
         record["outcome"] = "error"
         record["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
     record["seconds"] = round(time.time() - started, 1)
-    record["transport"] = transport_record(provider=PROVIDER)
+    record["transport"] = transports.transport_record(provider=PROVIDER)
     with _LOCK, out.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record) + "\n")
 
@@ -324,7 +324,7 @@ def main() -> int:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for model, arm, query in jobs:
             pool.submit(run_one, model, arm, query, arms[arm], out, args.timeout, args.char_budget)
-    reported_transport(provider=PROVIDER, calls=len(jobs))
+    transports.reported_transport(provider=PROVIDER, calls=len(jobs))
     print(f"done in {round(time.time() - started)} wall seconds", flush=True)
     return 0
 

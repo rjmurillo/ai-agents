@@ -9,20 +9,21 @@ write the token nowhere.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import shutil
-import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from tests.eval import test_claude_skill_harness as skill_harness
+from tests.eval import test_third_party_gap_replay as gap
+from tests.eval._actionability_arms_test_support import aa, make_row, write_corpus_file
 from tests.eval._cli_transport_test_support import _cli_transport, claude_payload
 from tests.eval._credential_test_support import reset_cache
 from tests.eval._gateway_test_support import (
@@ -31,10 +32,21 @@ from tests.eval._gateway_test_support import (
     clear_claude_env,
     export_gateway,
 )
+from tests.eval._runtime_parity_test_support import (
+    FixedResponseRunner,
+    corpus_with_instructions,
+    parity,
+)
+from tests.eval.code_review_catch_rate_helpers import cli
+from tests.eval.test_eval_e2e_delivery import _valid_fixture
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 _skill_harness: Any = skill_harness
 harness = _skill_harness.harness
-_stream = _skill_harness._stream
+_stream = _skill_harness.stream
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EVAL_DIR = _REPO_ROOT / "scripts" / "eval"
@@ -61,7 +73,7 @@ _ANSWER = json.dumps(
     }
 )
 
-Report = Callable[[str], dict[str, Any]]
+Report = Callable[[str], dict]
 
 
 def _load(script: str) -> ModuleType:
@@ -72,7 +84,8 @@ def _load(script: str) -> ModuleType:
     try:
         name = "transport_case_" + path.stem.replace("-", "_")
         spec = importlib.util.spec_from_file_location(name, path)
-        assert spec and spec.loader
+        if spec is None or spec.loader is None:
+            pytest.fail(f"no loader for {path}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         spec.loader.exec_module(module)
@@ -91,21 +104,22 @@ def hub_run(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     monkeypatch.setattr(harness, "ambient_instruction_paths", lambda _start: [])
     monkeypatch.setattr(harness.workspace, "require_version", lambda *_: None)
-    real_run = subprocess.run
+    process = _cli_transport.subprocess
+    real_run = process.run
 
-    def run(argv: Any, **kwargs: Any) -> Any:
+    def run(argv: list[str], **kwargs: str | float | dict[str, str] | None):
         if Path(argv[0]).name != "claude":
             return real_run(argv, **kwargs)
         model = argv[argv.index("--model") + 1]
         streamed = "stream-json" in argv
         out = _stream(_ANSWER, model=model) if streamed else claude_payload(model, _ANSWER)
-        return subprocess.CompletedProcess(argv, 0, out, "")
+        return process.CompletedProcess(argv, 0, out, "")
 
     monkeypatch.setattr(_cli_transport.subprocess, "run", run)
     return monkeypatch
 
 
-def _write_json(path: Path, value: object) -> str:
+def _write_json(path: Path, value: dict | list) -> str:
     path.write_text(json.dumps(value), encoding="utf-8")
     return str(path)
 
@@ -113,10 +127,8 @@ def _write_json(path: Path, value: object) -> str:
 def _call_main(module: ModuleType, argv: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     """Run `main` the way the command line does. Its exit code is not the subject."""
     monkeypatch.setattr(sys, "argv", [module.__name__, *argv])
-    try:
+    with contextlib.suppress(SystemExit):
         module.main()
-    except SystemExit:
-        pass
 
 
 class _Case:
@@ -127,19 +139,21 @@ class _Case:
         self.patch = monkeypatch
         self.out = tmp_path / "out.json"
 
-    def main(self, script: str, *argv: str, **attributes: object) -> None:
+    def main(
+        self, script: str, *argv: str, **attributes: Path | Callable[..., Path | str | list]
+    ) -> None:
         module = _load(script)
         for name, value in attributes.items():
             self.patch.setattr(module, name, value)
         _call_main(module, list(argv), self.patch)
 
-    def result(self, *keys: str) -> dict[str, Any]:
+    def result(self, *keys: str) -> dict:
         found: Any = json.loads(self.out.read_text(encoding="utf-8"))
         for key in keys:
             found = found[key]
         return found
 
-    def rows(self) -> list[dict[str, Any]]:
+    def rows(self) -> list[dict]:
         lines = self.out.read_text(encoding="utf-8").splitlines()
         return [json.loads(line) for line in lines]
 
@@ -148,7 +162,7 @@ class _Case:
         return path if path.is_file() else self.tmp / path.relative_to(_REPO_ROOT)
 
 
-def _agents(case: _Case) -> dict[str, Any]:
+def _agents(case: _Case) -> dict:
     prompt = {"prompt": "Say hello.", "expected": "A greeting."}
     prompts = _write_json(case.tmp / "p.json", {"analyst": [prompt]})
     argv = ["--agent", "analyst", "--prompts-file", prompts, "--runs", "1"]
@@ -156,7 +170,7 @@ def _agents(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _knowledge(case: _Case) -> dict[str, Any]:
+def _knowledge(case: _Case) -> dict:
     prompts = _write_json(
         case.tmp / "p.json", {"github": [{"prompt": "Say hello.", "expected": "hello"}]}
     )
@@ -165,22 +179,20 @@ def _knowledge(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _e2e(case: _Case) -> dict[str, Any]:
-    from tests.eval.test_eval_e2e_delivery import _valid_fixture
-
+def _e2e(case: _Case) -> dict:
     fixtures = _write_json(case.tmp / "f.json", [_valid_fixture()])
     argv = ["--fixtures", fixtures, "--agents", "orchestrator", "--runs", "1"]
     case.main("eval-e2e-delivery.py", *argv, "--output", str(case.out))
     return case.result("report")
 
 
-def _oneshot(case: _Case) -> dict[str, Any]:
+def _oneshot(case: _Case) -> dict:
     argv = ["--hardest-n", "1", "--report", str(case.out)]
     case.main("eval-oneshot-vs-shipped.py", *argv, _resolve_repo_child=lambda raw, **_: Path(raw))
     return case.result()
 
 
-def _asymmetry(case: _Case) -> dict[str, Any]:
+def _asymmetry(case: _Case) -> dict:
     case.main(
         "eval-reviewer-asymmetry.py",
         *["--trials", "1", "--output", str(case.out)],
@@ -189,7 +201,7 @@ def _asymmetry(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _overlap(case: _Case) -> dict[str, Any]:
+def _overlap(case: _Case) -> dict:
     prompt = [{"prompt": "Say hello.", "expected": "hello"}]
     pairs = {"pairs": [["github", "memory"]], "prompts": {"github": prompt, "memory": prompt}}
     argv = ["--pairs", _write_json(case.tmp / "pairs.json", pairs), "--run-id", "t"]
@@ -204,7 +216,7 @@ def _overlap(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _adr_catch_rate(case: _Case) -> dict[str, Any]:
+def _adr_catch_rate(case: _Case) -> dict:
     module = _load("eval_adr_review_catch_rate.py")
     entry = module.core.load_corpus(_REPO_ROOT / module.DEFAULT_CORPUS).entries[0].id
     argv = ["--entries", entry, "--arms", "unassisted", "--output", str(case.out)]
@@ -212,18 +224,19 @@ def _adr_catch_rate(case: _Case) -> dict[str, Any]:
     return case.result("meta")
 
 
-def _code_review_catch_rate(case: _Case) -> dict[str, Any]:
-    from tests.eval.code_review_catch_rate_helpers import cli
-
+def _code_review_catch_rate(case: _Case) -> dict:
     args = cli.parse_args(["--output", str(case.out)])
     corpus = cli.core.load_corpus(_REPO_ROOT / args.corpus)
     job = cli.Job(corpus.entries[0].id, 0, "Review.", "diff", ("a.py",), "logic-error")
     cli.execute(args, [job], corpus, None, cli.Usage())
-    assert case.result("meta")["cost"].startswith("gateway at 127.0.0.1:8319")
+    expect(
+        case.result("meta")["cost"].startswith("gateway at 127.0.0.1:8319"),
+        'not true: case.result("meta")["cost"].startswith("gateway at 127.0.0.1:83...',
+    )
     return case.result("meta")
 
 
-def _skill_router(case: _Case) -> dict[str, Any]:
+def _skill_router(case: _Case) -> dict:
     item = {
         "fixture": {"id": "R1", "candidates": ["memory", "github"], "correct": "github"},
         "prompts": {"before": "Pick one.", "after": "Pick one now."},
@@ -240,32 +253,28 @@ def _skill_router(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _third_party_gap(case: _Case) -> dict[str, Any]:
-    from tests.eval import test_third_party_gap_replay as gap
-
+def _third_party_gap(case: _Case) -> dict:
     write_corpus: Any = gap.corpus
     corpus = write_corpus.__wrapped__(case.tmp)
     gap.replay.main(gap.args(corpus, "--output", str(case.out)), None, gap.git)
     return case.result("meta")
 
 
-def _bootstrap_replay(case: _Case) -> dict[str, Any]:
+def _bootstrap_replay(case: _Case) -> dict:
     prompt = {"case_id": "C1", "condition": "baseline", "split": "train", "system": "", "user": "x"}
     prompts = _write_json(case.tmp / "p.jsonl", prompt)
     case.main("skill_bootstrap_replay.py", "run", "--prompts", prompts, "--out", str(case.out))
     return case.rows()[0]
 
 
-def _actionability(case: _Case) -> dict[str, Any]:
-    from tests.eval._actionability_arms_test_support import aa, make_row, write_corpus_file
-
+def _actionability(case: _Case) -> dict:
     corpus = write_corpus_file(case.tmp, [make_row("H0")])
     argv = ["predict", "--corpus", str(corpus), "--split", "heldout", "--model", MODEL]
     aa.main([*argv, "--output", str(case.out)])
     return case.rows()[0]
 
 
-def _rule_activation(case: _Case) -> dict[str, Any]:
+def _rule_activation(case: _Case) -> dict:
     scenarios = json.loads(
         (_REPO_ROOT / "tests/evals/rule-scenarios/efficiency.json").read_text(encoding="utf-8")
     )
@@ -276,7 +285,7 @@ def _rule_activation(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _variance(case: _Case) -> dict[str, Any]:
+def _variance(case: _Case) -> dict:
     fixtures = "evals/security-spike/fixtures"
     for folder in (fixtures, "templates/agents"):
         shutil.copytree(_REPO_ROOT / folder, case.tmp / folder)
@@ -285,38 +294,40 @@ def _variance(case: _Case) -> dict[str, Any]:
     return case.result()
 
 
-def _agent_vs_baseline(case: _Case) -> dict[str, Any]:
+def _agent_vs_baseline(case: _Case) -> dict:
     argv = ["--agent", "security", "--n-runs", "1", "--run-id", "t"]
     argv += ["--fixtures", str(_REPO_ROOT / "evals/security-spike/fixtures")]
     case.main("eval-agent-vs-baseline.py", *argv, _assert_under_repo_root=case.under_tmp)
     case.out = next(case.tmp.rglob("report.json"))
-    assert "- Transport: claude-cli via 127.0.0.1:8319" in next(
-        case.tmp.rglob("REPORT.md")
-    ).read_text(encoding="utf-8")
+    expect(
+        "- Transport: claude-cli via 127.0.0.1:8319"
+        in next(case.tmp.rglob("REPORT.md")).read_text(encoding="utf-8"),
+        '"- Transport: claude-cli via 127.0.0.1:8319" is missing from next( case.t...',
+    )
     return case.result()
 
 
-def _worker_retry(case: _Case) -> dict[str, Any]:
+def _worker_retry(case: _Case) -> dict:
     written: list[str] = []
     module = _load("eval_worker_retry_budget.py")
     cases = module.load_cases(module.CASES)[:1]
     case.patch.setattr(module, "load_cases", lambda _path: cases)
     case.patch.setattr(module, "print", lambda text, **_: written.append(text), raising=False)
     module.main(["--runs", "1", "--output", str(case.out)])
-    result: dict[str, Any] = json.loads(written[-1])
+    result: dict = json.loads(written[-1])
     row = json.loads(written[-2])
-    assert row["transport"] == result["transport"], "a crash must keep the payer with the row"
+    expect_equal(row["transport"], result["transport"])
     return result
 
 
-def _verification(case: _Case) -> dict[str, Any]:
+def _verification(case: _Case) -> dict:
     module = _load("eval_verification_discipline.py")
     first = module.load_cases(module.CASES)[0].id
     module.main(["--case", first, "--runs", "1", "--output", str(case.out)])
     return case.result()
 
 
-def _route_cli(case: _Case) -> dict[str, Any]:
+def _route_cli(case: _Case) -> dict:
     module = _load("skill-description-routing/route_cli.py")
     query = {"id": "q", "skill": "review", "kind": "k", "query": "Review it."}
     arms = {"before": {"review": {"description": "Reviews.", "body": "B"}}}
@@ -327,13 +338,7 @@ def _route_cli(case: _Case) -> dict[str, Any]:
     return case.rows()[0]
 
 
-def _parity_report(case: _Case, arm_answer: str) -> dict[str, Any]:
-    from tests.eval._runtime_parity_test_support import (
-        FixedResponseRunner,
-        corpus_with_instructions,
-        parity,
-    )
-
+def _parity_report(case: _Case, arm_answer: str) -> dict:
     corpus = corpus_with_instructions(case.tmp, default_instructions=False, semantic=True)
     report, _code = parity.run_evaluation(
         fixtures_path=corpus,
@@ -351,7 +356,7 @@ def _parity_report(case: _Case, arm_answer: str) -> dict[str, Any]:
     return dict(report)
 
 
-def _runtime_parity_grader(case: _Case) -> dict[str, Any]:
+def _runtime_parity_grader(case: _Case) -> dict:
     return {"transport": _parity_report(case, "CONTINUE_PHASE_3")["grader_transport"]}
 
 
@@ -380,27 +385,30 @@ _RUNNERS = [
 
 @pytest.mark.parametrize("run", _RUNNERS, ids=lambda run: run.__name__.strip("_"))
 def test_a_gateway_run_names_its_payer_and_host(
-    run: Callable[[_Case], dict[str, Any]],
+    run: Callable[[_Case], dict],
     hub_run: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     transport = run(_Case(tmp_path, hub_run))["transport"]
 
-    assert transport["provider"] == "claude-cli"
-    assert transport["payer"] == "gateway"
-    assert transport["credential_steps"] == ["gateway"]
-    assert transport["endpoint_host"] == "127.0.0.1:8319"
-    assert transport["inherited_settings"] is not None
+    expect_equal(transport["provider"], "claude-cli")
+    expect_equal(transport["payer"], "gateway")
+    expect_equal(transport["credential_steps"], ["gateway"])
+    expect_equal(transport["endpoint_host"], "127.0.0.1:8319")
+    expect(transport["inherited_settings"] is not None, 'transport["inherited_settings"] is None')
     written = capsys.readouterr()
-    assert "Transport: claude-cli via 127.0.0.1:8319 (credential: gateway)" in written.err
+    expect(
+        "Transport: claude-cli via 127.0.0.1:8319 (credential: gateway)" in written.err,
+        '"Transport: claude-cli via 127.0.0.1:8319 (credential: gateway)" is missi...',
+    )
     everything = written.out + written.err + json.dumps(transport)
     everything += "".join(p.read_text("utf-8") for p in tmp_path.rglob("*") if p.is_file())
-    assert GATEWAY_TOKEN not in everything
-    assert "proxy-secret" not in everything
+    expect(GATEWAY_TOKEN not in everything, "GATEWAY_TOKEN is in everything")
+    expect("proxy-secret" not in everything, '"proxy-secret" is in everything')
 
 
-def _agent_run(case: _Case, *extra: str) -> dict[str, Any]:
+def _agent_run(case: _Case, *extra: str) -> dict:
     argv = ["--agent", "security", "--n-runs", "1", "--fixtures", str(case.tmp / "fixtures")]
     case.main("eval-agent-vs-baseline.py", *argv, *extra, _assert_under_repo_root=case.under_tmp)
     case.out = next(case.tmp.rglob("report.json"))
@@ -419,14 +427,17 @@ def test_a_full_resume_names_no_payer(hub_run: pytest.MonkeyPatch, tmp_path: Pat
     case = _Case(tmp_path, hub_run)
     _copy_fixtures(case, 2)
     first = _agent_run(case, "--run-id", "t")
-    assert first["transport"]["payer"] == "gateway"
-    assert first["transport"]["resumed_records"] == 0
+    expect_equal(first["transport"]["payer"], "gateway")
+    expect_equal(first["transport"]["resumed_records"], 0)
     reset_cache()
     for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
         hub_run.delenv(name)
     hub_run.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-other-payer")
 
-    assert _agent_run(case, "--resume", "t")["transport"] is None
+    expect(
+        _agent_run(case, "--resume", "t")["transport"] is None,
+        '_agent_run(case, "--resume", "t")["transport"] is not None',
+    )
 
 
 def test_a_partial_resume_counts_the_old_rows(hub_run: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -439,8 +450,8 @@ def test_a_partial_resume_counts_the_old_rows(hub_run: pytest.MonkeyPatch, tmp_p
 
     transport = _agent_run(case, "--resume", "t")["transport"]
 
-    assert transport["payer"] == "gateway"
-    assert transport["resumed_records"] == len(rows) - 1
+    expect_equal(transport["payer"], "gateway")
+    expect_equal(transport["resumed_records"], len(rows) - 1)
 
 
 def test_a_judge_record_leaves_out_the_login_of_the_arms(
@@ -453,7 +464,7 @@ def test_a_judge_record_leaves_out_the_login_of_the_arms(
 
     report = _parity_report(_Case(tmp_path, hub_run), "CONTINUE_PHASE_3")
 
-    assert report["grader_transport"]["credential_steps"] == ["gateway"]
+    expect_equal(report["grader_transport"]["credential_steps"], ["gateway"])
 
 
 def test_a_judge_that_was_never_asked_names_no_payer(
@@ -461,5 +472,5 @@ def test_a_judge_that_was_never_asked_names_no_payer(
 ) -> None:
     report = _parity_report(_Case(tmp_path, hub_run), "")
 
-    assert report["verdict"] == "ERROR"
-    assert report["grader_transport"] is None
+    expect_equal(report["verdict"], "ERROR")
+    expect(report["grader_transport"] is None, 'report["grader_transport"] is not None')

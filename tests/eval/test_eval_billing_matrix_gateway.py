@@ -14,41 +14,38 @@ from typing import Any
 import pytest
 
 from tests.eval import test_eval_billing_matrix_cli as preflight
-from tests.eval._gateway_test_support import GATEWAY_TOKEN, GATEWAY_URL
+from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, export_gateway
+from tests.lib.expectations import expect, expect_equal
 
 _suite: Any = preflight
 cli = _suite.cli
-#: Autouse in that module: it clears the credential names before each test.
-_clean_environment = _suite._clean_environment
 
 CLAUDE_CELL = ["--harness", "claude", "--billing", "subscription"]
 
 
 @pytest.fixture
 def pair(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    clear_claude_env(monkeypatch)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", GATEWAY_URL)
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", GATEWAY_TOKEN)
-    return monkeypatch
+    return export_gateway(monkeypatch)
 
 
-def _row(capsys: pytest.CaptureFixture[str], *argv: str) -> dict[str, Any]:
-    assert cli.main(["--json", *(argv or CLAUDE_CELL)]) == cli.EXIT_OK
+def _row(capsys: pytest.CaptureFixture[str], *argv: str) -> dict:
+    expect_equal(cli.main(["--json", *(argv or CLAUDE_CELL)]), cli.EXIT_OK)
     out = capsys.readouterr().out
-    assert GATEWAY_TOKEN not in out
-    row: dict[str, Any] = json.loads(out)["cells"][0]
+    expect(GATEWAY_TOKEN not in out, "GATEWAY_TOKEN is in out")
+    row: dict = json.loads(out)["cells"][0]
     return row
 
 
-def test_a_full_pair_is_ready_and_names_the_host(
-    pair: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+@pytest.mark.usefixtures("pair")
+def test_a_full_pair_is_ready_and_names_the_host(capsys: pytest.CaptureFixture[str]) -> None:
     row = _row(capsys)
 
-    assert row["readiness"] == cli.READY
-    assert row["payer"] == "gateway"
-    assert row["gateway_host"] == "127.0.0.1:8319"
-    assert row["billing"] == "subscription"
+    expect_equal(row["readiness"], cli.READY)
+    expect_equal(row["payer"], "gateway")
+    expect_equal(row["gateway_host"], "127.0.0.1:8319")
+    expect_equal(row["billing"], "subscription")
 
 
 def test_the_text_table_names_the_host_and_no_token(
@@ -56,12 +53,15 @@ def test_the_text_table_names_the_host_and_no_token(
 ) -> None:
     pair.setenv("ANTHROPIC_BASE_URL", "http://user:pw-secret@127.0.0.1:8319/tenant-secret")
 
-    assert cli.main(CLAUDE_CELL) == cli.EXIT_OK
+    expect_equal(cli.main(CLAUDE_CELL), cli.EXIT_OK)
 
     text = capsys.readouterr().out
-    assert "gateway at 127.0.0.1:8319 decides who pays" in text
-    assert GATEWAY_TOKEN not in text
-    assert "secret" not in text
+    expect(
+        "gateway at 127.0.0.1:8319 decides who pays" in text,
+        '"gateway at 127.0.0.1:8319 decides who pays" is missing from text',
+    )
+    expect(GATEWAY_TOKEN not in text, "GATEWAY_TOKEN is in text")
+    expect("secret" not in text, '"secret" is in text')
 
 
 @pytest.mark.parametrize(
@@ -82,9 +82,9 @@ def test_half_a_pair_is_not_a_gateway(
 
     row = _row(capsys)
 
-    assert row["readiness"] == cli.UNKNOWN
-    assert row["payer"] == "subscription"
-    assert row["gateway_host"] is None
+    expect_equal(row["readiness"], cli.UNKNOWN)
+    expect_equal(row["payer"], "subscription")
+    expect(row["gateway_host"] is None, 'row["gateway_host"] is not None')
 
 
 @pytest.mark.parametrize("url", ["127.0.0.1:8319", "ftp://hub.example", "http://bad host:80"])
@@ -95,17 +95,19 @@ def test_a_url_the_run_refuses_is_not_ready(
 
     row = _row(capsys)
 
-    assert row["readiness"] == cli.NOT_READY
-    assert "http:// or https://" in str(row["missing"])
+    expect_equal(row["readiness"], cli.NOT_READY)
+    expect(
+        "http:// or https://" in str(row["missing"]),
+        '"http:// or https://" is missing from str(row["missing"])',
+    )
 
 
-def test_no_other_cell_reads_the_pair(
-    pair: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+@pytest.mark.usefixtures("pair")
+def test_no_other_cell_reads_the_pair(capsys: pytest.CaptureFixture[str]) -> None:
     row = _row(capsys, "--harness", "claude", "--billing", "api")
 
-    assert row["payer"] == "api"
-    assert row["gateway_host"] is None
+    expect_equal(row["payer"], "api")
+    expect(row["gateway_host"] is None, 'row["gateway_host"] is not None')
 
 
 class _TokenGuard(MutableMapping[str, str]):
@@ -115,7 +117,7 @@ class _TokenGuard(MutableMapping[str, str]):
         self._real = real
 
     def __getitem__(self, key: str) -> str:
-        assert key != "ANTHROPIC_AUTH_TOKEN", "the preflight read the token value"
+        expect(key != "ANTHROPIC_AUTH_TOKEN", "the preflight read the token value")
         return self._real[key]
 
     def __contains__(self, key: object) -> bool:
@@ -139,4 +141,4 @@ def test_the_token_value_is_never_read(
 ) -> None:
     pair.setattr(cli.os, "environ", _TokenGuard(cli.os.environ))
 
-    assert _row(capsys)["payer"] == "gateway"
+    expect_equal(_row(capsys)["payer"], "gateway")

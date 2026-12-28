@@ -15,6 +15,9 @@ class GatewayUnusableError(RuntimeError):
     variables and the host, never a token.
     """
 
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+
 
 class TemperatureDeprecatedError(RuntimeError):
     """The model rejected `temperature` as HTTP 400 `"temperature" is deprecated

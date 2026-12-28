@@ -29,6 +29,9 @@ GATEWAY_URL = "http://127.0.0.1:8319"
 OAUTH_TOKEN = "oauth-" + "O" * 12
 MODEL = "claude-sonnet-5-5"
 
+#: The provider class, for tests that need an instance of their own.
+ClaudeProvider = _claude_cli._ClaudeCLIProvider
+
 _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 
 
@@ -72,6 +75,6 @@ def run_once(
     """One fake CLI call; returns the child env, the argv, and the provider."""
     recorder = Recorder(stdout=claude_payload(model=MODEL))
     install_runner(monkeypatch, recorder)
-    provider = _claude_cli._ClaudeCLIProvider()
+    provider = ClaudeProvider()
     provider.complete(messages=MESSAGES, model=MODEL)
     return recorder.calls[-1]["env"], recorder.argv, provider
