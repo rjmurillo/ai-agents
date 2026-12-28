@@ -85,6 +85,20 @@ class TestFailureReport:
         self.answer(monkeypatch, 3, comments=[comment("x", ""), earlier])
         expect_equal(reopen.report_failure(row("fail")), places)
 
+    def test_evidence_that_quotes_the_marker_does_not_stop_a_report(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        quoted = row("fail", evidence=report.marker_of(row("fail")))
+        other = report.evidence_comment(changed(quoted, {"merge": "b" * 40}))
+        self.answer(monkeypatch, 3, comments=[comment("github-actions[bot]", other)])
+        expect_equal(reopen.report_failure(row("fail")), ["#3"])
+
+    @staticmethod
+    @pytest.mark.parametrize("order", ["::error::x", "  ::add-mask::x", "##[group]x"])
+    def test_evidence_gives_the_runner_no_order(order: str) -> None:
+        shown = report.summary([row("fail", evidence=f"a\n{order}\nb.py::test")])
+        expect_equal(shown.count(f"\n> {order}\nb.py::test"), 1)
+
     @pytest.mark.parametrize(
         "change",
         [

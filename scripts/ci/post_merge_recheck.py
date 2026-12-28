@@ -30,7 +30,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+#: Last, so that no file at the root can stand in for a standard module.
+sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from scripts.recheck.check import (
     ERROR,
@@ -104,7 +105,7 @@ def check_with_parent(repo: Path, merge: Merge) -> Row:
         try:
             done = run_process(
                 [
-                    *(sys.executable, str(command), "--pr", str(merge.pr), "--out", str(out)),
+                    *(sys.executable, "-P", str(command), "--pr", str(merge.pr), "--out", str(out)),
                     *("--repo-root", str(repo.resolve()), "--as-parent"),
                 ],
                 cwd=tree,

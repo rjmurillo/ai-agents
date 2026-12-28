@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,8 @@ if TYPE_CHECKING:
     from scripts.recheck.rows import Row
 
 EVIDENCE_CHARS = 4000
+#: A line that starts like this is an order to the GitHub runner that prints it.
+RUNNER_ORDER = re.compile(r"^(?=\s*(?:::|##\[))", re.MULTILINE)
 #: GitHub refuses a comment of more than 65,536 characters.
 CHECKS_SHOWN = 10
 VERDICTS = (*ORDER, UNCOVERED, ERROR)
@@ -20,9 +23,9 @@ VERDICTS = (*ORDER, UNCOVERED, ERROR)
 def fenced(text: str) -> list[str]:
     """
     Returns:
-        Text as a code block that it cannot leave, without tokens.
+        Text as a code block that it cannot leave, without tokens or orders to the runner.
     """
-    safe = redacted(text)[:EVIDENCE_CHARS].replace("```", "'''")
+    safe = RUNNER_ORDER.sub("> ", redacted(text)[:EVIDENCE_CHARS].replace("```", "'''"))
     return ["```text", safe, "```"]
 
 

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from scripts.recheck.check import FAIL
 from scripts.recheck.merges import named_merges
 from scripts.recheck.report import evidence_comment, marker_of
-from scripts.recheck.tools import OutsideError, RecheckError, gh
+from scripts.recheck.tools import OutsideError, RecheckError, gh, tail
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -81,7 +81,8 @@ def is_reported(number: int, marker: str) -> bool:
     path = f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
     return any(
-        (comment.get("user") or {}).get("login") == REPORTER and marker in (comment["body"] or "")
+        (comment.get("user") or {}).get("login") == REPORTER
+        and (comment["body"] or "").startswith(marker)
         for page in pages
         for comment in page
     )
@@ -97,7 +98,7 @@ def report_failure(row: Row) -> list[str]:
         RecheckError: The row is not usable, or names another commit than GitHub does.
     """
     if not is_usable(row):
-        message = f"the row of pull request {row.get('pr')!r} is not usable"
+        message = f"the row of pull request {tail(repr(row.get('pr')))} is not usable"
         raise RecheckError(message)
     merge = named_merges([row["pr"]])[0]
     if merge.commit != row["merge"]:

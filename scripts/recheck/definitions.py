@@ -24,6 +24,7 @@ DEFINITIONS = f"{SUITE}/definitions.json"
 #: A merge that touches one of these could change how it is checked.
 PROTECTED = (
     f"{SUITE}/",
+    "scripts/__init__.py",
     "scripts/recheck/",
     "scripts/ci/post_merge_recheck.py",
     "scripts/redact_secrets.py",
@@ -107,9 +108,10 @@ def stopped_files(definition: Definition, repo: Path, merge: str, files: list[st
 def is_protected(path: str) -> bool:
     """
     Returns:
-        Whether a path holds the recheck itself.
+        Whether a path holds the recheck itself. Python prefers a package to a module of
+        the same name, so the folder of a protected script counts too.
     """
-    return any(path == item or path.startswith(item) for item in PROTECTED)
+    return path.startswith((*PROTECTED, *(item.removesuffix(".py") + "/" for item in PROTECTED)))
 
 
 def trusted_commit(repo: Path, merge: str, tip: str) -> str:

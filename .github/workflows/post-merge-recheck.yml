@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: >-
-          .venv/bin/python scripts/ci/post_merge_recheck.py
+          .venv/bin/python -P scripts/ci/post_merge_recheck.py
           --since-days 14 --until-days 7 --sample 40
           --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
 
@@ -103,5 +103,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: >-
-          python scripts/ci/post_merge_recheck.py
+          python -P scripts/ci/post_merge_recheck.py
           --report "$RUNNER_TEMP/rows/post-merge-recheck.jsonl"

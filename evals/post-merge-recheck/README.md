@@ -37,12 +37,12 @@ Only `fail` reopens an issue.
 
 The definitions come from the tip of `main`, not from the merge. A merge that changes this
 folder, `scripts/recheck/`, the command, its workflow, or a script that it imports
-(`scripts/redact_secrets.py`, `scripts/cli_exec.py`, `scripts/ci/merge_tree_materialization.py`) is
-judged by the copy on its parent, code and definitions both. So a worker cannot weaken the
-check of its own work in the same change. It can weaken a later check, and review is what
-stops that. The code of the merge runs as the same user as the recheck, so it could
-read the token of the job from the parent process. That token can only read. A change that
-attacks the recheck on purpose is out of scope.
+(`scripts/__init__.py`, `scripts/redact_secrets.py`, `scripts/cli_exec.py`,
+`scripts/ci/merge_tree_materialization.py`) is judged by the copy on its parent, code and
+definitions both. So a worker cannot weaken the check of its own work in the same change. It
+can weaken a later check, and review is what stops that. The code of the merge runs as the
+same user as the recheck, so it could read the token of the job from the parent process.
+That token can only read. A change that attacks the recheck on purpose is out of scope.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
@@ -60,10 +60,12 @@ uv sync --frozen --extra dev --no-install-project
     --since-days 14 --until-days 7 --sample 40 --out rows.jsonl
 ```
 
-`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence, once
-per merge. It refuses more than 40 failed rows and merges older than 30 days, because the rows
-come from a job that ran merged code. A merge that closed no issue gets the comment on its pull request. The order of
-the sample is the hash of the merge commit, so nobody picks it. Merges of bots are out.
+`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence,
+once per merge. It refuses more than 40 failed rows and merges older than 30 days, because
+the rows come from a job that ran merged code. Inside those limits a false row can still
+name a merge that the sample did not hold. A merge that closed no issue gets the comment on
+its pull request. The order of the sample is the hash of the merge commit, so nobody picks
+it. Merges of bots are out.
 
 The [Post-merge Recheck](../../.github/workflows/post-merge-recheck.yml) workflow does this
 each Tuesday for merges that are 7 to 14 days old. By then each weekly job ran on them. One
