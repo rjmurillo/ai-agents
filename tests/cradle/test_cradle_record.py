@@ -87,6 +87,34 @@ def test_a_value_that_is_no_object_is_not_a_record(value: JsonValue) -> None:
     expect(problems(value), "accepted")
 
 
+@pytest.mark.parametrize("number", [float("nan"), float("inf")])
+def test_a_number_that_json_lacks_is_refused_at_every_depth(number: float) -> None:
+    for record in (
+        make_record(actions=[make_action(input={"deep": [number]})]),
+        make_record(usage=make_record()["usage"] | {"cost_usd": number}),
+    ):
+        expect("no form in JSON" in "".join(problems(record)), "the number passed")
+
+
+def test_a_number_too_large_for_a_float_does_not_load(tmp_path: Path) -> None:
+    path = tmp_path / "one.json"
+    dump(make_record(), path)
+    path.write_text(path.read_text("utf-8").replace('"wall_seconds": 1.5', '"wall_seconds": 1e400'))
+    with pytest.raises(RecordError, match="no form in JSON"):
+        load(path)
+
+
+def test_the_token_totals_are_the_sums_of_the_answered_requests() -> None:
+    record = make_record()
+    row = record["requests"][0]
+    record["requests"].append(row | {"index": 1, "http_status": 529})
+    expect_equal(problems(record), [])
+    record["requests"].append(row | {"index": 2})
+    found = problems(record)
+    expect_equal(len(found), 4)
+    expect("usage.input_tokens is 1, and the answered requests add up to 2" in found, str(found))
+
+
 @pytest.mark.parametrize("diff", ["", "ZGlmZg=="])
 def test_a_diff_that_decodes_is_valid(diff: str) -> None:
     expect_equal(problems(make_record(result=make_result(diff))), [])

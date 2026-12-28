@@ -30,6 +30,8 @@ SCHEMA_VERSION = 1
 NO_EXIT_CODE = frozenset({"not_applicable", "unknown"})
 #: Objects with a value that can be null.
 OBJECTS = ("subject", "inputs", "result", "usage")
+TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+HTTP_OK = 200
 #: Rows where a null is explained in the row or by the run's own reason for all rows.
 ROW_LISTS = ("requests", "compactions")
 
@@ -108,6 +110,29 @@ def _diff_problems(result: Record) -> Iterator[str]:
         yield f"result.diff is not base64: {exc}"
 
 
+def _usage_problems(record: Record) -> Iterator[str]:
+    answered = [row for row in record["requests"] if row["http_status"] == HTTP_OK]
+    for name in TOKEN_FIELDS:
+        counts = [row[name] for row in answered]
+        total = record["usage"][name]
+        if total is None or not counts or None in counts:
+            continue
+        if total != sum(counts):
+            yield f"usage.{name} is {total}, and the answered requests add up to {sum(counts)}"
+
+
+def _number_problems(record: Record) -> Iterator[str]:
+    """Find a number that JSON lacks. The schema takes NaN, and 1e400 loads as Infinity.
+
+    Yields:
+        The error of the JSON writer.
+    """
+    try:
+        json.dumps(record, allow_nan=False)
+    except (ValueError, RecursionError) as exc:
+        yield f"the record has no form in JSON: {exc}"
+
+
 def problems(record: JsonValue) -> list[str]:
     """Check a record against the schema and the rules that a schema cannot state.
 
@@ -128,6 +153,8 @@ def problems(record: JsonValue) -> list[str]:
     found += _action_problems(checked["actions"])
     found += _diff_problems(checked["result"])
     found += _time_problems(checked)
+    found += _usage_problems(checked)
+    found += _number_problems(checked)
     return found
 
 
