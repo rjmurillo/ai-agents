@@ -7,6 +7,8 @@ import pytest
 from adr_drift_helpers import adr_path, kinds, scan, seeded_repo
 from adr_drift_helpers import adr_text as adr_body
 
+from tests.lib.expectations import expect, expect_equal
+
 
 def _live(*lines: str) -> list[str]:
     return [text for _, text in adr_text.prose_lines(lines)]
@@ -25,12 +27,12 @@ def _live(*lines: str) -> list[str]:
     ids=["example", "shorter", "other-char", "info-string", "longer-close", "one-line-code"],
 )
 def test_a_fence_closes_only_on_a_matching_fence(lines, live):
-    assert _live(*lines) == live
+    expect_equal(_live(*lines), live)
 
 
 @pytest.mark.parametrize("fence", ["```", "~~~"])
 def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
-    assert _live("<!--", fence, "-->", "after") == ["after"]
+    expect_equal(_live("<!--", fence, "-->", "after"), ["after"])
 
 
 @pytest.mark.parametrize(
@@ -44,7 +46,7 @@ def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
     ids=["one", "two", "code-span", "unclosed"],
 )
 def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, live):
-    assert _live(line, "after") == [live, "after"]
+    expect_equal(_live(line, "after"), [live, "after"])
 
 
 def _status(*lines: str) -> str:
@@ -54,7 +56,7 @@ def _status(*lines: str) -> str:
 
 def test_a_comment_only_frontmatter_status_is_empty():
     lines = ("---", "status: # Not set here", "---", "## Status", "", "Accepted")
-    assert _status(*lines) == "accepted"
+    expect_equal(_status(*lines), "accepted")
 
 
 @pytest.mark.parametrize(
@@ -69,13 +71,19 @@ def test_a_comment_only_frontmatter_status_is_empty():
 )
 def test_a_hash_inside_a_quoted_frontmatter_value_is_not_a_comment(raw, value):
     front, _, _ = adr_text.parse_frontmatter(["---", f"supersedes: {raw}", "---"])
-    assert front["supersedes"] == value
+    expect_equal(front["supersedes"], value)
 
 
 def test_frontmatter_longer_than_80_lines_is_still_frontmatter():
     lines = ["---", "status: superseded", *[f"k{i}: v" for i in range(90)], "---", "# Title"]
     front, _, start = adr_text.parse_frontmatter(lines)
-    assert (front.get("status"), start) == ("superseded", len(lines) - 1)
+    expect_equal((front.get("status"), start), ("superseded", len(lines) - 1))
+
+
+@pytest.mark.parametrize("padding", [0, 90], ids=["short", "long"])
+def test_a_rule_above_a_paragraph_is_not_frontmatter(padding):
+    lines = ["---", "", "# ADR-002: Title", "", "We use a queue", *[""] * padding, "---", "After"]
+    expect_equal(adr_text.parse_frontmatter(lines), ({}, {}, 0))
 
 
 @pytest.mark.parametrize(
@@ -89,11 +97,23 @@ def test_frontmatter_longer_than_80_lines_is_still_frontmatter():
         (["Status: Accepted", "", "## Status of the move", "", "Two services remain."], "accepted"),
         (["Status: Accepted", "", "## Status", "", "## Context"], "accepted"),
         (["## Status", "", "Pending review"], "pending review"),
+        (["Status: Accepted", "", "## Status codes", "", "Deprecated ones: 410."], "accepted"),
+        (["Status: Proposed", "", "## Status: ##", "", "Accepted"], "accepted"),
+        (["## Status and date", "", "Accepted"], "accepted"),
     ],
-    ids=["section-wins", "bulleted", "prose-section", "empty-section", "section-only"],
+    ids=[
+        "section-wins",
+        "bulleted",
+        "prose-section",
+        "empty-section",
+        "section-only",
+        "other-topic",
+        "closed-heading",
+        "longer-heading-only",
+    ],
 )
 def test_a_status_section_wins_over_an_inline_status(lines, status):
-    assert _status(*lines) == status
+    expect_equal(_status(*lines), status)
 
 
 @pytest.mark.parametrize(
@@ -102,16 +122,25 @@ def test_a_status_section_wins_over_an_inline_status(lines, status):
         ('"❌ Superseded"', False),
         ('"❌"', False),
         ('"✅ Accepted"', True),
+        ('"<span>Accepted</span>"', True),
+        ('"<b>Superseded</b>"', False),
         ('""', True),
     ],
-    ids=["emoji-superseded", "symbol-only", "emoji-accepted", "blank"],
+    ids=[
+        "emoji-superseded",
+        "symbol-only",
+        "emoji-accepted",
+        "tag-accepted",
+        "tag-superseded",
+        "blank",
+    ],
 )
 def test_only_a_blank_or_active_status_has_its_citations_checked(tmp_path, capsys, status, checked):
     text = adr_body(1, status=status, body="See `src/gone.py`.").split("## Status")[0]
     text += "## Context\n\nSee `src/gone.py`.\n"
     repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/keep.py": "x\n"})
 
-    assert bool(kinds(scan(capsys, repo), "adr-cited-path-missing")) is checked
+    expect_equal(bool(kinds(scan(capsys, repo), "adr-cited-path-missing")), checked)
 
 
 @pytest.mark.parametrize(
@@ -120,8 +149,10 @@ def test_only_a_blank_or_active_status_has_its_citations_checked(tmp_path, capsy
         ("docs/adr", "Point the link at docs/adr/ADR-001-mine.md, the file that holds ADR-1."),
         (
             "docs/architecture",
-            "Several files hold ADR-1: docs/adr/ADR-001-mine.md, docs/decisions/ADR-001-other.md."
-            " Point the link at the record the text means.",
+            (
+                "Several files hold ADR-1: docs/adr/ADR-001-mine.md,"
+                " docs/decisions/ADR-001-other.md. Point the link at the record the text means."
+            ),
         ),
     ],
     ids=["linked-folder", "ambiguous"],
@@ -137,7 +168,7 @@ def test_a_broken_link_fix_never_picks_another_folders_record_by_order(
 
     (found,) = kinds(scan(capsys, seeded_repo(tmp_path / "repo", files)), "adr-broken-link")
 
-    assert found["suggested_fix"] == fix
+    expect_equal(found["suggested_fix"], fix)
 
 
 @pytest.mark.parametrize(
@@ -150,12 +181,13 @@ def test_a_broken_link_fix_never_picks_another_folders_record_by_order(
     ids=["inline", "titled", "reference"],
 )
 def test_an_angle_bracket_destination_may_hold_spaces(line):
-    assert adr_text.link_targets(line) == ["ADR-002-use queue.md"]
-    assert adr_text.adr_refs(line, include_paths=False) == [(2, "ADR-002-use queue.md")]
+    expect_equal(adr_text.link_targets(line), ["ADR-002-use queue.md"])
+    expect_equal(adr_text.adr_refs(line, include_paths=False), [(2, "ADR-002-use queue.md")])
 
 
 @pytest.mark.parametrize("h1", ["#\tADR-002: Title", "#\t2. Title"], ids=["adr", "numbered"])
 def test_an_h1_with_a_tab_after_the_marker_is_checked(tmp_path, capsys, h1):
     repo = seeded_repo(tmp_path / "repo", {adr_path(1): adr_body(1, h1=h1)})
 
-    assert kinds(scan(capsys, repo), "adr-title-number-mismatch")
+    found = kinds(scan(capsys, repo), "adr-title-number-mismatch")
+    expect(found, "the H1 names another number, so the scan reports it")

@@ -18,6 +18,8 @@ from adr_drift_helpers import (
     symlink_or_skip,
 )
 
+from tests.lib.expectations import expect_equal
+
 
 def _adr(number: int, *, supersedes: str = "[]", superseded_by: str = "null") -> str:
     return (
@@ -207,7 +209,7 @@ def test_the_passive_form_names_the_superseded_record(text):
     ],
 )
 def test_replaced_with_names_the_successor_not_a_candidate(text):
-    assert adr_history.superseded_numbers(text) == {1}
+    expect_equal(adr_history.superseded_numbers(text), {1})
 
 
 def _too_long(real, long: str):

@@ -12,6 +12,8 @@ import adr_text as text_module
 import pytest
 from adr_drift_helpers import adr_path, adr_text, commit, kinds, scan, seeded_repo, symlink_or_skip
 
+from tests.lib.expectations import expect_equal
+
 NNNN_DIR = "docs/adr"
 
 
@@ -449,7 +451,7 @@ def test_an_unread_supersession_target_is_not_reported_missing(tmp_path, capsys,
 
     result = _scan(tmp_path, capsys, {adr_path(1): one, adr_path(2): _over_cap(2)})
 
-    assert len(result["read_errors"]) == 1
+    expect_equal(len(result["read_errors"]), 1)
     _check_supersession(result, [])
 
 
@@ -469,4 +471,4 @@ def test_a_missing_target_is_still_reported_while_another_record_is_unread(tmp_p
 
     result = _scan(tmp_path, capsys, {adr_path(1): one, adr_path(2): _over_cap(2)})
 
-    assert len(kinds(result, "adr-supersedes-missing-target")) == 1
+    expect_equal(len(kinds(result, "adr-supersedes-missing-target")), 1)

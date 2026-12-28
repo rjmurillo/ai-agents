@@ -196,15 +196,16 @@ Details that decide what fires:
   record. An existing frontmatter list takes the new reference as a list item.
   An edge to a file listed in `read_errors` is not checked.
 - Status: frontmatter `status`, then a Status section, then a `Status: x` line or
-  a two-cell `| Status | x |` row. A section whose first line starts with no
-  status word does not override a `Status:` line or row above it. A wider row is a table header and names no
+  a two-cell `| Status | x |` row. A `Status:` line or row wins over a later
+  section when the heading holds more than "Status", or when the section's first
+  line starts with no status word. A wider row is a table header and names no
   status. So is a two-cell row above a `|---|` row, unless its second cell is a
   status word, as in a key and value table.
 - `adr-superseded-by-commit`: a commit message that pairs `ADR-N` with
   supersede, replace, revert, deprecate, or drop, where ADR-N is still accepted
-  and the commit did not touch it. "Superseded by ADR-M" and "deprecated in
-  favor of ADR-M" name the successor, so ADR-M does not count, also with words
-  between, as in "superseded by the new ADR-M". Neither does ADR-M when another
+  and the commit did not touch it. "Superseded by ADR-M", "replaced with
+  ADR-M" and "deprecated in favor of ADR-M" name the successor, so ADR-M does
+  not count, also with words between, as in "superseded by the new ADR-M". Neither does ADR-M when another
   ADR follows the verb with no "by" or "in favor of" between, as in "ADR-M
   supersedes ADR-N" or "ADR-M replaced ADR-N". The passive "ADR-N is
   superseded by ADR-M" still counts ADR-N. Every folder that holds ADR-N gets

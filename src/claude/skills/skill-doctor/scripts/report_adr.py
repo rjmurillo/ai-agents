@@ -95,8 +95,9 @@ def _load_repo(base: Path, entry: Mapping[str, Any]) -> dict[str, Any]:
     scan = _read_json(base, name, "adr_drift scan")
     if not isinstance(scan, dict) or not isinstance(scan.get("findings"), list):
         raise AdrInputError(f"adr_drift scan {name} holds no findings list")
-    if len(_dicts(scan["findings"])) != len(scan["findings"]):
-        raise AdrInputError(f"adr_drift scan {name} has a non-object finding")
+    if any(not isinstance(item, dict) for item in scan["findings"]):
+        message = f"adr_drift scan {name} has a non-object finding"
+        raise AdrInputError(message)
     locate = scan.get("locate")
     repo: dict[str, Any] = {
         "repo": entry.get("repo") or scan.get("repo") or "",

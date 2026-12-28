@@ -13,6 +13,10 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 STATUS_HEADING = re.compile(r"^#{2,3}\s+status\b", re.IGNORECASE)
+# The heading names nothing but the status, so "## Status codes" is not one.
+EXACT_STATUS_HEADING = re.compile(r"^#{2,3}\s+status\s*:?[\s#]*$", re.IGNORECASE)
+# A tag around a status, such as `<span>`. Its body holds no `<`, so the scan stays linear.
+HTML_TAG = re.compile(r"<[^<>]*>")
 BACKTICK = re.compile(r"`([^`\n]+)`")
 PATHLIKE = re.compile(r"^[A-Za-z0-9_.@+-][A-Za-z0-9_.@+/-]*$")
 PLACEHOLDER = re.compile(r"YYYY|MM-DD|NNN|XXX|path/to", re.IGNORECASE)
@@ -45,6 +49,9 @@ EDGE_KEYS = (
     ("superseded-by", "superseded_by"),
     ("superseded_by", "superseded_by"),
 )
+# An unindented line that YAML cannot read as a key, a comment, a list item, or a closing
+# bracket.
+PARAGRAPH = re.compile(r"^[^\s#\-\]}:][^:]*$")
 EDGE_FIELDS = frozenset(key for key, _ in EDGE_KEYS)
 FLOW_ITEM = re.compile(r"""(?:^|,)\s*('[^']*'|"[^"]*"|[^,]*)""")
 
@@ -55,11 +62,9 @@ def _field_value(value: str, key: str) -> str:
 
 
 def _comment_start(value: str) -> int:
-    """Where a YAML comment starts: a `#` after a blank, outside a quoted value.
-
-    A quote opens a quoted value only at the start, or at an item of a `[...]` list, so
-    an apostrophe inside plain text opens nothing. One pass, since `\\s+#` is quadratic.
-    """
+    # A comment starts at a `#` after a blank, outside a quoted value. A quote opens a quoted
+    # value only at the start, or at an item of a `[...]` list, so an apostrophe inside plain
+    # text opens nothing. One pass, since `\s+#` is quadratic.
     flow = value.startswith("[")
     quote = value[0] if value.startswith(("'", '"')) else ""
     opens, escaped = flow, False
@@ -82,7 +87,7 @@ def _comment_start(value: str) -> int:
 
 
 def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
-    """Drop a YAML comment and the blanks around the value."""
+    # Drops a YAML comment and the blanks around the value.
     value = value[: _comment_start(value)].strip()
     return value if keep_quotes else value.strip("'\"")
 
@@ -98,7 +103,10 @@ def _scalar(raw: str, key: str) -> Any:
 
 
 def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, int], int]:
-    """Parse simple top-level YAML keys: (keys, 1-based line of each key, first body line index)."""
+    """Parse simple top-level YAML keys: (keys, 1-based line of each key, first body line index).
+
+    A paragraph between the two `---` lines means the first one is a rule, not frontmatter.
+    """
     if not lines or lines[0].strip() != "---":
         return {}, {}, 0
     keys: dict[str, Any] = {}
@@ -120,6 +128,8 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
             values = existing if isinstance(existing, list) else []
             values.append(_field_value(_strip_comment(item.group(1), keep_quotes=True), current))
             keys[current] = values
+        elif PARAGRAPH.match(line):
+            break
     return {}, {}, 0
 
 
@@ -150,10 +160,8 @@ def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str
 
 
 def _cut_closed_comments(line: str) -> str:
-    """Cut each mid-line `<!-- ... -->` that closes on its line and sits outside code spans.
-
-    A mid-line `<!--` with no closer stays text, so a stray one cannot hide the file.
-    """
+    # Cuts each mid-line `<!-- ... -->` that closes on its line and sits outside code spans.
+    # A mid-line `<!--` with no closer stays text, so a stray one cannot hide the file.
     if "<!--" not in line:
         return line
     masked = CODE_SPAN.sub(lambda match: " " * len(match[0]), line)
@@ -203,19 +211,21 @@ def h1_form(text: str) -> str | None:
 
 
 def doc_status(frontmatter: dict[str, Any], lines: Sequence[str], start: int) -> str:
-    """Lowercase status text: frontmatter first, then a Status section, then a Status line.
+    """Return lowercase status text: frontmatter, then a Status section, then a Status line.
 
-    A section whose first line starts with no status word, such as a "Status of the
-    migration" narrative, does not override an earlier Status line.
+    An earlier Status line wins over a longer heading, such as "Status codes", and over a
+    section whose first line starts with no status word.
     """
     value = frontmatter.get("status")
     if isinstance(value, str) and value:
         return value.lower()
     prose = list(prose_lines(lines, start))
     in_section = False
-    fallback: str | None = None
+    fallback = ""
     for index, (_, line) in enumerate(prose):
         if STATUS_HEADING.match(line):
+            if fallback and not EXACT_STATUS_HEADING.match(line):
+                break
             in_section = True
             continue
         if in_section:
@@ -223,35 +233,33 @@ def doc_status(frontmatter: dict[str, Any], lines: Sequence[str], start: int) ->
                 break
             if line.strip():
                 value = line.strip().lower()
-                return value if fallback is None or status_word(value) in STATUS_WORDS else fallback
+                return value if not fallback or status_word(value) in STATUS_WORDS else fallback
             continue
-        if fallback is None:
+        if not fallback:
             following = prose[index + 1][1] if index + 1 < len(prose) else ""
             fallback = _inline_status(line, following)
-    return fallback or ""
+    return fallback
 
 
-def _inline_status(line: str, following: str) -> str | None:
-    """`Status: x`, a `- Status: x` bullet, or a two-cell `| Status | x |` row.
-
-    A row with more cells is a table header, so `| Status | Deciders | Date |` names
-    columns, not a status. A two-cell row above a `|---|` separator is a header too,
-    unless its second cell is a status word, as in a key and value table.
-    """
+def _inline_status(line: str, following: str) -> str:
+    # `Status: x`, a `- Status: x` bullet, or a two-cell `| Status | x |` row, else "".
+    # A row with more cells is a table header, so `| Status | Deciders | Date |` names
+    # columns, not a status. A two-cell row above a `|---|` separator is a header too,
+    # unless its second cell is a status word, as in a key and value table.
     if line.lstrip().startswith("|"):
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if len(cells) != 2 or cells[0].strip("*").lower() != "status":
-            return None
+            return ""
         value = cells[1].strip("*").strip().lower()
         header = TABLE_SEPARATOR.match(following.lstrip()) is not None
-        return None if header and status_word(value) not in STATUS_WORDS else value
+        return "" if header and status_word(value) not in STATUS_WORDS else value
     match = re.match(r"^\s*(?:[-*]\s+)?\**status\**\s*:\s*\**\s*(.+)$", line, re.IGNORECASE)
-    return match.group(1).strip().lower() if match else None
+    return match.group(1).strip().lower() if match else ""
 
 
 def status_word(status: str) -> str:
-    """The first word, past any leading marks or emoji, or `""` when there is none."""
-    match = re.search(r"[a-z]+", status.lower())
+    """Return the first word, past any leading marks, tags or emoji, or `""` for none."""
+    match = re.search(r"[a-z]+", HTML_TAG.sub(" ", status.lower()))
     return match.group(0) if match else ""
 
 

@@ -209,10 +209,10 @@ def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
                     continue
                 seen.add(key)
                 if is_broken_link_target(resolved, rel_join(folder_rel, resolved.name), survey):
-                    holders = by_number.get(adr_number, [])
-                    findings.append(
-                        _broken_link(doc, number, target, adr_number, holders, resolved)
-                    )
+                    holders = by_number[adr_number]
+                    # Two folders may reuse a number, so the linked folder's record comes first.
+                    near = [file for file in holders if file.path.parent == resolved.parent]
+                    findings.append(_broken_link(doc, number, target, adr_number, near or holders))
     return findings
 
 
@@ -222,11 +222,8 @@ def linked_path(doc: AdrDoc, target: str, aliases: dict[Path, Path]) -> Path:
 
 
 def _broken_link(
-    doc: AdrDoc, line: int, target: str, number: int, holders: list[AdrFile], resolved: Path
+    doc: AdrDoc, line: int, target: str, number: int, matches: list[AdrFile]
 ) -> Finding:
-    # Two folders may reuse a number, so the linked folder's record comes first.
-    near = [file for file in holders if file.path.parent == resolved.parent]
-    matches = near or holders
     if len(matches) == 1:
         fix = f"Point the link at {matches[0].rel}, the file that holds ADR-{number}."
     elif matches:
@@ -252,7 +249,8 @@ def check_cited_paths(repo: Path, docs: Sequence[AdrDoc], survey: Survey) -> lis
             first = path.split("/", 1)[0]
             if not path_exists(repo / first) or not is_missing_path(repo / path, path, survey):
                 continue
-            if not is_missing_path(doc.file.path.parent / path, path, survey):
+            beside = (Path(doc.file.rel).parent / path).as_posix()
+            if not is_missing_path(doc.file.path.parent / path, beside, survey):
                 continue
             evidence = {"path": doc.file.rel, "line": line, "cited": path}
             fix = (

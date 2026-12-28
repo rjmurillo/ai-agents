@@ -423,3 +423,14 @@ def test_a_cited_path_that_cannot_be_statted_is_a_read_error_not_a_missing_path(
 
     _expect_equal(kinds(result, "adr-cited-path-missing"), [])
     _expect_equal([e["path"] for e in result["read_errors"]], ["src/pkg/file.py"])
+
+
+def test_a_read_error_beside_the_record_names_the_path_that_failed(tmp_path, capsys, monkeypatch):
+    text = adr_text(1, body="See `src/gone.py`.")
+    repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/keep.py": "x\n"})
+    _deny_stat(monkeypatch, repo.resolve() / ADR_DIR / "src/gone.py")
+
+    result = scan(capsys, repo)
+
+    _expect_equal(kinds(result, "adr-cited-path-missing"), [])
+    _expect_equal([e["path"] for e in result["read_errors"]], [f"{ADR_DIR}/src/gone.py"])

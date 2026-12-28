@@ -11,6 +11,8 @@ import report_adr
 from adr_drift_helpers import symlink_or_skip
 from render_report import esc, main, render_page
 
+from tests.lib.expectations import expect, expect_equal
+
 SCAN = "adr_drift/my-repo.json"
 
 
@@ -446,7 +448,8 @@ def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys
 
     code, html, err = _run(tmp_path, _adr_only(), capsys)
 
-    assert code == 2 and html == "" and "non-object finding" in err
+    expect_equal((code, html), (2, ""))
+    expect("non-object finding" in err, err)
 
 
 def test_history_findings_for_two_folders_name_their_own_record(tmp_path, capsys):
@@ -461,8 +464,9 @@ def test_history_findings_for_two_folders_name_their_own_record(tmp_path, capsys
 
     code, html, _ = _run(tmp_path, _adr_only(), capsys)
 
-    assert code == 0
-    assert "docs/adr/ADR-001-a.md" in html and "other/adr/ADR-001-b.md" in html
+    expect_equal(code, 0)
+    for path in ("docs/adr/ADR-001-a.md", "other/adr/ADR-001-b.md"):
+        expect(path in html, f"the report names {path}")
 
 
 def test_a_decision_log_candidate_shows_its_source_file(tmp_path, capsys):

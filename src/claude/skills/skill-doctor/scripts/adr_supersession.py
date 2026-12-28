@@ -7,15 +7,13 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import groupby
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import quote
 
 from adr_checks import deterministic_finding, linked_path
-from adr_corpus import AdrDoc, Finding
 from adr_text import (
     EDGE_KEYS,
     STATUS_HEADING,
@@ -25,6 +23,11 @@ from adr_text import (
     parse_name,
     prose_lines,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from adr_corpus import AdrDoc, Finding
 
 EDGE_LINE = re.compile(
     r"^\s*(?:[-*>]\s+)*\**(supersedes|superseded[ -]by|status)\**\s*[:|-]\s*(.*)$", re.IGNORECASE
@@ -136,7 +139,7 @@ def _folded_path(doc: AdrDoc) -> str:
 def check_supersession(
     docs: Sequence[AdrDoc], aliases: dict[Path, Path], unread: Iterable[Path] = ()
 ) -> list[Finding]:
-    """Missing targets and back-edges. `unread` names files that exist but were not read."""
+    """Return missing targets and back-edges. `unread` names files that were not read."""
     unread_files = {p: parsed[1] for p in unread if (parsed := parse_name(p.name))}
     by_case = {
         key: tuple(group) for key, group in groupby(sorted(docs, key=_folded_path), _folded_path)
@@ -170,7 +173,7 @@ def check_supersession(
 def _names_unread(
     doc: AdrDoc, edge: Edge, target: AdrDoc | None, lookup: _AdrLookup, unread: dict[Path, int]
 ) -> bool:
-    """Whether the edge means a file that was not read, so nothing can be said about it."""
+    # Whether the edge means a file that was not read, so nothing can be said about it.
     if edge.target is not None:
         return target is None and linked_path(doc, edge.target, lookup.aliases) in unread
     matches = [path for path, number in unread.items() if number == edge.number]
