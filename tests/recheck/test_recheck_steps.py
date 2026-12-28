@@ -14,12 +14,7 @@ import pytest
 from scripts.recheck import definitions, steps
 from scripts.recheck.tools import Done, RecheckError
 from tests.lib.expectations import expect, expect_equal
-from tests.recheck.small_repo import (
-    REPO,
-    RESTART,
-    Repo,
-    suite,
-)
+from tests.recheck.small_repo import COLD, REPO, RESTART, Repo, judged, suite
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -210,6 +205,16 @@ class TestDefinitions:
         repo.commit(suite(RESTART, RESTART))
         with pytest.raises(RecheckError, match="repeats an id"):
             definitions.load_definitions(repo.path, "HEAD")
+
+    @staticmethod
+    def test_a_broken_file_that_main_moved_since_is_not_repaired(repo: Repo) -> None:
+        repo.commit(suite(COLD))
+        merge = repo.commit({"app/job.py": "1 / 0\n"})
+        repo.git("mv", "app/job.py", "app/moved.py")
+        repo.commit({"note": "1"})
+        found = judged(repo, merge)
+        expect_equal(found["verdict"], "needs-person")
+        expect("do not run at" in found["checks"][0]["evidence"], repr(found["checks"]))
 
     @staticmethod
     def test_a_merge_from_before_the_definitions_has_no_old_check(tmp_path: Path) -> None:

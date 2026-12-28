@@ -231,7 +231,9 @@ def judge(
     unknown = [item for item in failed if item.name not in before]
     if not broke and not unknown:
         return {"verdict": BROKEN_BEFORE, "evidence": shown(failed)}
-    now = {item.name: signature(item) for item in run_tip() if item.problems}
+    latest = run_tip()
+    ran = {item.name for item in latest}
+    now = {item.name: signature(item) for item in latest if item.problems}
     same = [item.name for item in failed if now.get(item.name) == signature(item)]
     still = [item for item in broke if item.name in same]
     new = [item for item in unknown if item.name in same]
@@ -239,7 +241,10 @@ def judge(
     if other := [item for item in broke + unknown if item.name in now and item.name not in same]:
         evidence = f"these steps fail with another output at {tip[:12]}\n{shown(other)}"
         found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
-    if repaired := [item for item in broke + unknown if item.name not in now]:
+    if missing := [item for item in broke + unknown if item.name not in ran]:
+        evidence = f"these steps do not run at {tip[:12]}; a file can have moved\n{shown(missing)}"
+        found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
+    if repaired := [item for item in broke + unknown if item.name in ran - now.keys()]:
         evidence = f"these steps do not fail at {tip[:12]}\n{shown(repaired)}"
         verdict = FIXED if any(item in broke for item in repaired) else NEEDS_PERSON
         found.append({"verdict": verdict, "evidence": evidence})

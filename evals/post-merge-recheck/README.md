@@ -33,8 +33,9 @@ environment, and each step is a new process.
 The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
 A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
 merge. The summary shows it as `scheduled-run-only`.
-Only `fail` reopens an issue. The other verdicts are only in the summary of the run, which
-stays green. A person has to read it each week.
+Only `fail` reopens an issue. `fail` and `error` make the run red, and the failure alert
+reports that. The other verdicts are only in the summary of a green run, so a person has to
+read it each week.
 
 ## Who can change a check
 
@@ -105,11 +106,13 @@ job.
 
 ## First sample
 
-On 2026-12-28, at `51a61f26f`, the command read 60 of the merges since 2026-12-13, in hash
+On 2026-12-28, at `4893d384d`, the command read 60 of the merges since 2026-12-13, in hash
 order. 28 of the 28 judged merges passed, and none of them rests on a scheduled run alone. 31
 were uncovered: they changed only prose, tests, eval data, or a module that no definition
-names. The recheck does not look for the commands that import such a module. One needs a person: #8523 removed a command that the check runs, which was its purpose.
-The cost was 345 s of machine time, 12 s per checked merge, and no model token.
+names. The recheck does not look for the commands that import such a module. One needs a
+person: #8523 removed a command that the check runs, which was its purpose. The cost was
+133 s of machine time, 5 s per checked merge, and no model token. The same 60 merges took
+345 s in an earlier run that day.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with
