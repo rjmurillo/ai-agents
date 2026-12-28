@@ -232,16 +232,18 @@ def test_a_repeated_pattern_keeps_the_cadence(factory: Judge) -> None:
     expect_equal(record["decision"]["action"], "lower_cadence")
 
 
-def test_the_ledger_row_carries_no_secret_and_no_home_directory(factory: Judge) -> None:
+@pytest.mark.parametrize("pattern", [LATE, scorers.OTHER_PATTERN])
+def test_a_ledger_row_holds_model_text_only_for_other(factory: Judge, pattern: str) -> None:
     token = "ghp_" + "a" * 36
-    verdict = make_verdict(Scored("a", LATE))
+    verdict = make_verdict(Scored("a", pattern))
     verdict["fixable_cause"] = f"stop /home/someone/x with {token}\nnow <!-- x"
     verdict["incident"] = f"/home/someone/x {token}"
-    run_dir = factory.scan([Scored("a", LATE)])
+    run_dir = factory.scan([Scored("a", pattern)])
     cycle.ingest(CONFIG, run_dir, [verdict])
     [row] = read_findings(run_dir / "findings.json")[1]["scored"]
     text = json.dumps(row)
-    expect("stop" not in text, f"the public row holds the model's own words: {text}")
+    expect_equal(bool(row["incident"]), pattern == scorers.OTHER_PATTERN)
+    expect("stop" not in text, f"the row holds the suspected cause: {text}")
     for leak in ("someone", token, token.lower(), "<!--", "\\n"):
         expect(leak not in text, f"the row holds {leak!r}: {text}")
 

@@ -291,12 +291,15 @@ def quiet_findings(
 def _row(verdict: Verdict, sample: SampleRow, *, failing: bool) -> ScoredRow:
     unjudged = verdict["label"] == scorers.INSUFFICIENT
     passed = scorers.INSUFFICIENT if unjudged else scorers.NO_PATTERN
+    incident = (
+        verdict["incident"] if failing and verdict["pattern"] == scorers.OTHER_PATTERN else ""
+    )
     return {
         "session_id": scrub_home(verdict["session_id"]),
         "scorer": verdict["scorer"],
         "pattern": verdict["pattern"] if failing else passed,
-        # The ledger is a public issue, so a row holds no other text that a model wrote.
-        "incident": slug(scrub_home(redact_text(verdict["incident"])), 60) if failing else "",
+        # The ledger is public. Only ``other`` needs text that a model wrote, for its key.
+        "incident": slug(scrub_home(redact_text(incident)), 60) if incident else "",
         "waste_source": verdict["waste_source"] if failing else "none",
         "count": verdict["count"] if failing else 0,
         "session_tokens": int(sample["session_tokens"]),
@@ -370,7 +373,7 @@ def _evidence(key: str, counted: Tally, state: Recurrence) -> list[str]:
     ]
     latest = {r["session_id"]: r for r in counted.failing}
     lines += [
-        f"Session `{row['session_id']}` ({row['first_seen']}): {row['incident']}"
+        f"Session `{row['session_id']}` ({row['first_seen']}): {row['waste_source']}"
         for row in list(latest.values())[-MAX_IDS:]
     ]
     return lines

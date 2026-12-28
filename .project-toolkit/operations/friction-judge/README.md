@@ -248,8 +248,8 @@ The judge keeps no state on the host that runs it.
 
 This repository is public. Issues and ledger comments carry finding keys,
 record ids (session, run, and request ids), counts, timestamps, status codes, the
-first line of a recurring tool error, and each failing session's incident name and
-suspected cause. The scorer agent reads a condensed session (prompts, tool calls,
+first line of a recurring tool error, and, for the pattern `other`, the incident name
+and suspected cause. The scorer agent reads a condensed session (prompts, tool calls,
 and errors, each cut short) and returns a reason that names the waste. Before text reaches GitHub, the judge removes
 home directories and the secret shapes that `scripts/failure_classifier`
 redacts (private keys, authorization headers, API tokens, JWTs, and passwords

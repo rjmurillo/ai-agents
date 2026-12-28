@@ -118,12 +118,12 @@ def build_parser() -> argparse.ArgumentParser:
     again.add_argument(
         "--since",
         type=_utc,
-        help="count sessions first seen since this ISO time; default: ingest's",
+        help="count rows from this ISO time on, without a session that has an earlier row",
     )
     again.add_argument(
         "--until",
         type=_utc,
-        help="count sessions first seen up to this ISO time; default: now",
+        help="count rows that end by this ISO time; default: now",
     )
     again.add_argument("--sessions", type=int, help="count only the first N scored sessions")
     return parser

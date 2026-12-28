@@ -37,8 +37,8 @@ Then count the same number of sessions from after the merge:
 uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs of the first output>
 ```
 
-The second command leaves out a session that also ran before the merge, so no session
-is in both counts. The entry is measurable when both outputs have the same `total_runs`, above zero.
+The second command leaves out a session that also has a ledger row from before the
+merge, so no session is in both counts. The entry is measurable when both outputs have the same `total_runs`, above zero.
 The second `failed_runs` is `post_count`, also when it is zero. Compare it with the
 first `failed_runs`, not with `pre_count`. With a lower second `total_runs`, or
 after a failed command, leave the entry pending.

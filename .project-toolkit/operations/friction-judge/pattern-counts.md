@@ -19,7 +19,8 @@ problem repeats. The friction judge adds up the sessions that name the same patt
 - **Record.** Each ledger record holds one `scored` row for every scored session,
   passing sessions too. Records from before 2026-12-28 have no rows, so they add
   to neither count. `scan` copies the rows in the window to `recurrence.json`, also
-  from a ledger that closed inside the window.
+  from a ledger that closed inside the window. The ledger is public, so only an `other`
+  row holds text that a model wrote: its incident name.
 - **Issue body.** `file` replaces the body of the open issue with the new counts
   every cycle, also when no failed session is left in the window. Write notes in
   comments, because the next cycle removes them from the body. When no session was
