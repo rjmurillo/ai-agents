@@ -49,7 +49,7 @@ def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, l
 
 def _status(*lines: str) -> str:
     front, _, start = adr_text.parse_frontmatter(lines)
-    return adr_text.doc_status(front, lines, start)
+    return str(adr_text.doc_status(front, lines, start))
 
 
 def test_a_comment_only_frontmatter_status_is_empty():
