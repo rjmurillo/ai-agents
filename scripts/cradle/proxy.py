@@ -13,6 +13,7 @@ Its log is written outside the sandbox, so the worker copy cannot change it.
 
 from __future__ import annotations
 
+import http
 import http.client
 import json
 import math
@@ -49,6 +50,11 @@ TOKEN_WEIGHTS = {
 }
 MAX_BODY_BYTES = 64 * 1024 * 1024
 MAX_REFUSALS = 200
+#: A worker writes these, and a record keeps them, so each has an end.
+MAX_REASON = 300
+MAX_MODEL_NAME = 100
+#: English text and code have about four bytes in a token. Three gives a high guess.
+BYTES_PER_TOKEN = 3
 UPSTREAM_TIMEOUT_SECONDS = 900.0
 CHUNK = 65536
 VERBS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
@@ -133,15 +139,29 @@ def refusal(method: str, target: str, body: bytes) -> str | None:
         Why the request may not leave the sandbox, or None when it may.
     """
     url = urlsplit(target)
-    if method != "POST" or url.scheme or url.netloc or url.path not in ALLOWED_PATHS:
+    strange = url.scheme or url.netloc or "#" in target
+    if method != "POST" or strange or url.path not in ALLOWED_PATHS:
         return "only message calls may leave the sandbox"
     try:
         call = json.loads(body, object_pairs_hook=_no_repeats)
     except (ValueError, RecursionError):
         return "the body is not JSON with each key once"
-    if not isinstance(call, dict) or not str(call.get("model", "")).startswith("claude-"):
+    model = str(call.get("model", "")) if isinstance(call, dict) else ""
+    if not model.startswith("claude-") or len(model) > MAX_MODEL_NAME:
         return "the call names no Claude model"
-    return next(_outside_work(call), None)
+    return next((reason[:MAX_REASON] for reason in _outside_work(call)), None)
+
+
+def worst_case(call: Record, size: int) -> float:
+    """Guess high what a call can cost, before its reply says so.
+
+    Returns:
+        The cost in input tokens: no cache hit, and the longest reply it allows.
+    """
+    longest = call.get("max_tokens")
+    reply = max(longest, 0) if isinstance(longest, int) else 0
+    prompt = size / BYTES_PER_TOKEN * TOKEN_WEIGHTS["cache_write_tokens"]
+    return prompt + reply * TOKEN_WEIGHTS["output_tokens"]
 
 
 def _token_counts(message: JsonValue) -> dict[str, int]:
@@ -166,6 +186,7 @@ class Reply:
         self.tool_uses: list[str] = []
         self._pending = b""
         self._stream = False
+        self._open: dict[str, JsonValue] = {}
 
     def feed(self, chunk: bytes) -> None:
         """Take the next bytes. Each finished event line is read at once."""
@@ -190,19 +211,35 @@ class Reply:
             return
         if not isinstance(event, dict):
             return
-        message = event.get("message") if event.get("type") == "message_start" else event
-        block = event.get("content_block")
-        blocks = [block] if block else message.get("content") if isinstance(message, dict) else []
+        kind, place = event.get("type"), str(event.get("index"))
+        if kind == "message_start":
+            # Its output count is a placeholder. The real one comes at the end.
+            counts = _token_counts(event.get("message"))
+            self.tokens |= {name: n for name, n in counts.items() if name != "output_tokens"}
+        elif kind == "content_block_start":
+            self._open[place] = event.get("content_block")
+        elif kind == "content_block_stop":
+            # A reply that breaks off inside a call is sent again under a new id.
+            self._add_tool_uses([self._open.pop(place, None)])
+        else:
+            self._add_tool_uses(event.get("content"))
+            self.tokens |= _token_counts(event)
+
+    def _add_tool_uses(self, blocks: JsonValue) -> None:
         self.tool_uses += [
-            b["id"]
-            for b in blocks or ()
-            if isinstance(b, dict) and b.get("type") == "tool_use" and "id" in b
+            str(block["id"])
+            for block in (blocks if isinstance(blocks, list) else ())
+            if isinstance(block, dict) and block.get("type") == "tool_use" and "id" in block
         ]
-        self.tokens |= _token_counts(message)
 
 
 class GatewayLog:
-    """What passed and what was refused. The lock is for parallel subagent calls."""
+    """What passed and what was refused.
+
+    Subagents call in parallel, so a call holds its worst case until its reply says
+    what it cost. Near the limit, calls wait for each other. One call can still end
+    above the limit, and no more than one.
+    """
 
     def __init__(self, max_requests: int, max_units: float = math.inf) -> None:
         self.max_requests = max_requests
@@ -213,20 +250,27 @@ class GatewayLog:
         self.refused: list[dict[str, str]] = []
         self.tool_uses: set[str] = set()
         self.exhausted = False
-        self._lock = threading.Lock()
+        self._held: dict[int, float] = {}
+        self._turn = threading.Condition()
 
-    def admit(self, model: str) -> Record | None:
-        """Open a row for a call.
+    def _has_room(self, cost: float) -> bool:
+        held = sum(self._held.values())
+        return not self._held or self.units + held + cost <= self.max_units
+
+    def admit(self, model: str, cost: float = 0.0) -> Record | None:
+        """Open a row for a call, when the calls in flight leave room for its cost.
 
         Returns:
             The row, or None when the run used all its calls or tokens.
         """
-        with self._lock:
+        with self._turn:
+            self._turn.wait_for(lambda: self._has_room(cost))
             if len(self.requests) >= self.max_requests or self.units >= self.max_units:
                 self.exhausted = True
                 return None
             row = {"index": len(self.requests), "model": model, "http_status": None}
             row |= dict.fromkeys(TOKEN_FIELDS)
+            self._held[len(self.requests)] = cost
             self.requests.append(row)
             return row
 
@@ -235,24 +279,28 @@ class GatewayLog:
         Returns:
             Whether the run may ask for one more token count. A loop of them has an end.
         """
-        with self._lock:
+        with self._turn:
             self.counts += 1
             return self.counts <= self.max_requests
 
     def refuse(self, method: str, path: str, reason: str) -> None:
         """Keep a refused request, up to a limit that a loop cannot exceed."""
-        with self._lock:
+        with self._turn:
             if len(self.refused) < MAX_REFUSALS:
                 self.refused.append({"method": method, "path": path[:200], "reason": reason})
 
     def finish(self, row: Record, status: int, reply: Reply) -> None:
-        """Close the row of a call with what its reply said."""
-        with self._lock:
+        """Close the row of a call. A reply with no final count costs its worst case."""
+        with self._turn:
             row |= {"http_status": status, **reply.tokens}
             self.tool_uses.update(reply.tool_uses)
-            self.units += sum(
+            held = self._held.pop(row["index"])
+            spent = sum(
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
             )
+            cut_off = status == http.HTTPStatus.OK and reply.tokens["output_tokens"] is None
+            self.units += max(held, spent) if cut_off else spent
+            self._turn.notify_all()
 
 
 class _Server(socketserver.ThreadingUnixStreamServer):
@@ -304,7 +352,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._answer(403, reason or "")
             return
         log, is_message = self.server.log, urlsplit(self.path).path == MESSAGES
-        row = log.admit(str(json.loads(body)["model"])) if is_message else None
+        call = json.loads(body)
+        row = log.admit(call["model"], worst_case(call, len(body))) if is_message else None
         if row is None and (is_message or not log.admit_count()):
             self._answer(403, "this run used all its model calls")
             return
@@ -318,11 +367,13 @@ class _Handler(BaseHTTPRequestHandler):
             if name.lower() in PASSED_HEADERS or name.lower().startswith(PASSED_HEADER_FAMILIES)
         }
         headers |= {"Authorization": f"Bearer {up.token}", "Accept-Encoding": "identity"}
+        url = urlsplit(self.path)
+        target = f"{up.path}{url.path}?{url.query}" if url.query else f"{up.path}{url.path}"
         link = http.client.HTTPConnection(up.host, up.port, timeout=UPSTREAM_TIMEOUT_SECONDS)
         reply, status = Reply(), 502
         try:
             try:
-                link.request("POST", up.path + self.path, body=body, headers=headers)
+                link.request("POST", target, body=body, headers=headers)
                 answer = link.getresponse()
             except (OSError, http.client.HTTPException) as exc:
                 self._answer(502, f"the gateway did not answer: {type(exc).__name__}")
@@ -335,9 +386,9 @@ class _Handler(BaseHTTPRequestHandler):
                 reply.feed(chunk)
                 self.wfile.write(chunk)
                 self.wfile.flush()
-            reply.close()
         finally:
             link.close()
+            reply.close()
             if row is not None:
                 self.server.log.finish(row, status, reply)
 

@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.record import REPO_ROOT, Record
-from scripts.cradle.run import export_files, own_git
 from scripts.cradle.sandbox import CradleError
+from scripts.cradle.tree import entries, export_files, own_git, put_entry
 from scripts.oneshot_cases import rules
-from scripts.oneshot_cases.grade import is_solution, replace_file, run_tests
-from scripts.oneshot_cases.sandbox import borrow_history, inside, regular_files
+from scripts.oneshot_cases.grade import is_solution, run_tests
+from scripts.oneshot_cases.sandbox import borrow_history
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -49,14 +49,17 @@ def _graded_tree(
     # Before the worker's files come in, so none of them can act as a git hook.
     objects = borrow_history(repo, scenario.base_sha, tree)
     if changed is not None:
-        before, after = regular_files(tree), regular_files(changed)
-        for path in sorted(before.keys() | after.keys()):
+        before, after = entries(tree), entries(changed)
+        for path in before.keys() - after.keys():
             if is_solution(path, before):
-                replace_file(after.get(path), inside(tree, path))
-    for path in scenario.test_files:
-        target = inside(tree, path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(own_git(repo, "cat-file", "blob", f"{scenario.fix_sha}:{path}"))
+                before[path].unlink()
+        for path, held in after.items():
+            if is_solution(path, before):
+                put_entry(held, tree, path)
+    for number, path in enumerate(scenario.test_files):
+        held = scratch / f"test-{number}"
+        held.write_bytes(own_git(repo, "cat-file", "blob", f"{scenario.fix_sha}:{path}"))
+        put_entry(held, tree, path)
     return tree, objects
 
 

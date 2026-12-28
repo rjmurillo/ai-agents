@@ -15,15 +15,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from scripts.cradle.grade import grade_record, scenario_tests
 from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
 from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
 from scripts.cradle.sandbox import CradleError
-from scripts.cradle.scenario import find_scenario
+from scripts.cradle.scenario import NAME, find_scenario
 from scripts.oneshot_cases.sandbox import SandboxError
+
+if TYPE_CHECKING:
+    from scripts.cradle.record import Record
 
 SCRATCH = REPO_ROOT / ".project-toolkit/scratch/cradle"
 
@@ -41,19 +46,38 @@ def _validate(args: argparse.Namespace) -> int:
     return int(failed)
 
 
-def _run(args: argparse.Namespace) -> int:
-    subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
-    record = run_scenario(find_scenario(args.scenario), subject, args.venv)
-    out = args.out or SCRATCH / f"{record['run_id']}.json"
+def _keep(record: Record, out: Path) -> Path:
+    """Write a record. The run is paid for, so a record that cannot go there is kept.
+
+    Returns:
+        Where the record is.
+
+    Raises:
+        RecordError: The record breaks the format.
+    """
+    spare = SCRATCH / f"{record['run_id']}.json"
     try:
         dump(record, out)
+    except OSError as exc:
+        print(f"{out}: {exc}", file=sys.stderr)
+        dump(record, spare)
+        return spare
     except RecordError:
-        # The run is paid for, so keep what it said.
-        kept = out.with_suffix(".invalid.json")
+        kept = spare.with_suffix(".invalid.json")
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_text(json.dumps(record), encoding="utf-8")
         print(f"the invalid record is in {kept}", file=sys.stderr)
         raise
+    return out
+
+
+def _run(args: argparse.Namespace) -> int:
+    if args.out and args.out.is_dir():
+        message = f"--out {args.out} is a folder, and it must be a file"
+        raise CradleError(message)
+    subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
+    record = run_scenario(find_scenario(args.scenario), subject, args.venv)
+    out = _keep(record, args.out or SCRATCH / f"{record['run_id']}.json")
     usage = record["usage"]
     print(f"{record['status']}: {len(record['actions'])} actions, {usage['cost_usd']} USD, {out}")
     if record["status_detail"]:
@@ -73,7 +97,7 @@ def _grade(args: argparse.Namespace) -> int:
 
 
 def _check_scenario(args: argparse.Namespace) -> int:
-    scenario = find_scenario(args.scenario)
+    scenario = find_scenario(args.scenario, draft=True)
     found = scenario_tests(scenario, args.venv)
     for name in found:
         print(f"{'listed' if name in scenario.tests else 'not listed'}: {name}")
@@ -81,6 +105,37 @@ def _check_scenario(args: argparse.Namespace) -> int:
     for name in wrong:
         print(f"the fix does not turn this test green: {name}", file=sys.stderr)
     return int(bool(wrong))
+
+
+def _name(text: str) -> str:
+    if not NAME.fullmatch(text):
+        message = f"{text!r} does not match {NAME.pattern}"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
+def _attempt(text: str) -> int:
+    if not text.isascii() or not text.isdigit() or int(text) < 1:
+        message = f"{text!r} is not a whole number from 1"
+        raise argparse.ArgumentTypeError(message)
+    return int(text)
+
+
+def _budget(text: str) -> float:
+    amount = float(text)
+    if not math.isfinite(amount) or amount <= 0:
+        message = f"{text!r} is not an amount above 0"
+        raise argparse.ArgumentTypeError(message)
+    return amount
+
+
+def _absolute(text: str) -> Path:
+    """The sandbox mounts this path, and it has another working folder.
+
+    Returns:
+        The path from the root, with its symlinks as they are.
+    """
+    return Path(text).absolute()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -93,9 +148,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("scenario")
     run.add_argument("--model", default="claude-opus-5-6")
     run.add_argument("--effort", default="high")
-    run.add_argument("--arm", default="baseline")
-    run.add_argument("--attempt", type=int, default=1)
-    run.add_argument("--budget", type=float, default=MAX_BUDGET_USD, help="limit in USD")
+    run.add_argument("--arm", type=_name, default="baseline")
+    run.add_argument("--attempt", type=_attempt, default=1)
+    run.add_argument("--budget", type=_budget, default=MAX_BUDGET_USD, help="limit in USD")
     run.add_argument("--out", type=Path)
     run.set_defaults(act=_run)
     grade = commands.add_parser("grade", help="run the tests of the real fix on a record")
@@ -105,7 +160,7 @@ def _parser() -> argparse.ArgumentParser:
     lists.add_argument("scenario")
     lists.set_defaults(act=_check_scenario)
     for command in (run, grade, lists):
-        command.add_argument("--venv", type=Path, default=REPO_ROOT / ".venv")
+        command.add_argument("--venv", type=_absolute, default=REPO_ROOT / ".venv")
     return parser
 
 

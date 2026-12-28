@@ -17,7 +17,9 @@ on:
       - scripts/cradle/**
       - scripts/eval/_durable_process.py
       - scripts/oneshot_cases/**
+      - scripts/validation/assert_smoke_ran.py
       - tests/cradle/**
+      - tests/eval/oneshot_cases_support.py
       - tests/lib/**
       - uv.lock
   pull_request:
@@ -30,7 +32,9 @@ on:
       - scripts/cradle/**
       - scripts/eval/_durable_process.py
       - scripts/oneshot_cases/**
+      - scripts/validation/assert_smoke_ran.py
       - tests/cradle/**
+      - tests/eval/oneshot_cases_support.py
       - tests/lib/**
       - uv.lock
   workflow_dispatch:

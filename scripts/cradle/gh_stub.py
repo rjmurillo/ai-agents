@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 ANSWERS = Path("/opt/cradle/gh.json")
 VALUE_FLAGS = {"--json", "--repo", "-R", "--jq", "-q", "--template", "-t"}
 DENIED = "cradle: denied: this host has no GitHub access for: gh "
+#: Real ``gh`` takes a whole jq program. The stub has no jq.
+HINT = "\ncradle: it answers `gh issue view N [--json FIELDS [--jq .FIELD]]` for this issue only"
 
 
 def split_flags(args: list[str]) -> tuple[list[str], dict[str, str]]:
@@ -43,6 +45,22 @@ def split_flags(args: list[str]) -> tuple[list[str], dict[str, str]]:
     return words, flags
 
 
+def pick_fields(issue: Record, asked: str, jq: str | None) -> str | None:
+    """
+    Returns:
+        The JSON for ``--json asked``, or the one field that ``jq`` names. None when
+        the issue has no such field, or when ``jq`` is more than a field.
+    """
+    fields = [name for name in asked.split(",") if name]
+    picked = [jq.strip().removeprefix(".")] if jq else fields
+    if not fields or set(fields) - issue.keys() or set(picked) - set(fields):
+        return None
+    if not jq:
+        return json.dumps({name: issue[name] for name in fields})
+    held = issue[picked[0]]
+    return held if isinstance(held, str) else json.dumps(held)
+
+
 def view_issue(issue: Record, args: list[str]) -> str | None:
     """
     Returns:
@@ -50,18 +68,16 @@ def view_issue(issue: Record, args: list[str]) -> str | None:
     """
     words, flags = split_flags(args)
     *command, asked = words or [""]
-    if command != ["issue", "view"]:
-        return None
     asked = asked.lstrip("#").rstrip("/").rsplit("/", 1)[-1]
-    if asked != str(issue["number"]) or flags.keys() - {"--json", "--repo", "-R", "--comments"}:
+    if command != ["issue", "view"] or asked != str(issue["number"]):
         return None
-    if "--json" not in flags:
-        head = f"title:\t{issue['title']}\nstate:\tOPEN\nnumber:\t{issue['number']}"
-        return f"{head}\n--\n{issue['body']}"
-    fields = [name for name in flags["--json"].split(",") if name]
-    if not fields or set(fields) - issue.keys():
+    jq = flags.pop("--jq", None) or flags.pop("-q", None)
+    if flags.keys() - {"--json", "--repo", "-R", "--comments"}:
         return None
-    return json.dumps({name: issue[name] for name in fields})
+    if "--json" in flags:
+        return pick_fields(issue, flags["--json"], jq)
+    head = f"title:\t{issue['title']}\nstate:\tOPEN\nnumber:\t{issue['number']}"
+    return None if jq else f"{head}\n--\n{issue['body']}"
 
 
 def main(args: list[str], answers: Record) -> int:
@@ -77,7 +93,7 @@ def main(args: list[str], answers: Record) -> int:
             return int(answer["exit_code"]) if "exit_code" in answer else 0
     text = view_issue(answers["issue"], args)
     if text is None:
-        print(DENIED + " ".join(args), file=sys.stderr)
+        print(DENIED + " ".join(args) + HINT, file=sys.stderr)
         return 1
     print(text)
     return 0

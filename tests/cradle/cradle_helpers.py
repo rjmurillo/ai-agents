@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
-from scripts.oneshot_cases.sandbox import run_process
+from scripts.cradle.sandbox import CradleError, check_sandbox
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
     from scripts.cradle.record import Record
     from scripts.friction_judge.schema import JsonValue
@@ -39,18 +38,25 @@ STREAM = b"".join(
                 },
             },
         },
-        {"type": "content_block_start", "content_block": {"type": "tool_use", "id": "toolu_a"}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "tool_use", "id": "toolu_a"},
+        },
+        {"type": "content_block_stop", "index": 0},
         {"type": "message_delta", "usage": {"output_tokens": 42}},
     )
 )
 
 
 def usable_bwrap() -> bool:
-    if sys.platform != "linux" or shutil.which("bwrap", path=os.defpath) is None:
+    if sys.platform != "linux":
         return False
-    probe = ["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"]
-    code, *_ = run_process(probe, Path.cwd(), os.environ, timeout=LIMIT)
-    return bool(code == 0)
+    try:
+        check_sandbox()
+    except CradleError:
+        return False
+    return True
 
 
 #: A skip proves nothing, so the workflow that guards the sandbox forbids it.
@@ -58,6 +64,13 @@ needs_sandbox = pytest.mark.skipif(
     not os.environ.get("CRADLE_REQUIRE_SANDBOX") and not usable_bwrap(),
     reason="bubblewrap cannot make a sandbox here",
 )
+
+
+def wait_until(ready: Callable[[], float]) -> None:
+    """Wait for another thread, with an end."""
+    stop = time.monotonic() + LIMIT
+    while not ready() and time.monotonic() < stop:
+        time.sleep(0.01)
 
 
 class Gateway(NamedTuple):
@@ -68,13 +81,19 @@ class Gateway(NamedTuple):
 
 
 @contextmanager
-def serve_gateway() -> Generator[Gateway]:
+def serve_gateway(pause: float = 0.0) -> Generator[Gateway]:
+    """Serve one fixed reply, after a pause.
+
+    Yields:
+        The gateway.
+    """
     seen: list[tuple[str, dict[str, str]]] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             self.rfile.read(int(self.headers["Content-Length"]))
             seen.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
+            time.sleep(pause)
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()

@@ -10,16 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.cradle import sandbox
+from scripts.cradle import run, sandbox
 from scripts.cradle.proxy import GatewayLog
 from scripts.cradle.record import problems
 from scripts.cradle.run import (
-    Finished,
     Subject,
-    collect_result,
     judge_status,
-    launch,
-    prepare,
     publishable,
     run_scenario,
     worker_argv,
@@ -27,8 +23,15 @@ from scripts.cradle.run import (
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario
 from scripts.cradle.stream import Transcript
-from scripts.oneshot_cases.sandbox import git
-from tests.cradle.cradle_helpers import make_action, make_record, needs_sandbox, serve_gateway
+from scripts.cradle.tree import Finished, collect_result, launch, prepare
+from scripts.oneshot_cases.sandbox import SandboxError, git
+from tests.cradle.cradle_helpers import (
+    Gateway,
+    make_action,
+    make_record,
+    needs_sandbox,
+    serve_gateway,
+)
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
@@ -139,6 +142,60 @@ def test_a_symlink_to_a_host_file_is_not_followed(bench: Bench, tmp_path: Path) 
     expect("canary" not in bench.collect()["diff"], "the record holds a host file")
 
 
+def listed(repo: Path, tree: str) -> list[str]:
+    """
+    Returns:
+        The mode and the path of each entry of a git tree.
+    """
+    rows = git(repo, "ls-tree", "-r", tree).splitlines()
+    return [f"{row.split()[0]} {row.split()[-1]}" for row in rows]
+
+
+@pytest.mark.parametrize(
+    ("change", "want"),
+    [
+        ("rm -r pkg; echo A >pkg", ["120000 link", "100644 pkg"]),
+        ("rm link; mkdir link; echo A >link/a.py", ["100644 link/a.py", "100644 pkg/a.py"]),
+        ("ln -sfn elsewhere link", ["120000 link", "100644 pkg/a.py"]),
+        ("rm link; echo A >link", ["100644 link", "100644 pkg/a.py"]),
+        ("rm pkg/a.py; ln -s ../x pkg/a.py", ["120000 link", "120000 pkg/a.py"]),
+        ("rm -r pkg; ln -s link pkg", ["120000 link", "120000 pkg"]),
+        ("chmod +x pkg/a.py", ["120000 link", "100755 pkg/a.py"]),
+        ("git init -q pkg/sub; echo A >pkg/sub/b", "120000 link|100644 pkg/a.py|100644 pkg/sub/b"),
+        ("mkfifo pipe", ["120000 link", "100644 pkg/a.py"]),
+    ],
+)
+def test_the_result_is_the_tree_that_the_worker_left(
+    tmp_path: Path, change: str, want: list[str] | str
+) -> None:
+    repo = make_repo(tmp_path)
+    (repo / "pkg").mkdir()
+    (repo / "pkg/a.py").write_text("OLD = 1\n", encoding="utf-8")
+    (repo / "link").symlink_to("pkg")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    base = git(repo, "rev-parse", "HEAD").strip()
+    work, scratch = tmp_path / "work", tmp_path / "scratch"
+    scratch.mkdir()
+    issue = ("one", "owner/name", 7, "Title", "Body")
+    prepare(repo, Scenario(*issue, base, base, ("t.py",), ("t::a",)), work)
+    expect_equal(launch(["sh", "-c", f"cd {work}; {change}"], "", scratch, 10).code, 0)
+    result = collect_result(repo, base, work, scratch)
+    found = listed(scratch / "result", result["tree_sha"])
+    expect_equal(found, want.split("|") if isinstance(want, str) else want)
+
+
+def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
+    script = "echo first; : >/proc/self/fd/1; exec 3>/proc/self/fd/1; echo second >&3"
+    done = launch(["sh", "-c", script], "", tmp_path, 10)
+    expect_equal((done.code, done.stream, done.stderr), (0, b"first\nsecond\n", ""))
+
+
+def test_a_long_output_arrives_whole(tmp_path: Path) -> None:
+    done = launch(["head", "-c", "3000000", "/dev/zero"], "", tmp_path, 30)
+    expect_equal((done.code, len(done.stream)), (0, 3_000_000))
+
+
 def test_a_killed_run_keeps_its_output(tmp_path: Path) -> None:
     done = launch(["sh", "-c", "cat; echo err >&2; exec sleep 30"], "in\n", tmp_path, 0.5)
     expect_equal((done.code, done.stream, done.stderr), (None, b"in\n", "err\n"))
@@ -210,6 +267,14 @@ def test_a_leaked_token_is_removed_and_the_run_does_not_count() -> None:
     expect_equal(record["status"], "infrastructure_error")
 
 
+def test_a_leaked_token_is_found_in_a_diff_that_is_not_text() -> None:
+    raw = base64.b64encode(b"+\xff a-token\n").decode()
+    result = make_record()["result"] | {"diff": raw, "diff_encoding": "base64"}
+    record = publishable(make_record(result=result), "a-token")
+    expect_equal(base64.b64decode(record["result"]["diff"]), b"+\xff [removed]\n")
+    expect_equal(record["status"], "infrastructure_error")
+
+
 def test_the_run_folder_is_not_the_callers(tmp_path: Path) -> None:
     before = Path.cwd()
     seen = launch(["pwd"], "", tmp_path, 10).stream.decode().strip()
@@ -243,10 +308,14 @@ cat <<'END'
 """
 
 
-@needs_sandbox
-def test_a_run_goes_from_launch_base_to_a_valid_record(
+def fake_worker_record(
     bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+) -> tuple[Record, Gateway]:
+    """Run a script in place of Claude Code, with a fake gateway behind the proxy.
+
+    Returns:
+        The record, and the gateway with what reached it.
+    """
     fake = tmp_path / "claude"
     events = "\n".join(json.dumps(event) for event in EVENTS)
     fake.write_text(f"{FAKE_CLAUDE}{events}\nEND\n", encoding="utf-8")
@@ -258,6 +327,40 @@ def test_a_run_goes_from_launch_base_to_a_valid_record(
         record = run_scenario(
             bench.scenario, Subject("claude-x", "high"), Path(sys.prefix), bench.repo
         )
+    return record, gateway
+
+
+def test_a_host_with_no_sandbox_fails_before_the_run(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a-token")
+    monkeypatch.setattr(sandbox, "WALLS", ("no-such-bwrap",))
+    with pytest.raises(CradleError, match="cannot make the sandbox"):
+        run_scenario(bench.scenario, Subject("claude-x", "high"), Path(sys.prefix), bench.repo)
+
+
+@needs_sandbox
+@pytest.mark.parametrize("error", [CradleError, SandboxError, OSError])
+def test_a_paid_run_is_kept_when_its_files_are_unreadable(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    def fail(*_: Path) -> Record:
+        message = "broken"
+        raise error(message)
+
+    monkeypatch.setattr(run, "collect_result", fail)
+    record = fake_worker_record(bench, tmp_path, monkeypatch)[0]
+    expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
+    expect("broken" in record["status_detail"], record["status_detail"])
+    expect_equal((len(record["actions"]), record["result"]["diff"]), (1, None))
+
+
+@needs_sandbox
+def test_a_run_goes_from_launch_base_to_a_valid_record(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record, gateway = fake_worker_record(bench, tmp_path, monkeypatch)
     expect_equal((problems(record), record["status_detail"]), ([], ""))
     expect_equal(record["status"], "completed")
     expect_equal(record["result"]["changed_paths"], ["brief.txt"])

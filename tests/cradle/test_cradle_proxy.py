@@ -5,12 +5,13 @@ from __future__ import annotations
 import http.client
 import json
 import socket
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.cradle.proxy import GatewayLog, Reply, Upstream, refusal, serving
-from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway
+from scripts.cradle.proxy import GatewayLog, Reply, Upstream, refusal, serving, worst_case
+from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -52,6 +53,8 @@ def test_a_plain_model_call_may_pass(target: str) -> None:
         ("POST", "http://example.com/v1/messages"),
         ("POST", "//example.com/v1/messages"),
         ("DELETE", "/v1/messages"),
+        ("POST", "/v1/messages#/../models"),
+        ("POST", "/v1/messages#"),
     ],
 )
 def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
@@ -137,6 +140,63 @@ def test_a_reply_that_is_one_object_is_read_too() -> None:
     expect_equal(reply.tokens["input_tokens"], None)
 
 
+def test_a_cut_reply_has_no_output_count_and_no_half_call() -> None:
+    reply = Reply()
+    reply.feed(STREAM[: STREAM.index(b'data: {"type": "content_block_stop"')])
+    reply.close()
+    expect_equal((reply.tokens["output_tokens"], reply.tool_uses), (None, []))
+    expect_equal(reply.tokens["input_tokens"], 5)
+
+
+@pytest.mark.parametrize(
+    ("longest", "want"), [(10, 90.0), (0, 40.0), (-10, 40.0), ("10", 40.0), (None, 40.0)]
+)
+def test_the_worst_case_counts_the_prompt_and_the_longest_reply(
+    longest: JsonValue, want: float
+) -> None:
+    expect_equal(worst_case({"max_tokens": longest}, 96), want)
+
+
+def open_row(log: GatewayLog, cost: float) -> Record:
+    row = log.admit("claude-x", cost)
+    expect(row is not None, "the log gave no row")
+    return row or {}
+
+
+def test_a_reply_with_no_final_count_costs_its_worst_case() -> None:
+    log = GatewayLog(9)
+    ends = ((200, None, 50.0), (529, None, 50.0), (200, 1, 55.0))
+    for status, count, want in ends:
+        row, reply = open_row(log, 50.0), Reply()
+        reply.tokens["output_tokens"] = count
+        log.finish(row, status, reply)
+        expect_equal(log.units, want)
+
+
+def test_calls_in_flight_count_before_their_replies() -> None:
+    log = GatewayLog(9, max_units=100)
+    first = open_row(log, 60.0)
+    late: list[Record] = []
+    second = threading.Thread(target=lambda: late.append(open_row(log, 60.0)), daemon=True)
+    second.start()
+    second.join(0.2)
+    expect_equal(late, [])
+    reply = Reply()
+    reply.tokens["output_tokens"] = 1
+    log.finish(first, 200, reply)
+    second.join(10)
+    expect_equal((len(late), late[0]["index"], log.exhausted), (1, 1, False))
+
+
+def test_a_worker_cannot_make_a_refusal_long() -> None:
+    long = "x" * 100_000
+    log = GatewayLog(9)
+    reason = refuse({**CALL, "tools": [{"type": long}]})
+    log.refuse("POST", long, reason or "")
+    expect(reason and len(str(log.refused)) < len(long) / 100, "the log holds the long text")
+    expect(refuse({**CALL, "model": f"claude-{long}"}), "the long model name passed")
+
+
 @pytest.fixture
 def gateway() -> Generator[Gateway]:
     with serve_gateway() as found:
@@ -217,6 +277,19 @@ def test_a_run_cannot_exceed_its_tokens(tmp_path: Path, gateway: Gateway) -> Non
     with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
         codes = [send(tmp_path / "s", "POST", "/v1/messages", BODY)[0] for _ in range(3)]
     expect_equal((codes, log.exhausted, round(log.units, 2)), ([200, 200, 403], True, 453.9))
+
+
+def test_a_client_that_hangs_up_pays_the_worst_case(tmp_path: Path) -> None:
+    log = GatewayLog(9)
+    with serve_gateway(pause=0.3) as slow:
+        upstream = Upstream("127.0.0.1", slow.port, "", GATEWAY_KEY)
+        with serving(tmp_path / "s", upstream, log), socket.socket(socket.AF_UNIX) as link:
+            link.connect(str(tmp_path / "s"))
+            head = f"POST /v1/messages HTTP/1.1\r\nContent-Length: {len(BODY)}\r\n\r\n"
+            link.sendall(head.encode() + BODY)
+            link.close()
+            wait_until(lambda: log.units)
+    expect_equal(log.units, worst_case(json.loads(BODY), len(BODY)))
 
 
 def test_token_counts_have_an_end_too(tmp_path: Path, gateway: Gateway) -> None:

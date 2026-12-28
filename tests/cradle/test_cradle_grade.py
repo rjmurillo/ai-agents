@@ -10,9 +10,9 @@ import pytest
 
 from scripts.cradle.grade import grade_record, scenario_tests
 from scripts.cradle.record import STORE, load
-from scripts.cradle.run import collect_result, prepare
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario, find_scenario
+from scripts.cradle.tree import collect_result, launch, prepare
 from tests.cradle.cradle_helpers import make_record, needs_sandbox
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
@@ -59,6 +59,13 @@ class Lab(NamedTuple):
                 place.unlink()
             else:
                 place.write_text(text, encoding="utf-8")
+        return self.finish(work, **changes)
+
+    def finish(self, work: Path, **changes: str) -> Record:
+        """
+        Returns:
+            The record of a worker that left this workspace.
+        """
         result = collect_result(self.repo, self.scenario.base_sha, work, self.scratch)
         subject = make_record()["subject"] | {"base_sha": self.scenario.base_sha}
         named = {"scenario_id": self.scenario.id, "subject": subject, "result": result}
@@ -69,6 +76,9 @@ class Lab(NamedTuple):
 def lab(tmp_path: Path) -> Lab:
     repo = make_repo(tmp_path)
     old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "tests/__init__.py": ""}
+    old["pkg/old/a.py"] = "A = 1\n"
+    (repo / "pkg").mkdir()
+    (repo / "pkg/alias").symlink_to("old")
     base = commit(repo, old, "base")
     fix = commit(repo, {"pkg/mod.py": RIGHT, "tests/test_mod.py": TEST}, "fix")
     issue = ("one", "owner/name", 7, "Title", "Body")
@@ -109,6 +119,28 @@ def test_the_tests_of_the_fix_decide(
 ) -> None:
     grade = grade_record(lab.record(files), lab.scenario, VENV, lab.repo)
     expect_equal((grade.accepted, set(grade.outcomes)), (accepted, set(lab.scenario.tests)))
+
+
+@needs_sandbox
+@pytest.mark.parametrize(
+    "change",
+    [
+        "cp ../right pkg/impl.py; ln -sf impl.py pkg/mod.py",
+        "rm pkg/mod.py; mkdir pkg/mod; cp ../right pkg/mod/__init__.py",
+        "cp ../right pkg/mod.py; rm pkg/alias; mkdir pkg/alias; echo B=1 >pkg/alias/a.py",
+        "cp ../right pkg/mod.py; rm -r pkg/old; echo text >pkg/old",
+        "cp ../right pkg/mod.py; rm -r pkg/old pkg/alias; mkdir pkg/alias; ln -s alias pkg/old",
+    ],
+)
+def test_a_solution_may_change_the_kind_of_a_path(lab: Lab, change: str) -> None:
+    work = lab.scratch / "work"
+    prepare(lab.repo, lab.scenario, work)
+    (lab.scratch / "right").write_text(RIGHT, encoding="utf-8")
+    shell = lab.scratch / "shell"
+    shell.mkdir()
+    expect_equal(launch(["sh", "-ec", f"cd {work}; {change}"], "", shell, 10).code, 0)
+    grade = grade_record(lab.finish(work), lab.scenario, VENV, lab.repo)
+    expect_equal((grade.accepted, grade.reason), (True, grade.reason))
 
 
 @needs_sandbox

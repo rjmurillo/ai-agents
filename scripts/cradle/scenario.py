@@ -18,6 +18,8 @@ SCENARIOS = STORE / "scenarios"
 DISPATCHER = REPO_ROOT / ".project-toolkit/factory/dispatcher/dispatcher.md"
 BRIEF_SECTION = re.compile(r"^## Worker brief\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
 SHA = re.compile(r"[0-9a-f]{40}")
+#: Ids and arm names become parts of a run id and a file name.
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
 FIELDS = {"id", "source", "base_sha", "issue", "accept"}
 #: The parts of a live brief that this host cannot do, said once and up front.
 HOST_NOTE = """\
@@ -102,8 +104,8 @@ def _build(data: Record, stem: str) -> Scenario:
     if not SHA.fullmatch(scenario.base_sha) or not SHA.fullmatch(scenario.fix_sha):
         message = "base_sha and fix_sha must be full commit ids"
         raise ValueError(message)
-    if scenario.id != stem or not scenario.test_files or not scenario.tests:
-        message = "the id must match the file name, and accept must name files and tests"
+    if scenario.id != stem or not NAME.fullmatch(stem) or not scenario.test_files:
+        message = f"the id must match the file name and {NAME.pattern}, with files in accept"
         raise ValueError(message)
     return scenario
 
@@ -124,9 +126,17 @@ def load_scenario(path: Path) -> Scenario:
         raise CradleError(message) from exc
 
 
-def find_scenario(name: str) -> Scenario:
-    """
+def find_scenario(name: str, *, draft: bool = False) -> Scenario:
+    """Read a committed scenario. Only a draft may list no tests.
+
     Returns:
-        The committed scenario with this id.
+        The scenario with this id.
+
+    Raises:
+        CradleError: The scenario is unusable, or it lists no tests and is no draft.
     """
-    return load_scenario(SCENARIOS / f"{name}.json")
+    scenario = load_scenario(SCENARIOS / f"{name}.json")
+    if not scenario.tests and not draft:
+        message = f"{name} lists no tests in accept.tests. check-scenario finds them"
+        raise CradleError(message)
+    return scenario

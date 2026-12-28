@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import socket
 import sys
 import threading
@@ -21,8 +22,9 @@ import pytest
 
 from scripts.cradle import sandbox
 from scripts.cradle.proxy import GatewayLog, Upstream, serving
-from scripts.cradle.run import launch
+from scripts.cradle.tree import launch
 from scripts.oneshot_cases.sandbox import git, python_root, run_process
+from scripts.oneshot_cases.socket_filter import MACHINES
 from tests.cradle.cradle_helpers import LIMIT, needs_sandbox
 from tests.lib.expectations import expect, expect_equal
 
@@ -99,6 +101,57 @@ git -C x push http://127.0.0.1:{port}/r.git HEAD:main
 RAW_SOCKET = """\
 python -c "import socket; socket.create_connection(('127.0.0.1', {port}), 5).send(b'x')"
 """
+
+
+#: Each line tries one way around the network namespace and prints the error it gets.
+SIDE_DOORS = """\
+import ctypes, errno, socket
+libc = ctypes.CDLL(None, use_errno=True)
+for cid in (1, 2):
+    try:
+        with socket.socket(socket.AF_VSOCK) as link:
+            link.settimeout(5)
+            link.connect((cid, {port}))
+            link.sendall(b"x")
+            print("vsock", cid, "connected")
+    except OSError as exc:
+        print("vsock", cid, errno.errorcode[exc.errno])
+for name, number in (("io_uring", 425), ("keyctl", {keyctl})):
+    libc.syscall(number, 0, 0, 0, 0, 0)
+    print(name, errno.errorcode[ctypes.get_errno()])
+"""
+
+
+def vsock_listener() -> socket.socket | None:
+    """
+    Returns:
+        A listener of the host, or None when this kernel has no vsock.
+    """
+    try:
+        listener = socket.socket(socket.AF_VSOCK)
+        listener.bind((socket.VMADDR_CID_ANY, socket.VMADDR_PORT_ANY))
+    except OSError:
+        return None
+    listener.listen()
+    listener.settimeout(0.5)
+    return listener
+
+
+def test_no_side_door_leaves_the_sandbox(box: Box) -> None:
+    listener = vsock_listener()
+    port = listener.getsockname()[1] if listener else 1
+    script = SIDE_DOORS.format(port=port, keyctl=MACHINES[platform.machine()].keyring[2])
+    code, output = box.inside(f"python - <<'END'\n{script}END\n")
+    want = ["vsock 1 EAFNOSUPPORT", "vsock 2 EAFNOSUPPORT", "io_uring ENOSYS", "keyctl EPERM"]
+    expect_equal((code, output.splitlines()), (0, want))
+    if listener:
+        with listener, pytest.raises(TimeoutError):
+            listener.accept()
+
+
+def test_the_filter_leaves_the_sockets_that_a_worker_needs(box: Box) -> None:
+    script = "import socket; [socket.socket(f).close() for f in (1, 2, 10)]; socket.if_nameindex()"
+    expect_equal(box.inside(f'python -c "{script}"'), (0, ""))
 
 
 @pytest.mark.parametrize(

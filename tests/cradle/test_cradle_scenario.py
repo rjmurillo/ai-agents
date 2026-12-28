@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.cradle import gh_stub
+from scripts.cradle import scenario as scenario_module
 from scripts.cradle.record import REPO_ROOT
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import SCENARIOS, find_scenario, load_scenario
@@ -60,16 +61,32 @@ def test_the_brief_holds_the_live_worker_brief_and_the_issue(tmp_path: Path) -> 
     "change",
     [
         {"id": "two"},
+        {"accept": {"fix_sha": "b" * 40, "test_files": [], "tests": ["t::a"]}},
         {"extra": "x"},
         {"base_sha": "a" * 39},
         {"source": {"repo": "owner/name"}},
         {"source": "owner/name"},
-        {"accept": {"fix_sha": "b" * 40, "test_files": ["t.py"], "tests": []}},
     ],
 )
 def test_a_broken_scenario_is_refused(tmp_path: Path, change: Record) -> None:
     with pytest.raises(CradleError, match="cannot use this scenario"):
         load_scenario(make_file(tmp_path, **change))
+
+
+@pytest.mark.parametrize("name", ["One", "one two", "-one"])
+def test_an_id_must_fit_a_file_name(tmp_path: Path, name: str) -> None:
+    path = make_file(tmp_path, id=name)
+    with pytest.raises(CradleError, match="the id must match"):
+        load_scenario(path.rename(tmp_path / f"{name}.json"))
+
+
+def test_only_a_draft_may_list_no_tests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    accept = {"fix_sha": "b" * 40, "test_files": ["t.py"], "tests": []}
+    path = make_file(tmp_path, accept=accept)
+    monkeypatch.setattr(scenario_module, "SCENARIOS", path.parent)
+    expect_equal(find_scenario(path.stem, draft=True).tests, ())
+    with pytest.raises(CradleError, match="check-scenario finds them"):
+        find_scenario(path.stem)
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b"\xff"])
@@ -106,6 +123,25 @@ def test_the_stub_shows_its_issue(args: tuple[str, ...], capsys: pytest.CaptureF
 def test_the_stub_gives_the_fields_that_are_asked(capsys: pytest.CaptureFixture) -> None:
     expect_equal(ask("issue", "view", "7", "--json", "number,title"), 0)
     expect_equal(json.loads(capsys.readouterr().out), {"number": 7, "title": "T"})
+
+
+@pytest.mark.parametrize(
+    ("args", "want"),
+    [
+        (("--json", "title", "--jq", ".title"), "T\n"),
+        (("--json", "number,title", "-q", ".number"), "7\n"),
+        (("--json=title", "--jq=.title"), "T\n"),
+    ],
+)
+def test_the_stub_picks_one_field(
+    args: tuple[str, ...], want: str, capsys: pytest.CaptureFixture
+) -> None:
+    expect_equal((ask("issue", "view", "7", *args), capsys.readouterr().out), (0, want))
+
+
+def test_a_jq_program_is_denied_with_the_form_that_works(capsys: pytest.CaptureFixture) -> None:
+    expect_equal(ask("issue", "view", "7", "--json", "title", "--jq", ".title | length"), 1)
+    expect("[--jq .FIELD]" in capsys.readouterr().err, "the denial does not say what works")
 
 
 @pytest.mark.parametrize(

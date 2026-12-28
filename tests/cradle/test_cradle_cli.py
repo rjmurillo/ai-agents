@@ -41,11 +41,72 @@ def test_a_paid_run_with_an_invalid_record_is_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake_run(monkeypatch, make_record(status="odd"))
+    monkeypatch.setattr(cli, "SCRATCH", tmp_path / "spare")
     out = tmp_path / "deep" / "one.json"
     expect_equal(cli.main(["run", KNOWN, "--out", str(out)]), 1)
-    kept = out.with_suffix(".invalid.json")
+    kept = tmp_path / "spare" / "one-baseline-1.invalid.json"
     expect_equal((out.exists(), json.loads(kept.read_text("utf-8"))["status"]), (False, "odd"))
     expect(str(kept) in capsys.readouterr().err, "the message does not name the file")
+
+
+def test_a_paid_run_is_kept_when_the_out_file_cannot_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_run(monkeypatch, make_record())
+    monkeypatch.setattr(cli, "SCRATCH", tmp_path / "spare")
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    expect_equal(cli.main(["run", KNOWN, "--out", str(tmp_path / "file" / "one.json")]), 0)
+    kept = tmp_path / "spare" / "one-baseline-1.json"
+    expect_equal(load(kept)["run_id"], "one-baseline-1")
+    expect(str(kept) in capsys.readouterr().out, "the message does not name the file")
+
+
+def never_run(*_: str) -> Record:
+    message = "the run started"
+    raise AssertionError(message)
+
+
+def test_an_out_folder_is_refused_before_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "run_scenario", never_run)
+    expect_equal(cli.main(["run", KNOWN, "--out", str(tmp_path)]), 2)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ("--arm", "a b"),
+        ("--arm", "../up"),
+        ("--arm", ""),
+        ("--attempt", "0"),
+        ("--attempt", "-1"),
+        ("--budget", "0"),
+        ("--budget", "nan"),
+        ("--budget", "inf"),
+        ("--budget", "much"),
+    ],
+)
+def test_a_wrong_argument_is_refused_before_the_run(
+    monkeypatch: pytest.MonkeyPatch, words: tuple[str, str]
+) -> None:
+    monkeypatch.setattr(cli, "run_scenario", never_run)
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["run", KNOWN, *words])
+    expect_equal(stop.value.code, 2)
+
+
+def test_a_relative_venv_becomes_absolute(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    seen = []
+
+    def note(*args: Path) -> Record:
+        seen.append(args[2])
+        return make_record()
+
+    monkeypatch.setattr(cli, "run_scenario", note)
+    monkeypatch.chdir(tmp_path)
+    cli.main(["run", KNOWN, "--venv", "env", "--out", "one.json"])
+    expect_equal(seen, [tmp_path / "env"])
 
 
 def test_a_host_that_cannot_run_exits_with_2(
@@ -89,6 +150,6 @@ def test_check_scenario_fails_on_a_test_that_the_fix_does_not_turn_green(
 ) -> None:
     scenario = find_scenario(KNOWN)
     listed = scenario._replace(tests=scenario.tests + extra)
-    monkeypatch.setattr(cli, "find_scenario", lambda _: listed)
+    monkeypatch.setattr(cli, "find_scenario", lambda _, draft: listed if draft else None)
     monkeypatch.setattr(cli, "scenario_tests", lambda *_: list(scenario.tests))
     expect_equal(cli.main(["check-scenario", KNOWN]), code)

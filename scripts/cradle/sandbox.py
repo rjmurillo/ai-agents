@@ -15,7 +15,8 @@ from urllib.parse import urlsplit
 from scripts.cradle import gh_stub
 from scripts.cradle.proxy import Upstream
 from scripts.oneshot_cases import relay
-from scripts.oneshot_cases.sandbox import LOOPBACK, SANDBOX_TMP, python_root
+from scripts.oneshot_cases.sandbox import LOOPBACK, SANDBOX_TMP, python_root, run_process
+from scripts.oneshot_cases.socket_filter import guarded
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -27,6 +28,12 @@ SOCKET = f"{TOOLS}/gateway.sock"
 PORT = 8080
 #: The parts of /etc that programs need. The rest describes the host.
 SYSTEM_FILES = ("ld.so.cache", "ssl", "alternatives", "nsswitch.conf", "localtime")
+#: What keeps the worker in. ``check_sandbox`` tries the same flags.
+WALLS = (
+    *("bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--clearenv"),
+    *("--die-with-parent", "--new-session", "--cap-drop", "ALL"),
+)
+CHECK_SECONDS = 60.0
 #: The CLI needs a token to start. The proxy replaces this one.
 PLACEHOLDER = "cradle-holds-no-token"
 
@@ -54,8 +61,7 @@ class Sandbox(NamedTuple):
             The command line that runs ``command`` inside the sandbox.
         """
         python = f"{self.venv}/bin/python"
-        argv = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--clearenv"]
-        argv += ["--die-with-parent", "--new-session", "--cap-drop", "ALL"]
+        argv = list(WALLS)
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]
         argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SANDBOX_TMP]
@@ -78,7 +84,7 @@ class Sandbox(NamedTuple):
         for name, value in self._environment().items():
             argv += ["--setenv", name, value]
         bridge = [python, f"{TOOLS}/relay.py", SOCKET, str(PORT)]
-        return [*argv, "--chdir", WORK, "--", *bridge, *command]
+        return guarded([*argv, "--chdir", WORK, "--", *bridge, *command])
 
     def _gh(self) -> Path:
         """Write the ``gh`` launcher next to its answers.
@@ -145,6 +151,21 @@ def host_environment() -> dict[str, str]:
         The environment for bwrap and for the host's own git calls.
     """
     return {"PATH": os.defpath}
+
+
+def check_sandbox() -> None:
+    """Make an empty sandbox, so a host that cannot do it fails before the run starts.
+
+    Raises:
+        CradleError: There is no bubblewrap, or it cannot make the sandbox here.
+    """
+    argv = guarded([*WALLS, "--ro-bind", "/", "/", "true"])
+    code, _, stderr, detail = run_process(
+        argv, Path.cwd(), host_environment(), timeout=CHECK_SECONDS
+    )
+    if code != 0:
+        message = f"bubblewrap cannot make the sandbox here: {detail}: {stderr.strip()[-300:]}"
+        raise CradleError(message)
 
 
 def read_upstream(environ: Mapping[str, str]) -> Upstream:

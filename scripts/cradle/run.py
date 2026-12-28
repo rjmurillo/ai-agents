@@ -5,10 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-import shutil
-import stat
 import tempfile
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -16,19 +13,13 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.proxy import TOKEN_FIELDS, GatewayLog, serving
 from scripts.cradle.record import REPO_ROOT, SCHEMA_VERSION, Record
-from scripts.cradle.sandbox import CradleError, Sandbox, host_environment, read_upstream
+from scripts.cradle.sandbox import CradleError, Sandbox, check_sandbox, read_upstream
 from scripts.cradle.stream import read_transcript
-from scripts.oneshot_cases.sandbox import (
-    borrow_history,
-    fresh_history,
-    git,
-    inside,
-    regular_files,
-    run_process,
-)
+from scripts.cradle.tree import Finished, collect_result, launch, prepare
+from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     from scripts.cradle.proxy import Upstream
     from scripts.cradle.scenario import Scenario
@@ -36,7 +27,6 @@ if TYPE_CHECKING:
     from scripts.friction_judge.schema import JsonValue
 
 TIMEOUT_SECONDS = 3600.0
-GIT_TIMEOUT_SECONDS = 180.0
 MAX_REQUESTS = 400
 MAX_BUDGET_USD = 10.0
 #: Claude Code keeps the dollar limit, but the worker can call the gateway without it.
@@ -46,8 +36,6 @@ UNITS_PER_USD = 283_000
 HTTP_OK = 200
 #: These two make the provider fetch pages. The proxy refuses them as well.
 WEB_TOOLS = "WebSearch,WebFetch"
-#: Output goes to files, so a killed run keeps what it wrote and bytes stay bytes.
-TO_FILES = 'folder=$1; shift; exec "$@" <"$folder/brief" >"$folder/stdout" 2>"$folder/stderr"'
 NO_RESULT: Mapping[str, JsonValue] = MappingProxyType(
     {"tree_sha": None, "diff": None, "diff_encoding": "utf-8", "changed_paths": None}
 )
@@ -68,15 +56,6 @@ class Subject(NamedTuple):
     timeout: float = TIMEOUT_SECONDS
 
 
-class Finished(NamedTuple):
-    """How the process ended. No exit code means that the time ran out."""
-
-    code: int | None
-    stream: bytes
-    stderr: str
-    wall_seconds: float
-
-
 def worker_argv(subject: Subject) -> list[str]:
     """Build the Claude Code command. The brief comes in on stdin.
 
@@ -93,141 +72,6 @@ def worker_argv(subject: Subject) -> list[str]:
         *("--output-format", "stream-json", "--verbose", "--no-session-persistence"),
         *("--max-budget-usd", str(subject.max_budget_usd)),
     ]
-
-
-def launch(
-    argv: Sequence[str],
-    brief: str,
-    folder: Path,
-    timeout: float,
-    extra: Mapping[str, str] = NO_SETTINGS,
-) -> Finished:
-    """Run a host command with its input and its output in files of ``folder``.
-
-    Returns:
-        How the command ended.
-
-    Raises:
-        CradleError: The command could not start.
-    """
-    (folder / "brief").write_text(brief, encoding="utf-8")
-    command = ["/bin/sh", "-c", TO_FILES, "sh", str(folder), *argv]
-    started = time.monotonic()
-    code, _, _, detail = run_process(
-        command, folder, host_environment() | dict(extra), timeout=timeout
-    )
-    wall = round(time.monotonic() - started, 1)
-    if code is None and not detail.startswith("timed out"):
-        raise CradleError(detail)
-    stderr = (folder / "stderr").read_text("utf-8", "replace")
-    return Finished(code, (folder / "stdout").read_bytes(), stderr, wall)
-
-
-def export_files(repo: Path, sha: str, tree: Path) -> None:
-    """Write every file of a commit, with no git metadata.
-
-    ``git archive`` would leave out ``.gitignore``, which this repository marks
-    ``export-ignore``, and a worker copy would then commit its caches.
-    """
-    tree.mkdir(parents=True)
-    index = {"GIT_INDEX_FILE": str(tree.with_name(f"{tree.name}.index"))}
-    own_git(repo, "read-tree", sha, extra=index)
-    own_git(repo, "checkout-index", "--all", f"--prefix={tree}/", extra=index)
-
-
-def prepare(repo: Path, scenario: Scenario, workspace: Path) -> None:
-    """Write the launch base with a one-commit history that holds no later fix.
-
-    Raises:
-        CradleError: The new tree is not the tree of the launch base.
-    """
-    export_files(repo, scenario.base_sha, workspace)
-    fresh_history(workspace)
-    want = own_git(repo, "rev-parse", f"{scenario.base_sha}^{{tree}}")
-    if own_git(workspace, "rev-parse", "HEAD^{tree}") != want:
-        message = f"the exported tree is not the tree of {scenario.base_sha}"
-        raise CradleError(message)
-    git(workspace, "branch", "-M", "main")
-    git(workspace, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(workspace, "config", "user.name", "factory-worker")
-    git(workspace, "config", "user.email", "factory-worker@example.invalid")
-    git(workspace, "remote", "add", "origin", f"https://github.com/{scenario.repo}.git")
-
-
-def own_git(tree: Path, *args: str, extra: Mapping[str, str] = NO_SETTINGS) -> bytes:
-    """Run git with no user or system config, since the worker chose the attributes.
-
-    Returns:
-        The stdout, byte for byte.
-
-    Raises:
-        CradleError: The command failed.
-    """
-    env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **extra}
-    with tempfile.TemporaryDirectory(prefix="cradle-git-") as folder:
-        done = launch(["git", "-C", str(tree), *args], "", Path(folder), GIT_TIMEOUT_SECONDS, env)
-    if done.code != 0:
-        message = f"git {args[0]} exited {done.code}: {done.stderr[-300:]}"
-        raise CradleError(message)
-    return done.stream
-
-
-def unlock(tree: Path) -> None:
-    """Make every file readable. A worker can take that right away, and hide its work."""
-    left = [tree]
-    while left:
-        folder = left.pop()
-        folder.chmod(0o700)
-        for path in folder.iterdir():
-            mode = path.lstat().st_mode
-            if stat.S_ISDIR(mode):
-                left.append(path)
-            elif stat.S_ISREG(mode) and not mode & stat.S_IRUSR:
-                path.chmod(stat.S_IMODE(mode) | 0o600)
-
-
-def copy_files(source: Path, target: Path) -> None:
-    """Make the regular files of ``target`` match ``source``. No symlink is followed."""
-    before, after = regular_files(target), regular_files(source)
-    for path in before.keys() - after.keys():
-        before[path].unlink()
-    for path, held in after.items():
-        place = inside(target, path)
-        if place.is_symlink() or place.is_dir():
-            continue
-        place.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(held, place)
-
-
-def collect_result(repo: Path, base_sha: str, workspace: Path, scratch: Path) -> Record:
-    """Compare the workspace with the launch base in a repository of the host's own.
-
-    The worker owned the workspace, its ``.git`` included, so no git command runs
-    there: a planted config would run on the host. Files that the ignore rules
-    cover are left out.
-
-    Returns:
-        The ``result`` part of a record.
-    """
-    tree = scratch / "result"
-    export_files(repo, base_sha, tree)
-    borrow_history(repo, base_sha, tree)
-    unlock(workspace)
-    copy_files(workspace, tree)
-    own_git(tree, "add", "-A")
-    changes = ("diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv")
-    raw = own_git(tree, *changes, "--binary", "HEAD")
-    names = own_git(tree, *changes, "--name-only", "-z", "HEAD")
-    try:
-        diff, encoding = raw.decode("utf-8"), "utf-8"
-    except UnicodeDecodeError:
-        diff, encoding = base64.b64encode(raw).decode("ascii"), "base64"
-    return {
-        "tree_sha": own_git(tree, "write-tree").decode("ascii").strip(),
-        "diff": diff,
-        "diff_encoding": encoding,
-        "changed_paths": [name for name in names.decode("utf-8", "replace").split("\0") if name],
-    }
 
 
 def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[str, str]:
@@ -333,10 +177,13 @@ def publishable(record: Record, token: str) -> Record:
     Returns:
         A record that can be committed.
     """
-    diff = record["result"]["diff"]
+    result = record["result"]
     cleaned = _swap(record, str(Path.home()), "~")
-    cleaned["result"]["diff"] = diff
+    cleaned["result"]["diff"] = result["diff"]
     safe = _swap(cleaned, token, "[removed]")
+    if result["diff_encoding"] == "base64":
+        raw = base64.b64decode(result["diff"]).replace(token.encode(), b"[removed]")
+        safe["result"]["diff"] = base64.b64encode(raw).decode("ascii")
     if safe != cleaned:
         safe["status"] = "infrastructure_error"
         safe["status_detail"] = "the run saw the gateway token"
@@ -385,7 +232,7 @@ def _work(
         ended_at = _now()
         try:
             result = collect_result(repo, scenario.base_sha, workspace, scratch)
-        except (CradleError, OSError) as exc:
+        except (CradleError, SandboxError, OSError) as exc:
             # The run is paid for, so keep the rest of the record.
             result = {**NO_RESULT, "error": str(exc)[:300]}
     return _Work(brief, done, log, result, started_at, ended_at)
@@ -400,6 +247,7 @@ def run_scenario(
         The run record.
     """
     upstream = read_upstream(os.environ)
+    check_sandbox()
     work = _work(scenario, subject, venv, repo, upstream)
     script = read_transcript(work.done.stream)
     status, detail = judge_status(work.done, script, work.log)

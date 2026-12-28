@@ -17,8 +17,9 @@ uv run python -m scripts.cradle run issue-7820-non-utf8-skill --budget 5
 uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 ```
 
-`run` spends model tokens. One run of the first scenario cost 1.35 USD and took
-23 minutes (2026-12-28, `claude-opus-5-6`, high effort). The command prints where
+`run` spends model tokens. The run in
+[`issue-7820-non-utf8-skill.json`](fixtures/issue-7820-non-utf8-skill.json) cost
+1.72 USD and took 25 minutes (2026-12-28, `claude-opus-5-6`, high effort). The command prints where
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
 did not, and with 2 when the host cannot do the work.
 
@@ -33,10 +34,12 @@ listed test passes.
 | A clean checkout of the launch base, with an `origin` that leads nowhere | The real repository, and any path to GitHub |
 | The Claude Code of this machine, with the project's own settings and skills | The host's home folder, user settings, credentials, and host name |
 | The project's Python environment, read-only | Any network but the model hub |
-| A `gh` that shows the scenario's issue and denies each other call | Web search, web fetch, and MCP servers |
+| A `gh` that shows the scenario's issue, whole or by field, and denies each other call | Web search, web fetch, and MCP servers |
 
 The hub is behind a proxy on the host. The proxy holds the token, passes message
 calls only, and refuses a call that makes the provider fetch a page or run a tool.
+A socket filter closes the ways that a network namespace leaves open, such as
+`AF_VSOCK` to a listener on the host.
 `tests/cradle/test_cradle_isolation.py` attacks this wall from inside, and the
 `Cradle Sandbox` workflow runs those attacks where a skip is a failure.
 
@@ -48,7 +51,7 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
    parent of the fix, and `accept.fix_sha` is the fix.
 2. Copy the title and the body. Remove what gives the fix away. Add each fact that
    the tests want and the issue does not say, such as the exact text of a message.
-3. List the test files in `accept.test_files`. Run
+3. List the test files in `accept.test_files`, with an empty `accept.tests`. Run
    `uv run python -m scripts.cradle check-scenario <id>`. It names each test that
    fails at the launch base and passes with the fix. List those in `accept.tests`.
 
@@ -57,8 +60,10 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 - A worker's work after its pull request opens. The copy has no GitHub.
 - Git hooks, user-level skills, and MCP tools. The copy has none of them.
 - A verdict on a model or a brief. One run is one sample.
-- A changed input in the action log. The proxy checks that the log has the same
-  tool calls as the gateway sent, by id. It does not compare what they contain.
+- A forged input in the action log. The host copies the log out as the worker
+  writes it, so a worker cannot change a line. It could add one. The runner checks
+  that the log has the same tool calls as the gateway sent, by id. It does not
+  compare what they contain.
 - A limit on memory, processes, or disk. The sandbox sets none.
 
 ## Read a record
