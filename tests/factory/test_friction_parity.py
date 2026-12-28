@@ -57,6 +57,11 @@ def test_the_corpus_covers_each_case_of_the_issue() -> None:
     check_equal(missing, [], "issue cases without a parity case")
 
 
+def test_the_gate_and_the_blueprint_name_the_same_units() -> None:
+    schema = importlib.import_module("src.claude.skills.friction.scripts.friction_schema")
+    check_equal(schema.COST_UNITS, set(CONFIG["judge_format"]["cost_units"]), "cost units")
+
+
 def test_the_gate_passes_the_bodies_it_should() -> None:
     # The eval scores agreement. A parser that reads nothing would agree on every body, so
     # the verdict of each body is pinned here.
@@ -144,19 +149,24 @@ def test_a_fenced_block_in_the_root_cause_stays_in_the_text() -> None:
 def test_a_mismatch_exits_one_and_names_the_case(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The known-open unit case is a real mismatch, so scoring it must turn the eval red.
-    cases: dict[str, Json] = {"bodies": CASES["known_open"], "flows": [], "known_open": []}
+    # A body that states other counts than the factory reads must turn the eval red.
+    intended: JsonObject = {"failed_runs": 1, "total_runs": 1, "cost": {}}
+    cases: dict[str, Json] = {
+        "bodies": [{**SCORED[0], "intended": intended}],
+        "flows": [],
+        "known_open": [],
+    }
     path = tmp_path / "cases.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
     check_equal(runner.main(["--cases", str(path)]), runner.EXIT_MISMATCH, "exit code")
     out = capsys.readouterr().out
-    check_contains(out, "MISMATCH   known-open-unit")
+    check_contains(out, "MISMATCH   control-measured")
     check_contains(out, "mismatches: 1 of 1")
 
 
 def test_the_committed_cases_exit_zero(capsys: pytest.CaptureFixture[str]) -> None:
     check_equal(runner.main([]), runner.EXIT_OK, "exit code")
-    check_contains(capsys.readouterr().out, "mismatches: 0 of 22")
+    check_contains(capsys.readouterr().out, "mismatches: 0 of 23")
 
 
 def test_a_label_case_that_files_nothing_is_a_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
