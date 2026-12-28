@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from _cli_credentials import STEP_GATEWAY, ResolvedCredential
-from endpoint_hosts import DEFAULT_ENDPOINT_HOST, url_host
+from eval_transport.endpoint_hosts import DEFAULT_ENDPOINT_HOST, url_host
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -51,4 +51,6 @@ def endpoint_host(environ: Mapping[str, str]) -> str:
         The host, with its port when the URL names one.
     """
     raw = environ.get(BASE_URL_ENV, "").strip()
-    return url_host(raw) if raw else DEFAULT_ENDPOINT_HOST
+    # `eval_transport` resolves to Any under mypy, so the type is pinned here.
+    host: str = url_host(raw) if raw else DEFAULT_ENDPOINT_HOST
+    return host

@@ -21,7 +21,7 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from urllib.request import Request
 
-gateway = sys.modules["gateway_check"]
+gateway = sys.modules["eval_transport.gateway_check"]
 
 hub_env = reachable.hub_env
 
@@ -34,7 +34,7 @@ def _fail_with(monkeypatch: pytest.MonkeyPatch, fault: Exception) -> None:
 
 
 def _wrong_version() -> ssl.SSLError:
-    """What a TLS client raises when the peer speaks plain HTTP."""
+    # A TLS client raises this when the peer speaks plain HTTP.
     fault = ssl.SSLError(1, "wrong version number")
     fault.reason = "WRONG_VERSION_NUMBER"
     return fault
@@ -88,11 +88,13 @@ def test_the_error_gives_the_proxy_status_and_no_proxy_text(
 
 def test_a_reverse_proxy_status_is_the_gateway_reply(hub_env: pytest.MonkeyPatch) -> None:
     """Without a forward proxy a 502 comes from the URL itself. The CLI reports the rest."""
+    kept: dict[tuple[str, bool], str | None] = {}
+    hub_env.setattr(gateway, "_FAULTS", kept)
     _fail_with(hub_env, HTTPError("http://hub.example", 502, "bad gateway", Message(), None))
 
     gateway.require_reachable_gateway()
 
-    expect_equal(list(gateway._FAULTS.values()), [None])
+    expect_equal(list(kept.values()), [None])
 
 
 def test_many_threads_print_one_cause(

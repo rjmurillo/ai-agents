@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+import _billing_matrix as billing
 import _eval_api_adapter_constants as constants
 
 if TYPE_CHECKING:
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DEFAULT_ENDPOINT_HOST",
     "UNPARSEABLE_HOST",
-    "base_url_cell_host",
+    "direct_host",
     "url_host",
 ]
 
@@ -57,12 +58,19 @@ def url_host(raw: str) -> str:
     return f"{shown}:{port}" if port is not None else shown
 
 
-def base_url_cell_host(provider: str, environ: Mapping[str, str]) -> str | None:
-    """Name the host of a cell whose base URL one variable sets.
+def direct_host(selected: str, environ: Mapping[str, str]) -> str | None:
+    """Name the host a provider name reaches when no gateway carries the run.
 
     Returns:
-        The host, or None for a cell with no such variable or no URL.
+        The host, or None where a report cannot tell it.
     """
-    name, default = _BASE_URL_CELLS.get(provider, ("", ""))
+    cell = billing.cell_for_provider(selected or "anthropic")
+    if cell is None:
+        return None
+    if cell.provider == "claude-cli" or billing.is_default_anthropic(selected):
+        # The CLI child gets no base URL off the gateway step. The urllib
+        # transport posts here whatever ANTHROPIC_BASE_URL says (`_anthropic_api.py`).
+        return DEFAULT_ENDPOINT_HOST
+    name, default = _BASE_URL_CELLS.get(cell.provider, ("", ""))
     url = environ.get(name, "").strip() or default
     return url_host(url) if url else None

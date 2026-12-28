@@ -15,7 +15,6 @@ import pytest
 
 from tests.eval._cli_transport_test_support import _claude_cli
 from tests.eval._credential_test_support import _cli_credentials as creds
-from tests.eval._credential_test_support import inherited_settings
 from tests.eval._gateway_test_support import (
     GATEWAY_TOKEN,
     GATEWAY_URL,
@@ -30,6 +29,7 @@ from tests.lib.expectations import expect, expect_equal
 
 prompt_change = load_prompt_change()
 transport = sys.modules["_transport_record"]
+inherited_settings = sys.modules["eval_transport.inherited_settings"]
 
 
 @pytest.fixture

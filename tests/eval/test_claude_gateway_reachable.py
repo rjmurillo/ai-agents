@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from urllib.request import Request
 
-gateway = sys.modules["gateway_check"]
+gateway = sys.modules["eval_transport.gateway_check"]
 pair = sys.modules["_claude_gateway"]
 REAL_CHECK = gateway.require_reachable_gateway
 
@@ -361,7 +361,7 @@ def test_an_unreadable_proxy_url_fails_without_its_password(
         gateway.require_reachable_gateway(timeout=1)
 
     expect("proxy-secret" not in str(excinfo.value), '"proxy-secret" is in str(excinfo.value)')
-    expect(excinfo.value.__suppress_context__, "not true: excinfo.value.__suppress_context__")
+    expect(excinfo.value.__context__ is None, "the error keeps the text that quotes the URL")
 
 
 @pytest.mark.parametrize("host", ["xn--fa-hia.example", "h" * 63, "[::1]"])

@@ -29,13 +29,19 @@ from urllib.request import (
 )
 
 from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host
-from endpoint_hosts import UNPARSEABLE_HOST
+
+from .endpoint_hosts import UNPARSEABLE_HOST
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from http.client import HTTPMessage
 
-__all__ = ["GatewayUnusableError", "gateway_error", "require_reachable_gateway", "usable_base_url"]
+__all__ = [
+    "GatewayUnusableError",
+    "print_cause_once",
+    "require_reachable_gateway",
+    "usable_base_url",
+]
 
 #: Seconds a gateway gets to answer before the run stops. A hub on this machine
 #: or its network answers in well under one second, so this leaves room for a
@@ -68,18 +74,13 @@ class GatewayUnusableError(RuntimeError):
         super().__init__(message)
 
 
-def gateway_error(message: str) -> GatewayUnusableError:
-    """Build the error that stops a run, and print its cause on stderr once.
-
-    Returns:
-        The error, for the caller to raise.
-    """
+def print_cause_once(message: str) -> None:
+    """Put the cause of a gateway failure on stderr, once per process."""
     with _PRINT_LOCK:
         first = message not in _PRINTED
         _PRINTED.add(message)
     if first:
         print(f"ERROR: {message}", file=sys.stderr)
-    return GatewayUnusableError(message)
 
 
 def usable_base_url(environ: Mapping[str, str]) -> bool:
@@ -188,7 +189,8 @@ def _ask(address: str, proxy: str | None, timeout: float) -> str | None:
     except OSError as exc:
         cause = exc.reason if isinstance(exc, URLError) else exc
         return None if _speaks_tls(cause) else _fault_name(cause)
-    return None
+    else:
+        return None
 
 
 def _fault(address: str, proxy: str | None, timeout: float) -> str | None:
@@ -226,6 +228,44 @@ def _is_http_proxy(proxy: str | None) -> bool:
     return scheme.lower() == "http" if separator else bool(scheme or host)
 
 
+def _gateway_problem(timeout: float, *, child_has_proxy: bool) -> str | None:
+    """Look for what stops a call to the exported gateway.
+
+    Returns:
+        The message for the operator, or None when the gateway can take a call.
+    """
+    if not usable_base_url(os.environ):
+        return (
+            f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
+            "https:// and name a host. Write a non-ASCII host in its xn-- form."
+        )
+    shown = endpoint_host(os.environ)
+    scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
+    proxies = getproxies_environment() if child_has_proxy else {}
+    proxied = (scheme in proxies or "all" in proxies) and not proxy_bypass(shown)
+    proxy = proxies.get(scheme) if proxied else None
+    if proxied and not _is_http_proxy(proxy):
+        return None
+    key = (f"{scheme}://{shown}", proxied)
+    try:
+        with _PROBE_LOCK:
+            known = key in _FAULTS
+            fault = _FAULTS[key] if known else _fault(key[0], proxy, timeout)
+            _FAULTS[key] = fault
+    except (ValueError, http.client.InvalidURL):
+        # The original text can quote the proxy URL, password included.
+        return f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
+    except OSError as exc:
+        return f"the gateway check failed on this machine: {exc}"
+    way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
+    hint = "add the host to NO_PROXY, " if proxied else ""
+    return fault and (
+        f"Claude gateway network error: no answer from {shown}{way} within {timeout:g}s "
+        f"({fault}). Start the gateway, {hint}or unset {BASE_URL_ENV} and "
+        f"{AUTH_TOKEN_ENV} to use another credential."
+    )
+
+
 def require_reachable_gateway(
     timeout: float = PROBE_TIMEOUT_SECONDS, *, child_has_proxy: bool = True
 ) -> None:
@@ -241,36 +281,7 @@ def require_reachable_gateway(
         GatewayUnusableError: The base URL has no `http://` or `https://`, the
             hub does not answer, or this machine cannot run the check.
     """
-    if not usable_base_url(os.environ):
-        raise gateway_error(
-            f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
-            "https:// and name a host. Write a non-ASCII host in its xn-- form."
-        )
-    shown = endpoint_host(os.environ)
-    scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
-    proxies = getproxies_environment() if child_has_proxy else {}
-    proxied = (scheme in proxies or "all" in proxies) and not proxy_bypass(shown)
-    proxy = proxies.get(scheme) if proxied else None
-    if proxied and not _is_http_proxy(proxy):
-        return
-    key = (f"{scheme}://{shown}", proxied)
-    try:
-        with _PROBE_LOCK:
-            if key not in _FAULTS:
-                _FAULTS[key] = _fault(key[0], proxy, timeout)
-            fault = _FAULTS[key]
-    except (ValueError, http.client.InvalidURL):
-        # The original text can quote the proxy URL, password included.
-        raise gateway_error(
-            f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
-        ) from None
-    except OSError as exc:
-        raise gateway_error(f"the gateway check failed on this machine: {exc}") from exc
-    if fault is not None:
-        way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
-        hint = "add the host to NO_PROXY, " if proxied else ""
-        raise gateway_error(
-            f"Claude gateway network error: no answer from {shown}{way} within {timeout:g}s "
-            f"({fault}). Start the gateway, {hint}or unset {BASE_URL_ENV} and "
-            f"{AUTH_TOKEN_ENV} to use another credential."
-        )
+    problem = _gateway_problem(timeout, child_has_proxy=child_has_proxy)
+    if problem:
+        print_cause_once(problem)
+        raise GatewayUnusableError(problem)

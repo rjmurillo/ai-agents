@@ -29,7 +29,7 @@ from collections.abc import Sequence
 
 import _billing_matrix as matrix
 import _claude_gateway as gateway
-from gateway_check import usable_base_url
+from eval_transport.gateway_check import usable_base_url
 
 EXIT_OK = 0
 EXIT_CONFIG = 2

@@ -23,7 +23,7 @@ from tests.lib.expectations import expect, expect_equal
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-gateway_check = sys.modules["gateway_check"]
+gateway_check = sys.modules["eval_transport.gateway_check"]
 _REAL_CHECK = gateway_check.require_reachable_gateway
 
 hub_run = runners.hub_run
@@ -39,7 +39,11 @@ _NO_RESULT = (
 
 @pytest.fixture
 def dead_hub(hub_run: pytest.MonkeyPatch) -> str:
-    """The gateway shell of `hub_run`, with nothing on the gateway's port."""
+    """Point the shell of `hub_run` at a port where nothing listens.
+
+    Returns:
+        The host and port of the dead gateway.
+    """
     with socket.create_server(("127.0.0.1", 0)) as server:
         host = f"127.0.0.1:{server.getsockname()[1]}"
     for name in ("HTTP_PROXY", "ALL_PROXY"):
@@ -52,9 +56,9 @@ def dead_hub(hub_run: pytest.MonkeyPatch) -> str:
     return host
 
 
-@pytest.mark.parametrize("run", runners._RUNNERS, ids=lambda run: run.__name__.strip("_"))
+@pytest.mark.parametrize("run", runners.RUNNERS, ids=lambda run: run.__name__.strip("_"))
 def test_a_dead_hub_is_named_once_on_stderr(
-    run: Callable[[runners._Case], dict],
+    run: Callable[[runners.Case], dict],
     dead_hub: str,
     hub_run: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -72,7 +76,7 @@ def test_a_dead_hub_is_named_once_on_stderr(
     # What a runner leaves behind is its own affair: some write failed rows, some
     # stop with no result file for the case to read.
     with contextlib.suppress(*_NO_RESULT):
-        run(runners._Case(tmp_path, hub_run))
+        run(runners.Case(tmp_path, hub_run))
     said = capsys.readouterr().err
 
     expect_equal(said.count(f"ERROR: Claude gateway network error: no answer from {dead_hub} "), 1)

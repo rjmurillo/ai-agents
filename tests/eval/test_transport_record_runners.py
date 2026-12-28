@@ -48,8 +48,8 @@ _skill_harness: Any = skill_harness
 harness = _skill_harness.harness
 _stream = _skill_harness.stream
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_EVAL_DIR = _REPO_ROOT / "scripts" / "eval"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+_EVAL_DIR = REPO_ROOT / "scripts" / "eval"
 _PROXY = "http://user:proxy-secret@proxy.example:3128"
 
 #: One answer that each runner can read: a judge verdict, a score, or a pick.
@@ -76,10 +76,10 @@ _ANSWER = json.dumps(
 Report = Callable[[str], dict]
 
 
-def _load(script: str) -> ModuleType:
+def load(script: str) -> ModuleType:
     path = _EVAL_DIR / script
     if not path.exists():
-        path = _REPO_ROOT / "evals" / script
+        path = REPO_ROOT / "evals" / script
     sys.path.insert(0, str(_EVAL_DIR))
     try:
         name = "transport_case_" + path.stem.replace("-", "_")
@@ -96,7 +96,11 @@ def _load(script: str) -> ModuleType:
 
 @pytest.fixture
 def hub_run(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    """A gateway shell, and a `claude` process that answers every call."""
+    """Export a gateway shell, and a `claude` process that answers every call.
+
+    Returns:
+        The monkeypatch, for further changes in the test.
+    """
     clear_claude_env(monkeypatch)
     export_gateway(monkeypatch)
     monkeypatch.setenv("EVAL_PROVIDER", "claude-subscription")
@@ -124,6 +128,10 @@ def _write_json(path: Path, value: dict | list) -> str:
     return str(path)
 
 
+def e2e_fixture_file(directory: Path) -> str:
+    return _write_json(directory / "f.json", [_valid_fixture()])
+
+
 def _call_main(module: ModuleType, argv: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     """Run `main` the way the command line does. Its exit code is not the subject."""
     monkeypatch.setattr(sys, "argv", [module.__name__, *argv])
@@ -131,7 +139,7 @@ def _call_main(module: ModuleType, argv: list[str], monkeypatch: pytest.MonkeyPa
         module.main()
 
 
-class _Case:
+class Case:
     """What one runner is given, and where it leaves its result."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -142,7 +150,7 @@ class _Case:
     def main(
         self, script: str, *argv: str, **attributes: Path | Callable[..., Path | str | list]
     ) -> None:
-        module = _load(script)
+        module = load(script)
         for name, value in attributes.items():
             self.patch.setattr(module, name, value)
         _call_main(module, list(argv), self.patch)
@@ -159,10 +167,10 @@ class _Case:
 
     def under_tmp(self, path: Path) -> Path:
         """Stand-in for a runner's repo guard: new files go to the test directory."""
-        return path if path.is_file() else self.tmp / path.relative_to(_REPO_ROOT)
+        return path if path.is_file() else self.tmp / path.relative_to(REPO_ROOT)
 
 
-def _agents(case: _Case) -> dict:
+def _agents(case: Case) -> dict:
     prompt = {"prompt": "Say hello.", "expected": "A greeting."}
     prompts = _write_json(case.tmp / "p.json", {"analyst": [prompt]})
     argv = ["--agent", "analyst", "--prompts-file", prompts, "--runs", "1"]
@@ -170,7 +178,7 @@ def _agents(case: _Case) -> dict:
     return case.result()
 
 
-def _knowledge(case: _Case) -> dict:
+def _knowledge(case: Case) -> dict:
     prompts = _write_json(
         case.tmp / "p.json", {"github": [{"prompt": "Say hello.", "expected": "hello"}]}
     )
@@ -179,20 +187,20 @@ def _knowledge(case: _Case) -> dict:
     return case.result()
 
 
-def _e2e(case: _Case) -> dict:
-    fixtures = _write_json(case.tmp / "f.json", [_valid_fixture()])
+def _e2e(case: Case) -> dict:
+    fixtures = e2e_fixture_file(case.tmp)
     argv = ["--fixtures", fixtures, "--agents", "orchestrator", "--runs", "1"]
     case.main("eval-e2e-delivery.py", *argv, "--output", str(case.out))
     return case.result("report")
 
 
-def _oneshot(case: _Case) -> dict:
+def _oneshot(case: Case) -> dict:
     argv = ["--hardest-n", "1", "--report", str(case.out)]
     case.main("eval-oneshot-vs-shipped.py", *argv, _resolve_repo_child=lambda raw, **_: Path(raw))
     return case.result()
 
 
-def _asymmetry(case: _Case) -> dict:
+def _asymmetry(case: Case) -> dict:
     case.main(
         "eval-reviewer-asymmetry.py",
         *["--trials", "1", "--output", str(case.out)],
@@ -201,7 +209,7 @@ def _asymmetry(case: _Case) -> dict:
     return case.result()
 
 
-def _overlap(case: _Case) -> dict:
+def _overlap(case: Case) -> dict:
     prompt = [{"prompt": "Say hello.", "expected": "hello"}]
     pairs = {"pairs": [["github", "memory"]], "prompts": {"github": prompt, "memory": prompt}}
     argv = ["--pairs", _write_json(case.tmp / "pairs.json", pairs), "--run-id", "t"]
@@ -216,17 +224,17 @@ def _overlap(case: _Case) -> dict:
     return case.result()
 
 
-def _adr_catch_rate(case: _Case) -> dict:
-    module = _load("eval_adr_review_catch_rate.py")
-    entry = module.core.load_corpus(_REPO_ROOT / module.DEFAULT_CORPUS).entries[0].id
+def _adr_catch_rate(case: Case) -> dict:
+    module = load("eval_adr_review_catch_rate.py")
+    entry = module.core.load_corpus(REPO_ROOT / module.DEFAULT_CORPUS).entries[0].id
     argv = ["--entries", entry, "--arms", "unassisted", "--output", str(case.out)]
     case.main("eval_adr_review_catch_rate.py", *argv)
     return case.result("meta")
 
 
-def _code_review_catch_rate(case: _Case) -> dict:
+def _code_review_catch_rate(case: Case) -> dict:
     args = cli.parse_args(["--output", str(case.out)])
-    corpus = cli.core.load_corpus(_REPO_ROOT / args.corpus)
+    corpus = cli.core.load_corpus(REPO_ROOT / args.corpus)
     job = cli.Job(corpus.entries[0].id, 0, "Review.", "diff", ("a.py",), "logic-error")
     cli.execute(args, [job], corpus, None, cli.Usage())
     expect(
@@ -236,7 +244,7 @@ def _code_review_catch_rate(case: _Case) -> dict:
     return case.result("meta")
 
 
-def _skill_router(case: _Case) -> dict:
+def _skill_router(case: Case) -> dict:
     item = {
         "fixture": {"id": "R1", "candidates": ["memory", "github"], "correct": "github"},
         "prompts": {"before": "Pick one.", "after": "Pick one now."},
@@ -253,50 +261,50 @@ def _skill_router(case: _Case) -> dict:
     return case.result()
 
 
-def _third_party_gap(case: _Case) -> dict:
+def _third_party_gap(case: Case) -> dict:
     write_corpus: Any = gap.corpus
     corpus = write_corpus.__wrapped__(case.tmp)
     gap.replay.main(gap.args(corpus, "--output", str(case.out)), None, gap.git)
     return case.result("meta")
 
 
-def _bootstrap_replay(case: _Case) -> dict:
+def _bootstrap_replay(case: Case) -> dict:
     prompt = {"case_id": "C1", "condition": "baseline", "split": "train", "system": "", "user": "x"}
     prompts = _write_json(case.tmp / "p.jsonl", prompt)
     case.main("skill_bootstrap_replay.py", "run", "--prompts", prompts, "--out", str(case.out))
     return case.rows()[0]
 
 
-def _actionability(case: _Case) -> dict:
+def _actionability(case: Case) -> dict:
     corpus = write_corpus_file(case.tmp, [make_row("H0")])
     argv = ["predict", "--corpus", str(corpus), "--split", "heldout", "--model", MODEL]
     aa.main([*argv, "--output", str(case.out)])
     return case.rows()[0]
 
 
-def _rule_activation(case: _Case) -> dict:
+def _rule_activation(case: Case) -> dict:
     scenarios = json.loads(
-        (_REPO_ROOT / "tests/evals/rule-scenarios/efficiency.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "tests/evals/rule-scenarios/efficiency.json").read_text(encoding="utf-8")
     )
     first = scenarios["scenarios"][0]["id"]
-    path = str(_REPO_ROOT / "tests/evals/rule-scenarios/efficiency.json")
+    path = str(REPO_ROOT / "tests/evals/rule-scenarios/efficiency.json")
     argv = ["--scenarios", path, "--scenario-id", first, "--output", str(case.out)]
     case.main("eval-rule-activation.py", *argv)
     return case.result()
 
 
-def _variance(case: _Case) -> dict:
+def _variance(case: Case) -> dict:
     fixtures = "evals/security-spike/fixtures"
     for folder in (fixtures, "templates/agents"):
-        shutil.copytree(_REPO_ROOT / folder, case.tmp / folder)
+        shutil.copytree(REPO_ROOT / folder, case.tmp / folder)
     case.main("variance-control.py", "--reps", "2", "--run-id", "t", REPO_ROOT=case.tmp.resolve())
     case.out = next(case.tmp.rglob("summary.json"))
     return case.result()
 
 
-def _agent_vs_baseline(case: _Case) -> dict:
+def _agent_vs_baseline(case: Case) -> dict:
     argv = ["--agent", "security", "--n-runs", "1", "--run-id", "t"]
-    argv += ["--fixtures", str(_REPO_ROOT / "evals/security-spike/fixtures")]
+    argv += ["--fixtures", str(REPO_ROOT / "evals/security-spike/fixtures")]
     case.main("eval-agent-vs-baseline.py", *argv, _assert_under_repo_root=case.under_tmp)
     case.out = next(case.tmp.rglob("report.json"))
     expect(
@@ -307,9 +315,9 @@ def _agent_vs_baseline(case: _Case) -> dict:
     return case.result()
 
 
-def _worker_retry(case: _Case) -> dict:
+def _worker_retry(case: Case) -> dict:
     written: list[str] = []
-    module = _load("eval_worker_retry_budget.py")
+    module = load("eval_worker_retry_budget.py")
     cases = module.load_cases(module.CASES)[:1]
     case.patch.setattr(module, "load_cases", lambda _path: cases)
     case.patch.setattr(module, "print", lambda text, **_: written.append(text), raising=False)
@@ -320,15 +328,15 @@ def _worker_retry(case: _Case) -> dict:
     return result
 
 
-def _verification(case: _Case) -> dict:
-    module = _load("eval_verification_discipline.py")
+def _verification(case: Case) -> dict:
+    module = load("eval_verification_discipline.py")
     first = module.load_cases(module.CASES)[0].id
     module.main(["--case", first, "--runs", "1", "--output", str(case.out)])
     return case.result()
 
 
-def _route_cli(case: _Case) -> dict:
-    module = _load("skill-description-routing/route_cli.py")
+def _route_cli(case: Case) -> dict:
+    module = load("skill-description-routing/route_cli.py")
     query = {"id": "q", "skill": "review", "kind": "k", "query": "Review it."}
     arms = {"before": {"review": {"description": "Reviews.", "body": "B"}}}
     case.patch.setattr(module, "ambient_instruction_paths", lambda _start: [])
@@ -338,7 +346,7 @@ def _route_cli(case: _Case) -> dict:
     return case.rows()[0]
 
 
-def _parity_report(case: _Case, arm_answer: str) -> dict:
+def _parity_report(case: Case, arm_answer: str) -> dict:
     corpus = corpus_with_instructions(case.tmp, default_instructions=False, semantic=True)
     report, _code = parity.run_evaluation(
         fixtures_path=corpus,
@@ -356,11 +364,11 @@ def _parity_report(case: _Case, arm_answer: str) -> dict:
     return dict(report)
 
 
-def _runtime_parity_grader(case: _Case) -> dict:
+def _runtime_parity_grader(case: Case) -> dict:
     return {"transport": _parity_report(case, "CONTINUE_PHASE_3")["grader_transport"]}
 
 
-_RUNNERS = [
+RUNNERS = [
     _agents,
     _knowledge,
     _e2e,
@@ -383,14 +391,14 @@ _RUNNERS = [
 ]
 
 
-@pytest.mark.parametrize("run", _RUNNERS, ids=lambda run: run.__name__.strip("_"))
+@pytest.mark.parametrize("run", RUNNERS, ids=lambda run: run.__name__.strip("_"))
 def test_a_gateway_run_names_its_payer_and_host(
-    run: Callable[[_Case], dict],
+    run: Callable[[Case], dict],
     hub_run: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    transport = run(_Case(tmp_path, hub_run))["transport"]
+    transport = run(Case(tmp_path, hub_run))["transport"]
 
     expect_equal(transport["provider"], "claude-cli")
     expect_equal(transport["payer"], "gateway")
@@ -408,15 +416,15 @@ def test_a_gateway_run_names_its_payer_and_host(
     expect("proxy-secret" not in everything, '"proxy-secret" is in everything')
 
 
-def _agent_run(case: _Case, *extra: str) -> dict:
+def _agent_run(case: Case, *extra: str) -> dict:
     argv = ["--agent", "security", "--n-runs", "1", "--fixtures", str(case.tmp / "fixtures")]
     case.main("eval-agent-vs-baseline.py", *argv, *extra, _assert_under_repo_root=case.under_tmp)
     case.out = next(case.tmp.rglob("report.json"))
     return case.result()
 
 
-def _copy_fixtures(case: _Case, count: int) -> None:
-    source = sorted((_REPO_ROOT / "evals/security-spike/fixtures").glob("*.json"))[:count]
+def _copy_fixtures(case: Case, count: int) -> None:
+    source = sorted((REPO_ROOT / "evals/security-spike/fixtures").glob("*.json"))[:count]
     (case.tmp / "fixtures").mkdir(exist_ok=True)
     for path in source:
         shutil.copy(path, case.tmp / "fixtures" / path.name)
@@ -424,7 +432,7 @@ def _copy_fixtures(case: _Case, count: int) -> None:
 
 def test_a_full_resume_names_no_payer(hub_run: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The shell that resumes made no call, so its credential paid for nothing."""
-    case = _Case(tmp_path, hub_run)
+    case = Case(tmp_path, hub_run)
     _copy_fixtures(case, 2)
     first = _agent_run(case, "--run-id", "t")
     expect_equal(first["transport"]["payer"], "gateway")
@@ -441,7 +449,7 @@ def test_a_full_resume_names_no_payer(hub_run: pytest.MonkeyPatch, tmp_path: Pat
 
 
 def test_a_partial_resume_counts_the_old_rows(hub_run: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    case = _Case(tmp_path, hub_run)
+    case = Case(tmp_path, hub_run)
     _copy_fixtures(case, 2)
     _agent_run(case, "--run-id", "t")
     rows_file = next(tmp_path.rglob("runs.jsonl"))
@@ -462,7 +470,7 @@ def test_a_judge_record_leaves_out_the_login_of_the_arms(
         "claude-cli-isolated", creds.ResolvedCredential(creds.STEP_DISK, "arm-login")
     )
 
-    report = _parity_report(_Case(tmp_path, hub_run), "CONTINUE_PHASE_3")
+    report = _parity_report(Case(tmp_path, hub_run), "CONTINUE_PHASE_3")
 
     expect_equal(report["grader_transport"]["credential_steps"], ["gateway"])
 
@@ -470,7 +478,7 @@ def test_a_judge_record_leaves_out_the_login_of_the_arms(
 def test_a_judge_that_was_never_asked_names_no_payer(
     hub_run: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    report = _parity_report(_Case(tmp_path, hub_run), "")
+    report = _parity_report(Case(tmp_path, hub_run), "")
 
     expect_equal(report["verdict"], "ERROR")
     expect(report["grader_transport"] is None, 'report["grader_transport"] is not None')
@@ -479,7 +487,7 @@ def test_a_judge_that_was_never_asked_names_no_payer(
 def test_a_run_that_skips_every_agent_names_no_payer(
     hub_run: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    case = _Case(tmp_path, hub_run)
+    case = Case(tmp_path, hub_run)
     prompts = _write_json(
         tmp_path / "p.json", {"no-such-agent": [{"prompt": "a", "expected": "b"}]}
     )

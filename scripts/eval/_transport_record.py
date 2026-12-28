@@ -15,9 +15,9 @@ import sys
 import _billing_matrix as billing
 import _claude_gateway as gateway
 import _cli_credentials as credentials
-import inherited_settings as settings
-from endpoint_hosts import DEFAULT_ENDPOINT_HOST, base_url_cell_host
-from transport_schema import TransportRecord
+from eval_transport import inherited_settings as settings
+from eval_transport.endpoint_hosts import direct_host
+from eval_transport.schema import TransportRecord
 
 __all__ = ["TransportRecord", "reported_transport", "transport_line", "transport_record"]
 
@@ -51,15 +51,7 @@ def transport_record(
     via_gateway = claude_cli and (
         credentials.STEP_GATEWAY in steps or (not steps and gateway.gateway_configured(env))
     )
-    host: str | None = None
-    if via_gateway:
-        host = gateway.endpoint_host(env)
-    elif claude_cli or (cell is not None and billing.is_default_anthropic(selected)):
-        # The urllib claude/api transport posts to this host whatever
-        # ANTHROPIC_BASE_URL says (`_anthropic_api.py`).
-        host = DEFAULT_ENDPOINT_HOST
-    elif cell is not None:
-        host = base_url_cell_host(cell.provider, env)
+    host = gateway.endpoint_host(env) if via_gateway else direct_host(selected, env)
     payer = billing.PAYER_GATEWAY if via_gateway else (cell.payer if cell is not None else None)
     return {
         "provider": cell.provider if cell is not None else selected or None,

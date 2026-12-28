@@ -117,8 +117,12 @@ from _cli_transport import (
     run_cli,
     validate_timeout,
 )
-from gateway_check import gateway_error, require_reachable_gateway
-from inherited_settings import remember_settings
+from eval_transport.gateway_check import (
+    GatewayUnusableError,
+    print_cause_once,
+    require_reachable_gateway,
+)
+from eval_transport.inherited_settings import remember_settings
 
 __all__ = ["_ClaudeCLIProvider"]
 
@@ -254,10 +258,12 @@ class _ClaudeCLIProvider:
         gateway = credential.step == STEP_GATEWAY
         if gateway and not gateway_configured(os.environ):
             # The step is cached for the process; the pair has since changed.
-            raise gateway_error(
+            message = (
                 f"{PROVIDER_LABEL} resolved a gateway, but {BASE_URL_ENV} or "
                 f"{AUTH_TOKEN_ENV} is no longer set. Rerun with both exported."
             )
+            print_cause_once(message)
+            raise GatewayUnusableError(message)
         denied = set(_BLOCKED_BILLING_ENV)
         if gateway:
             require_reachable_gateway(child_has_proxy=inherit)

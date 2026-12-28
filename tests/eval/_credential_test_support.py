@@ -22,7 +22,6 @@ try:
     import _cli_credential_sources
     import _cli_credentials
     import _copilot_cli
-    import inherited_settings
 finally:
     sys.path[:] = _ORIGINAL_SYS_PATH
 
@@ -32,7 +31,6 @@ __all__ = [
     "_cli_credential_sources",
     "_cli_credentials",
     "_copilot_cli",
-    "inherited_settings",
     "TRANSPORT_MODULES",
     "install_inert_sources",
     "reset_cache",
@@ -42,7 +40,9 @@ __all__ = [
 
 def reset_cache() -> None:
     _cli_credentials.reset_credential_cache()
-    inherited_settings.forget_settings()
+    # Only a Claude child leaves a settings record, so the module may not be loaded.
+    if (settings := sys.modules.get("eval_transport.inherited_settings")) is not None:
+        settings.forget_settings()
 
 
 def set_sources(

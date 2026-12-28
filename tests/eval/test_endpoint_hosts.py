@@ -7,15 +7,17 @@ tests hold the two to one rule for each cell whose base URL a variable sets.
 from __future__ import annotations
 
 import sys
+from types import SimpleNamespace
 
 import pytest
 
-from tests.eval import _runtime_parity_test_support  # noqa: F401  (loads _transport_record)
+from tests.eval._gateway_test_support import load_prompt_change
 from tests.eval.test_providers import _providers
 from tests.lib.expectations import expect, expect_equal
 
+load_prompt_change()
 transport = sys.modules["_transport_record"]
-hosts = sys.modules["endpoint_hosts"]
+hosts = sys.modules["eval_transport.endpoint_hosts"]
 
 
 @pytest.mark.parametrize(
@@ -35,8 +37,10 @@ def test_the_record_names_the_host_the_factory_uses(
     if value is not None:
         monkeypatch.setenv(name, value)
 
+    monkeypatch.setattr(_providers, "_OpenAICompatibleProvider", SimpleNamespace)
+
     # With the variable unset the factory gives no URL, and the SDK uses its own.
-    used = _providers.resolve_provider(cell)._base_url or "https://api.openai.com/v1"
+    used = _providers.resolve_provider(cell).base_url or "https://api.openai.com/v1"
 
     expect_equal(transport.transport_record(provider=cell)["endpoint_host"], hosts.url_host(used))
 
