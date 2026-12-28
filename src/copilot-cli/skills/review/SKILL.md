@@ -60,7 +60,7 @@ A review request authorizes inspection and a report. Only fix, commit, push, or 
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
-| `/review`, or "review before merge" | Run the Stage-1 spec-compliance gate, then Stage 2, on the current branch diff or the named branch or PR |
+| `/review`, or "review before merge" | Run the local axes, the Stage-1 gate, then Stage 2, on the current branch diff or the named branch or PR |
 | `run the pre-push quality gate`, or "full pre-push review" | Follow resources/pr-quality.md |
 | `run taste lints` | Follow resources/taste-lints.md |
 | `scan golden principles` | Follow resources/golden-principles.md |
@@ -121,7 +121,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 1b. **Select the axes with `select_axes.py`.** Pass every path from step 1 and every effect from the diff hunks. Pass each path as one argument. Never shell-expand Git-controlled paths. Do not re-derive routing from prose. The co-located `resources/axis-selection.md` defines effects, risks, and output fields.
 
    Pass `--deep` when the caller asks for a deep or full review, or when the invocation is a pre-merge gate that must be a strict superset of CI. Deep and fail-closed skip a local axis whose scanner reads no changed file. Unsure of the paths? Pass none; that fails closed.
-1c. **Run every axis in `local_selected` before you delegate anything** (local-only). Resolve each `<script>` per "Path resolution". Quote the step 1 `BASE_BRANCH`, so the gates evaluate only changed files. Normalize each output with `adapt_local_axis_verdict` (step 6). **Any `FAIL`**: finish the local axes, then short-circuit as on a Stage-1 `CRITICAL_FAIL`: mark every model axis `SKIPPED` (`spec-compliance` and `correctness` included) and report the local findings, since the fix makes model verdicts stale. **`PASS`, `WARN`, or `UNKNOWN`**: go on; step 7 merges it.
+1c. **Run every axis in `local_selected` before you delegate anything** (local-only). Resolve each `<script>` per "Path resolution". Quote the step 1 `BASE_BRANCH`, so the gates evaluate only changed files. Normalize each output with `adapt_local_axis_verdict` (verdict library). **Any `FAIL`**: finish the local axes, then short-circuit as on a Stage-1 `CRITICAL_FAIL`: mark every model axis `SKIPPED` (`spec-compliance` and `correctness` included) and report the local findings, since the fix makes model verdicts stale. **`PASS`, `WARN`, or `UNKNOWN`**: go on; step 7 merges it.
 
 - local axis 1: Invoke `python3 <assess.py> --target . --changed-only --base "origin/$BASE_BRANCH" --format json` through `skill: "code-qualities-assessment"`. Review generated files through their sources. For rules, skills, agents, or abstractions, see `references/executable-nl-artifacts.md` in that skill.
 - local axis 2: `skill: "technical-writing"`, invoking `python3 <doc_accuracy.py> --target . --diff-base "origin/$BASE_BRANCH" --same-pr --format gate`. Also run it when the `test` skill's `doc_accuracy_trigger.py` says `activate`; see `resources/documentation-findings.md`.
@@ -129,7 +129,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 - local axis 4: follow `resources/taste-lints.md`, invoking `python3 <taste_lints.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
 
 2. **Run the Stage-1 spec-compliance gate before the complexity classifier and all Stage-2 axes.** Load the canonical `spec-compliance` axis prompt via the "Path resolution" section above and delegate to `general-purpose` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Muse Code subagent_spawn; none: see below) with that prompt as the system instruction and the CONTEXT_MODE-prefixed diff plus any linked REQ/DESIGN/TASK docs (or PR-body acceptance criteria) as input. Extract its verdict with `extract_verdict`.
-   - **CRITICAL_FAIL only**: short-circuit. Do NOT run the complexity classifier or the remaining axes. Mark them `SKIPPED` in the output table (local axes keep their step 1c verdicts), set the FINAL VERDICT to the Stage-1 `CRITICAL_FAIL`, and emit only the Stage-1 findings. The author fixes the unmet criterion, then re-runs `/review`. A Stage-1 UNKNOWN (no spec or acceptance criteria located) is NOT a short-circuit and never suppresses a real Stage-2 finding.
+   - **CRITICAL_FAIL only**: short-circuit. Do NOT run the complexity classifier or the remaining axes. Mark them `SKIPPED` in the output table (local axes keep their step 1c verdicts), set the FINAL VERDICT to the Stage-1 `CRITICAL_FAIL`, and emit only the Stage-1 and local findings. The author fixes the unmet criterion, then re-runs `/review`. A Stage-1 UNKNOWN (no spec or acceptance criteria located) is NOT a short-circuit and never suppresses a real Stage-2 finding.
    - **PASS, WARN, or UNKNOWN (INCONCLUSIVE)**: record the Stage-1 verdict and continue to step 3. A WARN or UNKNOWN here does not block Stage 2; step 7 merges it with the other axes.
 
 3. **Classify complexity tier**: delegate to the `analyst` agent: Read `engineering-complexity-tiers.md` (resolved via the "Path resolution" section above) and the diff. Assess as Tier 1-5. Use this to calibrate axis depth.
@@ -146,7 +146,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 
 6. **Extract verdict per axis**. Canonical axes end with a line matching `(?m)^\s*(?i:(?:Final\s+)?Verdict):\s*\[?(PASS|WARN|CRITICAL_FAIL|REJECTED|FAIL|NEEDS_REVIEW|NON_COMPLIANT|COMPLIANT|PARTIAL|UNKNOWN)(?![|A-Z_])\]?` (label case-insensitive; tokens case-sensitive uppercase; trailing lookahead rejects template-form lines like `VERDICT: [PASS|WARN|CRITICAL_FAIL]` and token-prefix collisions). Parse them with `extract_verdict` from the verdict library. Record UNKNOWN on missing or unclassified evidence.
 
-7. **Merge verdicts** via `merge_verdicts([...])`, passing the Stage-1 `spec-compliance` verdict, the step 4c correctness verdict, plus one verdict per axis that actually ran (the selected Stage-2 axes plus any selected local skills; at most 16 total in deep-review mode with the current set). Rules: any token in `FAIL_VERDICTS` (`CRITICAL_FAIL`/`REJECTED`/`FAIL`/`NEEDS_REVIEW`/`NON_COMPLIANT`) -> `CRITICAL_FAIL`; any `WARN` or `PARTIAL` -> `WARN`; any `UNKNOWN` or unrecognized token -> `UNKNOWN`; all `PASS`/`COMPLIANT` -> `PASS`; empty -> `UNKNOWN`. When step 1c or step 2 short-circuits, skip this merge: the FINAL VERDICT is `CRITICAL_FAIL`. A Stage-1 `UNKNOWN` does NOT short-circuit; it is merged like any other axis.
+7. **Merge verdicts** via `merge_verdicts([...])`, passing the Stage-1 `spec-compliance` verdict, the step 4c correctness verdict, plus one verdict per axis that actually ran (the selected Stage-2 axes plus any selected local skills; at most 16 total in deep-review mode with the current set). Rules: any token in `FAIL_VERDICTS` (`CRITICAL_FAIL`/`REJECTED`/`FAIL`/`NEEDS_REVIEW`/`NON_COMPLIANT`) -> `CRITICAL_FAIL`; any `WARN` or `PARTIAL` -> `WARN`; any `UNKNOWN` or unrecognized token -> `UNKNOWN`; all `PASS`/`COMPLIANT` -> `PASS`; empty -> `UNKNOWN`. When any step short-circuits, skip this merge: the FINAL VERDICT is `CRITICAL_FAIL`. A Stage-1 `UNKNOWN` does NOT short-circuit; it is merged like any other axis.
 8. **Emit findings table** (see Output below).
 
 ## Running without a subagent tool
@@ -159,7 +159,7 @@ Each axis needs a fresh context, never the authoring one. Follow `resources/mark
 
 ## UNKNOWN handling
 
-- A skill that crashes or exits with a status step 6's adapter does not recognize -> mark `UNKNOWN`, log it, continue.
+- A skill that crashes or exits with a status the step 1c adapter rejects -> mark `UNKNOWN`, log it, continue.
 - A canonical axis whose output cannot be parsed by `extract_verdict` -> mark `UNKNOWN`.
 - UNKNOWN does NOT override real findings: `merge_verdicts(["WARN", "UNKNOWN"])` returns `WARN`. UNKNOWN only matters when it would otherwise be PASS.
 - UNKNOWN axes are surfaced in the output table so the reviewer sees what was not evaluated.

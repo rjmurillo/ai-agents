@@ -98,7 +98,8 @@ def test_a_local_fail_skips_every_model_axis(path: str) -> None:
     step = _steps(text)[_local_axis_step(text)]
     fail = step.split("**Any `FAIL`**", 1)[1].split("**`PASS`, `WARN`, or `UNKNOWN`**", 1)[0]
     assert "short-circuit" in fail
-    assert "`CRITICAL_FAIL`" in fail
+    assert "finish the local axes" in fail
+    assert "as on a Stage-1 `CRITICAL_FAIL`" in fail
     assert "every model axis `SKIPPED`" in fail
     assert "`spec-compliance` and `correctness` included" in fail
     assert "report the local findings" in fail
@@ -110,7 +111,10 @@ def test_other_local_verdicts_go_on_to_the_merge(path: str) -> None:
     step = _steps(text)[_local_axis_step(text)]
     rest = step.split("**`PASS`, `WARN`, or `UNKNOWN`**", 1)[1]
     assert rest.startswith(": go on; step 7 merges it.")
-    assert "When step 1c or step 2 short-circuits, skip this merge" in _steps(text)["7"]
+    assert (
+        "When any step short-circuits, skip this merge: "
+        "the FINAL VERDICT is `CRITICAL_FAIL`." in _steps(text)["7"]
+    )
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
@@ -125,4 +129,12 @@ def test_the_no_subagent_paths_keep_the_order() -> None:
         encoding="utf-8"
     )
     assert "Run the step 1c local axes first" in text
+    assert "When none returns `FAIL`, run the Stage-1 `spec-compliance` axis" in text
     assert "The step 5 local axes" not in text
+
+
+def test_a_later_round_counts_local_findings_before_it_stops() -> None:
+    path = REPO_ROOT / "src/claude/skills/review/resources/frozen-finding-contract.md"
+    text = path.read_text(encoding="utf-8")
+    assert "Check each local finding before you short-circuit." in text
+    assert "whose findings are all flagged notes does not" in text
