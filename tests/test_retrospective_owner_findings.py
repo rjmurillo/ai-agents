@@ -185,12 +185,12 @@ def test_copilot_surfaces_name_one_persistence_backend(rel: str) -> None:
     # This grant has no shell, so the guard below the section forbids the Serena
     # write tools. The section saves through the memory skill.
     assert storage.count("with the `memory` skill") == 3
-    assert "mcp__serena__write_memory" not in storage
-    assert "mcp__serena__edit_memory" not in storage
+    assert "write_memory" not in storage
+    assert "edit_memory" not in storage
     assert "RootCause-{Category}-{NNN}" in storage
     # The references run Claude Code commands. The Copilot body keeps its own.
     assert "scripts/validation/traceability.py --strict" in text
-    assert "`mcp__serena__list_memories`, then `mcp__serena__read_memory`" in text
+    assert "`serena/list_memories`, then `serena/read_memory`" in text
 
 
 @pytest.mark.parametrize("rel", CLAUDE_AGENT_FILES)

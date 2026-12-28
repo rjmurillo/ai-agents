@@ -200,7 +200,7 @@ Use the `memory` skill for persistence (ADR-126). Serena tools apply when Serena
 The skill references were written for Claude Code. Where one differs from this list, follow this list in this harness:
 
 - **Traceability Health** (Phase 2): run `uv run --frozen python scripts/validation/traceability.py --strict`, the CI spec validator, in place of the graph command a reference shows.
-- **Search before you create** (skills and root cause patterns): use `mcp__serena__list_memories`, then `mcp__serena__read_memory` on the closest names, in place of `search_memory.py`. If a similar entry exists with more than 70% similarity, UPDATE it instead of creating a new one.
+- **Search before you create** (skills and root cause patterns): use `serena/list_memories`, then `serena/read_memory` on the closest names, in place of `search_memory.py`. If a similar entry exists with more than 70% similarity, UPDATE it instead of creating a new one.
 
 ### Serena memory writes: check the checkout first
 

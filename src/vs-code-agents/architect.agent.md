@@ -455,8 +455,8 @@ Use the `memory-search` skill for search and the `memory` skill for persistence 
 **Before design:**
 
 ```text
-mcp__serena__list_memories
-mcp__serena__read_memory
+serena/list_memories
+serena/read_memory
 memory_name: "[name from the list]"
 ```
 
