@@ -8,7 +8,7 @@
 - **Outcome**: Consensus, no finding on this edit
 - **Final Status**: ADR-130 stays proposed
 
-Scope of the edit: ADR-130 line 183 cited `scripts/eval/eval-rule-activation.py:948` and now cites `:941`. The first debate checked `:948`. A later merge of `main` changed the import block of that script, so the cited function moved up and `:948` became wrong. The code review of the branch found it.
+Scope of the edit: ADR-130 line 183 cited `scripts/eval/eval-rule-activation.py:948` and now cites `:941`. The first debate checked `:948`. A later commit of the same branch (`8d477e58a`, 2026-12-28) shortened the import block of that script, so the cited function moved up and `:948` became wrong. The code review of the branch found it.
 
 No decision, constraint, status, or frontmatter field changed.
 
