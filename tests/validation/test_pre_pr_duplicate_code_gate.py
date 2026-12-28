@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 sys.modules["check_duplicate_code"] = None
+sys.modules["scripts.validation.check_duplicate_code"] = None
 import pre_pr
 import checks_duplicate_code
 
