@@ -35,10 +35,13 @@ if TYPE_CHECKING:
 
 WINDOW_DAYS = 7
 SCHEMA = "factory-dispatcher-state/v1"
-ARCHIVE_HEADING = "Factory dispatcher finished history"
 FIELD = "attempts_per_merged_pr"
 MERGED = "merged"
 
+# The heading stands alone on its line. A sentence that names the history is no archive.
+_ARCHIVE = re.compile(
+    r"^(?:#{1,6}[ \t]+)?Factory dispatcher finished history[ \t]*\r?$", re.MULTILINE
+)
 _FENCE = re.compile(r"^```json[ \t]*\r?\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
@@ -120,7 +123,7 @@ def _archive_rows(comments: list[CommentRow], ledger: DispatcherLedger) -> list[
     rows: list[JsonObject] = []
     for comment in comments:
         is_state = comment.get("id") == ledger["state_comment"]
-        if is_state or ARCHIVE_HEADING not in (comment.get("body") or ""):
+        if is_state or not _ARCHIVE.search(comment.get("body") or ""):
             continue
         name = f"archive comment {comment.get('id')}"
         _trusted(comment, ledger["author"], name)

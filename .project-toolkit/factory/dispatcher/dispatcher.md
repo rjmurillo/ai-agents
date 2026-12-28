@@ -383,8 +383,8 @@ the same state write that records the run as started. The kind is one of:
 
 A [merge train](#merge-train) grant is not an attempt, because it integrates
 finished work. Add each run ID once, so a resumed cycle cannot count a run
-twice. When a worker finishes, for any outcome, first add each started run that
-the list misses. Then copy its `attempts` unchanged to the
+twice. When a worker finishes, for any outcome, first add each missing run
+that counts as an attempt, so never a grant. Then copy its `attempts` unchanged to the
 [finished entry](README.md#state-contract) and set `finished_at`. Never rebuild the list of an old entry from a guess: leave the field out.
 
 The attempts of an issue are the sum over its worker entry and its finished

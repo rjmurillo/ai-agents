@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
+from scripts.friction_judge import __main__ as cli
 from scripts.friction_judge import cycle, queue_health
 from scripts.friction_judge.attempts import count, finished_entries, read_attempts
 from scripts.friction_judge.github_io import GitHub
@@ -175,7 +176,8 @@ def test_archived_entries_count_and_a_repeated_copy_counts_once() -> None:
 
 
 def test_a_comment_that_is_no_archive_is_ignored() -> None:
-    comments = [state([]), comment(2, "Cutover note.", author="someone")]
+    near_miss = "I checked the Factory dispatcher finished history today."
+    comments = [state([]), comment(2, "Cutover note.", author="someone"), comment(3, near_miss)]
     expect_equal(finished_entries(comments, LEDGER), [])
 
 
@@ -240,6 +242,35 @@ def test_the_health_line_ends_with_the_field_and_the_json_holds_the_counts() -> 
     expect_equal(result["attempts_error"], None)
 
 
+def test_the_queue_command_reads_the_configured_ledger(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger = cycle.load_config(cycle.DEFAULT_CONFIG)["dispatcher_ledger"]
+    ended = datetime.now(UTC).isoformat()
+    row = state([entry(1, pr=11, finished_at=ended, attempts=runs("launch", "nudge"))])
+    queue = FakeQueue()
+    queue.comments = [row | {"id": ledger["state_comment"], "author": ledger["author"]}]
+    monkeypatch.setattr(cli, "GitHub", lambda _owner, _repo, **_kw: queue.github())
+    expect_equal(cli.main(["queue"]), 0)
+    line = json.loads(capsys.readouterr().out)["health_line"]
+    expect(line.endswith(" attempts_per_merged_pr=2.0(2/1)"), line)
+    [asked] = [call for call in queue.calls if call[1].endswith("get_issue_comments.py")]
+    expect_equal(asked[asked.index("--issue") + 1], str(ledger["issue"]))
+
+
+@pytest.mark.parametrize(
+    "ledger", [{"issue": 8236}, [], "x", {"issue": "1", "state_comment": 2, "author": "a"}]
+)
+def test_a_partial_ledger_config_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], ledger: JsonValue
+) -> None:
+    config = json.loads(cycle.DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config | {"dispatcher_ledger": ledger}), encoding="utf-8")
+    expect_equal(cli.main(["--config", str(path), "queue"]), 2)
+    expect("dispatcher_ledger needs" in capsys.readouterr().err, "stderr misses the config key")
+
+
 def test_the_config_names_the_ledger_that_the_dispatcher_writes() -> None:
     ledger = cycle.load_config(cycle.DEFAULT_CONFIG).get("dispatcher_ledger")
     readme = (ROOT / ".project-toolkit/factory/dispatcher/README.md").read_text(encoding="utf-8")
@@ -273,7 +304,8 @@ def test_the_dispatcher_defines_every_kind_and_copies_the_list() -> None:
         "- `nudge`:",
         "A never-started run is not an attempt.",
         "Add each run ID once",
-        "for any outcome, first add each started run that the list misses.",
+        "A [merge train](#merge-train) grant is not an attempt",
+        "first add each missing run that counts as an attempt, so never a grant.",
         "Then copy its `attempts` unchanged",
         "abandoned and stalled ones included",
     ):

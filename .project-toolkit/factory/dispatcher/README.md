@@ -36,8 +36,9 @@ The state record holds five things:
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
-   `attempts` lists the worker's runs that started, one `{"run", "kind"}` row per run, under
-   [attempts per merged PR](dispatcher.md#attempts-per-merged-pr).
+   `attempts` lists the worker's launch, relaunch and nudge runs that started, one
+   `{"run", "kind"}` row per run, under [attempts per merged PR](dispatcher.md#attempts-per-merged-pr).
+   A merge train grant is not in it.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -218,7 +219,8 @@ How the ledger meets the contract:
   and compact them on write. `failures` keeps the 20 newest entries.
   `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
-  It keeps `merged` entries for confirmed closed issues for 14 days. If the
+  It keeps `merged` entries for confirmed closed issues for 14 days, and
+  `stalled` entries for 14 days, because the weekly attempt count reads both. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
   for confirmed closed issues oldest first. In live mode, when the current
   state exceeds 50,000 characters, move retained finished entries to archive
