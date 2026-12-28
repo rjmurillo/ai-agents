@@ -214,7 +214,7 @@ How the ledger meets the contract:
   `merged` entry whose issue is open or whose closure cannot be confirmed.
   It keeps `merged` entries for confirmed closed issues for 14 days, and `stalled` entries for 14 days, because the weekly attempt count reads both. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
-  for confirmed closed issues oldest first. In live mode, when the current
+  for confirmed closed issues oldest first, but none that finished in the last seven days. In live mode, when the current
   state exceeds 50,000 characters, move retained finished entries to archive
   comments of at most 30,000 characters each until the state fits. Post the
   archive and confirm it by reading it back before pruning those entries from

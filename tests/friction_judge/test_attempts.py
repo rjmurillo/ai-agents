@@ -176,6 +176,13 @@ def test_archived_entries_count_and_a_repeated_copy_counts_once() -> None:
     expect_equal([row["issue"] for row in finished_entries(comments, LEDGER)], [1, 2, 3])
 
 
+def test_an_edited_state_comment_with_the_archive_heading_is_no_archive() -> None:
+    current = state([entry(1, pr=11, attempts=runs("launch"))])
+    current["body"] = f"## Factory dispatcher finished history\n\n{current['body']}"
+    current["updatedAt"] = IN_WEEK
+    expect_equal(read([current]).text, "attempts_per_merged_pr=1.0(1/1)")
+
+
 def test_a_comment_that_is_no_archive_is_ignored() -> None:
     near_miss = "I checked the Factory dispatcher finished history today."
     comments = [state([]), comment(2, "Cutover note.", author="someone"), comment(3, near_miss)]
@@ -301,9 +308,9 @@ def test_the_dispatcher_defines_every_kind_and_copies_the_list() -> None:
     section = text.split("## Attempts per merged PR\n", 1)[1].split("\n## ", 1)[0]
     flat = " ".join(section.split())
     for phrase in (
-        "- `launch`:",
-        "- `relaunch`:",
-        "- `nudge`:",
+        "- `launch`: the first started run",
+        "- `relaunch`: the first started run",
+        "- `nudge`: each later started run",
         "A never-started run is not an attempt.",
         "Add each run ID once",
         "A [merge train](#merge-train) grant is not an attempt",

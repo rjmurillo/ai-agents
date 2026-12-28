@@ -374,11 +374,11 @@ attempt is one worker run that started. A run started when T3 shows a non-null
 Append `{"run": "<T3 run ID>", "kind": "<kind>"}` to the worker's `attempts` in
 the same state write that records the run as started. The kind is one of:
 
-- `launch`: the first run of a thread for an issue with no earlier finished
+- `launch`: the first started run of a thread for an issue with no earlier finished
   entry, archived entries included.
-- `relaunch`: the first run of a thread for an issue that has one, such as a
+- `relaunch`: the first started run of a thread for an issue that has one, such as a
   stalled or an abandoned attempt.
-- `nudge`: each later run that the dispatcher sent to the thread. That covers a
+- `nudge`: each later started run that the dispatcher sent to the thread. That covers a
   stall nudge, a fallback switch, a quota canary, and a recovery nudge.
 
 A [merge train](#merge-train) grant is not an attempt, because it integrates
