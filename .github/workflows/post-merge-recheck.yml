@@ -35,11 +35,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup uv
-        uses: ./.github/actions/setup-code-env
+      # Merged code could change a cache that other jobs read, so this job has none.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
-          enable-git-hooks: false
+          enable-cache: false
 
       # An installed project would answer for the clone that the recheck runs.
       - name: Make an environment without the project

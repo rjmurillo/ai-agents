@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -131,7 +132,11 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
             )
             raise RecheckError(message)
     row = rows[-1]
-    if row.get("verdict") == FAIL:
+    same = (row.get("pr"), row.get("merge")) == (merge.pr, merge.commit)
+    if not same or not {"verdict", "checks", "seconds"} <= row.keys():
+        message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
+        raise RecheckError(message)
+    if row["verdict"] == FAIL:
         note = "the merge also changed the recheck, so the old check can be out of date"
         row["verdict"], row["note"] = NEEDS_PERSON, note
     return row
@@ -196,6 +201,9 @@ def recheck(options: argparse.Namespace) -> int:
 
     Returns:
         The exit code of the worst result.
+
+    Raises:
+        RecheckError: `--out` cannot hold the rows.
     """
     refuse_installed_project()
     repo = options.repo_root
@@ -204,12 +212,18 @@ def recheck(options: argparse.Namespace) -> int:
     window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
     merges = named_merges(options.pr) if options.pr else sampled_merges(*window)
     rows, code = [], EXIT_OK
-    options.out.write_text("", encoding="utf-8")
+    try:
+        options.out.write_text("", encoding="utf-8")
+    except OSError as exc:
+        message = f"--out cannot hold the rows: {exc}"
+        raise RecheckError(message) from exc
     for merge in merges:
+        started = time.monotonic()
         try:
             row = check_one(repo, merge, options)
         except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
             row = empty_row(merge, ERROR, f"{type(exc).__name__}: {exc}")
+            row["seconds"] = round(time.monotonic() - started, 1)
             outside = isinstance(exc, (OutsideError, OSError))
             code = max(code, EXIT_EXTERNAL if outside else EXIT_CONFIG)
         code = max(code, {FAIL: EXIT_FAILED, ERROR: EXIT_CONFIG}.get(row["verdict"], EXIT_OK))

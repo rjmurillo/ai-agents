@@ -234,19 +234,24 @@ def judge(
     same = [item.name for item in failed if now.get(item.name) == signature(item)]
     still = [item for item in broke if item.name in same]
     new = [item for item in unknown if item.name in same]
-    if still or new:
-        return blame(still, new, gone)
-    if other := [item for item in broke + unknown if item.name in now]:
+    found = [blame(still, new, gone)] if still or new else []
+    if other := [item for item in broke + unknown if item.name in now and item.name not in same]:
         evidence = f"these steps fail with another output at {tip[:12]}\n{shown(other)}"
-        return {"verdict": NEEDS_PERSON, "evidence": evidence}
-    evidence = f"these steps do not fail at {tip[:12]}\n{shown(broke or unknown)}"
-    return {"verdict": FIXED if broke else NEEDS_PERSON, "evidence": evidence}
+        found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
+    if repaired := [item for item in broke + unknown if item.name not in now]:
+        evidence = f"these steps do not fail at {tip[:12]}\n{shown(repaired)}"
+        verdict = FIXED if any(item in broke for item in repaired) else NEEDS_PERSON
+        found.append({"verdict": verdict, "evidence": evidence})
+    return {
+        "verdict": overall(found),
+        "evidence": "\n".join(item["evidence"] for item in found),
+    }
 
 
-def overall(checks: list[Check]) -> str:
+def overall(checks: Iterable[Judgment]) -> str:
     """
     Returns:
-        The verdict of a merge: one failure fails it, and no check is not a pass.
+        The worst verdict: one failure fails a merge, and no check is not a pass.
     """
     found = {check["verdict"] for check in checks}
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)

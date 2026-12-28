@@ -50,7 +50,10 @@ This does not stop a worker who attacks the recheck on purpose:
   changes that code can let itself through. Review is the control. `CODEOWNERS`
   names an owner for each of these files, but `main` does not wait for the owner's approval.
 - The code of a merge runs as the same user as the recheck. It could read the token of the
-  job, which can only read, or change files that the next merges of the same run use.
+  job, which can only read, or change files that the next merges of the same run use. This
+  also holds for a merge that `main` took back since then, because the sample keeps it.
+- A later merge can soften a definition before the weekly run reads an earlier merge. The
+  definitions are those that `main` has on that day, so that a corrected check counts at once.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
@@ -101,7 +104,7 @@ On 2026-12-28, at `51a61f26f`, the command read 60 of the merges since 2026-12-1
 order. 28 of the 28 judged merges passed, and none of them rests on a scheduled run alone. 31
 were uncovered: they changed only prose, tests, eval data, or a module that no command here
 runs. One needs a person: #8523 removed a command that the check runs, which was its purpose.
-The cost was 345 s of machine time, 6 s per merge, and no model token.
+The cost was 345 s of machine time, 12 s per checked merge, and no model token.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with

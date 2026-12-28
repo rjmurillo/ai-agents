@@ -10,7 +10,7 @@ import pytest
 
 from scripts.recheck import reopen, report
 from scripts.recheck.check import Merge
-from scripts.recheck.tools import RecheckError
+from scripts.recheck.tools import OutsideError, RecheckError
 from tests.lib.expectations import expect, expect_equal
 from tests.recheck.fake_gh import FakeGh, changed, row
 
@@ -66,13 +66,13 @@ class TestFailureReport:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.answer(monkeypatch, 3)
-        expect_equal(reopen.report_failure(row("fail", 77)), ["#3"])
+        expect_equal(reopen.report_rows([row("fail", 77)]), ["#3"])
 
     def test_a_merge_without_an_issue_gets_the_comment_itself(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fake = self.answer(monkeypatch)
-        expect_equal(reopen.report_failure(row("fail")), ["#9"])
+        expect_equal(reopen.report_rows([row("fail")]), ["#9"])
         expect_equal(fake.writes(), [("issue", "comment", "9")])
 
     @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ class TestFailureReport:
     ) -> None:
         earlier = comment(login, report.evidence_comment(row("fail")))
         self.answer(monkeypatch, 3, comments=[comment("x", ""), earlier])
-        expect_equal(reopen.report_failure(row("fail")), places)
+        expect_equal(reopen.report_rows([row("fail")]), places)
 
     def test_evidence_that_quotes_the_marker_does_not_stop_a_report(
         self, monkeypatch: pytest.MonkeyPatch
@@ -91,7 +91,7 @@ class TestFailureReport:
         quoted = row("fail", evidence=report.marker_of(row("fail")))
         other = report.evidence_comment(changed(quoted, {"merge": "b" * 40}))
         self.answer(monkeypatch, 3, comments=[comment("github-actions[bot]", other)])
-        expect_equal(reopen.report_failure(row("fail")), ["#3"])
+        expect_equal(reopen.report_rows([row("fail")]), ["#3"])
 
     @staticmethod
     @pytest.mark.parametrize(
@@ -125,7 +125,7 @@ class TestFailureReport:
     ) -> None:
         fake = self.answer(monkeypatch, 3)
         with pytest.raises(RecheckError, match="not usable"):
-            reopen.report_failure(changed(row("fail"), change))
+            reopen.report_rows([changed(row("fail"), change)])
         expect_equal(fake.calls, [])
 
     def test_one_bad_row_does_not_stop_the_next_report(
@@ -134,6 +134,21 @@ class TestFailureReport:
         self.answer(monkeypatch, 3)
         with pytest.raises(RecheckError, match=r"reported on #3; .*not usable"):
             reopen.report_rows([changed(row("fail"), {"pr": None}), row("fail")])
+
+    def test_one_refused_issue_does_not_stop_the_next_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = self.answer(monkeypatch, 3, 4, 5)
+
+        def refuse(*args: str) -> str:
+            if args[:3] == ("issue", "reopen", "4"):
+                message = "gh: locked"
+                raise OutsideError(message)
+            return fake(*args)
+
+        monkeypatch.setattr(reopen, "gh", refuse)
+        with pytest.raises(OutsideError, match=r"^reported on #3, #5; gh: locked$"):
+            reopen.report_rows([row("fail")])
 
     def test_text_that_no_file_can_hold_does_not_stop_the_next_report(
         self, monkeypatch: pytest.MonkeyPatch
@@ -156,10 +171,10 @@ class TestFailureReport:
     ) -> None:
         fake = self.answer(monkeypatch, 3, days=days)
         if writes:
-            reopen.report_failure(row("fail"))
+            reopen.report_rows([row("fail")])
         else:
             with pytest.raises(RecheckError, match="more than 30 days ago"):
-                reopen.report_failure(row("fail"))
+                reopen.report_rows([row("fail")])
         expect_equal(len(fake.writes()), writes)
 
     @staticmethod
@@ -182,7 +197,7 @@ class TestFailureReport:
     ) -> None:
         fake = self.answer(monkeypatch, 3, commit="c" * 40)
         with pytest.raises(RecheckError, match="not as the row says"):
-            reopen.report_failure(row("fail"))
+            reopen.report_rows([row("fail")])
         expect_equal(fake.calls, [])
 
     @staticmethod
@@ -209,7 +224,7 @@ class TestSummary:
         rows = [row(item) for item in ("pass", "pass", "fail", "fixed-since", *out)]
         text = report.summary(rows)
         expect("2 of 4 passed. Merges read: 9." in text, repr(text))
-        expect("4 s per merge, 0 model tokens" in text, repr(text))
+        expect("4 s per checked merge, 0 model tokens" in text, repr(text))
 
     @staticmethod
     def test_a_pass_of_a_scheduled_run_alone_is_not_in_the_rate() -> None:
@@ -234,6 +249,12 @@ class TestSummary:
             "Needs a look" not in report.summary([row("pass")]),
             "a clean summary must not ask for a look",
         )
+
+    @staticmethod
+    def test_a_merge_without_a_check_does_not_lower_the_cost() -> None:
+        idle = changed(row("uncovered"), {"seconds": 0.0})
+        text = report.summary([row("pass"), idle, idle, idle])
+        expect("4 s of machine time, 4 s per checked merge" in text, repr(text))
 
     @staticmethod
     def test_no_judged_merge_is_not_a_rate() -> None:

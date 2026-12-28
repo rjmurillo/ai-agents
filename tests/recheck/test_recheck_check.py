@@ -152,6 +152,27 @@ class TestVerdicts:
         )
 
     @staticmethod
+    def test_a_repaired_break_beside_one_that_stays_is_named(repo: Repo) -> None:
+        repo.commit(suite(COLD))
+        merge = repo.commit({"app/job.py": "1 / 0\n", "app/new.py": "2 / 0\n"})
+        repo.commit({"app/job.py": COUNTER})
+        row = judged(repo, merge)
+        expect_equal(row["verdict"], "fixed-since")
+        evidence = row["checks"][0]["evidence"]
+        expect("no such step to compare with\napp/new.py: " in evidence, repr(evidence))
+        expect("\napp/job.py: " in evidence.split("do not fail at")[1], repr(evidence))
+
+    @staticmethod
+    def test_a_repaired_break_does_not_hide_one_that_stays(repo: Repo) -> None:
+        repo.commit(suite(COLD) | {"app/other.py": "print(1)\n"})
+        merge = repo.commit({"app/job.py": "1 / 0\n", "app/other.py": "2 / 0\n"})
+        repo.commit({"app/job.py": COUNTER})
+        row = judged(repo, merge)
+        expect_equal(row["verdict"], "fail")
+        evidence = row["checks"][0]["evidence"]
+        expect_equal([evidence.count(f"app/{name}.py: ") for name in ("job", "other")], [1, 1])
+
+    @staticmethod
     def test_the_folder_of_a_run_does_not_make_two_failures_differ(repo: Repo) -> None:
         text = "import pathlib; raise ValueError(pathlib.Path(__file__).resolve())\n"
         row = judged(repo, repo.commit({"app/job.py": text}))

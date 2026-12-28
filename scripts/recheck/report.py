@@ -65,12 +65,12 @@ def summary(rows: list[Row]) -> str:
     seconds = sum(row["seconds"] for row in rows)
     rate = f"{count[PASS]} of {judged} passed" if judged else "no merge got a verdict"
     counts = ", ".join(f"{name} {count[name]}" for name in VERDICTS)
-    each = seconds / max(len(rows), 1)
+    each = seconds / max(sum(bool(row["checks"]) for row in rows), 1)
     lines = [
         "## Post-merge recheck",
         "",
         f"{rate}. Merges read: {len(rows)}. {counts}.",
-        f"Cost: {seconds:.0f} s of machine time, {each:.0f} s per merge, 0 model tokens.",
+        f"Cost: {seconds:.0f} s of machine time, {each:.0f} s per checked merge, 0 model tokens.",
         "",
         "| PR | Verdict | Checks | Seconds |",
         "|---|---|---|---|",
