@@ -45,7 +45,14 @@ from scripts.friction_judge.transcripts import run_tokens
 
 if TYPE_CHECKING:
     from scripts.friction_judge.queue_health import QueueReport
-    from scripts.friction_judge.schema import CycleRecord, FilingPlan, IngestResult, ScanResult
+    from scripts.friction_judge.schema import (
+        Config,
+        CycleRecord,
+        DispatcherLedger,
+        FilingPlan,
+        IngestResult,
+        ScanResult,
+    )
 
 
 def _pair(value: str) -> tuple[str, int]:
@@ -95,6 +102,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
+    # The key is optional. A partial one would crash the report after every other read.
+    ledger = config.get("dispatcher_ledger")
+    if ledger is None:
+        return None
+    fields: dict[str, object] = dict(ledger) if isinstance(ledger, dict) else {}
+    numbers = [fields.get(key) for key in ("issue", "state_comment")]
+    author = fields.get("author")
+    if not all(type(n) is int for n in numbers) or not isinstance(author, str) or not author:
+        message = (
+            "config dispatcher_ledger needs the integers issue and state_comment "
+            f"and the string author, got {ledger!r}"
+        )
+        raise cycle.CycleError(message, 2)
+    return ledger
+
+
 def _dispatch(
     args: argparse.Namespace,
 ) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport:
@@ -104,9 +128,8 @@ def _dispatch(
     )
     now = datetime.now(UTC)
     if args.command == "queue":
-        return queue_health.report(
-            gh, now, config["release_milestone"], config.get("dispatcher_ledger")
-        )
+        ledger = _dispatcher_ledger(config)
+        return queue_health.report(gh, now, config["release_milestone"], ledger)
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)

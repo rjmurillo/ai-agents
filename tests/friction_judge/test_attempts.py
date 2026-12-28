@@ -106,7 +106,8 @@ def test_a_run_recorded_twice_counts_once() -> None:
 def test_an_entry_without_attempts_counts_one_and_marks_a_lower_bound(
     fields: JsonObject,
 ) -> None:
-    result = counted(entry(1, pr=11, **fields), entry(2, pr=12, attempts=runs("launch", "nudge")))
+    unrecorded = entry(1, pr=11) | fields
+    result = counted(unrecorded, entry(2, pr=12, attempts=runs("launch", "nudge")))
     expect_equal(result["attempts"], 3)
     expect(result["lower_bound"], "an unrecorded entry did not mark the lower bound")
 
@@ -283,8 +284,9 @@ def test_the_config_names_the_ledger_that_the_dispatcher_writes() -> None:
 
 def test_the_finished_entry_in_the_dispatcher_contract_is_counted() -> None:
     """The documented entry and this reader use the same field names."""
-    readme = (ROOT / ".project-toolkit/factory/dispatcher/README.md").read_text(encoding="utf-8")
-    example = readme.split("A finished entry, with the fields", 1)[1].split("```json\n", 1)[1]
+    path = ROOT / ".project-toolkit/factory/dispatcher/dispatcher.md"
+    text = path.read_text(encoding="utf-8")
+    example = text.split("A finished entry, with the fields", 1)[1].split("```json\n", 1)[1]
     documented = cast("JsonObject", json.loads(example.split("```", 1)[0]))
     rows = cast("list[JsonObject]", documented["attempts"])
     documented["attempts"] = [row | {"run": f"r{i}"} for i, row in enumerate(rows)]

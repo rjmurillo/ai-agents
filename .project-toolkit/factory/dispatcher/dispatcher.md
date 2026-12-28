@@ -384,8 +384,28 @@ the same state write that records the run as started. The kind is one of:
 A [merge train](#merge-train) grant is not an attempt, because it integrates
 finished work. Add each run ID once, so a resumed cycle cannot count a run
 twice. When a worker finishes, for any outcome, first add each missing run
-that counts as an attempt, so never a grant. Then copy its `attempts` unchanged to the
-[finished entry](README.md#state-contract) and set `finished_at`. Never rebuild the list of an old entry from a guess: leave the field out.
+that counts as an attempt, so never a grant. Then copy its `attempts` unchanged
+to the [finished entry](README.md#state-contract) and set `finished_at`. For an
+abandon, `finished_at` equals `abandoned_at`.
+
+A finished entry, with the fields that this count reads:
+
+```json
+{
+  "issue": 1234,
+  "outcome": "merged",
+  "finished_at": "2026-12-28T01:00:00Z",
+  "pr": 1250,
+  "evidence": ["https://github.com/rjmurillo/ai-agents/pull/1250"],
+  "attempts": [
+    {"run": "<T3 run ID>", "kind": "launch"},
+    {"run": "<T3 run ID>", "kind": "nudge"}
+  ]
+}
+```
+
+An entry from before the `attempts` field has no list. Keep it unchanged, never
+rebuild the list from a guess, and read a missing list as unknown, not as zero.
 
 The attempts of an issue are the sum over its worker entry and its finished
 entries, archived ones included. Report attempts per merged PR beside tokens per

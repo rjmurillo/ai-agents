@@ -79,23 +79,7 @@ def load_config(path: Path) -> Config:
             message = f"config {path}: {key} must be a non-blank string, got {value!r}"
             raise CycleError(message, 2)
         keys[key] = value.strip()
-    _check_dispatcher_ledger(keys.get("dispatcher_ledger"), path)
     return config
-
-
-def _check_dispatcher_ledger(ledger: object, path: Path) -> None:
-    # The key is optional. A partial one would crash the queue report after every other read.
-    if ledger is None:
-        return
-    fields = ledger if isinstance(ledger, dict) else {}
-    numbers = [fields.get(key) for key in ("issue", "state_comment")]
-    author = fields.get("author")
-    if not all(type(n) is int for n in numbers) or not isinstance(author, str) or not author:
-        message = (
-            f"config {path}: dispatcher_ledger needs the integers issue and state_comment "
-            f"and the string author, got {ledger!r}"
-        )
-        raise CycleError(message, 2)
 
 
 def _parse(value: str) -> datetime:
