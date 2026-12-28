@@ -141,15 +141,17 @@ def _stdout_for(argv: Any, kwargs: dict[str, Any]) -> Any:
 
     ``checks_ci_parity.require_base_ref`` fails closed on an empty answer to
     ``git symbolic-ref``, the whole-tree scanners fail closed when
-    ``git ls-files`` reports no files, and a PASS record needs the commit that
-    ``git rev-parse HEAD`` names.
+    ``git ls-files`` reports no files, and a PASS record or a base lookup needs
+    the commit that ``git rev-parse`` or ``git merge-base`` names. A gate that
+    stops at one of these never runs the code after it. A query that ends in an
+    option, such as ``rev-parse --show-toplevel``, asks for a path and gets none.
     """
     words = argv if isinstance(argv, (list, tuple)) else ()
     if "symbolic-ref" in words:
         stdout = "origin/main\n"
     elif "ls-files" in words and "-s" not in words:
         stdout = _TRACKED_FILE + ("\0" if "-z" in words else "\n")
-    elif list(words[-2:]) == ["rev-parse", "HEAD"]:
+    elif words and {"rev-parse", "merge-base"} & set(words) and str(words[-1])[:1] != "-":
         stdout = "0" * 40 + "\n"
     else:
         stdout = ""
@@ -280,7 +282,7 @@ def observe_gates(
         # Every script exits 0 here, so a gate that only wraps one must pass. A gate
         # that judges the tree in process is left out: a content defect fails it.
         if (
-            verdict in (False, None)
+            (verdict in (False, None) or getattr(verdict, "state", None) == "FAIL")
             and name not in observed.errors
             and any(map(_starts_python, spawned))
         ):
