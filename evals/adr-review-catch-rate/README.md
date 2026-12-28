@@ -37,6 +37,9 @@ architect 1/5 flagged and 1/5 blocked, security 1/5 flagged, every other role
 0/5. Any role: 2/5 flagged, 1/5 blocked. The per-role intervals at n = 5 span
 at least 40 points, so the assisted figures show direction, not a rate.
 
+Later runs on newer models, with their limits, are in
+[the model-watch record](../model-watch/README.md#recorded-live-runs).
+
 ### Reading the numbers
 
 - Some role looked at the area of 16 of 20 defects and flagged 2. The panel
