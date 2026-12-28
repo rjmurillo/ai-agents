@@ -59,6 +59,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, TextIO, cast
 
+import _transport_record as transports
+
 # ---------------------------------------------------------------------------
 # API utilities (shared module). Imported lazily-friendly at module top per the
 # sibling eval scripts; the call boundary is the only network surface and is
@@ -72,7 +74,6 @@ from _eval_common import (
     PRICING_RATE_AS_OF,
     MalformedProviderMetadataError,
 )
-from _transport_record import reported_transport
 
 # ---------------------------------------------------------------------------
 # Exit codes (ADR-035-exit-code-standardization.md). Named so call sites read
@@ -770,7 +771,7 @@ def build_matrix(
     *,
     model: str,
     run_id: str,
-    transport: dict[str, object] | None = None,
+    transport: transports.TransportRecord | None = None,
 ) -> dict[str, Any]:
     """Build the machine-readable matrix.json payload."""
     return {
@@ -855,7 +856,7 @@ def write_reports(
     model: str,
     run_id: str,
     reports_dir: Path = REPORTS_DIR,
-    transport: dict[str, object] | None = None,
+    transport: transports.TransportRecord | None = None,
 ) -> Path:
     """Write matrix.json and REPORT.md under evals/reports/overlap-<run_id>/.
 
@@ -981,7 +982,7 @@ def run(args: argparse.Namespace) -> int:
         model=args.model,
         run_id=run_id,
         reports_dir=REPORTS_DIR,
-        transport=reported_transport(calls=sum(r.api_calls for r in results)),
+        transport=transports.reported_transport(calls=sum(r.api_calls for r in results)),
     )
     print(f"Report written to {out_dir}", file=sys.stderr)
     return EXIT_OK

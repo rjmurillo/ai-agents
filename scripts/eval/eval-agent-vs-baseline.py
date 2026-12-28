@@ -1070,6 +1070,9 @@ def _generate_report(
     `executed_records` counts the calls this process made. The transport it
     used says nothing about the rows a `--resume` read back, so the report
     counts those as `resumed_records`.
+
+    Returns:
+        The exit code of the run.
     """
     # Same resolution order the transport uses (`_eval_api_adapter`): the
     # CLI writes --provider into EVAL_PROVIDER before the run starts, so
@@ -1123,7 +1126,7 @@ def _generate_report(
         _assert_under_repo_root(REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=agent))
     )
     transport = reported_transport(calls=executed_records)
-    if transport is not None and executed_records is not None:
+    if transport and executed_records:
         transport["resumed_records"] = max(0, len(records) - executed_records)
     form_factor = None
     has_skill_records = any(record.variant == "skill" for record in records)

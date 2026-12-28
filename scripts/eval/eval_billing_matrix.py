@@ -27,6 +27,7 @@ import shutil
 import sys
 from collections.abc import Sequence
 
+import _claude_gateway as gateway
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
@@ -37,7 +38,6 @@ from _billing_matrix import (
     format_matrix,
     resolve_selection,
 )
-from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host, usable_base_url
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -89,17 +89,22 @@ def _executable_for(cell: MatrixCell) -> tuple[str, str] | None:
 
 
 def _gateway_host(cell: MatrixCell) -> str | None:
-    """The gateway host a run on this cell would reach, or None for no gateway.
+    """Name the gateway host a run on this cell would reach.
 
     The token is tested by name only, for the reason `_has_env_var` gives, so
     `gateway_configured` is not used here: it reads the token. A token exported
     empty therefore reads as set. The run itself then skips the gateway step.
+
+    Returns:
+        The host, or None when the run would use no gateway.
     """
-    if cell.provider != "claude-cli" or AUTH_TOKEN_ENV not in os.environ:
-        return None
-    if not os.environ.get(BASE_URL_ENV, "").strip():
-        return None
-    host: str = endpoint_host(os.environ)
+    host: str | None = None
+    if (
+        cell.provider == "claude-cli"
+        and gateway.AUTH_TOKEN_ENV in os.environ
+        and os.environ.get(gateway.BASE_URL_ENV, "").strip()
+    ):
+        host = gateway.endpoint_host(os.environ)
     return host
 
 
@@ -120,8 +125,8 @@ def _missing_requirements(cell: MatrixCell) -> list[str]:
         executable, label = probe
         if shutil.which(executable) is None:
             missing.append(f"{label} is not on PATH")
-    if _gateway_host(cell) is not None and not usable_base_url(os.environ):
-        missing.append(f"{BASE_URL_ENV} needs http:// or https:// and a host")
+    if _gateway_host(cell) is not None and not gateway.usable_base_url(os.environ):
+        missing.append(f"{gateway.BASE_URL_ENV} needs http:// or https:// and a host")
     return missing
 
 
@@ -172,7 +177,7 @@ def _readiness(cell: MatrixCell) -> dict[str, object]:
     return {
         "harness": cell.harness,
         "billing": cell.payer,
-        "payer": cell.payer if gateway_host is None else PAYER_GATEWAY,
+        "payer": PAYER_GATEWAY if gateway_host else cell.payer,
         "gateway_host": gateway_host,
         "cell": cell.name,
         "provider": cell.provider,
@@ -191,10 +196,10 @@ def _render_text(rows: Sequence[dict[str, object]]) -> str:
     for row in rows:
         missing = row["missing"]
         reasons = missing if isinstance(missing, list) else []
-        detail = "; ".join(str(item) for item in reasons) or "nothing missing"
+        details = [str(item) for item in reasons] or ["nothing missing"]
         if row["gateway_host"] is not None:
-            detail += f"; {PAYER_GATEWAY} at {row['gateway_host']} decides who pays"
-        lines.append(f"  {row['cell']}: {row['readiness']} ({detail})")
+            details.append(f"{PAYER_GATEWAY} at {row['gateway_host']} decides who pays")
+        lines.append(f"  {row['cell']}: {row['readiness']} ({'; '.join(details)})")
     return "\n".join(lines)
 
 

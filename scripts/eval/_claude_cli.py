@@ -252,10 +252,11 @@ class _ClaudeCLIProvider:
         gateway = credential.step == STEP_GATEWAY
         if gateway and not gateway_configured(os.environ):
             # The step is cached for the process; the pair has since changed.
-            raise GatewayUnusableError(
+            message = (
                 f"{PROVIDER_LABEL} resolved a gateway, but {BASE_URL_ENV} or "
                 f"{AUTH_TOKEN_ENV} is no longer set. Rerun with both exported."
             )
+            raise GatewayUnusableError(message)
         denied = set(_BLOCKED_BILLING_ENV)
         if gateway:
             require_reachable_gateway(child_has_proxy=inherit)

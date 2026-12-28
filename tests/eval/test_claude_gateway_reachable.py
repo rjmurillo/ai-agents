@@ -7,22 +7,22 @@ belong to the test, so a hub on this machine changes nothing.
 
 from __future__ import annotations
 
+import os
 import socket
 import ssl
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, ClassVar, override
 from urllib.error import HTTPError, URLError
-from urllib.request import Request
 
 import pytest
 
+from tests.eval._anthropic_stop_metadata_test_support import _eval_api_adapter
 from tests.eval._cli_transport_test_support import (
     MESSAGES,
     Recorder,
@@ -33,9 +33,16 @@ from tests.eval._cli_transport_test_support import (
 from tests.eval._gateway_test_support import (
     GATEWAY_TOKEN,
     MODEL,
+    ClaudeProvider,
     clear_claude_env,
     export_gateway,
 )
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
+    from urllib.request import Request
 
 gateway = sys.modules["_claude_gateway"]
 errors = sys.modules["_eval_errors"]
@@ -47,15 +54,16 @@ _PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 class _Refuses(BaseHTTPRequestHandler):
     """A hub that answers, and refuses the unauthenticated check."""
 
-    seen: list[str] = []
+    seen: ClassVar[list[str]] = []
 
     def do_HEAD(self) -> None:
         type(self).seen.append(str(self.headers))
         self.send_response(401)
         self.end_headers()
 
-    def log_message(self, *_args: object) -> None:
-        return None
+    @override
+    def log_message(self, format: str, *args: str) -> None:
+        """Keep the access log out of the test output."""
 
 
 @pytest.fixture
@@ -72,7 +80,11 @@ def hub_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 
 @pytest.fixture
 def silent_port() -> Iterator[int]:
-    """A port that accepts a connection and never answers: a hung hub."""
+    """Open a port that accepts a connection and never answers: a hung hub.
+
+    Yields:
+        The port number.
+    """
     with socket.create_server(("127.0.0.1", 0)) as server:
         yield server.getsockname()[1]
 
@@ -92,7 +104,11 @@ def requests_seen() -> list[bytes]:
 
 @pytest.fixture
 def replies_with(requests_seen: list[bytes]) -> Iterator[Callable[[bytes], int]]:
-    """Start a peer that reads one request, sends these bytes, and closes."""
+    """Start peers that read one request, send fixed bytes, and close.
+
+    Yields:
+        A function that starts one peer for a reply and returns its port.
+    """
     servers: list[socket.socket] = []
 
     def start(reply: bytes) -> int:
@@ -133,8 +149,8 @@ def test_a_hub_that_answers_passes_and_sees_no_token(hub_env: pytest.MonkeyPatch
         server.server_close()
         thread.join()
 
-    assert len(_Refuses.seen) == 1
-    assert GATEWAY_TOKEN not in _Refuses.seen[0]
+    expect_equal(len(_Refuses.seen), 1)
+    expect(GATEWAY_TOKEN not in _Refuses.seen[0], "GATEWAY_TOKEN is in _Refuses.seen[0]")
 
 
 def test_a_stopped_hub_fails_before_the_cli_starts(
@@ -144,23 +160,26 @@ def test_a_stopped_hub_fails_before_the_cli_starts(
     recorder = Recorder(stdout=claude_payload(model=MODEL))
     install_runner(hub_env, recorder)
 
-    with pytest.raises(errors.GatewayUnusableError, match="no answer from 127.0.0.1") as excinfo:
-        _claude_cli._ClaudeCLIProvider().complete(messages=MESSAGES, model=MODEL)
+    with pytest.raises(
+        errors.GatewayUnusableError, match=r"no answer from 127\.0\.0\.1"
+    ) as excinfo:
+        ClaudeProvider().complete(messages=MESSAGES, model=MODEL)
 
-    assert recorder.calls == []
-    assert GATEWAY_TOKEN not in str(excinfo.value)
+    expect_equal(recorder.calls, [])
+    expect(GATEWAY_TOKEN not in str(excinfo.value), "GATEWAY_TOKEN is in str(excinfo.value)")
 
 
 def test_a_hung_hub_fails_within_the_check_timeout(
     hub_env: pytest.MonkeyPatch, silent_port: int
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{silent_port}")
+    limit_seconds = 5
     started = time.monotonic()
 
-    with pytest.raises(errors.GatewayUnusableError, match="within 0.2s"):
+    with pytest.raises(errors.GatewayUnusableError, match=r"within 0\.2s"):
         gateway.require_reachable_gateway(timeout=0.2)
 
-    assert time.monotonic() - started < 5
+    expect(time.monotonic() - started < limit_seconds, "the check outlived its timeout")
 
 
 def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatch) -> None:
@@ -179,9 +198,9 @@ def test_a_hung_hub_costs_one_check_for_the_whole_run(hub_env: pytest.MonkeyPatc
 
     hub_env.setattr(gateway, "_answers", no_answer)
     with ThreadPoolExecutor(8) as pool:
-        assert all(pool.map(call, range(24)))
+        expect(all(pool.map(call, range(24))), "not true: all(pool.map(call, range(24)))")
 
-    assert checks == ["http://127.0.0.1:8319"]
+    expect_equal(checks, ["http://127.0.0.1:8319"])
 
 
 def test_a_hub_that_closes_without_a_reply_is_down(
@@ -248,17 +267,16 @@ def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatc
 
     asked: list[str] = []
 
-    class _Untrusted:
-        def open(self, request: Request, **_kwargs: object) -> None:
-            asked.append(request.full_url)
-            raise URLError(ssl.SSLCertVerificationError(1, "self-signed certificate"))
+    def untrusted(request: Request, **_timeout: float) -> None:
+        asked.append(request.full_url)
+        raise URLError(ssl.SSLCertVerificationError(1, "self-signed certificate"))
 
-    hub_env.setattr(gateway, "build_opener", lambda *_: _Untrusted())
+    hub_env.setattr(gateway, "build_opener", lambda *_: SimpleNamespace(open=untrusted))
     hub_env.setenv("ANTHROPIC_BASE_URL", "https://hub.example")
 
     gateway.require_reachable_gateway()
 
-    assert [url.rstrip("/") for url in asked] == ["https://hub.example"]
+    expect_equal([url.rstrip("/") for url in asked], ["https://hub.example"])
 
 
 @pytest.mark.parametrize(
@@ -298,15 +316,15 @@ def test_a_hub_the_proxy_cannot_reach_is_down(
     scheme: str,
     proxy_reply: bytes | None,
 ) -> None:
-    port = closed_port if proxy_reply is None else replies_with(proxy_reply)
+    port = replies_with(proxy_reply) if proxy_reply else closed_port
     hub_env.setenv("ANTHROPIC_BASE_URL", f"{scheme}://hub.example")
     hub_env.setenv(f"{scheme.upper()}_PROXY", f"http://user:proxy-secret@127.0.0.1:{port}")
 
     with pytest.raises(errors.GatewayUnusableError, match="through the proxy") as excinfo:
         gateway.require_reachable_gateway(timeout=1)
 
-    assert "NO_PROXY" in str(excinfo.value)
-    assert "proxy-secret" not in str(excinfo.value)
+    expect("NO_PROXY" in str(excinfo.value), '"NO_PROXY" is missing from str(excinfo.value)')
+    expect("proxy-secret" not in str(excinfo.value), '"proxy-secret" is in str(excinfo.value)')
 
 
 @pytest.mark.parametrize(
@@ -321,8 +339,8 @@ def test_an_unreadable_proxy_url_fails_without_its_password(
     with pytest.raises(errors.GatewayUnusableError, match="HTTP_PROXY is not") as excinfo:
         gateway.require_reachable_gateway(timeout=1)
 
-    assert "proxy-secret" not in str(excinfo.value)
-    assert excinfo.value.__suppress_context__
+    expect("proxy-secret" not in str(excinfo.value), '"proxy-secret" is in str(excinfo.value)')
+    expect(excinfo.value.__suppress_context__, "not true: excinfo.value.__suppress_context__")
 
 
 @pytest.mark.parametrize("host", ["xn--fa-hia.example", "h" * 63, "[::1]"])
@@ -338,7 +356,7 @@ def test_the_check_asks_the_host_the_cli_calls(hub_env: pytest.MonkeyPatch, host
 
     gateway.require_reachable_gateway()
 
-    assert checks == [f"https://{host}:8443"]
+    expect_equal(checks, [f"https://{host}:8443"])
 
 
 def test_a_hub_that_answers_through_the_proxy_passes(
@@ -351,24 +369,23 @@ def test_a_hub_that_answers_through_the_proxy_passes(
 
     gateway.require_reachable_gateway(timeout=1)
 
-    assert [seen.startswith(b"HEAD http://hub.example") for seen in requests_seen] == [True]
+    expect_equal([seen.startswith(b"HEAD http://hub.example") for seen in requests_seen], [True])
 
 
 def test_a_status_through_an_https_tunnel_is_the_hub_reply(hub_env: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
 
-    class _Tunnel:
-        def open(self, request: Request, **_kwargs: object) -> None:
-            asked.append(request.full_url)
-            raise HTTPError("https://hub.example", 503, "busy", Message(), None)
+    def tunnel(request: Request, **_timeout: float) -> None:
+        asked.append(request.full_url)
+        raise HTTPError(request.full_url, 503, "busy", Message(), None)
 
-    hub_env.setattr(gateway, "build_opener", lambda *_: _Tunnel())
+    hub_env.setattr(gateway, "build_opener", lambda *_: SimpleNamespace(open=tunnel))
     hub_env.setenv("ANTHROPIC_BASE_URL", "https://hub.example")
     hub_env.setenv("HTTPS_PROXY", "http://127.0.0.1:3128")
 
     gateway.require_reachable_gateway(timeout=1)
 
-    assert [url.rstrip("/") for url in asked] == ["https://hub.example"]
+    expect_equal([url.rstrip("/") for url in asked], ["https://hub.example"])
 
 
 def test_no_proxy_makes_the_check_direct(
@@ -383,7 +400,7 @@ def test_no_proxy_makes_the_check_direct(
 
     gateway.require_reachable_gateway(timeout=1)
 
-    assert len(requests_seen) == 1
+    expect_equal(len(requests_seen), 1)
 
 
 @pytest.mark.parametrize(
@@ -395,12 +412,12 @@ def test_a_proxy_this_check_cannot_use_leaves_the_run_alone(
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
     hub_env.setenv(name, proxy)
-    opened: list[object] = []
-    hub_env.setattr(gateway, "build_opener", lambda *handlers: opened.append(handlers))
+    opened: list[str] = []
+    hub_env.setattr(gateway, "build_opener", lambda *_: opened.append("a check"))
 
     gateway.require_reachable_gateway(timeout=1)
 
-    assert opened == []
+    expect_equal(opened, [])
 
 
 def test_a_child_without_the_proxy_gets_a_direct_check(
@@ -412,17 +429,16 @@ def test_a_child_without_the_proxy_gets_a_direct_check(
     """The skill harness drops the proxy names, so its child connects directly."""
     hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{closed_port}")
     hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
-    provider = _claude_cli._ClaudeCLIProvider()
-    step = gateway.ResolvedCredential(gateway.STEP_GATEWAY)
+    install_runner(hub_env, Recorder(stdout=claude_payload(model=MODEL)))
+    provider = ClaudeProvider()
+    step = gateway.gateway_preempt(os.environ)
 
-    provider._build_env(tmp_path, step)
+    provider.complete(messages=MESSAGES, model=MODEL)
     with pytest.raises(errors.GatewayUnusableError, match="no answer"):
         provider._build_env(tmp_path, step, inherit=False)
 
 
-def _adapter_failure(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[float]]:
-    from tests.eval._anthropic_stop_metadata_test_support import _eval_api_adapter
-
+def _adapter_failure(monkeypatch: pytest.MonkeyPatch) -> tuple[SimpleNamespace, list[float]]:
     monkeypatch.setenv("EVAL_PROVIDER", "claude-subscription")
     waits: list[float] = []
     adapter = _eval_api_adapter.AnthropicAPIAdapter(sleep=waits.append)
@@ -436,22 +452,25 @@ def test_the_retry_loop_tries_a_stopped_hub_once_and_says_why(
 
     result, waits = _adapter_failure(hub_env)
 
-    assert result.outcome == "error"
-    assert waits == []
+    expect_equal(result.outcome, "error")
+    expect_equal(waits, [])
     logged = capsys.readouterr().err
-    assert f"no answer from 127.0.0.1:{closed_port}" in logged
-    assert GATEWAY_TOKEN not in logged
+    expect(
+        f"no answer from 127.0.0.1:{closed_port}" in logged,
+        "the log does not name the hub",
+    )
+    expect(GATEWAY_TOKEN not in logged, "GATEWAY_TOKEN is in logged")
 
 
 def test_the_retry_loop_tries_a_vanished_pair_once(hub_env: pytest.MonkeyPatch) -> None:
     hub_env.setattr(_claude_cli, "require_reachable_gateway", lambda **_: None)
     recorder = Recorder(stdout=claude_payload(model=MODEL))
     install_runner(hub_env, recorder)
-    _claude_cli._ClaudeCLIProvider().complete(messages=MESSAGES, model=MODEL)
+    ClaudeProvider().complete(messages=MESSAGES, model=MODEL)
     hub_env.delenv("ANTHROPIC_AUTH_TOKEN")
 
     result, waits = _adapter_failure(hub_env)
 
-    assert result.outcome == "error"
-    assert waits == []
-    assert len(recorder.calls) == 1
+    expect_equal(result.outcome, "error")
+    expect_equal(waits, [])
+    expect_equal(len(recorder.calls), 1)

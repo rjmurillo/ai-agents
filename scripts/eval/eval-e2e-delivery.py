@@ -27,6 +27,7 @@ so absolute scores are directional; trust relative deltas that clear the
 run-to-run noise band. The report header restates this.
 """
 
+# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -41,13 +42,13 @@ _EVAL_DIR = Path(__file__).resolve().parent
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-from _anthropic_api import (  # noqa: E402
+from _anthropic_api import (
     DEFAULT_MODEL,
     call_api,
     load_api_key_for_selected_provider,
     verify_model_available,
 )
-from _e2e_delivery_core import (  # noqa: E402
+from _e2e_delivery_core import (
     MAX_SCORE,
     aggregate,
     build_agent_user_message,
@@ -56,7 +57,7 @@ from _e2e_delivery_core import (  # noqa: E402
     load_fixtures,
     parse_judge_response,
 )
-from _transport_record import reported_transport  # noqa: E402
+from _transport_record import reported_transport
 
 _REPO_ROOT = _EVAL_DIR.parents[1]
 

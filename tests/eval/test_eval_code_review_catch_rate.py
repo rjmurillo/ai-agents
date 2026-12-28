@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect_equal
+
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
@@ -83,7 +85,7 @@ class TestDryRun:
 
         meta = json.loads(out.read_text(encoding="utf-8"))["meta"]
         assert meta["provider"] == "claude-cli" and "subscription" in meta["cost"]
-        assert meta["transport"]["payer"] == "subscription"
+        expect_equal(meta["transport"]["payer"], "subscription")
         assert "Cost: subscription" in report.read_text(encoding="utf-8")
 
     def test_planned_call_count_is_entries_times_trials(self, tmp_path, repo, capsys):

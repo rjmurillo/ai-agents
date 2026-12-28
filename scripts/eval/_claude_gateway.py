@@ -17,8 +17,8 @@ import os
 import re
 import ssl
 import threading
-from collections.abc import Mapping
 from concurrent.futures import Future
+from typing import IO, TYPE_CHECKING, override
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, unquote, urlsplit
 from urllib.request import (
@@ -32,6 +32,10 @@ from urllib.request import (
 
 from _cli_credentials import STEP_GATEWAY, ResolvedCredential
 from _eval_errors import GatewayUnusableError
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from http.client import HTTPMessage
 
 __all__ = [
     "AUTH_TOKEN_ENV",
@@ -141,17 +145,24 @@ def redact_gateway_values(value: object) -> object:
 
 
 def endpoint_host(environ: Mapping[str, str]) -> str:
-    """The host, with port, a `claude-cli` run reaches. Never the token or path."""
+    """Name the endpoint a `claude-cli` run reaches. Never the token or path.
+
+    Returns:
+        The host, with its port when the URL names one.
+    """
     raw = environ.get(BASE_URL_ENV, "").strip()
     return url_host(raw) if raw else DEFAULT_ENDPOINT_HOST
 
 
 def url_host(raw: str) -> str:
-    """The host, with port, that a URL names, for a report.
+    """Name the host in a URL, for a report.
 
     Userinfo in the URL is dropped, so a credential embedded there is not
-    recorded. An unparseable URL reads as `unparseable`, not as a default
-    host, because the default would misstate where the run went.
+    recorded.
+
+    Returns:
+        The host, with port. An unparseable URL reads as `unparseable`, not as
+        a default host, because the default would misstate where the run went.
     """
     try:
         parts = urlsplit(raw)
@@ -166,10 +177,13 @@ def url_host(raw: str) -> str:
 
 
 def usable_base_url(environ: Mapping[str, str]) -> bool:
-    """True when the base URL starts with http(s):// and names a real host.
+    """Check that the base URL starts with http(s):// and names a real host.
 
     The host must be ASCII with no `%`. Python and Node read other hosts by
     different rules, so the check could ask one host and the CLI call another.
+
+    Returns:
+        True when the CLI and this process would both read the URL the same way.
     """
     if endpoint_host(environ) == UNPARSEABLE_HOST:
         return False
@@ -184,22 +198,28 @@ def usable_base_url(environ: Mapping[str, str]) -> bool:
         return False
     # `urlsplit` drops a tab or a newline without a word, so look at the raw text.
     # Node reads a backslash as a slash, so it would name another host.
-    return parts.scheme in ("http", "https") and re.search(r"[\s\\\x00-\x1f\x7f]", raw) is None
+    return parts.scheme in {"http", "https"} and re.search(r"[\s\\\x00-\x1f\x7f]", raw) is None
 
 
 class _NoRedirect(HTTPRedirectHandler):
     """A redirect is an answer. To follow it would check another host."""
 
-    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
-        return None
+    @override
+    def redirect_request(
+        self, req: Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
+    ) -> None:
+        """Give urllib no new request, so the redirect status reaches the caller."""
 
 
-def _speaks_tls(cause: object) -> bool:
-    """True when a TLS failure proves that the peer answered in TLS.
+def _speaks_tls(cause: BaseException | str) -> bool:
+    """Tell whether a TLS failure proves that the peer answered in TLS.
 
     The CLI may trust a private CA or hold a client certificate that this
     process does not, so an untrusted certificate or a TLS alert is a reply.
     A plain HTTP peer on an https URL is not: the CLI cannot use it either.
+
+    Returns:
+        True for an untrusted certificate or a TLS alert.
     """
     return isinstance(cause, ssl.SSLCertVerificationError) or (
         isinstance(cause, ssl.SSLError) and "_ALERT_" in (cause.reason or "")
@@ -207,21 +227,31 @@ def _speaks_tls(cause: object) -> bool:
 
 
 def _replies(address: str, proxy: str | None, timeout: float) -> bool:
-    """True when the gateway at `address` replies. Sends no gateway credential.
+    """Ask the gateway at `address` for one reply. Sends no gateway credential.
 
     An open port is not a reply, because a hung hub still accepts connections.
-    Raises `ValueError` or `InvalidURL` for a proxy URL that cannot be read.
+    A proxy URL that cannot be read raises `ValueError` or `InvalidURL`.
+
+    Returns:
+        True when the gateway itself answered, with any status.
+
+    Raises:
+        HTTPException: As its subclass `InvalidURL`, for an unreadable proxy URL.
     """
-    scheme = urlsplit(address).scheme
+    scheme, _, host = address.partition("://")
+    if scheme == "https":
+        request = Request(f"https://{host}", method="HEAD")
+    else:
+        request = Request(f"http://{host}", method="HEAD")
     opener = build_opener(ProxyHandler({scheme: proxy} if proxy else {}), _NoRedirect)
     try:
-        opener.open(Request(address, method="HEAD"), timeout=timeout).close()
+        opener.open(request, timeout=timeout).close()
     except HTTPError as exc:
         # On https the proxy opens a tunnel, so the status is the hub's own.
         return proxy is None or scheme == "https" or exc.code not in _PROXY_GOT_NO_ANSWER
-    except http.client.InvalidURL:
-        raise
-    except http.client.HTTPException:
+    except http.client.HTTPException as exc:
+        if isinstance(exc, http.client.InvalidURL):
+            raise
         return False
     except OSError as exc:
         return _speaks_tls(exc.reason if isinstance(exc, URLError) else exc)
@@ -229,17 +259,20 @@ def _replies(address: str, proxy: str | None, timeout: float) -> bool:
 
 
 def _answers(address: str, proxy: str | None, timeout: float) -> bool:
-    """`_replies` within `timeout` seconds in total.
+    """Run `_replies` within `timeout` seconds in total.
 
     A socket timeout starts again with each byte, and it does not cover the
     name lookup, so the check runs in a daemon thread that this call leaves.
+
+    Returns:
+        True for a reply in time.
     """
     result: Future[bool] = Future()
 
     def check() -> None:
         try:
             result.set_result(_replies(address, proxy, timeout))
-        except Exception as exc:  # the caller gets it from `result()`
+        except (ValueError, http.client.InvalidURL) as exc:  # `result()` raises it again
             result.set_exception(exc)
 
     threading.Thread(target=check, name="gateway-check", daemon=True).start()
@@ -250,30 +283,36 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
 
 
 def _is_http_proxy(proxy: str | None) -> bool:
-    """True for a proxy this process can use: `http://host` or a bare host."""
-    if proxy is None:
-        return False
-    scheme, separator, _ = proxy.partition("://")
-    return not separator or scheme.lower() == "http"
+    """Check for a proxy this process can use.
+
+    Returns:
+        True for `http://host` or a bare host.
+    """
+    scheme, separator, host = (proxy or "").partition("://")
+    return scheme.lower() == "http" if separator else bool(scheme or host)
 
 
 def require_reachable_gateway(
     timeout: float = PROBE_TIMEOUT_SECONDS, *, child_has_proxy: bool = True
 ) -> None:
-    """Raise `GatewayUnusableError` when the exported gateway cannot take a call.
+    """Stop a run whose exported gateway cannot take a call.
 
-    It stops a base URL with no `http://` or `https://`, and a hub that does
-    not answer. The check takes the way the CLI takes, so it goes through an
+    The check takes the way the CLI takes, so it goes through an
     exported `HTTP_PROXY` or `HTTPS_PROXY`. A SOCKS or TLS proxy, or
     `ALL_PROXY` alone, gets the URL check only. Pass `child_has_proxy=False`
     when the child does not get the proxy variables: it connects directly, so
     the check does too.
+
+    Raises:
+        GatewayUnusableError: The base URL has no `http://` or `https://`, or
+            the hub does not answer.
     """
     if not usable_base_url(os.environ):
-        raise GatewayUnusableError(
+        message = (
             f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
             "https:// and name a host. Write a non-ASCII host in its xn-- form."
         )
+        raise GatewayUnusableError(message)
     shown = endpoint_host(os.environ)
     scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
     proxies = getproxies_environment() if child_has_proxy else {}
@@ -284,19 +323,19 @@ def require_reachable_gateway(
     key = (f"{scheme}://{shown}", proxied)
     try:
         with _PROBE_LOCK:
-            if key not in _ANSWERED:
-                _ANSWERED[key] = _answers(key[0], proxy, timeout)
-            answered = _ANSWERED[key]
+            known = key in _ANSWERED
+            answered = _ANSWERED[key] if known else _answers(key[0], proxy, timeout)
+            _ANSWERED[key] = answered
     except (ValueError, http.client.InvalidURL):
         # The original text can quote the proxy URL, password included.
-        raise GatewayUnusableError(
-            f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
-        ) from None
+        message = f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
+        raise GatewayUnusableError(message) from None
     if not answered:
         way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
         hint = "add the host to NO_PROXY, " if proxied else ""
-        raise GatewayUnusableError(
+        message = (
             f"Claude gateway network error: no answer from {shown}{way} within {timeout:g}s. "
             f"Start the gateway, {hint}or unset {BASE_URL_ENV} and {AUTH_TOKEN_ENV} to use "
             "another credential."
         )
+        raise GatewayUnusableError(message)

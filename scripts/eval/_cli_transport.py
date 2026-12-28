@@ -41,11 +41,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from _cli_child_env import (
-    behavior_setting_names,
-    inherited_process_env,
-    minimal_process_env,
-)
+import _cli_child_env as child_env
+
+behavior_setting_names = child_env.behavior_setting_names
+inherited_process_env = child_env.inherited_process_env
+minimal_process_env = child_env.minimal_process_env
 
 #: A `subprocess.run` work-alike. Named so the fake a test installs and the
 #: real thing are one type, which is what lets `run_cli` call either without a

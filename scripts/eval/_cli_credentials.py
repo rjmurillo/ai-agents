@@ -49,9 +49,12 @@ import select
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping
 
 __all__ = [
     "DOTENV_FILES_ENV",
@@ -312,37 +315,45 @@ def remember_resolution(transport: str, resolved: ResolvedCredential) -> None:
     _RESOLVED.setdefault(transport, resolved)
 
 
-#: Setting names the Claude children of this process got. None until one starts.
-_SETTINGS: set[str] | None = None
+#: Setting names each Claude child of this process got. Empty until one starts.
+_SETTINGS: list[frozenset[str]] = []
 
 
 def remember_settings(names: Iterable[str]) -> None:
     """Record the behavior-changing setting names one child got, for the report."""
-    global _SETTINGS
-    _SETTINGS = (_SETTINGS or set()) | set(names)
+    _SETTINGS.append(frozenset(names))
 
 
 def recorded_settings() -> list[str] | None:
-    """Names every child so far got, or None when no child started. Never a value."""
-    return None if _SETTINGS is None else sorted(_SETTINGS)
+    """List the setting names the children of this process got. Never a value.
+
+    Returns:
+        The names, sorted, or None when no child started.
+    """
+    return sorted(frozenset().union(*_SETTINGS)) if _SETTINGS else None
 
 
 def reset_credential_cache() -> None:
-    global _SETTINGS
-    _SETTINGS = None
+    _SETTINGS.clear()
     _RESOLVED.clear()
 
 
 def recorded_steps(transport: str | None = None) -> list[str]:
-    """Steps chosen so far in this process, for the report. Never a value.
+    """List the steps chosen so far in this process, for the report.
 
     `transport` keeps the steps of that one transport, real-HOME runs included.
     An isolated arm resolves its own login under another name, and that login
     is not the one a judge on the same CLI used.
+
+    Returns:
+        The step names, sorted. Never a credential value.
     """
-    names = None if transport is None else {transport, f"{transport}-real-home"}
     return sorted(
-        {resolved.step for name, resolved in _RESOLVED.items() if names is None or name in names}
+        {
+            resolved.step
+            for name, resolved in _RESOLVED.items()
+            if transport in {None, name, name.removesuffix("-real-home")}
+        }
     )
 
 
