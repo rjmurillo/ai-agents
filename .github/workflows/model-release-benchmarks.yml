@@ -64,7 +64,7 @@
 #
 # Every new model gets its watch issue from the plan-only pass, so the daily
 # pass skips it afterwards. Run it live by hand:
-#   python3 scripts/eval/model_watch.py check --model <id> --live
+#   EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
 #
 # Opt one corpus out: python3 scripts/eval/model_watch.py auto-runs off <id>
 

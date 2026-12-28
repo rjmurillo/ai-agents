@@ -6,7 +6,8 @@ ships a new model, the workflow plans every enrolled corpus against it and
 files one issue per new model. The issue also carries the command for the
 difficulty audit (`evals/difficulty-audit/README.md`). CI never spends: live re-runs are by hand with
 `check --model <id> --live`, which runs each corpus and diffs the headline
-metrics against the saved baseline.
+metrics against the saved baseline. Set `EVAL_PROVIDER=claude-cli` on every
+live run, also where this file names only the short form (see "Spend").
 
 ## Registry fields
 
@@ -30,7 +31,7 @@ also counts as seen, so the workflow never has to commit to this file.
 ```bash
 python3 scripts/eval/model_watch.py auto-runs                      # list corpora and their state
 python3 scripts/eval/model_watch.py check --out-dir .project-toolkit/scratch/model-watch        # detect and plan, no model call
-python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-dir .project-toolkit/scratch/model-watch
+EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live --out-dir .project-toolkit/scratch/model-watch
 ```
 
 To opt a corpus out of later checks, and to opt it back in:
@@ -94,8 +95,8 @@ created, final edit failed), `existing` (another run or a prior issue), or
 One automatic paid attempt per model. A model with a claim keeps its issue
 even when a row FAILED, so the next daily run does not pay for it again. The
 job still exits 1. The issue body opens with "One or more corpora FAILED. Fix
-the cause, then re-run with `python3 scripts/eval/model_watch.py check --model
-<id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
+the cause, then re-run with `EVAL_PROVIDER=claude-cli python3
+scripts/eval/model_watch.py check --model <id> --live`." A FAILED row before any live work (fetch, dry run, baseline)
 files nothing, so the next run retries it for free. A model with a DEFERRED row
 from the cap, the race, the time check, or the missing credential is not
 filed.
@@ -282,15 +283,16 @@ final row is error free. The baseline model is `claude-sonnet-5`.
 
 Both models beat the baseline on the two review corpora. On code review,
 paired by entry, Opus 5.6 gained 12 catches and Sonnet 5.6 gained 16, and
-neither lost one. On the third-party corpus, paired by defect-trial, Opus 5.6
+neither lost one. On third-party `caught`, paired by defect-trial, Opus 5.6
 gained 33 and lost 7, and Sonnet 5.6 gained 40 and lost 5. These runs do not rank the two new models against each
 other: each is one run with no noise floor.
 
 No delta here is a model-only change:
 
-- **Payer.** The code-review baseline ran on a direct subscription login and
-  the third-party baseline through an OpenAI-compatible proxy. These runs went
-  through the hub. `scripts/eval/README.md` says not to compare a gateway score
+- **Transport and payer.** The code-review baseline ran on a direct subscription
+  login. The third-party baseline ran through an OpenAI-compatible proxy with
+  thinking on. These runs went through the hub with the `claude` CLI, and the
+  thinking settings were not matched. `scripts/eval/README.md` says not to compare a gateway score
   with a direct one, so read the deltas as direction.
 - **ADR prompts.** The ADR runner reads its role prompts from the working tree.
   Those prompts changed heavily after the 2026-10-13 baseline, and the assisted
@@ -304,9 +306,10 @@ The first Opus 5.6 attempt on 2026-12-26 failed 253 of 284 calls. The 31 good
 rows were kept through each runner's `--checkpoint`, and only the failed calls
 ran again. The registry baselines are unchanged.
 
-Files are named by date and model under `results/` (and `runs/` for full rows)
-in `evals/code-review-catch-rate/`, `evals/adr-review-catch-rate/` and
-`evals/third-party-review-gap/`.
+Files are named by date and model under `results/` in
+`evals/code-review-catch-rate/`, `evals/adr-review-catch-rate/` and
+`evals/third-party-review-gap/`. Full responses are under `runs/` for
+code review and third-party gap. The ADR results keep a SHA-256 per response.
 
 ## Enrolled corpora
 
@@ -324,11 +327,13 @@ its saved baseline did: 51 revisions times 2 trials is 102 calls. The ADR
 corpus counts errors in both arms (`table.unassisted.*` and
 `table.assisted.*`).
 
-- **Every live diff carries the transport note.** All three saved
-  baselines differ from the default transport: code-review recorded `claude-cli`, the
+- **A live diff on the default transport carries a transport note.** All three saved
+  baselines differ from that transport: code-review recorded `claude-cli`, the
   other two recorded none. Deferred alternatives: a control run of the baseline
   model on the default transport, or a re-baseline on it. Tracked with the live
-  enablement in #8388.
+  enablement in #8388. A code-review row on `claude-cli` gets no note, because
+  the names match. The report does not record the payer, so a hub run is still
+  not comparable with that direct-login baseline.
 - **Residual scheme-drift gap.** The 0-match guard fails the run when a pinned
   family matches no catalog id. It does not catch a new naming scheme while old
   ids still match, so a model under the new scheme goes unseen.
