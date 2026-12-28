@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-import adr_checks
 import adr_corpus
+import adr_supersession
 import adr_text as text_module
 import pytest
 from adr_drift_helpers import adr_path, adr_text, commit, kinds, scan, seeded_repo, symlink_or_skip
@@ -341,7 +341,7 @@ def test_edges_lists_one_edge_per_kind_and_number(tmp_path):
 
     (doc,) = adr_corpus.read_docs(survey)
 
-    found = adr_checks.edges(doc)
+    found = adr_supersession.edges(doc)
     assert sorted((e.kind, e.number) for e in found) == [("superseded_by", 5), ("supersedes", 777)]
 
 

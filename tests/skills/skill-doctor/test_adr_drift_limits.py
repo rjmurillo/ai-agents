@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import adr_checks
 import adr_drift
 import adr_history
+import adr_supersession
 import adr_text
 import pytest
 from adr_drift_helpers import kinds, run_cli, scan, seeded_repo, symlink_or_skip
@@ -348,7 +349,7 @@ def test_a_folder_whose_adrs_all_resolve_outside_it_suppresses_the_create_fix(tm
     ("pattern", "line"),
     [
         (adr_text.ADR_REF, "ADR-" + "0" * 200_000 + "x"),
-        (adr_checks.SUPERSEDED_BY_TEXT, "supersed" * 25_000),
+        (adr_supersession.SUPERSEDED_BY_TEXT, "supersed" * 25_000),
         (adr_history.VERB_THEN_ADR, "drop" * 12_500),
         (adr_history.ADR_THEN_VERB, "ADR-" + "0" * 200_000 + "x"),
     ],
