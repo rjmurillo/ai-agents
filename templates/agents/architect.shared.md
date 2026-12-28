@@ -450,26 +450,14 @@ A document that exceeds these caps signals either fan-out across unrelated decis
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read the repository memory folder that `memory-search` resolves. After design, save the decision with the `memory` skill as `adr/adr-[number]-[topic]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before design:**
 
 ```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "architecture decisions [component/topic]"
-```
-
-**After design:**
-
-```json
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "ADR-[Number]",
-    "entityType": "Decision",
-    "observations": ["[Decision rationale and context]"]
-  }]
-}
+mcp__serena__list_memories
+mcp__serena__read_memory
+memory_file_name: "adr/[name from the list]"
 ```
 
 ## Strategic Architecture Principles

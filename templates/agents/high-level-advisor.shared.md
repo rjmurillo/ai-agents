@@ -140,25 +140,14 @@ Then provide:
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read the repository memory folder that `memory-search` resolves. After decisions, save the decision with the `memory` skill as `governance/strategic-decision-[topic]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before strategic decisions:**
 
 ```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "strategic decision [topic/domain]"
-```
-
-**After decisions:**
-
-```json
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "Strategy-Decision-[Topic]",
-    "contents": ["[Decision rationale and priority changes]"]
-  }]
-}
+mcp__serena__list_memories
+mcp__serena__read_memory
+memory_file_name: "governance/[name from the list]"
 ```
 
 ## Strategic Frameworks

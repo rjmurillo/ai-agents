@@ -5,7 +5,6 @@ tools:
   - vscode
   - read
   - edit
-  - cloudmcp-manager/*
   - serena/*
   - memory
 role: strategic

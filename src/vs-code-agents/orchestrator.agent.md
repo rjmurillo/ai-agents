@@ -16,7 +16,6 @@ tools:
   - github/pull_request_read
   - github/actions_list
   - github/actions_get
-  - cloudmcp-manager/*
   - serena/*
 role: coordinator
 ---

@@ -74,7 +74,7 @@ BLOCKER_BEFORE_FILTER = (
     "criterion or mandatory policy, keep it as a Blocker."
 )
 LEARNING_PERSISTENCE_ANCHORS = ("## Memory Protocol",)
-MEMORY_WRITE_TOOLS = ("mcp__serena__write_memory", "memory-create_entities")
+MEMORY_WRITE_TOOLS = ("mcp__serena__write_memory",)
 
 SCRIPT = ROOT / ".claude/skills/retrospective/scripts/run_retrospective.py"
 MODULE_NAME = f"retrospective_owner_findings_{sha1(str(SCRIPT).encode()).hexdigest()[:12]}"
@@ -176,15 +176,18 @@ def test_agent_surfaces_keep_serena_checkout_guard(rel: str) -> None:
 
 @pytest.mark.parametrize("rel", COPILOT_AGENT_FILES)
 def test_copilot_surfaces_name_one_persistence_backend(rel: str) -> None:
-    # The skill references show Claude Code tool names. The Copilot body tells the
-    # agent which tool to use instead, so it never gets two backends.
+    # Serena is the one memory server the repository MCP config starts. A second
+    # backend here names tools an agent cannot call (issue #7986).
     text = _read(rel)
-    assert "use the cloudmcp-manager tool below instead" in text
-    assert "mcp__cloudmcp-manager__memory-create_entities" in text
-    assert "RootCause-{Category}-{NNN}" in text
+    assert "cloudmcp-manager" not in text
+    storage = text.split("## Memory Protocol", maxsplit=1)[1]
+    storage = storage.split("### Copilot overrides for loaded references", maxsplit=1)[0]
+    assert "mcp__serena__write_memory" in storage
+    assert "mcp__serena__edit_memory" in storage
+    assert "RootCause-{Category}-{NNN}" in storage
     # The references run Claude Code commands. The Copilot body keeps its own.
     assert "scripts/validation/traceability.py --strict" in text
-    assert "mcp__cloudmcp-manager__memory-search_nodes" in text
+    assert "`mcp__serena__list_memories`, then `mcp__serena__read_memory`" in text
 
 
 @pytest.mark.parametrize("rel", CLAUDE_AGENT_FILES)

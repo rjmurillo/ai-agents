@@ -20,7 +20,6 @@ tools:
   - github/list_commits
   - github/get_commit
   - perplexity/*
-  - cloudmcp-manager/*
   - serena/*
   - memory
 role: executor
@@ -67,7 +66,7 @@ You have direct access to:
 - **No shell, on any surface**: this agent is granted no shell or `Bash` tool. Enumerate a review through the GitHub read tools or a caller-supplied diff artifact, never through a local command. Do not ask another agent, a hook, or a skill to run one and report the result back as your review; asking the caller to prepare a complete artifact when the one you were given is partial is not the same delegation.
 - **GitHub read tools**: `pull_request_read` (`get_diff`), `get_commit`, `list_commits`, `get_file_contents`, plus the code, secret, and dependency scanning alert tools. Bind a review to a SHA or PR. This is the enumeration path, not a fallback.
 - **TodoWrite**: Track security findings
-- **cloudmcp-manager memory tools**: Security patterns and findings
+- **Serena memory tools**: Security patterns and findings, when Serena is active
 
 ## Reference Loading
 
@@ -403,25 +402,14 @@ Save to: `.project-toolkit/planning/impact-analysis-security-[feature].md`. Read
 
 ## Memory Protocol
 
-Use cloudmcp-manager memory tools directly for cross-session context:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. If it is not, read the repository memory folder that `memory-search` resolves. After assessment, save the finding with the `memory` skill as `security/[component]`. If you cannot run the skill, return the text to the orchestrator.
 
 **Before assessment:**
 
 ```text
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "security patterns vulnerabilities [component]"
-```
-
-**After assessment:**
-
-```json
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "Security-[Component]",
-    "contents": ["[Vulnerabilities found and remediations applied]"]
-  }]
-}
+mcp__serena__list_memories
+mcp__serena__read_memory
+memory_file_name: "security/[component]"
 ```
 
 ## Security Checklist
