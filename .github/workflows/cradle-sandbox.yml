@@ -23,6 +23,9 @@ on:
       - scripts/eval/_cli_child_env.py
       - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
+      - scripts/eval/_claude_gateway.py
+      - scripts/eval/_cli_credentials.py
+      - scripts/eval/_eval_errors.py
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/maintenance/**
@@ -57,6 +60,9 @@ on:
       - scripts/eval/_cli_child_env.py
       - scripts/eval/_cli_transport.py
       - scripts/eval/_durable_process.py
+      - scripts/eval/_claude_gateway.py
+      - scripts/eval/_cli_credentials.py
+      - scripts/eval/_eval_errors.py
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/maintenance/**

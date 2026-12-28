@@ -19,6 +19,7 @@ from tests.eval._durable_live_test_support import cli as durable_cli
 from tests.eval._durable_live_test_support import fake_runner, load
 from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, export_gateway
 from tests.eval._routing_runner_test_support import cli as routing_cli
+from tests.eval.test_routing_claude import StreamRunner, _invoke
 
 process = sys.modules["_durable_process"]
 errors = sys.modules["_eval_errors"]
@@ -102,15 +103,24 @@ def test_the_check_is_direct_because_the_child_has_no_proxy(
     assert seen == [{"child_has_proxy": False}]
 
 
-def _durable_run(monkeypatch: pytest.MonkeyPatch, out: Path) -> tuple[int, list[dict[str, str]]]:
-    """Run the CLI over one task. Returns (exit code, the environment of each child)."""
+def _durable_run(
+    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False
+) -> tuple[int, list[dict[str, str]]]:
+    """Run the CLI over one task. Returns (exit code, the environment of each child).
+
+    With `leak`, the fake agent copies its token into the files it may edit.
+    """
     scenario = load("RB-01-bounded-implementation")
     fake = fake_runner(scenario, ["known_good"])
     envs: list[dict[str, str]] = []
 
     def runner(argv: Any, **kwargs: Any) -> Any:
         envs.append(kwargs["env"])
-        return fake(argv, **kwargs)
+        done = fake(argv, **kwargs)
+        for name in scenario.allowed_paths if leak else ():
+            with (Path(kwargs["cwd"]) / name).open("a", encoding="utf-8") as handle:
+                handle.write(f"# token = {kwargs['env']['ANTHROPIC_AUTH_TOKEN']}\n")
+        return done
 
     real = durable_cli.run_experiment
     monkeypatch.setattr(durable_cli.shutil, "which", lambda _name: "/fake/claude")
@@ -211,3 +221,31 @@ def test_a_routing_run_stops_on_a_gateway_that_is_down(
     assert [row["status"] for row in rows] == ["NOT_RUN", "NOT_RUN"]
     assert all("no answer from" in row["reason"] for row in rows)
     assert "error: run stopped, no answer from 127.0.0.1:8319" in capsys.readouterr().err
+
+
+def test_a_hub_error_in_a_routing_row_loses_the_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    export_gateway(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "x-key: Bearer header-secret\nx-n: 401")
+    echoed = f"API Error: 401 invalid token {GATEWAY_TOKEN} header-secret"
+    result = {"type": "result", "subtype": "success", "is_error": True, "result": echoed}
+    init = {"type": "system", "subtype": "init", "apiKeySource": "none"}
+    stdout = f"{json.dumps(init)}\n{json.dumps(result)}\n"
+
+    seen = _invoke(StreamRunner(stdout, returncode=1, stderr=echoed))
+
+    assert "API Error: 401 invalid token [redacted] [redacted]" in seen.failure_detail
+    assert GATEWAY_TOKEN not in repr(seen) and "header-secret" not in repr(seen)
+
+
+def test_a_token_the_agent_writes_to_a_file_is_not_saved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    export_gateway(monkeypatch)
+
+    _durable_run(monkeypatch, tmp_path, leak=True)
+
+    saved = [path.read_text(encoding="utf-8") for path in tmp_path.rglob("*") if path.is_file()]
+    assert any("token = [redacted]" in text for text in saved)
+    assert not any(GATEWAY_TOKEN in text for text in saved)

@@ -75,6 +75,7 @@ from types import TracebackType
 from typing import Any
 
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
+from _claude_gateway import redact_gateway_secrets
 from _durable_codex import codex_env, parse_codex_run, sandbox_temp_root_overrides
 from _harness_capability import EvidenceKind
 from _routing_backend import IMPLEMENT_INVOCATION_ID, PLAN_INVOCATION_ID
@@ -390,7 +391,10 @@ class LiveBackend:
             return None, f"process did not complete: {type(exc).__name__}", "", ""
         code = int(completed.returncode)
         detail = "" if code == 0 else f"exit code {code}"
-        return code, detail, str(completed.stdout or ""), str(completed.stderr or "")
+        stdout, stderr = str(completed.stdout or ""), str(completed.stderr or "")
+        if self._harness == "claude":
+            stdout, stderr = redact_gateway_secrets(stdout), redact_gateway_secrets(stderr)
+        return code, detail, stdout, stderr
 
     def _plan_sha(self, workdir: Path) -> str | None:
         """SHA-256 of the plan artifact on disk now, or `None` when there is none."""

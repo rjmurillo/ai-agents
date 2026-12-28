@@ -44,6 +44,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from _claude_gateway import redact_gateway_secrets
 from _durable_live import (
     CONTROLS,
     DEFAULT_MAX_TURNS,
@@ -317,7 +318,7 @@ def _run_live(
     out: Path = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     for (control, task_id, repeat), patch in result.patches.items():
-        write_patch(out, control, task_id, repeat, patch)
+        write_patch(out, control, task_id, repeat, redact_gateway_secrets(patch))
     _write_jsonl(out / "invocations.jsonl", [i.summary() for i in result.invocations])
     summary, code = _analyze(result, out)
     summary.update(

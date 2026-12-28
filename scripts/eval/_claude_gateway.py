@@ -40,6 +40,7 @@ __all__ = [
     "endpoint_host",
     "gateway_configured",
     "gateway_preempt",
+    "redact_gateway_secrets",
     "require_reachable_gateway",
     "url_host",
     "usable_base_url",
@@ -83,6 +84,23 @@ def gateway_configured(environ: Mapping[str, str]) -> bool:
 def gateway_preempt(environ: Mapping[str, str]) -> ResolvedCredential | None:
     """The `preempt` source for the Claude credential spec. Carries no secret."""
     return ResolvedCredential(STEP_GATEWAY) if gateway_configured(environ) else None
+
+
+def redact_gateway_secrets(text: str, environ: Mapping[str, str] | None = None) -> str:
+    """`text` without the gateway token and the custom header values.
+
+    A child on the gateway step holds both, so a hub error or the agent under
+    test can repeat them. A part under 8 characters is no credential, and to
+    remove it would damage the text.
+    """
+    env = os.environ if environ is None else environ
+    parts = env.get(AUTH_TOKEN_ENV, "").split()
+    for line in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines():
+        parts += line.partition(":")[2].split()
+    for part in sorted(set(parts), key=len, reverse=True):
+        if len(part) >= 8:
+            text = text.replace(part, "[redacted]")
+    return text
 
 
 def endpoint_host(environ: Mapping[str, str]) -> str:
