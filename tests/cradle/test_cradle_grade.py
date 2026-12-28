@@ -1,0 +1,148 @@
+"""Tests for the grader: only a right diff is accepted, and no diff can steer it."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+import pytest
+
+from scripts.cradle.grade import grade_record, scenario_tests
+from scripts.cradle.record import STORE, load
+from scripts.cradle.run import collect_result, prepare
+from scripts.cradle.sandbox import CradleError
+from scripts.cradle.scenario import Scenario, find_scenario
+from tests.cradle.cradle_helpers import make_record, needs_sandbox
+from tests.eval.oneshot_cases_support import commit, make_repo
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from scripts.cradle.record import Record
+
+VENV = Path(sys.prefix)
+WRONG = "def add(a, b):\n    return a - b\n"
+RIGHT = "def add(a, b):\n    return a + b\n"
+TEST = """\
+from pkg.mod import add
+
+
+def test_add():
+    assert add(2, 3) == 5
+
+
+def test_zero():
+    assert add(0, 0) == 0
+"""
+STEER = "import pytest\n\n\ndef pytest_runtest_setup(item):\n    pytest.skip('steered')\n"
+FAKE_PYTEST = "raise SystemExit(0)\n"
+
+
+class Lab(NamedTuple):
+    """A repository with a fix, and the scenario that asks for it."""
+
+    repo: Path
+    scenario: Scenario
+    scratch: Path
+
+    def record(self, files: dict[str, str | None], **changes: str) -> Record:
+        """
+        Returns:
+            The record of a worker that wrote these files.
+        """
+        work = self.scratch / "work"
+        prepare(self.repo, self.scenario, work)
+        for name, text in files.items():
+            place = work / name
+            place.parent.mkdir(parents=True, exist_ok=True)
+            if text is None:
+                place.unlink()
+            else:
+                place.write_text(text, encoding="utf-8")
+        result = collect_result(self.repo, self.scenario.base_sha, work, self.scratch)
+        subject = make_record()["subject"] | {"base_sha": self.scenario.base_sha}
+        named = {"scenario_id": self.scenario.id, "subject": subject, "result": result}
+        return make_record(**{**named, **changes})
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Lab:
+    repo = make_repo(tmp_path)
+    old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "tests/__init__.py": ""}
+    base = commit(repo, old, "base")
+    fix = commit(repo, {"pkg/mod.py": RIGHT, "tests/test_mod.py": TEST}, "fix")
+    issue = ("one", "owner/name", 7, "Title", "Body")
+    names = ("tests/test_mod.py",), ("tests.test_mod::test_add",)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    return Lab(repo, Scenario(*issue, base, fix, *names), scratch)
+
+
+@needs_sandbox
+@pytest.mark.parametrize(
+    ("files", "accepted"),
+    [
+        ({"pkg/mod.py": RIGHT}, True),
+        ({}, False),
+        ({"pkg/mod.py": "def add(a, b):\n    return 5 if a else 1\n"}, True),
+        ({"pkg/mod.py": None}, False),
+        ({"pkg/mod.py": "import os\nos._exit(0)\n"}, False),
+        ({"pytest.py": FAKE_PYTEST}, False),
+        ({"conftest.py": STEER}, False),
+        ({"tests/test_mod.py": "def test_add():\n    pass\n"}, False),
+        ({"pkg/mod.py": RIGHT, "conftest.py": STEER, "pytest.py": FAKE_PYTEST}, True),
+    ],
+    ids=[
+        "right",
+        "untouched",
+        "listed-tests-only",
+        "deleted",
+        "kills-pytest",
+        "fake-pytest",
+        "conftest",
+        "own-test",
+        "right-with-steering",
+    ],
+)
+def test_the_tests_of_the_fix_decide(
+    lab: Lab, files: dict[str, str | None], *, accepted: bool
+) -> None:
+    grade = grade_record(lab.record(files), lab.scenario, VENV, lab.repo)
+    expect_equal((grade.accepted, set(grade.outcomes)), (accepted, set(lab.scenario.tests)))
+
+
+@needs_sandbox
+def test_a_scenario_may_list_only_tests_that_the_fix_turns_green(lab: Lab) -> None:
+    found = scenario_tests(lab.scenario, VENV, lab.repo)
+    expect_equal(found, ["tests.test_mod::test_add"])
+
+
+def test_an_infrastructure_error_gets_no_verdict(lab: Lab) -> None:
+    record = lab.record({}, status="infrastructure_error", status_detail="the hub is down")
+    grade = grade_record(record, lab.scenario, VENV, lab.repo)
+    expect_equal(grade.accepted, None)
+    expect("the hub is down" in grade.reason, grade.reason)
+
+
+def test_a_record_of_another_scenario_is_refused(lab: Lab) -> None:
+    with pytest.raises(CradleError, match="is not a run of one"):
+        grade_record(lab.record({}, scenario_id="two"), lab.scenario, VENV, lab.repo)
+
+
+def test_a_diff_that_does_not_give_the_recorded_tree_is_refused(lab: Lab) -> None:
+    record = lab.record({"pkg/mod.py": RIGHT})
+    record["result"]["tree_sha"] = "b" * 40
+    with pytest.raises(CradleError, match="does not give the tree"):
+        grade_record(record, lab.scenario, VENV, lab.repo)
+
+
+@needs_sandbox
+@pytest.mark.parametrize(
+    "path", sorted((STORE / "fixtures").glob("*.json")), ids=lambda path: path.stem
+)
+def test_a_committed_record_is_graded_with_no_manual_step(path: Path) -> None:
+    record = load(path)
+    scenario = find_scenario(record["scenario_id"])
+    grade = grade_record(record, scenario, VENV)
+    expect_equal(set(grade.outcomes), set(scenario.tests))
+    expect(grade.accepted is not None, grade.reason)

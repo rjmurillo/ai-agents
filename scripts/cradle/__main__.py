@@ -1,28 +1,36 @@
-"""Check Cradle run records.
+"""Run worker copies in the Cradle, and check and grade their records.
 
 Usage:
     python -m scripts.cradle validate RECORD [RECORD ...]
+    python -m scripts.cradle run SCENARIO [--model M] [--effort E] [--out FILE]
+    python -m scripts.cradle grade RECORD [RECORD ...]
+    python -m scripts.cradle check-scenario SCENARIO
 
-Exit codes: 0 each record is valid, 1 a record is unreadable or invalid, 2 a
-wrong argument.
+Exit codes: 0 done and good, 1 a record is invalid, a run did not complete, a
+diff was not accepted, or a scenario lists a wrong test, 2 bad input or a host
+that cannot do the work.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from scripts.cradle.record import RecordError, load
+from scripts.cradle.grade import grade_record, scenario_tests
+from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
+from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
+from scripts.cradle.sandbox import CradleError
+from scripts.cradle.scenario import find_scenario
+from scripts.oneshot_cases.sandbox import SandboxError
+
+SCRATCH = REPO_ROOT / ".project-toolkit/scratch/cradle"
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m scripts.cradle")
-    commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("validate", help="check records against the format")
-    check.add_argument("records", nargs="+", type=Path)
+def _validate(args: argparse.Namespace) -> int:
     failed = False
-    for path in parser.parse_args(argv).records:
+    for path in args.records:
         try:
             load(path)
         except RecordError as exc:
@@ -31,6 +39,86 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"valid: {path}")
     return int(failed)
+
+
+def _run(args: argparse.Namespace) -> int:
+    subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
+    record = run_scenario(find_scenario(args.scenario), subject, args.venv)
+    out = args.out or SCRATCH / f"{record['run_id']}.json"
+    try:
+        dump(record, out)
+    except RecordError:
+        # The run is paid for, so keep what it said.
+        kept = out.with_suffix(".invalid.json")
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(record), encoding="utf-8")
+        print(f"the invalid record is in {kept}", file=sys.stderr)
+        raise
+    usage = record["usage"]
+    print(f"{record['status']}: {len(record['actions'])} actions, {usage['cost_usd']} USD, {out}")
+    if record["status_detail"]:
+        print(record["status_detail"], file=sys.stderr)
+    return int(record["status"] != "completed")
+
+
+def _grade(args: argparse.Namespace) -> int:
+    failed = False
+    for path in args.records:
+        record = load(path)
+        grade = grade_record(record, find_scenario(record["scenario_id"]), args.venv)
+        verdict = {True: "accepted", False: "rejected", None: "not graded"}[grade.accepted]
+        print(f"{verdict}: {path}: {grade.reason}")
+        failed = failed or not grade.accepted
+    return int(failed)
+
+
+def _check_scenario(args: argparse.Namespace) -> int:
+    scenario = find_scenario(args.scenario)
+    found = scenario_tests(scenario, args.venv)
+    for name in found:
+        print(f"{'listed' if name in scenario.tests else 'not listed'}: {name}")
+    wrong = sorted(set(scenario.tests) - set(found))
+    for name in wrong:
+        print(f"the fix does not turn this test green: {name}", file=sys.stderr)
+    return int(bool(wrong))
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m scripts.cradle")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("validate", help="check records against the format")
+    check.add_argument("records", nargs="+", type=Path)
+    check.set_defaults(act=_validate)
+    run = commands.add_parser("run", help="run a worker copy; this spends model tokens")
+    run.add_argument("scenario")
+    run.add_argument("--model", default="claude-opus-5-6")
+    run.add_argument("--effort", default="high")
+    run.add_argument("--arm", default="baseline")
+    run.add_argument("--attempt", type=int, default=1)
+    run.add_argument("--budget", type=float, default=MAX_BUDGET_USD, help="limit in USD")
+    run.add_argument("--out", type=Path)
+    run.set_defaults(act=_run)
+    grade = commands.add_parser("grade", help="run the tests of the real fix on a record")
+    grade.add_argument("records", nargs="+", type=Path)
+    grade.set_defaults(act=_grade)
+    lists = commands.add_parser("check-scenario", help="find the tests a scenario may list")
+    lists.add_argument("scenario")
+    lists.set_defaults(act=_check_scenario)
+    for command in (run, grade, lists):
+        command.add_argument("--venv", type=Path, default=REPO_ROOT / ".venv")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        return int(args.act(args))
+    except RecordError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except (CradleError, SandboxError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

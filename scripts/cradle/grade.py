@@ -1,0 +1,152 @@
+"""Grade a run record with the tests that shipped with the real fix.
+
+The worker never saw these tests. Its diff is applied to a clean launch base,
+without its changes to test files and test settings, and the tests run in a
+sandbox with no network. The grader reads the record only, so any record in the
+format can be graded, on any host with the repository's history.
+"""
+
+from __future__ import annotations
+
+import base64
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+from scripts.cradle.record import REPO_ROOT, Record
+from scripts.cradle.run import export_files, own_git
+from scripts.cradle.sandbox import CradleError
+from scripts.oneshot_cases import rules
+from scripts.oneshot_cases.grade import is_solution, replace_file, run_tests
+from scripts.oneshot_cases.sandbox import borrow_history, inside, regular_files
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from scripts.cradle.scenario import Scenario
+
+MISSING = "no result"
+
+
+class Grade(NamedTuple):
+    """The verdict on one record. ``accepted`` is None when the run does not count."""
+
+    accepted: bool | None
+    reason: str
+    outcomes: Mapping[str, str]
+
+
+def _graded_tree(
+    repo: Path, scenario: Scenario, changed: Path | None, scratch: Path
+) -> tuple[Path, Path]:
+    """Build the launch base, the solution's source files, and the tests of the fix.
+
+    Returns:
+        The tree to test, and the object store that its git borrows.
+    """
+    tree = scratch / "graded"
+    export_files(repo, scenario.base_sha, tree)
+    # Before the worker's files come in, so none of them can act as a git hook.
+    objects = borrow_history(repo, scenario.base_sha, tree)
+    if changed is not None:
+        before, after = regular_files(tree), regular_files(changed)
+        for path in sorted(before.keys() | after.keys()):
+            if is_solution(path, before):
+                replace_file(after.get(path), inside(tree, path))
+    for path in scenario.test_files:
+        target = inside(tree, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(own_git(repo, "cat-file", "blob", f"{scenario.fix_sha}:{path}"))
+    return tree, objects
+
+
+def run_accept_tests(
+    scenario: Scenario, changed: Path | None, venv: Path, scratch: Path, repo: Path = REPO_ROOT
+) -> dict[str, str]:
+    """Run the tests of the fix on a solution, or on the launch base for None.
+
+    Returns:
+        Every test in the files and its outcome.
+    """
+    tree, objects = _graded_tree(repo, scenario, changed, scratch)
+    return run_tests(venv, tree, scratch / "out", scenario.test_files, objects)
+
+
+def _apply(repo: Path, record: Record, scenario: Scenario, scratch: Path) -> Path:
+    """Rebuild the worker's final files from the diff in the record.
+
+    Returns:
+        The tree with the diff applied.
+
+    Raises:
+        CradleError: The diff does not give the tree that the record names.
+    """
+    result = record["result"]
+    tree = scratch / "solution"
+    export_files(repo, scenario.base_sha, tree)
+    borrow_history(repo, scenario.base_sha, tree)
+    raw = (
+        base64.b64decode(result["diff"])
+        if result["diff_encoding"] == "base64"
+        else result["diff"].encode()
+    )
+    if raw:
+        patch = scratch / "record.patch"
+        patch.write_bytes(raw)
+        # The borrowed index holds no file times yet, and apply takes that for a change.
+        own_git(tree, "update-index", "--refresh")
+        own_git(tree, "apply", "--index", "--whitespace=nowarn", str(patch))
+    if own_git(tree, "write-tree").decode().strip() != result["tree_sha"]:
+        message = f"{record['run_id']}: the diff does not give the tree in the record"
+        raise CradleError(message)
+    return tree
+
+
+def grade_record(record: Record, scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Grade:
+    """Grade one record. An infrastructure error is never a wrong answer.
+
+    Returns:
+        The verdict, and the outcome of each test that must pass.
+
+    Raises:
+        CradleError: The record belongs to another scenario or launch base.
+    """
+    if (record["scenario_id"], record["subject"]["base_sha"]) != (scenario.id, scenario.base_sha):
+        message = f"{record['run_id']} is not a run of {scenario.id} at its launch base"
+        raise CradleError(message)
+    if record["status"] == "infrastructure_error" or record["result"]["diff"] is None:
+        return Grade(None, f"the run does not count: {record['status_detail']}", {})
+    with tempfile.TemporaryDirectory(prefix="cradle-grade-") as folder:
+        scratch = Path(folder)
+        solution = _apply(repo, record, scenario, scratch)
+        found = run_accept_tests(scenario, solution, venv, scratch, repo)
+        # The launch base is the control: it shows whether the diff or the host is at fault.
+        control = scratch / "control"
+        control.mkdir()
+        if not found and not run_accept_tests(scenario, None, venv, control, repo):
+            return Grade(None, "the tests give no results on this host", {})
+    outcomes = {name: found.get(name, MISSING) for name in scenario.tests}
+    failed = [name for name, outcome in outcomes.items() if outcome != rules.PASSED]
+    reason = f"{len(failed)} of {len(outcomes)} tests failed" if failed else "all tests passed"
+    return Grade(not failed, reason, outcomes)
+
+
+def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Sequence[str]:
+    """Find the tests that fail at the launch base and pass with the real fix.
+
+    Returns:
+        Their names. A scenario may list only these.
+    """
+    with tempfile.TemporaryDirectory(prefix="cradle-check-") as folder:
+        scratch = Path(folder)
+        (scratch / "base").mkdir()
+        (scratch / "fixed").mkdir()
+        fix = scratch / "fix"
+        export_files(repo, scenario.fix_sha, fix)
+        base = run_accept_tests(scenario, None, venv, scratch / "base", repo)
+        fixed = run_accept_tests(scenario, fix, venv, scratch / "fixed", repo)
+    return sorted(
+        name
+        for name, outcome in fixed.items()
+        if outcome == rules.PASSED and base.get(name) != rules.PASSED
+    )
