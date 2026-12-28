@@ -32,6 +32,9 @@ A new model has no profile on its first pass, so its first line says "not
 graded". A build adds a profile of each Claude model with 60 sessions, before it
 has a route. Then run `scripts/eval/model_watch.py check --model <id>` to grade it.
 
+`python -m scripts.cradle fidelity` is the second consumer. It grades the records of
+worker copies ([Cradle](../cradle/README.md)) against the baseline of their model pick.
+
 ## Grade a later version
 
 ```bash
