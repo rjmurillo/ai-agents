@@ -35,7 +35,7 @@ Total: 8.43 USD. The cost is the token counts at the list prices per million tok
 
 ## Visibility
 
-`listing-visibility.json` holds what Claude Code 2.1.358 listed. At both caps, in both arms, it showed a description for all 94 entries and no name-only entry. So every scored pair is a pair with both descriptions shown, and the default cell repeats the lifted condition. `visibility-split-*.json` holds the split for each cell.
+`listing-visibility.json` holds what Claude Code 2.1.358 listed. At both caps, in both arms, it showed a description for all 94 entries and no name-only entry. So every scored pair is a pair with both descriptions shown, and the probe saw the same description coverage at both caps. `visibility-split-*.json` holds the split for each cell.
 
 ## What this does not show
 
