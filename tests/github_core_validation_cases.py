@@ -12,6 +12,7 @@ from scripts.github_core import (
     REPO_ROOT_GIT_FAILED,
     REPO_ROOT_NOT_A_REPO,
     REPO_ROOT_OK,
+    assert_valid_body_file,
     error_and_exit,
     is_allowed_body_file_path,
     is_github_name_valid,
@@ -206,8 +207,32 @@ class TestIsSafeFilePath:
             with patch("os.getcwd", return_value=root):
                 assert is_safe_file_path(str(child)) is False
 
-    def test_nul_byte_is_refused_under_a_filesystem_root(self, tmp_path: Path):
+    @pytest.mark.parametrize("base", ["", ".", "{first}/..", "{link}"])
+    def test_base_that_only_resolves_to_a_filesystem_root_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
+    ):
+        """Only a base written as a root counts. The caller did not choose these."""
+        child = tmp_path / "file.txt"
+        child.touch()
+        root = Path(child.resolve().anchor)
+        link = tmp_path / "link"
+        if base == "{link}":
+            try:
+                link.symlink_to(root, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pytest.skip("this host cannot create symlinks")
+        monkeypatch.chdir(root)
+        spelled = base.format(first=root / child.resolve().parts[1], link=link)
+        assert Path(spelled).resolve() == root
+        assert is_safe_file_path(str(child), spelled) is False
+
+    def test_path_that_cannot_be_resolved_is_refused(self, tmp_path: Path):
+        with patch.object(Path, "resolve", side_effect=OSError("loop")):
+            assert is_safe_file_path(str(tmp_path / "x"), str(tmp_path)) is False
+
+    def test_nul_byte_is_refused_for_every_base(self, tmp_path: Path):
         assert is_safe_file_path("a\x00b", tmp_path.resolve().anchor) is False
+        assert is_safe_file_path(str(tmp_path / "a\x00b"), str(tmp_path)) is False
 
     def test_parent_of_the_base_is_outside(self, tmp_path: Path):
         base = tmp_path / "safe"
@@ -250,6 +275,15 @@ class TestIsSafeFilePath:
         ):
             assert str(root) in _candidate_temp_roots()
             assert is_allowed_body_file_path(str(outside)) is False
+
+    @pytest.mark.skipif(not Path("/proc/self/environ").exists(), reason="needs /proc")
+    def test_body_file_check_refuses_proc_under_an_explicit_root(self, tmp_path: Path):
+        body = tmp_path / "body.md"
+        body.touch()
+        assert_valid_body_file(str(body), "/")
+        with pytest.raises(SystemExit) as exc:
+            assert_valid_body_file("/proc/self/environ", "/")
+        assert exc.value.code == 2
 
 
 class TestErrorAndExit:

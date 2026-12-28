@@ -57,20 +57,22 @@ def is_safe_file_path(path: str, allowed_base: str | None = None) -> bool:
         path: The file path to validate.
         allowed_base: Base directory paths must stay within. When ``None``,
             the repository root is used, falling back to the working directory
-            only when git confirms there is no repository. An explicit
-            filesystem root contains every path on it.
+            only when git confirms there is no repository. A filesystem root
+            written as one (``/`` or ``C:\\``) contains every path on it.
 
     Returns:
         True if the resolved path stays within the allowed base. False when the
         containment base cannot be established, because a check that silently
         answers a different question is worse than one that refuses to answer.
-        That includes a default base that is a filesystem root, which bounds
-        nothing and which no caller chose.
+        False also when the base only resolves to a filesystem root (a default,
+        blank or relative base, or a symlink): such a base bounds nothing, and
+        no caller chose it.
     """
-    if _TRAVERSAL_PATTERN.search(path):
+    if "\0" in path or _TRAVERSAL_PATTERN.search(path):
         return False
 
-    is_default_base = allowed_base is None
+    # Read before the default is filled in: only a caller can name a root.
+    named_base = Path(allowed_base) if allowed_base is not None else None
     try:
         if allowed_base is None:
             from .repo import REPO_ROOT_NOT_A_REPO, resolve_repo_root
@@ -87,13 +89,18 @@ def is_safe_file_path(path: str, allowed_base: str | None = None) -> bool:
                 # Git could not answer. The repo root is unknown, not known to
                 # be absent, so there is no base to check containment against.
                 return False
-        resolved_path = str(Path(path).resolve())
+        target = Path(path).resolve()
         base = Path(allowed_base).resolve()
-        if is_default_base and base == Path(base.anchor):
-            return False
-        # join() adds the separator that keeps a sibling such as `base_evil`
-        # out, and adds none to a filesystem root, which already ends in one.
-        return resolved_path == str(base) or resolved_path.startswith(os.path.join(base, ""))
+        if base == Path(base.anchor):
+            # `root` is empty for a Windows base that names only a drive or host.
+            is_named_root = (
+                named_base is not None
+                and bool(named_base.root)
+                and named_base == Path(named_base.anchor)
+            )
+            return is_named_root and target.is_relative_to(base)
+        resolved_path, resolved_base = str(target), str(base)
+        return resolved_path == resolved_base or resolved_path.startswith(resolved_base + os.sep)
     except (OSError, ValueError):
         return False
 
@@ -291,7 +298,10 @@ def assert_valid_body_file(body_file: str, allowed_base: str | None = None) -> N
         error_and_exit(f"Body file not found: {body_file}", 2)
 
     if allowed_base is not None:
-        if not is_safe_file_path(body_file, allowed_base):
+        # A root base contains /proc and /dev, which never hold a body file.
+        if is_pseudo_filesystem_path(Path(body_file).resolve()) or not is_safe_file_path(
+            body_file, allowed_base
+        ):
             error_and_exit(f"Body file path traversal not allowed: {body_file}", 2)
         return
 
