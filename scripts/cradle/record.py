@@ -102,12 +102,14 @@ def _time_problems(record: Record) -> Iterator[str]:
 
 
 def _diff_problems(result: Record) -> Iterator[str]:
-    if result["diff"] is None or result["diff_encoding"] != "base64":
-        return
+    diff, encoding = result["diff"], result["diff_encoding"]
     try:
-        base64.b64decode(result["diff"], validate=True)
+        if diff is not None and encoding == "base64":
+            base64.b64decode(diff, validate=True)
+        elif diff is not None:
+            diff.encode("utf-8")
     except ValueError as exc:
-        yield f"result.diff is not base64: {exc}"
+        yield f"result.diff is not {encoding}: {exc}"
 
 
 def _usage_problems(record: Record) -> Iterator[str]:
@@ -206,11 +208,29 @@ def _layout(record: Record) -> str:
     return "{\n" + ",\n".join(fields) + "\n}\n"
 
 
+def _readable(record: Record) -> Record:
+    """Put a question mark for each half of an emoji in the text that a run shows.
+
+    Returns:
+        The record, with an output and a final message that UTF-8 can hold.
+    """
+
+    def whole(text: str) -> str:
+        return text.encode("utf-8", "replace").decode("utf-8")
+
+    said = record["final_message"]
+    return record | {
+        "final_message": said and whole(said),
+        "actions": [row | {"output": whole(row["output"])} for row in record["actions"]],
+    }
+
+
 def dump(record: Record, path: Path) -> None:
     """Check a record and write it. An invalid record is never written.
 
     A tool can cut its output inside an emoji. The half that is left has no UTF-8
-    form, so it becomes a question mark.
+    form. It becomes a question mark in an output or in the final message, and a
+    JSON escape in each other place, so two ids stay different.
 
     Raises:
         RecordError: The record breaks the format.
@@ -219,8 +239,8 @@ def dump(record: Record, path: Path) -> None:
     if found:
         raise RecordError(path, found)
     try:
-        text = _layout(record)
+        text = _layout(_readable(record))
     except ValueError as exc:
         raise RecordError(path, [str(exc)]) from exc
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8", "replace"))
+    path.write_bytes(text.encode("utf-8", "backslashreplace"))
