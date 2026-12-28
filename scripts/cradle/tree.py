@@ -228,11 +228,14 @@ def entries(root: Path) -> dict[str, Path]:
     return found
 
 
-def put_entry(held: Path, tree: Path, path: str) -> None:
-    """Copy a file or a symlink to a place in ``tree``, through no symlink of the tree.
+def clear_spot(tree: Path, path: str) -> Path:
+    """Make a place in ``tree`` free, through no symlink of the tree.
 
     What is in the way goes: a worker can turn a folder into a file, or a symlink
     into a folder.
+
+    Returns:
+        The free place.
     """
     spot = tree
     *folders, name = Path(path).parts
@@ -245,6 +248,12 @@ def put_entry(held: Path, tree: Path, path: str) -> None:
     if spot.is_dir() and not spot.is_symlink():
         shutil.rmtree(spot)
     spot.unlink(missing_ok=True)
+    return spot
+
+
+def put_entry(held: Path, tree: Path, path: str) -> None:
+    """Copy a file or a symlink to a place in ``tree``."""
+    spot = clear_spot(tree, path)
     if held.is_symlink():
         spot.symlink_to(held.readlink())
     else:
@@ -256,7 +265,8 @@ def collect_result(repo: Path, base_sha: str, workspace: Path, scratch: Path) ->
 
     The worker owned the workspace, its ``.git`` included, so no git command runs
     there: a planted config would run on the host. Files that the ignore rules
-    cover are left out.
+    cover are left out. The files move, because a copy of a worker's caches can
+    fill the disk after the run is paid for.
 
     Returns:
         The ``result`` part of a record.
@@ -266,7 +276,7 @@ def collect_result(repo: Path, base_sha: str, workspace: Path, scratch: Path) ->
     borrow_history(repo, base_sha, tree)
     unlock(workspace)
     for path, held in entries(workspace).items():
-        put_entry(held, tree, path)
+        held.replace(clear_spot(tree, path))
     own_git(tree, "add", "-A")
     changes = ("diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv")
     raw = own_git(tree, *changes, "--binary", "HEAD")

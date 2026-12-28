@@ -23,6 +23,9 @@ uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
 the record is. It exits with 0 when the worker ended its own run, with 1 when it
 did not, and with 2 when the host cannot do the work.
 
+The worker's checkout and its caches are in the temp folder until the run ends. Set
+`TMPDIR` to a folder with room when `/tmp` is almost full.
+
 `grade` puts the worker's diff on the launch base, adds the tests of the real fix,
 and runs them without a network. No model takes part. It exits with 0 when each
 listed test passes.

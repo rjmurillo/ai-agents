@@ -187,6 +187,14 @@ def test_the_result_is_the_tree_that_the_worker_left(
     expect_equal(found, want.split("|") if isinstance(want, str) else want)
 
 
+def test_the_files_move_so_a_large_cache_needs_no_second_place(bench: Bench) -> None:
+    cache = bench.work / "cache.log"
+    cache.write_text("ignored\n", encoding="utf-8")
+    number = cache.stat().st_ino
+    expect_equal(bench.collect()["changed_paths"], [])
+    expect_equal((bench.scratch / "result/cache.log").stat().st_ino, number)
+
+
 def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
     doors = "for door in '>' '<' '<>'; do (eval \"exec 3$door/proc/$$/fd/1\") || echo shut; done"
     done = launch(["sh", "-c", f"echo first; {doors} 2>/dev/null"], "", tmp_path, 10)
