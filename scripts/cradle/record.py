@@ -43,6 +43,7 @@ class RecordError(ValueError):
 
     def __init__(self, path: Path, found: list[str]) -> None:
         super().__init__(f"{path}: {'; '.join(found)}")
+        self.found = found
 
 
 @cache

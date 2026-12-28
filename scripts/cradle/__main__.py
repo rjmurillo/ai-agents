@@ -72,14 +72,23 @@ def _private_place(name: str) -> Path:
 
 
 def _write_new(write: Callable[[Path], None], place: Path) -> None:
-    """Claim a path that does not exist, then write to it. An older record stays whole."""
+    """Write beside a path, then link the whole file to it. An older record stays whole.
+
+    A link never replaces a file, so two runs cannot take the same path.
+
+    Raises:
+        RecordError: The record breaks the format.
+    """
     place.parent.mkdir(parents=True, exist_ok=True)
-    place.touch(exist_ok=False)
-    try:
-        write(place)
-    except BaseException:
-        place.unlink()
-        raise
+    with tempfile.TemporaryDirectory(
+        prefix=".cradle-", dir=place.parent, ignore_cleanup_errors=True
+    ) as folder:
+        whole = Path(folder) / "record"
+        try:
+            write(whole)
+        except RecordError as exc:
+            raise RecordError(place, exc.found) from exc
+        place.hardlink_to(whole)
 
 
 def _write_first(write: Callable[[Path], None], places: Sequence[Callable[[], Path]]) -> Path:
@@ -128,7 +137,7 @@ def _keep(record: Record, out: Path | None) -> Path:
 
 
 def _run(args: argparse.Namespace) -> int:
-    if args.out and args.out.exists():
+    if args.out and args.out.exists(follow_symlinks=False):
         message = f"--out {args.out} exists, and a run never replaces a record"
         raise CradleError(message)
     subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)

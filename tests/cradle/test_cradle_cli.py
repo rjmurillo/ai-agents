@@ -49,7 +49,9 @@ def test_a_paid_run_with_an_invalid_record_is_kept(
     expect_equal(cli.main(["run", KNOWN, "--out", str(out)]), 1)
     kept = out.with_suffix(".invalid.json")
     expect_equal((out.exists(), json.loads(kept.read_text("utf-8"))["status"]), (False, "odd"))
-    expect(str(kept) in capsys.readouterr().err, "the message does not name the file")
+    err = capsys.readouterr().err
+    expect(str(kept) in err, "the message does not name the file")
+    expect(f"{out}: " in err, "the problem does not name the path that the caller gave")
 
 
 def test_a_paid_run_is_kept_when_the_out_file_cannot_be_written(
@@ -121,6 +123,39 @@ def test_a_record_that_came_first_is_never_replaced(
     expect_equal(names, sorted([taken.name, taken.name.replace("one", "one-baseline-1")]))
 
 
+def test_the_path_of_a_record_never_shows_a_part_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "one.json"
+    seen = []
+
+    def watched(record: Record, path: Path) -> None:
+        dump(record, path)
+        seen.append(out.exists())
+
+    fake_run(monkeypatch, make_record())
+    monkeypatch.setattr(cli, "dump", watched)
+    expect_equal(cli.main(["run", KNOWN, "--out", str(out)]), 0)
+    expect_equal((seen, load(out)["status"]), ([False], "completed"))
+    expect_equal([path.name for path in tmp_path.iterdir()], ["one.json"])
+
+
+def test_a_write_that_stops_halfway_leaves_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full_disk(_: Record, path: Path) -> None:
+        path.write_text("part", encoding="utf-8")
+        message = "no space"
+        raise OSError(message)
+
+    fake_run(monkeypatch, make_record())
+    monkeypatch.setattr(cli, "dump", full_disk)
+    monkeypatch.setattr(cli, "SCRATCH", tmp_path)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "none"))
+    expect_equal(cli.main(["run", KNOWN]), 2)
+    expect_equal(list(tmp_path.iterdir()), [])
+
+
 def never_run(*_: str) -> Record:
     message = "the run started"
     raise AssertionError(message)
@@ -134,6 +169,15 @@ def test_an_out_path_that_exists_is_refused_before_the_run(
     (tmp_path / "one.json").write_text("paid", encoding="utf-8")
     expect_equal(cli.main(["run", KNOWN, "--out", str(tmp_path / name)]), 2)
     expect_equal((tmp_path / "one.json").read_text(encoding="utf-8"), "paid")
+
+
+def test_an_out_path_that_is_a_dead_link_is_refused_before_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "run_scenario", never_run)
+    out = tmp_path / "one.json"
+    out.symlink_to(tmp_path / "gone.json")
+    expect_equal(cli.main(["run", KNOWN, "--out", str(out)]), 2)
 
 
 @pytest.mark.parametrize(

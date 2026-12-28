@@ -151,7 +151,9 @@ right.
 cannot change it. `refused_requests` lists the calls that the gateway turned
 down. The token counts in `usage` are the sums of the answered requests, with
 those of subagents. With no answered request, a total is 0 or null. A total is null
-when an answered request has no count.
+when an answered request has no count. A call that had no answer when the run
+ended keeps a null `http_status`, and the totals leave it out. The provider can
+still bill that call, so with such a row a total is a lower limit.
 
 **Result.** `result` compares the final files with `subject.base_sha`. It covers
 committed, staged, and loose changes, and leaves out ignored files. The diff is
