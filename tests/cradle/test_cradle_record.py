@@ -74,6 +74,7 @@ def test_a_full_record_is_valid() -> None:
         ({"actions": [make_action(denied_by="network")]}, "denied_evidence disagree"),
         ({"actions": [make_action(denied_evidence="x")]}, "denied_evidence disagree"),
         ({"actions": [make_action(is_error=True)]}, "a failed action has no inferred exit code"),
+        ({"actions": [make_action(id="main")]}, "an action has the id main"),
         ({"actions": [make_action(actor="toolu_9")]}, "no earlier action started the actor"),
         ({"actions": [make_action(actor="toolu_0")]}, "no earlier action started the actor"),
         (

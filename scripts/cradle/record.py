@@ -73,6 +73,8 @@ def _action_problems(actions: list[Record]) -> Iterator[str]:
     ids = [action["id"] for action in actions]
     if len(ids) != len(set(ids)):
         yield "two actions share one id"
+    if "main" in ids:
+        yield "an action has the id main, which names the main thread"
     actors = {"main"}
     for position, action in enumerate(actions):
         label = f"actions[{position}]"
