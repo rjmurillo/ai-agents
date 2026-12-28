@@ -1,8 +1,9 @@
 # The Cradle
 
 The Cradle runs a copy of a factory worker on a synthetic issue, away from the
-live world, and writes down what the copy did. The tests of the real fix grade that
-record. The fidelity graders will read it too, but none does yet (2026-12-28).
+live world, and writes down what the copy did. Two graders read that record. The tests
+of the real fix say whether the work was right. The [Forge](../forge/README.md) says
+whether the copy behaved like the recorded sessions of its model pick.
 Issue: [#8534](https://github.com/rjmurillo/ai-agents/issues/8534).
 
 This folder holds the scenarios, the record format, and records of real runs.
@@ -16,6 +17,7 @@ and `ANTHROPIC_AUTH_TOKEN` with its token. `~/.claude-hub/settings.json` has bot
 ```bash
 uv run python -m scripts.cradle run issue-7820-non-utf8-skill --budget 5
 uv run python -m scripts.cradle grade .project-toolkit/scratch/cradle/<run>.json
+uv run python -m scripts.cradle fidelity .project-toolkit/scratch/cradle/<run>.json
 ```
 
 `run` spends model tokens. The run in
@@ -45,6 +47,23 @@ holds a socket, and Linux allows about 100 characters for the whole path.
 and runs them without a network. No model takes part. It exits with 0 when each
 listed test passes, with 1 for a rejected, ungraded, or invalid record, and with 2
 for any other bad input or a host that cannot do the work.
+
+`fidelity` compares the records with the Forge's baseline of their model and effort on
+the day of the first run. It counts a record the way the Forge counts a transcript, and
+it uses the Forge's checks and limits. Give it all runs of one arm: it grades them as
+one group. It needs no sandbox, network, or model, and prints the verdict as JSON.
+
+| Verdict | Meaning | Exit code |
+| --- | --- | --- |
+| `same behavior` | No measured check is outside its limit | 0 |
+| `different behavior` | At least one is. `checks` says which | 1 |
+| `too few runs` | Under 60 runs, so under 30 in each half | 1 |
+| `unstable runs` | The earlier runs differ from the later ones. `stability` says how | 1 |
+| `not graded` | Every run ended in an infrastructure error | 1 |
+
+Read the checks of a small group as numbers and not as an answer, because one session
+varies more than the limits allow. Of 23 live sessions of `claude-opus-5-6` at high
+effort (2026-12-26 to 2026-12-28, one host), 12 were outside the limit for the tool mix.
 
 ## What a worker copy can reach
 
@@ -79,8 +98,9 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 
 ## What a run does not show
 
-- That a grade holds for a live worker. No measurement compares the two yet, and the
-  table above lists the tools that a copy lacks.
+- That a grade holds for a live worker. `fidelity` compares behavior and not results,
+  and no pick has the 60 runs yet (2026-12-28). The table above lists the tools that a
+  copy lacks. Live sessions use some of them, so the tool mix can differ for that reason.
 - A worker's work after its pull request opens. The copy has no GitHub.
 - Git hooks, user-level skills, and MCP tools. The copy has none of them.
 - A verdict on a model or a brief. One run is one sample.
