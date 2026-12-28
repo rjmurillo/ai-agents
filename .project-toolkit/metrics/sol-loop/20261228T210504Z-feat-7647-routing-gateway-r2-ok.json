@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/7647-routing-gateway",
+  "completes": "20261228T210122Z-feat-7647-routing-gateway-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 1,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "5d202263ab501dfd6d01c4f9cfee853a54f6e3782a3553fa17ccfaca4f6e46ca",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: standard form encoding can leave a query credential in routing JSONL and stderr",
+      "evidence": "5e3b1a3e7; tests/eval/test_durable_routing_gateway.py (109 focused tests pass, 200000 fuzzed echoes)",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "include WHATWG form serialization among the query credential spellings.",
+      "id": "S1",
+      "line": 158,
+      "outcome": "fixed",
+      "repro": "configure `?key=fixture~query-key` and have a mocked gateway usage-limit error echo `key=fixture%7Equery-key`, as produced by `URLSearchParams`. Both current encoders leave `~` literal",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Splitting auth parameters at commas misses a credential containing a quoted comma",
+      "evidence": "5e3b1a3e7; tests/eval/test_durable_routing_gateway.py (109 focused tests pass, 200000 fuzzed echoes)",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "extract quoted parameter values before splitting on delimiters.",
+      "id": "S4",
+      "line": 131,
+      "outcome": "fixed",
+      "repro": "with the gateway pair set, configure `Authorization: Key token=\"fixture,query-key\"` and have a mocked gateway error echo the complete value `fixture,query-key`. The redactor leaves it intact",
+      "severity": "blocker",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "32a7d5bc1a1ba91de53eea36bf14361878a1557e",
+  "key": "feat/7647-routing-gateway",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T21:05:04Z",
+  "verdict": "CHANGES"
+}
