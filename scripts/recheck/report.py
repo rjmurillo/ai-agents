@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
+from typing import TYPE_CHECKING
 
 from scripts.recheck.check import ERROR, FAIL, FIXED, NEEDS_PERSON, ORDER, PASS, UNCOVERED
 from scripts.recheck.tools import redacted
+
+if TYPE_CHECKING:
+    from scripts.recheck.rows import Row
 
 EVIDENCE_CHARS = 4000
 #: GitHub refuses a comment of more than 65,536 characters.
@@ -15,13 +18,19 @@ VERDICTS = (*ORDER, UNCOVERED, ERROR)
 
 
 def fenced(text: str) -> list[str]:
-    """Return text as a code block that it cannot leave, without tokens."""
+    """
+    Returns:
+        Text as a code block that it cannot leave, without tokens.
+    """
     safe = redacted(text)[:EVIDENCE_CHARS].replace("```", "'''")
     return ["```text", safe, "```"]
 
 
-def open_questions(rows: list[dict[str, Any]]) -> list[str]:
-    """Return the evidence of each result that a person must judge."""
+def open_questions(rows: list[Row]) -> list[str]:
+    """
+    Returns:
+        The evidence of each result that a person must judge.
+    """
     lines = []
     for row in rows:
         notes = [
@@ -35,20 +44,22 @@ def open_questions(rows: list[dict[str, Any]]) -> list[str]:
     return ["", "### Needs a look", *lines] if lines else []
 
 
-def summary(rows: list[dict[str, Any]]) -> str:
-    """Return the pass rate, the cost, one table row per merge, and the open questions."""
+def summary(rows: list[Row]) -> str:
+    """
+    Returns:
+        The pass rate, the cost, one table row per merge, and the open questions.
+    """
     count = Counter(row["verdict"] for row in rows)
     judged = count[PASS] + count[FAIL] + count[FIXED]
     seconds = sum(row["seconds"] for row in rows)
     rate = f"{count[PASS]} of {judged} passed" if judged else "no merge got a verdict"
+    counts = ", ".join(f"{name} {count[name]}" for name in VERDICTS)
+    each = seconds / max(len(rows), 1)
     lines = [
         "## Post-merge recheck",
         "",
-        f"{rate}. Merges read: {len(rows)}. "
-        + ", ".join(f"{name} {count[name]}" for name in VERDICTS)
-        + ".",
-        f"Cost: {seconds:.0f} s of machine time, {seconds / max(len(rows), 1):.0f} s per merge, "
-        "0 model tokens.",
+        f"{rate}. Merges read: {len(rows)}. {counts}.",
+        f"Cost: {seconds:.0f} s of machine time, {each:.0f} s per merge, 0 model tokens.",
         "",
         "| PR | Verdict | Checks | Seconds |",
         "|---|---|---|---|",
@@ -59,28 +70,34 @@ def summary(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines + open_questions(rows))
 
 
-def marker_of(row: dict[str, Any]) -> str:
-    """Return the hidden line that says which merge a comment reports."""
+def marker_of(row: Row) -> str:
+    """
+    Returns:
+        The hidden line that says which merge a comment reports.
+    """
     return f"<!-- post-merge-recheck:{row['merge']} -->"
 
 
-def evidence_comment(row: dict[str, Any]) -> str:
-    """Return the comment that reports a failed recheck; its first line marks the merge."""
-    lines = [
-        marker_of(row),
+def evidence_comment(row: Row) -> str:
+    """
+    Returns:
+        The comment that reports a failed recheck; its first line marks the merge.
+    """
+    result = (
         f"The post-merge recheck of #{row['pr']} (`{row['merge'][:12]}`) failed. The same steps "
-        "passed on the commit before the merge, and they still fail the same way on `main`.",
-    ]
+        "passed on the commit before the merge, and they still fail the same way on `main`."
+    )
+    lines = [marker_of(row), result]
     failed = [check for check in row["checks"] if check["verdict"] == FAIL]
     for check in failed[:CHECKS_SHOWN]:
         text = f"{check['id']} ({check['condition']})\n\n{check['evidence']}"
         lines += ["", *fenced(text)]
     if len(failed) > CHECKS_SHOWN:
         lines += ["", f"{len(failed) - CHECKS_SHOWN} more failed checks are not shown."]
-    lines += [
-        "",
+    source = (
         f"Definitions: `evals/post-merge-recheck/definitions.json` at "
         f"`{row['definitions_from'][:12]}`. "
-        "To run it again, see Use in `evals/post-merge-recheck/README.md`.",
-    ]
+        "To run it again, see Use in `evals/post-merge-recheck/README.md`."
+    )
+    lines += ["", source]
     return "\n".join(lines) + "\n"

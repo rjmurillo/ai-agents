@@ -11,7 +11,7 @@ import re
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from scripts.recheck.check import FAIL
 from scripts.recheck.merges import named_merges
@@ -20,6 +20,8 @@ from scripts.recheck.tools import OutsideError, RecheckError, gh
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from scripts.recheck.rows import Row
 
 #: Only a comment of this account counts as an earlier report. Anyone can post the marker.
 REPORTER = "github-actions[bot]"
@@ -30,8 +32,11 @@ MAX_AGE_DAYS = 30
 TEXTS = ("id", "condition", "verdict", "evidence")
 
 
-def read_rows(path: Path) -> list[dict[str, Any]]:
+def read_rows(path: Path) -> list[Row]:
     """Read the rows of a run.
+
+    Returns:
+        One row per line that is not empty.
 
     Raises:
         RecheckError: The file is not there or is not readable.
@@ -47,14 +52,18 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def is_usable(row: dict[str, Any]) -> bool:
-    """Say whether a row has the fields that the comment needs, with the right types."""
-    checks = row.get("checks")
+def is_usable(row: Row) -> bool:
+    """
+    Returns:
+        Whether a row has the fields that the comment needs, with the right types.
+    """
+    number, checks = row.get("pr"), row.get("checks")
     return (
-        type(row.get("pr")) is int
+        isinstance(number, int)
+        and f"{number}".isdecimal()
         and all(
-            isinstance(row.get(name), str) and COMMIT.match(row[name])
-            for name in ("merge", "definitions_from")
+            isinstance(commit, str) and COMMIT.match(commit)
+            for commit in (row.get("merge"), row.get("definitions_from"))
         )
         and isinstance(checks, list)
         and all(
@@ -65,7 +74,10 @@ def is_usable(row: dict[str, Any]) -> bool:
 
 
 def is_reported(number: int, marker: str) -> bool:
-    """Say whether this workflow commented on the merge before."""
+    """
+    Returns:
+        Whether this workflow commented on the merge before.
+    """
     path = f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=100"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
     return any(
@@ -75,8 +87,11 @@ def is_reported(number: int, marker: str) -> bool:
     )
 
 
-def report_failure(row: dict[str, Any]) -> list[str]:
+def report_failure(row: Row) -> list[str]:
     """Reopen the issues a failed merge closed, once; without one, comment on the merge.
+
+    Returns:
+        Where the reports went; empty when an earlier run made them.
 
     Raises:
         RecheckError: The row is not usable, or names another commit than GitHub does.
@@ -108,8 +123,11 @@ def report_failure(row: dict[str, Any]) -> list[str]:
     return done
 
 
-def report_rows(rows: Iterable[dict[str, Any]]) -> list[str]:
-    """Report each failed merge of a run and return where the reports went.
+def report_rows(rows: Iterable[Row]) -> list[str]:
+    """Report each failed merge of a run.
+
+    Returns:
+        Where the reports went.
 
     Raises:
         RecheckError: There are too many failed rows, or a report did not work. The others

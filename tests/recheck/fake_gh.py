@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypeAlias, cast
+
+if TYPE_CHECKING:
+    from scripts.recheck.rows import Check, Row
+
+Json: TypeAlias = "str | int | float | list[Json] | dict[str, Json] | None"
 
 
-def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> dict[str, Any]:
-    checks = [{"id": "c", "condition": "a restart", "verdict": verdict, "evidence": evidence}]
+def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> Row:
+    checks: list[Check] = [
+        {"id": "c", "condition": "a restart", "verdict": verdict, "evidence": evidence}
+    ]
     return {
         "pr": 9,
         "merge": "a" * 40,
@@ -17,6 +24,14 @@ def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> dict
         "definitions_from": "b" * 40,
         "seconds": 4.0,
     }
+
+
+def changed(whole: Row, change: dict[str, Json]) -> Row:
+    """
+    Returns:
+        A row that can break the declared shape, the way a file from outside can.
+    """
+    return cast("Row", {**whole, **change})
 
 
 class FakeGh:

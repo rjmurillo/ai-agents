@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.recheck.tools import RecheckError, git
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
+
+    from scripts.recheck.rows import RawDefinition, Step
 
 SUITE = "evals/post-merge-recheck"
 DEFINITIONS = f"{SUITE}/definitions.json"
@@ -25,6 +27,8 @@ PROTECTED = (
     "scripts/recheck/",
     "scripts/ci/post_merge_recheck.py",
     "scripts/redact_secrets.py",
+    "scripts/ci/merge_tree_materialization.py",
+    "scripts/cli_exec.py",
     ".github/workflows/post-merge-recheck.yml",
 )
 
@@ -40,7 +44,7 @@ class Definition(NamedTuple):
     touches: tuple[str, ...]
     #: The condition the recheck adds over the pre-merge gates, for the report.
     condition: str
-    steps: tuple[dict[str, Any], ...]
+    steps: tuple[Step, ...]
     workflow: str | None
     #: ``each-file`` skips a file whose text lacks one of these.
     needs_text: tuple[str, ...]
@@ -49,13 +53,19 @@ class Definition(NamedTuple):
 
 
 def changed_files(repo: Path, merge: str) -> list[str]:
-    """Return each path the merge commit changed on ``main``, both sides of a rename."""
+    """
+    Returns:
+        Each path the merge commit changed on ``main``, both sides of a rename.
+    """
     listed = git(repo, "diff", "--name-only", "--no-renames", "-z", f"{merge}^1", merge)
     return [path for path in listed.split("\0") if path]
 
 
 def module_names(paths: Iterable[str]) -> set[str]:
-    """Return each name that can import one of these files, from any folder above it."""
+    """
+    Returns:
+        Each name that can import one of these files, from any folder above it.
+    """
     found = set()
     for path in paths:
         parts = path.removesuffix(".py").removesuffix("/__init__").split("/")
@@ -65,7 +75,10 @@ def module_names(paths: Iterable[str]) -> set[str]:
 
 
 def gone_modules(repo: Path, merge: str) -> set[str]:
-    """Return the names of the modules that the merge removed and that no file has now."""
+    """
+    Returns:
+        The names of the modules that the merge removed and that no file has now.
+    """
     flags = ("--name-only", "--no-renames", "--diff-filter=D", "-z")
     deleted = module_names(git(repo, "diff", *flags, f"{merge}^1", merge).split("\0"))
     if not deleted:
@@ -75,68 +88,86 @@ def gone_modules(repo: Path, merge: str) -> set[str]:
 
 
 def stopped_files(definition: Definition, repo: Path, merge: str, files: list[str]) -> list[str]:
-    """Return each file the definition covers on the parent and not on the merge.
+    """Find the files that a merge took out of a definition.
 
-    The merge deleted it, or took away a text that ``needs_text`` names.
+    The merge deleted the file, or took away a text that ``needs_text`` names.
+
+    Returns:
+        Each file the definition covers on the parent and not on the merge.
     """
 
     def applies(commit: str, path: str) -> bool:
-        if not git(repo, "ls-tree", "--name-only", "-z", commit, "--", path):
-            return False
-        text = git(repo, "show", f"{commit}:{path}") if definition.needs_text else ""
-        return all(part in text for part in definition.needs_text)
+        found = git(repo, "ls-tree", "--name-only", "-z", commit, "--", path)
+        text = git(repo, "show", f"{commit}:{path}") if found and definition.needs_text else ""
+        return bool(found) and all(part in text for part in definition.needs_text)
 
     return [path for path in files if applies(f"{merge}^1", path) and not applies(merge, path)]
 
 
 def is_protected(path: str) -> bool:
-    """Say whether a path holds the recheck itself."""
+    """
+    Returns:
+        Whether a path holds the recheck itself.
+    """
     return any(path == item or path.startswith(item) for item in PROTECTED)
 
 
 def trusted_commit(repo: Path, merge: str, tip: str) -> str:
-    """Return the commit whose definitions check a merge.
+    """Choose the commit that supplies the definitions.
 
     The tip of ``main`` normally has them. A merge that changed the recheck is checked
     with the definitions from before it, so its worker does not write its own check.
+
+    Returns:
+        The commit whose definitions check a merge.
     """
     chosen = f"{merge}^1" if any(map(is_protected, changed_files(repo, merge))) else tip
     return git(repo, "rev-parse", "--verify", f"{chosen}^{{commit}}").strip()
 
 
 def pattern_of(glob: str) -> re.Pattern[str]:
-    """Compile a path glob: ``**/`` crosses folders and may be empty, ``*`` does not cross."""
+    """Compile a path glob: ``**/`` crosses folders and may be empty, ``*`` does not cross.
+
+    Returns:
+        The pattern that matches a whole path.
+    """
     parts = re.split(r"(\*\*/|\*\*|\*)", glob)
     known = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
     return re.compile("".join(known.get(part, re.escape(part)) for part in parts) + r"\Z")
 
 
 def covered(definition: Definition, files: list[str]) -> list[str]:
-    """Return the changed files that a definition covers."""
+    """
+    Returns:
+        The changed files that a definition covers.
+    """
     patterns = [pattern_of(glob) for glob in definition.touches]
     return [path for path in files if any(pattern.match(path) for pattern in patterns)]
 
 
-def read_definition(raw: dict[str, Any]) -> Definition:
+def read_definition(raw: RawDefinition) -> Definition:
     """Check one definition.
+
+    Returns:
+        The checked definition.
 
     Raises:
         RecheckError: A field is missing or has the wrong shape.
     """
     name, kind = raw.get("id"), raw.get("kind")
-    touches, steps = raw.get("touches"), raw.get("steps", [])
+    touches, steps = raw.get("touches"), raw.get("steps", ())
     usable = (
         isinstance(name, str)
         and kind in KINDS
         and isinstance(raw.get("condition"), str)
         and isinstance(touches, list)
         and bool(touches)
-        and isinstance(steps, list)
+        and isinstance(steps, (list, tuple))
         and all(
             isinstance(step, dict)
             and step.get("run")
             and step.get("name")
-            and isinstance(step.get("expect", {}), dict)
+            and ("expect" not in step or isinstance(step["expect"], dict))
             for step in steps
         )
         and (isinstance(raw.get("workflow"), str) if kind == SCHEDULED else bool(steps))
@@ -157,7 +188,9 @@ def read_definition(raw: dict[str, Any]) -> Definition:
 
 
 def load_definitions(repo: Path, commit: str) -> list[Definition]:
-    """Return the definitions that a commit holds.
+    """
+    Returns:
+        The definitions that a commit holds.
 
     Raises:
         RecheckError: The commit has no usable definitions, or an id repeats.

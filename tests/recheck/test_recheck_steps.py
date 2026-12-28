@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.recheck import definitions, steps
-from scripts.recheck.tools import RecheckError
+from scripts.recheck.tools import Done, RecheckError
+from tests.lib.expectations import expect, expect_equal
 from tests.recheck.small_repo import (
     REPO,
     RESTART,
@@ -20,10 +19,17 @@ from tests.recheck.small_repo import (
     suite,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.recheck.rows import RawDefinition
+    from tests.recheck.fake_gh import Json
+
 
 class TestSteps:
-    def test_each_file_runs_only_the_present_files_of_its_sort(self, repo: Repo) -> None:
-        row = {
+    @staticmethod
+    def test_each_file_runs_only_the_present_files_of_its_sort(repo: Repo) -> None:
+        row: RawDefinition = {
             "id": "cold",
             "kind": "each-file",
             "condition": "cold",
@@ -35,11 +41,12 @@ class TestSteps:
         files = ["app/a.py", "app/b.py", "app/gone.py"]
         definition = definitions.read_definition(row)
         found = steps.run_definition(definition, repo.path, commit, files)
-        assert [(item.name, item.problems) for item in found] == [("app/a.py", ())]
+        expect_equal([(item.name, item.problems) for item in found], [("app/a.py", ())])
 
-    def test_late_data_reaches_the_next_process(self, repo: Repo) -> None:
+    @staticmethod
+    def test_late_data_reaches_the_next_process(repo: Repo) -> None:
         show = ["{python}", "-c", "print(open(r'{work}/in').read())"]
-        row = RESTART | {
+        row: RawDefinition = RESTART | {
             "steps": [
                 {"name": "a", "write": {"in": "1"}, "run": show},
                 {
@@ -51,32 +58,46 @@ class TestSteps:
             ]
         }
         found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-        assert [item.problems for item in found] == [(), ()]
+        expect_equal([item.problems for item in found], [(), ()])
 
-    def test_an_input_outside_the_work_folder_is_refused(self, repo: Repo) -> None:
-        row = RESTART | {
+    @staticmethod
+    def test_an_input_outside_the_work_folder_is_refused(repo: Repo) -> None:
+        row: RawDefinition = RESTART | {
             "steps": [{"name": "a", "write": {"../x": "1"}, "run": ["{python}", "-V"]}]
         }
         with pytest.raises(RecheckError, match="leaves the work folder"):
             steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
 
-    def test_a_traceback_fails_a_step_that_exits_zero(self) -> None:
-        done = subprocess.CompletedProcess([], 0, "", steps.TRACEBACK + "\n")
-        assert "it printed a traceback" in steps.problems_of({}, done, "/x")
+    @staticmethod
+    def test_a_traceback_fails_a_step_that_exits_zero() -> None:
+        done = Done(0, "", steps.TRACEBACK + "\n")
+        expect(
+            "it printed a traceback" in steps.problems_of({}, done, "/x"),
+            "the traceback must be a problem",
+        )
 
-    def test_a_token_at_the_cut_does_not_reach_the_evidence(self) -> None:
+    @staticmethod
+    def test_a_token_at_the_cut_does_not_reach_the_evidence() -> None:
         token = "ghp_" + "a1B2" * 9
         output = f"{token} " + "x" * (steps.TAIL_CHARS - 10)
-        done = subprocess.CompletedProcess([], 1, "", output)
-        assert token[-9:] not in "".join(steps.problems_of({}, done, "/x"))
+        done = Done(1, "", output)
+        expect(
+            token[-9:] not in "".join(steps.problems_of({}, done, "/x")),
+            "no part of the token may stay",
+        )
 
-    def test_a_step_gets_no_module_path(self, tmp_path: Path) -> None:
-        assert "PYTHONPATH" not in steps.step_environment(tmp_path)
+    @staticmethod
+    def test_a_step_gets_no_module_path(tmp_path: Path) -> None:
+        expect(
+            "PYTHONPATH" not in steps.step_environment(tmp_path),
+            "the step must not inherit PYTHONPATH",
+        )
 
+    @staticmethod
     @pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shell script")
     @pytest.mark.parametrize("installed", [True, False])
     def test_an_interpreter_with_the_project_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed: bool
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, installed: bool
     ) -> None:
         # Without site packages, no install of this test run can answer.
         start = f"PYTHONPATH='{REPO if installed else tmp_path}' exec '{sys.executable}' -S"
@@ -90,28 +111,30 @@ class TestSteps:
         else:
             steps.refuse_installed_project()
 
-    def test_a_python_that_does_not_answer_is_an_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    @staticmethod
+    def test_a_python_that_does_not_answer_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sys, "executable", "/no/such/python-8520")
         with pytest.raises(RecheckError, match="did not answer"):
             steps.refuse_installed_project()
 
-    def test_a_step_that_hangs_fails(self, repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    @staticmethod
+    def test_a_step_that_hangs_fails(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)
-        row = RESTART | {
+        row: RawDefinition = RESTART | {
             "steps": [{"name": "a", "run": ["{python}", "-c", "import time; time.sleep(9)"]}]
         }
         found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-        assert found[0].problems == ("no result after 0.5 s",)
+        expect_equal(found[0].problems, ("no result after 0.5 s",))
 
-    def test_a_missing_program_is_not_a_failed_change(self, repo: Repo) -> None:
-        row = RESTART | {"steps": [{"name": "a", "run": ["no-such-program-8520"]}]}
+    @staticmethod
+    def test_a_missing_program_is_not_a_failed_change(repo: Repo) -> None:
+        row: RawDefinition = RESTART | {"steps": [{"name": "a", "run": ["no-such-program-8520"]}]}
         with pytest.raises(RecheckError, match="did not start"):
             steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
 
 
 class TestDefinitions:
+    @staticmethod
     @pytest.mark.parametrize(
         ("glob", "path", "hit"),
         [
@@ -124,9 +147,10 @@ class TestDefinitions:
             ("a.py", "a.py\n", False),
         ],
     )
-    def test_globs(self, glob: str, path: str, hit: bool) -> None:
-        assert bool(definitions.pattern_of(glob).match(path)) is hit
+    def test_globs(glob: str, path: str, *, hit: bool) -> None:
+        expect_equal(bool(definitions.pattern_of(glob).match(path)), hit)
 
+    @staticmethod
     @pytest.mark.parametrize(
         "change",
         [
@@ -139,26 +163,32 @@ class TestDefinitions:
             {"kind": "scheduled"},
         ],
     )
-    def test_an_unusable_definition_is_refused(self, change: dict[str, Any]) -> None:
+    def test_an_unusable_definition_is_refused(change: dict[str, Json]) -> None:
         with pytest.raises(RecheckError, match="not usable"):
-            definitions.read_definition(RESTART | change)
+            definitions.read_definition(cast("RawDefinition", {**RESTART, **change}))
 
+    @staticmethod
     @pytest.mark.parametrize("text", ["{", "[]", '{"definitions": 3}', '{"definitions": [3]}'])
-    def test_an_unreadable_file_is_refused(self, repo: Repo, text: str) -> None:
+    def test_an_unreadable_file_is_refused(repo: Repo, text: str) -> None:
         repo.commit({definitions.DEFINITIONS: text})
         with pytest.raises(RecheckError, match="not readable"):
             definitions.load_definitions(repo.path, "HEAD")
 
-    def test_an_id_that_repeats_is_refused(self, repo: Repo) -> None:
+    @staticmethod
+    def test_an_id_that_repeats_is_refused(repo: Repo) -> None:
         repo.commit(suite(RESTART, RESTART))
         with pytest.raises(RecheckError, match="repeats an id"):
             definitions.load_definitions(repo.path, "HEAD")
 
-    def test_the_committed_definitions_point_at_files_that_exist(self) -> None:
+    @staticmethod
+    def test_the_committed_definitions_point_at_files_that_exist() -> None:
         rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
         for row in map(definitions.read_definition, rows["definitions"]):
             for glob in row.touches:
-                assert list(REPO.glob(glob)), f"{row.id}: {glob} matches nothing"
+                expect(list(REPO.glob(glob)), "the glob must match a file")
             if row.workflow:
                 flow = REPO / ".github/workflows" / row.workflow
-                assert "schedule:" in flow.read_text(encoding="utf-8")
+                expect(
+                    "schedule:" in flow.read_text(encoding="utf-8"),
+                    "the workflow must have a schedule",
+                )

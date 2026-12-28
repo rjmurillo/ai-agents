@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from scripts.recheck.check import Merge
 from scripts.recheck.tools import RecheckError, gh
@@ -15,30 +15,41 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
+    from scripts.recheck.rows import PullRequest
+
 LISTED = 500
 FIELDS = "number,author,mergeCommit,mergedAt,closingIssuesReferences"
 
 
 def repository() -> str:
-    """Return the ``owner/name`` of the repository that ``gh`` reads."""
+    """
+    Returns:
+        The ``owner/name`` of the repository that ``gh`` reads.
+    """
     if named := os.environ.get("GH_REPO"):
         return named
     return gh("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner").strip()
 
 
-def merge_of(row: dict[str, Any], home: str) -> Merge:
-    """Read one listed pull request; an issue of another repository is not ours to reopen."""
+def merge_of(row: PullRequest, commit: str, home: str) -> Merge:
+    """Read one listed pull request; an issue of another repository is not ours to reopen.
+
+    Returns:
+        The merge and the issues that it closed here.
+    """
     issues = tuple(
         item["number"]
         for item in row["closingIssuesReferences"]
         if f"{item['repository']['owner']['login']}/{item['repository']['name']}".lower()
         == home.lower()
     )
-    return Merge(row["number"], row["mergeCommit"]["oid"], row["mergedAt"], issues)
+    return Merge(row["number"], commit, row["mergedAt"], issues)
 
 
 def named_merges(numbers: Sequence[int]) -> list[Merge]:
-    """Return the named pull requests.
+    """
+    Returns:
+        The named pull requests.
 
     Raises:
         RecheckError: One of them did not merge.
@@ -46,21 +57,25 @@ def named_merges(numbers: Sequence[int]) -> list[Merge]:
     home = repository()
     found = []
     for number in numbers:
-        row = json.loads(gh("pr", "view", str(number), "--json", FIELDS))
-        if not row["mergeCommit"]:
+        row: PullRequest = json.loads(gh("pr", "view", str(number), "--json", FIELDS))
+        if not (made := row["mergeCommit"]):
             message = f"pull request {number} did not merge"
             raise RecheckError(message)
-        found.append(merge_of(row, home))
+        found.append(merge_of(row, made["oid"], home))
     return found
 
 
 def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -> list[Merge]:
-    """Return a sample of the merges in a window, without the dependency bots.
+    """The order is the hash of the merge commit, so nobody picks the sample.
 
-    The order is the hash of the merge commit, so nobody picks the sample.
+    Returns:
+        A sample of the merges in a window, without the dependency bots.
+
+    Raises:
+        RecheckError: The window holds more merges than one list can.
     """
     start, end = (f"{now - timedelta(days=days):%Y-%m-%d}" for days in (since_days, until_days))
-    listed = json.loads(
+    listed: list[PullRequest] = json.loads(
         gh(
             *("pr", "list", "--state", "merged", "--base", "main", "--limit", str(LISTED)),
             *("--search", f"merged:{start}..{end}", "--json", FIELDS),
@@ -70,6 +85,10 @@ def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -
         message = f"the window holds {LISTED} merges or more; use a shorter one"
         raise RecheckError(message)
     home = repository()
-    merges = [merge_of(row, home) for row in listed if not row["author"].get("is_bot")]
+    merges = [
+        merge_of(row, made["oid"], home)
+        for row in listed
+        if (made := row["mergeCommit"]) and not row["author"].get("is_bot")
+    ]
     merges.sort(key=lambda merge: hashlib.sha256(merge.commit.encode()).hexdigest())
     return merges[:size] if size else merges

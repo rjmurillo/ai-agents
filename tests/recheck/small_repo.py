@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
-from scripts.recheck import check, definitions
+from scripts.recheck import check, definitions, tools
+
+if TYPE_CHECKING:
+    from scripts.recheck.rows import RawDefinition, Row
 
 REPO = Path(__file__).resolve().parents[2]
 COUNTER = """\
@@ -18,7 +20,7 @@ state.write_text("x")
 """
 #: Works in one process only: nothing reaches the home folder.
 FORGETFUL = "print('first')\n"
-RESTART = {
+RESTART: RawDefinition = {
     "id": "restart",
     "kind": "steps",
     "condition": "a restart",
@@ -28,14 +30,14 @@ RESTART = {
         {"name": "restart", "run": ["{python}", "app/job.py"], "expect": {"stdout_has": ["again"]}},
     ],
 }
-COLD = {
+COLD: RawDefinition = {
     "id": "cold",
     "kind": "each-file",
     "condition": "a cold start",
     "touches": ["app/*.py"],
     "steps": [{"name": "{file}", "run": ["{python}", "{file}"]}],
 }
-SCHEDULED = {
+SCHEDULED: RawDefinition = {
     "id": "nightly",
     "kind": "scheduled",
     "condition": "the scheduled run",
@@ -56,9 +58,7 @@ class Repo:
         self.git("config", "commit.gpgsign", "false")
 
     def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(self.path), *args], check=True, capture_output=True, encoding="utf-8"
-        ).stdout.strip()
+        return tools.git(self.path, *args).strip()
 
     def commit(self, files: dict[str, str]) -> str:
         for name, text in files.items():
@@ -70,10 +70,10 @@ class Repo:
         return self.git("rev-parse", "HEAD")
 
 
-def suite(*rows: dict[str, Any]) -> dict[str, str]:
+def suite(*rows: RawDefinition) -> dict[str, str]:
     return {definitions.DEFINITIONS: json.dumps({"definitions": list(rows)})}
 
 
-def judged(repo: Repo, commit: str) -> dict[str, Any]:
+def judged(repo: Repo, commit: str) -> Row:
     merge = check.Merge(7, commit, "2026-12-20T00:00:00Z", (3,))
     return check.check_merge(repo.path, merge, repo.git("rev-parse", "HEAD"))

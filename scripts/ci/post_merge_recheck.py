@@ -24,18 +24,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.recheck.check import (  # noqa: E402
+from scripts.recheck.check import (
     ERROR,
     FAIL,
     NEEDS_PERSON,
@@ -43,36 +40,55 @@ from scripts.recheck.check import (  # noqa: E402
     Merge,
     check_merge,
 )
-from scripts.recheck.definitions import changed_files, is_protected  # noqa: E402
-from scripts.recheck.merges import named_merges, repository, sampled_merges  # noqa: E402
-from scripts.recheck.reopen import read_rows, report_rows  # noqa: E402
-from scripts.recheck.report import summary  # noqa: E402
-from scripts.recheck.steps import (  # noqa: E402
+from scripts.recheck.definitions import changed_files, is_protected
+from scripts.recheck.merges import named_merges, repository, sampled_merges
+from scripts.recheck.reopen import read_rows, report_rows
+from scripts.recheck.report import summary
+from scripts.recheck.steps import (
     clone_at,
     refuse_installed_project,
     step_environment,
 )
-from scripts.recheck.tools import OutsideError, RecheckError, git, redacted, tail  # noqa: E402
+from scripts.recheck.tools import OutsideError, RecheckError, git, redacted, run_process, tail
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from scripts.recheck.rows import Row
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 EXIT_OK, EXIT_FAILED, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
 PARENT_TIMEOUT_SECONDS = 1800
 
 
-def empty_row(merge: Merge, verdict: str, note: str) -> dict[str, Any]:
-    """Return the row of a merge that no definition ran on."""
-    row = {"pr": merge.pr, "merge": merge.commit, "merged_at": merge.merged_at}
-    row |= {"issues": list(merge.issues), "checks": [], "seconds": 0.0}
-    return row | {"verdict": verdict, "note": redacted(note)}
+def empty_row(merge: Merge, verdict: str, note: str) -> Row:
+    """
+    Returns:
+        The row of a merge that no definition ran on.
+    """
+    return {
+        "pr": merge.pr,
+        "merge": merge.commit,
+        "merged_at": merge.merged_at,
+        "issues": list(merge.issues),
+        "checks": [],
+        "seconds": 0.0,
+        "verdict": verdict,
+        "note": redacted(note),
+    }
 
 
-def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:
+def check_with_parent(repo: Path, merge: Merge) -> Row:
     """Judge a merge that changed the recheck with the copy from before it.
 
     The old copy cannot know an intended change of behavior. So its failure is a question
     for a person.
+
+    Returns:
+        The row of the merge.
+
+    Raises:
+        RecheckError: The copy took too long or gave no result.
     """
     with tempfile.TemporaryDirectory(prefix="recheck-parent-") as folder:
         tree = clone_at(repo, f"{merge.commit}^1", Path(folder) / "tree")
@@ -86,18 +102,16 @@ def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:
         if token := os.environ.get("GH_TOKEN"):
             outside["GH_TOKEN"] = token
         try:
-            done = subprocess.run(
-                [sys.executable, str(command), "--pr", str(merge.pr), "--out", str(out)]
-                + ["--repo-root", str(repo.resolve()), "--as-parent"],
+            done = run_process(
+                [
+                    *(sys.executable, str(command), "--pr", str(merge.pr), "--out", str(out)),
+                    *("--repo-root", str(repo.resolve()), "--as-parent"),
+                ],
                 cwd=tree,
                 env=step_environment(Path.home()) | outside,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
                 timeout=PARENT_TIMEOUT_SECONDS,
-                check=False,
             )
-        except subprocess.TimeoutExpired as exc:
+        except TimeoutError as exc:
             message = f"the parent's recheck of pull request {merge.pr} took too long"
             raise RecheckError(message) from exc
         rows = read_rows(out) if out.is_file() else []
@@ -110,12 +124,18 @@ def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:
     row = rows[-1]
     if row.get("verdict") == FAIL:
         note = "the merge also changed the recheck, so the old check can be out of date"
-        row |= {"verdict": NEEDS_PERSON, "note": note}
+        row["verdict"], row["note"] = NEEDS_PERSON, note
     return row
 
 
 def days_or_count(text: str) -> int:
-    """Read a whole number that is not negative."""
+    """
+    Returns:
+        A whole number that is not negative.
+
+    Raises:
+        argparse.ArgumentTypeError: The number is negative.
+    """
     value = int(text)
     if value < 0:
         message = f"{value} is negative"
@@ -124,7 +144,11 @@ def days_or_count(text: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Describe the command line."""
+    """Describe the command line.
+
+    Returns:
+        The parser of this command.
+    """
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -146,8 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> dict[str, Any]:
-    """Check one merge with the copy of the recheck that it could not change."""
+def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> Row:
+    """Check one merge with the copy of the recheck that it could not change.
+
+    Returns:
+        The row of the merge.
+    """
     own = any(map(is_protected, changed_files(repo, merge.commit)))
     if own and not options.as_parent:
         return check_with_parent(repo, merge)
@@ -155,7 +183,11 @@ def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> dict[str
 
 
 def recheck(options: argparse.Namespace) -> int:
-    """Check each merge, write the rows, and print the summary."""
+    """Check each merge, write the rows, and print the summary.
+
+    Returns:
+        The exit code of the worst result.
+    """
     refuse_installed_project()
     repo = options.repo_root
     git(repo, "rev-parse", "--verify", "--quiet", f"{options.tip}^{{commit}}")
@@ -184,7 +216,11 @@ def recheck(options: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the command."""
+    """Run the command.
+
+    Returns:
+        The exit code.
+    """
     parser = build_parser()
     options = parser.parse_args(argv)
     if [bool(options.pr), options.since_days is not None, bool(options.report)].count(True) != 1:

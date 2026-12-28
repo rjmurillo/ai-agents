@@ -8,20 +8,21 @@ a step leaves behind meets the next step the way it does after a restart.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.recheck.definitions import EACH_FILE
-from scripts.recheck.tools import RecheckError, git, redacted
+from scripts.recheck.tools import RecheckError, git, redacted, run_process
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from scripts.recheck.definitions import Definition
+    from scripts.recheck.rows import Expect, Step
+    from scripts.recheck.tools import Done
 
 STEP_TIMEOUT_SECONDS = 60
 TAIL_CHARS = 600
@@ -39,24 +40,33 @@ class StepResult(NamedTuple):
 
 
 def clone_at(repo: Path, commit: str, target: Path) -> Path:
-    """Make a fresh clone of the repository at one commit."""
+    """Make a fresh clone of the repository at one commit.
+
+    Returns:
+        The folder of the clone.
+    """
     git(repo, "clone", "--quiet", "--no-checkout", "--shared", str(repo.resolve()), str(target))
     git(target, "checkout", "--quiet", "--detach", commit)
     return target
 
 
 def fill(text: str, places: Mapping[str, str]) -> str:
-    """Put the run's paths into a step's text."""
+    """Put the run's paths into a step's text.
+
+    Returns:
+        The text with each known name replaced.
+    """
     for name, value in places.items():
         text = text.replace("{" + name + "}", value)
     return text
 
 
 def step_environment(home: Path) -> dict[str, str]:
-    """Return the environment of a step: a clean login on a machine with the tools.
-
-    It sets no ``PYTHONPATH``. A person who starts a command does not have one, and it
+    """It sets no ``PYTHONPATH``. A person who starts a command does not have one, and it
     would hide a command that cannot find its own modules.
+
+    Returns:
+        The environment of a step: a clean login on a machine with the tools.
     """
     kept = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
     return kept | {"HOME": str(home), "USERPROFILE": str(home)}
@@ -74,17 +84,16 @@ def refuse_installed_project() -> None:
     with tempfile.TemporaryDirectory(prefix="recheck-") as folder:
         place = Path(folder)
         try:
-            done = subprocess.run(
+            done = run_process(
                 [sys.executable, "-c", probe],
                 cwd=place,
                 env=step_environment(place),
-                check=False,
                 timeout=STEP_TIMEOUT_SECONDS,
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except OSError as exc:
             message = f"{sys.executable} did not answer: {exc}"
             raise RecheckError(message) from exc
-    if done.returncode:
+    if done.code:
         message = (
             f"{sys.executable} has the project installed, so it cannot judge a clone; "
             "make an environment with `uv sync --no-install-project`"
@@ -92,15 +101,15 @@ def refuse_installed_project() -> None:
         raise RecheckError(message)
 
 
-def write_inputs(step: Mapping[str, Any], places: Mapping[str, str]) -> None:
+def write_inputs(step: Step, places: Mapping[str, str]) -> None:
     """Write or extend the step's input files, which stay inside its work folder.
 
     Raises:
         RecheckError: A path leaves the work folder.
     """
     work = Path(places["work"]).resolve()
-    for key, mode in (("write", "w"), ("append", "a")):
-        for name, text in step.get(key, {}).items():
+    for files, mode in ((step.get("write"), "w"), (step.get("append"), "a")):
+        for name, text in (files or {}).items():
             path = (work / name).resolve()
             if not path.is_relative_to(work):
                 message = f"the input {name!r} leaves the work folder"
@@ -110,28 +119,26 @@ def write_inputs(step: Mapping[str, Any], places: Mapping[str, str]) -> None:
                 handle.write(fill(text, places))
 
 
-def problems_of(
-    expect: Mapping[str, Any], done: subprocess.CompletedProcess[str], folder: str
-) -> list[str]:
+def problems_of(expect: Expect, done: Done, folder: str) -> list[str]:
     """Compare a finished process with what its step expects.
 
     Each run has its own folder. Without the name, two runs of one defect read the same.
+
+    Returns:
+        One line per difference, then the end of the output; empty when there is none.
     """
     found = []
-    wanted = expect.get("exit", 0)
-    if done.returncode != wanted:
-        found.append(f"exit {done.returncode}, expected {wanted}")
+    wanted = expect.get("exit") or 0
+    if done.code != wanted:
+        found.append(f"exit {done.code}, expected {wanted}")
     if TRACEBACK in done.stderr:
         found.append("it printed a traceback")
-    for stream, text in (("stdout", done.stdout), ("stderr", done.stderr)):
-        found += [
-            f"{stream} lacks {part!r}"
-            for part in expect.get(f"{stream}_has", [])
-            if part not in text
-        ]
-        found += [
-            f"{stream} has {part!r}" for part in expect.get(f"{stream}_lacks", []) if part in text
-        ]
+    for stream, text, has, lacks in (
+        ("stdout", done.stdout, expect.get("stdout_has"), expect.get("stdout_lacks")),
+        ("stderr", done.stderr, expect.get("stderr_has"), expect.get("stderr_lacks")),
+    ):
+        found += [f"{stream} lacks {part!r}" for part in has or () if part not in text]
+        found += [f"{stream} has {part!r}" for part in lacks or () if part in text]
     if found:
         # Redact first: a cut token no longer has the shape that the redactor knows.
         text = redacted(done.stderr.strip() or done.stdout.strip()).replace(folder, "{folder}")
@@ -139,37 +146,41 @@ def problems_of(
     return found
 
 
-def run_step(
-    step: Mapping[str, Any], places: Mapping[str, str], environment: Mapping[str, str]
-) -> StepResult:
-    """Run one step as a new process."""
+def run_step(step: Step, places: Mapping[str, str], environment: Mapping[str, str]) -> StepResult:
+    """Run one step as a new process.
+
+    Returns:
+        What was wrong with it, and its time.
+
+    Raises:
+        RecheckError: The process did not start.
+    """
     write_inputs(step, places)
     started = time.monotonic()
-    name = fill(step["name"], places)
+    name, tree = fill(step["name"], places), Path(places["tree"])
     try:
-        done = subprocess.run(
+        done = run_process(
             [fill(part, places) for part in step["run"]],
-            cwd=places["tree"],
-            env=dict(environment),
-            input=fill(step.get("stdin", ""), places),
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
+            cwd=tree,
+            env=environment,
+            stdin=fill(step.get("stdin", ""), places),
             timeout=STEP_TIMEOUT_SECONDS,
-            check=False,
         )
-    except subprocess.TimeoutExpired:
-        problems = [f"no result after {STEP_TIMEOUT_SECONDS} s"]
+    except TimeoutError as exc:
+        problems = [str(exc)]
     except OSError as exc:
         message = f"the step {name!r} did not start: {exc}"
         raise RecheckError(message) from exc
     else:
-        problems = problems_of(step.get("expect", {}), done, str(Path(places["tree"]).parent))
+        problems = problems_of(step.get("expect") or {}, done, str(tree.parent))
     return StepResult(name, tuple(problems), round(time.monotonic() - started, 2))
 
 
 def files_to_run(definition: Definition, tree: Path, files: list[str]) -> list[str]:
-    """Return the files an ``each-file`` definition runs: present, and of the right sort."""
+    """
+    Returns:
+        The files an ``each-file`` definition runs: present, and of the right sort.
+    """
     found = []
     for path in files:
         if not (tree / path).is_file():

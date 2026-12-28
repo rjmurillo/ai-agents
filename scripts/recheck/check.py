@@ -6,7 +6,8 @@ import json
 import re
 import time
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple
+from operator import itemgetter
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.recheck.definitions import (
     SCHEDULED,
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Mapping
     from pathlib import Path
 
+    from scripts.recheck.rows import Check, Judgment, Row, ScheduledRun
     from scripts.recheck.steps import StepResult
 
 PASS, FAIL = "pass", "fail"
@@ -62,24 +64,31 @@ class Merge(NamedTuple):
 
 
 def contains(repo: Path, tip: str, commit: str) -> bool:
-    """Say whether a commit is in the history of another; an unknown tip is not."""
+    """
+    Returns:
+        Whether a commit is in the history of another; an unknown tip is not.
+    """
     try:
         return git(repo, "merge-base", tip, commit).strip() == commit
     except OutsideError:
         return False
 
 
-def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> dict[str, Any]:
+def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> Judgment:
     """Judge the first finished scheduled run on ``main`` that contains the merge.
 
     A run also holds the other merges of that day and depends on the outside world. So a
     failed run is a question for a person, not a verdict on this merge.
+
+    Returns:
+        The verdict and its evidence.
     """
     path = (
         f"repos/{{owner}}/{{repo}}/actions/workflows/{definition.workflow}/runs"
         f"?event=schedule&branch=main&status=completed&per_page={RUNS_READ}"
     )
-    runs = sorted(json.loads(gh("api", path))["workflow_runs"], key=lambda run: run["created_at"])
+    listed: list[ScheduledRun] = json.loads(gh("api", path))["workflow_runs"]
+    runs = sorted(listed, key=itemgetter("created_at"))
     after = [
         run
         for run in runs
@@ -107,39 +116,49 @@ def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> dict[st
 
 
 def shown(results: Iterable[StepResult]) -> str:
-    """Return one line of evidence per step."""
+    """
+    Returns:
+        One line of evidence per step.
+    """
     return "\n".join(f"{item.name}: {'; '.join(item.problems)}" for item in results)
 
 
 def lacks_module(item: StepResult, gone: Container[str]) -> bool:
-    """Say whether a step failed on a module that this environment can lack.
+    """Tell a module that this environment lacks from an import that the merge broke.
 
     Some commands need the installed project or an extra that the recheck does not install.
     It cannot tell such a command from one that lost its own path setup. A module that the
     merge removed is another matter: the merge broke that import.
+
+    Returns:
+        Whether a step failed on a module that this environment can lack.
     """
     names = [name for problem in item.problems for name in MISSING_MODULE.findall(problem)]
     return bool(names) and not any(name in gone for name in names)
 
 
 def signature(item: StepResult) -> tuple[str, ...]:
-    """Return how a step failed: what it expected, and the last line that it printed.
+    """Reduce a failed step to the parts that stay the same in each run.
 
-    A process id, an address, or a time in that line differs in each run, so no number counts.
+    A process id, an address, or a time differs in each run, so no number counts.
+
+    Returns:
+        How a step failed: what it expected, and the last line that it printed.
     """
     last = item.problems[-1].splitlines()[-1]
     return (*item.problems[:-1], VARIES.sub("#", last))
 
 
-def blame(
-    broke: list[StepResult], unknown: list[StepResult], gone: Container[str]
-) -> dict[str, Any]:
+def blame(broke: list[StepResult], unknown: list[StepResult], gone: Container[str]) -> Judgment:
     """Judge new failures that the tip still has.
 
     Args:
         broke: The steps that passed on the parent and failed on the merge.
         unknown: The steps that failed on the merge and that the parent does not have.
         gone: The names of the modules that the merge removed.
+
+    Returns:
+        The verdict and its evidence.
     """
     if clear := [item for item in broke if not lacks_module(item, gone)]:
         return {"verdict": FAIL, "evidence": shown(clear)}
@@ -157,7 +176,7 @@ def check_steps(
     *,
     stopped: bool = False,
     gone: Container[str] = (),
-) -> dict[str, Any] | None:
+) -> Judgment | None:
     """Run a definition on the merge; when a step fails, also on its parent and on the tip.
 
     Args:
@@ -171,16 +190,16 @@ def check_steps(
         The check, or None when the definition applies neither to the merge nor its parent.
     """
     results = run(commit)
-    found: dict[str, Any] = {"steps": len(results)}
+    count = len(results)
     failed = [item for item in results if item.problems]
-    passed = {"verdict": PASS, "evidence": f"{len(results)} steps passed"} | found
+    passed: Judgment = {"verdict": PASS, "evidence": f"{count} steps passed", "steps": count}
     if results and not failed and not stopped:
         return passed
     before = {item.name: bool(item.problems) for item in run(f"{commit}^1")}
     lost = sorted(before.keys() - {item.name for item in results})
     if not failed and not lost:
         return passed if results else None
-    judged = {"verdict": NEEDS_PERSON, "evidence": ""}
+    judged: Judgment = {"verdict": NEEDS_PERSON, "evidence": ""}
     if failed:
         judged = judge(failed, before, partial(run, tip), tip, gone)
     if lost:
@@ -188,7 +207,8 @@ def check_steps(
         judged["evidence"] = f"{names}\n{judged['evidence']}".strip()
         if judged["verdict"] == BROKEN_BEFORE:
             judged["verdict"] = NEEDS_PERSON
-    return judged | found
+    judged["steps"] = count
+    return judged
 
 
 def judge(
@@ -197,13 +217,16 @@ def judge(
     run_tip: Callable[[], list[StepResult]],
     tip: str,
     gone: Container[str],
-) -> dict[str, Any]:
-    """Say whether the merge is to blame for the steps that failed on it.
+) -> Judgment:
+    """Compare the merge with its parent and the tip.
 
-    It is only when the step passed on the parent, failed on the merge, and still fails the
-    same way on the tip.
+    The merge is to blame only when the step passed on the parent, failed on the merge, and
+    still fails the same way on the tip.
+
+    Returns:
+        Whether the merge is to blame for the steps that failed on it.
     """
-    broke = [item for item in failed if before.get(item.name) is False]
+    broke = [item for item in failed if item.name in before and not before[item.name]]
     unknown = [item for item in failed if item.name not in before]
     if not broke and not unknown:
         return {"verdict": BROKEN_BEFORE, "evidence": shown(failed)}
@@ -220,20 +243,27 @@ def judge(
     return {"verdict": FIXED if broke else NEEDS_PERSON, "evidence": evidence}
 
 
-def overall(checks: list[dict[str, Any]]) -> str:
-    """Return the verdict of a merge: one failure fails it, and no check is not a pass."""
+def overall(checks: list[Check]) -> str:
+    """
+    Returns:
+        The verdict of a merge: one failure fails it, and no check is not a pass.
+    """
     found = {check["verdict"] for check in checks}
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)
 
 
-def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> dict[str, Any]:
-    """Recheck one merge with the definitions its author could not change."""
+def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> Row:
+    """Recheck one merge with the definitions its author could not change.
+
+    Returns:
+        The row of the merge.
+    """
     started = time.monotonic()
     files = changed_files(repo, merge.commit)
     gone = gone_modules(repo, merge.commit)
     source = trusted_commit(repo, merge.commit, tip)
     now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
-    checks = []
+    checks: list[Check] = []
     for definition in load_definitions(repo, source):
         hit = covered(definition, files)
         if not hit:
@@ -252,9 +282,12 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
         )
         if found is not None:
             checks.append(
-                {"id": definition.id, "condition": definition.condition}
-                | found
-                | {"seconds": round(time.monotonic() - clock, 1)}
+                {
+                    "id": definition.id,
+                    "condition": definition.condition,
+                    **found,
+                    "seconds": round(time.monotonic() - clock, 1),
+                }
             )
     return {
         "pr": merge.pr,
