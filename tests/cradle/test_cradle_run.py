@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -372,6 +373,7 @@ def fake_worker_record(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     more: str = "",
+    stop: threading.Event | None = None,
 ) -> tuple[Record, Gateway]:
     """Run a script in place of Claude Code, with a fake gateway behind the proxy.
 
@@ -386,9 +388,8 @@ def fake_worker_record(
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a-real-token")
     with serve_gateway() as gateway:
         monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{gateway.port}")
-        record = run_scenario(
-            bench.scenario, Subject("claude-x", "high"), Path(sys.prefix), bench.repo
-        )
+        subject = Subject("claude-x", "high")
+        record = run_scenario(bench.scenario, subject, Path(sys.prefix), bench.repo, stop)
     return record, gateway
 
 
@@ -451,6 +452,17 @@ def test_a_paid_run_is_kept_when_its_stream_is_odd(
     expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
     expect("the stream is unreadable" in record["status_detail"], record["status_detail"])
     expect_equal((len(record["requests"]), record["result"]["changed_paths"]), (1, ["brief.txt"]))
+
+
+@needs_sandbox
+def test_a_stopped_run_gives_a_valid_record(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = threading.Event()
+    stop.set()
+    record = fake_worker_record(bench, tmp_path, monkeypatch, stop=stop)[0]
+    expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
+    expect("Ctrl+C stopped the run" in record["status_detail"], record["status_detail"])
 
 
 @needs_sandbox
