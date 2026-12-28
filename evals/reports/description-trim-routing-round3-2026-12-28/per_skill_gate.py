@@ -30,7 +30,11 @@ evaluate = round2["evaluate"]
 
 
 def main() -> int:
-    """Print the gate table and return the exit code."""
+    """Print the gate table.
+
+    Returns:
+        0 when every changed skill passes, 1 when any fails.
+    """
     base = Path(sys.argv[1])
     changed = sorted(json.loads((base / "changed.json").read_text(encoding="utf-8")))
     pairs = []
