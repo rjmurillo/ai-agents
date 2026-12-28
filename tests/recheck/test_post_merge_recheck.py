@@ -29,10 +29,10 @@ def reference(number: int, name: str = "r") -> dict[str, Json]:
     return {"number": number, "repository": {"name": name, "owner": {"login": "O"}}}
 
 
-def listed(number: int, *issues: int, bot: bool | None = False) -> dict[str, Json]:
+def listed(number: int, *issues: int, bot: bool = False) -> dict[str, Json]:
     return {
         "number": number,
-        "author": None if bot is None else {"is_bot": bot},
+        "author": {"is_bot": bot},
         "mergeCommit": {"oid": f"{number:040x}"},
         "mergedAt": "2026-12-20T00:00:00Z",
         "closingIssuesReferences": [reference(item) for item in issues],
@@ -70,7 +70,7 @@ class TestSample:
 
     @staticmethod
     def test_the_bots_are_out_and_the_order_is_the_hash(monkeypatch: pytest.MonkeyPatch) -> None:
-        rows = [listed(1), listed(2, bot=True), listed(3, 8), listed(4, bot=None)]
+        rows = [listed(1), listed(2, bot=True), listed(3, 8), listed(4) | {"author": None}]
         fake = FakeGh(json.dumps(rows))
         monkeypatch.setattr(merges, "gh", fake)
         found = merges.sampled_merges(14, 7, 0, NOW)
@@ -120,7 +120,7 @@ class TestCommand:
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, verdict: str, code: int
     ) -> None:
         monkeypatch.setattr(command, "check_merge", lambda *_: row(verdict, 3))
-        monkeypatch.setattr(command, "report_rows", lambda _: pytest.fail("not asked to"))
+        monkeypatch.setattr(command, "report_rows", lambda *_: pytest.fail("not asked to"))
         out = tmp_path / "o.jsonl"
         expect_equal(command.main(["--pr", "9", "--out", str(out)]), code)
         expect_equal(json.loads(out.read_text(encoding="utf-8"))["verdict"], verdict)
@@ -131,11 +131,11 @@ class TestCommand:
     ) -> None:
         monkeypatch.setattr(command, "check_merge", lambda *_: pytest.fail("it ran a check"))
         monkeypatch.setattr(
-            reopen, "report_failure", lambda found, places: places.append(f"#{found['pr']}")
+            reopen, "report_failure", lambda _row, merge, places: places.append(f"#{merge.pr}")
         )
         rows = tmp_path / "rows.jsonl"
         rows.write_text(f"{json.dumps(row('fail'))}\n{json.dumps(row())}\n", encoding="utf-8")
-        expect_equal(command.main(["--report", str(rows)]), 0)
+        expect_equal(command.main(["--pr", "9", "--report", str(rows)]), 0)
         expect_equal(capsys.readouterr().out, "reported on #9\n")
 
     @staticmethod
@@ -144,7 +144,7 @@ class TestCommand:
         rows = tmp_path / "rows.jsonl"
         if text is not None:
             rows.write_text(text, encoding="utf-8")
-        expect_equal(command.main(["--report", str(rows)]), 2)
+        expect_equal(command.main(["--pr", "9", "--report", str(rows)]), 2)
 
     @staticmethod
     @pytest.mark.parametrize(
@@ -215,7 +215,7 @@ class TestCommand:
             raise error
 
         monkeypatch.setattr(command, "read_rows", refuse)
-        expect_equal(command.main(["--report", str(tmp_path / "rows.jsonl")]), 2)
+        expect_equal(command.main(["--pr", "9", "--report", str(tmp_path / "r")]), 2)
         expect_equal(capsys.readouterr().err, "error: a\n> ::error::x ## [group]y\n")
 
     @staticmethod
@@ -261,6 +261,7 @@ class TestCommand:
             ["--since-days", "2", "--until-days", "2"],
             ["--since-days", "2", "--sample", "-1"],
             ["--pr", "1", "--report", "rows"],
+            ["--report", "rows"],
         ],
     )
     def test_a_wrong_choice_of_merges_is_a_usage_error(arguments: list[str]) -> None:
@@ -291,20 +292,7 @@ class TestParentCopy:
         monkeypatch.setattr(command, "clone_at", clone)
 
     @staticmethod
-    @pytest.mark.usefixtures("tree")
-    def test_without_a_copy_on_the_parent_the_merge_is_uncovered(tmp_path: Path) -> None:
-        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
-        expect_equal(found["verdict"], "uncovered")
-        expect("its parent has none" in found["note"], repr(found["note"]))
-
-    @staticmethod
-    @pytest.mark.parametrize("writes", [True, False])
-    def test_the_parent_s_copy_gives_the_row(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, writes: bool
-    ) -> None:
-        line = f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(row())!r})"
-        code = "import sys\nfrom pathlib import Path\n" + (line if writes else "")
-
+    def parent_copy(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
         def clone(_repo: Path, _commit: str, target: Path) -> Path:
             script = target / "scripts/ci/post_merge_recheck.py"
             script.parent.mkdir(parents=True)
@@ -312,6 +300,22 @@ class TestParentCopy:
             return target
 
         monkeypatch.setattr(command, "clone_at", clone)
+
+    @staticmethod
+    @pytest.mark.usefixtures("tree")
+    def test_without_a_copy_on_the_parent_the_merge_is_uncovered(tmp_path: Path) -> None:
+        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
+        expect_equal(found["verdict"], "uncovered")
+        expect("its parent has none" in found["note"], repr(found["note"]))
+
+    @pytest.mark.parametrize("writes", [True, False])
+    def test_the_parent_s_copy_gives_the_row(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, writes: bool
+    ) -> None:
+        line = f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(row())!r})"
+        code = "import sys\nfrom pathlib import Path\n" + (line if writes else "")
+
+        self.parent_copy(monkeypatch, code)
         merge = Merge(9, "a" * 40, "t")
         if writes:
             expect_equal(command.check_with_parent(tmp_path, merge, "HEAD"), row())
@@ -319,9 +323,8 @@ class TestParentCopy:
             with pytest.raises(RecheckError, match="gave no result"):
                 command.check_with_parent(tmp_path, merge, "HEAD")
 
-    @staticmethod
     def test_the_parent_s_copy_gets_the_token_the_repository_and_the_tip(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         code = (
             "import json, os, sys\nfrom pathlib import Path\n"
@@ -332,13 +335,7 @@ class TestParentCopy:
             "out.write_text(json.dumps(row | {'note': ' '.join(names)}))\n"
         )
 
-        def clone(_repo: Path, _commit: str, target: Path) -> Path:
-            script = target / "scripts/ci/post_merge_recheck.py"
-            script.parent.mkdir(parents=True)
-            script.write_text(code, encoding="utf-8")
-            return target
-
-        monkeypatch.setattr(command, "clone_at", clone)
+        self.parent_copy(monkeypatch, code)
         monkeypatch.setenv("GH_TOKEN", "stand-in")
         monkeypatch.setenv("GITHUB_TOKEN", "second")
         found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
@@ -347,7 +344,11 @@ class TestParentCopy:
     @staticmethod
     @pytest.mark.usefixtures("tree")
     @pytest.mark.parametrize(
-        "change", [{"pr": 8}, {"merge": "b"}, {"seconds": None}, {"verdict": 1}, {"checks": [1]}]
+        "change",
+        [
+            *({"pr": 8}, {"merge": "b"}, {"seconds": None}, {"checks": [1]}),
+            *({"verdict": 1}, {"verdict": "::error::x"}),
+        ],
     )
     def test_a_row_of_another_merge_or_shape_is_an_error(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: dict[str, Json]
@@ -364,17 +365,10 @@ class TestParentCopy:
         with pytest.raises(RecheckError, match="no usable row"):
             command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
 
-    @staticmethod
     def test_a_parent_s_copy_that_hangs_is_an_error(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        def clone(_repo: Path, _commit: str, target: Path) -> Path:
-            script = target / "scripts/ci/post_merge_recheck.py"
-            script.parent.mkdir(parents=True)
-            script.write_text("import time; time.sleep(9)", encoding="utf-8")
-            return target
-
-        monkeypatch.setattr(command, "clone_at", clone)
+        self.parent_copy(monkeypatch, "import time; time.sleep(9)")
         monkeypatch.setattr(command, "PARENT_TIMEOUT_SECONDS", 0.3)
         with pytest.raises(RecheckError, match="took too long"):
             command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
@@ -496,4 +490,5 @@ class TestParentCopyForReal:
             repr(found["checks"][0]["evidence"]),
         )
         expect_equal((found["verdict"], found["issues"]), ("needs-person", [3]))
+        expect_equal(command.code_of(found), command.EXIT_FAILED)
         expect("also changed the recheck" in found["note"], repr(found["note"]))

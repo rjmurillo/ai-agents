@@ -58,7 +58,8 @@ def counted_as(row: Row) -> str:
 def summary(rows: list[Row]) -> str:
     """
     Returns:
-        The pass rate, the cost, one table row per merge, and the open questions.
+        The pass rate, the cost, one table row per merge, and the open questions, without
+        orders to the runner that prints them.
     """
     count = Counter(map(counted_as, rows))
     judged = count[PASS] + count[FAIL] + count[FIXED]
@@ -78,7 +79,7 @@ def summary(rows: list[Row]) -> str:
     for row in rows:
         checks = ", ".join(f"{check['id']}: {check['verdict']}" for check in row["checks"])
         lines.append(f"| #{row['pr']} | {row['verdict']} | {checks or '-'} | {row['seconds']} |")
-    return "\n".join(lines + open_questions(rows))
+    return no_orders("\n".join(lines + open_questions(rows)))
 
 
 def marker_of(row: Row) -> str:

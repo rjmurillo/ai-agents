@@ -6,15 +6,16 @@ its files: a restart, data that arrives late, a new clone, or the first schedule
 merge that changed the recheck itself is judged by the copy on its parent.
 
 The Python that starts this must not have the project installed. ``--report`` is the other
-half: it reopens the issues of the failed rows and runs no code of a merge.
+half: it reopens the issues of the failed rows and runs no code of a merge. Give it the
+``--pr``, or the window and sample, of the run that wrote the rows. It refuses other merges.
 
 Usage::
 
     python scripts/ci/post_merge_recheck.py --since-days 7 --sample 12 --out rows.jsonl
     python scripts/ci/post_merge_recheck.py --pr 8522 --out rows.jsonl
-    python scripts/ci/post_merge_recheck.py --report rows.jsonl
+    python scripts/ci/post_merge_recheck.py --pr 8522 --report rows.jsonl
 
-Exit codes: 0 no recheck failed, 1 a recheck failed, 2 a definition or argument is not
+Exit codes: 0 no recheck failed, 1 a check failed, 2 a definition or argument is not
 usable, 3 GitHub or git did not answer, 4 ``gh`` has no login. An error on one merge does
 not stop the others; its code is the exit code at the end.
 """
@@ -45,7 +46,7 @@ from scripts.recheck.check import (
 from scripts.recheck.definitions import changed_files, is_protected
 from scripts.recheck.merges import named_merges, repository, sampled_merges
 from scripts.recheck.reopen import has_checks, read_rows, report_rows
-from scripts.recheck.report import summary
+from scripts.recheck.report import VERDICTS, summary
 from scripts.recheck.steps import (
     clone_at,
     refuse_installed_project,
@@ -69,7 +70,8 @@ if TYPE_CHECKING:
     from scripts.recheck.rows import Row
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-EXIT_OK, EXIT_FAILED, EXIT_CONFIG, EXIT_EXTERNAL, EXIT_LOGIN = 0, 1, 2, 3, 4
+EXIT_OK, EXIT_FAILED, EXIT_CONFIG = 0, 1, 2
+EXIT_EXTERNAL, EXIT_LOGIN = 3, 4
 PARENT_TIMEOUT_SECONDS = 1800
 
 
@@ -104,7 +106,7 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
     """Judge a merge that changed the recheck with the copy from before it.
 
     The old copy cannot know an intended change of behavior. So its failure is a question
-    for a person.
+    for a person, and the run is red until then.
 
     Returns:
         The row of the merge.
@@ -144,7 +146,7 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
             raise RecheckError(message)
     row = rows[-1]
     same = (row.get("pr"), row.get("merge")) == (merge.pr, merge.commit)
-    known = isinstance(row.get("verdict"), str) and isinstance(row.get("seconds"), (int, float))
+    known = row.get("verdict") in VERDICTS and isinstance(row.get("seconds"), (int, float))
     if not (same and known and has_checks(row)):
         message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
         raise RecheckError(message)
@@ -208,6 +210,27 @@ def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> Row:
     return check_merge(repo, merge, options.tip)
 
 
+def chosen_merges(options: argparse.Namespace) -> list[Merge]:
+    """
+    Returns:
+        The merges that the arguments name. Both halves of a run ask GitHub for them.
+    """
+    if options.pr:
+        return named_merges(options.pr)
+    window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
+    return sampled_merges(*window)
+
+
+def code_of(row: Row) -> int:
+    """
+    Returns:
+        The exit code of a row. A failed check counts also when a person must judge it.
+    """
+    if FAIL in {row["verdict"], *(check["verdict"] for check in row["checks"])}:
+        return EXIT_FAILED
+    return EXIT_CONFIG if row["verdict"] == ERROR else EXIT_OK
+
+
 def recheck(options: argparse.Namespace) -> int:
     """Check each merge, write the rows, and print the summary.
 
@@ -221,8 +244,7 @@ def recheck(options: argparse.Namespace) -> int:
     repo = options.repo_root
     # Merged code runs from here on, and it could move a branch of this repository.
     options.tip = git(repo, "rev-parse", "--verify", f"{options.tip}^{{commit}}").strip()
-    window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
-    merges = named_merges(options.pr) if options.pr else sampled_merges(*window)
+    merges = chosen_merges(options)
     rows, code = [], EXIT_OK
     try:
         options.out.write_text("", encoding="utf-8")
@@ -237,7 +259,7 @@ def recheck(options: argparse.Namespace) -> int:
             row = empty_row(merge, ERROR, f"{type(exc).__name__}: {exc}")
             row["seconds"] = round(time.monotonic() - started, 1)
             code = max(code, exit_code(exc))
-        code = max(code, {FAIL: EXIT_FAILED, ERROR: EXIT_CONFIG}.get(row["verdict"], EXIT_OK))
+        code = max(code, code_of(row))
         rows.append(row)
         with options.out.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
@@ -258,15 +280,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     parser = build_parser()
     options = parser.parse_args(argv)
-    if [bool(options.pr), options.since_days is not None, bool(options.report)].count(True) != 1:
-        parser.error("give --pr, --since-days, or --report, one of them")
-    if not options.report and not options.out:
-        parser.error("--out is needed")
+    if bool(options.pr) == (options.since_days is not None):
+        parser.error("give --pr or --since-days, one of them")
+    if bool(options.report) == bool(options.out):
+        parser.error("give --out or --report, one of them")
     if options.since_days is not None and options.since_days <= options.until_days:
         parser.error("--since-days must be more than --until-days")
     try:
         if options.report:
-            places = report_rows(read_rows(options.report))
+            places = report_rows(read_rows(options.report), chosen_merges(options))
             print("reported on " + (", ".join(places) or "nothing"))
             return EXIT_OK
         return recheck(options)

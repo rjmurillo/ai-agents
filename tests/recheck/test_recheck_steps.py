@@ -10,6 +10,7 @@ import sys
 from typing import TYPE_CHECKING, cast
 
 import pytest
+import yaml
 
 from scripts.recheck import check, definitions, steps, tools
 from scripts.recheck.steps import StepResult
@@ -312,17 +313,20 @@ class TestErrors:
         repo.commit(suite(RESTART, self.BROKEN))
         merge = repo.commit({"app/job.py": code})
         if verdict:
-            expect_equal(judged(repo, merge)["verdict"], verdict)
+            found = judged(repo, merge)
+            expect_equal(found["verdict"], verdict)
+            expect("no-such-program-8520" in found["note"], repr(found["note"]))
         else:
-            with pytest.raises(RecheckError, match="no-such-program-8520"):
+            with pytest.raises(
+                RecheckError, match=r"^finished restart: pass; .*no-such-program-8520"
+            ):
                 judged(repo, merge)
 
     @staticmethod
     def test_old_definitions_that_nobody_can_read_do_not_hide_a_failure(repo: Repo) -> None:
-        good = suite(RESTART)
-        repo.commit(dict.fromkeys(good, "{"))
+        repo.commit({definitions.DEFINITIONS: "{"})
         merge = repo.commit({"app/job.py": LOSSY})
-        repo.commit(good)
+        repo.commit(suite(RESTART))
         expect_equal(judged(repo, merge)["verdict"], "fail")
 
     @staticmethod
@@ -367,3 +371,46 @@ class TestErrors:
         with pytest.raises(RecheckError, match=r"^a; b$") as caught:
             tools.raise_joined(errors)
         expect_equal(type(caught.value), kind)
+
+
+class TestColdHook:
+    HOOK = ".claude/hooks/Stop/invoke_x.py"
+
+    @pytest.mark.parametrize(
+        ("line", "verdict"),
+        [("[WARNING] x error: KeyError: 'a'", "fail"), ("x: nothing to do", "pass")],
+    )
+    def test_a_hook_that_reports_its_own_crash_is_not_a_pass(
+        self, repo: Repo, line: str, verdict: str
+    ) -> None:
+        known = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
+        cold = next(item for item in known["definitions"] if item["id"] == "cold-hook")
+        code = 'import sys\nif __name__ == "__main__":\n    '
+        repo.commit(suite(cold) | {self.HOOK: f"{code}pass\n"})
+        merge = repo.commit({self.HOOK: f"{code}print({line!r}, file=sys.stderr)\n"})
+        expect_equal(judged(repo, merge)["verdict"], verdict)
+
+
+class TestWorkflow:
+    @staticmethod
+    def commands() -> dict[str, tuple[dict[str, Json], str]]:
+        text = (REPO / ".github/workflows/post-merge-recheck.yml").read_text(encoding="utf-8")
+        jobs = yaml.safe_load(text)["jobs"]
+        return {
+            name: (
+                job["steps"][0]["with"],
+                next(step["run"] for step in job["steps"] if "recheck.py" in step.get("run", "")),
+            )
+            for name, job in jobs.items()
+        }
+
+    def test_both_jobs_name_the_same_merges(self) -> None:
+        window = r"--(?:since-days|until-days|sample) \d+"
+        found = {name: re.findall(window, run) for name, (_, run) in self.commands().items()}
+        expect_equal(len(found["recheck"]), 3)
+        expect_equal(found["report"], found["recheck"])
+
+    def test_the_job_that_runs_merged_code_is_closed_in(self) -> None:
+        guard = self.commands()["recheck"][0]
+        expect_equal(guard["egress-policy"], "block")
+        expect_equal(guard["disable-sudo-and-containers"], True)

@@ -143,8 +143,8 @@ def call(*command: str) -> str:
         The output of a command.
 
     Raises:
-        OutsideError: The command failed or took too long.
-        LoginError: ``gh`` has no login.
+        OutsideError: The command failed or took too long. It is a LoginError when ``gh``
+            has no login.
     """
     shown = " ".join(command[:4])
     try:

@@ -91,7 +91,8 @@ def closed_by(number: int, merge: Merge) -> bool:
             *("-F", f"number={number}", "-f", f"query={CLOSER}"),
         )
     )
-    events = found["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+    issue = found["data"]["repository"]["issue"]
+    events = issue["timelineItems"]["nodes"]
     closer = (events[-1]["closer"] if events else None) or {}
     return closer.get("number") == merge.pr or closer.get("oid") == merge.commit
 

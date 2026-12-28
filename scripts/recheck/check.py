@@ -21,7 +21,7 @@ from scripts.recheck.definitions import (
     trusted_commit,
 )
 from scripts.recheck.steps import run_definition
-from scripts.recheck.tools import OutsideError, collected, gh, git, raise_joined
+from scripts.recheck.tools import OutsideError, collected, gh, git, raise_joined, redacted
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Mapping
@@ -268,14 +268,12 @@ def overall(checks: Iterable[Judgment]) -> str:
 def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> Row:
     """Recheck one merge with the definitions its author could not change.
 
-    When one check stops with an error, the other checks still run, and a failure that they
-    find stands.
+    When one check stops with an error, the other checks still run. A failure that they find
+    stands, and its row names the error. Without a failure the merge ends in the error, which
+    names the checks that finished.
 
     Returns:
         The row of the merge.
-
-    Raises:
-        RecheckError: One check stopped with an error, and no other check failed.
     """
     started = time.monotonic()
     files = changed_files(repo, merge.commit)
@@ -324,8 +322,9 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
             for old in replaced(repo, merge.commit, files, known)
         ]
     if overall(checks) != FAIL:
-        raise_joined(errors)
-    return {
+        finished = [f"{check['id']}: {check['verdict']}" for check in checks]
+        raise_joined(errors, f"finished {', '.join(finished)}; " if finished else "")
+    row: Row = {
         "pr": merge.pr,
         "merge": merge.commit,
         "merged_at": merge.merged_at,
@@ -335,3 +334,6 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
         "checks": checks,
         "seconds": round(time.monotonic() - started, 1),
     }
+    if errors:
+        row["note"] = redacted(f"stopped: {'; '.join(map(str, errors))}")
+    return row

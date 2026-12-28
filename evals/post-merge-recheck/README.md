@@ -12,7 +12,7 @@ environment, and each step is a new process.
 | Kind | Condition | Fails when |
 |---|---|---|
 | `steps` | A restart, and data that arrives after the restart | A step gives another result than the definition expects, or prints a traceback |
-| `each-file` | A cold start of each changed command that builds an `ArgumentParser`, and of each changed hook, two times | The same |
+| `each-file` | A cold start of each changed command that builds an `ArgumentParser`, and of each changed hook, two times, under the paths that the definition names | The same |
 | `scheduled` | The first scheduled run on `main` that contains the merge | Never. A failed run holds other merges too, so it goes to a person |
 
 ## Verdicts
@@ -28,14 +28,15 @@ environment, and each step is a new process.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
 - `pending`: the scheduled run did not happen yet.
 - `uncovered`: no definition applies.
-- `error`: the recheck of this merge stopped. The other merges still run.
+- `error`: the recheck of this merge stopped, and no other check of it failed. The note names
+  the checks that finished. The other merges still run.
 
 The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
 A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
 merge. The summary shows it as `scheduled-run-only`.
-Only `fail` reopens an issue. `fail` and `error` make the run red, and the failure alert
-reports that. The other verdicts are only in the summary of a green run, so a person has to
-read it each week.
+Only `fail` reopens an issue. Three results make the run red, and the failure alert reports
+that: `fail`, `error`, and a failed check of a merge that also changed the recheck. The other
+verdicts are only in the summary of a green run, so a person has to read it each week.
 
 ## Who can change a check
 
@@ -53,7 +54,9 @@ This does not stop a worker who attacks the recheck on purpose:
   names an owner for each of these files, but `main` does not wait for the owner's approval.
 - The code of a merge runs as the same user as the recheck. It could read the token of the
   job, which can only read, or change files that the next merges of the same run use. This
-  also holds for a merge that `main` took back since then, because the sample keeps it.
+  also holds for a merge that `main` took back since then, because the sample keeps it. On
+  the runner that code has no `sudo` and no container, and it reaches only the hosts that
+  the workflow names.
 - A later merge can change a definition before the weekly run reads an earlier merge. The
   recheck uses the new definition, so that a corrected check counts at once. It also adds a
   `needs-person` check that names the command to run the old one.
@@ -77,13 +80,17 @@ uv sync --frozen --extra dev --no-install-project
     --since-days 14 --until-days 7 --sample 40 --out rows.jsonl
 ```
 
-`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
-It does this once per merge when the account of the workflow reports. It refuses more than 40 failed rows and merges older than 30 days, because
-the rows come from a job that ran merged code. Inside those limits a false row can still
-name a merge that the sample did not hold. An issue that a person or another merge closed
-last stays closed. A merge that closed no issue gets the comment on its pull request. The order of the sample is the hash of the merge commit, so nobody picks
-it. The sample holds each merge that a bot did not open, factory work or not, because no field
-of a merge says which one it is.
+`--pr 8522 --report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
+It does this once per merge when the account of the workflow reports. Give it the `--pr`, or
+the window and the sample, of the run that wrote the rows, on the same UTC day. It asks
+GitHub for those merges again and refuses a row of another one, because the rows come from a
+job that ran merged code. A false row can still fail a merge that the sample holds. An issue
+that a person or another merge closed last stays closed. A merge that closed no issue gets
+the comment on its pull request.
+
+The order of the sample is the hash of the merge commit, so nobody picks it. The sample holds
+each merge that a bot did not open, factory work or not, because no field of a merge says
+which one it is.
 
 The [Post-merge Recheck](../../.github/workflows/post-merge-recheck.yml) workflow does this
 each Tuesday for merges that are 8 to 14 days old. By then each weekly job ran on them. One
