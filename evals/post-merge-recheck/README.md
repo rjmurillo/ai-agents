@@ -33,7 +33,8 @@ environment, and each step is a new process.
 The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
 A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
 merge. The summary shows it as `scheduled-run-only`.
-Only `fail` reopens an issue.
+Only `fail` reopens an issue. The other verdicts are only in the summary of the run, which
+stays green. A person has to read it each week.
 
 ## Who can change a check
 
@@ -52,13 +53,17 @@ This does not stop a worker who attacks the recheck on purpose:
 - The code of a merge runs as the same user as the recheck. It could read the token of the
   job, which can only read, or change files that the next merges of the same run use. This
   also holds for a merge that `main` took back since then, because the sample keeps it.
-- A later merge can soften a definition before the weekly run reads an earlier merge. The
-  definitions are those that `main` has on that day, so that a corrected check counts at once.
+- A later merge can change a definition before the weekly run reads an earlier merge. The
+  recheck uses the new definition, so that a corrected check counts at once. It also adds a
+  `needs-person` check that names the command to run the old one.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
 
 ## Use
+
+The recheck runs the code of each merge as you. Run it only where that code can read nothing
+private, or for merges that you trust.
 
 The Python that runs the recheck must not have the project installed, because an installed
 copy would answer for the clone. The command refuses one that does.

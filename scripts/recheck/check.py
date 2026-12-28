@@ -16,6 +16,7 @@ from scripts.recheck.definitions import (
     covered,
     gone_modules,
     load_definitions,
+    replaced,
     stopped_files,
     trusted_commit,
 )
@@ -276,7 +277,8 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
     now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
     checks: list[Check] = []
     unread: list[OutsideError] = []
-    for definition in load_definitions(repo, source):
+    known = load_definitions(repo, source)
+    for definition in known:
         hit = covered(definition, files)
         if not hit:
             continue
@@ -305,6 +307,16 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                     "seconds": round(time.monotonic() - clock, 1),
                 }
             )
+    checks += [
+        {
+            "id": f"{old.id} (old)",
+            "condition": old.condition,
+            "verdict": NEEDS_PERSON,
+            "evidence": "this check changed after the merge; to run the old one: "
+            f"--pr {merge.pr} --tip {merge.commit[:12]}",
+        }
+        for old in replaced(repo, merge.commit, files, known)
+    ]
     if unread and overall(checks) != FAIL:
         message = "; ".join(map(str, unread))
         raise OutsideError(message)

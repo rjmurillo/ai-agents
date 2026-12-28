@@ -293,6 +293,23 @@ class TestTrust:
         expect_equal(row["verdict"], "fail")
 
     @staticmethod
+    @pytest.mark.parametrize(
+        ("later", "code", "verdict"),
+        [
+            (suite(RESTART | {"steps": RESTART["steps"][:1]}), FORGETFUL, "needs-person"),
+            (suite(COLD | {"touches": ["other/*.py"]}), FORGETFUL, "needs-person"),
+            (suite(RESTART | {"condition": "x"}), FORGETFUL, "fail"),
+            (suite(RESTART, COLD), COUNTER + "#\n", "pass"),
+        ],
+    )
+    def test_a_later_merge_cannot_soften_a_check_in_silence(
+        repo: Repo, later: dict[str, str], code: str, verdict: str
+    ) -> None:
+        merge = repo.commit({"app/job.py": code})
+        repo.commit(later)
+        expect_equal(judged(repo, merge)["verdict"], verdict)
+
+    @staticmethod
     def test_a_merge_that_moves_the_definitions_away_is_judged_by_the_old_ones(repo: Repo) -> None:
         repo.git("mv", definitions.DEFINITIONS, "gone.json")
         row = judged(repo, repo.commit({"app/job.py": FORGETFUL}))

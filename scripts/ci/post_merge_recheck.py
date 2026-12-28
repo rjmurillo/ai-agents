@@ -44,7 +44,7 @@ from scripts.recheck.check import (
 )
 from scripts.recheck.definitions import changed_files, is_protected
 from scripts.recheck.merges import named_merges, repository, sampled_merges
-from scripts.recheck.reopen import read_rows, report_rows
+from scripts.recheck.reopen import has_checks, read_rows, report_rows
 from scripts.recheck.report import summary
 from scripts.recheck.steps import (
     clone_at,
@@ -133,8 +133,8 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
             raise RecheckError(message)
     row = rows[-1]
     same = (row.get("pr"), row.get("merge")) == (merge.pr, merge.commit)
-    shapes = (("verdict", str), ("checks", list), ("seconds", (int, float)))
-    if not same or not all(isinstance(row.get(name), kind) for name, kind in shapes):
+    known = isinstance(row.get("verdict"), str) and isinstance(row.get("seconds"), (int, float))
+    if not (same and known and has_checks(row)):
         message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
         raise RecheckError(message)
     if row["verdict"] == FAIL:

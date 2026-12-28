@@ -252,6 +252,18 @@ def read_definition(raw: RawDefinition) -> Definition:
     )
 
 
+def replaced(repo: Path, merge: str, files: list[str], now: list[Definition]) -> list[Definition]:
+    """
+    Returns:
+        The definitions that covered a merge when it landed, and that changed since then.
+    """
+    parent = f"{merge}^1"
+    if not git(repo, "ls-tree", "--name-only", parent, "--", DEFINITIONS):
+        return []
+    old = load_definitions(repo, parent)
+    return [item for item in old if item not in now and covered(item, files)]
+
+
 def load_definitions(repo: Path, commit: str) -> list[Definition]:
     """
     Returns:

@@ -346,7 +346,7 @@ class TestParentCopy:
     @staticmethod
     @pytest.mark.usefixtures("tree")
     @pytest.mark.parametrize(
-        "change", [{"pr": 8}, {"merge": "b" * 40}, {"seconds": None}, {"verdict": ["pass"]}]
+        "change", [{"pr": 8}, {"merge": "b"}, {"seconds": None}, {"verdict": 1}, {"checks": [1]}]
     )
     def test_a_row_of_another_merge_or_shape_is_an_error(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: dict[str, Json]

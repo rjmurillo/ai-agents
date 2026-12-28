@@ -5,44 +5,28 @@
       "id": "nudge-hook-restart",
       "kind": "steps",
       "condition": "restart, and data that arrives after the restart",
-      "touches": [
-        ".claude/hooks/Stop/**",
-        "scripts/failure_classifier/**"
-      ],
+      "touches": [".claude/hooks/Stop/**", "scripts/failure_classifier/**"],
       "steps": [
         {
           "name": "first stop event nudges",
           "write": {
             "session.jsonl": "{\"type\": \"user\", \"promptSource\": \"typed\", \"message\": {\"content\": \"No, that's wrong.\"}}\n"
           },
-          "run": [
-            "{python}",
-            ".claude/hooks/Stop/invoke_reflect_nudge.py"
-          ],
+          "run": ["{python}", ".claude/hooks/Stop/invoke_reflect_nudge.py"],
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "systemMessage",
-              "1 correction"
-            ]
+            "stdout_has": ["systemMessage", "1 correction"]
           }
         },
         {
           "name": "after a restart, the same session stays silent",
-          "run": [
-            "{python}",
-            ".claude/hooks/Stop/invoke_reflect_nudge.py"
-          ],
+          "run": ["{python}", ".claude/hooks/Stop/invoke_reflect_nudge.py"],
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_lacks": [
-              "systemMessage"
-            ],
-            "stderr_has": [
-              "already nudged"
-            ]
+            "stdout_lacks": ["systemMessage"],
+            "stderr_has": ["already nudged"]
           }
         },
         {
@@ -50,40 +34,25 @@
           "append": {
             "session.jsonl": "{\"type\": \"user\", \"promptSource\": \"typed\", \"message\": {\"content\": \"No, try again.\"}}\n"
           },
-          "run": [
-            "{python}",
-            ".claude/hooks/Stop/invoke_reflect_nudge.py"
-          ],
+          "run": ["{python}", ".claude/hooks/Stop/invoke_reflect_nudge.py"],
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "systemMessage",
-              "2 correction"
-            ]
+            "stdout_has": ["systemMessage", "2 correction"]
           }
         },
         {
           "name": "after a second restart, the late correction stays silent",
-          "run": [
-            "{python}",
-            ".claude/hooks/Stop/invoke_reflect_nudge.py"
-          ],
+          "run": ["{python}", ".claude/hooks/Stop/invoke_reflect_nudge.py"],
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_lacks": [
-              "systemMessage"
-            ],
-            "stderr_has": [
-              "already nudged"
-            ]
+            "stdout_lacks": ["systemMessage"],
+            "stderr_has": ["already nudged"]
           }
         }
       ],
-      "needs_files": [
-        ".claude/hooks/Stop/invoke_reflect_nudge.py"
-      ]
+      "needs_files": [".claude/hooks/Stop/invoke_reflect_nudge.py"]
     },
     {
       "id": "hook-dispatch-restart",
@@ -111,10 +80,7 @@
           "stdin": "{\"hook_event_name\": \"Stop\", \"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "systemMessage",
-              "1 correction"
-            ]
+            "stdout_has": ["systemMessage", "1 correction"]
           }
         },
         {
@@ -129,36 +95,23 @@
           "stdin": "{\"hook_event_name\": \"Stop\", \"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_lacks": [
-              "systemMessage"
-            ],
-            "stderr_has": [
-              "already nudged"
-            ]
+            "stdout_lacks": ["systemMessage"],
+            "stderr_has": ["already nudged"]
           }
         }
       ],
-      "needs_files": [
-        ".claude/hooks/invoke_dispatch_claude.py"
-      ]
+      "needs_files": [".claude/hooks/invoke_dispatch_claude.py"]
     },
     {
       "id": "cold-hook",
       "kind": "each-file",
       "condition": "a new process on a new clone, with an empty home folder, two times",
-      "touches": [
-        ".claude/hooks/*/invoke_*.py"
-      ],
-      "needs_text": [
-        "__main__"
-      ],
+      "touches": [".claude/hooks/*/invoke_*.py"],
+      "needs_text": ["__main__"],
       "steps": [
         {
           "name": "{file} (start)",
-          "run": [
-            "{python}",
-            "{file}"
-          ],
+          "run": ["{python}", "{file}"],
           "stdin": "{}",
           "expect": {
             "exit": 0
@@ -166,10 +119,7 @@
         },
         {
           "name": "{file} (restart)",
-          "run": [
-            "{python}",
-            "{file}"
-          ],
+          "run": ["{python}", "{file}"],
           "stdin": "{}",
           "expect": {
             "exit": 0
@@ -189,37 +139,22 @@
         "src/claude/skills/*/scripts/**/*.py",
         "src/hermes/**/scripts/**/*.py"
       ],
-      "needs_text": [
-        "ArgumentParser(",
-        "__main__"
-      ],
+      "needs_text": ["ArgumentParser(", "__main__"],
       "steps": [
         {
           "name": "{file} (start)",
-          "run": [
-            "{python}",
-            "{file}",
-            "--help"
-          ],
+          "run": ["{python}", "{file}", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         },
         {
           "name": "{file} (restart)",
-          "run": [
-            "{python}",
-            "{file}",
-            "--help"
-          ],
+          "run": ["{python}", "{file}", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         }
       ]
@@ -228,172 +163,101 @@
       "id": "forge-command",
       "kind": "steps",
       "condition": "the package's command as a new process, two times",
-      "touches": [
-        "scripts/forge/**",
-        ".project-toolkit/factory/forge/**"
-      ],
+      "touches": ["scripts/forge/**", ".project-toolkit/factory/forge/**"],
       "steps": [
         {
           "name": "start",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.forge",
-            "list"
-          ],
+          "run": ["{python}", "-m", "scripts.forge", "list"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "sessions="
-            ]
+            "stdout_has": ["sessions="]
           }
         },
         {
           "name": "restart",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.forge",
-            "list"
-          ],
+          "run": ["{python}", "-m", "scripts.forge", "list"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "sessions="
-            ]
+            "stdout_has": ["sessions="]
           }
         }
       ],
-      "needs_files": [
-        "scripts/forge/__main__.py"
-      ]
+      "needs_files": ["scripts/forge/__main__.py"]
     },
     {
       "id": "friction-judge-command",
       "kind": "steps",
       "condition": "the package's command as a new process, two times",
-      "touches": [
-        "scripts/friction_judge/**"
-      ],
+      "touches": ["scripts/friction_judge/**"],
       "steps": [
         {
           "name": "start",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.friction_judge",
-            "--help"
-          ],
+          "run": ["{python}", "-m", "scripts.friction_judge", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         },
         {
           "name": "restart",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.friction_judge",
-            "--help"
-          ],
+          "run": ["{python}", "-m", "scripts.friction_judge", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         }
       ],
-      "needs_files": [
-        "scripts/friction_judge/__main__.py"
-      ]
+      "needs_files": ["scripts/friction_judge/__main__.py"]
     },
     {
       "id": "violations-ledger-command",
       "kind": "steps",
       "condition": "the package's command as a new process, two times",
-      "touches": [
-        "scripts/factory/**",
-        ".project-toolkit/factory/violations*"
-      ],
+      "touches": ["scripts/factory/**", ".project-toolkit/factory/violations*"],
       "steps": [
         {
           "name": "start",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.factory.violations_ledger"
-          ],
+          "run": ["{python}", "-m", "scripts.factory.violations_ledger"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "OK:"
-            ]
+            "stdout_has": ["OK:"]
           }
         },
         {
           "name": "restart",
-          "run": [
-            "{python}",
-            "-m",
-            "scripts.factory.violations_ledger"
-          ],
+          "run": ["{python}", "-m", "scripts.factory.violations_ledger"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "OK:"
-            ]
+            "stdout_has": ["OK:"]
           }
         }
       ],
-      "needs_files": [
-        "scripts/factory/violations_ledger.py"
-      ]
+      "needs_files": ["scripts/factory/violations_ledger.py"]
     },
     {
       "id": "improvement-loop-command",
       "kind": "steps",
       "condition": "the package's command as a new process, two times",
-      "touches": [
-        "scripts/factory/loop_*.py",
-        "scripts/factory/improvement_loop.py"
-      ],
+      "touches": ["scripts/factory/loop_*.py", "scripts/factory/improvement_loop.py"],
       "steps": [
         {
           "name": "start",
-          "run": [
-            "{python}",
-            "scripts/factory/improvement_loop.py",
-            "--help"
-          ],
+          "run": ["{python}", "scripts/factory/improvement_loop.py", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         },
         {
           "name": "restart",
-          "run": [
-            "{python}",
-            "scripts/factory/improvement_loop.py",
-            "--help"
-          ],
+          "run": ["{python}", "scripts/factory/improvement_loop.py", "--help"],
           "expect": {
             "exit": 0,
-            "stdout_has": [
-              "usage:"
-            ]
+            "stdout_has": ["usage:"]
           }
         }
       ],
-      "needs_files": [
-        "scripts/factory/improvement_loop.py"
-      ]
+      "needs_files": ["scripts/factory/improvement_loop.py"]
     },
     {
       "id": "scheduled-agent-metrics",

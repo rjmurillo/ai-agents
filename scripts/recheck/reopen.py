@@ -53,12 +53,24 @@ def read_rows(path: Path) -> list[Row]:
     return rows
 
 
+def has_checks(row: Row) -> bool:
+    """
+    Returns:
+        Whether a row has a list of checks with the texts that a report needs.
+    """
+    checks = row.get("checks")
+    return isinstance(checks, list) and all(
+        isinstance(check, dict) and all(isinstance(check.get(name), str) for name in TEXTS)
+        for check in checks
+    )
+
+
 def is_usable(row: Row) -> bool:
     """
     Returns:
         Whether a row has the fields that the comment needs, with the right types.
     """
-    number, checks = row.get("pr"), row.get("checks")
+    number = row.get("pr")
     return (
         isinstance(number, int)
         and f"{number}".isdecimal()
@@ -66,11 +78,7 @@ def is_usable(row: Row) -> bool:
             isinstance(commit, str) and COMMIT.match(commit)
             for commit in (row.get("merge"), row.get("definitions_from"))
         )
-        and isinstance(checks, list)
-        and all(
-            isinstance(check, dict) and all(isinstance(check.get(name), str) for name in TEXTS)
-            for check in checks
-        )
+        and has_checks(row)
     )
 
 

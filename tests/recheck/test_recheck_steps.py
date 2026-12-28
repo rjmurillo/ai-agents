@@ -212,6 +212,13 @@ class TestDefinitions:
             definitions.load_definitions(repo.path, "HEAD")
 
     @staticmethod
+    def test_a_merge_from_before_the_definitions_has_no_old_check(tmp_path: Path) -> None:
+        empty = Repo(tmp_path / "empty")
+        empty.commit({"a": "1"})
+        merge = empty.commit({"a": "2"})
+        expect_equal(definitions.replaced(empty.path, merge, ["a"], []), [])
+
+    @staticmethod
     def test_the_committed_definitions_point_at_files_that_exist() -> None:
         rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
         for row in map(definitions.read_definition, rows["definitions"]):

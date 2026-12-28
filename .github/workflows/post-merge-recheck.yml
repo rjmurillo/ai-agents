@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Merged code could change a cache that other jobs read, so this job has none.
+      # Merged code could change a cache that other jobs read, so this step saves none.
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
