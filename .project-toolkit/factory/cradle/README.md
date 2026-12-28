@@ -59,10 +59,12 @@ A run in which a second model answered, such as a cheaper subagent, does not cou
 record does not say which model made a tool call. `not_counted` names each such run and
 the reason. A run with an infrastructure error does not count either.
 
-One run that does not count makes its group `not gradeable`. A worker can take its own
-run out, for example when it stops its harness, so the runs that are left are a
-selection. `status_detail` in the record says what ended the run. When the host caused
-it, run that attempt again and give the command the new record in its place.
+One run that does not count keeps its group from an answer, whatever the other runs
+show. A worker can take its own run out, for example when it stops its harness, so the
+runs that are left are a selection. `status_detail` in the record is a hint and no proof,
+because a worker can shape it. Look for the cause on the host. Only when the host caused
+it, replace the run with a new attempt. Keep the old record, and report how many runs
+you replaced: the verdict does not show it.
 
 | Verdict | Meaning | Exit code |
 | --- | --- | --- |
