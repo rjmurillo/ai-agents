@@ -84,7 +84,7 @@ def _create_github(
     done = _run_create(argv, ctx)
     if isinstance(done, Halt):
         return result.stop(done.reason, done.code, done.detail)
-    # new_pr.py echoes the title before gh prints the new PR URL, so a title
+    # new_pr.py echoes the title before it prints the new PR URL, so a title
     # holding a PR URL must not win: take the last URL printed.
     matches = list(_GITHUB_PR_URL_RE.finditer(done.stdout))
     match = matches[-1] if matches else None

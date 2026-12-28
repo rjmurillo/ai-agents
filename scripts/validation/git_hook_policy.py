@@ -546,11 +546,11 @@ def _semgrep_env(platform: str) -> dict[str, str]:
 
 
 SEMGREP_ENV = _semgrep_env(sys.platform)
-# Issue #6609: the longest a semgrep push waits for a host-wide heavy-stage slot
-# and for load to drop. The wait spends the scan's own deadline, because the
-# security-scan cap (15m) leaves only 60s above SEMGREP_TIMEOUT_SECONDS. Half the
-# budget leaves 420s to scan; one job scanned 100 files in 93 seconds.
+# The longest a semgrep push waits for load to drop (issue #6609) and for a slot (#7843).
+# Both spend the scan's own deadline: the security-scan cap (15m) is only 60s above it.
+# The slot wait leaves 240s to scan; one job scanned 100 files in 93 seconds.
 SEMGREP_HEADROOM_WAIT_SECONDS = SEMGREP_TIMEOUT_SECONDS // 2
+SEMGREP_SLOT_WAIT_SECONDS = 600
 # Scoped to files differing from origin/main, so this is a handful of files,
 # not the tree. Measured 2.73s in-hook and 1.07s cold. Was 840s, which forced
 # a 15m outer cap through the ADR-086 item 9 headroom rule for no reason.
@@ -4755,9 +4755,16 @@ def _scan_updates(
         if not scan_paths:
             continue
         if not holding:
+            wait = _semgrep_headroom_wait_seconds(budget)
+            # The work above spent part of the deadline. Keep the time to scan.
+            scan_seconds = SEMGREP_TIMEOUT_SECONDS - SEMGREP_SLOT_WAIT_SECONDS
+            longest = max(0.0, deadline - time.monotonic() - scan_seconds)
             slot.enter_context(
                 _heavy_stage_slot(
-                    "semgrep", _semgrep_headroom_wait_seconds(budget), settings=headroom
+                    "semgrep",
+                    min(wait, longest),
+                    slot_budget=min(SEMGREP_SLOT_WAIT_SECONDS, longest) if wait else 0.0,
+                    settings=headroom,
                 )
             )
             holding = True

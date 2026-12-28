@@ -37,7 +37,7 @@ _Result = tuple[int, str, str]
 Retried = tuple[tuple[tuple[str, ...], _Result], ...]
 
 # Retry results this run, good or bad, by command. About ten gates refresh the same
-# base, and up to a minute for each would outlast the pre-push job's 9m limit.
+# base, and up to a minute for each would outlast the time that pre_pr has to validate.
 _retried: dict[tuple[str, ...], _Result] = {}
 
 

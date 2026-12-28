@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7811-jscpd-blocked",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "29d27b2e5572e661547747948b9e4784b5c6748b8b514aee9f878461281231a8",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "e01e9ef43397f56bc43e7275973f04febc90308a",
+  "key": "fix/7811-jscpd-blocked",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T04:12:31Z",
+  "verdict": ""
+}

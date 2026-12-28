@@ -127,7 +127,7 @@ Retrieve with the github skill (preferred), then record:
 ```bash
 # IMPORTANT: --include-issue-comments captures AI Quality Gate, CodeRabbit summaries, etc.
 COMMENTS=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request [number] --include-issue-comments; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) )
-TOTAL_COMMENTS=$(echo "$COMMENTS" | jq '.TotalComments')
+TOTAL_COMMENTS=$(echo "$COMMENTS" | jq '.Data.TotalComments')
 echo "Total comments: $TOTAL_COMMENTS"
 
 # Record the API count where every later gate reads it. Shell variables do not
@@ -140,7 +140,7 @@ printf '%s\n' "$TOTAL_COMMENTS" > "$COUNT_FILE"
 # duplicate-plus-missing or delete-plus-add pair, so every gate also diffs the
 # map's `### Comment <id>` headers against this list.
 IDS_FILE=".project-toolkit/pr-comments/PR-[number]/comment_ids.txt"
-( set -o pipefail; printf '%s' "$COMMENTS" | jq -r '.Comments[].Id' | LC_ALL=C sort > "$IDS_FILE" ) \
+( set -o pipefail; printf '%s' "$COMMENTS" | jq -r '.Data.Comments[].Id' | LC_ALL=C sort > "$IDS_FILE" ) \
   || { echo "[BLOCKED] Cannot record comment IDs from the payload"; exit 1; }
 ```
 
@@ -610,7 +610,7 @@ if [ "$RECHECK_STATUS" -ne 0 ]; then
   echo "[BLOCKED] Comment re-fetch failed (exit $RECHECK_STATUS)"
   exit 1
 fi
-NEW_COMMENTS=$(printf '%s' "$RECHECK_PAYLOAD" | jq '.TotalComments')
+NEW_COMMENTS=$(printf '%s' "$RECHECK_PAYLOAD" | jq '.Data.TotalComments')
 JQ_STATUS=$?
 if [ "$JQ_STATUS" -ne 0 ]; then
   echo "[BLOCKED] Comment re-fetch payload is not parseable JSON (jq exit $JQ_STATUS)"
@@ -646,7 +646,7 @@ if [ ! -f "$COMMENT_MAP" ]; then
   exit 1
 fi
 IDS_FILE=".project-toolkit/pr-comments/PR-[number]/comment_ids.txt"
-RECHECK_IDS=$( set -o pipefail; printf '%s' "$RECHECK_PAYLOAD" | jq -r '.Comments[].Id' | LC_ALL=C sort ) \
+RECHECK_IDS=$( set -o pipefail; printf '%s' "$RECHECK_PAYLOAD" | jq -r '.Data.Comments[].Id' | LC_ALL=C sort ) \
   || { echo "[BLOCKED] Cannot read comment IDs from the re-fetched payload"; exit 1; }
 REMOVED_IDS=$(LC_ALL=C comm -23 \
   <(awk '/^### Comment / { print $3 }' "$COMMENT_MAP" | LC_ALL=C sort) \
@@ -675,7 +675,7 @@ if [ -n "$ADDED_IDS" ]; then
   # jq's @tsv escapes tabs and newlines inside field values, so a body, author,
   # or path carrying either cannot break the field split below.
   printf '%s' "$RECHECK_PAYLOAD" \
-    | jq -r '.Comments[] | [(.Id|tostring), (.Author // "unknown"), (.CommentType // "Review"), (.Path // "-"), (.Line // "-"), (.CreatedAt // "-")] | @tsv' \
+    | jq -r '.Data.Comments[] | [(.Id|tostring), (.Author // "unknown"), (.CommentType // "Review"), (.Path // "-"), (.Line // "-"), (.CreatedAt // "-")] | @tsv' \
     | while IFS="$(printf '\t')" read -r ID AUTHOR CTYPE CPATH CLINE CREATED; do
         if grep -q "^### Comment $ID " "$COMMENT_MAP"; then
           continue

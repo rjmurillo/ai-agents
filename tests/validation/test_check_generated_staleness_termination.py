@@ -86,7 +86,7 @@ class TestBoundedGracefulTermination:
         assert (
             cap_seconds
             == expected_staleness_cap
-            <= timeout_seconds - pre_pr_headroom.HEADROOM_WAIT_SECONDS
+            <= timeout_seconds - pre_pr_headroom.SLOT_WAIT_SECONDS
         )
 
         worst_case = (
