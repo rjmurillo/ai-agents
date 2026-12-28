@@ -76,9 +76,10 @@ Observed effort is not exposed by the CLI stream (the init event carries
 value, and the run summary says so.
 
 Stricter than canonical: `eval_routing_benchmark.py` fails closed on missing
-credentials. This path has no credential variable to check, because it uses
-the operator's stored login. It fails closed on an explicit `--use-stored-login`
-flag instead, and never reads or copies the credential file.
+credentials. This path needs no credential variable, because it uses the
+operator's stored login, or a Claude gateway when one is exported. It fails
+closed on an explicit `--use-stored-login` flag instead, and never reads or
+copies the credential file.
 """
 
 from __future__ import annotations

@@ -15,6 +15,9 @@ The default is a dry run: it prints the control sizes and the launch upper
 bound, and starts no process. `--live` spends, and also needs
 `--use-stored-login`, the operator's acknowledgement that the run bills to the
 Claude or Codex login stored on this machine. No credential file is read here.
+With `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` both exported, a Claude run
+goes to that gateway instead, and the gateway decides who pays. The `transport`
+block of `run-summary.json` says which one it was.
 
 `--reviewer-model` adds an independent reviewer launch per accepted task run
 (`_durable_review.py`). Without it `review_findings` is null. A live record also
@@ -56,9 +59,11 @@ from _durable_live import (
 from _durable_live_record import record_to_row
 from _durable_outcome import build_report, compare
 from _durable_review import REVIEWER_CONTROL_SUFFIX, ReviewerSpec, reviewer_identity
+from _eval_errors import GatewayUnusableError
 from _outcome_record import DurableOutcomeError
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus, load_extension_corpus
 from _run_changes import write_patch
+from _transport_record import reported_transport
 
 EXIT_OK = 0
 EXIT_UNVERIFIED_OR_WORSE = 1
@@ -333,6 +338,8 @@ def _run_live(
             "control_bytes": {n: len(t.encode("utf-8")) for n, t in texts.items()},
         }
     )
+    if args.harness == "claude":
+        summary["transport"] = reported_transport(provider="claude-cli", calls=budget.used)
     (out / "run-summary.json").write_text(json.dumps(summary, indent=2), "utf-8")
     print(json.dumps(summary, indent=2))
     failed = bool(result.harness_failures or result.reviewer_failures)
@@ -367,7 +374,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_AUTH
     try:
         return _run_live(scenarios, texts, args)
-    except LiveRunError as exc:
+    except (LiveRunError, GatewayUnusableError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_HARNESS_FAILURE
 

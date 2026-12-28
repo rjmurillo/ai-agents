@@ -8,6 +8,7 @@ launcher, and `RunSettings`. No grading and no record assembly live here.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -15,7 +16,15 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from _cli_transport import BASE_ENV_ALLOWLIST, minimal_process_env
+from _claude_gateway import GATEWAY_ONLY_ENV, gateway_configured, require_reachable_gateway
+from _cli_credentials import (
+    STEP_EXISTING_LOGIN,
+    STEP_GATEWAY,
+    ResolvedCredential,
+    remember_resolution,
+    remember_settings,
+)
+from _cli_transport import BASE_ENV_ALLOWLIST, behavior_setting_names, minimal_process_env
 from _durable_review import ReviewerSpec
 
 ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(python3:*)")
@@ -119,6 +128,31 @@ def claude_env() -> dict[str, str]:
     return env
 
 
+def claude_child_env() -> dict[str, str]:
+    """`claude_env`, plus the gateway pair when the operator exported both halves.
+
+    With the pair, the gateway decides who pays, as in the `claude-cli` cell. A
+    base URL or an auth token alone stays stripped: the login must not go to
+    that host. The rest of the allowlist does not change, so the child gets no
+    proxy. The step and the setting names are kept for `transport_record`.
+    Raises `GatewayUnusableError` for a gateway that is down.
+    """
+    if not gateway_configured(os.environ):
+        env = claude_env()
+        step = STEP_EXISTING_LOGIN
+    else:
+        require_reachable_gateway(child_has_proxy=False)
+        env = minimal_process_env(
+            allow=BASE_ENV_ALLOWLIST | GATEWAY_ONLY_ENV,
+            blocked=_BLOCKED_BILLING_ENV - GATEWAY_ONLY_ENV,
+            overrides={"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"},
+        )
+        step = STEP_GATEWAY
+    remember_resolution("claude-cli", ResolvedCredential(step))
+    remember_settings(behavior_setting_names(env))
+    return env
+
+
 def run_process(
     argv: Sequence[str],
     workdir: Path,
@@ -160,6 +194,6 @@ def run_claude(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> tuple[int | None, str, str]:
     """Launch one claude process. Returns (exit code or None, stdout, failure detail)."""
-    env = claude_env()
+    env = claude_child_env()
     code, stdout, _, detail = run_process(argv, workdir, env, runner=runner, timeout=timeout)
     return code, stdout, detail

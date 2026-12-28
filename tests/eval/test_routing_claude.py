@@ -149,7 +149,9 @@ def test_live_argv_dispatches_claude_to_the_adapter() -> None:
 # --- environment: the subscription is the only billing path ---------------------
 
 
-@pytest.mark.parametrize("name", [*BILLING_ENV, "CLAUDE_CODE_OAUTH_TOKEN"])
+@pytest.mark.parametrize(
+    "name", [*BILLING_ENV, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS"]
+)
 def test_env_removes_every_api_billing_and_provider_switch(
     name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -178,7 +180,7 @@ def test_env_turns_off_instruction_discovery_and_autoupdate() -> None:
     assert env["DISABLE_AUTOUPDATER"] == "1"
 
 
-def test_the_backend_hands_the_process_a_billing_free_environment(
+def test_the_backend_hands_the_process_the_gateway_pair_and_no_other_billing_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for name in BILLING_ENV:
@@ -188,7 +190,7 @@ def test_the_backend_hands_the_process_a_billing_free_environment(
     _invoke(runner)
 
     env = runner.calls[0]["env"]
-    assert not set(BILLING_ENV) & set(env)
+    assert set(BILLING_ENV) & set(env) == {"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"}
     assert runner.calls[0]["stdin"] == subprocess.DEVNULL and "shell" not in runner.calls[0]
 
 

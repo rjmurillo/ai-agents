@@ -40,6 +40,7 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
+from _eval_errors import GatewayUnusableError
 from _harness_capability import HarnessCapabilityError, load_matrix
 from _routing_claude import CLAUDE_AMBIENT_HOME
 from _routing_config import BenchmarkConfig, RoutingConfigError, load_config
@@ -59,6 +60,7 @@ from _routing_plan import Plan, PlanRow, build_plan
 from _routing_result import RunStatus, result_to_dict
 from _routing_run import run_planned
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus
+from _transport_record import transport_record
 
 EXIT_OK = 0
 EXIT_NOTHING_PLANNED = 1
@@ -124,7 +126,8 @@ def _parser() -> argparse.ArgumentParser:
         "--real-home",
         action="store_true",
         help="run Codex on the real CODEX_HOME and its own login (ambient instructions load); "
-        "required for Claude, which runs on the stored subscription login",
+        "required for Claude, which runs on the stored subscription login, or on the "
+        "gateway when its base URL and auth token are both exported",
     )
     parser.add_argument(
         "--harnesses",
@@ -183,7 +186,8 @@ def _run_live(
     A row the budget or the probe cuts off, and every row after it, is written
     as `NOT_RUN` with the reason. A usage-limit or credit-exhaustion failure stops
     the run the same way: spending ends, every remaining row is `NOT_RUN` with the
-    limit as the reason, and the exit is nonzero. Nothing is substituted for a row
+    limit as the reason, and the exit is nonzero. A Claude gateway that is down
+    stops it too. Nothing is substituted for a row
     that did not run. A version stop's exit code (2 drift, 3 probe failure) wins
     over a limit stop and a row failure.
     """
@@ -243,11 +247,15 @@ def _run_row(
             )
     except BudgetExhaustedError:
         return _not_run(row, repetition, f"{BUDGET_SPENT} mid-row"), False, BUDGET_SPENT
+    except GatewayUnusableError as exc:
+        return _not_run(row, repetition, str(exc)), True, str(exc)
     item = result_to_dict(result)
     item["repetition"] = repetition
     item["effort_evidence"] = EFFORT_EVIDENCE.get(row.harness, "none")
     if real_home:
         item["ambient_home"] = _ambient_home(row.harness)
+    if row.harness == "claude":
+        item["transport"] = transport_record(provider="claude-cli")
     limit = limit_detail(item)
     stop = None if limit is None else f"{row.harness} usage or credit limit: {limit}"
     return item, result.status is RunStatus.HARNESS_FAILED, stop

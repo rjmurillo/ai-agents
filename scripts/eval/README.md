@@ -250,6 +250,9 @@ run, because a header can carry another credential.
 The isolated runners (`eval_runtime_parity.py`, `eval_control_ablation.py`,
 `eval_handoff_strategy.py`) build their own child environment and inject one
 token, so they skip the gateway step and use the stored login as before. The
+durable and routing runners (`eval_durable_live.py`, `eval_routing_benchmark.py`)
+take the pair for their Claude children, and need their `--use-stored-login` or
+`--real-home` flag as before. Those children get no proxy setting. The
 `claude-api` cell does not reach a gateway either. It posts to
 `https://api.anthropic.com` with `x-api-key` (`_anthropic_api.py`), so a hub
 token there gets HTTP 401.
@@ -1643,7 +1646,9 @@ uv run python scripts/eval/eval_durable_live.py --live --use-stored-login \
 The control text reaches the CLI through `--append-system-prompt-file`, and
 `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` keeps every other CLAUDE.md out. `--live`
 also needs `--use-stored-login`: the run bills to the Claude login stored on
-the machine, and the script never reads or copies the credential file. A hard
+the machine, and the script never reads or copies the credential file. With a
+gateway pair exported, the run goes to that gateway instead, and the
+`transport` block of `run-summary.json` names it. A hard
 `--max-invocations` cap stops the launches. A task whose process failed or
 returned no `result` event gets no record, is listed under `harness_failures`,
 and makes the comparison refuse rather than count the failure against a

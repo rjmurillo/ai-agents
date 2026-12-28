@@ -6,12 +6,14 @@ parser that turns `claude -p --output-format stream-json --verbose` output into
 the facts an `Observation` needs. Observed on claude 2.1.309, 2026-10-23, and
 recorded under `tests/eval/fixtures/harness_capability/claude-2.1.309/`.
 
-Billing. The run must spend the operator's Claude subscription, never an API
-key. `claude_routing_env` starts from `_durable_process.claude_env`, which drops
-`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, and the
-Bedrock, Vertex, and Foundry switches. The stream is the second check: the
-`system/init` event carries `apiKeySource`, which read `none` on every
-subscription run. Any other value, or a stream with no init event, is a harness
+Billing. The run must spend the operator's Claude subscription or an exported
+gateway, never an API key. `claude_routing_env` starts from
+`_durable_process.claude_child_env`, which drops `ANTHROPIC_API_KEY` and the
+Bedrock, Vertex, and Foundry switches. It forwards `ANTHROPIC_BASE_URL` and
+`ANTHROPIC_AUTH_TOKEN` only as a pair, and each row's `transport` block then
+names the gateway. The stream is the second check: the `system/init` event
+carries `apiKeySource`, which read `none` on every subscription run and on a
+gateway run (2026-12-28). Any other value, or a stream with no init event, is a harness
 failure, so an API-billed run is never scored as a pass. The login lives under
 `HOME`, so `HOME` stays in the environment. Nothing here reads, copies, or links
 a credential file.
@@ -66,7 +68,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
-from _durable_process import claude_env
+from _durable_process import claude_child_env
 
 #: Tools that exist in a worker session. Excludes `Agent`, so every process is
 #: a single agent and the runner owns all fan-out.
@@ -151,14 +153,14 @@ def claude_routing_argv(model: str, effort: str, prompt: str) -> list[str]:
 
 
 def claude_routing_env() -> dict[str, str]:
-    """Allowlisted environment that bills the subscription login.
+    """Allowlisted environment that bills the subscription login or the gateway.
 
-    Different from `claude_env` only by `DISABLE_AUTOUPDATER`: the CLI replaced
+    Different from `claude_child_env` only by `DISABLE_AUTOUPDATER`: the CLI replaced
     2.1.307 with 2.1.309 in the middle of the probe session, and a version that
     changes between rows would break the matrix pin. Billing variables stay
-    removed because `claude_env` removes them.
+    removed because `claude_child_env` removes them.
     """
-    env: dict[str, str] = claude_env()
+    env: dict[str, str] = claude_child_env()
     env["DISABLE_AUTOUPDATER"] = "1"
     return env
 

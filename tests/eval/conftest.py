@@ -46,7 +46,9 @@ def _hermetic_credential_sources(monkeypatch: pytest.MonkeyPatch):
     install_inert_sources(monkeypatch)
     # A gateway test names a loopback hub that may run on this machine. The
     # reachability check has its own tests, against a socket they own.
-    monkeypatch.setattr(_claude_cli, "require_reachable_gateway", lambda **_: None)
+    for module in (_claude_cli, sys.modules.get("_durable_process")):
+        if module is not None:
+            monkeypatch.setattr(module, "require_reachable_gateway", lambda **_: None)
     yield
     from tests.eval._credential_test_support import reset_cache
 

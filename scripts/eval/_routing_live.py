@@ -37,7 +37,8 @@ from eval support. The backend runs invocations one at a time, so a live run
 proves no concurrency behavior and fan-out workers never overlap.
 
 Claude invocations (`_routing_claude`) run `claude -p --output-format stream-json`
-on the operator's stored subscription login. The stream names the model the backend
+on the operator's stored subscription login, or on the gateway when its base URL and
+auth token are both exported. The stream names the model the backend
 served, so a Claude invocation is `EvidenceKind.BACKEND` when it names one. It names
 no reasoning effort, so the observed effort stays `None` and the requested effort is
 `UNVERIFIED`, never honored. A stream whose init event does not read
@@ -165,7 +166,8 @@ def _missing_credential(harness: str, env: Mapping[str, str], real_home: bool) -
         return None
     if harness == "claude":
         return (
-            "claude (pass --real-home: it bills the stored subscription login, and "
+            "claude (pass --real-home: it bills the stored subscription login, or the "
+            "gateway when its base URL and auth token are both exported; "
             "ANTHROPIC_API_KEY is removed from its environment, never used)"
         )
     if any(env.get(name, "").strip() for name in names):

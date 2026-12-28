@@ -95,6 +95,7 @@ import _anthropic_response
 from _claude_gateway import (
     AUTH_TOKEN_ENV,
     BASE_URL_ENV,
+    GATEWAY_ONLY_ENV,
     gateway_configured,
     gateway_preempt,
     require_reachable_gateway,
@@ -134,12 +135,8 @@ OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 #: (`CLAUDE_CODE_USE_BEDROCK` and its siblings) are covered by the prefix deny.
 _BLOCKED_BILLING_ENV = frozenset({"ANTHROPIC_API_KEY"})
 
-#: Names that may carry a credential other than the one a non-gateway step
-#: records. They reach the child only on the `gateway` step.
-_GATEWAY_ONLY_ENV = frozenset({BASE_URL_ENV, AUTH_TOKEN_ENV, "ANTHROPIC_CUSTOM_HEADERS"})
-
 #: Every name that can carry a credential into a child, or say where one is sent.
-CREDENTIAL_ENV_NAMES = _BLOCKED_BILLING_ENV | _GATEWAY_ONLY_ENV | {OAUTH_TOKEN_ENV}
+CREDENTIAL_ENV_NAMES = _BLOCKED_BILLING_ENV | GATEWAY_ONLY_ENV | {OAUTH_TOKEN_ENV}
 
 #: Every `CLAUDE*` name: the config directory, the parent session's plumbing,
 #: and the cloud switches. The transport sets back the one it needs.
@@ -240,7 +237,7 @@ class _ClaudeCLIProvider:
         With `inherit` (the eval cell), the parent environment is inherited
         minus the deny list in the module docstring. Without it (the skill
         harness, whose child loads the skill under test with slash commands
-        on), the child gets only `BASE_ENV_ALLOWLIST`, plus `_GATEWAY_ONLY_ENV`
+        on), the child gets only `BASE_ENV_ALLOWLIST`, plus `GATEWAY_ONLY_ENV`
         (the pair and `ANTHROPIC_CUSTOM_HEADERS`) on the `gateway` step, so no
         other parent secret can reach it.
 
@@ -249,7 +246,7 @@ class _ClaudeCLIProvider:
         forwards the operator's config directory, because that is where its
         login lives. Under the real-HOME opt-in no config directory is set.
 
-        `_GATEWAY_ONLY_ENV` reaches the child only on the `gateway` step. On
+        `GATEWAY_ONLY_ENV` reaches the child only on the `gateway` step. On
         any other step it could outrank the credential the run records.
         """
         gateway = credential.step == STEP_GATEWAY
@@ -263,7 +260,7 @@ class _ClaudeCLIProvider:
         if gateway:
             require_reachable_gateway(child_has_proxy=inherit)
         else:
-            denied |= _GATEWAY_ONLY_ENV
+            denied |= GATEWAY_ONLY_ENV
         overrides: dict[str, str] = {}
         if credential.secret is not None:
             overrides[OAUTH_TOKEN_ENV] = credential.secret
@@ -286,7 +283,7 @@ class _ClaudeCLIProvider:
                 overrides=overrides,
             )
         else:
-            allow = BASE_ENV_ALLOWLIST | (_GATEWAY_ONLY_ENV if gateway else frozenset())
+            allow = BASE_ENV_ALLOWLIST | (GATEWAY_ONLY_ENV if gateway else frozenset())
             env = minimal_process_env(allow=allow, blocked=frozenset(denied), overrides=overrides)
         remember_settings(behavior_setting_names(env))
         return env
