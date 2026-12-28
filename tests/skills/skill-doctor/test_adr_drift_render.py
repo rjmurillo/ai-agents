@@ -449,6 +449,22 @@ def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys
     assert code == 2 and html == "" and "non-object finding" in err
 
 
+def test_history_findings_for_two_folders_name_their_own_record(tmp_path, capsys):
+    findings = [
+        _finding(
+            group="History",
+            evidence={"sha": "c" * 40, "subject": "drop ADR-1", "adr": adr},
+        )
+        for adr in ("docs/adr/ADR-001-a.md", "other/adr/ADR-001-b.md")
+    ]
+    _scan_file(tmp_path, findings)
+
+    code, html, _ = _run(tmp_path, _adr_only(), capsys)
+
+    assert code == 0
+    assert "docs/adr/ADR-001-a.md" in html and "other/adr/ADR-001-b.md" in html
+
+
 def test_a_decision_log_candidate_shows_its_source_file(tmp_path, capsys):
     candidate = {
         **_bootstrap_candidate(),

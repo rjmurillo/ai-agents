@@ -180,7 +180,8 @@ def _where(finding: Mapping[str, Any]) -> str:
         return f"{evidence['path']}:{line}" if line else str(evidence["path"])
     if evidence.get("sha"):
         subject = str(evidence.get("subject") or "")
-        return f"{str(evidence['sha'])[:10]} {subject}".strip()
+        commit = f"{str(evidence['sha'])[:10]} {subject}".strip()
+        return f"{commit} ({evidence['adr']})" if evidence.get("adr") else commit
     return ""
 
 
