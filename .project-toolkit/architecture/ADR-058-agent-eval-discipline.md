@@ -1,7 +1,7 @@
 ---
 id: ADR-058
 status: accepted
-date: 2026-05-03
+date: 2026-12-28
 decision-makers: [architect, user]
 supersedes: []
 superseded-by: null
@@ -90,8 +90,8 @@ return BASELINE_PROMPT, user_prompt
 
 | Symmetry property | What is held identical | Where enforced |
 |---|---|---|
-| Model | `claude-sonnet-4-6` for both variants | `AnthropicAPIAdapter` model field |
-| Temperature | `temperature=0` for both variants | Hard-coded in `AnthropicAPIAdapter` |
+| Model | One `--model` id for both variants. Default: `claude-sonnet-5-5` | `DEFAULT_MODEL` in `scripts/eval/_anthropic_api.py`; the runner passes `--model` on each adapter call |
+| Temperature | `temperature=0` requested for both variants. A model or transport that does not take it runs both variants at its own default | Set in the transports of `scripts/eval/_eval_api_adapter.py` |
 | Fixture input | Same `fixture.input` string passed to both variants | `_build_prompt` accepts one `fixture_input` argument |
 | Retry policy | Same retry handler wraps both variants' API calls | `AnthropicAPIAdapter` retry branch |
 | Scoring engine | `_scoring_engine.py::VerdictScorer` and `RegexScorer` applied to both variants' raw responses | `_scoring_engine.py` |
@@ -380,7 +380,7 @@ Run the agent and a deliberately-naive baseline against the same held-out corpus
 | Fixtures must declare `schemaVersion: 1` | `eval-agent-vs-baseline.py` FixtureValidator | Raise `SchemaVersionError`, exit 2 |
 | Fixtures must declare valid `provenance` | FixtureValidator | Reject value outside allowed set |
 | Real third-party secrets rejected at ingest | FixtureValidator | Exit 2 with offending fixture id |
-| Temperature = 0 on every API call | AnthropicAPIAdapter | Hard-coded in adapter |
+| `temperature=0` requested for both variants; not every model or transport applies it | Transports in `scripts/eval/_eval_api_adapter.py` | Set in the transport call; see Amendment 2026-12-28 |
 | Idempotency on (fixture_id, variant, run_index) | RunPersistence | Raise `DuplicateRunError`, exit 1 |
 | Flakiness > 30% halts spike (`halt-due-to-flakiness` verdict) | ReportAggregator | Halt verdict with structured message; CI not computed |
 | Per-fixture flakiness contingency rerun at N=5 | ReportAggregator | First detection triggers rerun |
@@ -440,6 +440,29 @@ The Anthropic dependency is already paid by ADR-057. Adding ADR-058 does not dee
 | `evals/security-spike/` (v2) | Source artifact | Active corpus and run dir under methodology v2 (commit `61f1b6b8`); v2 run `20260503T182553Z-eaa08f8d` produced `halt-due-to-flakiness` | Low |
 | Future agent authors | Direct | Apply this methodology before claiming agent specialization helps | Low |
 
+## Amendment 2026-12-28: current eval model
+
+**What changed.** The symmetry table names the current default model, `claude-sonnet-5-5`, in place of `claude-sonnet-4-6`. The Temperature row now says what the runner does: it requests `temperature=0`, and a model or transport that does not take the setting runs both variants at its own default. Symmetry itself does not change. Both variants still get one model and one temperature request per run.
+
+**Why.** On 2026-12-28 the local CLIProxy hub answered `claude-sonnet-4-6` with HTTP 400, "credit balance is too low". That is an account state, not proof that the model is retired. The hub answered `claude-sonnet-5-5` with HTTP 200, with and without `temperature=0`. The `claude-cli` transport reaches the hub through `ANTHROPIC_BASE_URL`. With no provider set, the runner posts to `https://api.anthropic.com`, which this amendment did not probe. The default moves so that a hub run works and the runners share one id: `eval-agent-vs-baseline.py` now imports the shared `DEFAULT_MODEL` instead of its own copy (issue #7652).
+
+**Why the Temperature row changed too.** `call_with_temperature_fallback` in `scripts/eval/_eval_common.py` sends a call again without `temperature` when the model reports the field as deprecated. The `claude-cli` transport drops the setting (`complete` in `scripts/eval/_claude_cli.py`). OpenAI reasoning models and Copilot CLI do not apply it either (module docstring of `scripts/eval/_eval_api_adapter.py`). The old row read as a guarantee that these paths do not give.
+
+**Consequences.**
+
+- Numbers from `claude-sonnet-4-6`, including the v2 worked example above, stay as historical records. Do not compare them with a `claude-sonnet-5-5` run.
+- The default moved to a new model, so Re-Baseline Cadence trigger 1 applies to an agent with a prior verdict. The security agent keeps its variance gate first (see "Cadence Trigger After This Spike"). This amendment ran no new eval and changes no verdict.
+- A run on a transport that drops `temperature` can show more variance between repeats. The flakiness halt still applies unchanged. The variance investigation in "Cadence Trigger After This Spike" needs `temperature=0`, so a `claude-cli` run cannot clear that gate.
+- The next change of the shared default edits `DEFAULT_MODEL` and this table. A runner or an action that pins its own id, such as `.github/actions/ai-review/action.yml`, does not follow it. The table can still go stale, because no check compares it with the constant.
+
+**Alternatives.**
+
+| Option | Pros | Cons | Decision |
+|---|---|---|---|
+| Keep `claude-sonnet-4-6` as the documented model | Prior numbers stay comparable | The hub answered it with a billing error on 2026-12-28; the direct API was not tested | Rejected |
+| Name no model, only point at the constant | The table never goes stale | Issue #7652 asks the table to name the current model, and a reader needs the id to judge old numbers | Rejected |
+| Name the default and point at the constant | A reader sees the id and its source | The id can go stale at the next change | Chosen |
+
 ## Related Decisions
 
 - [ADR-057](ADR-057-prompt-behavioral-evaluation.md): Prompt-edit regression validation. Different question (before/after on the same prompt). Complementary, not overlapping.
@@ -464,4 +487,6 @@ The Anthropic dependency is already paid by ADR-057. Adding ADR-058 does not dee
 - `.project-toolkit/critique/ADR-058-debate-log.md` (2026-05-03): architect-led multi-perspective review (original ratification).
 - `.project-toolkit/critique/ADR-058-amendment-debate-log.md` (2026-05-03): architect-led multi-perspective review of inflight amendments (second amendment, pre-diagnosis).
 - `.project-toolkit/critique/ADR-058-third-amendment-debate-log.md` (2026-05-03): architect-led multi-perspective review of the third amendment (v1 invalidation, v2 worked example, symmetry requirement, halt-due-to-flakiness outcome).
+- `.project-toolkit/critique/ADR-058-debate-log-2.md` (2026-12-28): review of the 2026-12-28 amendment (current eval model).
+- [Issue #7652](https://github.com/rjmurillo/ai-agents/issues/7652) (2026-11-26): stale eval model ids.
 - [Issue #1875](https://github.com/rjmurillo/ai-agents/issues/1875) (2026-05-03): tracker for follow-on form-factor methodology ADR.

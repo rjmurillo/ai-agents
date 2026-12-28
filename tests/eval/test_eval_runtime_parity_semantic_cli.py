@@ -20,6 +20,7 @@ from tests.eval._runtime_parity_test_support import (
     corpus_with_instructions,
     parity,
 )
+from tests.lib.expectations import expect_equal
 
 REPO_ROOT = parity.REPO_ROOT
 
@@ -376,7 +377,7 @@ def test_parser_defaults_match_the_documented_contract() -> None:
     assert args.harnesses == "both"
     assert args.instructions_ref is None
     assert args.grader_provider == "anthropic"
-    assert args.grader_model == "claude-sonnet-5"
+    expect_equal(args.grader_model, "claude-sonnet-5-5")
 
 
 def test_parser_accepts_every_harness_choice() -> None:

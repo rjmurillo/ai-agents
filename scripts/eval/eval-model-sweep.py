@@ -43,6 +43,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Protocol
 
+from _anthropic_api import DEFAULT_MODEL
 from _eval_common import MODEL_PRICING_RATES_USD_PER_1K_TOKENS
 from _model_sweep_core import (
     DEFAULT_MIN_EFFECT,
@@ -66,10 +67,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = Path(__file__).resolve().parent
 BASE_EVAL_SCRIPT = EVAL_DIR / "eval-agent-vs-baseline.py"
 
-# Mirrors eval-agent-vs-baseline.DEFAULT_MODEL. The base script's filename has
-# hyphens (not importable as a module), so the value is duplicated here and a
-# drift guard test asserts the two stay equal.
-DEFAULT_MODEL = "claude-sonnet-4-6"
 REPORTS_DIR_TEMPLATE = "evals/{agent}-spike/reports"
 
 # The child evaluator makes live LLM API calls; a stalled provider must not hang

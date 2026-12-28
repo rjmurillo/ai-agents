@@ -1,7 +1,7 @@
 {
   "_comment": [
     "The confirmed panel for this repository's deployment. default_panel() in",
-    "_model_panel_core.py ships placeholder GPT ids and an older Opus id on",
+    "_model_panel_core.py ships placeholder GPT ids and generic Claude ids on",
     "purpose, and points the owner at --panel-config to name real ones. This",
     "is that file.",
     "All tiers are references because these are the only models the owner",
