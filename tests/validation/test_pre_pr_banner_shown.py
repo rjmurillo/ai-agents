@@ -17,7 +17,7 @@ from scripts.validation.pre_pr import main
 from tests.validation.pre_pr_main_helpers import (
     RunBackedPopen,
     healthy_git_run,
-    sequence_with_passing_corpus_gates,
+    sequence_with_passing_gates,
 )
 
 
@@ -35,7 +35,7 @@ class TestHookModeBanner:
 
     @patch(
         "pre_pr_sequence._SEQUENCE",
-        new_callable=sequence_with_passing_corpus_gates,
+        new_callable=sequence_with_passing_gates,
     )
     @patch("subprocess.Popen", new=RunBackedPopen)
     @patch("subprocess.run")
@@ -63,7 +63,7 @@ class TestHookModeBanner:
 
     @patch(
         "pre_pr_sequence._SEQUENCE",
-        new_callable=sequence_with_passing_corpus_gates,
+        new_callable=sequence_with_passing_gates,
     )
     @patch("subprocess.Popen", new=RunBackedPopen)
     @patch("subprocess.run")
@@ -88,7 +88,7 @@ class TestHookModeBanner:
 
     @patch(
         "pre_pr_sequence._SEQUENCE",
-        new_callable=sequence_with_passing_corpus_gates,
+        new_callable=sequence_with_passing_gates,
     )
     @patch("subprocess.Popen", new=RunBackedPopen)
     @patch("subprocess.run")
