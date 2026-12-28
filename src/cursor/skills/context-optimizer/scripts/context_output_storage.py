@@ -3,24 +3,34 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import IO, cast
+from typing import IO, TYPE_CHECKING, cast
 
 from path_validation import get_repo_root, validate_path_within_repo
 
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+_GIT = "git"
+_INDEX_UNREADABLE = "Unable to read the Git index"
 _INDEX_READER: ContextVar[subprocess.Popen[bytes] | None] = ContextVar("index_reader", default=None)
 
 
 @contextmanager
-def shared_index_reader(repo_root: Path) -> Iterator[None]:
+def shared_index_reader(repo_root: Path) -> Generator[None]:
     """Serve each staged read in the block from one Git process.
 
     A check reads over a hundred files. One process per file takes longer than
     the commit hook allows on a busy machine. The process reads the index once,
     so the index must not change inside the block.
+
+    Yields:
+        Nothing.
+
+    Raises:
+        RuntimeError: Git does not start.
     """
     try:
         reader = subprocess.Popen(
@@ -30,7 +40,7 @@ def shared_index_reader(repo_root: Path) -> Iterator[None]:
             stdout=subprocess.PIPE,
         )
     except OSError as error:
-        raise RuntimeError("Unable to read the Git index") from error
+        raise RuntimeError(_INDEX_UNREADABLE) from error
     token = _INDEX_READER.set(reader)
     try:
         yield
@@ -39,38 +49,61 @@ def shared_index_reader(repo_root: Path) -> Iterator[None]:
         reader.communicate()
 
 
-def _read_shared(reader: subprocess.Popen[bytes], relative_path: str) -> bytes | None:
-    """Ask the shared Git process for one staged file, or None when absent."""
-    # Both streams are pipes, so neither is None.
-    requests = cast("IO[bytes]", reader.stdin)
-    answers = cast("IO[bytes]", reader.stdout)
-    try:
-        requests.write(f":{relative_path}\n".encode())
-        requests.flush()
-        header = answers.readline()
-        if header.endswith(b" missing\n"):
-            return None
-        size = int(header.split()[-1])
-        content = answers.read(size)
-        end = answers.read(1)
-    except (OSError, IndexError, ValueError) as error:
-        raise RuntimeError("Unable to read the Git index") from error
-    if end != b"\n":
-        raise RuntimeError("Unable to read the Git index")
+def _next_answer(answers: IO[bytes]) -> bytes | None:
+    """Read one answer of the shared Git process.
+
+    Returns:
+        The content of the file, or None when the index does not hold it.
+
+    Raises:
+        ValueError: The answer is cut short.
+    """
+    header = answers.readline()
+    if header.endswith(b" missing\n"):
+        return None
+    content = answers.read(int(header.rpartition(b" ")[2]))
+    if answers.read(1) != b"\n":
+        raise ValueError(_INDEX_UNREADABLE)
     return content
 
 
+def _read_shared(reader: subprocess.Popen[bytes], relative_path: str) -> bytes | None:
+    """Read one staged file through the shared Git process.
+
+    Returns:
+        The content of the file, or None when the index does not hold it.
+
+    Raises:
+        RuntimeError: Git gives no complete answer.
+    """
+    # Both streams are pipes, so neither is None.
+    requests = cast("IO[bytes]", reader.stdin)
+    try:
+        requests.write(f":{relative_path}\n".encode())
+        requests.flush()
+        return _next_answer(cast("IO[bytes]", reader.stdout))
+    except (OSError, ValueError) as error:
+        raise RuntimeError(_INDEX_UNREADABLE) from error
+
+
 def _read_alone(relative_path: str, repo_root: Path) -> bytes | None:
-    """Read one staged file with its own Git process, or None when absent."""
+    """Read one staged file with its own Git process.
+
+    Returns:
+        The content of the file, or None when Git cannot show it.
+
+    Raises:
+        RuntimeError: Git does not start.
+    """
     try:
         result = subprocess.run(
-            ["git", "show", f":{relative_path}"],
+            [_GIT, "show", f":{relative_path}"],
             cwd=repo_root,
             capture_output=True,
             check=False,
         )
     except OSError as error:
-        raise RuntimeError("Unable to read the Git index") from error
+        raise RuntimeError(_INDEX_UNREADABLE) from error
     return result.stdout if result.returncode == 0 else None
 
 
