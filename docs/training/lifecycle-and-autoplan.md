@@ -159,7 +159,7 @@ Other docs cover the same ground. We link them and do not repeat them:
    These answers fit this change and pass the First Principles gate:
 
    ```text
-   Q1: The spec-compliance review on PR #7418 flags `docs/workflow-commands.md:180`, and the ship skill in `.claude/skills/ship/SKILL.md` defines a different count.
+   Q1: The spec-compliance review on PR #7418 flags line 179 of `docs/workflow-commands.md`, and the ship skill in `.claude/skills/ship/SKILL.md` defines a different count.
    Q2: Readers open `.claude/skills/ship/SKILL.md` and count the checks by hand. Reframing: skipped (narrow edit).
    Q3: The `/ship` section of `docs/workflow-commands.md` at commit `81025e191`, which lists a Standards check that the ship skill does not run.
    Q4: Change line 179 to say 4 checks and delete the Standards row. Under one hour.
