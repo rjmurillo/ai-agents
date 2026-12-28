@@ -42,6 +42,7 @@ from scripts.recheck.check import (
     UNCOVERED,
     Merge,
     check_merge,
+    named,
 )
 from scripts.recheck.definitions import changed_files, is_protected
 from scripts.recheck.merges import named_merges, repository, sampled_merges
@@ -73,6 +74,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXIT_OK, EXIT_FAILED, EXIT_CONFIG = 0, 1, 2
 EXIT_EXTERNAL, EXIT_LOGIN = 3, 4
 PARENT_TIMEOUT_SECONDS = 1800
+#: The workflow keeps the rows of a run this long.
+ROWS_KEPT_DAYS = 7
 
 
 def exit_code(error: Exception) -> int:
@@ -150,6 +153,7 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
     if not (same and known and has_checks(row)):
         message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
         raise RecheckError(message)
+    row["verdict"] = named(row["verdict"], row["checks"])
     if row["verdict"] == FAIL:
         note = "the merge also changed the recheck, so the old check can be out of date"
         row["verdict"] = NEEDS_PERSON
@@ -170,6 +174,14 @@ def days_or_count(text: str) -> int:
         message = f"{value} is negative"
         raise argparse.ArgumentTypeError(message)
     return value
+
+
+def is_recent(day: date) -> bool:
+    """
+    Returns:
+        Whether a run of that day can still have its rows. Another day is a wrong one.
+    """
+    return 0 <= (datetime.now(UTC).date() - day).days <= ROWS_KEPT_DAYS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -290,6 +302,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("give --out or --report, one of them")
     if options.since_days is not None and options.since_days <= options.until_days:
         parser.error("--since-days must be more than --until-days")
+    if options.report and options.day and not is_recent(options.day):
+        parser.error(f"--report takes a --day of the last {ROWS_KEPT_DAYS} days")
     try:
         if options.report:
             places = report_rows(read_rows(options.report), chosen_merges(options))

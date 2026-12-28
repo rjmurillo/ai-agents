@@ -273,12 +273,11 @@ def overall(checks: Iterable[Judgment]) -> str:
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)
 
 
-def verdict_of(judged: Iterable[Judgment], checks: Iterable[Check]) -> str:
+def named(verdict: str, checks: Iterable[Check]) -> str:
     """
     Returns:
-        The worst verdict. A pass without a check that ran a step has its own name.
+        The verdict of a row. A pass without a check that ran a step has its own name.
     """
-    verdict = overall(judged)
     ran = any(check.get("steps") for check in checks)
     return RUN_ONLY if verdict == PASS and not ran else verdict
 
@@ -360,14 +359,14 @@ def check_merge(repo: Path, merge: Merge, tip: str) -> Row:
             + (f" ({check['evidence']})" if check["verdict"] == FAIL else "")
             for check in checks
         ]
-        raise_joined(errors, f"finished {', '.join(finished)}; " if finished else "")
+        raise_joined(errors, f"finished {', '.join(finished)}" if finished else "")
     row: Row = {
         "pr": merge.pr,
         "merge": merge.commit,
         "merged_at": merge.merged_at,
         "issues": list(merge.issues),
         "definitions_from": source,
-        "verdict": verdict_of(judged, checks),
+        "verdict": named(overall(judged), checks),
         "checks": checks,
         "seconds": round(time.monotonic() - started, 1),
     }

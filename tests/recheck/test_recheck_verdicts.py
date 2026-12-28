@@ -53,9 +53,11 @@ def test_another_http_status_is_another_failure(merge: str, tip: str, *, same: b
     expect_equal(first == second, same)
 
 
-def test_each_path_pattern_matches_a_file_in_git() -> None:
-    listed = git(REPO, "ls-files").splitlines()
+def test_each_path_of_a_definition_is_in_git() -> None:
     rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
+    listed = git(REPO, "ls-files").splitlines()
+    needed = {path for item in rows["definitions"] for path in item.get("needs_files", ())}
+    expect_equal(sorted(needed - set(listed)), [])
     patterns = {pattern for item in rows["definitions"] for pattern in item["touches"]}
     expect(bool(patterns), "no pattern was read")
     dead = [
@@ -89,7 +91,7 @@ def test_only_a_check_that_ran_a_step_gives_a_pass(
         }
         for verdict, count in zip(verdicts, steps, strict=True)
     ]
-    expect_equal(check.verdict_of(checks, checks), expected)
+    expect_equal(check.named(check.overall(checks), checks), expected)
 
 
 @pytest.mark.parametrize(
@@ -144,8 +146,8 @@ class TestOldCheck:
         repo.commit(suite(SOFT, broken))
         with pytest.raises(
             RecheckError,
-            match=r"(?s)^finished restart: pass, restart \(old\): fail \(this check changed"
-            r".*lacks 'again'.*no-such-program-8520",
+            match=r"(?s)^the step.*no-such-program-8520'; finished restart: pass, "
+            r"restart \(old\): fail \(this check changed.*lacks 'again'",
         ):
             judged(repo, merge)
 

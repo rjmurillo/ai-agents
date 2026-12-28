@@ -197,5 +197,5 @@ def report_rows(rows: Iterable[Row], merges: Sequence[Merge]) -> list[str]:
     for row in failed:
         with collected(errors):
             report_failure(row, sampled(row, sample), places)
-    raise_joined(errors, f"reported on {', '.join(places) or 'nothing'}; ")
+    raise_joined(errors, f"reported on {', '.join(places) or 'nothing'}")
     return places

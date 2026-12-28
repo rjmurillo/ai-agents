@@ -61,8 +61,9 @@
       "touches": [
         ".claude/hooks/invoke_dispatch_claude.py",
         ".claude/hooks/dispatch_groups.json",
-        ".claude/lib/*.py",
-        "scripts/hook_utilities/**"
+        ".claude/lib/*hook*.py",
+        ".claude/lib/output_capture.py",
+        ".claude/lib/shim_loader.py"
       ],
       "steps": [
         {
@@ -170,15 +171,24 @@
         {
           "name": "start",
           "run": ["{python}", "-m", "scripts.forge", "list"],
-          "expect": { "exit": 0 }
+          "expect": {
+            "exit": 0,
+            "stdout_has": ["sessions="]
+          }
         },
         {
           "name": "restart",
           "run": ["{python}", "-m", "scripts.forge", "list"],
-          "expect": { "exit": 0 }
+          "expect": {
+            "exit": 0,
+            "stdout_has": ["sessions="]
+          }
         }
       ],
-      "needs_files": ["scripts/forge/__main__.py"]
+      "needs_files": [
+        "scripts/forge/__main__.py",
+        ".project-toolkit/factory/forge/agent/analyst/2026-11-28_2026-12-12.json"
+      ]
     },
     {
       "id": "friction-judge-command",

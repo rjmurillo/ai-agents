@@ -318,7 +318,7 @@ class TestErrors:
             expect("no-such-program-8520" in found["note"], repr(found["note"]))
         else:
             with pytest.raises(
-                RecheckError, match=r"^finished restart: pass; .*no-such-program-8520"
+                RecheckError, match=r"no-such-program-8520'; finished restart: pass$"
             ):
                 judged(repo, merge)
 

@@ -94,7 +94,8 @@ uv sync --frozen --extra dev --no-install-project
 
 `--pr 8522 --report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
 It does this once per merge when the account of the workflow reports. Give it the `--pr`, or
-the window, the sample, and the `--day`, of the run that wrote the rows. It asks
+the window, the sample, and the `--day`, of the run that wrote the rows. The day is one of
+the last 7, because the workflow keeps the rows that long. It asks
 GitHub for those merges again and refuses a row of another one, because the rows come from a
 job that ran merged code. A false row can still fail a merge that the sample holds. An issue
 that a person or another merge closed last stays closed. A merge that closed no issue gets

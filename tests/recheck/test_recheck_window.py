@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +47,29 @@ def test_a_day_that_is_no_date_is_refused(day: str, capsys: pytest.CaptureFixtur
         command.main([*WINDOW, "--day", day, "--out", "rows.jsonl"])
     expect_equal(stop.value.code, 2)
     expect("--day" in capsys.readouterr().err, "the message does not name --day")
+
+
+@pytest.mark.parametrize(("age", "code"), [(-1, 2), (0, 0), (7, 0), (8, 2)])
+def test_a_report_takes_only_a_day_that_still_has_rows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, age: int, code: int
+) -> None:
+    monkeypatch.setattr(command, "sampled_merges", lambda *_: [])
+    rows = tmp_path / "rows.jsonl"
+    rows.touch()
+    day = f"{datetime.now(UTC).date() - timedelta(days=age)}"
+    arguments = [*WINDOW, "--day", day, "--report", str(rows)]
+    if code:
+        with pytest.raises(SystemExit) as stop:
+            command.main(arguments)
+        expect_equal(stop.value.code, code)
+    else:
+        expect_equal(command.main(arguments), code)
+
+
+def test_the_rows_are_kept_as_long_as_a_report_takes_them() -> None:
+    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["recheck"]["steps"]
+    upload = next(step for step in steps if step.get("name") == "Upload the result rows")
+    expect_equal(upload["with"]["retention-days"], command.ROWS_KEPT_DAYS)
 
 
 def test_both_jobs_take_the_day_that_the_first_one_named() -> None:
