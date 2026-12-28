@@ -55,6 +55,8 @@ import pre_pr
 import pre_pr_sequence
 import workflow_validator_inventory as inventory
 
+from tests.lib.expectations import expect_equal
+
 # Validators a pull-request workflow runs that no pre_pr gate runs, with the
 # reason. One place, so a reader can see every gap and why it is allowed.
 EXEMPT: dict[str, str] = {
@@ -143,11 +145,14 @@ def workflow_map() -> dict[str, set[str]]:
 def observed() -> inventory.Observed:
     gates = [(gate.name, gate.run) for gate in pre_pr_sequence._SEQUENCE]
     args = pre_pr.build_parser().parse_args([])
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        with pytest.MonkeyPatch.context() as patch:  # a gate skips itself under CI
-            patch.delenv("CI", raising=False)
-            patch.delenv("GITHUB_ACTIONS", raising=False)
-            return inventory.observe_gates(gates, REPO_ROOT, args, _VALIDATION_DIR)
+    with (
+        redirect_stdout(io.StringIO()),
+        redirect_stderr(io.StringIO()),
+        pytest.MonkeyPatch.context() as patch,  # a gate skips itself under CI
+    ):
+        patch.delenv("CI", raising=False)
+        patch.delenv("GITHUB_ACTIONS", raising=False)
+        return inventory.observe_gates(gates, REPO_ROOT, args, _VALIDATION_DIR)
 
 
 def uncovered(
@@ -188,7 +193,7 @@ def test_the_gate_sweep_observes_gates_run(observed: inventory.Observed) -> None
 
 def test_every_gate_runs_without_an_exception(observed: inventory.Observed) -> None:
     """The runner tests stub every gate, so this sweep is what catches a broken one (#7859)."""
-    assert (observed.errors, observed.failed) == ({}, set())
+    expect_equal((observed.errors, observed.failed), ({}, set()))
 
 
 def test_exemptions_are_not_stale(

@@ -23,16 +23,18 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from scripts.validation.evidence import EvidenceState, coerce_outcome, pre_pr_policy
 from scripts.validation.tracked_paths import clear_tracked_path_cache
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping
 
 _SCRIPT_TOKEN = re.compile(r"scripts/validation/([A-Za-z0-9_]+)\.py")
 _MODULE_TOKEN = re.compile(r"scripts\.validation\.([A-Za-z0-9_]+)")
@@ -138,7 +140,7 @@ _TRACKED_FILE = "scripts/__init__.py"
 _ENVELOPE_VALIDATOR = "validate_skill_output.py"
 
 
-def _stdout_for(argv: Any, kwargs: dict[str, Any]) -> Any:
+def _stdout_for(argv: Any, kwargs: Mapping[str, object]) -> str | bytes:
     """Answer the git queries a gate cannot run without, as str or bytes as asked.
 
     ``checks_ci_parity.require_base_ref`` fails closed on an empty answer to
@@ -147,6 +149,9 @@ def _stdout_for(argv: Any, kwargs: dict[str, Any]) -> Any:
     the commit that ``git rev-parse`` or ``git merge-base`` names. A gate that
     stops at one of these never runs the code after it. A query that ends in an
     option, such as ``rev-parse --show-toplevel``, asks for a path and gets none.
+
+    Returns:
+        The fake stdout, ``str`` in text mode and ``bytes`` otherwise.
     """
     words = argv if isinstance(argv, (list, tuple)) else ()
     if "symbolic-ref" in words:
@@ -167,7 +172,7 @@ class _FakeProcess:
         self.args = argv
         self._kwargs = kwargs
 
-    def communicate(self, *_: Any, **__: Any) -> tuple[Any, Any]:
+    def communicate(self, *_: Any, **__: Any) -> tuple[str | bytes, str | bytes]:
         stdout = _stdout_for(self.args, self._kwargs)
         return stdout, type(stdout)()
 
@@ -191,7 +196,7 @@ class _FakeProcess:
 def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
     """Replace every ``subprocess`` entry point with one that records and returns 0."""
 
-    def run(argv: Any, *_: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+    def run(argv: Any, *_: Any, **kwargs: Any) -> subprocess.CompletedProcess[str | bytes]:
         spawned.append(argv)
         if _argv_text(argv).endswith(_ENVELOPE_VALIDATOR):
             # Its gate feeds it a malformed envelope and needs to see it refused.
@@ -262,7 +267,11 @@ def _argv_text(argv: Any) -> str:
 
 
 def _starts_python(argv: Any) -> bool:
-    """True when a word of ``argv`` names a Python program, not a path that holds "python"."""
+    """Tell a Python program from a path that holds "python".
+
+    Returns:
+        True when a word of ``argv`` names a Python program.
+    """
     words = argv if isinstance(argv, (list, tuple)) else ()
     return any(re.fullmatch(r"python[\d.]*(\.exe)?", Path(str(word)).name) for word in words)
 

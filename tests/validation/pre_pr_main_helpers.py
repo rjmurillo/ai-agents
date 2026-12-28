@@ -9,12 +9,15 @@ workers stay balanced; the stubs live here so the three files share one copy.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import TYPE_CHECKING
 
 from scripts.validation.pre_pr import run_all_validations
 
+if TYPE_CHECKING:
+    from scripts.validation.pre_pr_sequence import _Gate
 
-def sequence_with_passing_gates(failing: str = "") -> tuple[Any, ...]:
+
+def sequence_with_passing_gates(failing: str = "") -> tuple[_Gate, ...]:
     """Every gate in ``_SEQUENCE`` as a passing stub, except ``failing``, which fails.
 
     The runner tests check the runner, not the gates. A gate that runs for real
@@ -23,6 +26,9 @@ def sequence_with_passing_gates(failing: str = "") -> tuple[Any, ...]:
     rewrites generated files while sibling xdist workers read them (issue #5502).
     ``test_pre_pr_covers_workflow_validators.py`` runs each real gate with its
     subprocesses faked and fails when one raises.
+
+    Returns:
+        The stubbed gates, in sequence order.
     """
     # pre_pr loads pre_pr_sequence as a flat module for direct script execution.
     # Read through the function so the patch targets that exact module identity.
@@ -33,5 +39,5 @@ def sequence_with_passing_gates(failing: str = "") -> tuple[Any, ...]:
     )
 
 
-def sequence_with_failing_python_syntax() -> tuple[Any, ...]:
+def sequence_with_failing_python_syntax() -> tuple[_Gate, ...]:
     return sequence_with_passing_gates(failing="Python Syntax (compile gate)")

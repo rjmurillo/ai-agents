@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.validation.pre_pr import main
+from tests.lib.expectations import expect_equal
 from tests.validation.pre_pr_main_helpers import sequence_with_passing_gates
 
 
@@ -24,5 +25,5 @@ class TestMain:
         """A slow gate that fails blocks a full run and does not run in quick mode."""
         stubs = sequence_with_passing_gates(failing=slow_gate)
         with patch("pre_pr_sequence._SEQUENCE", new=stubs):
-            assert main([]) == 1
-            assert main(["--quick"]) == 0
+            expect_equal(main([]), 1)
+            expect_equal(main(["--quick"]), 0)

@@ -16,6 +16,7 @@ from scripts.validation.evidence import (
     CheckOutcome,
 )
 from scripts.validation.tracked_paths import path_exists_in_repo
+from tests.lib.expectations import expect, expect_equal
 from tests.validation import workflow_validator_inventory as inventory
 
 
@@ -30,12 +31,14 @@ def _observe(run: Any, tmp_path: Path) -> inventory.Observed:
 )
 def test_a_crash_after_the_base_lookup_is_reported(query: list[str], tmp_path: Path) -> None:
     def gate(repo_root: Path, _args: argparse.Namespace) -> bool:
-        base = subprocess.run(["git", *query], cwd=repo_root, capture_output=True, text=True)
-        if not base.stdout.strip():
-            return False
-        raise TypeError("crash after the lookup")
+        base = subprocess.run(
+            ["/usr/bin/git", *query], cwd=repo_root, capture_output=True, text=True
+        )
+        if base.stdout.strip():
+            raise TypeError("crash after the lookup")
+        return False
 
-    assert _observe(gate, tmp_path).errors == {"gate": "TypeError: crash after the lookup"}
+    expect_equal(_observe(gate, tmp_path).errors, {"gate": "TypeError: crash after the lookup"})
 
 
 @pytest.mark.parametrize(
@@ -68,15 +71,17 @@ def test_a_wrapper_that_does_not_pass_is_reported(
         subprocess.run([sys.executable, "check.py"], cwd=repo_root, check=True)
         return verdict
 
-    assert _observe(gate, tmp_path).failed == failed
+    expect_equal(_observe(gate, tmp_path).failed, failed)
 
 
 def test_a_gate_that_starts_no_python_is_not_judged(tmp_path: Path) -> None:
     def gate(repo_root: Path, _args: argparse.Namespace) -> bool:
-        subprocess.run(["git", "-C", "/opt/python/repo", "status"], cwd=repo_root, check=True)
+        subprocess.run(
+            ["/usr/bin/git", "-C", "/opt/python/repo", "status"], cwd=repo_root, check=True
+        )
         return False
 
-    assert _observe(gate, tmp_path).failed == set()
+    expect_equal(_observe(gate, tmp_path).failed, set())
 
 
 def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
@@ -88,7 +93,8 @@ def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
         seen.append(path_exists_in_repo(repo_root, "AGENTS.md"))
         return True
 
-    assert path_exists_in_repo(root, "AGENTS.md")  # the real list is cached before the sweep
+    # The real list is cached before the sweep.
+    expect(path_exists_in_repo(root, "AGENTS.md"), "AGENTS.md is missing from the real list")
     _observe(gate, root)
 
-    assert (seen, path_exists_in_repo(root, "AGENTS.md")) == ([False], True)
+    expect_equal((seen, path_exists_in_repo(root, "AGENTS.md")), ([False], True))
