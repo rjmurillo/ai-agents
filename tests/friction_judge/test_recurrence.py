@@ -14,7 +14,7 @@ from scripts.factory import loop_queue
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.friction_judge import __main__ as judge
-from scripts.friction_judge import cycle, ledger, recurrence, scorers
+from scripts.friction_judge import cycle, ledger, recurrence, scorers, sources
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import MAX_IDS, is_pattern_key, key_marker, read_findings
 from scripts.friction_judge.github_io import REPO_ROOT, GitHubError
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         SampleRow,
         Verdict,
     )
+    from tests.friction_judge.fake_github import IssueRecord
 
 LOOP = load_blueprint(DEFAULT_BLUEPRINT)["config"]
 SCORER = CONFIG["scorers"][0]
@@ -103,9 +104,9 @@ class Judge:
         moment = self.now
         empty = SimpleNamespace(findings=[], state="ok", files=[], sessions_read=0)
         for name in ("read_hub", "read_actions", "read_transcripts"):
-            self.patch.setattr(cycle.sources, name, lambda *_: empty)
+            self.patch.setattr(sources, name, lambda *_: empty)
         samples = [_sample(row.session, moment) for row in rows]
-        self.patch.setattr(cycle.scorers, "write_samples", lambda *_: samples)
+        self.patch.setattr(scorers, "write_samples", lambda *_: samples)
         run_dir = cycle.prepare_run_dir(self.root / f"run-{self.cycles}")
         cycle.scan(CONFIG, self.gh, run_dir, moment, {})
         return run_dir
@@ -171,13 +172,11 @@ def test_a_session_that_two_cycles_score_counts_once(factory: Judge) -> None:
     expect_equal(factory.status()[:2], (1, 2))
 
 
-def test_two_verdicts_on_one_session_count_its_tokens_once(factory: Judge) -> None:
+def test_a_second_verdict_on_one_session_is_refused(factory: Judge) -> None:
     run_dir = factory.scan([Scored("a")])
     verdicts = [_verdict(Scored("a", LATE)), _verdict(Scored("a", LATE))]
-    cycle.ingest(CONFIG, run_dir, verdicts)
-    [finding] = read_findings(run_dir / "findings.json")[0]
-    expect_equal(finding.counts["session_tokens"], SAMPLE_TOKENS)
-    expect_equal((finding.counts["failed_runs"], finding.counts["total_runs"]), (1, 1))
+    with pytest.raises(cycle.CycleError, match="more than one verdict"):
+        cycle.ingest(CONFIG, run_dir, verdicts)
 
 
 def test_other_never_adds_up_and_files_per_incident(factory: Judge) -> None:
@@ -204,16 +203,68 @@ def test_a_session_older_than_the_window_counts_on_neither_side(factory: Judge) 
     expect_equal(factory.status()[:2], (1, 1))
 
 
-def test_an_attempted_issue_keeps_the_counts_from_before_the_fix(factory: Judge) -> None:
+def test_an_issue_leaves_ready_when_its_failures_leave_the_window(factory: Judge) -> None:
+    _cycles(factory, late=10, passed=20)
+    expect_equal(factory.status()[2], "ready")
+    factory.cycles += CONFIG["window"]["recurrence_hours"] // 6
+    record = factory.run(Scored("clean1"), Scored("clean2"))
+    expect_equal(factory.status(), (0, 2, "below_threshold"))
+    expect_equal((record["recurred"], record["new_filed"]), ([], []))
+
+
+def test_an_empty_count_window_leaves_the_issue_and_says_why(factory: Judge) -> None:
     factory.run(Scored("a", LATE))
     before = factory.gh.issues[ISSUE]["body"]
-    factory.gh.issues[ISSUE]["labels"].append(LOOP["state_labels"]["attempted"])
-    record = factory.run(Scored("b", LATE))
+    factory.cycles += CONFIG["window"]["recurrence_hours"] // 6
+    plan = factory.file(factory.scan([]))
     expect_equal(factory.gh.issues[ISSUE]["body"], before)
-    expect_equal(record["recurred"], [ISSUE])
-    plan = json.loads((factory.root / "run-2" / "filing.json").read_text(encoding="utf-8"))
-    expect_equal(plan["updated"], {})
-    expect("friction:attempted" in plan["not_updated"][KEY], "the plan gives no reason")
+    expect("no session was scored" in plan["not_updated"][KEY], "the plan gives no reason")
+
+
+def test_an_issue_that_closes_after_the_scan_is_not_filed_again(factory: Judge) -> None:
+    _cycles(factory, late=10, passed=0)
+    run_dir = factory.scan([Scored("late", LATE)])
+    factory.gh.close(ISSUE, iso_z(factory.now + timedelta(minutes=30)))
+    cycle.ingest(CONFIG, run_dir, [_verdict(Scored("late", LATE))])
+    plan = factory.file(run_dir)
+    expect_equal((plan["filed"], len(factory.gh.created)), ({}, 1))
+    expect("after the scan" in plan["not_updated"][KEY], "the plan gives no reason")
+
+
+def test_a_replaced_ledger_keeps_the_sessions_in_the_window(factory: Judge) -> None:
+    _cycles(factory, late=3, passed=5)
+    factory.gh.close(LEDGER_ISSUE, iso_z(factory.now))
+    factory.run(Scored("after", LATE), Scored("pass"))
+    expect_equal(factory.status()[:2], (4, 10))
+    report = _report(factory)
+    expect_equal((report["failed_runs"], report["total_runs"]), (4, 10))
+
+
+def test_an_untrusted_issue_never_holds_a_pattern(factory: Judge) -> None:
+    body = f"{key_marker(KEY)}\nmine\n"
+    stranger: IssueRecord = {
+        "title": "t",
+        "labels": ["friction"],
+        "body": body,
+        "author": "stranger",
+    }
+    factory.gh.issues[7] = stranger
+    factory.run(Scored("a", LATE))
+    expect_equal(factory.gh.issues[7]["body"], body)
+    expect_equal([i["number"] for i in factory.gh.created], [ISSUE])
+    factory.gh.close(7, iso_z(factory.now))
+    factory.run(Scored("b", LATE))
+    expect_equal(factory.status()[:2], (2, 2))
+
+
+def test_corrected_verdicts_reach_the_issue_the_run_already_filed(factory: Judge) -> None:
+    rows = [Scored("a", LATE), Scored("b", LATE)]
+    run_dir = factory.scan(rows)
+    for verdicts in ([_verdict(rows[0]), _verdict(Scored("b"))], [_verdict(r) for r in rows]):
+        cycle.ingest(CONFIG, run_dir, verdicts)
+        factory.file(run_dir)
+    expect_equal(factory.status()[:2], (2, 2))
+    expect_equal(len(factory.gh.created), 1)
 
 
 def test_an_issue_that_starts_with_another_marker_is_not_overwritten(factory: Judge) -> None:
@@ -302,23 +353,25 @@ def test_the_ledger_row_carries_no_secret_and_no_home_directory(factory: Judge) 
 
 
 def _report(factory: Judge, *period: str | int | None) -> dict[str, object]:
-    window = cast("tuple[str | None, int | None]", period or (None, None))
+    window = recurrence.Period(*cast("tuple[str | None, str | None, int | None]", period))
     return cast(
         "dict[str, object]", recurrence.report(CONFIG, factory.gh, factory.now, KEY, window)
     )
 
 
-def test_the_report_compares_two_periods_at_equal_size(factory: Judge) -> None:
-    _cycles(factory, late=4, passed=4)
+def test_the_report_compares_a_merge_at_equal_size(factory: Judge) -> None:
+    # The issue body moves on after the merge, so both periods come from the ledger.
+    _cycles(factory, late=3, passed=1)
     merged = iso_z(factory.now)
-    factory.run(Scored("x", LATE), Scored("y"), Scored("z"), Scored("w", LATE))
+    factory.run(Scored("x", LATE), Scored("y"), Scored("z"), Scored("w"))
     factory.run(Scored("v", LATE))
-    whole = _report(factory, merged, None)
-    expect_equal((whole["failed_runs"], whole["total_runs"]), (3, 5))
+    before = _report(factory, None, merged, None)
+    expect_equal((before["failed_runs"], before["total_runs"]), (3, 4))
+    expect_equal(factory.status()[:2], (5, 9))
     # Sessions first seen at the same time sort by id: w, x, y, z.
-    first = _report(factory, merged, 3)
+    after = _report(factory, merged, None, 4)
     expect_equal(
-        (first["failed_sessions"], first["scored_sessions"]), (["w", "x"], ["w", "x", "y"])
+        (after["failed_sessions"], after["scored_sessions"]), (["x"], ["w", "x", "y", "z"])
     )
 
 
@@ -333,6 +386,7 @@ def test_the_report_agrees_with_the_issue(factory: Judge) -> None:
     [
         (["--key", KEY], 0),
         (["--key", KEY, "--since", "2026-12-20T02:00:00+02:00", "--sessions", "2"], 0),
+        (["--key", KEY, "--until", "2026-12-20T02:00:00Z"], 0),
         (["--key", "scorer:x:some-incident"], USAGE_EXIT),
         (["--key", KEY, "--sessions", "0"], USAGE_EXIT),
     ],
@@ -359,7 +413,7 @@ def test_scan_stops_when_the_closed_issues_cannot_be_read(
         message = "boom"
         raise GitHubError(message)
 
-    monkeypatch.setattr(recurrence, "_restarts", refuse)
+    monkeypatch.setattr(recurrence, "restarts_between", refuse)
     with pytest.raises(cycle.CycleError, match="closed friction issues") as caught:
         factory.scan([])
     expect_equal(caught.value.code, EXTERNAL_EXIT)

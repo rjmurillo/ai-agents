@@ -24,17 +24,23 @@ when it is explicitly zero. If evidence is incomplete, leave the entry
 pending.
 
 For a key with the form `scorer:<scorer>:pattern:<pattern>`, use only the judge
-ledger. The judge counts such a key over many cycles and does not change the body
-of an attempted issue, so the open issue is not evidence. Read `total_runs` from
-that body and count the same number of sessions from after the merge:
+ledger. The judge refreshes the open issue every cycle, also after the merge, so
+its body is not evidence here. Count the sessions from before the merge:
 
 ```bash
-uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs>
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --until <merged_at>
 ```
 
-The entry is measurable when the output has the same `total_runs` as the body.
-Its `failed_runs` is `post_count`, also when it is zero. With a lower
-`total_runs`, or after a failed command, leave the entry pending.
+Then count the same number of sessions from after the merge:
+
+```bash
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs of the first output>
+```
+
+The entry is measurable when both outputs have the same `total_runs`, above zero.
+The second `failed_runs` is `post_count`, also when it is zero. Compare it with the
+first `failed_runs`, not with `pre_count`. With a lower second `total_runs`, or
+after a failed command, leave the entry pending.
 
 Apply the rules below to other keys.
 
@@ -66,7 +72,8 @@ Apply the rules below to other keys.
 
 For each measurable entry:
 
-3. Set `moved` to true when `post_count` is lower than `pre_count`, else false.
+3. Set `moved` to true when `post_count` is lower than `pre_count`, else false. For a
+   pattern key, use the first `failed_runs` from above in place of `pre_count`.
 4. When `moved` is true, change nothing on the issue here: record closes it after
    the cycle record posts. A run that stops before its record then leaves the
    evidence as it found it, and the next cycle measures the entry again. When

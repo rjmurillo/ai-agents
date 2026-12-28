@@ -26,7 +26,6 @@ if TYPE_CHECKING:
         CycleRecord,
         FilingPlan,
         IngestResult,
-        Recurrence,
         SampleRow,
         ScanMeta,
         ScanResult,
@@ -208,18 +207,21 @@ def scan(
     }
     write_findings(run_dir / "findings.json", found, meta)
     (run_dir / "samples.json").write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
-    recurrence.write_state(run_dir, _recurrence_state(config, gh, history, (start, end)))
+    _write_recurrence(config, gh, run_dir, (found_ledger, history), (start, end))
     return {**meta, "findings": len(found), "samples": len(samples)}
 
 
-def _recurrence_state(
-    config: Config, gh: GitHub, history: list[CycleRecord], cycle: tuple[datetime, datetime]
-) -> Recurrence:
-    hours = config["window"]["recurrence_hours"]
+def _write_recurrence(
+    config: Config,
+    gh: GitHub,
+    run_dir: Path,
+    found: tuple[tuple[int, str] | None, list[CycleRecord]],
+    cycle: tuple[datetime, datetime],
+) -> None:
     try:
-        return recurrence.read_state(gh, config["label"], history, cycle, hours)
+        recurrence.write_state(run_dir, recurrence.read_state(gh, config, found, cycle))
     except GitHubError as exc:
-        message = f"cannot read the closed friction issues: {exc}"
+        message = f"cannot read the closed friction issues or ledgers: {exc}"
         raise CycleError(message, 3) from exc
 
 
@@ -331,6 +333,8 @@ def file_findings(
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         message = f"GitHub failed while filing: {exc}"
         raise CycleError(message, 3) from exc
+    except recurrence.RecurrenceFileError as exc:
+        raise CycleError(str(exc), 2) from exc
     except (FilingGateError, settlements.ReviewError):
         private_file(filing_path, json.dumps(filer.plan, indent=2) + "\n")
         raise
@@ -484,9 +488,8 @@ def _checked_plan(run_dir: Path, *, dry_run: bool) -> FilingPlan:
 def _committed(history: list[CycleRecord], current: CycleRecord) -> CycleRecord | None:
     # The ledger record of this same run, when an earlier record call posted it.
     window = (current["window_start"], current["window_end"])
-    return next(
-        (r for r in reversed(history) if (r["window_start"], r["window_end"]) == window), None
-    )
+    same = (r for r in reversed(history) if (r["window_start"], r["window_end"]) == window)
+    return next(same, None)
 
 
 def default_run_dir() -> Path:

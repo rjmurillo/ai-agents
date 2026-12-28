@@ -8,6 +8,7 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
     uv run --frozen python -m scripts.friction_judge queue
     uv run --frozen python -m scripts.friction_judge recurrence --key KEY [--since ISO]
+        [--until ISO]
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
 queue health line, the drift findings, the unmilestoned issues, the orphan candidates,
@@ -119,6 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=_utc,
         help="count sessions first seen since this ISO time; default: ingest's",
     )
+    again.add_argument(
+        "--until",
+        type=_utc,
+        help="count sessions first seen up to this ISO time; default: now",
+    )
     again.add_argument("--sessions", type=int, help="count only the first N scored sessions")
     return parser
 
@@ -149,7 +155,8 @@ def _pattern_report(
     config: Config, gh: GitHub, now: datetime, args: argparse.Namespace
 ) -> PatternReport:
     try:
-        return recurrence.report(config, gh, now, args.key, (args.since, args.sessions))
+        period = recurrence.Period(args.since, args.until, args.sessions)
+        return recurrence.report(config, gh, now, args.key, period)
     except ValueError as exc:
         raise cycle.CycleError(str(exc), 2) from exc
     except GitHubError as exc:

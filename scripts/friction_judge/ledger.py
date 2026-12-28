@@ -173,3 +173,48 @@ def ledger_history(gh: GitHub, found: tuple[int, str] | None) -> list[CycleRecor
         return []
     number, author = found
     return parse_records(gh.issue_comments(number), author)
+
+
+def closed_ledger_history(gh: GitHub, config: Config, start: str) -> list[CycleRecord]:
+    """The records of each ledger that closed at or after ``start``.
+
+    A closed ledger is trusted on the same terms as the open one: only a maintainer can
+    apply its label, and only its author's comments count.
+
+    Returns:
+        The records, ledger by ledger.
+    """
+    title, label = config["ledger"]["title"], config["ledger"]["label"]
+    return [
+        record
+        for issue in gh.list_issues(label=label, state="closed")
+        if issue["title"] == title and (issue.get("closedAt") or "") >= start
+        for record in ledger_history(gh, (int(issue["number"]), str(issue.get("author") or "")))
+    ]
+
+
+class TrustedAuthors:
+    """The accounts whose friction issues the judge treats as its own.
+
+    They are the author of the open ledger, the repository owner, and the author of a
+    closed ledger.
+    """
+
+    def __init__(self, gh: GitHub, config: Config, found: tuple[int, str] | None) -> None:
+        self.gh = gh
+        self.ledger = config["ledger"]
+        self.known = {found[1]: True} if found else {}
+        self.known |= {config["repo"]["owner"]: True, "": False}
+
+    def __contains__(self, author: object) -> bool:
+        if not isinstance(author, str):
+            return False
+        if author not in self.known:
+            title, label = self.ledger["title"], self.ledger["label"]
+            closed = self.gh.list_issues(
+                search=f'author:{author} "{title}" in:title label:"{label}"', state="closed"
+            )
+            self.known[author] = any(
+                i["title"] == title and i.get("author") == author for i in closed
+            )
+        return self.known[author]

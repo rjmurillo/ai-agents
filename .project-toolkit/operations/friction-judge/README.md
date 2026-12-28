@@ -56,42 +56,7 @@ judge model, and `self_improvement` stays `false` (the judge proposes no rubric
 edits). The ingest step reads the label table from the rubric front matter and
 refuses a verdict whose label is not in the table or whose `score` differs from
 its label's score. The label's score decides pass or fail. Each failing verdict
-also names one `pattern` from the rubric's pattern table, or `other`.
-
-## Counting a pattern over cycles
-
-One cycle scores at most `max_sessions` sessions, so one cycle cannot show that a
-problem repeats. The judge adds up the sessions that name the same pattern:
-
-- **Key.** A pattern has the key `scorer:<scorer>:pattern:<pattern>` and one open
-  issue. A verdict with the pattern `other` keeps a key for its own incident, and
-  its count covers one cycle only. Two incident names are not proof of one cause.
-- **Counts.** `failed_runs` is the distinct sessions that show the pattern.
-  `total_runs` is all distinct sessions that the scorer scored. A session that two
-  cycles scored counts once.
-- **Count window.** Both counts start at the same time: `window.recurrence_hours`
-  before the scan, or the last close of an issue for the key when that is later.
-  A closed issue restarts the count, so a fixed problem is not filed again for
-  sessions from before the fix.
-- **Record.** Each ledger record holds one `scored` row for every scored session,
-  passing sessions too. Records from before 2026-12-28 have no rows, so they add
-  to neither count. `scan` copies the rows in the window to `recurrence.json`.
-- **Issue body.** `file` replaces the body of the open issue with the new counts
-  every cycle. Write notes in comments, because the next cycle removes them from
-  the body. The body of an issue with the label `friction:attempted` stays as it
-  is: the improvement loop compares it with the counts after the fix.
-
-To check a count, list the sessions behind it. The command is read-only:
-
-```bash
-uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory-efficiency:pattern:late-cheap-check
-```
-
-`--since ISO` moves the start, and `--sessions N` counts only the first N scored
-sessions from there.
-
-Add a pattern in a pull request that changes the rubric's table. The `other` rows
-in the ledger show which causes repeat without a name.
+names one rubric `pattern`, or `other`: see [pattern counts](pattern-counts.md).
 
 ## Factory director source
 
@@ -186,7 +151,7 @@ judge adds. Do not copy the schema here.
   | Hub failover | the retried requests | the requests in the window to that provider |
   | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
   | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
-  | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](#counting-a-pattern-over-cycles) | the distinct sessions that scorer judged in the same window |
+  | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](pattern-counts.md) | the distinct sessions that scorer judged in the same window |
   | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer judged this cycle |
 
   The hub reader runs two extra queries per scan: the request count per
@@ -246,8 +211,7 @@ when a source was unreachable. Recovery is unchanged.
 evidence. The judge can read existing version 2 files and writes version 3.
 Use a fresh run directory after rolling back to an earlier judge so it never
 files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
-refuse unsupported versions (exit 2). `ingest` also exits 2 when `recurrence.json`
-is missing or has another version: run `scan` again in a new run directory.
+refuse unsupported versions (exit 2), and `ingest` does so for `recurrence.json`.
 
 Record the rollback start in UTC in the judge task thread. On restoration,
 review T3 receipts from the last settlement-aware cycle's window end through
@@ -269,8 +233,8 @@ The judge keeps no state on the host that runs it.
   client names, and scorer incidents before they become part of a finding key.
 - Cycle records: comments on the open issue titled `Friction judge ledger`
   (label `friction-judge`). Each record holds the window, source states, new and
-  duplicate issues, the scan cost in tokens, the token-measured friction, the
-  scored sessions, and the cadence decision. Nobody needs to read it; the judge reads it. The judge
+  duplicate issues, the scan cost in tokens, the token-measured friction, the scored
+  sessions, and the cadence decision. Only the judge needs to read it. The judge
   reads only comments by the ledger issue's author, so a forged comment cannot
   stop the loop or change its cadence. For ordinary findings, the ledger
   remembers runner-named duplicates without a key marker. Later cycles skip
@@ -283,15 +247,13 @@ The judge keeps no state on the host that runs it.
 ## What leaves the host
 
 This repository is public. Issues and ledger comments carry finding keys,
-record ids (session, run, and request ids), counts, timestamps, status codes,
-and the first line of a recurring tool error. A ledger row for a failing session
-also carries its incident name and its suspected cause. The scorer agent reads a
-condensed session (prompts, tool calls, and errors, each cut short) and returns
-a reason that names the waste. Before text reaches GitHub, the judge removes
+record ids (session, run, and request ids), counts, timestamps, status codes, the
+first line of a recurring tool error, and each failing session's incident name and
+suspected cause. The scorer agent reads a condensed session (prompts, tool calls,
+and errors, each cut short) and returns a reason that names the waste. Before text reaches GitHub, the judge removes
 home directories and the secret shapes that `scripts/failure_classifier`
 redacts (private keys, authorization headers, API tokens, JWTs, and passwords
-in URLs or command flags). Those filters match known
-shapes only. Confidential text in another shape, for example an internal host
+in URLs or command flags). Those filters match known shapes only. Confidential text in another shape, for example an internal host
 name in an error line, can reach a public issue. The duplicate search also
 sends a finding's search terms to GitHub search before it files, including in
 a dry run. Run the judge only on factory sessions whose content may be public.
@@ -305,10 +267,9 @@ it does not fail the cycle.
 ## Loop rules
 
 - **Cadence.** `cadence.initial_minutes` is the starting interval. Two
-  consecutive cycles without new friction multiply the interval by
-  `backoff_factor`, up to `max_minutes`. A cycle with new friction restores the
-  initial interval. New friction is a new issue, or an open pattern issue that
-  failed again in this cycle (`recurred` in the record). The judge never files a finding to keep the
+  consecutive cycles without new friction multiply the interval by `backoff_factor`,
+  up to `max_minutes`. New friction (a new issue, or a pattern in `recurred`) restores
+  the initial interval. The judge never files a finding to keep the
   loop busy.
 - **Abort.** A cycle aborts when the transcripts and the hub are both
   unavailable (no route to thread records), when Actions and the hub are both
@@ -386,11 +347,7 @@ uv run --frozen python -m scripts.friction_judge ingest --run-dir "$RUN" --verdi
 uv run --frozen python -m scripts.friction_judge file --run-dir "$RUN" --dry-run
 ```
 
-The dry run lists `updated`: open pattern issues whose body the real run replaces.
-`not_updated` gives the reason for each one it leaves alone. The runner cannot
-name a duplicate for a pattern key.
-
-The dry run also lists `possible_duplicates`: findings whose search terms hit open
+The dry run lists `possible_duplicates`: findings whose search terms hit open
 issues that carry no `friction-key` marker. The runner reads each hit and
 passes `--duplicate KEY=ISSUE` for a true duplicate or `--file-anyway KEY` for
 a different problem. A held finding is not filed. Then:

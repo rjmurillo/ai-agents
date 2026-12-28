@@ -10,9 +10,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, TypedDict
 
-from scripts.factory.loop_config import load_blueprint
-from scripts.factory.loop_core import DEFAULT_BLUEPRINT
-from scripts.friction_judge import settlements
+from scripts.friction_judge import recurrence, settlements
 from scripts.friction_judge.filing_gate import (
     FilingGateError,
     gate,
@@ -29,9 +27,10 @@ from scripts.friction_judge.findings import (
 )
 from scripts.friction_judge.fix_target import SETTLEMENT_PREFIX
 from scripts.friction_judge.github_io import GitHubError, LabelError, identity_marker
-from scripts.friction_judge.ledger import find_ledger, ledger_history
+from scripts.friction_judge.ledger import TrustedAuthors, find_ledger, ledger_history
 
 if TYPE_CHECKING:
+    from collections.abc import Container
     from pathlib import Path
 
     from scripts.friction_judge.findings import Finding
@@ -55,11 +54,20 @@ def private_file(path: Path, text: str) -> Path:
     return path
 
 
-def open_keys(gh: GitHub, label: str) -> dict[str, int]:
+def open_keys(gh: GitHub, label: str, trusted: Container[str]) -> dict[str, int]:
+    """The key markers on open friction issues.
+
+    The judge rewrites the body of a pattern issue, so a pattern key counts only on an
+    issue from a trusted author.
+
+    Returns:
+        The first issue number for each key.
+    """
     keys: dict[str, int] = {}
     for issue in gh.list_issues(label=label):
         for key in KEY_MARKER_RE.findall(gh.issue_body(int(issue["number"]))):
-            keys.setdefault(key, int(issue["number"]))
+            if not is_pattern_key(key) or issue.get("author", "") in trusted:
+                keys.setdefault(key, int(issue["number"]))
     return keys
 
 
@@ -125,7 +133,7 @@ class Filer:
         self.options = options
         self.lookup_errors: list[GitHubError] = []
         self.evidence_errors: list[str] = []
-        self.archived_authors: dict[str, bool] = {}
+        self.pattern_issues: dict[str, int] = {}
         self.found, self.meta = read_findings(run_dir / "findings.json")
         self.violation_ids = {
             entry["friction_key"]: entry["id"]
@@ -156,14 +164,15 @@ class Filer:
         if not self.options["dry_run"]:
             self._repair_labels()
         found_ledger = find_ledger(self.gh, self.config)
-        author = (found_ledger[1] if found_ledger else "") or self.config["repo"]["owner"]
+        trusted = TrustedAuthors(self.gh, self.config, found_ledger)
         known_keys = (
-            open_keys(self.gh, self.config["label"]),
+            open_keys(self.gh, self.config["label"], trusted),
             self.options["duplicates"],
             remembered_duplicates(self.gh, found_ledger),
         )
-        to_file = [f for f in self.found if self._is_new(f, known_keys, author)]
-        to_update = [f for f in self.found if self._is_stale(f)]
+        to_file = [f for f in self.found if self._is_new(f, known_keys, trusted)]
+        to_file = self._still_open(to_file, trusted)
+        to_update = [f for f in self._pattern_counts(known_keys[0]) if self._is_stale(f)]
         bodies = {f.key: self._body(f) for f in [*to_file, *to_update]}
         gate(bodies)
         for finding in to_file:
@@ -192,38 +201,60 @@ class Filer:
         if problems:
             raise FilingGateError(problems)
 
+    def _still_open(self, to_file: list[Finding], trusted: TrustedAuthors) -> list[Finding]:
+        # An issue that closed after the scan restarts its count, and these counts do not
+        # know that yet. The next cycle counts from the close.
+        if not any(is_pattern_key(f.key) for f in to_file):
+            return to_file
+        scanned = recurrence.load_state(self.run_dir)["count_end"]
+        closed = recurrence.restarts_between(
+            self.gh, self.config["label"], trusted, (scanned, "9999")
+        )
+        for key in closed.keys() & {f.key for f in to_file}:
+            reason = f"its issue closed at {closed[key]}, after the scan"
+            self.plan["not_updated"][key] = reason
+        return [f for f in to_file if f.key not in closed]
+
+    def _pattern_counts(self, opened: dict[str, int]) -> list[Finding]:
+        # The new counts of each open pattern issue, also when no failed session is left.
+        self.pattern_issues = {k: n for k, n in opened.items() if is_pattern_key(k)}
+        self.pattern_issues |= {
+            k: n for k, n in self.plan["filed"].items() if n and is_pattern_key(k)
+        }
+        counted = [f for f in self.found if f.key in self.pattern_issues]
+        quiet = self.pattern_issues.keys() - {f.key for f in counted}
+        if quiet:
+            state = recurrence.load_state(self.run_dir)
+            scored = self.meta.get("scored", [])
+            counted += recurrence.quiet_findings(self.config, state, scored, quiet)
+        for key in self.pattern_issues.keys() - {f.key for f in counted}:
+            reason = "no session was scored in the count window, or the rubric dropped the pattern"
+            self.plan["not_updated"][key] = reason
+        return counted
+
     def _is_stale(self, finding: Finding) -> bool:
-        # True when an open pattern issue takes this cycle's counts. The live check compares
-        # the counts from before a fix, so the body of an attempted issue stays as it is.
-        number = self.plan["duplicates"].get(finding.key)
-        if number is None or not is_pattern_key(finding.key):
-            return False
-        issue = self.gh.issue_context(number)
-        attempted = load_blueprint(DEFAULT_BLUEPRINT)["config"]["state_labels"]["attempted"]
-        if attempted in (issue.get("labels") or ()):
-            self.plan["not_updated"][finding.key] = f"#{number} has the label {attempted}"
-            return False
-        if identity_marker(issue.get("body") or "") != key_marker(finding.key):
+        number = self.pattern_issues[finding.key]
+        if identity_marker(self.gh.issue_body(number)) != key_marker(finding.key):
             reason = f"#{number} starts with the marker of another finding"
             self.plan["not_updated"][finding.key] = reason
             return False
         return True
 
     def _update_issue(self, finding: Finding, body_text: str) -> None:
-        number = self.plan["duplicates"][finding.key]
+        number = self.pattern_issues[finding.key]
         if not self.options["dry_run"]:
             path = self.run_dir / f"update-{number}.md"
             self.gh.edit_body(number, private_file(path, body_text))
         self.plan["updated"][finding.key] = number
 
     def _is_new(
-        self, finding: Finding, known_keys: tuple[dict[str, int], ...], author: str
+        self, finding: Finding, known_keys: tuple[dict[str, int], ...], trusted: TrustedAuthors
     ) -> bool:
         # True when the finding needs an issue. A duplicate or a held finding is
         # recorded in the plan instead, and one an earlier pass filed is skipped.
         if number := self.plan["filed"].get(finding.key):
             if finding.source == settlements.SOURCE:
-                self._verify_filed_evidence(finding, number, author)
+                self._verify_filed_evidence(finding, number, trusted)
             return False
         explicit = (
             self.options["duplicates"].get(finding.key)
@@ -232,27 +263,27 @@ class Filer:
         )
         known = explicit or next((s[finding.key] for s in known_keys if finding.key in s), None)
         try:
-            known = known or self._closed_settlement(finding, author)
+            known = known or self._closed_settlement(finding, trusted)
         except GitHubError as exc:
             self.lookup_errors.append(exc)
             return False
         if known is not None:
             if finding.source == settlements.SOURCE:
-                self._verify_filed_evidence(finding, known, author)
+                self._verify_filed_evidence(finding, known, trusted)
             self.plan["duplicates"][finding.key] = known
             return False
         return not self._held(finding)
 
-    def _verify_filed_evidence(self, finding: Finding, number: int, author: str) -> None:
+    def _verify_filed_evidence(
+        self, finding: Finding, number: int, trusted: TrustedAuthors
+    ) -> None:
         try:
             issue = self.gh.issue_context(number)
-            trusted = issue.get("state") != "CLOSED" or self._trusted_filer(
-                issue.get("author", ""), author
-            )
+            accepted = issue.get("state") != "CLOSED" or issue.get("author", "") in trusted
         except GitHubError as exc:
             self.lookup_errors.append(exc)
             return
-        if not trusted:
+        if not accepted:
             reason = f"closed settlement issue #{number} has an untrusted author"
         elif not self._matches_settlement(issue, key_marker(finding.key)):
             reason = f"restore the settlement key, label, and milestone on #{number}"
@@ -262,40 +293,18 @@ class Filer:
             return
         self.evidence_errors.append(reason)
 
-    def _closed_settlement(self, finding: Finding, author: str) -> int | None:
+    def _closed_settlement(self, finding: Finding, trusted: TrustedAuthors) -> int | None:
         if not finding.key.startswith(SETTLEMENT_PREFIX):
             return None
         event = finding.key.removeprefix(SETTLEMENT_PREFIX)
         label = self.config["label"]
         query = f'"{event}" in:body label:"{label}"'
         hits = self.gh.list_issues(search=query, state="closed")
-        numbers = (
-            issue["number"]
-            for issue in hits
-            if self._trusted_filer(issue.get("author", ""), author)
-        )
+        numbers = (issue["number"] for issue in hits if issue.get("author", "") in trusted)
         marker = key_marker(finding.key)
         return next(
             (n for n in numbers if self._matches_settlement(self.gh.issue_context(n), marker)), None
         )
-
-    def _trusted_filer(self, candidate: str, current: str) -> bool:
-        if not candidate or candidate in {current, self.config["repo"]["owner"]}:
-            return bool(candidate)
-        try:
-            return self.archived_authors[candidate]
-        except KeyError:
-            archived = self._has_ledger_archive(candidate)
-            self.archived_authors[candidate] = archived
-            return archived
-
-    def _has_ledger_archive(self, author: str) -> bool:
-        ledger = self.config["ledger"]
-        archives = self.gh.list_issues(
-            search=f'author:{author} "{ledger["title"]}" in:title label:"{ledger["label"]}"',
-            state="closed",
-        )
-        return any(i["title"] == ledger["title"] and i.get("author") == author for i in archives)
 
     def _matches_settlement(self, issue: ScriptData, marker: str) -> bool:
         return (

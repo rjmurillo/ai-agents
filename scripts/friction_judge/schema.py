@@ -233,6 +233,7 @@ class PatternReport(TypedDict):
 
     key: str
     since: str
+    until: str
     failed_runs: int
     total_runs: int
     failed_sessions: list[str]

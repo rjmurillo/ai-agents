@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         IssueRow,
         Recurrence,
         RunRow,
+        ScoredRow,
         ScriptData,
     )
 
@@ -71,6 +72,11 @@ class FakeGitHub(GitHub):
     ) -> list[IssueRow]:
         if self.fail:
             raise GitHubError(LIST_FAILURE)
+        if search is not None and search.startswith("author:"):
+            # The judge looks for a closed ledger by its author.
+            author = search.removeprefix("author:").split()[0]
+            rows = self.list_issues(label=CONFIG["ledger"]["label"], state=state)
+            return [row for row in rows if row.get("author") == author]
         if search is not None:
             return [
                 {"number": n}
@@ -257,6 +263,8 @@ class CycleFields(TypedDict, total=False):
     decision: Decision
     abort_issue: int
     ledger_issue: int
+    scored: list[ScoredRow]
+    recurred: list[int]
 
 
 def cycle_record(**fields: Unpack[CycleFields]) -> CycleRecord:
