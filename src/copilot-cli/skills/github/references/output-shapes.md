@@ -97,7 +97,7 @@ The exit code and the JSON are separate facts:
 | `update_pr_branch.py` | `.Data` | snake_case | `pull_request`, `expected_head_sha`, `action`, `already_up_to_date`, `old_head_sha`, `new_head_sha`, `behind_by`, `precheck`, `message` | none |
 | `validate_pr_description.py` | `.` | PascalCase | `Success`, `EffectiveSuccess`, `FailOnViolation`, `WarningsAreFatal`, `WarningCount`, `ErrorCount`, `Validations`, `Warnings`, `Errors` | none |
 | `wait_for_unresolved_zero.py` | `.` | snake_case | `success`, `settled`, `pull_request`, `observations`, `reason` | `observations[]`: `timestamp`, `unresolved_count`, `fetched_pages_complete`, `underlying_exit_code` |
-| `why_pr_blocked.py` | `.Data` | PascalCase | `Number`, `Owner`, `Repo`, `BaseBranch`, `RulesBranch`, `MergeStateStatus`, `OverallState`, `MissingRequired`, `QueuedRequired`, `AbsentRequired`, `HeadCommittedAt`, `FailingRequired`, `PendingRequired`, `IndeterminateRequired`, `BlockingRuns`, `UnresolvedThreads`, `HasBlocker`, `RulesetContextsAvailable`, `ReviewDecision`, `ChangesRequestedBlocking` | none |
+| `why_pr_blocked.py` | `.Data` | PascalCase | `Number`, `Owner`, `Repo`, `BaseBranch`, `RulesBranch`, `MergeStateStatus`, `OverallState`, `MissingRequired`, `QueuedRequired`, `AbsentRequired`, `HeadCommittedAt`, `FailingRequired`, `PendingRequired`, `IndeterminateRequired`, `BlockingRuns`, `UnresolvedThreads`, `HasBlocker`, `RulesetContextsAvailable`, `ReviewDecision`, `ChangesRequestedBlocking`, `ChangesRequestedReviews` | `ChangesRequestedReviews[]`: `Author`, `IsBot`, `ReviewId`, `Commit`, `IsStale` |
 
 These scripts print text and no JSON: `invoke_pr_comment_processing.py`,
 `new_pr.py`, and `prepare_pr_body.py`.

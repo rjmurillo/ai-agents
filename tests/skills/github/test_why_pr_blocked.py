@@ -13,6 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from scripts.github_core.api import RepoInfo
+from tests.test_change_request_reviews import HEAD, OLD, review_node
 
 # ---------------------------------------------------------------------------
 # Import the script via importlib (not a package)
@@ -68,6 +69,7 @@ def _gql_pr(
     base_branch: str = "main",
     committed_date: str | None = None,
     review_decision: str | None = None,
+    reviews: list[dict] | None = None,
 ) -> dict:
     """Build a minimal GraphQL response for why_pr_blocked.
 
@@ -113,6 +115,10 @@ def _gql_pr(
 
     if review_decision is not None:
         response["repository"]["pullRequest"]["reviewDecision"] = review_decision
+    if reviews is not None:
+        response["repository"]["pullRequest"].update(
+            headRefOid=HEAD, latestOpinionatedReviews={"nodes": reviews}
+        )
     if committed_date is not None:
         commit = response["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]
         commit["committedDate"] = committed_date
@@ -1222,6 +1228,7 @@ class TestReviewDecisionMain:
         fmt="json",
         omit_decision=False,
         base="main",
+        reviews=None,
     ):
         """Run main() with one patched rules read and return (rc, out, err, mock)."""
         gql = _gql_pr(
@@ -1229,6 +1236,7 @@ class TestReviewDecisionMain:
             check_nodes=_GREEN_CHECKS if check_nodes is None else check_nodes,
             review_decision=None if omit_decision else decision,
             base_branch=base,
+            reviews=reviews,
         )
         rules = None if rule is None else _rules(["Validate PR"], pull_request=rule)
         with (
@@ -1556,10 +1564,57 @@ class TestReviewDecisionMain:
         assert rc == 0
         assert data["ReviewDecision"] is None
 
-    def test_output_contract_keeps_old_keys_and_adds_three(self, capsys):
+    def test_a_stale_bot_review_is_named_in_the_data(self, capsys):
+        """PR #7695: green checks, closed threads, one bot review on an old commit."""
+        rc, out, _, _ = self._run(
+            capsys, decision="CHANGES_REQUESTED", rule=True, reviews=[review_node()]
+        )
+        data = json.loads(out)["Data"]
+        assert rc == 1
+        assert data["HasBlocker"] is True
+        assert data["ChangesRequestedReviews"] == [
+            {
+                "Author": "coderabbitai[bot]",
+                "IsBot": True,
+                "ReviewId": 6094621176,
+                "Commit": OLD,
+                "IsStale": True,
+            }
+        ]
+
+    def test_a_stale_bot_review_is_named_in_the_human_summary(self, capsys):
+        rc, out, err, _ = self._run(
+            capsys, decision="CHANGES_REQUESTED", rule=True, reviews=[review_node()], fmt="human"
+        )
+        assert rc == 1
+        assert (
+            "a review requesting changes: coderabbitai[bot] review 6094621176 on 9def445636 "
+            "(stale: head moved past it)"
+        ) in out + err
+
+    @pytest.mark.parametrize(("decision", "state"), [("APPROVED", "APPROVED"), (None, "COMMENTED")])
+    def test_an_approved_or_commented_bot_review_is_no_blocker(self, decision, state, capsys):
+        rc, out, _, _ = self._run(
+            capsys, decision=decision, rule=True, reviews=[review_node(state)]
+        )
+        data = json.loads(out)["Data"]
+        assert rc == 0
+        assert data["HasBlocker"] is False
+        assert data["ChangesRequestedReviews"] == []
+
+    def test_the_query_asks_for_the_latest_deciding_reviews(self):
+        assert "latestOpinionatedReviews(first: 100)" in _mod._PR_QUERY
+        assert "headRefOid" in _mod._PR_QUERY
+
+    def test_output_contract_keeps_old_keys_and_adds_four(self, capsys):
         _, out, _, _ = self._run(capsys, decision="APPROVED", rule=True)
         data = json.loads(out)["Data"]
-        added = {"ReviewDecision", "ChangesRequestedBlocking", "RulesBranch"}
+        added = {
+            "ReviewDecision",
+            "ChangesRequestedBlocking",
+            "ChangesRequestedReviews",
+            "RulesBranch",
+        }
         assert _PRE_EXISTING_KEYS <= set(data)
         assert set(data) == _PRE_EXISTING_KEYS | added
         assert data["RulesBranch"] == data["BaseBranch"] == "main"

@@ -31,7 +31,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skill_bootstrap import ensure_plugin_paths
@@ -77,6 +77,20 @@ query($owner: String!, $repo: String!, $number: Int!) {
             baseRefName
             mergeStateStatus
             reviewDecision
+            headRefOid
+            latestOpinionatedReviews(first: 100) {
+                nodes {
+                    fullDatabaseId
+                    state
+                    author {
+                        __typename
+                        login
+                    }
+                    commit {
+                        oid
+                    }
+                }
+            }
             commits(last: 1) {
                 nodes {
                     commit {
@@ -423,6 +437,58 @@ def _fetch_remaining_threads(
     return nodes, not page_info.get("hasNextPage")
 
 
+_SHORT_SHA = 10
+
+
+def change_request_reviews(pr: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return each review in a pull request payload that still requests changes.
+
+    ``latestOpinionatedReviews`` holds the latest approving, change-requesting or
+    dismissed review of each reviewer. A later ``COMMENTED`` review does not
+    replace a change request, because on GitHub it does not clear one.
+    ``IsStale`` is None when the payload lacks the head or the review commit.
+    ``Author`` carries the ``[bot]`` suffix that the REST API gives a bot.
+    """
+    head = pr.get("headRefOid")
+    nodes = (pr.get("latestOpinionatedReviews") or {}).get("nodes") or []
+    reviews = []
+    for node in nodes:
+        if not node or node.get("state") != "CHANGES_REQUESTED":
+            continue
+        author = node.get("author") or {}
+        is_bot = author.get("__typename") == "Bot"
+        login = author.get("login") or "ghost"
+        commit = (node.get("commit") or {}).get("oid")
+        review_id = node.get("fullDatabaseId")
+        reviews.append(
+            {
+                "Author": f"{login}[bot]" if is_bot else login,
+                "IsBot": is_bot,
+                "ReviewId": int(review_id) if review_id else None,
+                "Commit": commit,
+                "IsStale": commit != head if commit and head else None,
+            }
+        )
+    return reviews
+
+
+_STALENESS = {
+    True: "stale: head moved past it",
+    False: "fresh: on the current head",
+    None: "stale or fresh unknown",
+}
+
+
+def describe_change_requests(reviews: list[dict[str, Any]]) -> str:
+    """Name each review by author, id, commit and staleness. Empty when none."""
+    return "; ".join(
+        f"{review['Author']} review {review['ReviewId'] or '<no id>'} "
+        f"on {(review['Commit'] or '<no commit>')[:_SHORT_SHA]} "
+        f"({_STALENESS[review['IsStale']]})"
+        for review in reviews
+    )
+
+
 def fetch_pr_data(owner: str, repo: str, pr_number: int) -> dict:
     """Fetch PR status checks and review threads via GraphQL."""
     try:
@@ -490,6 +556,7 @@ def fetch_pr_data(owner: str, repo: str, pr_number: int) -> dict:
         "BaseBranch": pr.get("baseRefName"),
         "MergeStateStatus": pr.get("mergeStateStatus"),
         "ReviewDecision": pr.get("reviewDecision"),
+        "ChangesRequestedReviews": change_request_reviews(pr),
         "OverallState": overall_state,
         "HeadCommittedAt": head_committed_at,
         "CheckNodes": rollup_nodes,
@@ -589,6 +656,7 @@ def diagnose(
         "MergeStateStatus": pr_data.get("MergeStateStatus"),
         "RulesetContextsAvailable": ruleset_contexts is not None,
         "ReviewDecision": review_decision,
+        "ChangesRequestedReviews": pr_data.get("ChangesRequestedReviews") or [],
         "ChangesRequestedBlocking": (
             review_decision == _CHANGES_REQUESTED and pull_request_rule is True
         ),
@@ -815,8 +883,9 @@ def main(argv: list[str] | None = None) -> int:
         if unresolved:
             parts.append(f"{unresolved} unresolved review thread(s)")
         if result["ChangesRequestedBlocking"]:
+            named = describe_change_requests(result["ChangesRequestedReviews"])
             parts.append(
-                "a review requesting changes (it clears when that reviewer approves "
+                f"a review requesting changes{': ' if named else ''}{named} (it clears when that reviewer approves "
                 "or a human dismisses it; detect_stale_bot_review.py classifies a bot "
                 "review and never dismisses)"
             )
@@ -854,6 +923,7 @@ def main(argv: list[str] | None = None) -> int:
         "RulesetContextsAvailable": result["RulesetContextsAvailable"],
         "ReviewDecision": result["ReviewDecision"],
         "ChangesRequestedBlocking": result["ChangesRequestedBlocking"],
+        "ChangesRequestedReviews": result["ChangesRequestedReviews"],
     }
 
     write_skill_output(
