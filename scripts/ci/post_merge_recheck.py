@@ -87,7 +87,7 @@ def empty_row(merge: Merge, verdict: str, note: str) -> Row:
     }
 
 
-def check_with_parent(repo: Path, merge: Merge) -> Row:
+def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
     """Judge a merge that changed the recheck with the copy from before it.
 
     The old copy cannot know an intended change of behavior. So its failure is a question
@@ -114,7 +114,7 @@ def check_with_parent(repo: Path, merge: Merge) -> Row:
             done = run_process(
                 [
                     *(sys.executable, "-P", str(command), "--pr", str(merge.pr), "--out", str(out)),
-                    *("--repo-root", str(repo.resolve()), "--as-parent"),
+                    *("--repo-root", str(repo.resolve()), "--tip", tip, "--as-parent"),
                 ],
                 cwd=tree,
                 env=step_environment(Path.home()) | outside,
@@ -187,7 +187,7 @@ def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> Row:
     """
     own = any(map(is_protected, changed_files(repo, merge.commit)))
     if own and not options.as_parent:
-        return check_with_parent(repo, merge)
+        return check_with_parent(repo, merge, options.tip)
     return check_merge(repo, merge, options.tip)
 
 
@@ -199,7 +199,8 @@ def recheck(options: argparse.Namespace) -> int:
     """
     refuse_installed_project()
     repo = options.repo_root
-    git(repo, "rev-parse", "--verify", "--quiet", f"{options.tip}^{{commit}}")
+    # Merged code runs from here on, and it could move a branch of this repository.
+    options.tip = git(repo, "rev-parse", "--verify", f"{options.tip}^{{commit}}").strip()
     window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
     merges = named_merges(options.pr) if options.pr else sampled_merges(*window)
     rows, code = [], EXIT_OK

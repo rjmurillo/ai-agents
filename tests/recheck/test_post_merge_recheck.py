@@ -76,7 +76,16 @@ class TestSample:
         found = merges.sampled_merges(14, 7, 0, NOW)
         expect_equal({merge.pr for merge in found}, {1, 3, 4})
         expect_equal(merges.sampled_merges(14, 7, 2, NOW), found[:2])
-        expect("merged:2026-12-13..2026-12-20" in fake.calls[0], repr(fake.calls[0]))
+        expect("merged:2026-12-13..2026-12-19" in fake.calls[0], repr(fake.calls[0]))
+
+    @staticmethod
+    def test_windows_that_touch_share_no_day(monkeypatch: pytest.MonkeyPatch) -> None:
+        fake = FakeGh()
+        monkeypatch.setattr(merges, "gh", fake)
+        for since, until in ((14, 7), (7, 0)):
+            merges.sampled_merges(since, until, 0, NOW)
+        windows = [next(item for item in call if "merged:" in item) for call in fake.calls]
+        expect_equal(windows, ["merged:2026-12-13..2026-12-19", "merged:2026-12-20..2026-12-27"])
 
     @staticmethod
     def test_a_cut_list_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,8 +214,16 @@ class TestCommand:
     ) -> None:
         monkeypatch.setattr(command, "changed_files", lambda *_: ["scripts/recheck/check.py"])
         monkeypatch.setattr(command, "check_merge", lambda *_: pytest.fail("the new copy ran"))
-        monkeypatch.setattr(command, "check_with_parent", lambda *_: row("pass"))
+        tips: list[str] = []
+
+        def parent(_repo: Path, _merge: Merge, tip: str) -> Row:
+            tips.append(tip)
+            return row("pass")
+
+        monkeypatch.setattr(command, "check_with_parent", parent)
+        monkeypatch.setattr(command, "git", lambda *_: "c" * 40 + "\n")
         expect_equal(command.main(["--pr", "9", "--out", str(tmp_path / "o")]), 0)
+        expect_equal(tips, ["c" * 40])
 
     @staticmethod
     @pytest.mark.parametrize(
@@ -249,7 +266,7 @@ class TestParentCopy:
     @staticmethod
     @pytest.mark.usefixtures("tree")
     def test_without_a_copy_on_the_parent_the_merge_is_uncovered(tmp_path: Path) -> None:
-        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"))
+        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
         expect_equal(found["verdict"], "uncovered")
         expect("its parent has none" in found["note"], repr(found["note"]))
 
@@ -270,18 +287,19 @@ class TestParentCopy:
         monkeypatch.setattr(command, "clone_at", clone)
         merge = Merge(9, "a" * 40, "t")
         if writes:
-            expect_equal(command.check_with_parent(tmp_path, merge), {"verdict": "pass"})
+            expect_equal(command.check_with_parent(tmp_path, merge, "HEAD"), {"verdict": "pass"})
         else:
             with pytest.raises(RecheckError, match="gave no result"):
-                command.check_with_parent(tmp_path, merge)
+                command.check_with_parent(tmp_path, merge, "HEAD")
 
     @staticmethod
-    def test_the_parent_s_copy_gets_the_token_and_the_repository(
+    def test_the_parent_s_copy_gets_the_token_the_repository_and_the_tip(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         code = (
             "import json, os, sys\nfrom pathlib import Path\n"
             "names = [os.environ.get(name) for name in ('GH_TOKEN', 'GH_REPO')]\n"
+            "names.append(sys.argv[sys.argv.index('--tip') + 1])\n"
             "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"
             "out.write_text(json.dumps({'verdict': 'pass', 'note': ' '.join(names)}))\n"
         )
@@ -294,8 +312,8 @@ class TestParentCopy:
 
         monkeypatch.setattr(command, "clone_at", clone)
         monkeypatch.setenv("GH_TOKEN", "stand-in")
-        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"))
-        expect_equal(found["note"], "stand-in o/r")
+        found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
+        expect_equal(found["note"], "stand-in o/r HEAD")
 
     @staticmethod
     def test_a_parent_s_copy_that_hangs_is_an_error(
@@ -310,7 +328,7 @@ class TestParentCopy:
         monkeypatch.setattr(command, "clone_at", clone)
         monkeypatch.setattr(command, "PARENT_TIMEOUT_SECONDS", 0.3)
         with pytest.raises(RecheckError, match="took too long"):
-            command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"))
+            command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
 
 
 class TestTools:
@@ -421,7 +439,7 @@ class TestParentCopyForReal:
         monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
         monkeypatch.setenv("GH_REPO", "o/r")
 
-        found = command.check_with_parent(tree, Merge(9, merge, "t", (3,)))
+        found = command.check_with_parent(tree, Merge(9, merge, "t", (3,)), merge)
         expect_equal(found["definitions_from"], before)
         expect_equal([check["verdict"] for check in found["checks"]], ["fail"])
         expect(

@@ -1,6 +1,6 @@
 name: Post-merge Recheck
 
-# Merges are 7 to 14 days old when this reads them, so each weekly scheduled job ran on them.
+# Merges are 8 to 14 days old when this reads them, so each weekly scheduled job ran on them.
 on:
   schedule:
     - cron: '30 10 * * 2'
@@ -63,6 +63,7 @@ jobs:
           name: post-merge-recheck
           path: ${{ runner.temp }}/post-merge-recheck.jsonl
           if-no-files-found: ignore
+          retention-days: 7
 
   # This job can write, so it runs no merged clone. It reads the rows as data.
   report:

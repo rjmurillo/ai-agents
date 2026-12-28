@@ -31,6 +31,8 @@ environment, and each step is a new process.
 - `error`: the recheck of this merge stopped. The other merges still run.
 
 The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest is out of it.
+A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
+merge. The summary shows it as `scheduled-run-only`.
 Only `fail` reopens an issue.
 
 ## Who can change a check
@@ -39,10 +41,16 @@ The definitions come from the tip of `main`, not from the merge. A merge that ch
 folder, `scripts/recheck/`, the command, its workflow, or a script that it imports
 (`scripts/__init__.py`, `scripts/redact_secrets.py`, `scripts/cli_exec.py`,
 `scripts/ci/merge_tree_materialization.py`, or a file that Python would import in place of one
-of these or before it) is judged by the copy on its parent, code and definitions both. So a worker cannot weaken the check of its own work in the same change. It
-can weaken a later check, and review is what stops that. The code of the merge runs as the
-same user as the recheck, so it could read the token of the job from the parent process.
-That token can only read. A change that attacks the recheck on purpose is out of scope.
+of these or before it) is judged by the copy on its parent, code and definitions both. So a
+change to a definition or a verdict does not judge itself.
+
+This does not stop a worker who attacks the recheck on purpose:
+
+- The code that sends a merge to its parent comes from the tip of `main`. A merge that
+  changes that code can let itself through. Review is the control. `CODEOWNERS`
+  names an owner for each of these files, but `main` does not wait for the owner's approval.
+- The code of a merge runs as the same user as the recheck. It could read the token of the
+  job, which can only read, or change files that the next merges of the same run use.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
@@ -60,15 +68,16 @@ uv sync --frozen --extra dev --no-install-project
     --since-days 14 --until-days 7 --sample 40 --out rows.jsonl
 ```
 
-`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence,
-once per merge. It refuses more than 40 failed rows and merges older than 30 days, because
+`--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
+It does this once per merge when the account of the workflow reports. It refuses more than 40 failed rows and merges older than 30 days, because
 the rows come from a job that ran merged code. Inside those limits a false row can still
 name a merge that the sample did not hold. A merge that closed no issue gets the comment on
 its pull request. The order of the sample is the hash of the merge commit, so nobody picks
-it. Merges of bots are out.
+it. The sample holds each merge that a bot did not open, factory work or not, because no field
+of a merge says which one it is.
 
 The [Post-merge Recheck](../../.github/workflows/post-merge-recheck.yml) workflow does this
-each Tuesday for merges that are 7 to 14 days old. By then each weekly job ran on them. One
+each Tuesday for merges that are 8 to 14 days old. By then each weekly job ran on them. One
 job runs the merged code and can only read. A second job can write, runs no merged clone, and
 asks GitHub which issues the merge closed.
 
@@ -96,4 +105,6 @@ per merge, and no model token. The same sample took 539 s while the host was bus
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with
-late data covers one hook. A new service or a new store needs its own definition.
+late data covers one hook. A new service or a new store needs its own definition. Two
+scheduled workflows have none: this one, and `pr-maintenance.yml`, whose last scheduled run
+was on 2026-08-16.

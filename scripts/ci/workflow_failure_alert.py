@@ -57,6 +57,7 @@ WATCHED: Mapping[str, frozenset[str]] = {
     "CodeQL Analysis": frozenset({"schedule"}),
     "Enforcement Closure": _SCHEDULE,
     "Model Release Benchmarks": _SCHEDULE,
+    "Post-merge Recheck": _SCHEDULE,
     "npm Publish": frozenset({"workflow_dispatch"}),
     "PR Maintenance": _SCHEDULE,
     "Workflow Coalescing Metrics": _SCHEDULE,

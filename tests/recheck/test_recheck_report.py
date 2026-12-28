@@ -212,6 +212,17 @@ class TestSummary:
         expect("4 s per merge, 0 model tokens" in text, repr(text))
 
     @staticmethod
+    def test_a_pass_of_a_scheduled_run_alone_is_not_in_the_rate() -> None:
+        only = row("pass")
+        del only["checks"][0]["steps"]
+        both = row("pass")
+        both["checks"] += only["checks"]
+        text = report.summary([only, both, row("fail")])
+        expect("1 of 2 passed. Merges read: 3." in text, repr(text))
+        expect("scheduled-run-only 1" in text, repr(text))
+        expect("no merge got a verdict" in report.summary([only]), "one run is not a rate")
+
+    @staticmethod
     def test_a_result_for_a_person_comes_with_its_evidence() -> None:
         stopped = changed(row("error"), {"checks": [], "note": "gh did not answer"})
         text = report.summary([row("needs-person"), stopped, row("pass")])

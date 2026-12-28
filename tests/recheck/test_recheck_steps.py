@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
 import sys
 from typing import TYPE_CHECKING, cast
 
@@ -221,3 +223,45 @@ class TestDefinitions:
                     "schedule:" in flow.read_text(encoding="utf-8"),
                     "the workflow must have a schedule",
                 )
+
+    @staticmethod
+    def test_each_scheduled_workflow_has_a_definition() -> None:
+        flows = (REPO / ".github/workflows").glob("*.yml")
+        timed = {
+            flow.name
+            for flow in flows
+            if re.search(r"^  schedule:", flow.read_text(encoding="utf-8"), re.MULTILINE)
+        }
+        rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
+        named = {row["workflow"] for row in rows["definitions"] if "workflow" in row}
+        # The README says why: this one judges the others, and that one gets no scheduled run.
+        expect_equal(timed - named, {"post-merge-recheck.yml", "pr-maintenance.yml"})
+        expect_equal(named - timed, set())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a hook that Windows starts in another way")
+class TestCommittedRestart:
+    """The committed definition on the committed hook, then with the committed bad change."""
+
+    HOOK = ".claude/hooks/Stop/invoke_reflect_nudge.py"
+    NEEDS = (".claude/hooks/Stop", ".claude/lib", "scripts/failure_classifier")
+
+    def test_the_hook_passes_and_the_seeded_change_fails_after_a_restart(self, repo: Repo) -> None:
+        for name in self.NEEDS:
+            ignore = shutil.ignore_patterns("__pycache__")
+            shutil.copytree(REPO / name, repo.path / name, ignore=ignore, dirs_exist_ok=True)
+        good = repo.commit({"note": "1"})
+        patch = REPO / "evals/post-merge-recheck/seeded-restart.patch"
+        repo.git("apply", f"--include={self.HOOK}", str(patch))
+        bad = repo.commit({"note": "2"})
+        expect_equal(repo.git("diff", "--name-only", good, bad).splitlines(), [self.HOOK, "note"])
+
+        rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
+        row = next(item for item in rows["definitions"] if item["id"] == "nudge-hook-restart")
+        definition = definitions.read_definition(row)
+        found = steps.run_definition(definition, repo.path, good, [])
+        expect_equal([item.problems for item in found], [()] * 4)
+        found = steps.run_definition(definition, repo.path, bad, [])
+        broken = [item.name for item in found if item.problems]
+        expect("after a restart, the same session stays silent" in broken, repr(broken))
+        expect("first stop event nudges" not in broken, repr(broken))

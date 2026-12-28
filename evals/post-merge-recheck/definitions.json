@@ -416,6 +416,29 @@
         ".github/workflows/workflow-coalescing-metrics.yml",
         ".github/scripts/measure_workflow_coalescing.py"
       ]
+    },
+    {
+      "id": "scheduled-codeql",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "codeql-analysis.yml",
+      "touches": [
+        ".github/workflows/codeql-analysis.yml",
+        ".github/codeql/codeql-config.yml",
+        "scripts/ci/check_codeql_sarif.py",
+        "scripts/workflows/determine_should_run_from_filters.py"
+      ]
+    },
+    {
+      "id": "scheduled-skill-discriminator",
+      "kind": "scheduled",
+      "condition": "the first scheduled run on main after the merge",
+      "workflow": "agent-skill-discriminator-check.yml",
+      "touches": [
+        ".github/workflows/agent-skill-discriminator-check.yml",
+        "scripts/validation/check_agent_skill_discriminator.py",
+        "scripts/validation/agent_skill_discriminator_baseline.*"
+      ]
     }
   ]
 }

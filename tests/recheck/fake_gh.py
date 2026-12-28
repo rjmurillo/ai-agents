@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> Row:
     checks: list[Check] = [
-        {"id": "c", "condition": "a restart", "verdict": verdict, "evidence": evidence}
+        {"id": "c", "condition": "a restart", "verdict": verdict, "evidence": evidence, "steps": 1}
     ]
     return {
         "pr": 9,

@@ -78,6 +78,11 @@
 /scripts/ci/                              @rjmurillo
 /scripts/workflows/                       @rjmurillo
 /scripts/testing/                         @rjmurillo
+/scripts/recheck/                         @rjmurillo
+/scripts/__init__.py                      @rjmurillo
+/scripts/cli_exec.py                      @rjmurillo
+/scripts/redact_secrets.py                @rjmurillo
+/evals/post-merge-recheck/                @rjmurillo
 /build/scripts/                           @rjmurillo
 /lefthook.yml                             @rjmurillo
 /.github/CODEOWNERS                       @rjmurillo

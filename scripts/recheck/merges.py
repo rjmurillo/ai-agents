@@ -68,13 +68,17 @@ def named_merges(numbers: Sequence[int]) -> list[Merge]:
 def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -> list[Merge]:
     """The order is the hash of the merge commit, so nobody picks the sample.
 
+    The window is whole days. Its last day is out unless that is today, so that two runs
+    with windows that touch do not read one merge twice.
+
     Returns:
         A sample of the merges in a window, without those of bots.
 
     Raises:
         RecheckError: The window holds more merges than one list can, or a merge has no commit.
     """
-    start, end = (f"{now - timedelta(days=days):%Y-%m-%d}" for days in (since_days, until_days))
+    last = until_days + 1 if until_days else 0
+    start, end = (f"{now - timedelta(days=days):%Y-%m-%d}" for days in (since_days, last))
     listed: list[PullRequest] = json.loads(
         gh(
             *("pr", "list", "--state", "merged", "--base", "main", "--limit", str(LISTED)),

@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 EVIDENCE_CHARS = 4000
 #: GitHub refuses a comment of more than 65,536 characters.
 CHECKS_SHOWN = 10
-VERDICTS = (*ORDER, UNCOVERED, ERROR)
+#: A scheduled run can pass a merge and never fail it, so such a pass is not in the rate.
+RUN_ONLY = "scheduled-run-only"
+VERDICTS = (*ORDER, RUN_ONLY, UNCOVERED, ERROR)
 
 
 def fenced(text: str) -> list[str]:
@@ -44,12 +46,21 @@ def open_questions(rows: list[Row]) -> list[str]:
     return ["", "### Needs a look", *lines] if lines else []
 
 
+def counted_as(row: Row) -> str:
+    """
+    Returns:
+        The verdict of a row, or its own name for a pass that ran no step.
+    """
+    ran = any(check.get("steps") for check in row["checks"])
+    return RUN_ONLY if row["verdict"] == PASS and not ran else row["verdict"]
+
+
 def summary(rows: list[Row]) -> str:
     """
     Returns:
         The pass rate, the cost, one table row per merge, and the open questions.
     """
-    count = Counter(row["verdict"] for row in rows)
+    count = Counter(map(counted_as, rows))
     judged = count[PASS] + count[FAIL] + count[FIXED]
     seconds = sum(row["seconds"] for row in rows)
     rate = f"{count[PASS]} of {judged} passed" if judged else "no merge got a verdict"
