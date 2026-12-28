@@ -9,13 +9,14 @@ The wait runs in the hook context only, the one that sets
 ``AI_AGENTS_PRE_PR_FAST_STAGE_RAN``. Direct runs, CI, and managed containers
 keep the current behavior. When the wait runs out with a free slot (or slots
 disabled), the gates run under that slot with a warning naming load; when every
-configured slot stays occupied for the full wait, ``HeadroomTimeoutError``
+configured slot stays occupied for the slot wait, ``HeadroomTimeoutError``
 exits 3 (external contention) instead of running uncapped.
 
-The wait spends part of the fixed Lefthook deadline. The validation reserve
-limits that wait so the gates still have time to run under prolonged load
-(issue #7845). The generated-staleness gate has its own clamp and starts its
-clock after admission.
+Both waits spend part of the fixed Lefthook deadline. The pressure wait is
+short, because the gates may run under load (issue #7845). The slot wait can
+use everything above the validation reserve, because a push that finds every
+slot busy has to wait for one or fail (issue #7843). The generated-staleness
+gate has its own clamp and starts its clock after admission.
 """
 
 from __future__ import annotations
@@ -42,12 +43,13 @@ import check_generated_staleness  # noqa: E402
 from scripts.validation import host_headroom  # noqa: E402
 
 FAST_STAGE_RAN_ENV = "AI_AGENTS_PRE_PR_FAST_STAGE_RAN"
-LEFTHOOK_TIMEOUT_SECONDS = 540
+LEFTHOOK_TIMEOUT_SECONDS = 1200
 # The November 10 hook sample peaked at 228.31s. In #7845 the gates were
 # still running after roughly 240s, so reserve twice that time for launch
 # overhead and validation.
 VALIDATION_RESERVE_SECONDS = 480
-HEADROOM_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
+HEADROOM_WAIT_SECONDS = 60
+SLOT_WAIT_SECONDS = LEFTHOOK_TIMEOUT_SECONDS - VALIDATION_RESERVE_SECONDS
 
 # Seam for tests: they replace the slot with a recorder.
 _heavy_stage_slot = host_headroom.heavy_stage_slot
@@ -100,7 +102,9 @@ def headroom_stage(on_error: Callable[[str], None] | None = None) -> Iterator[bo
         yield False
         return
     with ExitStack() as stack:
-        slot = _heavy_stage_slot("pre-pr-validation", wait, settings=settings)
+        slot = _heavy_stage_slot(
+            "pre-pr-validation", wait, slot_budget=SLOT_WAIT_SECONDS, settings=settings
+        )
         try:
             grant = stack.enter_context(slot)
         except host_headroom.HeadroomTimeoutError:

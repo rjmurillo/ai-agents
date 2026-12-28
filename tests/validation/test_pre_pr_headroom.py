@@ -22,7 +22,7 @@ import pytest
 from scripts.ci.lefthook_budget_model import flatten, load_config, seconds
 from scripts.validation import host_headroom, pre_pr, pre_pr_headroom
 
-_EXPECTED_OUTER_CAP = 540
+_EXPECTED_OUTER_CAP = 1200
 _MINIMUM_VALIDATION_RESERVE = 480
 
 
@@ -35,8 +35,10 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _recording_slot(events: list[Any], *, headroom: bool = True) -> Any:
     @contextmanager
-    def fake(stage: str, wait_budget: float, **_kwargs: Any) -> Iterator[host_headroom.Grant]:
-        events.append(("enter", stage, wait_budget))
+    def fake(
+        stage: str, wait_budget: float, *, slot_budget: float, **_kwargs: Any
+    ) -> Iterator[host_headroom.Grant]:
+        events.append(("enter", stage, wait_budget, slot_budget))
         try:
             yield host_headroom.Grant(slot=0, headroom=headroom, waited=0.0)
         finally:
@@ -59,7 +61,12 @@ def test_hook_context_takes_a_slot_with_the_bounded_wait(
         events.append(("run",))
     assert waited is True
     assert events == [
-        ("enter", "pre-pr-validation", pre_pr_headroom.HEADROOM_WAIT_SECONDS),
+        (
+            "enter",
+            "pre-pr-validation",
+            pre_pr_headroom.HEADROOM_WAIT_SECONDS,
+            pre_pr_headroom.SLOT_WAIT_SECONDS,
+        ),
         ("run",),
         ("exit", "pre-pr-validation"),
     ]
@@ -154,7 +161,7 @@ def test_expired_wait_reports_remaining_cap(
         if pressure_clears
         else "running pre-pr-validation anyway"
     )
-    expected_messages = (expected_admission, "480s left under the 540s Lefthook cap")
+    expected_messages = (expected_admission, "1140s left under the 1200s Lefthook cap")
     missing = [message for message in expected_messages if message not in err]
     assert not missing
 
@@ -188,16 +195,18 @@ def test_lefthook_timeout_leaves_the_validation_reserve() -> None:
     )
     timeout = seconds(job["timeout"])
     assert timeout == pre_pr_headroom.LEFTHOOK_TIMEOUT_SECONDS == _EXPECTED_OUTER_CAP
-    assert timeout - pre_pr_headroom.HEADROOM_WAIT_SECONDS >= _MINIMUM_VALIDATION_RESERVE
+    longest_wait = max(pre_pr_headroom.HEADROOM_WAIT_SECONDS, pre_pr_headroom.SLOT_WAIT_SECONDS)
+    assert timeout - longest_wait >= _MINIMUM_VALIDATION_RESERVE
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="slot locks require fcntl.flock")
 def test_exhausted_slots_fail_closed_with_exit_3(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """AC: full slots for HEADROOM_WAIT_SECONDS fail closed with exit 3, never run uncapped."""
+    """AC: full slots for SLOT_WAIT_SECONDS fail closed with exit 3, never run uncapped."""
     _hook(monkeypatch)
     monkeypatch.setattr(pre_pr_headroom, "HEADROOM_WAIT_SECONDS", 0.001)
+    monkeypatch.setattr(pre_pr_headroom, "SLOT_WAIT_SECONDS", 0.001)
     real = pre_pr_headroom.host_headroom
     settings = real.Settings(slots=1, max_load=48.0, slot_dir=tmp_path / "slots")
     monkeypatch.setattr(real, "read_settings", lambda *_a, **_k: settings)
@@ -220,4 +229,4 @@ def test_exhausted_slots_fail_closed_with_exit_3(
     assert pre_pr_headroom.check_generated_staleness._PROCESS_START == sentinel_start
     err = capsys.readouterr().err
     assert "pre-pr-validation: no free heavy-stage slot" in err
-    assert "left under the 540s Lefthook cap" in err
+    assert "left under the 1200s Lefthook cap" in err
