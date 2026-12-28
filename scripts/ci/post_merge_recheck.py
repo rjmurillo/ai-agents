@@ -7,8 +7,8 @@ merge that changed the recheck itself is judged by the copy on its parent.
 
 The Python that starts this must not have the project installed. ``--report`` is the other
 half: it reopens the issues of the failed rows and runs no code of a merge. Give it the
-``--pr``, or the window, sample, and ``--day``, of the run that wrote the rows. It refuses
-other merges.
+``--pr``, or the window, sample, and ``--day``, of the run that wrote the rows. The day
+is today or one of the 7 days before it. It refuses other merges.
 
 Usage::
 
@@ -304,7 +304,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.since_days is not None and options.since_days <= options.until_days:
         parser.error("--since-days must be more than --until-days")
     if options.report and options.day and not is_recent(options.day):
-        parser.error(f"--report takes a --day of the last {ROWS_KEPT_DAYS} days")
+        parser.error(f"--report takes today or one of the {ROWS_KEPT_DAYS} days before as --day")
     try:
         if options.report:
             places = report_rows(read_rows(options.report), chosen_merges(options))

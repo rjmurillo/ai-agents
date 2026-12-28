@@ -5,11 +5,7 @@
       "id": "nudge-hook-restart",
       "kind": "steps",
       "condition": "restart, and data that arrives after the restart",
-      "touches": [
-        ".claude/hooks/Stop/**",
-        "scripts/failure_classifier/**",
-        "src/claude/lib/failure_classifier/**"
-      ],
+      "touches": [".claude/hooks/Stop/**", "src/claude/lib/failure_classifier/**"],
       "steps": [
         {
           "name": "first stop event nudges",
@@ -20,7 +16,8 @@
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_has": ["systemMessage", "1 correction"]
+            "stdout_has": ["systemMessage", "1 correction"],
+            "stderr_lacks": ["friction skipped: classifier"]
           }
         },
         {
@@ -30,7 +27,8 @@
           "expect": {
             "exit": 0,
             "stdout_lacks": ["systemMessage"],
-            "stderr_has": ["already nudged"]
+            "stderr_has": ["already nudged"],
+            "stderr_lacks": ["friction skipped: classifier"]
           }
         },
         {
@@ -42,7 +40,8 @@
           "stdin": "{\"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
           "expect": {
             "exit": 0,
-            "stdout_has": ["systemMessage", "2 correction"]
+            "stdout_has": ["systemMessage", "2 correction"],
+            "stderr_lacks": ["friction skipped: classifier"]
           }
         },
         {
@@ -52,7 +51,8 @@
           "expect": {
             "exit": 0,
             "stdout_lacks": ["systemMessage"],
-            "stderr_has": ["already nudged"]
+            "stderr_has": ["already nudged"],
+            "stderr_lacks": ["friction skipped: classifier"]
           }
         }
       ],
