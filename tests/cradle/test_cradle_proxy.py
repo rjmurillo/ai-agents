@@ -46,6 +46,12 @@ def test_a_plain_model_call_may_pass(target: str) -> None:
     expect_equal(refusal("POST", target, json.dumps(CALL).encode()), None)
 
 
+def test_each_field_that_claude_code_sends_may_pass() -> None:
+    message: Record = {"role": "user", "content": "hi", "output_config": {}}
+    more = ("context_management", "metadata", "output_config", "stream", "system", "thinking")
+    expect_equal(refuse({**CALL, **dict.fromkeys(more), "messages": [message]}), None)
+
+
 @pytest.mark.parametrize(
     ("method", "target"),
     [
@@ -76,6 +82,8 @@ def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
         {**CALL, "tools": {"type": "web_search_20250305"}},
         {**CALL, "mcp_servers": [{"type": "url", "url": "https://example.com"}]},
         {**CALL, "container": "c1"},
+        {**CALL, "a_later_feature": {"url": "https://example.com"}},
+        {**CALL, "messages": [{"role": "user", "content": "hi", "tools": []}]},
         {**CALL, "Tools": [{"type": "web_search_20250305", "name": "web_search"}]},
         {**CALL, "MCP_SERVERS": [{"type": "url", "url": "https://example.com"}]},
         {**CALL, "tools": [{"Type": "web_search_20250305", "name": "web_search"}]},

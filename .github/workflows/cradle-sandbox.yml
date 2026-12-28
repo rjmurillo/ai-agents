@@ -24,11 +24,14 @@ on:
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
+      - scripts/testing/packed_refs.py
+      - scripts/testing/system_temp_git_guard.py
       - scripts/validation/assert_smoke_ran.py
       - scripts/validation/models.py
       - tests/ci/publish_wiki_helpers.py
       - tests/cradle/**
       - tests/conftest.py
+      - tests/containment_fixtures.py
       - tests/eval/conftest.py
       - tests/eval/oneshot_cases_support.py
       - tests/eval/test_oneshot_cases_sandbox.py
@@ -50,11 +53,14 @@ on:
       - scripts/eval/_durable_review.py
       - scripts/eval/actionability_io.py
       - scripts/oneshot_cases/**
+      - scripts/testing/packed_refs.py
+      - scripts/testing/system_temp_git_guard.py
       - scripts/validation/assert_smoke_ran.py
       - scripts/validation/models.py
       - tests/ci/publish_wiki_helpers.py
       - tests/cradle/**
       - tests/conftest.py
+      - tests/containment_fixtures.py
       - tests/eval/conftest.py
       - tests/eval/oneshot_cases_support.py
       - tests/eval/test_oneshot_cases_sandbox.py

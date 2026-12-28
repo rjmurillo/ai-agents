@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from scripts.friction_judge.schema import JsonValue
 
 TIMEOUT_SECONDS = 3600.0
+STALLED = "failures of the gateway used up the time"
 MAX_REQUESTS = 400
 MAX_BUDGET_USD = 10.0
 #: Claude Code keeps the dollar limit, but the worker can call the gateway without it.
@@ -88,10 +89,12 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
     strays, lost = seen - log.tool_uses, log.tool_uses - seen
     silence = f"no result, exit {done.code}: {done.stderr.strip()[-300:]}"
     broken = error and (kind == "success" or not script.actions)
+    late = done.code is None
     #: The first line that holds decides.
     ends = (
         (done.fault, "infrastructure_error", done.fault),
-        (done.code is None, "timed_out", f"stopped after {done.wall_seconds} s"),
+        (late and log.stalled(done.wall_seconds), "infrastructure_error", STALLED),
+        (late, "timed_out", f"stopped after {done.wall_seconds} s"),
         (strays, "infrastructure_error", "the stream has tool calls that the gateway never sent"),
         (log.starved(), "infrastructure_error", "failures of the gateway used up the run"),
         (log.exhausted, "budget_exhausted", "used all the model calls or tokens"),

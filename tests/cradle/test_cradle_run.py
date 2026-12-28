@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -281,6 +282,8 @@ def test_the_worker_gets_no_web_tool_and_no_user_settings() -> None:
         (0, DONE, "ok", "completed"),
         (None, {}, "ok", "timed_out"),
         (None, {}, "silent", "timed_out"),
+        (None, {}, "stalled", "infrastructure_error"),
+        (0, DONE, "stalled", "completed"),
         (0, DONE, "silent", "infrastructure_error"),
         (0, DONE, "one more", "infrastructure_error"),
         (1, DONE, "exhausted", "budget_exhausted"),
@@ -300,6 +303,10 @@ def test_each_end_has_its_status(
         reply.tokens["output_tokens"] = 1
         while row := log.admit("claude-x"):
             log.finish(row, 200 if gateway == "exhausted" else 502, reply)
+    if gateway == "stalled":
+        row = log.admit("claude-x")
+        time.sleep(0.11)
+        log.finish(row or {}, 502, Reply())
     more = {"toolu_9"} if gateway == "one more" else set()
     log.tool_uses = set() if gateway == "silent" else {"toolu_0"} | more
     script = Transcript({}, [make_action()], [], result, "")

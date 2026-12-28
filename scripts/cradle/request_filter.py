@@ -22,7 +22,30 @@ ALLOWED_PATHS = frozenset({MESSAGES, f"{MESSAGES}/count_tokens"})
 CLIENT_TOOL_TYPES = (None, "custom")
 #: Content that is in the request itself. "url" and "file" make the provider fetch it.
 INLINE_SOURCES = ("base64", "text", "content")
-REMOTE_FIELDS = ("mcp_servers", "container")
+#: What Claude Code sends, and the plain settings of the API. A feature that comes later,
+#: like ``mcp_servers`` and ``container`` before it, does not pass until someone reads it.
+CALL_FIELDS = frozenset(
+    {
+        "cache_control",
+        "context_management",
+        "max_tokens",
+        "messages",
+        "metadata",
+        "model",
+        "output_config",
+        "service_tier",
+        "stop_sequences",
+        "stream",
+        "system",
+        "temperature",
+        "thinking",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p",
+    }
+)
+MESSAGE_FIELDS = frozenset({"content", "output_config", "role"})
 #: What a token costs next to an input token. The run's limit counts in these units.
 TOKEN_WEIGHTS = {
     "input_tokens": 1.0,
@@ -76,6 +99,10 @@ def _no_repeats(pairs: list[tuple[str, JsonValue]]) -> Record:
     return found
 
 
+def _keys(rows: list[JsonValue]) -> set[str]:
+    return {key for row in rows if isinstance(row, dict) for key in row}
+
+
 def _capitals(fields: Iterable[str]) -> list[str]:
     """
     Returns:
@@ -90,16 +117,14 @@ def _outside_work(call: Record) -> Iterator[str]:
     Yields:
         One reason to refuse the call.
     """
-    for field in REMOTE_FIELDS:
-        if call.get(field):
-            yield f"{field} would run outside the sandbox"
     tools = call.get("tools") or []
     messages = call.get("messages") or []
     if not isinstance(tools, list) or not isinstance(messages, list):
         yield "tools and messages must be lists"
         return
-    fields = {key for held in (call, *tools) if isinstance(held, dict) for key in held}
-    yield from (f"the field {key!r} is not in lower case" for key in _capitals(fields))
+    unknown = (call.keys() - CALL_FIELDS) | (_keys(messages) - MESSAGE_FIELDS)
+    yield from (f"the field {key!r} is not on the list" for key in sorted(unknown))
+    yield from (f"the field {key!r} is not in lower case" for key in _capitals(_keys(tools)))
     for tool in tools:
         kind = tool.get("type") if isinstance(tool, dict) else "not an object"
         if kind not in CLIENT_TOOL_TYPES:

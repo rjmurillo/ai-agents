@@ -85,6 +85,38 @@ def test_a_few_lost_tokens_do_not_excuse_a_run_that_used_all_its_tokens(
     expect_equal(log.starved(), starved)
 
 
+@pytest.mark.parametrize(
+    ("status", "starved"), [(401, True), (429, True), (400, False), (413, False)]
+)
+def test_a_refusal_for_a_reason_of_the_gateway_counts(status: int, *, starved: bool) -> None:
+    log = GatewayLog(9)
+    for _ in range(9):
+        end(log, status, tokens=None)
+    expect_equal((log.admit("claude-x"), log.starved()), (None, starved))
+
+
+def test_calls_that_fail_side_by_side_lose_the_time_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [100.0]
+    monkeypatch.setattr("scripts.cradle.proxy.time.monotonic", lambda: clock[0])
+    log = GatewayLog(9)
+    rows = [log.admit("claude-x") or {} for _ in range(3)]
+    clock[0] = 110.0
+    for row in rows:
+        log.finish(row, 502, Reply())
+    expect_equal([log.stalled(seconds) for seconds in (0.0, 100.0, 101.0)], [False, True, False])
+
+
+def test_a_slow_call_that_works_loses_no_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [100.0]
+    monkeypatch.setattr("scripts.cradle.proxy.time.monotonic", lambda: clock[0])
+    log, reply = GatewayLog(9), Reply()
+    row = log.admit("claude-x") or {}
+    clock[0] = 190.0
+    reply.tokens["output_tokens"] = 1
+    log.finish(row, 200, reply)
+    expect(not log.stalled(100.0), "a good call counts as lost time")
+
+
 def test_a_run_with_calls_left_is_not_starved() -> None:
     log = GatewayLog(9)
     for _ in range(8):
@@ -133,24 +165,28 @@ def test_a_caller_that_hangs_up_gets_the_blame(tmp_path: Path) -> None:
     expect_equal((len(log.requests), log.exhausted, log.starved()), (2, True, False))
 
 
+TARGET, HEADER, LENGTH = "only message calls", "a header", "the body"
+
+
 @pytest.mark.parametrize(
-    "raw",
+    ("raw", "reason"),
     [
-        raw_call(b"/v1/messages?\x01"),
-        raw_call(b"/v1/messages?\x7f"),
-        raw_call(b"/v1/messages?\xe9"),
-        raw_call(extra=b"Anthropic-Beta: a\xe9\r\n"),
-        raw_call(extra=b"Anthropic-Beta: a\r\n b\r\n"),
-        raw_call(extra=b"X-App: \x01\r\n"),
-        raw_call(extra=b"Anthropic-\xe9: a\r\n"),
+        (raw_call(b"/v1/messages?\x01"), TARGET),
+        (raw_call(b"/v1/messages?\x7f"), TARGET),
+        (raw_call(b"/v1/messages?\xe9"), TARGET),
+        (raw_call(extra=b"Anthropic-Beta: a\xe9\r\n"), HEADER),
+        (raw_call(extra=b"Anthropic-Beta: a\r\n b\r\n"), HEADER),
+        (raw_call(extra=b"X-App: \x01\r\n"), HEADER),
+        (b"POST /v1/messages HTTP/1.1\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n", LENGTH),
     ],
 )
-def test_a_call_that_cannot_be_sent_is_refused(tmp_path: Path, raw: bytes) -> None:
+def test_a_call_that_cannot_be_sent_is_refused(tmp_path: Path, raw: bytes, reason: str) -> None:
     log = GatewayLog(9)
     with serve_gateway() as gateway:
         with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", "key"), log):
             expect(b" 403 " in ask(tmp_path / "s", raw), "the proxy did not refuse")
-        expect_equal((gateway.seen, log.requests, len(log.refused)), ([], [], 1))
+        expect_equal((gateway.seen, log.requests), ([], []))
+    expect_equal([row["reason"].startswith(reason) for row in log.refused], [True])
 
 
 @pytest.mark.parametrize("longest", [None, "10", 10**400])

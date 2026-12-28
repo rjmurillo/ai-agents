@@ -19,6 +19,7 @@ import json
 import math
 import socketserver
 import threading
+import time
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
@@ -45,6 +46,8 @@ SETTLE_SECONDS = 5.0
 MAX_REFUSALS = 200
 #: One failed call does not explain why a long run used up its limit. This share does.
 STARVED_SHARE = 0.1
+#: The gateway turns a call away for its own reasons: the token, the credit, or the rate.
+GATEWAY_REFUSALS = frozenset({401, 402, 403, 408, 429})
 UPSTREAM_TIMEOUT_SECONDS = 900.0
 #: A caller that sends nothing gives its place back.
 CALLER_TIMEOUT_SECONDS = 60.0
@@ -159,7 +162,10 @@ class GatewayLog:
         self.exhausted = False
         self._failed = 0
         self._failed_units = 0.0
+        self._failed_seconds = 0.0
+        self._last_failure = 0.0
         self._held: dict[int, float] = {}
+        self._started: dict[int, float] = {}
         self._closed = False
         self._fixed = False
         self._turn = threading.Condition()
@@ -184,6 +190,7 @@ class GatewayLog:
             row = {"index": len(self.requests), "model": model, "http_status": None}
             row |= dict.fromkeys(TOKEN_FIELDS)
             self._held[len(self.requests)] = cost
+            self._started[len(self.requests)] = time.monotonic()
             self.requests.append(row)
             return row
 
@@ -228,10 +235,15 @@ class GatewayLog:
             unfinished = cut_off or reply.lost
             cost = max(held, spent) if unfinished else spent
             self.units += cost
-            broken = status >= http.HTTPStatus.INTERNAL_SERVER_ERROR or unfinished
+            server_error = status >= http.HTTPStatus.INTERNAL_SERVER_ERROR
+            broken = server_error or status in GATEWAY_REFUSALS or unfinished
             if broken and not reply.abandoned:
                 self._failed += 1
                 self._failed_units += cost
+                # Calls that fail side by side lose the same seconds once.
+                now, start = time.monotonic(), self._started[row["index"]]
+                self._failed_seconds += now - max(start, self._last_failure)
+                self._last_failure = now
             self._turn.notify_all()
 
     def starved(self) -> bool:
@@ -248,6 +260,14 @@ class GatewayLog:
             return self.exhausted and any(
                 used >= limit and failed >= STARVED_SHARE * limit for used, failed, limit in limits
             )
+
+    def stalled(self, seconds: float) -> bool:
+        """
+        Returns:
+            Whether failed calls took a real share of a run of this length.
+        """
+        with self._turn:
+            return self._failed_seconds >= STARVED_SHARE * seconds > 0
 
 
 class _Server(socketserver.ThreadingUnixStreamServer):
@@ -325,7 +345,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> bytes | None:
         length = self.headers.get("Content-Length", "0")
-        if not length.isascii() or not length.isdigit() or int(length) > MAX_BODY_BYTES:
+        # ``int`` raises on a number with thousands of digits.
+        short = len(length) <= len(str(MAX_BODY_BYTES)) and length.isascii()
+        if not short or not length.isdigit() or int(length) > MAX_BODY_BYTES:
             return None
         return self.rfile.read(int(length))
 
@@ -341,7 +363,7 @@ class _Handler(BaseHTTPRequestHandler):
         is_message = False
         if body is None or "Transfer-Encoding" in self.headers:
             reason: str | None = "the body has no usable length"
-        elif not is_plain("".join([*headers, *headers.values()])):
+        elif not is_plain("".join(headers.values())):
             # The proxy could not send it, and the gateway would get the blame.
             reason = "a header is not plain text"
         else:
