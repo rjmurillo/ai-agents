@@ -149,6 +149,8 @@ def _load_eval_module(name: str) -> ModuleType:
         return importlib.import_module("_anthropic_api")
     if name == "_providers":
         return importlib.import_module("_providers")
+    if name == "_transport_record":
+        return importlib.import_module("_transport_record")
     raise ValueError(f"not a loadable eval module: {name!r}")
 
 
@@ -289,9 +291,12 @@ def _predict_config_error(args: argparse.Namespace, has_api_key: bool) -> str | 
     return None
 
 
-def _make_sink(handle: TextIO) -> Sink:
+def _make_sink(handle: TextIO, transport: Callable[[], dict[str, object]]) -> Sink:
+    """Write one line per record, with the transport that answered it."""
+
     def sink(record: dict[str, Any]) -> None:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        line = {**record, "transport": transport()}
+        handle.write(json.dumps(line, ensure_ascii=False) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
 
@@ -351,6 +356,8 @@ def _run_pending(
         return []
     system, _ = load_prompt()
     call_api = _load_call_api()
+    transport = _load_eval_module("_transport_record")
+    provider = run["provider"]
 
     def complete(user_message: str) -> str:
         return call_api(
@@ -368,14 +375,16 @@ def _run_pending(
     # name the provider and model, and a shared umask must not widen who can read them.
     fd = os.open(args.output, os.O_WRONLY | os.O_APPEND | os.O_CREAT, OUTPUT_FILE_MODE)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        return predict_rows(
+        records = predict_rows(
             pending,
             complete=complete,
             provider=run["provider"],
             model=run["model"],
             prompt_sha256=run["prompt_sha256"],
-            sink=_make_sink(handle),
+            sink=_make_sink(handle, lambda: transport.transport_record(provider=provider)),
         )
+    transport.reported_transport(provider=provider, calls=len(records))
+    return records
 
 
 def cmd_predict(args: argparse.Namespace) -> int:

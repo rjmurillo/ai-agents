@@ -46,6 +46,7 @@ from _oneshot_bench_core import (  # noqa: E402
     parse_judge_response,
     select_hardest,
 )
+from _transport_record import reported_transport  # noqa: E402
 
 
 def _load_api_key_for_selected_provider(*args: object) -> str:
@@ -147,9 +148,12 @@ def run_live(fixtures: list[Fixture], *, api_key: str, model: str) -> BenchmarkS
     return aggregate(fixtures, results)
 
 
-def summary_to_json(summary: BenchmarkSummary, *, model: str) -> dict[str, object]:
+def summary_to_json(
+    summary: BenchmarkSummary, *, model: str, transport: dict[str, object] | None = None
+) -> dict[str, object]:
     return {
         "model": model,
+        "transport": transport,
         "verdict": summary.verdict,
         "total": summary.total,
         "full": summary.full,
@@ -280,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG
 
     summary = run_live(fixtures, api_key=api_key, model=args.model)
+    result = summary_to_json(summary, model=args.model, transport=reported_transport())
     if args.report is not None:
         try:
             report_path = _resolve_repo_child(args.report, arg_name="--report", require_dir=False)
@@ -289,14 +294,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             report_path.parent.mkdir(parents=True, exist_ok=True)
             report_path.write_text(
-                json.dumps(summary_to_json(summary, model=args.model), indent=2),
+                json.dumps(result, indent=2),
                 encoding="utf-8",
             )
         except OSError as exc:
             print(f"error: cannot write report {report_path}: {exc}", file=sys.stderr)
             return EXIT_CONFIG
     if args.output_format == "json":
-        print(json.dumps(summary_to_json(summary, model=args.model), indent=2))
+        print(json.dumps(result, indent=2))
     else:
         print(summary_to_human(summary, model=args.model))
     # Any harness error (API transport or judge-parse) makes the run

@@ -93,6 +93,7 @@ from _runtime_parity import (
     verify_worktree_identity,
 )
 from _runtime_path_local_guides import COPILOT_REPO_INSTRUCTIONS_PATH
+from _transport_record import reported_transport
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -1102,6 +1103,9 @@ def run_evaluation(
     )
     report["fixtures"] = records
     report["verdict"] = verdict
+    if grader is not None:
+        # The judge's transport only. The arms run their own CLIs.
+        report["grader_transport"] = reported_transport(provider=grader.name)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report, final_code
 

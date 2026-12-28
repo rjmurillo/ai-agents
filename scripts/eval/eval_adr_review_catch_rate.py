@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _adr_catch_rate_core as core
 import _adr_catch_rate_stats as stats
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
+from _transport_record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/adr-review-catch-rate/corpus.json"
@@ -382,14 +383,23 @@ def execute(args: argparse.Namespace, jobs: list[Job], entry_count: int) -> int:
         return 2
     print(f"  running {len(jobs)} calls on {args.model}", file=sys.stderr)
     checkpoint = Path(args.checkpoint) if args.checkpoint else None
+    done = load_checkpoint(checkpoint)
+    seen = {job_key(row) for row in done}
+    new_calls = sum((job.entry, job.arm, job.role, job.trial) not in seen for job in jobs)
     rows = run_jobs(
         jobs,
         make_caller(api_key, args.model, args.pause),
         args.workers,
-        load_checkpoint(checkpoint),
+        done,
         checkpoint,
     )
-    meta = {"model": args.model, "trials": args.trials, "entries": entry_count}
+    meta = {
+        "model": args.model,
+        "trials": args.trials,
+        "entries": entry_count,
+        "resumed_rows": len(jobs) - new_calls,
+        "transport": reported_transport(calls=new_calls),
+    }
     print(_write_outputs(args, rows, meta))
     return 3 if rows and all(row.get("error") for row in rows) else 0
 

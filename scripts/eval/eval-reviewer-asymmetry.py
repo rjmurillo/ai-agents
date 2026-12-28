@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _anthropic_api import call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
+from _transport_record import reported_transport
 
 DEFAULT_MODEL = "claude-sonnet-4-5"  # Released model id; 4.6 is a newer variant.
 DEFAULT_TRIALS = 5
@@ -641,6 +642,7 @@ def main() -> int:
     if result is None:
         return 3
 
+    result["transport"] = reported_transport()
     output = json.dumps(result, indent=2)
     if args.output:
         Path(args.output).write_text(output, encoding="utf-8")

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
 harness = import_module("_claude_skill_harness")
+reported_transport = import_module("_transport_record").reported_transport
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
 
@@ -486,7 +487,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     with ThreadPoolExecutor(args.workers) as pool:
         jobs = [case for case in cases for _ in range(args.runs)]
         attempts = list(pool.map(lambda case: run_case(case, options), jobs))
-    result = head | report(cases, attempts)
+    transport = reported_transport(provider=harness.PROVIDER)
+    result = head | {"transport": transport} | report(cases, attempts)
     if args.output:
         rows = [attempt.row() for attempt in attempts]
         args.output.write_text(json.dumps({**result, "attempts": rows}, indent=1) + "\n", "utf-8")

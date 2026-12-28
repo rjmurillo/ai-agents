@@ -44,6 +44,7 @@ if str(_EVAL_DIR) not in sys.path:
 
 from _eval_api_adapter import AnthropicAPIAdapter  # noqa: E402
 from _scoring_engine import extract_verdict, verdict_matches  # noqa: E402
+from _transport_record import reported_transport  # noqa: E402
 
 DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_REPS = 20
@@ -532,6 +533,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 4
     summary = summarize_variance(records, expected)
+    summary["transport"] = reported_transport()
     report = build_report_md(
         run_id=run_id,
         fixture_id=args.fixture,

@@ -48,6 +48,7 @@ if TYPE_CHECKING:
 
 _anthropic_api = import_module("_anthropic_api")
 _providers = import_module("_providers")
+_transport_record = import_module("_transport_record")
 NON_SCOREABLE_TERMINATIONS = import_module("_anthropic_response").NON_SCOREABLE_TERMINATIONS
 DEFAULT_MODEL: str = _anthropic_api.DEFAULT_MODEL
 
@@ -313,6 +314,7 @@ def run(args: argparse.Namespace) -> int:
             if isinstance(meta.get("output_tokens"), int):
                 row["output_tokens"] = meta["output_tokens"]
         row["duration_ms"] = int((time.monotonic() - start) * 1000)
+        row["transport"] = _transport_record.transport_record()
         with lock:
             errors += "error" in row
             if "output_tokens" in row:
@@ -322,6 +324,7 @@ def run(args: argparse.Namespace) -> int:
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         list(pool.map(work, jobs))
+    _transport_record.reported_transport()
     print(
         json.dumps({"calls": len(jobs), "errors": errors, "output_tokens": output_tokens}),
         file=sys.stderr,
@@ -397,7 +400,12 @@ def _dispatch(args: argparse.Namespace) -> int:
             load_api_key_for_selected_provider(), args.model, system, user, AUTHOR_MAX_TOKENS
         )
         out.write_text(text.strip() + "\n", encoding="utf-8")
-        print(json.dumps({"written": args.out, "output_tokens": meta.get("output_tokens")}))
+        report = {
+            "written": args.out,
+            "output_tokens": meta.get("output_tokens"),
+            "transport": _transport_record.reported_transport(),
+        }
+        print(json.dumps(report))
         return 0
     return run(args)
 

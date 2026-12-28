@@ -93,6 +93,7 @@ from _eval_common import (
     cost_basis,
     require_str_or_none,
 )
+from _transport_record import reported_transport
 
 # The standalone CLI also uses helpers from the repository's scripts package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -3829,6 +3830,7 @@ def _run_scenarios(args: argparse.Namespace, api_key: str) -> int:
         # change starts recording during a dry run.
         return state.worst_exit
 
+    all_results["transport"] = reported_transport()
     if args.output:
         if state.corpus:
             corpus = json.dumps(state.corpus, sort_keys=True, separators=(",", ":"))

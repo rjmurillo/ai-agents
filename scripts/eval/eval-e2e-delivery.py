@@ -56,6 +56,7 @@ from _e2e_delivery_core import (  # noqa: E402
     load_fixtures,
     parse_judge_response,
 )
+from _transport_record import reported_transport  # noqa: E402
 
 _REPO_ROOT = _EVAL_DIR.parents[1]
 
@@ -233,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     report["caveat"] = _CAVEAT
     report["model"] = args.model
     report["runs_per_cell"] = args.runs
+    report["transport"] = reported_transport(calls=len(records))
     payload = {"report": report, "records": records}
     text = json.dumps(payload, indent=2)
     if args.output:

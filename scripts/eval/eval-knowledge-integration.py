@@ -37,6 +37,7 @@ from _eval_common import (
     MalformedProviderMetadataError,
     aggregate_multi_run_scores,
 )
+from _transport_record import reported_transport
 
 # ---------------------------------------------------------------------------
 # Skill context loading
@@ -679,6 +680,7 @@ def main() -> None:
         "model": args.model,
         "skills_evaluated": skills,
         "total_prompts": prompt_count,
+        "transport": reported_transport(calls=api_calls),
         "results": {},
         "kill_gate": gate,
     }

@@ -66,6 +66,7 @@ from _run_persistence import (
     RunPersistence,
     RunSeedMismatchError,
 )
+from _transport_record import reported_transport
 
 if str(Path(__file__).resolve().parents[2]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -1114,6 +1115,7 @@ def _generate_report(
     writer = ReportWriter(
         _assert_under_repo_root(REPO_ROOT / REPORTS_DIR_TEMPLATE.format(agent=agent))
     )
+    transport = reported_transport(calls=len(records) - persistence.skipped_count())
     form_factor = None
     has_skill_records = any(record.variant == "skill" for record in records)
     if has_skill_records and not incomplete:
@@ -1135,6 +1137,7 @@ def _generate_report(
                 recommendation="form-factor-invalid",
                 system_fingerprints=system_fingerprints,
                 credential_steps=recorded_steps(),
+                transport=transport,
                 seed=seed,
                 spend_ceiling=spend_ceiling,
             )
@@ -1170,6 +1173,7 @@ def _generate_report(
         recommendation="halt-due-to-flakiness" if halt and not incomplete else None,
         system_fingerprints=system_fingerprints,
         credential_steps=recorded_steps(),
+        transport=transport,
         seed=seed,
         form_factor=form_factor,
         spend_ceiling=spend_ceiling,

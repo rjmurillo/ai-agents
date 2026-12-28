@@ -280,6 +280,7 @@ ROW_KEYS = {
     "first",
     "outcome",
     "seconds",
+    "transport",
 }
 QUERY = {"id": "q1", "skill": "review", "kind": "close", "query": "request text"}
 

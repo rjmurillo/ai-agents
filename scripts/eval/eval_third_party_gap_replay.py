@@ -51,6 +51,7 @@ from _third_party_gap_checkpoint import (
     stamp_mismatch,
 )
 from _third_party_gap_report import aggregate, compare
+from _transport_record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/third-party-review-gap/replay-corpus.json"
@@ -320,6 +321,7 @@ def _meta(args: argparse.Namespace, corpus_sha: str, usage: dict[str, int]) -> d
         "trials": args.trials,
         "date": datetime.date.today().isoformat(),
         "corpus_sha256": corpus_sha,
+        "transport": reported_transport(calls=usage["calls"]),
         **usage,
     }
 

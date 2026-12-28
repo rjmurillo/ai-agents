@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
 
 harness = import_module("_claude_skill_harness")
+reported_transport = import_module("_transport_record").reported_transport
 git_show = import_module("eval_io_portability_gap").git_show
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -290,9 +291,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         runs = pool.map(lambda case: run_case(case, brief, args.model), jobs)
         attempts = list(_saved(runs, rows, source))
     result = report(cases, attempts)
-    print(
-        json.dumps({"model": args.model, "brief": args.brief or "working tree", **result}, indent=1)
-    )
+    head = {
+        "model": args.model,
+        "brief": args.brief or "working tree",
+        "transport": reported_transport(provider=harness.PROVIDER),
+    }
+    print(json.dumps({**head, **result}, indent=1))
     return EXIT_RUN if result["errors"] else 0
 
 
