@@ -242,8 +242,9 @@ def test_a_second_ctrl_c_kills_the_command_at_once(tmp_path: Path) -> None:
 def test_a_stop_before_the_start_runs_nothing(tmp_path: Path) -> None:
     stop = threading.Event()
     stop.set()
-    launch(["sh", "-c", ": >ran"], "", tmp_path, Limit(COMMAND_SECONDS, stop))
-    expect(not (tmp_path / "ran").exists(), "the command started")
+    # There is no such program, so a start raises.
+    done = launch([str(tmp_path / "none")], "", tmp_path, Limit(COMMAND_SECONDS, stop))
+    expect_equal(done.stream, b"")
 
 
 def test_a_run_that_ignores_ctrl_c_goes_on() -> None:
