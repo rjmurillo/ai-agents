@@ -1,0 +1,131 @@
+name: Post-merge Recheck
+
+# Merges are 8 to 14 days old when this reads them, so each weekly scheduled job ran on them.
+on:
+  schedule:
+    - cron: '30 10 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: post-merge-recheck
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  recheck:
+    name: Recheck merged work
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      # The agent adds the hosts that the runner and the artifact upload need.
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >-
+            api.github.com:443
+            files.pythonhosted.org:443
+            github.com:443
+            pypi.org:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            releases.astral.sh:443
+
+      - name: Checkout main with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Merged code could change a cache that other jobs read, so this step saves none.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # An installed project would answer for the clone that the recheck runs.
+      - name: Make an environment without the project
+        run: uv sync --frozen --extra dev --no-install-project
+
+      # This job runs merged code, so its token can only read. It exits 1 on a failed recheck.
+      # A step that runs out of time fails, and the failure alert reports it. A job that does
+      # is only cancelled.
+      - name: Recheck the merges of the week before last
+        timeout-minutes: 50
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          .venv/bin/python -P scripts/ci/post_merge_recheck.py
+          --since-days 14 --until-days 7 --sample 40
+          --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
+
+      # A recheck that runs out of time still has the rows of the merges it read.
+      - name: Upload the result rows
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: post-merge-recheck
+          path: ${{ runner.temp }}/post-merge-recheck.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # This job can write, so it runs no merged clone. It reads the rows as data.
+  report:
+    name: Reopen the issues of failed merges
+    needs: recheck
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >-
+            api.github.com:443
+            files.pythonhosted.org:443
+            github.com:443
+            pypi.org:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Download the result rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: post-merge-recheck
+          path: ${{ runner.temp }}/rows
+
+      # The window is the one of the first job. A row of another merge is refused.
+      - name: Report each failed merge once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          python -P scripts/ci/post_merge_recheck.py
+          --since-days 14 --until-days 7 --sample 40
+          --report "$RUNNER_TEMP/rows/post-merge-recheck.jsonl"

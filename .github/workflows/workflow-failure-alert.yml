@@ -24,6 +24,7 @@ on:
       - "CodeQL Analysis"
       - "Enforcement Closure"
       - "Model Release Benchmarks"
+      - "Post-merge Recheck"
       - "npm Publish"
       - "PR Maintenance"
       - "Workflow Coalescing Metrics"
