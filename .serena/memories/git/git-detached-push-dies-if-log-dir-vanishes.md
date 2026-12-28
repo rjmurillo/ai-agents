@@ -40,7 +40,7 @@ path and `scripts/validation/check_push_lock_paths.py` blocks any other
 spelling (issue #4366).
 
 ```bash
-S=~/src/scratch; mkdir -p "$S" "$HOME/src/scratch/locks"
+S=~/src/scratch; mkdir -p "$S" "$HOME/src/scratch/locks" || exit 1
 BR=<branch>; SLUG=$(printf '%s' "$BR" | tr '/' '-')
 nohup setsid bash -c "flock $HOME/src/scratch/locks/push-lock-$SLUG.lock git push origin $BR \
   > $S/push-$SLUG.log 2>&1; echo REAL_EXIT=\$? >> $S/push-$SLUG.log" >/dev/null 2>&1 &

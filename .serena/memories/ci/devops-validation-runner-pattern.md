@@ -48,7 +48,7 @@ The runner is wired into lefthook pre-push, not a `.githooks/` script (`.githook
     SKIP_AUTOFIX: "1"
 ```
 
-Pytest is not part of the runner, and no pre-push job runs it. ADR-104 removed the `python-tests` job on 2026-11-26. CI runs the suite. To run the selected tests by hand:
+Neither the runner nor a pre-push job runs the test suite. ADR-104 removed the `python-tests` job on 2026-11-26. A few gates still run targeted pytest files. CI runs the suite. To run the selected tests by hand:
 
 ```bash
 uv run python scripts/validation/git_hook_policy.py pytest
