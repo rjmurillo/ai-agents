@@ -14,10 +14,11 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -260,6 +261,7 @@ def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatc
         "http://a..b:80",
         "http://hub.example:port",
         "http://my%20hub:80",
+        "http://10.0.0.1:1\\@127.0.0.1:80",
         "http://fa\u00df.example:8443",
     ],
 )
@@ -332,6 +334,18 @@ def test_a_hub_that_answers_through_the_proxy_passes(
 ) -> None:
     hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
     hub_env.setenv("HTTP_PROXY", f"http://127.0.0.1:{replies_with(_UNAUTHORIZED)}")
+
+    gateway.require_reachable_gateway(timeout=1)
+
+
+def test_a_status_through_an_https_tunnel_is_the_hub_reply(hub_env: pytest.MonkeyPatch) -> None:
+    class _Tunnel:
+        def open(self, *_args: object, **_kwargs: object) -> None:
+            raise HTTPError("https://hub.example", 503, "busy", Message(), None)
+
+    hub_env.setattr(gateway, "build_opener", lambda *_: _Tunnel())
+    hub_env.setenv("ANTHROPIC_BASE_URL", "https://hub.example")
+    hub_env.setenv("HTTPS_PROXY", "http://127.0.0.1:3128")
 
     gateway.require_reachable_gateway(timeout=1)
 

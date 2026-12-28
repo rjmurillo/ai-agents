@@ -1,0 +1,88 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/eval-transport-merge",
+  "completes": "20261228T185405Z-t3-eval-transport-merge-r2-started.json",
+  "counts": {
+    "dropped": 5,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 5,
+    "sol_only": 0
+  },
+  "critic_sha256": "71fdf22ab9cc1cc5273437f2b8292009f2aabccf052f3037bf77ba85d68a0e39",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "still open. The silent-listener and disconnect tests pass, but a plaintext HTTP peer still passes the HTTPS probe",
+        "file": "",
+        "fix": "accept certificate verification failures explicitly and reject protocol mismatches. [_claude_gateway.py:150](/home/richard/.t3/worktrees/ai-agents/t3-4269a34a-c47a18b68b0f9e31/scripts/eval/_claude_gateway.py:150)",
+        "id": "S1",
+        "line": null,
+        "repro": "point `https://127.0.0.1:<port>` at a listener that returns plaintext `HTTP/1.1 400` after receiving the TLS ClientHello. Preflight returns success",
+        "severity": "blocker"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "still open. An HTTP proxy can reject authentication before contacting the hub, and preflight counts that as a hub response",
+        "file": "",
+        "fix": "classify `407` as a proxy failure and raise the typed error before starting the CLI. [_claude_gateway.py:141](/home/richard/.t3/worktrees/ai-agents/t3-4269a34a-c47a18b68b0f9e31/scripts/eval/_claude_gateway.py:141)",
+        "id": "S2",
+        "line": null,
+        "repro": "configure `HTTP_PROXY` to a loopback listener that returns `407 Proxy Authentication Required` for `http://hub.invalid`. Preflight returns success",
+        "severity": "blocker"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "still open. A whitespace-only `OPENAI_BASE_URL` is reported as `api.openai.com`, while the provider receives a URL with no host",
+        "file": "",
+        "fix": "share endpoint resolution between the provider and the record. [_transport_record.py:66](/home/richard/.t3/worktrees/ai-agents/t3-4269a34a-c47a18b68b0f9e31/scripts/eval/_transport_record.py:66)",
+        "id": "S5",
+        "line": null,
+        "repro": "set `OPENAI_BASE_URL='   '` and compare `transport_record(provider=\"openai\")` with `_make_openai()._base_url` parsed by HTTPX",
+        "severity": "should"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "The probe timeout measures socket inactivity, so a hub can hold preflight open by trickling an incomplete response",
+        "file": "",
+        "fix": "enforce a wall-clock deadline across the probe. [_claude_gateway.py:139](/home/richard/.t3/worktrees/ai-agents/t3-4269a34a-c47a18b68b0f9e31/scripts/eval/_claude_gateway.py:139)",
+        "id": "S7",
+        "line": null,
+        "repro": "with a 0.2-second timeout, send a partial status line followed by a byte every 0.08 seconds. The probe returned success after 0.80 seconds",
+        "severity": "blocker"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "The new hostname normalization can probe a different host from the one Node resolves",
+        "file": "",
+        "fix": "match Node's hostname normalization. [_claude_gateway.py:189](/home/richard/.t3/worktrees/ai-agents/t3-4269a34a-c47a18b68b0f9e31/scripts/eval/_claude_gateway.py:189)",
+        "id": "S8",
+        "line": null,
+        "repro": "set `ANTHROPIC_BASE_URL=http://fa\\u00df.example:8443` and capture the request at a loopback HTTP proxy. Preflight sends `HEAD http://fass.example:8443`, while Node's `new URL()` resolves `xn--fa-hia.example:8443`",
+        "severity": "should"
+      },
+      "reason": "missing-file"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_at_record": "ea9c52774fc003ce2fffd64fa38bc441864ca1ce",
+  "head_sha": "ca6928c3cf053284a38e305403d4d982d51b445f",
+  "key": "t3/eval-transport-merge",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T18:59:16Z",
+  "verdict": "CHANGES"
+}

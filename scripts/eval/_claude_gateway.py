@@ -128,7 +128,8 @@ def usable_base_url(environ: Mapping[str, str]) -> bool:
     except UnicodeError:
         return False
     # `urlsplit` drops a tab or a newline without a word, so look at the raw text.
-    return parts.scheme in ("http", "https") and re.search(r"[\s\x00-\x1f\x7f]", raw) is None
+    # Node reads a backslash as a slash, so it would name another host.
+    return parts.scheme in ("http", "https") and re.search(r"[\s\\\x00-\x1f\x7f]", raw) is None
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -161,7 +162,8 @@ def _replies(address: str, proxy: str | None, timeout: float) -> bool:
     try:
         opener.open(Request(address, method="HEAD"), timeout=timeout).close()
     except HTTPError as exc:
-        return proxy is None or exc.code not in _PROXY_GOT_NO_ANSWER
+        # On https the proxy opens a tunnel, so the status is the hub's own.
+        return proxy is None or scheme == "https" or exc.code not in _PROXY_GOT_NO_ANSWER
     except http.client.InvalidURL:
         raise
     except http.client.HTTPException:
