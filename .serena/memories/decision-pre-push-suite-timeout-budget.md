@@ -53,7 +53,7 @@ for the same class of failure.
 
 ## Worker count refinement (history, before 2026-11-26)
 
-> The ADR-104 amendment of 2026-11-26 removed pytest from pre-push, so no hook
+> The ADR-104 amendment of 2026-11-26 removed the `python-tests` job from pre-push, so no hook
 > sets a pytest worker variable now. `AI_AGENTS_PYTEST_WORKER_CAP` and
 > `AI_AGENTS_PYTEST_CPU_RESERVE` apply only to an on-demand
 > `git_hook_policy.py pytest` run. Their rows in the `ai-agents-config-catalog`
