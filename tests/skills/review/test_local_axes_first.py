@@ -133,10 +133,12 @@ def test_the_no_subagent_paths_keep_the_order() -> None:
     assert "Run the step 1c local axes first" in text
     assert "When none returns a counted `FAIL`" in text
     assert "The step 5 local axes" not in text
+    assert "the step 1b selection as step 4 does" in text
 
 
 def test_a_later_round_counts_local_findings_before_it_stops() -> None:
     path = REPO_ROOT / "src/claude/skills/review/resources/frozen-finding-contract.md"
     text = path.read_text(encoding="utf-8")
-    assert "Check each local finding before you short-circuit." in text
-    assert "whose findings are all flagged notes does not: record that axis as `PASS`" in text
+    assert "set the axis verdict again from its counted findings alone" in text
+    assert "one that fails the axis by itself keeps `FAIL`" in text
+    assert "only warnings make it `WARN`, and none makes it `PASS`" in text
