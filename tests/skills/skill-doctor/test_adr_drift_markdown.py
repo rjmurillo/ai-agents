@@ -86,6 +86,12 @@ def test_a_rule_above_a_paragraph_is_not_frontmatter(padding):
     expect_equal(adr_text.parse_frontmatter(lines), ({}, {}, 0))
 
 
+def test_a_flow_list_over_several_lines_keeps_the_frontmatter():
+    lines = ["---", "status: accepted", "tags: [", "api,", "queue", "]", "---", "# Title"]
+    front, _, start = adr_text.parse_frontmatter(lines)
+    expect_equal((front.get("status"), start), ("accepted", len(lines) - 1))
+
+
 @pytest.mark.parametrize(
     ("lines", "status"),
     [

@@ -17,6 +17,7 @@ import adr_text
 import pytest
 from adr_drift_helpers import kinds, run_cli, scan, seeded_repo, symlink_or_skip
 
+from tests.lib.expectations import expect
 from tests.step_meter import steps_in
 
 # About 40x the slowest measured case (0.26 s), so a loaded CI runner does not fail a
@@ -474,3 +475,13 @@ def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys
 
     assert code == 0, err
     assert out.is_file()
+
+
+def test_a_long_blank_run_in_a_status_heading_is_linear():
+    # Clock kept: the cost is inside one regex call. `\s*:?[\s#]*$` took 70 s on 40,000 blanks.
+    lines = ["Status: Accepted", "## status" + " " * 200_000 + "x", "Rejected"]
+    started = time.process_time()
+    status = adr_text.doc_status({}, lines, 0)
+
+    expect(status == "accepted", status)
+    expect(time.process_time() - started < LINEAR_SECONDS, "the heading scan is not linear")

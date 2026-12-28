@@ -14,7 +14,7 @@ from urllib.parse import quote, unquote
 
 STATUS_HEADING = re.compile(r"^#{2,3}\s+status\b", re.IGNORECASE)
 # The heading names nothing but the status, so "## Status codes" is not one.
-EXACT_STATUS_HEADING = re.compile(r"^#{2,3}\s+status\s*:?[\s#]*$", re.IGNORECASE)
+EXACT_STATUS_HEADING = re.compile(r"^#{2,3}\s+status[\s:#]*$", re.IGNORECASE)
 # A tag around a status, such as `<span>`. Its body holds no `<`, so the scan stays linear.
 HTML_TAG = re.compile(r"<[^<>]*>")
 BACKTICK = re.compile(r"`([^`\n]+)`")
@@ -49,9 +49,6 @@ EDGE_KEYS = (
     ("superseded-by", "superseded_by"),
     ("superseded_by", "superseded_by"),
 )
-# An unindented line that YAML cannot read as a key, a comment, a list item, or a closing
-# bracket.
-PARAGRAPH = re.compile(r"^[^\s#\-\]}:][^:]*$")
 EDGE_FIELDS = frozenset(key for key, _ in EDGE_KEYS)
 FLOW_ITEM = re.compile(r"""(?:^|,)\s*('[^']*'|"[^"]*"|[^,]*)""")
 
@@ -102,6 +99,11 @@ def _scalar(raw: str, key: str) -> Any:
     return _field_value(value, key)
 
 
+def _is_paragraph(line: str) -> bool:
+    # Unindented words with no colon: YAML reads no key, comment, or list item there.
+    return line[:1].isalpha() and " " in line.strip() and ":" not in line
+
+
 def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, int], int]:
     """Parse simple top-level YAML keys: (keys, 1-based line of each key, first body line index).
 
@@ -128,7 +130,7 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
             values = existing if isinstance(existing, list) else []
             values.append(_field_value(_strip_comment(item.group(1), keep_quotes=True), current))
             keys[current] = values
-        elif PARAGRAPH.match(line):
+        elif _is_paragraph(line):
             break
     return {}, {}, 0
 
