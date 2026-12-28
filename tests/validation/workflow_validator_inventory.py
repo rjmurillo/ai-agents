@@ -129,30 +129,40 @@ class Observed:
             self.argv.setdefault(validator, []).append(argv)
 
 
-def _stdout_for(argv: Any) -> str:
-    """Answer the one git query a diff gate needs a value from.
+_TEXT_KEYS = ("text", "encoding", "errors", "universal_newlines")
+_TRACKED_FILE = "scripts/__init__.py"
+
+
+def _stdout_for(argv: Any, kwargs: dict[str, Any]) -> Any:
+    """Answer the git queries a gate cannot run without, as str or bytes as asked.
 
     ``checks_ci_parity.require_base_ref`` fails closed on an empty answer to
-    ``git symbolic-ref``, so the recorder names a branch instead of "".
+    ``git symbolic-ref``, the whole-tree scanners fail closed when
+    ``git ls-files`` reports no files, and a PASS record needs the commit that
+    ``git rev-parse HEAD`` names.
     """
-    if isinstance(argv, (list, tuple)) and "symbolic-ref" in argv:
-        return "origin/main\n"
-    return ""
-
-
-class _Completed(subprocess.CompletedProcess[str]):
-    def __init__(self, argv: Any) -> None:
-        super().__init__(argv, 0, _stdout_for(argv), "")
+    words = argv if isinstance(argv, (list, tuple)) else ()
+    if "symbolic-ref" in words:
+        stdout = "origin/main\n"
+    elif "ls-files" in words and "-s" not in words:
+        stdout = _TRACKED_FILE + ("\0" if "-z" in words else "\n")
+    elif list(words[-2:]) == ["rev-parse", "HEAD"]:
+        stdout = "0" * 40 + "\n"
+    else:
+        stdout = ""
+    return stdout if any(kwargs.get(key) for key in _TEXT_KEYS) else stdout.encode()
 
 
 class _FakeProcess:
     returncode = 0
 
-    def __init__(self, argv: Any, *_: Any, **__: Any) -> None:
+    def __init__(self, argv: Any, *_: Any, **kwargs: Any) -> None:
         self.args = argv
+        self._kwargs = kwargs
 
-    def communicate(self, *_: Any, **__: Any) -> tuple[str, str]:
-        return _stdout_for(self.args), ""
+    def communicate(self, *_: Any, **__: Any) -> tuple[Any, Any]:
+        stdout = _stdout_for(self.args, self._kwargs)
+        return stdout, type(stdout)()
 
     def wait(self, *_: Any, **__: Any) -> int:
         return 0
@@ -174,17 +184,18 @@ class _FakeProcess:
 def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
     """Replace every ``subprocess`` entry point with one that records and returns 0."""
 
-    def run(argv: Any, *_: Any, **__: Any) -> subprocess.CompletedProcess[str]:
+    def run(argv: Any, *_: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
         spawned.append(argv)
-        return _Completed(argv)
+        stdout = _stdout_for(argv, kwargs)
+        return subprocess.CompletedProcess(argv, 0, stdout, type(stdout)())
 
     def call(argv: Any, *_: Any, **__: Any) -> int:
         spawned.append(argv)
         return 0
 
-    def check_output(argv: Any, *_: Any, **__: Any) -> str:
+    def check_output(argv: Any, *_: Any, **kwargs: Any) -> Any:
         spawned.append(argv)
-        return ""
+        return _stdout_for(argv, kwargs)
 
     class Popen(_FakeProcess):
         def __init__(self, argv: Any, *args: Any, **kwargs: Any) -> None:

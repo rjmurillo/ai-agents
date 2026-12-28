@@ -130,6 +130,9 @@ WARN_ONLY: dict[str, tuple[str, str, str]] = {
 
 _MIN_REASON_LENGTH = 40
 
+# The sweep runs every gate once. It took 111 s of the default 120 s on a busy host.
+pytestmark = pytest.mark.timeout(300)
+
 
 @pytest.fixture(scope="module")
 def workflow_map() -> dict[str, set[str]]:
@@ -178,6 +181,11 @@ def test_the_workflow_scan_finds_the_known_validators(workflow_map: dict[str, se
 def test_the_gate_sweep_observes_gates_run(observed: inventory.Observed) -> None:
     assert "check_vendor_portability" in observed.by_validator
     assert len(observed.by_validator) > 20
+
+
+def test_every_gate_runs_without_an_exception(observed: inventory.Observed) -> None:
+    """The runner tests stub every gate, so this sweep is what catches a broken one (#7859)."""
+    assert observed.errors == {}
 
 
 def test_exemptions_are_not_stale(

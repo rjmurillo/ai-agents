@@ -36,10 +36,11 @@ def test_a_new_gate_with_a_defect_needs_no_helper_edit(
         assert main([]) == 0
 
 
-def test_no_gate_keeps_its_real_run() -> None:
+def test_a_stub_differs_from_its_gate_only_in_run() -> None:
     stubs = sequence_with_passing_gates()
-    real = [stub.name for stub, gate in zip(stubs, _SEQUENCE, strict=True) if stub.run is gate.run]
-    assert real == []
+    pairs = list(zip(stubs, _SEQUENCE, strict=True))
+    assert [stub.name for stub, gate in pairs if stub.run is gate.run] == []
+    assert [replace(stub, run=gate.run) for stub, gate in pairs] == list(_SEQUENCE)
 
 
 @pytest.mark.parametrize("name", [_SEQUENCE[0].name, _SEQUENCE[-1].name])
