@@ -58,6 +58,9 @@ error-handling (4), concurrency (2), security (2), config-wiring (1) and
 resource-handling (1). Every interval at this size is wide, so read the split as
 direction, not rate.
 
+Later runs on newer models, with their limits, are in
+[the model-watch record](../model-watch/README.md#recorded-live-runs).
+
 ### Reading the numbers
 
 - **This is a floor, not a verdict on the reviewer.** The replay gives the model
