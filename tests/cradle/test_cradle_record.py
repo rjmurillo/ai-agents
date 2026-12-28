@@ -99,7 +99,8 @@ def test_a_number_that_json_lacks_is_refused_at_every_depth(number: float) -> No
 def test_a_number_too_large_for_a_float_does_not_load(tmp_path: Path) -> None:
     path = tmp_path / "one.json"
     dump(make_record(), path)
-    path.write_text(path.read_text("utf-8").replace('"wall_seconds": 1.5', '"wall_seconds": 1e400'))
+    text = path.read_text(encoding="utf-8").replace('"wall_seconds": 1.5', '"wall_seconds": 1e400')
+    path.write_text(text, encoding="utf-8")
     with pytest.raises(RecordError, match="no form in JSON"):
         load(path)
 
