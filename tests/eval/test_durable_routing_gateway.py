@@ -363,6 +363,7 @@ def _with_headers(headers: str) -> dict[str, str]:
         (_with_headers('x: quo"te\\secret'), json.dumps('quo"te\\secret')),
         (_with_headers("x: s\u00e9cret-key"), json.dumps("s\u00e9cret-key")),
         (_with_headers("Cookie: session=cookie-secret; a=b"), "cookie-secret"),
+        (_with_headers('Authorization: Key id="k1",sig="sig-secret";a=b'), "sig-secret"),
         (_with_headers("x: inner-secret"), "outer-inner-secret-end"),
     ],
 )

@@ -127,8 +127,9 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     for line in headers.splitlines():
         name, _, value = line.partition(":")
         if name.strip().lower() not in _PLAIN_HEADERS:
-            words = [word.rstrip(";,") for word in value.split()]
-            parts += words + [word.partition("=")[2].strip('"') for word in words]
+            parts += [word.rstrip(";,") for word in value.split()]
+            pairs = re.split(r"[\s;,]+", value)
+            parts += [pair.partition("=")[2].strip('"') for pair in pairs]
     raw = env.get(BASE_URL_ENV, "").strip()
     try:
         url = urlsplit(raw)
