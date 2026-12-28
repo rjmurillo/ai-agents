@@ -1,10 +1,12 @@
-"""Tests for the gate sweep's recorder: what it answers, and what it reports by name."""
+"""Tests for the gate sweep's helper: the workflow scanner, and what the recorder reports."""
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,8 @@ from scripts.validation.evidence import (
 from scripts.validation.tracked_paths import path_exists_in_repo
 from tests.lib.expectations import expect, expect_equal
 from tests.validation import workflow_validator_inventory as inventory
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _observe(run: Any, tmp_path: Path) -> inventory.Observed:
@@ -89,9 +93,31 @@ def test_a_gate_that_starts_no_python_is_not_judged(tmp_path: Path) -> None:
     expect_equal(_observe(gate, tmp_path).failed, set())
 
 
+@pytest.mark.parametrize(
+    "runner_name", ["scripts.validation.subprocess_runner", "subprocess_runner"]
+)
+def test_a_gate_that_uses_the_runner_passes_on_windows(
+    runner_name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Windows puts each child in a job object, and that needs a real process handle."""
+    monkeypatch.syspath_prepend(_REPO_ROOT / "scripts" / "validation")
+    runner = importlib.import_module(runner_name)
+
+    def gate(repo_root: Path, _args: argparse.Namespace) -> bool:
+        command = [sys.executable, "check.py"]
+        # Only around the call: pathlib builds no Windows path on this platform.
+        with monkeypatch.context() as windows:
+            windows.setattr(runner.os, "name", "nt")
+            exit_code, _stdout, _stderr = runner.run_subprocess(command, cwd=str(repo_root))
+        return bool(exit_code == 0)
+
+    seen = _observe(gate, tmp_path)
+
+    expect_equal((seen.errors, seen.failed), ({}, set()))
+
+
 def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
     """The recorder answers ``git ls-files -s`` with an empty list, and that is cached."""
-    root = Path(__file__).resolve().parents[2]
     seen: list[bool] = []
 
     def gate(repo_root: Path, _args: argparse.Namespace) -> bool:
@@ -99,7 +125,69 @@ def test_a_fake_file_list_does_not_outlive_the_sweep() -> None:
         return True
 
     # The real list is cached before the sweep.
-    expect(path_exists_in_repo(root, "AGENTS.md"), "AGENTS.md is missing from the real list")
-    _observe(gate, root)
+    expect(path_exists_in_repo(_REPO_ROOT, "AGENTS.md"), "AGENTS.md is missing from the real list")
+    _observe(gate, _REPO_ROOT)
 
-    expect_equal((seen, path_exists_in_repo(root, "AGENTS.md")), ([False], True))
+    expect_equal((seen, path_exists_in_repo(_REPO_ROOT, "AGENTS.md")), ([False], True))
+
+
+def _write_workflow(directory: Path, name: str, body: str) -> None:
+    (directory / name).write_text(textwrap.dedent(body), encoding="utf-8")
+
+
+def test_scanner_ignores_echo_help_text_and_comments(tmp_path: Path) -> None:
+    _write_workflow(
+        tmp_path,
+        "w.yml",
+        """
+        on: pull_request
+        jobs:
+          j:
+            steps:
+              - run: python3 scripts/validation/real_one.py
+              - run: |
+                  # scripts/validation/commented_out.py
+                  echo "run scripts/validation/only_help.py" \\
+                       "and scripts/validation/more_help.py"
+                  printf 'scripts/validation/printed.py'
+                  python3 -m scripts.validation.module_form --ci
+        """,
+    )
+    expect_equal(set(inventory.workflow_validators(tmp_path)), {"real_one", "module_form"})
+
+
+def test_scanner_ignores_workflows_that_do_not_run_on_pull_requests(tmp_path: Path) -> None:
+    _write_workflow(
+        tmp_path,
+        "push_only.yml",
+        """
+        on:
+          push:
+            branches: [main]
+        jobs:
+          j:
+            steps:
+              - run: python3 scripts/validation/push_only.py
+        """,
+    )
+    _write_workflow(
+        tmp_path,
+        "pr.yml",
+        """
+        on:
+          pull_request:
+            branches: [main]
+        jobs:
+          j:
+            steps:
+              - run: python3 scripts/validation/on_pr.py
+        """,
+    )
+    expect_equal(set(inventory.workflow_validators(tmp_path)), {"on_pr"})
+
+
+def test_scanner_reports_each_dispatcher_subcommand_separately() -> None:
+    names = inventory.validator_names(
+        "python3 scripts/validation/git_hook_policy.py tracked-conflict-markers"
+    )
+    expect_equal(names, {"git_hook_policy:tracked-conflict-markers"})

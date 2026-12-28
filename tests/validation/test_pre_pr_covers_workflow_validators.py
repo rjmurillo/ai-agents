@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import io
 import sys
-import textwrap
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -233,68 +232,6 @@ def test_uncovered_reports_a_validator_with_neither_gate_nor_exemption() -> None
 
 
 # --- scanner unit tests ------------------------------------------------------
-
-
-def _write_workflow(directory: Path, name: str, body: str) -> None:
-    (directory / name).write_text(textwrap.dedent(body), encoding="utf-8")
-
-
-def test_scanner_ignores_echo_help_text_and_comments(tmp_path: Path) -> None:
-    _write_workflow(
-        tmp_path,
-        "w.yml",
-        """
-        on: pull_request
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/real_one.py
-              - run: |
-                  # scripts/validation/commented_out.py
-                  echo "run scripts/validation/only_help.py" \\
-                       "and scripts/validation/more_help.py"
-                  printf 'scripts/validation/printed.py'
-                  python3 -m scripts.validation.module_form --ci
-        """,
-    )
-    assert set(inventory.workflow_validators(tmp_path)) == {"real_one", "module_form"}
-
-
-def test_scanner_ignores_workflows_that_do_not_run_on_pull_requests(tmp_path: Path) -> None:
-    _write_workflow(
-        tmp_path,
-        "push_only.yml",
-        """
-        on:
-          push:
-            branches: [main]
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/push_only.py
-        """,
-    )
-    _write_workflow(
-        tmp_path,
-        "pr.yml",
-        """
-        on:
-          pull_request:
-            branches: [main]
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/on_pr.py
-        """,
-    )
-    assert set(inventory.workflow_validators(tmp_path)) == {"on_pr"}
-
-
-def test_scanner_reports_each_dispatcher_subcommand_separately() -> None:
-    names = inventory.validator_names(
-        "python3 scripts/validation/git_hook_policy.py tracked-conflict-markers"
-    )
-    assert names == {"git_hook_policy:tracked-conflict-markers"}
 
 
 # --- recorder unit tests -----------------------------------------------------

@@ -192,6 +192,31 @@ class _FakeProcess:
         return None
 
 
+class _NoopJob:
+    """Stand in for the Windows job object, which refuses a child with no real handle."""
+
+    def __init__(self, _process: object) -> None:
+        return None
+
+    def resume(self, _process: object) -> None:
+        return None
+
+    def terminate(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+
+def _loaded_runners() -> list[Any]:
+    """Return the subprocess runner under each name it has: package import and bare import."""
+    return [
+        module
+        for name, module in list(sys.modules.items())
+        if name.rpartition(".")[2] == "subprocess_runner" and hasattr(module, "_WindowsJob")
+    ]
+
+
 @contextmanager
 def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
     """Replace every ``subprocess`` entry point with one that records and returns 0."""
@@ -224,14 +249,16 @@ def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
         "check_output": check_output,
         "Popen": Popen,
     }
-    saved = {name: getattr(subprocess, name) for name in replacements}
-    for name, replacement in replacements.items():
-        setattr(subprocess, name, replacement)
+    patches = [(subprocess, name, replacement) for name, replacement in replacements.items()]
+    patches += [(runner, "_WindowsJob", _NoopJob) for runner in _loaded_runners()]
+    saved = [(owner, name, getattr(owner, name)) for owner, name, _ in patches]
+    for owner, name, replacement in patches:
+        setattr(owner, name, replacement)
     try:
         yield
     finally:
-        for name, original in saved.items():
-            setattr(subprocess, name, original)
+        for owner, name, original in saved:
+            setattr(owner, name, original)
 
 
 @contextmanager
