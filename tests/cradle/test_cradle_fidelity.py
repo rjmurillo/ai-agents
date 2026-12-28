@@ -243,6 +243,15 @@ def test_odd_runs_cannot_leave_by_a_call_to_a_cheap_model(store: Forge) -> None:
     expect_equal(verdict["verdict"], NOT_GRADEABLE)
 
 
+@pytest.mark.parametrize("asked", [False, True])
+def test_a_run_that_no_model_answered_is_no_session(store: Forge, *, asked: bool) -> None:
+    refused = {**a_run()["requests"][0], "http_status": 529}
+    empty = a_run(ENOUGH, requests=[refused] if asked else [], actions=[], status="timed_out")
+    verdict = fidelity([*runs(ENOUGH - 1), empty], store)
+    expect_equal(verdict["verdict"], TOO_FEW)
+    expect_equal(verdict["not_counted"], {empty["run_id"]: "no model answered"})
+
+
 def test_a_second_model_that_never_answered_changes_nothing(store: Forge) -> None:
     record = a_run()
     failed = {"index": 1, "model": "claude-haiku-5-5", "http_status": 529}

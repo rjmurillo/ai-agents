@@ -137,7 +137,9 @@ def _action(index: int, call: Event, actor: str, answer: Event | None) -> Event:
     output = _text(answer.get("content")) if answer else None
     is_error = bool(answer and answer.get("is_error"))
     code, source = _exit_code(tool, given, output, is_error=is_error)
-    text = output or ""
+    # An empty success must not look like a call that got no result.
+    silent = answer is not None and not output and not is_error and code is None
+    text = "[empty]" if silent else output or ""
     denied_by, evidence = _denial(tool, text, is_error=is_error)
     return {
         "index": index,

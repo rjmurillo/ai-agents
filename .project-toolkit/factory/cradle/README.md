@@ -57,7 +57,8 @@ and with 2 when there is no baseline or the records are not of one arm.
 
 A run in which a second model answered, such as a cheaper subagent, does not count. A
 record does not say which model made a tool call. `not_counted` names each such run and
-the reason. A run with an infrastructure error does not count either.
+the reason. A run with an infrastructure error does not count either, and neither does a
+run that no model answered.
 
 One run that does not count keeps its group from an answer, whatever the other runs
 show. A worker can take its own run out, for example when it stops its harness, so the

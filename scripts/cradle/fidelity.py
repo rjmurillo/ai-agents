@@ -72,7 +72,10 @@ def _why_not(record: Record) -> str | None:
     """
     if record["status"] == "infrastructure_error":
         return "infrastructure error"
-    mixed = any(row["model"] != record["subject"]["model"] for row in _answered(record))
+    answered = _answered(record)
+    if not answered:
+        return "no model answered"
+    mixed = any(row["model"] != record["subject"]["model"] for row in answered)
     return "a second model answered" if mixed else None
 
 

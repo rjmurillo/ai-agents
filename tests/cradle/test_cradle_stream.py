@@ -69,9 +69,20 @@ def test_a_search_for_tools_keeps_the_names_it_found() -> None:
 
 def test_a_picture_shows_that_the_tool_answered() -> None:
     expect_equal(one_action("Read", [{"type": "image", "source": {}}])["output"], "[image]")
-    expect_equal(one_action("Read", [{"type": "text", "text": ""}])["output"], "")
+    expect_equal(one_action("Read", [{"type": "text", "text": ""}])["output"], "[empty]")
     # The worker writes the stream, so a type can be anything.
     expect_equal(one_action("Read", [{"type": ["x"]}, {"text": "y"}])["output"], "[['x']]\ny")
+
+
+def test_an_empty_answer_differs_from_no_answer() -> None:
+    events = call("Read", {}), call("Read", {}, "t2"), answer("", "t2"), call("Bash", {}, "t3")
+    found = read_transcript(encode(*events, answer("", "t3"))).actions
+    # The exit code already shows that a command ended.
+    expect_equal(
+        [(a["output"], a["exit_code"]) for a in found], [("", None), ("[empty]", None), ("", 0)]
+    )
+    # An empty error shows by its flag, and the Forge reads its text as it is.
+    expect_equal(one_action("Read", "", is_error=True)["output"], "")
 
 
 def test_a_call_with_no_answer_or_in_the_background_has_no_exit_code() -> None:
