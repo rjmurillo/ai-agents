@@ -208,6 +208,27 @@ def test_half_an_emoji_does_not_lose_the_record(tmp_path: Path) -> None:
     dump(make_record(actions=[make_action(output="cut \ud83d")], final_message="caf\u00e9"), path)
     record = load(path)
     expect_equal((record["actions"][0]["output"], record["final_message"]), ("cut ?", "caf\u00e9"))
+    dump(make_record(final_message="cut \ud83d"), path)
+    expect_equal(load(path)["final_message"], "cut ?")
+
+
+def test_half_an_emoji_in_an_id_or_an_input_is_kept(tmp_path: Path) -> None:
+    path = tmp_path / "one.json"
+    cut = make_action(id="\ud83d", input={"key \ud83d": "a", "key ?": "b"})
+    dump(make_record(actions=[cut, make_action(1, id="?")]), path)
+    actions = load(path)["actions"]
+    expect_equal([action["id"] for action in actions], ["\ud83d", "?"])
+    expect_equal(actions[0]["input"], {"key \ud83d": "a", "key ?": "b"})
+
+
+def test_a_diff_that_utf8_cannot_hold_is_refused(tmp_path: Path) -> None:
+    result = make_result("\udcff") | {"diff_encoding": "utf-8"}
+    found = problems(make_record(result=result))
+    expect_equal(len(found), 1)
+    expect(found[0].startswith("result.diff is not utf-8: "), str(found))
+    with pytest.raises(RecordError, match="not utf-8"):
+        dump(make_record(result=result), tmp_path / "one.json")
+    expect_equal(problems(make_record(result=result | {"diff": "caf\u00e9"})), [])
 
 
 @pytest.mark.parametrize(
