@@ -33,7 +33,6 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-import check_duplicate_code  # noqa: E402
 from checks_changed_paths import _changed_paths_since_base  # noqa: E402
 from checks_common import (  # noqa: E402
     MissingScriptSkip,
@@ -42,12 +41,6 @@ from checks_common import (  # noqa: E402
     _run_subprocess,
     run_with_timeout_retry,
 )
-
-_PROJECT_ROOT = str(_SCRIPT_DIR.parents[1])
-if _PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, _PROJECT_ROOT)
-
-from scripts.validation.evidence import CheckOutcome  # noqa: E402
 
 _REPORT_LINES = 40
 
@@ -206,28 +199,6 @@ def require_base_ref(repo_root: Path, label: str) -> str:
 def validate_agent_registry(repo_root: Path) -> bool:
     """Fail when the agent registry disagrees with the agent tree (``Validate Generated Files``)."""
     return _run_workflow_validator(repo_root, "scripts/validation/agent_registry.py")
-
-
-def validate_duplicate_code(repo_root: Path) -> bool | CheckOutcome:
-    """Reject new Python copy/paste blocks using the workflow's baseline ceiling.
-
-    Without the locked jscpd runner the gate measured nothing, so it is
-    ``BLOCKED``, not a ``FAIL`` that reads as a new clone (issue #7811). Both
-    stop the push. The check runs before the base ref is refreshed.
-    """
-    relative = "scripts/validation/check_duplicate_code.py"
-    if (repo_root / relative).exists():
-        try:
-            check_duplicate_code.resolve_runner(repo_root)
-        except check_duplicate_code.GateError as exc:
-            return CheckOutcome.blocked(
-                "Python Duplicate Code Detection",
-                reason="jscpd.missing",
-                scope="python tree",
-                detail=str(exc),
-            )
-    base_ref = require_base_ref(repo_root, "Python duplication")
-    return _run_workflow_validator(repo_root, relative, "--base-ref", base_ref)
 
 
 def validate_unused_dependencies(repo_root: Path) -> bool:

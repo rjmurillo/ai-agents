@@ -15,6 +15,7 @@ from scripts.validation.pre_pr import main
 
 # Production imports the runner modules by bare name, so patch those copies.
 checks_ci_parity: Any = sys.modules["checks_ci_parity"]
+checks_duplicate_code: Any = sys.modules["checks_duplicate_code"]
 pre_pr_sequence: Any = sys.modules["pre_pr_sequence"]
 
 _GATE = "Python Duplicate Code Detection"
@@ -28,7 +29,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     checker = tmp_path / _CHECKER
     checker.parent.mkdir(parents=True)
     checker.write_text("", encoding="utf-8")
-    monkeypatch.setattr(checks_ci_parity, "require_base_ref", lambda *_args: "origin/main")
+    monkeypatch.setattr(checks_duplicate_code, "require_base_ref", lambda *_args: "origin/main")
     return tmp_path
 
 
@@ -44,8 +45,8 @@ def test_a_missing_runner_is_blocked_and_names_the_fix(
     def refuse(*_args: Any) -> str:
         pytest.fail("the gate refreshed the base ref before it checked the runner")
 
-    monkeypatch.setattr(checks_ci_parity, "require_base_ref", refuse)
-    outcome = checks_ci_parity.validate_duplicate_code(checkout)
+    monkeypatch.setattr(checks_duplicate_code, "require_base_ref", refuse)
+    outcome = checks_duplicate_code.validate_duplicate_code(checkout)
     assert isinstance(outcome, CheckOutcome)
     assert outcome.state is EvidenceState.BLOCKED
     assert outcome.reason == "jscpd.missing"
@@ -58,12 +59,12 @@ def test_an_installed_runner_keeps_the_verdict_of_the_checker(
 ) -> None:
     _install_runner(checkout)
     monkeypatch.setattr(checks_ci_parity, "_run_subprocess", lambda *_a, **_k: (exit_code, "", ""))
-    assert checks_ci_parity.validate_duplicate_code(checkout) is passed
+    assert checks_duplicate_code.validate_duplicate_code(checkout) is passed
 
 
 def test_a_deleted_checker_still_fails(checkout: Path) -> None:
     (checkout / _CHECKER).unlink()
-    assert checks_ci_parity.validate_duplicate_code(checkout) is False
+    assert checks_duplicate_code.validate_duplicate_code(checkout) is False
 
 
 @pytest.mark.parametrize(

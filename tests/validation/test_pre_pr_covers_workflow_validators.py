@@ -371,6 +371,7 @@ _NEW_GATES: dict[str, str] = {
 def _new_gate_results(monkeypatch: pytest.MonkeyPatch, failing: str) -> dict[str, bool]:
     """Run each new gate with one validator's command forced to exit 1."""
     import checks_ci_parity
+    import checks_duplicate_code
 
     def fake(argv: list[str], **_kwargs: object) -> tuple[int, str, str]:
         return (1 if failing in " ".join(argv) else 0), "", ""
@@ -387,7 +388,7 @@ def _new_gate_results(monkeypatch: pytest.MonkeyPatch, failing: str) -> dict[str
     )
     # Without node_modules the duplicate-code gate is BLOCKED before it runs anything.
     monkeypatch.setattr(
-        checks_ci_parity.check_duplicate_code, "resolve_runner", lambda _root: Path("jscpd")
+        checks_duplicate_code.check_duplicate_code, "resolve_runner", lambda _root: Path("jscpd")
     )
     gates = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
     with redirect_stdout(io.StringIO()):
