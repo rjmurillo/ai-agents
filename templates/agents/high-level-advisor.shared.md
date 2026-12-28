@@ -70,7 +70,7 @@ Query these Serena memories when relevant:
 Access via:
 
 ```python
-serena/read_memory with memory_file_name="[memory-name]"
+serena/read_memory with memory_name="[memory-name]"
 ```
 
 ## Purpose

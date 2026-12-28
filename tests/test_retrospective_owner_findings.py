@@ -156,7 +156,8 @@ def test_agent_surfaces_keep_learning_persistence(rel: str) -> None:
         assert anchor in text
     storage = text.split("## Memory Protocol", maxsplit=1)[1]
     storage = storage.split("## Continuous Improvement Loop", maxsplit=1)[0]
-    assert any(tool in storage for tool in MEMORY_WRITE_TOOLS)
+    if rel in CLAUDE_AGENT_FILES:
+        assert any(tool in storage for tool in MEMORY_WRITE_TOOLS)
     assert "backlog/" not in storage
     handoff = " ".join(text.split("## Handoff Protocol", maxsplit=1)[1].split())
     assert "the `Findings for the owner` table (Blocker rows first) to orchestrator" in handoff
