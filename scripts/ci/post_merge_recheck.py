@@ -167,7 +167,7 @@ def recheck(options: argparse.Namespace) -> int:
     for merge in merges:
         try:
             row = check_one(repo, merge, options)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
             row = empty_row(merge, ERROR, f"{type(exc).__name__}: {exc}")
             outside = isinstance(exc, (OutsideError, OSError))
             code = max(code, EXIT_EXTERNAL if outside else EXIT_CONFIG)

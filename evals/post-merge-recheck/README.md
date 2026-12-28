@@ -2,8 +2,8 @@
 
 Runs merged work again, after sign-off, under conditions the pre-merge gates do not have
 (issue #8520). A pre-merge test imports the code into one process with fixtures around it.
-Here the code of the merge runs on a new clone, with an empty home folder and no token, and
-each step is a new process.
+Here the code of the merge runs on a new clone, with an empty home folder and no token in its
+environment, and each step is a new process.
 
 ## What it checks
 
@@ -12,18 +12,19 @@ each step is a new process.
 | Kind | Condition | Fails when |
 |---|---|---|
 | `steps` | A restart, and data that arrives after the restart | A step gives another result than the definition expects, or prints a traceback |
-| `each-file` | A cold start of each changed command or hook, two times | The same |
+| `each-file` | A cold start of each changed command that builds an `ArgumentParser`, and of each changed hook, two times | The same |
 | `scheduled` | The first scheduled run on `main` that contains the merge | Never. A failed run holds other merges too, so it goes to a person |
 
 ## Verdicts
 
 - `pass`: a check ran and nothing failed.
-- `fail`: a step passed on the parent, failed on the merge, and still fails on `main`.
+- `fail`: a step passed on the parent, failed on the merge, and still fails the same way on
+  `main`.
 - `fixed-since`: the same, but the step does not fail on `main` any more.
 - `needs-person`: something is wrong and the recheck cannot say that the merge did it. A
   scheduled run failed or never finished, a new command has no parent result, a command
-  needs the installed project, the merge removed what a check runs, or the merge also changed
-  the recheck.
+  needs a module that this environment can lack, `main` fails in another way now, a check ran
+  a file before the merge and does not run it after, or the merge also changed the recheck.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
 - `pending`: the scheduled run did not happen yet.
 - `uncovered`: no definition applies.
@@ -38,8 +39,9 @@ The definitions come from the tip of `main`, not from the merge. A merge that ch
 folder, `scripts/recheck/`, the command, its workflow, or `scripts/redact_secrets.py` is
 judged by the copy on its parent, code and definitions both. So a worker cannot weaken the
 check of its own work in the same change. It can weaken a later check, and review is what
-stops that. The code of the merge runs as the same user as the recheck. A change that attacks
-the recheck on purpose is out of scope.
+stops that. The code of the merge runs as the same user as the recheck, so it could
+read the token of the job from the parent process. That token can only read. A change that
+attacks the recheck on purpose is out of scope.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.
@@ -58,7 +60,8 @@ uv sync --frozen --extra dev --no-install-project
 ```
 
 `--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence, once
-per merge. A merge that closed no issue gets the comment on its pull request. The order of
+per merge. It refuses more than 40 failed rows and merges older than 30 days, because the rows
+come from a job that ran merged code. A merge that closed no issue gets the comment on its pull request. The order of
 the sample is the hash of the merge commit, so nobody picks it. Dependency bots are out.
 
 The [Post-merge Recheck](../../.github/workflows/post-merge-recheck.yml) workflow does this
@@ -81,9 +84,10 @@ clean. The recheck fails the patch: after a restart, the hook nudges the same se
 ## First sample
 
 On 2026-12-27, at `d4915e911`, the command read 60 of the merges of the 14 days before, in
-hash order. 30 got a verdict and all 30 passed. 30 were uncovered: they changed only prose,
-tests, eval data, or a module that no command here runs. The cost was 452 s of machine time,
-8 s per merge, and no model token.
+hash order. 29 of the 29 judged merges passed. 30 were uncovered: they changed only prose,
+tests, eval data, or a module that no command here runs. One needs a person: #8523 removed a
+command that the check runs, which was its purpose. The cost was 271 s of machine time, 5 s
+per merge, and no model token. The same sample took 539 s while the host was busy.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with

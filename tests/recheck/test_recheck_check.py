@@ -65,7 +65,9 @@ class TestVerdicts:
         (repo.path / "app/job.py").unlink()
         row = judged(repo, repo.commit({}))
         assert row["verdict"] == "needs-person"
-        assert "removed what this check runs: app/job.py" in row["checks"][0]["evidence"]
+        assert (
+            "since the merge, this check does not run: app/job.py" in row["checks"][0]["evidence"]
+        )
 
     def test_a_merge_that_removes_one_command_and_edits_another_is_not_a_pass(
         self, repo: Repo
@@ -74,22 +76,58 @@ class TestVerdicts:
         (repo.path / "app/old.py").unlink()
         row = judged(repo, repo.commit({"app/job.py": COUNTER + "# more\n"}))
         assert row["verdict"] == "needs-person"
-        assert row["checks"][0]["evidence"].endswith("runs: app/old.py")
+        assert row["checks"][0]["evidence"].endswith("not run: app/old.py")
+
+    def test_a_command_that_leaves_the_check_beside_an_edited_one_is_not_a_pass(
+        self, repo: Repo
+    ) -> None:
+        cold = COLD | {"needs_text": ["print"]}
+        repo.commit(suite(cold) | {"app/other.py": "print(1)\n"})
+        row = judged(repo, repo.commit({"app/other.py": "1 / 0\n", "app/job.py": COUNTER + "#\n"}))
+        assert row["verdict"] == "needs-person"
+        assert row["checks"][0]["evidence"].endswith("not run: app/other.py")
+
+    def test_a_removal_beside_an_older_failure_is_named(self, repo: Repo) -> None:
+        repo.commit(suite(COLD) | {"app/old.py": "print(1)\n", "app/bad.py": "1 / 0\n"})
+        (repo.path / "app/old.py").unlink()
+        row = judged(repo, repo.commit({"app/bad.py": "2 / 0\n"}))
+        assert row["verdict"] == "needs-person"
+        assert "not run: app/old.py\napp/bad.py: exit 1" in row["checks"][0]["evidence"]
+
+    def test_a_failure_that_main_has_for_another_reason_goes_to_a_person(self, repo: Repo) -> None:
+        merge = repo.commit({"app/job.py": "raise ValueError('one')\n"})
+        repo.commit({"app/job.py": "raise ValueError('two')\n"})
+        row = judged(repo, merge)
+        assert row["verdict"] == "needs-person"
+        assert "in another way" in row["checks"][0]["evidence"]
+
+    def test_the_folder_of_a_run_does_not_make_two_failures_differ(self, repo: Repo) -> None:
+        text = "import pathlib; raise ValueError(pathlib.Path(__file__).resolve())\n"
+        row = judged(repo, repo.commit({"app/job.py": text}))
+        assert row["verdict"] == "fail"
+        assert "{folder}/tree/app/job.py" in row["checks"][0]["evidence"]
 
     def test_a_removed_file_that_no_step_ran_does_not_change_a_pass(self, repo: Repo) -> None:
         repo.commit(suite(COLD | {"needs_text": ["print"]}) | {"app/note.py": "x = 1\n"})
         (repo.path / "app/note.py").unlink()
         assert judged(repo, repo.commit({"app/job.py": COUNTER + "#\n"}))["verdict"] == "pass"
 
-    @pytest.mark.parametrize(
-        ("name", "verdict"),
-        [("scripts.x", "needs-person"), ("scripts_x", "fail"), ("yaml_8520", "fail")],
-    )
-    def test_a_command_that_wants_the_installed_project_goes_to_a_person(
-        self, repo: Repo, name: str, verdict: str
+    @pytest.mark.parametrize("name", ["scripts.x", "openai", "job"])
+    def test_a_module_that_this_environment_can_lack_goes_to_a_person(
+        self, repo: Repo, name: str
     ) -> None:
         text = f"raise ModuleNotFoundError({f'No module named {name!r}'!r})\n"
-        assert judged(repo, repo.commit({"app/job.py": text}))["verdict"] == verdict
+        row = judged(repo, repo.commit({"app/job.py": text}))
+        assert row["verdict"] == "needs-person"
+        assert "can lack a module" in row["checks"][0]["evidence"]
+
+    @pytest.mark.parametrize("path", ["app/helper.py", "app/helper/__init__.py"])
+    def test_a_module_that_the_merge_deleted_is_its_fault(self, repo: Repo, path: str) -> None:
+        repo.commit({path: "", "app/job.py": "import helper\n" + COUNTER})
+        (repo.path / path).unlink()
+        row = judged(repo, repo.commit({"app/job.py": "import helper\n" + COUNTER + "#\n"}))
+        assert row["verdict"] == "fail"
+        assert "No module named 'helper'" in row["checks"][0]["evidence"]
 
     def test_the_evidence_names_each_step_that_broke(self, repo: Repo) -> None:
         row = judged(repo, repo.commit({"app/job.py": "print('?')\n"}))

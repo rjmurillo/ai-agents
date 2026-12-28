@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from scripts.recheck.definitions import EACH_FILE
-from scripts.recheck.tools import RecheckError, git
-from scripts.redact_secrets import redact_ci_sink
+from scripts.recheck.tools import RecheckError, git, redacted
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -74,13 +73,17 @@ def refuse_installed_project() -> None:
     probe = "import importlib.util, sys; sys.exit(importlib.util.find_spec('scripts') is not None)"
     with tempfile.TemporaryDirectory(prefix="recheck-") as folder:
         place = Path(folder)
-        done = subprocess.run(
-            [sys.executable, "-c", probe],
-            cwd=place,
-            env=step_environment(place),
-            check=False,
-            timeout=STEP_TIMEOUT_SECONDS,
-        )
+        try:
+            done = subprocess.run(
+                [sys.executable, "-c", probe],
+                cwd=place,
+                env=step_environment(place),
+                check=False,
+                timeout=STEP_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            message = f"{sys.executable} did not answer: {exc}"
+            raise RecheckError(message) from exc
     if done.returncode:
         message = (
             f"{sys.executable} has the project installed, so it cannot judge a clone; "
@@ -126,7 +129,7 @@ def problems_of(expect: Mapping[str, Any], done: subprocess.CompletedProcess[str
         ]
     if found:
         # Redact first: a cut token no longer has the shape that the redactor knows.
-        text = redact_ci_sink(done.stderr.strip() or done.stdout.strip()).text
+        text = redacted(done.stderr.strip() or done.stdout.strip())
         found.append("output ends: " + text[-TAIL_CHARS:])
     return found
 
@@ -157,6 +160,9 @@ def run_step(
         raise RecheckError(message) from exc
     else:
         problems = problems_of(step.get("expect", {}), done)
+    # Each run has its own folder. Without the name, two runs of one defect read the same.
+    folder = str(Path(places["tree"]).parent)
+    problems = [problem.replace(folder, "{folder}") for problem in problems]
     return StepResult(name, tuple(problems), round(time.monotonic() - started, 2))
 
 

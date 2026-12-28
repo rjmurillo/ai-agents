@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,9 @@ if TYPE_CHECKING:
 #: Only a comment of this account counts as an earlier report. Anyone can post the marker.
 REPORTER = "github-actions[bot]"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+#: The rows come from the job that ran merged code. These bound what they can reopen.
+MAX_REPORTS = 40
+MAX_AGE_DAYS = 30
 TEXTS = ("id", "condition", "verdict", "evidence")
 
 
@@ -34,7 +38,7 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     """
     try:
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         message = f"{path} is not readable: {exc}"
         raise RecheckError(message) from exc
     if not all(isinstance(row, dict) for row in rows):
@@ -48,7 +52,10 @@ def is_usable(row: dict[str, Any]) -> bool:
     checks = row.get("checks")
     return (
         type(row.get("pr")) is int
-        and all(COMMIT.match(str(row.get(name))) for name in ("merge", "definitions_from"))
+        and all(
+            isinstance(row.get(name), str) and COMMIT.match(row[name])
+            for name in ("merge", "definitions_from")
+        )
         and isinstance(checks, list)
         and all(
             isinstance(check, dict) and all(isinstance(check.get(name), str) for name in TEXTS)
@@ -81,6 +88,10 @@ def report_failure(row: dict[str, Any]) -> list[str]:
     if merge.commit != row["merge"]:
         message = f"pull request {merge.pr} merged as {merge.commit}, not as the row says"
         raise RecheckError(message)
+    oldest = f"{datetime.now(UTC) - timedelta(days=MAX_AGE_DAYS):%Y-%m-%dT%H:%M:%SZ}"
+    if merge.merged_at < oldest:
+        message = f"pull request {merge.pr} merged more than {MAX_AGE_DAYS} days ago"
+        raise RecheckError(message)
     done = []
     with tempfile.TemporaryDirectory(prefix="recheck-comment-") as folder:
         body = Path(folder) / "comment.md"
@@ -101,15 +112,19 @@ def report_rows(rows: Iterable[dict[str, Any]]) -> list[str]:
     """Report each failed merge of a run and return where the reports went.
 
     Raises:
-        RecheckError: A report did not work. The others were tried first.
+        RecheckError: There are too many failed rows, or a report did not work. The others
+            were tried first.
     """
-    places, errors = [], []
-    for row in rows:
-        if row.get("verdict") != FAIL:
-            continue
+    places: list[str] = []
+    errors: list[ValueError] = []
+    failed = [row for row in rows if row.get("verdict") == FAIL]
+    if len(failed) > MAX_REPORTS:
+        message = f"{len(failed)} failed rows, more than the {MAX_REPORTS} of one run"
+        raise RecheckError(message)
+    for row in failed:
         try:
             places += report_failure(row)
-        except RecheckError as exc:
+        except ValueError as exc:
             errors.append(exc)
     if errors:
         message = f"reported on {', '.join(places) or 'nothing'}; " + "; ".join(map(str, errors))

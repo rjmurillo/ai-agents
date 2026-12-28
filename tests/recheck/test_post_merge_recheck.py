@@ -12,9 +12,10 @@ from typing import Any
 import pytest
 
 from scripts.ci import post_merge_recheck as command
-from scripts.recheck import definitions, merges, reopen, report, tools
+from scripts.recheck import definitions, merges, reopen, tools
 from scripts.recheck.check import Merge
 from scripts.recheck.tools import OutsideError, RecheckError
+from tests.recheck.fake_gh import FakeGh, row
 
 NOW = datetime(2026, 12, 27, tzinfo=UTC)
 
@@ -31,37 +32,6 @@ def listed(number: int, *issues: int, bot: bool = False) -> dict[str, Any]:
         "mergedAt": "2026-12-20T00:00:00Z",
         "closingIssuesReferences": [reference(item) for item in issues],
     }
-
-
-def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> dict[str, Any]:
-    checks = [{"id": "c", "condition": "a restart", "verdict": verdict, "evidence": evidence}]
-    return {
-        "pr": 9,
-        "merge": "a" * 40,
-        "issues": list(issues),
-        "verdict": verdict,
-        "checks": checks if verdict != "uncovered" else [],
-        "definitions_from": "b" * 40,
-        "seconds": 4.0,
-    }
-
-
-class FakeGh:
-    """Record each ``gh`` call and answer the reads."""
-
-    def __init__(self, answer: str = "[]") -> None:
-        self.calls: list[tuple[str, ...]] = []
-        self.answer = answer
-        self.bodies: list[str] = []
-
-    def __call__(self, *args: str) -> str:
-        self.calls.append(args)
-        if "--body-file" in args:
-            self.bodies.append(Path(args[-1]).read_text(encoding="utf-8"))
-        return self.answer
-
-    def writes(self) -> list[tuple[str, ...]]:
-        return [call[:3] for call in self.calls if call[0] == "issue"]
 
 
 @pytest.fixture
@@ -115,119 +85,6 @@ class TestSample:
             merges.named_merges([1])
 
 
-def comment(login: str, body: str) -> dict[str, Any]:
-    return {"user": {"login": login}, "body": body}
-
-
-class TestFailureReport:
-    @staticmethod
-    def answer(
-        monkeypatch: pytest.MonkeyPatch, *issues: int, comments: Any = (), commit: str = "a" * 40
-    ) -> FakeGh:
-        fake = FakeGh(json.dumps([[], list(comments)]))
-        monkeypatch.setattr(reopen, "gh", fake)
-        monkeypatch.setattr(
-            reopen, "named_merges", lambda numbers: [Merge(numbers[0], commit, "t", issues)]
-        )
-        return fake
-
-    def test_it_reopens_each_closed_issue_with_the_evidence(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fake = self.answer(monkeypatch, 3, 4)
-        rows = [row("fail"), row("fixed-since"), row("needs-person")]
-        assert reopen.report_rows(rows) == ["#3", "#4"]
-        # The comment is the mark of a finished report, so it is the last write.
-        assert [call[1:] for call in fake.writes()] == [
-            *(("reopen", "3"), ("comment", "3")),
-            *(("reopen", "4"), ("comment", "4")),
-        ]
-        assert "it broke" in fake.bodies[0]
-
-    def test_the_issues_come_from_github_and_not_from_the_row(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        self.answer(monkeypatch, 3)
-        assert reopen.report_failure(row("fail", 77)) == ["#3"]
-
-    def test_a_merge_without_an_issue_gets_the_comment_itself(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fake = self.answer(monkeypatch)
-        assert reopen.report_failure(row("fail")) == ["#9"]
-        assert fake.writes() == [("issue", "comment", "9")]
-
-    @pytest.mark.parametrize(
-        ("login", "places"), [("github-actions[bot]", []), ("somebody", ["#3"])]
-    )
-    def test_only_its_own_earlier_report_stops_a_second_one(
-        self, monkeypatch: pytest.MonkeyPatch, login: str, places: list[str]
-    ) -> None:
-        earlier = comment(login, report.evidence_comment(row("fail")))
-        self.answer(monkeypatch, 3, comments=[comment("x", ""), earlier])
-        assert reopen.report_failure(row("fail")) == places
-
-    @pytest.mark.parametrize(
-        "change",
-        [{"pr": "9"}, {"merge": "main"}, {"definitions_from": None}, {"checks": [{"id": 1}]}],
-    )
-    def test_a_row_of_the_wrong_shape_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any]
-    ) -> None:
-        fake = self.answer(monkeypatch, 3)
-        with pytest.raises(RecheckError, match="not usable"):
-            reopen.report_failure(row("fail") | change)
-        assert fake.calls == []
-
-    def test_one_bad_row_does_not_stop_the_next_report(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        self.answer(monkeypatch, 3)
-        with pytest.raises(RecheckError, match="reported on #3; .*not usable"):
-            reopen.report_rows([row("fail") | {"pr": None}, row("fail")])
-
-    def test_a_row_that_names_another_commit_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fake = self.answer(monkeypatch, 3, commit="c" * 40)
-        with pytest.raises(RecheckError, match="not as the row says"):
-            reopen.report_failure(row("fail"))
-        assert fake.calls == []
-
-    def test_the_comment_shows_only_the_checks_that_failed(self) -> None:
-        failed = row("fail")
-        failed["checks"] += [{"id": "d", "condition": "x", "verdict": "pass", "evidence": "fine"}]
-        assert "fine" not in report.evidence_comment(failed)
-
-    def test_the_comment_holds_no_token_and_cannot_leave_its_block(self) -> None:
-        token = "ghp_" + "a1B2" * 9
-        text = report.evidence_comment(row("fail", 3, evidence=f"x {token}\n```\n@all"))
-        assert token not in text
-        assert text.count("```") == 2
-
-
-class TestSummary:
-    def test_the_rate_counts_only_judged_merges(self) -> None:
-        out = ("uncovered", "pending", "needs-person", "broken-before", "error")
-        rows = [row(item) for item in ("pass", "pass", "fail", "fixed-since", *out)]
-        text = report.summary(rows)
-        assert "2 of 4 passed. Merges read: 9." in text
-        assert "4 s per merge, 0 model tokens" in text
-
-    def test_a_result_for_a_person_comes_with_its_evidence(self) -> None:
-        note = {"checks": [], "note": "gh did not answer"}
-        text = report.summary([row("needs-person"), row("error") | note, row("pass")])
-        questions = text.split("### Needs a look")[1]
-        assert "c: it broke" in questions
-        assert "gh did not answer" in questions
-        assert "**#9** pass" not in questions
-        assert "Needs a look" not in report.summary([row("pass")])
-
-    def test_no_judged_merge_is_not_a_rate(self) -> None:
-        assert "no merge got a verdict" in report.summary([row("uncovered")])
-        assert "no merge got a verdict" in report.summary([])
-
-
 @pytest.mark.usefixtures("quiet")
 class TestCommand:
     @pytest.mark.parametrize(
@@ -262,7 +119,12 @@ class TestCommand:
     @pytest.mark.parametrize(
         ("error", "code"),
         [
-            *((RecheckError("x"), 2), (KeyError("x"), 2), (TypeError("x"), 2)),
+            *(
+                (RecheckError("x"), 2),
+                (KeyError("x"), 2),
+                (TypeError("x"), 2),
+                (AttributeError("x"), 2),
+            ),
             *((OutsideError("x"), 3), (OSError("x"), 3)),
         ],
     )
@@ -396,6 +258,13 @@ class TestParentCopy:
 
 
 class TestTools:
+    @pytest.mark.parametrize("name", ["GH_TOKEN", "GITHUB_TOKEN"])
+    def test_the_token_of_this_process_goes_whatever_its_shape(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        monkeypatch.setenv(name, "odd.token-shape_8520")
+        assert "odd.token-shape_8520" not in tools.redacted("x odd.token-shape_8520 y")
+
     def test_a_token_at_the_cut_does_not_reach_an_error(self) -> None:
         token = "ghp_" + "a1B2" * 9
         text = tools.tail(f"{token} " + "x" * (tools.ERROR_CHARS - 10))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from scripts.redact_secrets import redact_ci_sink
 
 TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
+TOKENS = ("GH_TOKEN", "GITHUB_TOKEN")
 
 
 class RecheckError(ValueError):
@@ -19,9 +21,15 @@ class OutsideError(RecheckError):
     """``git`` or ``gh`` did not answer, so the result is unknown."""
 
 
+def redacted(text: str) -> str:
+    """Return text without tokens: each known shape, and the token of this process."""
+    own = [value for name in TOKENS if (value := os.environ.get(name))]
+    return redact_ci_sink(text, secret_values=own).text
+
+
 def tail(text: str) -> str:
     """Return the end of an error text. It redacts first, because a cut token has no shape."""
-    return redact_ci_sink(text.strip()).text[-ERROR_CHARS:]
+    return redacted(text.strip())[-ERROR_CHARS:]
 
 
 def call(*command: str) -> str:

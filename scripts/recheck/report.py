@@ -6,15 +6,17 @@ from collections import Counter
 from typing import Any
 
 from scripts.recheck.check import ERROR, FAIL, FIXED, NEEDS_PERSON, ORDER, PASS, UNCOVERED
-from scripts.redact_secrets import redact_ci_sink
+from scripts.recheck.tools import redacted
 
 EVIDENCE_CHARS = 4000
+#: GitHub refuses a comment of more than 65,536 characters.
+CHECKS_SHOWN = 10
 VERDICTS = (*ORDER, UNCOVERED, ERROR)
 
 
 def fenced(text: str) -> list[str]:
     """Return text as a code block that it cannot leave, without tokens."""
-    safe = redact_ci_sink(text).text[:EVIDENCE_CHARS].replace("```", "'''")
+    safe = redacted(text)[:EVIDENCE_CHARS].replace("```", "'''")
     return ["```text", safe, "```"]
 
 
@@ -67,12 +69,14 @@ def evidence_comment(row: dict[str, Any]) -> str:
     lines = [
         marker_of(row),
         f"The post-merge recheck of #{row['pr']} (`{row['merge'][:12]}`) failed. The same steps "
-        "passed on the commit before the merge, and they still fail on `main`.",
+        "passed on the commit before the merge, and they still fail the same way on `main`.",
     ]
-    for check in row["checks"]:
-        if check["verdict"] == FAIL:
-            text = f"{check['id']} ({check['condition']})\n\n{check['evidence']}"
-            lines += ["", *fenced(text)]
+    failed = [check for check in row["checks"] if check["verdict"] == FAIL]
+    for check in failed[:CHECKS_SHOWN]:
+        text = f"{check['id']} ({check['condition']})\n\n{check['evidence']}"
+        lines += ["", *fenced(text)]
+    if len(failed) > CHECKS_SHOWN:
+        lines += ["", f"{len(failed) - CHECKS_SHOWN} more failed checks are not shown."]
     lines += [
         "",
         f"Definitions: `evals/post-merge-recheck/definitions.json` at "

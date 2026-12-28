@@ -57,6 +57,21 @@ def deleted_files(repo: Path, merge: str) -> list[str]:
     return [path for path in git(repo, "diff", *flags, f"{merge}^1", merge).split("\0") if path]
 
 
+def stopped_files(definition: Definition, repo: Path, merge: str, files: list[str]) -> list[str]:
+    """Return each file the definition covers on the parent and not on the merge.
+
+    The merge deleted it, or took away a text that ``needs_text`` names.
+    """
+
+    def applies(commit: str, path: str) -> bool:
+        if not git(repo, "ls-tree", "--name-only", "-z", commit, "--", path):
+            return False
+        text = git(repo, "show", f"{commit}:{path}") if definition.needs_text else ""
+        return all(part in text for part in definition.needs_text)
+
+    return [path for path in files if applies(f"{merge}^1", path) and not applies(merge, path)]
+
+
 def is_protected(path: str) -> bool:
     """Say whether a path holds the recheck itself."""
     return any(path == item or path.startswith(item) for item in PROTECTED)
@@ -100,7 +115,13 @@ def read_definition(raw: dict[str, Any]) -> Definition:
         and isinstance(touches, list)
         and bool(touches)
         and isinstance(steps, list)
-        and all(isinstance(step, dict) and step.get("run") and step.get("name") for step in steps)
+        and all(
+            isinstance(step, dict)
+            and step.get("run")
+            and step.get("name")
+            and isinstance(step.get("expect", {}), dict)
+            for step in steps
+        )
         and (isinstance(raw.get("workflow"), str) if kind == SCHEDULED else bool(steps))
     )
     if not usable:

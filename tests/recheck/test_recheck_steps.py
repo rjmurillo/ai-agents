@@ -90,6 +90,13 @@ class TestSteps:
         else:
             steps.refuse_installed_project()
 
+    def test_a_python_that_does_not_answer_is_an_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "executable", "/no/such/python-8520")
+        with pytest.raises(RecheckError, match="did not answer"):
+            steps.refuse_installed_project()
+
     def test_a_step_that_hangs_fails(self, repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)
         row = RESTART | {
