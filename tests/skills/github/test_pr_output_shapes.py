@@ -222,7 +222,8 @@ SHAPE_NODES = {
         "::CoverageCompleterTests::test_main_returns_zero_when_settled"
     ),
     "why_pr_blocked.py": (
-        "tests/skills/github/test_why_pr_blocked.py::TestMain::test_no_blocker_exits_0"
+        "tests/skills/github/test_why_pr_blocked.py::TestReviewDecisionMain"
+        "::test_a_stale_bot_review_is_named_in_the_data"
     ),
 }
 

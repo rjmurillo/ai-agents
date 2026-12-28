@@ -19,10 +19,10 @@ before its closing `; fi`.
 ```bash
 # Which comments need replies? (MOST COMMON USE CASE)
 result=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request 50 --only-unaddressed; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) )
-total=$(echo "$result" | jq '.TotalComments')
+total=$(echo "$result" | jq '.Data.TotalComments')
 if [ "$total" -gt 0 ]; then
     echo "$total comments need attention"
-    echo "$result" | jq -r '.Comments[] | "[\(.LifecycleState)] \(.Author): \(.Body[:50])..."'
+    echo "$result" | jq -r '.Data.Comments[] | "[\(.LifecycleState)] \(.Author): \(.Body[:50])..."'
 fi
 
 # Get unaddressed bot comments only (for AI agent workflows)
@@ -52,10 +52,10 @@ echo "$result" | jq '.AuthorSummary'             # [{"Author":"cursor[bot]","Cou
 
 # Get comment counts by author
 result=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request 50; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) )
-echo "$result" | jq '.AuthorSummary'
+echo "$result" | jq '.Data.AuthorSummary'
 
 # Get comment counts by domain (security, bug, style)
-echo "$result" | jq '.DomainCounts'
+echo "$result" | jq '.Data.DomainCounts'
 
 # Group by domain for security-first processing
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request 50 --group-by-domain; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
@@ -182,6 +182,6 @@ HEAD_SHA=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude;
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/reactions/add_comment_reaction.py --comment-id 123 456 789 --reaction "eyes"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 
 # Acknowledge all comments on a PR (batch)
-ids=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request 42; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) | jq -r '.Comments[].id')
+ids=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request 42; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) | jq -r '.Data.Comments[].Id')
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/reactions/add_comment_reaction.py --comment-id $ids --reaction "eyes"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```

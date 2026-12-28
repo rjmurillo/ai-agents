@@ -215,9 +215,9 @@ def get_bot_authors_config(
             return _cache_bot_config(config_path, dict(_DEFAULT_BOTS))
 
         bots: dict[str, list[str]] = {
-            "reviewer": list(data.get("reviewer", [])),
-            "automation": list(data.get("automation", [])),
-            "repository": list(data.get("repository", [])),
+            "reviewer": list(data.get("reviewer") or []),
+            "automation": list(data.get("automation") or []),
+            "repository": list(data.get("repository") or []),
         }
 
         if sum(len(v) for v in bots.values()) == 0:
