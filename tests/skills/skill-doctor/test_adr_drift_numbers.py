@@ -197,6 +197,19 @@ def test_the_passive_form_names_the_superseded_record(text):
     assert adr_history.superseded_numbers(text) == {12}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ADR-1 was replaced with ADR-2",
+        "ADR-1 was superseded with ADR-2",
+        "ADR-1 was later replaced with ADR-2",
+        "replaced ADR-1 with ADR-2",
+    ],
+)
+def test_replaced_with_names_the_successor_not_a_candidate(text):
+    assert adr_history.superseded_numbers(text) == {1}
+
+
 def _too_long(real, long: str):
     def probe(self: Path, **kwargs: object) -> bool:
         if long in str(self):
