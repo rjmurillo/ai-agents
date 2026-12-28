@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.failure_classifier import (
@@ -25,9 +26,8 @@ from scripts.failure_classifier.failure_noise import is_self_inflicted
 from scripts.friction_judge.findings import Cost, Finding
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from datetime import datetime
-    from pathlib import Path
 
     from scripts.failure_classifier.classifier import FailureEvent
     from scripts.friction_judge.schema import JsonObject
@@ -38,6 +38,7 @@ _EXIT_LINE = re.compile(r"^\s*exit code \d+\s*$", re.IGNORECASE)
 _SANDBOX_EXIT_LINE = re.compile(r"^\s*exit \d+ \u00b7 [\d.]+ ?[KMG]?B\s*$", re.IGNORECASE)
 _CAUSE_LINE = re.compile(r"^\s*(?:STOP|ERROR|FATAL)\s*:", re.IGNORECASE)
 _THREAD_RE = re.compile(r"-t3-([0-9a-f]{8})-")
+_SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 # Fresh tokens, the same measure as the hub spend finding: cache reads do not count.
 _TOKEN_FIELDS = (
     "input_tokens",
@@ -337,3 +338,28 @@ def tool_failure_findings(
     ]
     findings.sort(key=lambda f: f.cost.value, reverse=True)
     return findings, sessions_read
+
+
+def scan_transcript(
+    env: Mapping[str, str], cwd: Path, root_env: str, since: datetime | None = None
+) -> Path | None:
+    """This run's session transcript for ``cwd``, when it can be told apart from others.
+
+    A host that keeps no transcripts (for example a container) has none. With
+    ``since``, the transcript is the one file written at or after the cycle
+    start. When two or more were, another session shares this checkout and
+    its usage would be charged to this cycle, so none is returned. The cycle
+    then records its scan cost as unmeasured instead of using a wrong one.
+
+    Returns:
+        The transcript path, or None.
+    """
+    root = env.get(root_env, "").strip() or str(Path.home() / ".claude")
+    folder = Path(root) / "projects" / _SLUG_UNSAFE.sub("-", str(cwd))
+    files = (
+        sorted(folder.glob("*.jsonl"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
+    )
+    if since is not None:
+        files = [f for f in files if f.stat().st_mtime >= since.timestamp()]
+        return files[0] if len(files) == 1 else None
+    return files[-1] if files else None

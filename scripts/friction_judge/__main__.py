@@ -7,12 +7,16 @@ Run from the repository root:
     uv run --frozen python -m scripts.friction_judge file --run-dir DIR [--dry-run]
     uv run --frozen python -m scripts.friction_judge record --run-dir DIR --scan-started ISO
     uv run --frozen python -m scripts.friction_judge queue
+    uv run --frozen python -m scripts.friction_judge recurrence --key KEY [--since ISO]
+        [--until ISO] [--sessions N]
 
 Each step prints one JSON object on stdout. ``queue`` is read-only: it prints the issue
 queue health line, the drift findings, the unmilestoned issues, the orphan candidates,
 the monthly changes-requested rate of merged pull requests, and the factory's attempts per
 merged pull request in the last week. Drift is a finding in the JSON, not an exit code. So is
 an outage of the rate read alone, or a dispatcher ledger that gives no attempts.
+``recurrence`` is read-only too: it recounts one scorer pattern from the judge ledger and
+lists every session behind both counts.
 
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
@@ -21,7 +25,7 @@ EXIT CODES (ADR-035):
         factory loop does not know, or a body breaks
         friction schema v1 (``file`` and ``record`` create nothing; the error names each key).
     2 - Usage or configuration: bad arguments, unreadable config, an invalid factory loop
-        blueprint, a run directory that is not empty.
+        blueprint, a run directory that is not empty or that an older judge scanned.
     3 - External: GitHub failed.
     4 - Authentication: GitHub rejected the credentials. ``queue`` still prints its report
         when only the rate read was denied.
@@ -40,15 +44,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory.loop_core import LoopError
 from scripts.factory.violations_ledger import LedgerError
-from scripts.friction_judge import cycle, queue_health, settlements
+from scripts.friction_judge import cycle, queue_health, recurrence, settlements
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import (
     CostUnitError,
     FindingCountsError,
     FindingsVersionError,
 )
-from scripts.friction_judge.github_io import GitHub
-from scripts.friction_judge.transcripts import run_tokens
+from scripts.friction_judge.github_io import GitHub, GitHubError, token_denied
+from scripts.friction_judge.sources import iso_z
+from scripts.friction_judge.transcripts import run_tokens, scan_transcript
 
 if TYPE_CHECKING:
     from scripts.friction_judge.queue_health import QueueReport
@@ -59,6 +64,7 @@ if TYPE_CHECKING:
         FilingPlan,
         IngestResult,
         JsonObject,
+        PatternReport,
         ScanResult,
     )
 
@@ -107,7 +113,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rec.add_argument("--dry-run", action="store_true")
     sub.add_parser("queue", help="read the issue queue and report its health and drift")
+    again = sub.add_parser("recurrence", help="recount one scorer pattern from the ledger")
+    again.add_argument("--key", required=True, help="scorer:<scorer>:pattern:<pattern>")
+    again.add_argument(
+        "--since",
+        type=_utc,
+        help="count rows from this ISO time on, without a session that has an earlier row",
+    )
+    again.add_argument(
+        "--until",
+        type=_utc,
+        help="count rows that end before this ISO time; default: now",
+    )
+    again.add_argument("--sessions", type=int, help="count only the first N scored sessions")
     return parser
+
+
+def _utc(value: str) -> str:
+    # Row times are UTC with a Z, and they compare as text.
+    return iso_z(datetime.fromisoformat(value).astimezone(UTC))
 
 
 def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
@@ -127,9 +151,23 @@ def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
     return ledger
 
 
+def _pattern_report(
+    config: Config, gh: GitHub, now: datetime, args: argparse.Namespace
+) -> PatternReport:
+    try:
+        period = recurrence.Period(args.since, args.until, args.sessions)
+        return recurrence.report(config, gh, now, args.key, period)
+    except ValueError as exc:
+        raise cycle.CycleError(str(exc), 2) from exc
+    except GitHubError as exc:
+        denied = exc.exit_code == queue_health.AUTH_EXIT or token_denied(str(exc))
+        message = f"GitHub failed while counting: {exc}"
+        raise cycle.CycleError(message, queue_health.AUTH_EXIT if denied else 3) from exc
+
+
 def _dispatch(
     args: argparse.Namespace,
-) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport:
+) -> ScanResult | IngestResult | FilingPlan | CycleRecord | QueueReport | PatternReport:
     config = cycle.load_config(args.config)
     gh = GitHub(
         config["repo"]["owner"], config["repo"]["name"], milestone=config["milestone_default"]
@@ -138,6 +176,8 @@ def _dispatch(
     if args.command == "queue":
         ledger = _dispatcher_ledger(config)
         return queue_health.report(gh, now, config["release_milestone"], ledger)
+    if args.command == "recurrence":
+        return _pattern_report(config, gh, now, args)
     if args.command == "scan":
         env = cycle.environment()
         return cycle.scan(config, gh, cycle.prepare_run_dir(args.run_dir), now, env)
@@ -154,7 +194,7 @@ def _dispatch(
         )
     root_env = config["sources"]["transcripts"]["root_env"]
     started = datetime.fromisoformat(args.scan_started) if args.scan_started else None
-    transcript = args.scan_transcript or cycle.scan_transcript(
+    transcript = args.scan_transcript or scan_transcript(
         cycle.environment(), Path.cwd(), root_env, started
     )
     tokens: int | None = None

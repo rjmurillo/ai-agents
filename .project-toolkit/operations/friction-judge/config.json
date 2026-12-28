@@ -7,7 +7,7 @@
   "ledger": {"label": "friction-judge", "title": "Friction judge ledger"},
   "dispatcher_ledger": {"issue": 8236, "state_comment": 7859077862, "author": "rjmurillo"},
   "cadence": {"initial_minutes": 360, "backoff_factor": 2, "max_minutes": 10080},
-  "window": {"first_cycle_hours": 168, "max_hours": 336},
+  "window": {"first_cycle_hours": 168, "max_hours": 336, "recurrence_hours": 336},
   "thresholds": {
     "hub_error_min_count": 10,
     "hub_failover_min_retries": 50,
