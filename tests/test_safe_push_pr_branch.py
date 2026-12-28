@@ -1013,8 +1013,8 @@ def test_run_pytest_gives_the_testmon_run_the_selection_budget(
     assert git_hook_policy.run_pytest(tmp_path) == 0
 
     assert len(seen) == len(git_hook_policy._testmon_commands(tmp_path))
-    assert seen[0] <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
-    assert seen[0] > git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS - 5
+    assert seen[0] <= git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
+    assert seen[0] > git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS - 5
 
 
 def test_run_pytest_refuses_to_start_a_command_past_the_budget(
