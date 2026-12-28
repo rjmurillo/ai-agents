@@ -29,3 +29,17 @@ def test_a_fence_closes_only_on_a_matching_fence(lines, live):
 @pytest.mark.parametrize("fence", ["```", "~~~"])
 def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
     assert _live("<!--", fence, "-->", "after") == ["after"]
+
+
+@pytest.mark.parametrize(
+    ("line", "live"),
+    [
+        ("Example <!-- [old](ADR-009-a.md) --> end", "Example  end"),
+        ("a <!-- x --> b <!-- y --> c", "a  b  c"),
+        ("Write `<!--` then `-->` here", "Write `<!--` then `-->` here"),
+        ("An unclosed <!-- stays text", "An unclosed <!-- stays text"),
+    ],
+    ids=["one", "two", "code-span", "unclosed"],
+)
+def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, live):
+    assert _live(line, "after") == [live, "after"]

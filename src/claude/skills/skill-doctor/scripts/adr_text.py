@@ -113,7 +113,7 @@ def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str
             continue
         if commented or stripped.startswith("<!--"):
             # On a line inside a comment or opening one, every comment is cut out and the
-            # text between them stays live. A comment opened mid-line is not tracked.
+            # text between them stays live. A comment opened mid-line never spans lines.
             live, commented = _cut_comments(line, commented)
             if live.strip():
                 yield index + 1, live
@@ -122,7 +122,27 @@ def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str
         if opener:
             fence = opener.group()
             continue
-        yield index + 1, line
+        yield index + 1, _cut_closed_comments(line)
+
+
+def _cut_closed_comments(line: str) -> str:
+    """Cut each mid-line `<!-- ... -->` that closes on its line and sits outside code spans.
+
+    A mid-line `<!--` with no closer stays text, so a stray one cannot hide the file.
+    """
+    if "<!--" not in line:
+        return line
+    masked = CODE_SPAN.sub(lambda match: " " * len(match[0]), line)
+    parts: list[str] = []
+    index = 0
+    while (start := masked.find("<!--", index)) >= 0:
+        end = masked.find("-->", start + 4)
+        if end < 0:
+            break
+        parts.append(line[index:start])
+        index = end + 3
+    parts.append(line[index:])
+    return "".join(parts)
 
 
 def _cut_comments(line: str, commented: bool) -> tuple[str, bool]:

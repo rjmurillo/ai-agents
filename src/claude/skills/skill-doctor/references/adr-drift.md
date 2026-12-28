@@ -169,7 +169,7 @@ Details that decide what fires:
   target must be a regular file. Code
   fences, inline code, and HTML comments are skipped. On a line that opens a
   comment or sits inside one, the text outside the comments is still read. A
-  comment opened mid-line is not tracked.
+  comment opened mid-line is skipped only when it closes on the same line.
 - Cited paths: backticked repo-relative paths whose first directory exists in
   the repository, anywhere in the prose, not only the Decision section. Only
   records whose status is accepted, proposed, draft, approved, or empty are
