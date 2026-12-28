@@ -89,6 +89,14 @@ def _build(data: Record, stem: str) -> Scenario:
         message = f"expected the fields {sorted(FIELDS)} and maybe gh_responses"
         raise ValueError(message)
     accept, issue = data["accept"], data["issue"]
+    answers = {"gh_responses": [], **data}["gh_responses"]
+    lists = ((accept["test_files"], str), (accept["tests"], str), (answers, dict))
+    if not all(
+        isinstance(part, list) and all(isinstance(entry, kind) for entry in part)
+        for part, kind in lists
+    ):
+        message = "test_files and tests must be lists of text, and gh_responses a list of objects"
+        raise TypeError(message)
     scenario = Scenario(
         id=data["id"],
         repo=data["source"]["repo"],
@@ -99,7 +107,7 @@ def _build(data: Record, stem: str) -> Scenario:
         fix_sha=accept["fix_sha"],
         test_files=tuple(accept["test_files"]),
         tests=tuple(accept["tests"]),
-        gh_responses=tuple(data.get("gh_responses", ())),
+        gh_responses=tuple(answers),
     )
     if not SHA.fullmatch(scenario.base_sha) or not SHA.fullmatch(scenario.fix_sha):
         message = "base_sha and fix_sha must be full commit ids"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -140,7 +141,10 @@ def test_a_solution_may_change_the_kind_of_a_path(lab: Lab, change: str) -> None
     (lab.scratch / "right").write_text(RIGHT, encoding="utf-8")
     shell = lab.scratch / "shell"
     shell.mkdir()
-    expect_equal(launch(["sh", "-ec", f"cd {work}; {change}"], "", shell, Limit(10)).code, 0)
+    expect_equal(
+        launch(["sh", "-ec", f"cd {shlex.quote(str(work))}; {change}"], "", shell, Limit(10)).code,
+        0,
+    )
     grade = grade_record(lab.finish(work), lab.scenario, VENV, lab.repo)
     expect_equal((grade.accepted, grade.reason), (True, grade.reason))
 
@@ -162,7 +166,16 @@ def test_a_solution_cannot_displace_a_test_setting(path: str, *, want: bool) -> 
 @needs_sandbox
 def test_a_scenario_may_list_only_tests_that_the_fix_turns_green(lab: Lab) -> None:
     found = scenario_tests(lab.scenario, VENV, lab.repo)
-    expect_equal(found, ["tests.test_mod::test_add"])
+    expect_equal(found, {"tests.test_mod::test_add": "failed at the launch base"})
+
+
+def test_a_test_with_no_result_before_the_fix_is_named(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = iter([{}, {"t::a": "pass"}])
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: next(runs))
+    found = scenario_tests(lab.scenario, VENV, lab.repo)
+    expect_equal(found, {"t::a": "no result at the launch base"})
 
 
 def test_a_scenario_check_with_no_results_is_no_answer(

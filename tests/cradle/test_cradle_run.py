@@ -478,3 +478,12 @@ def test_a_run_goes_from_launch_base_to_a_valid_record(
     expect_equal([row["path"] for row in record["refused_requests"]], ["/v1/models"])
     expect_equal(gateway.seen[0][1]["authorization"], "Bearer a-real-token")
     expect_equal(set(record["unmeasured"]), {"usage.cost_usd"})
+
+
+@needs_sandbox
+def test_equal_runs_in_one_second_get_two_ids(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "_now", lambda: "2026-12-28T01:02:03Z")
+    ids = [fake_worker_record(bench, tmp_path, monkeypatch)[0]["run_id"] for _ in range(2)]
+    expect(ids[0] != ids[1], f"both runs are {ids[0]}")

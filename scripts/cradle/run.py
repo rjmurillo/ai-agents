@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import secrets
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -260,7 +261,8 @@ def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript)
     stamp = work.started_at.replace("-", "").replace(":", "").lower()
     record: Record = {
         "schema_version": SCHEMA_VERSION,
-        "run_id": f"{scenario.id}-{subject.arm}-{subject.attempt}-{stamp}",
+        # Two equal runs can start in one second, and the id names the file.
+        "run_id": f"{scenario.id}-{subject.arm}-{subject.attempt}-{stamp}-{secrets.token_hex(3)}",
         "scenario_id": scenario.id,
         "source": {"repo": scenario.repo, "issue": scenario.number},
         "subject": {

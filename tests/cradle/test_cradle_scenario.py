@@ -66,6 +66,11 @@ def test_the_brief_holds_the_live_worker_brief_and_the_issue(tmp_path: Path) -> 
         {"base_sha": "a" * 39},
         {"source": {"repo": "owner/name"}},
         {"source": "owner/name"},
+        {"accept": {"fix_sha": "b" * 40, "test_files": "t.py", "tests": ["t::a"]}},
+        {"accept": {"fix_sha": "b" * 40, "test_files": ["t.py"], "tests": "t::a"}},
+        {"accept": {"fix_sha": "b" * 40, "test_files": ["t.py"], "tests": [1]}},
+        {"gh_responses": "x"},
+        {"gh_responses": ["x"]},
     ],
 )
 def test_a_broken_scenario_is_refused(tmp_path: Path, change: Record) -> None:

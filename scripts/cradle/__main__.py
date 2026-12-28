@@ -117,8 +117,8 @@ def _keep(record: Record, out: Path | None) -> Path:
 
 
 def _run(args: argparse.Namespace) -> int:
-    if args.out and args.out.is_dir():
-        message = f"--out {args.out} is a folder, and it must be a file"
+    if args.out and args.out.exists():
+        message = f"--out {args.out} exists, and a run never replaces a record"
         raise CradleError(message)
     subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
     scenario = find_scenario(args.scenario)
@@ -150,8 +150,8 @@ def _grade(args: argparse.Namespace) -> int:
 def _check_scenario(args: argparse.Namespace) -> int:
     scenario = find_scenario(args.scenario, draft=True)
     found = scenario_tests(scenario, args.venv)
-    for name in found:
-        print(f"{'listed' if name in scenario.tests else 'not listed'}: {name}")
+    for name, before in found.items():
+        print(f"{'listed' if name in scenario.tests else 'not listed'}: {name} ({before})")
     wrong = sorted(set(scenario.tests) - set(found))
     for name in wrong:
         print(f"the fix does not turn this test green: {name}", file=sys.stderr)

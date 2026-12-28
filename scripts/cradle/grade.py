@@ -21,7 +21,7 @@ from scripts.oneshot_cases.grade import is_solution, run_tests
 from scripts.oneshot_cases.sandbox import borrow_history
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Collection, Mapping
 
     from scripts.cradle.scenario import Scenario
 
@@ -145,11 +145,11 @@ def grade_record(record: Record, scenario: Scenario, venv: Path, repo: Path = RE
     return Grade(not failed, reason, outcomes)
 
 
-def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Sequence[str]:
-    """Find the tests that fail at the launch base and pass with the real fix.
+def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> dict[str, str]:
+    """Find the tests that pass with the real fix and do not pass at the launch base.
 
     Returns:
-        Their names. A scenario may list only these.
+        What each one did at the launch base. A scenario may list only these.
 
     Raises:
         CradleError: The tests did not run with the fix, so the host is at fault or the files.
@@ -165,8 +165,8 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Se
     if not fixed:
         message = f"the tests of {scenario.id} give no results with the fix on this host"
         raise CradleError(message)
-    return sorted(
-        name
-        for name, outcome in fixed.items()
+    return {
+        name: "failed at the launch base" if name in base else "no result at the launch base"
+        for name, outcome in sorted(fixed.items())
         if outcome == rules.PASSED and base.get(name) != rules.PASSED
-    )
+    }

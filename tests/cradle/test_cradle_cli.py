@@ -107,11 +107,14 @@ def never_run(*_: str) -> Record:
     raise AssertionError(message)
 
 
-def test_an_out_folder_is_refused_before_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", ["", "one.json"])
+def test_an_out_path_that_exists_is_refused_before_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     monkeypatch.setattr(cli, "run_scenario", never_run)
-    expect_equal(cli.main(["run", KNOWN, "--out", str(tmp_path)]), 2)
+    (tmp_path / "one.json").write_text("paid", encoding="utf-8")
+    expect_equal(cli.main(["run", KNOWN, "--out", str(tmp_path / name)]), 2)
+    expect_equal((tmp_path / "one.json").read_text(encoding="utf-8"), "paid")
 
 
 @pytest.mark.parametrize(
@@ -212,5 +215,7 @@ def test_check_scenario_fails_on_a_test_that_the_fix_does_not_turn_green(
     scenario = find_scenario(KNOWN)
     listed = scenario._replace(tests=scenario.tests + extra)
     monkeypatch.setattr(cli, "find_scenario", lambda _, draft: listed if draft else None)
-    monkeypatch.setattr(cli, "scenario_tests", lambda *_: list(scenario.tests))
+    monkeypatch.setattr(
+        cli, "scenario_tests", lambda *_: {name: f"{name} failed" for name in scenario.tests}
+    )
     expect_equal(cli.main(["check-scenario", KNOWN]), code)

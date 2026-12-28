@@ -29,7 +29,8 @@ run that was cut short counts as an infrastructure error. A second Ctrl+C stops 
 command with no record.
 
 Git ignores that folder. To keep a record for the graders, pass
-`--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file.
+`--out .project-toolkit/factory/cradle/fixtures/<name>.json` and commit the file. A run
+never replaces a file that exists.
 
 The worker gets the live worker brief from the dispatcher. The default model and
 effort are fixed in the command, and they match the Default row of
@@ -72,7 +73,9 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
    the tests want and the issue does not say, such as the exact text of a message.
 3. List the test files in `accept.test_files`, with an empty `accept.tests`. Run
    `uv run python -m scripts.cradle check-scenario <id>`. It names each test that
-   fails at the launch base and passes with the fix. List those in `accept.tests`.
+   passes with the fix and not at the launch base. List those in `accept.tests`. When a
+   test has no result at the launch base, find out why first: its file may import code
+   that only the fix adds, or the tests may have run out of time.
 
 ## What a run does not show
 
