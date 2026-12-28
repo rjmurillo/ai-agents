@@ -218,7 +218,8 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
         try:
             source = path.read_bytes()
             # A warning filter can name one file, so equal source can then differ by path.
-            scope = os.fsencode(path) if sys.warnoptions else b""
+            # The NUL, which no path can hold, keeps the path and the source apart.
+            scope = os.fsencode(path) + b"\0" if sys.warnoptions else b""
             digest = hashlib.sha256(seed + scope + source).hexdigest()
             if digest in known or digest in clean:
                 clean.add(digest)

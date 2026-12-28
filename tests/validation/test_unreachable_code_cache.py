@@ -317,3 +317,18 @@ def test_a_warning_filter_for_one_file_applies_to_its_copy(repo: Path, track: Tr
 
     assert done.returncode == 2, done.stdout + done.stderr
     assert "two.py" in done.stderr
+
+
+def test_a_path_and_its_source_do_not_run_together(
+    repo: Path, track: Track, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both files give the same bytes when the source directly follows the path."""
+    monkeypatch.setattr(sys, "warnoptions", ["default"])
+    source = "def f(): return; x = 1"
+    track("a.py", f"#.py{source}")
+    dirty = track("a.py#.py", source)
+
+    findings, count = gate._scan(repo)
+
+    assert count == 2
+    assert [path for path, _function, _line in findings] == [dirty]
