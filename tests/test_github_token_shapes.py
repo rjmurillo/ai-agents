@@ -1,4 +1,4 @@
-"""Every redactor and secret scan covers both forms of a GitHub App token.
+"""Every redactor and secret scan covers the GitHub tokens, old and new forms.
 
 GitHub changed the installation token, which GitHub Actions also hands out as
 ``GITHUB_TOKEN``, from ``ghs_`` plus 36 characters to ``ghs_APPID_JWT``. The new
@@ -37,10 +37,17 @@ SIGNATURE = "x-Y_z9" * 40
 STATELESS = f"ghs_1234567_{HEADER}.{PAYLOAD}.{SIGNATURE}"
 # A log can cut the token before its first dot.
 CUT = STATELESS[:45]
+USER_TOKENS = [
+    pytest.param(prefix + "xY3" * 12, id=prefix.rstrip("_"))
+    for prefix in ("ghp_", "gho_", "ghu_", "ghr_")
+]
+FINE_GRAINED = "github_pat_" + "xY3" * 7 + "z_" + "xY3" * 19 + "zz"
 TOKENS = [
     pytest.param(CLASSIC, id="classic"),
     pytest.param(STATELESS, id="stateless"),
     pytest.param(CUT, id="cut"),
+    *USER_TOKENS,
+    pytest.param(FINE_GRAINED, id="fine-grained"),
 ]
 CONTEXTS = [
     pytest.param("value {} end", id="bare"),
@@ -52,10 +59,13 @@ CONTEXTS = [
     pytest.param("https://x-access-token:{}@github.com/a/b end", id="url"),
 ]
 
-REDACTORS = [
-    pytest.param(lambda text: redact(text).text, id="redact_secrets.redact"),
+ASSIGNMENT_REDACTORS = [
     pytest.param(lambda text: redact_ci_sink(text).text, id="redact_secrets.redact_ci_sink"),
     pytest.param(redact_text, id="failure_classifier"),
+]
+REDACTORS = [
+    *ASSIGNMENT_REDACTORS,
+    pytest.param(lambda text: redact(text).text, id="redact_secrets.redact"),
     pytest.param(sanitize_failure_detail, id="github_core"),
     pytest.param(lambda text: prefilter.SECRET.sub("[REDACTED]", text), id="panning-for-gold"),
     pytest.param(session_corpus.redact, id="skill-doctor"),
@@ -63,9 +73,9 @@ REDACTORS = [
 
 
 def _leaked_parts(token: str, text: str) -> list[str]:
-    """Return each piece of ``token`` whose first 12 characters are in ``text``."""
-    pieces = [token, *token.removeprefix("ghs_1234567_").split(".")]
-    return [piece for piece in pieces if piece[:12] in text]
+    """Return each run of 8 characters after the prefix of ``token`` that is in ``text``."""
+    body = token.removeprefix("github_pat_").removeprefix(token[:4])
+    return [body[i : i + 8] for i in range(len(body) - 7) if body[i : i + 8] in text]
 
 
 @pytest.mark.parametrize("token", TOKENS)
@@ -87,16 +97,36 @@ def test_a_short_name_with_the_prefix_stays(redactor: Callable[[str], str]) -> N
     assert redactor(text) == text
 
 
+@pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
+@pytest.mark.parametrize(
+    "name",
+    [
+        "highs_production_service_account_client_secret",
+        "ghs_production_service_account_client_secret",
+        "highs_readonly_access_token",
+        "my_github_pat_for_the_production_client_secret",
+    ],
+)
+def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
+    redactor: Callable[[str], str], name: str
+) -> None:
+    """These redactors mask ``name=value``. A token rule that eats the name exposes the value."""
+    assert "Wq12vutz9" not in redactor(f"{name}=Wq12vutz9")
+
+
 @pytest.mark.parametrize("token", TOKENS)
 def test_the_actionability_scan_blocks_the_token(token: str) -> None:
     patterns = dict(BLOCKING_PATTERNS)
+    is_fine_grained = token.startswith("github_pat_")
+    pattern = patterns["github-pat-embedded" if is_fine_grained else "github-token-embedded"]
 
-    assert patterns["github-token-embedded"].search(f"value {token} end")
-    assert patterns["github-token-embedded"].search(rf"a\n{token} end")
+    assert pattern.search(f"value {token} end")
+    assert pattern.search(rf"a\n{token} end")
 
 
 @pytest.mark.parametrize("token", TOKENS)
 def test_the_memory_export_review_reports_the_token(token: str, tmp_path: Path) -> None:
+    """Its rules for long random strings report the new form. Its ``gh[ps]_`` rule does not."""
     export = tmp_path / "export.json"
     export.write_text(f'{{"value": "{token}"}}', encoding="utf-8")
 

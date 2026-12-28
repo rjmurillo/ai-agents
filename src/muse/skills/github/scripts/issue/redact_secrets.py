@@ -44,13 +44,24 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
             re.DOTALL,
         ),
     ),
-    # An App token is `ghs_APPID_JWT` since 2026: dots, hyphens, underscores, any length.
-    # No boundary before the prefix: an escaped newline in a JSON log puts an `n` there.
+    # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`. Do not take
+    # any word after `ghs_`: that eats a name such as `highs_x_secret`, and the assignment
+    # rule then leaves its value readable.
+    # No boundary before a prefix: an escaped newline in a JSON log puts an `n` there.
     (
         "github-token",
-        re.compile(r"(?:(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b|ghs_[A-Za-z0-9._-]{36,})"),
+        re.compile(
+            r"(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b"
+            r"|ghs_(?:[A-Za-z0-9]{36,}|[A-Za-z0-9]+_eyJ[A-Za-z0-9._-]*)"
+        ),
     ),
-    ("github-pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")),
+    (
+        "github-pat",
+        re.compile(
+            r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"
+            r"|github_pat_[A-Za-z0-9]{22,}[A-Za-z0-9_]*"
+        ),
+    ),
     ("stripe-key", re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b")),
     ("aws-access-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
