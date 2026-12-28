@@ -175,6 +175,13 @@ def test_a_week_with_no_merge_has_no_ratio() -> None:
     expect_equal(read([state(rows)]).text, "attempts_per_merged_pr=n/a(2/0)")
 
 
+def test_the_field_shows_the_entries_that_no_week_counts() -> None:
+    legacy: JsonObject = {"issue": 1, "outcome": "merged"}
+    expect_equal(read([state([legacy])]).text, "attempts_per_merged_pr=n/a(0/0,undated=1)")
+    rows: JsonValue = [legacy, legacy | {"issue": 2}, entry(3, pr=13, attempts=runs("launch"))]
+    expect_equal(read([state(rows)]).text, "attempts_per_merged_pr=1.0(1/1,undated=2)")
+
+
 # the ledger
 
 

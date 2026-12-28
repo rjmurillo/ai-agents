@@ -9,7 +9,8 @@ The ratio covers the ``finished`` entries of the last seven days: every attempt 
 abandoned and stalled ones included, over the pull requests they merged. An entry from
 before the ``attempts`` field still took one attempt or more, so it counts as one and the ratio
 is a lower bound. An entry with no end time cannot be placed in a week, so it is left out
-and counted in ``undated``.
+and counted in ``undated``, which the field prints when it is not zero. It can hide a merge
+as well as attempts, so it does not make the ratio a lower bound.
 
 A ledger that is missing, untrusted, malformed, or not live gives no number. The report
 says ``unavailable`` and names the cause, because a zero would read as a quiet week. The
@@ -79,7 +80,9 @@ class Attempts(NamedTuple):
         bound = ">=" if self.counts["lower_bound"] else ""
         total, merged = self.counts["attempts"], self.counts["merged"]
         share = f"{bound}{total / merged:.1f}" if merged else "n/a"
-        return f"{FIELD}={share}({bound}{total}/{merged})"
+        undated = self.counts["undated"]
+        gap = f",undated={undated}" if undated else ""
+        return f"{FIELD}={share}({bound}{total}/{merged}{gap})"
 
 
 def _fenced(comment: CommentRow, name: str) -> JsonValue:
