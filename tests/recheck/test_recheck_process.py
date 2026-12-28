@@ -13,9 +13,9 @@ import pytest
 
 from scripts.ci import post_merge_recheck as command
 from scripts.recheck import definitions, report, steps, tools
-from scripts.recheck.check import Merge, check_merge
+from scripts.recheck.check import Merge
 from tests.lib.expectations import expect, expect_equal
-from tests.recheck.small_repo import LOSSY, RESTART, Repo, judged, suite
+from tests.recheck.small_repo import RESTART, Repo
 
 if TYPE_CHECKING:
     from scripts.recheck.rows import RawDefinition, Row
@@ -80,8 +80,45 @@ class TestProcess:
             [item.problems for item in found], [("stopped after more than 50000 bytes of output",)]
         )
 
+    @staticmethod
+    @pytest.mark.parametrize(("program", "count"), [("gh", 2), ("git", 0)])
+    def test_only_gh_gets_the_token(
+        monkeypatch: pytest.MonkeyPatch, program: str, count: int
+    ) -> None:
+        given: list[str] = []
+
+        def note(_: tuple[str, ...], *, env: dict[str, str]) -> tools.Done:
+            given.extend(env)
+            return tools.Done(0, "", "")
+
+        for name in tools.TOKENS:
+            monkeypatch.setenv(name, "stand-in")
+        monkeypatch.setattr(tools, "run_process", note)
+        tools.call(program, "x")
+        expect_equal(len(set(given) & set(tools.TOKENS)), count)
+        expect("PATH" in given, "the program needs the rest of the environment")
+
+    @staticmethod
+    def test_a_full_disk_is_not_a_failed_recheck(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def full(_: list[Row]) -> str:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(command, "refuse_installed_project", lambda: None)
+        monkeypatch.setattr(command, "named_merges", lambda _: [])
+        monkeypatch.setattr(command, "summary", full)
+        out = ["--out", str(tmp_path / "o"), "--tip", "HEAD"]
+        expect_equal(command.main(["--pr", "9", *out]), command.EXIT_EXTERNAL)
+
 
 class TestText:
+    @staticmethod
+    def test_a_text_that_grows_stays_under_the_limit() -> None:
+        shown = report.fenced("\n" * 3 + "a" + "\n" * 3000 + "::x\n" * 200)
+        expect(len(shown[1]) <= report.EVIDENCE_CHARS, repr(len(shown[1])))
+        expect("\n::" not in shown[1], "no line may start with an order")
+
     @staticmethod
     def test_a_long_word_does_not_keep_the_redactor_busy() -> None:
         text, limit = "a-" * 1_000_000, 5
@@ -97,40 +134,6 @@ class TestText:
         fill = "x " * 20
         expect_equal(tools.tail(TOKEN + " " + fill), fill.strip())
         expect_equal(tools.head(fill + TOKEN, 100), fill.strip())
-
-
-class TestDefinitionsFrom:
-    @staticmethod
-    def test_the_old_check_runs_against_main_as_it_is(repo: Repo) -> None:
-        merge = repo.commit({"app/job.py": LOSSY})
-        softer: RawDefinition = RESTART | {"steps": [{"name": "a", "run": ["{python}", "-V"]}]}
-        repo.commit(suite(softer))
-        now = judged(repo, merge)
-        expect_equal([check["verdict"] for check in now["checks"]], ["pass", "needs-person"])
-        order = f"--definitions-from {merge[:12]}"
-        expect(order in now["checks"][1]["evidence"], repr(now["checks"][1]))
-        tip = repo.git("rev-parse", "HEAD")
-        old = check_merge(repo.path, Merge(7, merge, "2026-12-20T00:00:00Z"), tip, merge)
-        expect_equal([check["verdict"] for check in old["checks"]], ["fail"])
-
-    @staticmethod
-    def test_the_command_passes_the_commit_on(
-        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo: Repo
-    ) -> None:
-        asked: list[str] = []
-
-        def answer(_repo: Path, merge: Merge, tip: str, source: str) -> Row:
-            asked.extend((tip, source))
-            return command.empty_row(merge, "uncovered", "")
-
-        first, last = repo.git("rev-parse", "HEAD"), repo.commit({"b": "1"})
-        monkeypatch.setattr(command, "refuse_installed_project", lambda: None)
-        monkeypatch.setattr(command, "named_merges", lambda _: [Merge(9, last, "t")])
-        monkeypatch.setattr(command, "check_merge", answer)
-        places = ["--repo-root", str(repo.path), "--out", str(tmp_path / "o")]
-        commits = ["--tip", "HEAD", "--definitions-from", "HEAD^1"]
-        expect_equal(command.main(["--pr", "9", *places, *commits]), 0)
-        expect_equal(asked, [last, first])
 
 
 def test_a_failed_row_of_the_parent_s_copy_keeps_its_note(

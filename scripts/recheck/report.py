@@ -24,7 +24,7 @@ def fenced(text: str) -> list[str]:
     Returns:
         Text as a code block that it cannot leave, without tokens or orders to the runner.
     """
-    safe = no_orders(head(text, EVIDENCE_CHARS).replace("```", "'''"))
+    safe = no_orders(head(text, EVIDENCE_CHARS).replace("```", "'''"))[:EVIDENCE_CHARS]
     return ["```text", safe, "```"]
 
 

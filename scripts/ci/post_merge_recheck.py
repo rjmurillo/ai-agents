@@ -190,13 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--sample", type=days_or_count, default=0, help="merges to check; 0 is all of them"
     )
     parser.add_argument("--out", type=Path, help="JSON lines, one per merge")
-    parser.add_argument("--tip", default="origin/main", help="commit that main is at")
-    parser.add_argument(
-        "--definitions-from",
-        metavar="COMMIT",
-        default="",
-        help="commit that holds the definitions; without it, the tip",
-    )
+    parser.add_argument("--tip", default="origin/main", help="commit that holds the definitions")
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="repository to clone")
     parser.add_argument(
         "--report", type=Path, metavar="ROWS", help="reopen the issues of the failed rows"
@@ -214,7 +208,7 @@ def check_one(repo: Path, merge: Merge, options: argparse.Namespace) -> Row:
     own = any(map(is_protected, changed_files(repo, merge.commit)))
     if own and not options.as_parent:
         return check_with_parent(repo, merge, options.tip)
-    return check_merge(repo, merge, options.tip, options.definitions_from)
+    return check_merge(repo, merge, options.tip)
 
 
 def chosen_merges(options: argparse.Namespace) -> list[Merge]:
@@ -226,14 +220,6 @@ def chosen_merges(options: argparse.Namespace) -> list[Merge]:
         return named_merges(options.pr)
     window = (options.since_days, options.until_days, options.sample, datetime.now(UTC))
     return sampled_merges(*window)
-
-
-def commit_of(repo: Path, name: str) -> str:
-    """
-    Returns:
-        The commit that a name stands for now.
-    """
-    return git(repo, "rev-parse", "--verify", f"{name}^{{commit}}").strip()
 
 
 def code_of(row: Row) -> int:
@@ -258,9 +244,7 @@ def recheck(options: argparse.Namespace) -> int:
     refuse_installed_project()
     repo = options.repo_root
     # Merged code runs from here on, and it could move a branch of this repository.
-    options.tip = commit_of(repo, options.tip)
-    if options.definitions_from:
-        options.definitions_from = commit_of(repo, options.definitions_from)
+    options.tip = git(repo, "rev-parse", "--verify", f"{options.tip}^{{commit}}").strip()
     merges = chosen_merges(options)
     rows, code = [], EXIT_OK
     try:
@@ -309,7 +293,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("reported on " + (", ".join(places) or "nothing"))
             return EXIT_OK
         return recheck(options)
-    except RecheckError as exc:
+    except (RecheckError, OSError) as exc:
         print(no_orders(f"error: {exc}"), file=sys.stderr)
         return exit_code(exc)
 

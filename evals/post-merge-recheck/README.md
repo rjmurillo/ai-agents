@@ -37,8 +37,8 @@ The pass rate counts `pass` against `pass`, `fail`, and `fixed-since`. The rest 
 A `pass` that rests on scheduled runs alone is out too, because such a run can never fail a
 merge. The summary shows it as `scheduled-run-only`.
 Only `fail` reopens an issue. Three results make the run red, and the failure alert reports
-that: `fail`, `error`, and a failed check of a merge that also changed the recheck. The other
-verdicts are only in the summary of a green run, so a person has to read it each week.
+that: `fail`, `error`, and a failed check that a person must judge, because the merge also
+changed the recheck or a later merge changed the check. The other verdicts are only in the summary of a green run, so a person has to read it each week.
 
 ## Who can change a check
 
@@ -64,8 +64,9 @@ This does not stop a worker who attacks the recheck on purpose:
   merge that changes them does not go to its parent's copy, because that copy runs in the
   same environment.
 - A later merge can change a definition before the weekly run reads an earlier merge. The
-  recheck uses the new definition, so that a corrected check counts at once. It also adds a
-  `needs-person` check that names the command to run the old one.
+  recheck then runs both: the new definition, so that a corrected check counts at once, and
+  the one from before the merge, with `(old)` after its name. A failure of the old one makes
+  the run red and goes to a person, but it does not reopen an issue.
 
 No definition calls pytest. A definition states what a person sees from outside: an exit
 code and a part of the output.

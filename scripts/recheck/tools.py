@@ -149,7 +149,7 @@ def wait_for(process: Popen[bytes], outputs: Sequence[IO[bytes]], timeout: float
     running = True
     while running:
         with suppress(runner.subprocess.TimeoutExpired):
-            process.wait(timeout=POLL_SECONDS)
+            process.wait(timeout=max(0, min(POLL_SECONDS, stop - time.monotonic())))
             running = False
         if any(os.fstat(item.fileno()).st_size > OUTPUT_BYTES for item in outputs):
             message = f"stopped after more than {OUTPUT_BYTES} bytes of output"
@@ -206,7 +206,8 @@ def run_process(
 
 
 def call(*command: str) -> str:
-    """
+    """Run ``git`` or ``gh``. Only ``gh`` gets the token: merged code can plant a git hook.
+
     Returns:
         The output of a command.
 
@@ -215,8 +216,10 @@ def call(*command: str) -> str:
             has no login.
     """
     shown = " ".join(command[:4])
+    hidden = () if command[0] == "gh" else TOKENS
+    env = {name: value for name, value in os.environ.items() if name not in hidden}
     try:
-        done = run_process(command, env=os.environ)
+        done = run_process(command, env=env)
     except OSError as exc:
         message = f"{shown} did not run: {exc}"
         raise OutsideError(message) from exc

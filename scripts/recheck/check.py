@@ -152,7 +152,9 @@ def signature(item: StepResult) -> tuple[str, ...]:
     return (*item.problems[:-1], VARIES.sub("#", last))
 
 
-def blame(broke: list[StepResult], unknown: list[StepResult], gone: Container[str]) -> Judgment:
+def blame(
+    broke: list[StepResult], unknown: list[StepResult], gone: Container[str]
+) -> list[Judgment]:
     """Judge new failures that the tip still has.
 
     Args:
@@ -161,15 +163,18 @@ def blame(broke: list[StepResult], unknown: list[StepResult], gone: Container[st
         gone: The names of the modules that the merge removed.
 
     Returns:
-        The verdict and its evidence.
+        A verdict and its evidence for each kind of failure.
     """
+    found: list[Judgment] = []
     if clear := [item for item in broke if not lacks_module(item, gone)]:
-        return {"verdict": FAIL, "evidence": shown(clear)}
-    if broke:
-        evidence = f"this environment can lack a module that the step needs\n{shown(broke)}"
-        return {"verdict": NEEDS_PERSON, "evidence": evidence}
-    evidence = f"the parent has no such step to compare with\n{shown(unknown)}"
-    return {"verdict": NEEDS_PERSON, "evidence": evidence}
+        found.append({"verdict": FAIL, "evidence": shown(clear)})
+    if lacking := [item for item in broke if lacks_module(item, gone)]:
+        evidence = f"this environment can lack a module that the step needs\n{shown(lacking)}"
+        found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
+    if unknown:
+        evidence = f"the parent has no such step to compare with\n{shown(unknown)}"
+        found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
+    return found
 
 
 def check_steps(
@@ -239,7 +244,7 @@ def judge(
     same = [item.name for item in failed if now.get(item.name) == signature(item)]
     still = [item for item in broke if item.name in same]
     new = [item for item in unknown if item.name in same]
-    found = [blame(still, new, gone)] if still or new else []
+    found = blame(still, new, gone)
     if other := [item for item in broke + unknown if item.name in now and item.name not in same]:
         evidence = f"these steps fail with another output at {tip[:12]}\n{shown(other)}"
         found.append({"verdict": NEEDS_PERSON, "evidence": evidence})
@@ -265,30 +270,17 @@ def overall(checks: Iterable[Judgment]) -> str:
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)
 
 
-def check_merge(repo: Path, merge: Merge, tip: str, source: str = "") -> Row:
-    """Recheck one merge with the definitions its author could not change.
-
-    When one check stops with an error, the other checks still run. A failure that they find
-    stands, and its row names the error. Without a failure the merge ends in the error, which
-    names the checks that finished.
-
-    Args:
-        repo: The repository that has the merge.
-        merge: The merged pull request.
-        tip: The commit that ``main`` is at now.
-        source: The commit that holds the definitions, when it is not the tip.
+def run_checks(
+    repo: Path, merge: Merge, tip: str, known: list[Definition], errors: list[Exception]
+) -> list[Check]:
+    """Run the definitions that cover a merge. One that stops adds its error to the list.
 
     Returns:
-        The row of the merge.
+        A check per definition that applies.
     """
-    started = time.monotonic()
     files = changed_files(repo, merge.commit)
     gone = gone_modules(repo, merge.commit)
-    source = trusted_commit(repo, merge.commit, source or tip)
-    known = load_definitions(repo, source)
-    now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
     checks: list[Check] = []
-    errors: list[Exception] = []
     for definition in known:
         hit = covered(definition, files)
         if not hit:
@@ -302,7 +294,7 @@ def check_merge(repo: Path, merge: Merge, tip: str, source: str = "") -> Row:
                 else check_steps(
                     partial(run_definition, definition, repo, files=hit),
                     merge.commit,
-                    now,
+                    tip,
                     stopped=bool(stopped_files(definition, repo, merge.commit, hit)),
                     gone=gone,
                 )
@@ -316,18 +308,40 @@ def check_merge(repo: Path, merge: Merge, tip: str, source: str = "") -> Row:
                     "seconds": round(time.monotonic() - clock, 1),
                 }
             )
+    return checks
+
+
+def check_merge(repo: Path, merge: Merge, tip: str) -> Row:
+    """Recheck one merge with the definitions its author could not change.
+
+    A definition that changed since the merge runs too, the way it was before the merge. So
+    a later change cannot hide a break. The old one can also be wrong. So its failure is a
+    question for a person, and the run is red until then.
+
+    When one check stops with an error, the other checks still run. A failure that they find
+    stands, and its row names the error. Without a failure the merge ends in the error, which
+    names the checks that finished.
+
+    Returns:
+        The row of the merge.
+    """
+    started = time.monotonic()
+    source = trusted_commit(repo, merge.commit, tip)
+    now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
+    known = load_definitions(repo, source)
+    errors: list[Exception] = []
+    checks = run_checks(repo, merge, now, known, errors)
+    old: list[Definition] = []
     with collected(errors):
-        checks += [
-            {
-                "id": f"{old.id} (old)",
-                "condition": old.condition,
-                "verdict": NEEDS_PERSON,
-                "evidence": "this check changed after the merge; to run the old one: "
-                f"--pr {merge.pr} --definitions-from {merge.commit[:12]}",
-            }
-            for old in replaced(repo, merge.commit, files, known)
-        ]
-    if overall(checks) != FAIL:
+        old = replaced(repo, merge.commit, changed_files(repo, merge.commit), known)
+    judged: list[Judgment] = list(checks)
+    for check in run_checks(repo, merge, now, old, errors):
+        verdict = NEEDS_PERSON if check["verdict"] == FAIL else check["verdict"]
+        judged.append({"verdict": verdict, "evidence": ""})
+        check["id"] = f"{check['id']} (old)"
+        check["evidence"] = f"this check changed after the merge\n{check['evidence']}"
+        checks.append(check)
+    if overall(judged) != FAIL:
         finished = [f"{check['id']}: {check['verdict']}" for check in checks]
         raise_joined(errors, f"finished {', '.join(finished)}; " if finished else "")
     row: Row = {
@@ -336,7 +350,7 @@ def check_merge(repo: Path, merge: Merge, tip: str, source: str = "") -> Row:
         "merged_at": merge.merged_at,
         "issues": list(merge.issues),
         "definitions_from": source,
-        "verdict": overall(checks),
+        "verdict": overall(judged),
         "checks": checks,
         "seconds": round(time.monotonic() - started, 1),
     }
