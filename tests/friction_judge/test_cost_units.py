@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,7 +30,6 @@ ATTEMPT_WASTE = {
     "rework": "rework_events",
     "iteration_cycles": "iteration_cycles_events",
     "failed_tool_calls": "failed_tool_calls_events",
-    "flailing": "flailing_events",
 }
 OTHER_WASTE = sorted(set(scorers.WASTE_CLASSES) - set(ATTEMPT_WASTE))
 
@@ -67,8 +67,12 @@ def test_events_that_are_not_attempts_are_filed_as_session_tokens(waste: str) ->
     expect_equal(parsed.cost, {"tokens": 2 * SAMPLE_TOKENS})
 
 
-def test_an_incident_with_two_waste_sources_is_filed_as_session_tokens() -> None:
-    # One unit name cannot describe a sum of two kinds of event.
+def test_two_kinds_of_attempt_in_one_incident_add_up_as_retries() -> None:
+    finding = _scored("rework", "iteration_cycles")
+    expect_equal(finding.cost, Cost(unit="retries", value=2 * EVENTS))
+
+
+def test_an_attempt_and_another_waste_source_are_filed_as_session_tokens() -> None:
     finding = _scored("rework", "stage_overhead")
     expect_equal(finding.cost, Cost(unit="session_tokens", value=2 * SAMPLE_TOKENS))
 
@@ -118,6 +122,55 @@ def test_a_finding_with_a_unit_the_loop_does_not_know_is_refused() -> None:
     fields["cost"]["unit"] = "mystery_events"
     with pytest.raises(ValueError, match="the factory loop does not know cost unit"):
         findings.Finding.from_dict(fields)
+
+
+def _write_session(path: Path, *stamps: str) -> None:
+    # Each stamp is one assistant message that costs SAMPLE_TOKENS.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {
+            "type": "assistant",
+            "timestamp": stamp,
+            "message": {"id": f"{path.stem}-{stamp}", "usage": {"input_tokens": SAMPLE_TOKENS}},
+        }
+        for stamp in stamps
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def test_sampled_tokens_cover_the_window_and_the_subagents(tmp_path: Path) -> None:
+    session = tmp_path / "s.jsonl"
+    _write_session(session, "2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z")
+    _write_session(tmp_path / "s" / "subagents" / "agent-1.jsonl", "2026-12-12T01:00:00Z")
+    [row] = scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER)
+    expect_equal(row["session_tokens"], 2 * SAMPLE_TOKENS)
+
+
+def test_a_session_with_no_measured_tokens_is_not_sampled(tmp_path: Path) -> None:
+    session = tmp_path / "s.jsonl"
+    _write_session(session, "2026-12-10T00:00:00Z")
+    expect_equal(scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER), [])
+    expect_equal(list(tmp_path.glob("*.txt")), [])
+
+
+def test_the_cli_names_what_is_wrong_with_the_blueprint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    run_dir: Path,
+) -> None:
+    blueprint = tmp_path / "blueprint.yaml"
+    blueprint.write_text("config: {}\n", encoding="utf-8")
+    monkeypatch.setattr(findings, "DEFAULT_BLUEPRINT", blueprint)
+    findings.loop_cost_units.cache_clear()
+    try:
+        code = judge_cli.main(["file", "--run-dir", str(run_dir), "--dry-run"])
+    finally:
+        findings.loop_cost_units.cache_clear()
+    expect_equal(code, 2)
+    error = json.loads(capsys.readouterr().err)
+    expect_equal(error["error"], "the blueprint is invalid")
+    expect(bool(error["details"]), "the error has no details")
 
 
 def test_the_cli_reports_an_unknown_unit_and_exits_1(

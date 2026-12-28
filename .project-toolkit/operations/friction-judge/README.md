@@ -138,27 +138,7 @@ judge adds. Do not copy the schema here.
 
 - **Cost lines.** Each line in `## Measured cost` reads
   `- <value> <unit> (measured, <first_seen> to <last_seen>)`, and the tokens
-  line has the same form.
-- **Cost units.** The one list of units is `judge_format.cost_units` in the loop's
-  [blueprint](../../factory/improvement-loop/blueprint.yaml). The judge refuses a
-  finding with any other unit, because the loop cannot count it. `scan` or `ingest`
-  then exits 1 and names the unit. A scorer finding's unit follows its waste source:
-
-  | Waste source | One event is | Unit filed |
-  |---|---|---|
-  | `rework` | work done again because the first attempt was wrong | `rework_events` |
-  | `iteration_cycles` | one more pass of the same loop | `iteration_cycles_events` |
-  | `failed_tool_calls` | a failed call or its retry | `failed_tool_calls_events` |
-  | `flailing` | one more try of an approach that fails | `flailing_events` |
-  | `stage_overhead` | work that another stage already did | `session_tokens` |
-  | `information_gathering` | a repeated or oversized read | `session_tokens` |
-  | `cost_to_human` | a human message that steers or corrects | `session_tokens` |
-
-  The loop counts the first four as retries. The last three count no attempts, so the
-  judge files the fresh tokens of the sessions that show the waste. That number covers
-  each whole session, so it is an upper bound on the waste. An incident whose sessions
-  name different waste sources also files `session_tokens`. The event count stays in
-  the `waste_events` evidence line.
+  line has the same form. [cost-units.md](cost-units.md) owns the units.
 - **Run rate.** `## Evidence` starts with `failed_runs`, `total_runs`, and
   `failure_rate: N/M (P%)`, where P is `round(100*N/M)` with halves rounded up.
   The other counts follow, then `Record ids`. A daily workflow that fails 7 of

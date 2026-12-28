@@ -98,7 +98,8 @@ class CostUnitError(ValueError):
     def __init__(self, key: str, unit: str) -> None:
         super().__init__(
             f"finding {key}: the factory loop does not know cost unit {unit!r}; "
-            f"known units are judge_format.cost_units in {DEFAULT_BLUEPRINT.name}"
+            f"known units are judge_format.cost_units in {DEFAULT_BLUEPRINT.name}. "
+            "If an older judge wrote findings.json, run scan again in a new run directory"
         )
         self.key = key
 

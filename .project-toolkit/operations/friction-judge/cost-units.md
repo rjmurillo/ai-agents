@@ -1,0 +1,37 @@
+# Cost units
+
+The one list of cost units is `judge_format.cost_units` in the improvement loop's
+[blueprint](../../factory/improvement-loop/blueprint.yaml). The loop cannot count any
+other unit, so `scripts.friction_judge` refuses a finding that has one. The command
+exits 1 and names the finding and the unit. A `findings.json` from before a unit left
+the list is refused the same way: run `scan` again in a new run directory.
+
+An issue filed by hand through the `friction` skill does not pass this check. Its gate
+accepts any unit word, so take the unit from the list.
+
+## Scorer findings
+
+A scorer counts waste events. An event count is a cost only when each event is one more
+attempt at the same work, because the loop prices an attempt as a retry. The unit
+follows the verdict's waste source:
+
+| Waste source | One event is | Unit filed | Cost part |
+|---|---|---|---|
+| `rework` | work done again because the first attempt was wrong | `rework_events` | retries |
+| `iteration_cycles` | one more pass of the same loop | `iteration_cycles_events` | retries |
+| `failed_tool_calls` | a failed call or its retry | `failed_tool_calls_events` | retries |
+| `flailing` | an unchanged retry, a poll, a sleep, or a guess | `session_tokens` | tokens |
+| `stage_overhead` | work that another stage already did | `session_tokens` | tokens |
+| `information_gathering` | a repeated or oversized read | `session_tokens` | tokens |
+| `cost_to_human` | a human message that steers or corrects | `session_tokens` | tokens |
+
+- An incident whose sessions name two or more attempt sources files their sum as
+  `retries`. An incident with any other source files `session_tokens`.
+- `session_tokens` is the fresh tokens (input, output, and cache write) of the sessions
+  that show the waste, subagents included, from the start of the scan window. It counts
+  all the work of those sessions, so it is an upper bound on the waste. A session with
+  no measured tokens in the window is not sampled.
+- The event count stays in the `waste_events` evidence line.
+
+Issues filed before 2026-12-28 record `session_tokens` without the subagents and without
+the window start.

@@ -21,7 +21,12 @@ import yaml
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
 from scripts.friction_judge.github_io import REPO_ROOT
-from scripts.friction_judge.transcripts import _THREAD_RE, iter_records, session_tokens
+from scripts.friction_judge.transcripts import (
+    _THREAD_RE,
+    iter_records,
+    run_tokens,
+    session_tokens,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -45,12 +50,11 @@ WASTE_CLASSES = {
     "stage_overhead": "model-provider",
 }
 # The waste sources whose events are attempts: one event is one more try at the same work.
-# The other sources (a duplicated stage, a re-read, a human message) count no attempts.
+# The other sources count something else, such as a sleep, a re-read, or a human message.
 EVENT_UNITS = {
     "rework": "rework_events",
     "iteration_cycles": "iteration_cycles_events",
     "failed_tool_calls": "failed_tool_calls_events",
-    "flailing": "flailing_events",
 }
 VERDICT_FIELDS = (
     "session_id",
@@ -221,11 +225,17 @@ def write_samples(
 ) -> list[SampleRow]:
     """Write one condensed file per sampled session.
 
+    A session with no measured tokens in the window did no work a scorer can judge, and
+    its cost would read as a measured zero, so it is left out.
+
     Returns:
-        The brief rows, one per sampled session.
+        The brief rows, one per written session.
     """
     rows: list[SampleRow] = []
     for path, reason in samples:
+        tokens = run_tokens(path, start)
+        if tokens is None:
+            continue
         thread = _THREAD_RE.search(path.parent.name)
         out = run_dir / f"session-{path.stem}.txt"
         text, first, last = condense(path, start, end)
@@ -238,7 +248,7 @@ def write_samples(
                 "why_sampled": reason,
                 "first_seen": first,
                 "last_seen": last,
-                "session_tokens": session_tokens(path),
+                "session_tokens": tokens,
                 "condensed": str(out),
                 "scorer": scorer["name"],
                 "rubric": scorer["rubric"],
@@ -319,12 +329,16 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
 
 
 def _incident_cost(lead: Verdict, members: list[Verdict], tokens: int) -> Cost:
-    # An event count is a cost only when every event is an attempt of one kind. Otherwise
-    # the measured cost is the tokens of the sessions, an upper bound on the waste.
-    if lead["waste_source"] in EVENT_UNITS and len({v["waste_source"] for v in members}) == 1:
-        events = sum(v["count"] for v in members)
-        return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
-    return Cost(unit="session_tokens", value=tokens)
+    # An event count is a cost only when every event is an attempt. Otherwise the measured
+    # cost is the tokens of the sessions, an upper bound on the waste. ``Cost.tokens`` stays
+    # unset: it adds a second body line, and the loop would count the same tokens twice.
+    sources = {v["waste_source"] for v in members}
+    if not sources <= EVENT_UNITS.keys():
+        return Cost(unit="session_tokens", value=tokens)
+    events = sum(v["count"] for v in members)
+    if len(sources) > 1:
+        return Cost(unit="retries", value=events)
+    return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
 
 
 def _incident_finding(

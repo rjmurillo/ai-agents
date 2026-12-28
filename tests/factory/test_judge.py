@@ -167,7 +167,6 @@ def test_failed_runs_key_order(evidence: list[str], expected: int) -> None:
         ("failed_tool_calls_events", "retries"),
         ("iteration_cycles_events", "retries"),
         ("rework_events", "retries"),
-        ("flailing_events", "retries"),
         ("retries", "retries"),
         ("session_tokens", "tokens"),
         ("wall_minutes", "wall_minutes"),

@@ -17,9 +17,11 @@ an outage of the rate read alone, or a dispatcher ledger that gives no attempts.
 EXIT CODES (ADR-035):
     0 - Success. ``record`` exits 0 for every decision, abort included; read ``decision.action``.
     1 - Logic: the ledger records an abort, a verdict breaks its contract, a step
-        ran out of order, a finding has no run total (``scan``), or a body breaks
+        ran out of order, a finding has no run total (``scan``) or a cost unit the
+        factory loop does not know, or a body breaks
         friction schema v1 (``file`` and ``record`` create nothing; the error names each key).
-    2 - Usage or configuration: bad arguments, unreadable config, a run directory that is not empty.
+    2 - Usage or configuration: bad arguments, unreadable config, an invalid factory loop
+        blueprint, a run directory that is not empty.
     3 - External: GitHub failed.
     4 - Authentication: GitHub rejected the credentials. ``queue`` still prints its report
         when only the rate read was denied.
@@ -165,7 +167,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         result = _dispatch(args)
-    except (cycle.CycleError, LedgerError, LoopError) as exc:
+    except LoopError as exc:
+        print(json.dumps({"error": str(exc), "details": exc.details}), file=sys.stderr)
+        return exc.code
+    except (cycle.CycleError, LedgerError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
     except FilingGateError as exc:
