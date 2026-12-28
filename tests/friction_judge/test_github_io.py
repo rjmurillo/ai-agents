@@ -50,10 +50,10 @@ class RecordingRunner:
 
 
 class _EmptyQueue:
-    """Answer every list with no issues, so the queue command runs with no GitHub."""
+    """Answer every read with an empty list, so the queue command runs with no GitHub."""
 
     def __call__(self, _argv: Sequence[str]) -> Completed:
-        data = {"issues": [], "count": 0, "truncated": False}
+        data = {"issues": [], "count": 0, "truncated": False, "comments": []}
         return Completed(0, json.dumps({"Success": True, "Data": data, "Error": None}))
 
 

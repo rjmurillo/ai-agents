@@ -36,6 +36,8 @@ The state record holds five things:
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
    requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
+   `attempts` lists the worker's runs that started, one `{"run", "kind"}` row per run, under
+   [attempts per merged PR](dispatcher.md#attempts-per-merged-pr).
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -45,6 +47,10 @@ The state record holds five things:
    with no `abandoned_at` stays skipped, with the reason "abandon time
    unknown", because the runner cannot prove the body changed. A `stalled`
    entry frees the slot; the body does not skip a stalled issue.
+   Every new entry also stores `finished_at` (UTC), the `attempts` list of its
+   worker, and, for a merge, the PR number in `pr`. For an abandon,
+   `finished_at` equals `abandoned_at`. Older entries omit these fields and stay
+   valid. A reader treats a missing list as unknown, never as zero.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
@@ -308,6 +314,22 @@ Record shape (`factory-dispatcher-state/v1`):
 }
 ```
 
+A finished entry, with the fields that `attempts per merged PR` reads:
+
+```json
+{
+  "issue": 1234,
+  "outcome": "merged",
+  "finished_at": "2026-12-28T01:00:00Z",
+  "pr": 1250,
+  "evidence": ["https://github.com/rjmurillo/ai-agents/pull/1250"],
+  "attempts": [
+    {"run": "<T3 run ID>", "kind": "launch"},
+    {"run": "<T3 run ID>", "kind": "nudge"}
+  ]
+}
+```
+
 - `mode` is `observe-only` or `live`.
 - `director_trial` carries June's optional, single-use grant and its results
   as described in the [director charter](../director.md). An older record
@@ -318,6 +340,7 @@ Record shape (`factory-dispatcher-state/v1`):
 - Older records with no `pending_launch` have no outstanding reservation.
 - Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
   `blocked_human_reports` start with no outage, history, or pending report.
+- Entries from before the `attempts` field have no list. Keep them unchanged.
 - `written_at` is the runner's own write time. The lost-update check uses the
   confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
@@ -402,7 +425,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha`, `quota_route` and `fallback_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
@@ -411,7 +434,7 @@ Cutover steps:
      request only when the exact arguments and `clientRequestId` are available
      for recovery. An unmatched timestamp on its own is omitted.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
-     `abandoned_at` when known. Keep abandons with unknown time so the T3
+     `abandoned_at`, `finished_at`, `pr` and `attempts` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
      the state size bound above if it does not fit in the current comment.
    - Populate `skipped` with issue numbers grouped by reason in the compact

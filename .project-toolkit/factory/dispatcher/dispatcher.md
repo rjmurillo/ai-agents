@@ -39,6 +39,8 @@ Each cycle:
    [saved route](#saved-routes) before the send. If still inactive at the cycle after a stall nudge, record it
    as stalled and free its worker slot. If a worker waits on a decision it can
    make from its brief, direct it to decide. Workers never prompt Richard.
+   Record each worker run that started, and close the count of each finished
+   attempt, under [attempts per merged PR](#attempts-per-merged-pr).
    Apply the [retry budget](#retry-budget) to every call in the cycle.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues recorded as abandoned whose body has not changed since the abandon. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
@@ -362,6 +364,35 @@ Report the UTC window, measured token total, and count of measured and verified
 merges. Label baseline and train cohorts by dispatcher definition SHA. Missing
 metering is unknown. Use a covered-only ratio if some merges can be measured,
 and mark the full-window ratio unavailable until coverage is complete.
+
+## Attempts per merged PR
+
+Tokens show what a merge cost. Attempts show how much of it was redone. An
+attempt is one worker run that started. A run started when T3 shows a non-null
+`startedAt` or output for it. A never-started run is not an attempt.
+
+Append `{"run": "<T3 run ID>", "kind": "<kind>"}` to the worker's `attempts` in
+the same state write that records the run as started. The kind is one of:
+
+- `launch`: the first run of a thread for an issue with no earlier finished
+  entry, archived entries included.
+- `relaunch`: the first run of a thread for an issue that has one, such as a
+  stalled or an abandoned attempt.
+- `nudge`: each later run that the dispatcher sent to the thread. That covers a
+  stall nudge, a fallback switch, a quota canary, and a recovery nudge.
+
+A [merge train](#merge-train) grant is not an attempt, because it integrates
+finished work. Add each run ID once, so a resumed cycle cannot count a run
+twice. When a worker finishes, for any outcome, first add each started run that
+the list misses. Then copy its `attempts` unchanged to the
+[finished entry](README.md#state-contract) and set `finished_at`. Never rebuild the list of an old entry from a guess: leave the field out.
+
+The attempts of an issue are the sum over its worker entry and its finished
+entries, archived ones included. Report attempts per merged PR beside tokens per
+merged PR in each cycle receipt that has merge evidence: the attempts on every
+entry that finished in the window, abandoned and stalled ones included, divided
+by the PRs merged on those entries. The friction judge prints the seven-day
+number on its [weekly queue health line](../../operations/friction-judge/README.md#health-line).
 
 ## Proactive quota routing
 

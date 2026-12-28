@@ -423,7 +423,8 @@ The command is read-only. It reads GitHub through the github skill scripts, and 
 merged pull requests through GraphQL. It prints one JSON object: `health_line`, `counts`,
 `truncated`, `drift`, `unmilestoned` and `orphan_candidates` (number, url),
 `changes_requested` (one record per month), `changes_requested_error` and
-`changes_requested_denied`. The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds. The line then says `changes_requested=unavailable`, or `changes_requested=denied` when GitHub denied another search.
+`changes_requested_denied`, `attempts` (the totals, the split by kind and by issue, and `undated`,
+the entries with no end time, which no week counts) and `attempts_error`. The report leaves out issue titles: a title is untrusted text. Exit codes follow ADR-035: 0 success, 2 unreadable config, 3 GitHub failed, 4 GitHub rejected the credentials. Drift exits 0. An outage of the rate read alone also exits 0, and so does a dispatcher ledger that gives no attempts. When GitHub denies only the rate read, the command still prints the report and exits 4. The rate read ends after 90 seconds. The line then says `changes_requested=unavailable`, or `changes_requested=denied` when GitHub denied another search.
 
 An orphan candidate is an open issue in the release milestone (`release_milestone` in
 `config.json`, `v0.8.0` now) with no assignee and no open pull request that claims it
@@ -436,7 +437,8 @@ lead, not proof: a T3 thread or a workstream can own an issue with neither signa
 queue 2026-12-24T22:35Z: open=171 unmilestoned=0 opened_7d=115 closed_7d=127 median_age_days=6.8 v0.7.0=0 changes_requested_2026-10=45/752(6.0%) changes_requested_2026-11=56/570(9.8%)
 ```
 
-That line is the live output of 2026-12-24T22:35Z. Fields:
+That line is the live output of 2026-12-24T22:35Z, from before the
+`attempts_per_merged_pr` field, which now ends the line. Fields:
 
 | Field | Source |
 |---|---|
@@ -447,6 +449,11 @@ That line is the live output of 2026-12-24T22:35Z. Fields:
 | `median_age_days` | median of `now - createdAt` over the open issues |
 | `<release_milestone>` (`v0.8.0` now) | open issues in the milestone `release_milestone` names in `config.json`; the JSON counts key is `release` |
 | `changes_requested_<YYYY-MM>` | pull requests merged in that UTC month that drew a changes-requested review, a dismissed one included, over all pull requests merged in it. The last two finished months print. `>=` and `~` mark a month GitHub did not return in full. No target exists, so no drift finding. `changes_requested=unavailable` prints when only this read fails, or `=denied` when GitHub rejected the credentials, and `changes_requested_error` in the JSON holds the cause |
+| `attempts_per_merged_pr` | factory worker runs on the attempts that finished in the last 7 days, abandoned and stalled ones included, over the pull requests those attempts merged, as `2.3(7/3)`. Source: the [dispatcher ledger](../../factory/dispatcher/README.md#state) that `dispatcher_ledger` names in `config.json`, archives included. `>=` marks a week with an entry that recorded no attempts, which counts as one. `n/a` prints when nothing merged. `unavailable` prints when the ledger is not live, not trusted, or not readable, and `attempts_error` in the JSON holds the cause. No target exists, so no drift finding |
+
+The ledger stays `observe-only` until the [cutover](../../factory/dispatcher/README.md#cutover),
+so the field prints `unavailable` until then. The dispatcher that works before the
+cutover keeps its record on another machine, which the judge cannot read.
 
 `DRIFT=` appears only when a drift finding fires:
 
