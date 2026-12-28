@@ -28,8 +28,6 @@ TOO_FEW = "too few runs"
 NOT_GRADEABLE = "not gradeable"
 NOT_GRADED = "not graded"
 
-SECOND_MODEL = "a second model answered"
-
 HTTP_OK = 200
 #: The one store whose sessions hold what a record holds: Claude Code's own.
 COMPARABLE_SOURCE = "transcripts"
@@ -75,19 +73,16 @@ def _why_not(record: Record) -> str | None:
     if record["status"] == "infrastructure_error":
         return "infrastructure error"
     mixed = any(row["model"] != record["subject"]["model"] for row in _answered(record))
-    return SECOND_MODEL if mixed else None
+    return "a second model answered" if mixed else None
 
 
-def _has_answer(record: Record, action: Record) -> bool:
-    """An open call leaves no trace. A tool can also answer with nothing, but not Bash:
-    a foreground command that ended has an exit code, and any other one has a text.
+def _has_answer(action: Record) -> bool:
+    """A call that got no result leaves no trace, and each real result leaves one.
 
     Returns:
         Whether the call got a result.
     """
-    trace = action["output"] or action["exit_code"] is not None or action["is_error"]
-    silent = record["status"] == "completed" and action["exit_code_source"] != "unknown"
-    return bool(trace) or silent
+    return bool(action["output"] or action["exit_code"] is not None or action["is_error"])
 
 
 def tally_of(record: Record) -> SessionTally:
@@ -106,7 +101,7 @@ def tally_of(record: Record) -> SessionTally:
         add_request(tally, str(row["index"]), row["output_tokens"] or 0, fresh)
     for action in record["actions"]:
         tally["tools"][tool_name(action["tool"][:TOOL_NAME_CHARS])] += 1
-        tally["tool_results"] += _has_answer(record, action)
+        tally["tool_results"] += _has_answer(action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
     return tally
@@ -133,9 +128,9 @@ def _pick(records: Sequence[Record]) -> Pick:
 def _word(checks: Sequence[Check], stability: Sequence[Check], *, whole: bool) -> str:
     """Ask what the Forge asks of a stored candidate: it must agree with itself first.
 
-    The limits are for groups of sessions, so a thin group proves neither answer. A
-    group is not whole when its own behavior took a run out, and the rest is then a
-    selection: runs that all fail could leave by one call to a cheap model.
+    The limits are for groups of sessions, so a thin group proves neither answer. When
+    a run does not count, the rest is a selection. A worker can take its own run out:
+    it can call a cheap model, or stop its harness so that the run looks broken.
 
     Returns:
         The verdict on a group of runs.
@@ -172,7 +167,7 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
     checks = compare(baseline["metrics"], measure(tallies))
     first, second = halves(tallies)
     stability = compare(measure(first), measure(second))
-    whole = SECOND_MODEL not in reasons.values()
+    whole = len(counted) == len(records)
     return Verdict(
         verdict=_word(checks, stability, whole=whole) if tallies else NOT_GRADED,
         subject=pick.subject.slug,

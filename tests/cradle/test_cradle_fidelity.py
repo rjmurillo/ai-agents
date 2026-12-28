@@ -188,25 +188,13 @@ def test_an_answer_with_no_token_count_is_incomplete() -> None:
     expect_equal((tally["records"], tally["complete"]), (1, 0))
 
 
-def test_a_call_with_no_answer_is_no_result(store: Forge) -> None:
+@pytest.mark.parametrize("status", ["completed", "timed_out"])
+def test_a_call_with_no_answer_is_no_result(store: Forge, status: str) -> None:
     open_call = make_action(CALLS, tool="Read", exit_code=None, exit_code_source="not_applicable")
-    group = runs()
-    for run in group:
-        # 1 error in 19 answers is over the limit. In 20 it is not.
-        run["actions"] = [*a_run(act=Act(errors=1))["actions"][:19], open_call]
-        run["status"] = "timed_out"
-    expect_equal(tally_of(group[0])["tool_results"], 19)
-    failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
-    expect_equal(failed, ["tool_error_rate"])
-    # In a run that ended by itself, a tool that shows nothing answered with nothing.
-    expect_equal(tally_of({**group[0], "status": "completed"})["tool_results"], 20)
-
-
-def test_an_open_command_in_a_completed_run_is_no_result(store: Forge) -> None:
-    open_call = make_action(CALLS, exit_code=None, exit_code_source="unknown")
+    # 1 error in 19 answers is over the limit. In 20 it is not.
     calls = [*a_run(act=Act(errors=1))["actions"][:19], open_call]
-    group = [a_run(number, actions=calls) for number in range(ENOUGH)]
-    expect_equal(group[0]["status"], "completed")
+    group = [a_run(number, actions=calls, status=status) for number in range(ENOUGH)]
+    expect_equal(tally_of(group[0])["tool_results"], 19)
     failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
     expect_equal(failed, ["tool_error_rate"])
 
@@ -277,7 +265,8 @@ def test_a_forged_tool_name_costs_no_time() -> None:
 def test_a_broken_run_is_named_and_not_counted(store: Forge) -> None:
     broken = a_run(ENOUGH, status="infrastructure_error")
     verdict = fidelity([*runs(), broken], store)
-    expect_equal(verdict["verdict"], SAME)
+    # A worker can break its own run, so the other 60 are a selection.
+    expect_equal(verdict["verdict"], NOT_GRADEABLE)
     expect_equal(verdict["not_counted"], {broken["run_id"]: "infrastructure error"})
     expect(broken["run_id"] not in verdict["runs"], "the broken run was counted")
     expect_equal(fidelity([broken], store)["verdict"], NOT_GRADED)

@@ -57,15 +57,19 @@ and with 2 when there is no baseline or the records are not of one arm.
 
 A run in which a second model answered, such as a cheaper subagent, does not count. A
 record does not say which model made a tool call. `not_counted` names each such run and
-the reason. One such run also makes its group `not gradeable`: the worker chose to
-delegate, so the runs that are left are a selection.
+the reason. A run with an infrastructure error does not count either.
+
+One run that does not count makes its group `not gradeable`. A worker can take its own
+run out, for example when it stops its harness, so the runs that are left are a
+selection. `status_detail` in the record says what ended the run. When the host caused
+it, run that attempt again and give the command the new record in its place.
 
 | Verdict | Meaning | Exit code |
 | --- | --- | --- |
 | `same behavior` | No measured check is outside its limit | 0 |
 | `different behavior` | At least one is. `checks` says which | 1 |
 | `too few runs` | Under 60 runs, so under 30 in each half | 1 |
-| `not gradeable` | The earlier runs differ from the later ones, or a needed value is missing: see `stability`. Or a second model answered in a run: see `not_counted` | 1 |
+| `not gradeable` | The earlier runs differ from the later ones, or a needed value is missing: see `stability`. Or a run does not count: see `not_counted` | 1 |
 | `not graded` | No run counts. `not_counted` says why | 1 |
 
 Read the checks of a small group as numbers and not as an answer, because one session
