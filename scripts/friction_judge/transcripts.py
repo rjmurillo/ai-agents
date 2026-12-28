@@ -133,12 +133,9 @@ def _assistant_message(record: JsonObject) -> JsonObject:
 
 def _own_in_span(record: JsonObject, since: str, until: str) -> bool:
     # ``_own_in_window`` with optional bounds: an empty bound is open.
-    if "forkedFrom" in record:
-        return False
-    if not (since or until):
-        return True
     stamp = record.get("timestamp")
-    return isinstance(stamp, str) and since <= stamp and (not until or stamp < until)
+    dated = isinstance(stamp, str) and since <= stamp and (not until or stamp < until)
+    return "forkedFrom" not in record and (dated or not (since or until))
 
 
 def _measured_tokens(path: Path, since: str, until: str = "") -> int | None:

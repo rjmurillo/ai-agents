@@ -187,7 +187,8 @@ def test_a_findings_file_with_an_unknown_unit_exits_1_and_says_what_to_do(
 ) -> None:
     path = run_dir / "findings.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["findings"][0]["cost"]["unit"] = "mystery_events"
+    first = payload["findings"][0]
+    first["cost"]["unit"] = "mystery_events"
     path.write_text(json.dumps(payload), encoding="utf-8")
     expect_equal(judge_cli.main(["file", "--run-dir", str(run_dir), "--dry-run"]), 1)
     error = capsys.readouterr().err
