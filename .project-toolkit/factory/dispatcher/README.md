@@ -35,7 +35,7 @@ The state record holds five things:
    the reservation only after verifying its checkout. A worker launched on a quota policy route records that
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and
-   requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it.
+   requires the matching `stall_nudge.run_id`. A send acknowledgement alone does not spend it. `attempts` lists the launch, relaunch and nudge runs that started, never a merge train grant, as [attempts per merged PR](dispatcher.md#attempts-per-merged-pr) defines.
 2. Finished attempts: issue number, outcome (`merged`, `abandoned`, or
    `stalled`), and evidence links. An abandoned entry also stores
    `abandoned_at` (UTC). The skip rule "body has not changed since the abandon"
@@ -44,7 +44,7 @@ The state record holds five things:
    null `lastEditedAt` means the body was never edited. An abandoned entry
    with no `abandoned_at` stays skipped, with the reason "abandon time
    unknown", because the runner cannot prove the body changed. A `stalled`
-   entry frees the slot; the body does not skip a stalled issue.
+   entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
@@ -212,9 +212,9 @@ How the ledger meets the contract:
   and compact them on write. `failures` keeps the 20 newest entries.
   `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
-  It keeps `merged` entries for confirmed closed issues for 14 days. If the
+  It keeps `merged` entries for confirmed closed issues for 14 days. It keeps `stalled` entries while the issue is open, and for at least 14 days. The weekly attempt count reads both, and a run after a stall is a relaunch. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
-  for confirmed closed issues oldest first. In live mode, when the current
+  for confirmed closed issues oldest first, but none that finished in the last seven days. In live mode, when the current
   state exceeds 50,000 characters, move retained finished entries to archive
   comments of at most 30,000 characters each until the state fits. Post the
   archive and confirm it by reading it back before pruning those entries from
@@ -402,7 +402,7 @@ Cutover steps:
    `7859077862` as `rjmurillo` with the validated, fenced JSON document.
 
    - Populate `active_workers` with the issue number, thread ID, launch time,
-     PR number if known, and `launch_base_sha`, `quota_route` and `fallback_route` when recorded. Import the
+     PR number if known, and `launch_base_sha`, `attempts`, `quota_route` and `fallback_route` when recorded. Import the
      `stall_nudge` record separately from the spent timestamp. Preserve every recorded nudge run ID, including
      queued runs and runs whose status is unknown, with any available request
      arguments. The first live cycle reconciles that run before sending a
@@ -411,7 +411,7 @@ Cutover steps:
      request only when the exact arguments and `clientRequestId` are available
      for recovery. An unmatched timestamp on its own is omitted.
    - Populate `finished` with issue numbers, outcomes, evidence links, and
-     `abandoned_at` when known. Keep abandons with unknown time so the T3
+     `abandoned_at`, `finished_at`, `pr` and `attempts` when known. Keep abandons with unknown time so the T3
      runner can continue to skip those issues. Archive retained history under
      the state size bound above if it does not fit in the current comment.
    - Populate `skipped` with issue numbers grouped by reason in the compact

@@ -239,7 +239,7 @@ RECHECK_STATUS_GUARD = (
     "  exit 1\n"
     "fi"
 )
-NEW_COUNT_ASSIGNMENT = "NEW_COMMENTS=$(printf '%s' \"$RECHECK_PAYLOAD\" | jq '.TotalComments')"
+NEW_COUNT_ASSIGNMENT = "NEW_COMMENTS=$(printf '%s' \"$RECHECK_PAYLOAD\" | jq '.Data.TotalComments')"
 NEW_COUNT_GUARD = (
     "JQ_STATUS=$?\n"
     'if [ "$JQ_STATUS" -ne 0 ]; then\n'
@@ -286,7 +286,7 @@ COMMENT_MAP_ARTIFACT_PATH = ".project-toolkit/pr-comments/PR-[number]/comments.m
 # commit e82aa27cc). Quoted verbatim so a carrier that drops it fails here.
 APPEND_STEP = (
     "printf '%s' \"$RECHECK_PAYLOAD\" \\\n"
-    '    | jq -r \'.Comments[] | [(.Id|tostring), (.Author // "unknown"), '
+    '    | jq -r \'.Data.Comments[] | [(.Id|tostring), (.Author // "unknown"), '
     '(.CommentType // "Review"), (.Path // "-"), (.Line // "-"), '
     '(.CreatedAt // "-")] | @tsv\' \\\n'
     "    | while IFS=\"$(printf '\\t')\" read -r ID AUTHOR CTYPE CPATH CLINE CREATED; do\n"
@@ -675,7 +675,14 @@ def _recheck_payload(comments: Sequence[tuple[int, str]]) -> str:
         }
         for index, (comment_id, author) in enumerate(comments)
     ]
-    return json.dumps({"TotalComments": len(rows), "Comments": rows})
+    return json.dumps(
+        {
+            "Success": True,
+            "Data": {"TotalComments": len(rows), "Comments": rows},
+            "Error": None,
+            "Metadata": {"Script": "get_pr_review_comments.py"},
+        }
+    )
 
 
 def _grep_count(pattern: str, comment_map: Path) -> int:
@@ -1853,7 +1860,7 @@ def test_phase_eight_three_blocks_a_delete_plus_an_add(path: Path, tmp_path: Pat
     comment_map = _render_session_comment_map(tmp_path, COMPLETE_COMMENT_MAP_LINES)
     before = comment_map.read_text(encoding="utf-8")
     payload = _recheck_payload(DELETE_PLUS_ADD_COMMENTS)
-    assert json.loads(payload)["TotalComments"] == API_COMMENT_COUNT
+    assert json.loads(payload)["Data"]["TotalComments"] == API_COMMENT_COUNT
     plugin_root = _install_recheck_producer(tmp_path, payload)
 
     result = _run_derivation(_recheck_script(_recheck_fence(path), plugin_root), cwd=tmp_path)
