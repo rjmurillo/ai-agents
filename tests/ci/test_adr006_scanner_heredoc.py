@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import adr006_run_block_scanner as scanner
+from scripts.ci.adr006_heredoc_mask import mask_quoted_heredocs
 from tests.ci.test_adr006_run_block_scanner import REPO_ROOT, _run_block
 
 
@@ -155,7 +156,7 @@ class TestWhereARealBodyStartsAndEnds:
 
     def test_an_opener_inside_a_quoted_substitution_is_masked(self) -> None:
         """Negative: ``"$(cat <<'EOF'`` is a real opener although a quote is open."""
-        assert scanner.mask_quoted_heredocs(["b=\"$(cat <<'EOF'", "for you", "EOF", ')"']) == [
+        assert mask_quoted_heredocs(["b=\"$(cat <<'EOF'", "for you", "EOF", ')"']) == [
             "b=\"$(cat <<'EOF'",
             "",
             "EOF",
@@ -164,18 +165,18 @@ class TestWhereARealBodyStartsAndEnds:
 
     def test_two_heredocs_on_one_line_mask_only_the_quoted_body(self) -> None:
         lines = ["cat <<A <<'B'", "$(run)", "A", "for you", "B", "echo done"]
-        assert scanner.mask_quoted_heredocs(lines) == [*lines[:3], "", *lines[4:]]
+        assert mask_quoted_heredocs(lines) == [*lines[:3], "", *lines[4:]]
 
     def test_a_continued_opener_line_is_not_body(self) -> None:
         """The shell joins the next line to the command before it reads the body."""
         lines = ["cat <<'EOF' | \\", "  while read -r l; do run; done", "for you", "EOF"]
-        assert scanner.mask_quoted_heredocs(lines) == [*lines[:2], "", "EOF"]
+        assert mask_quoted_heredocs(lines) == [*lines[:2], "", "EOF"]
 
     @pytest.mark.parametrize("tail", ["# note \\", "x\\\\"])
     def test_a_backslash_that_joins_nothing_starts_the_body(self, tail: str) -> None:
         """Edge: a backslash in a comment, or an escaped one, continues nothing."""
         lines = [f"cat <<'EOF' {tail}", "for you", "EOF"]
-        assert scanner.mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
+        assert mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
 
 
 _LIVE = ("if :; then echo ran; fi",) * 11
@@ -224,6 +225,18 @@ class TestCodeThatBashRunsStaysVisible:
     def test_a_backtick_that_ends_the_body_on_any_line(self) -> None:
         assert _violates("x=`cat <<'EOF'", "body`", *_LIVE, "y=`cat <<'EOF'", "body", "EOF", "`")
 
+    @pytest.mark.parametrize(
+        "opener",
+        [r"x=`cat <<\EOF`", "x=`cat <<'E-F'`", r'echo "`cat <<\EOF`"', "cat <<'A' `cat <<'EOF'`"],
+    )
+    def test_backticks_that_close_on_the_opener_line(self, opener: str) -> None:
+        """The body is empty: bash runs the next line."""
+        assert _violates(opener, *_LIVE, "EOF", "E-F", "A")
+
+    def test_two_subshells_that_look_like_arithmetic(self) -> None:
+        """The ``))`` and the ``<<'EOF'`` are body text, so the later ``EOF`` ends nothing."""
+        assert _violates("((cat <<'X'); true)", "))", "cat <<'EOF'", "X", *_LIVE, "EOF")
+
     @pytest.mark.parametrize(("quoted", "end"), [(r"\$X", "$X"), ("$'EOF'", "EOF")])
     def test_an_opener_the_lexer_cannot_read(self, quoted: str, end: str) -> None:
         """The ``<<'Y'`` is body text, so the later ``Y`` ends nothing."""
@@ -266,6 +279,13 @@ class TestProseStaysMasked:
     )
     def test_a_shift_or_a_quoted_operator_before_it(self, line: str) -> None:
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_a_here_string_before_it(self) -> None:
+        assert not _violates('cat <<< "$y"', "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_a_delimiter_with_more_text_inside_a_substitution(self) -> None:
+        """Only a ``)`` after the delimiter ends the body early."""
+        assert not _violates("x=$(cat <<'EOF'", "EOF tail", *_PROSE, "EOF", ")")
 
     @pytest.mark.parametrize("opened", ["", "( "])
     def test_a_body_line_that_starts_with_the_delimiter(self, opened: str) -> None:

@@ -56,9 +56,12 @@ class _Openers(deque[Any]):
     def __init__(self, stack: list[str]) -> None:
         super().__init__()
         self._stack = stack
+        self.in_backticks = False
 
     def append(self, heredoc: object) -> None:
         super().append((heredoc, len(self._stack)))
+        # Read now: backticks that close on the same line are gone from ``stack`` later.
+        self.in_backticks |= _lexer._MODE_TICK in self._stack
 
 
 def _hide_pattern_quotes(line: str) -> str:
@@ -123,11 +126,11 @@ def _is_unclear(line: str, stack: Sequence[str], pending: _Openers) -> bool:
     # A quoted ``${`` still open here is most likely a quote the lexer misread.
     if _lexer._MODE_DQ_PARAM in stack:
         return True
-    if not pending:
-        return False
+    # Bash also reads ``((`` as two subshells, and then a heredoc can open in it.
+    if _lexer._MODE_CMD_ARITH in stack:
+        return True
     # Any backtick in the body would end the substitution, and the body with it.
-    in_backticks = _lexer._MODE_TICK in stack[: pending[0][1]]
-    return in_backticks or _has_unclear_delimiter(line)
+    return bool(pending) and (pending.in_backticks or _has_unclear_delimiter(line))
 
 
 def _body_follows(line: str, lexed: str, stack: Sequence[str], pending: _Openers) -> bool:
@@ -172,8 +175,8 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
 
     Text stays visible when the scanner cannot tell where a body starts or ends: no
     terminator line follows, a body line may end it early, the delimiter is not a
-    plain word, the opener sits in backticks, a quoted ``${`` spans lines, or a quote
-    is still open at the block end.
+    plain word, the opener sits in backticks, a quoted ``${`` or a ``((`` spans lines,
+    or a quote is still open at the block end.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
