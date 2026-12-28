@@ -49,7 +49,7 @@ def test_a_missing_runner_is_blocked_and_names_the_fix(
     outcome = checks_duplicate_code.validate_duplicate_code(checkout)
     assert isinstance(outcome, CheckOutcome)
     assert outcome.state is EvidenceState.BLOCKED
-    assert outcome.reason == "jscpd.missing"
+    assert outcome.reason == "tool.absent"
     assert "npm ci --ignore-scripts" in outcome.detail
 
 

@@ -14,7 +14,7 @@ for _path in (_SCRIPT_DIR, _PROJECT_ROOT):
 import check_duplicate_code  # noqa: E402
 from checks_ci_parity import require_base_ref, run_workflow_validator  # noqa: E402
 
-from scripts.validation.evidence import CheckOutcome  # noqa: E402
+from scripts.validation.evidence import REASON_TOOL_ABSENT, CheckOutcome  # noqa: E402
 
 _CHECKER = "scripts/validation/check_duplicate_code.py"
 
@@ -32,7 +32,7 @@ def validate_duplicate_code(repo_root: Path) -> bool | CheckOutcome:
         except check_duplicate_code.GateError as exc:
             return CheckOutcome.blocked(
                 "Python Duplicate Code Detection",
-                reason="jscpd.missing",
+                reason=REASON_TOOL_ABSENT,
                 scope="python tree",
                 detail=str(exc),
             )
