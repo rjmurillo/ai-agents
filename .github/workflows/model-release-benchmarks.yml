@@ -25,8 +25,8 @@
 #
 # Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
 # passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
-# by hand, with the key exported:
-#   python3 scripts/eval/model_watch.py check --model <id> --live
+# by hand, from a signed-in Claude session, with no API key:
+#   EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
 # A live run in CI needs an owner decision (#8388). ADR-114 and ADR-101 require
 # a job that reads a provider secret to declare the agent-claude environment,
 # and the 2026-11-25 decision removed every agent-* job. A test pins that this

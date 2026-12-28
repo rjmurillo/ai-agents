@@ -76,7 +76,8 @@ EXIT_FAILED = 1
 LIVE_ENV = "MODEL_WATCH_LIVE"
 REF_ENV, EVENT_ENV = "GITHUB_REF", "GITHUB_EVENT_NAME"
 CREDENTIAL_WARNING = (
-    "::warning title=model-watch::live run needs ANTHROPIC_API_KEY in the environment; "
+    "::warning title=model-watch::live run needs EVAL_PROVIDER=claude-cli, or "
+    "ANTHROPIC_API_KEY in the environment; "
     "new models were deferred"
 )
 

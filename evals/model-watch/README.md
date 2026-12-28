@@ -160,13 +160,19 @@ is kept in `report.json` only; no rendered report shows it, and a catalog
 
 CI never spends. The workflow has no model credential and passes no `--live`,
 so each corpus reports NOT RUN with its plan. It ships detection, the dry-run
-plan, the report, and the watch issue. A live run is by hand, with the key
-exported:
+plan, the report, and the watch issue. A live run is by hand and needs
+no API key:
 
 ```bash
-export ANTHROPIC_API_KEY=...   # your key
-python3 scripts/eval/model_watch.py check --model <id> --live
+EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
 ```
+
+`claude-cli` uses the signed-in `claude` CLI. On a machine that reaches Claude
+through a local hub, start the command from inside a hub session (`claudex` on
+the owner's machine). The session exports `ANTHROPIC_BASE_URL` and
+`ANTHROPIC_AUTH_TOKEN`. `CLAUDE_CONFIG_DIR` alone is not enough: with the pair
+unset, every call failed (checked 2026-12-28). See "Running an eval through a
+local hub" in `scripts/eval/README.md`.
 
 A live run in CI needs an owner decision. ADR-114 and ADR-101 require a job
 that reads a provider secret to declare the `agent-claude` environment. The
@@ -181,7 +187,7 @@ need `openai`, and the `*-cli` providers need a signed-in CLI
 
 The Python keeps a credential preflight for the by-hand path. A non-forced,
 non-smoke live run on the default transport with an empty `ANTHROPIC_API_KEY`
-defers the model (DEFERRED, "live run needs
+defers the model (DEFERRED, "live run needs EVAL_PROVIDER=claude-cli, or
 ANTHROPIC_API_KEY in the environment") and files nothing. The command prints
 one `::warning title=model-watch::` annotation, and each DEFERRED row names
 the cause. The preflight reads only the environment variable, so a local
