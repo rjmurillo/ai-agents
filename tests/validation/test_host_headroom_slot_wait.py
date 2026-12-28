@@ -93,11 +93,9 @@ def test_pre_pr_waits_for_a_slot_that_frees_after_the_pressure_wait(
     assert 300 <= busy.now <= 310
 
 
-def test_semgrep_waits_for_a_slot_that_frees_after_the_pressure_wait(
-    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def _patch_semgrep(monkeypatch: pytest.MonkeyPatch, busy: _Host, container_cap: float) -> list[str]:
+    """Give semgrep-push one head to scan; return the list of heads it scanned."""
     monkeypatch.delenv("CI", raising=False)
-    busy = host(500.0)
     source = git_hook_policy.PushRef("refs/heads/a", "1" * 40, "refs/heads/a", "2" * 40)
     update = git_hook_policy.PushUpdate(source, "base", "head", "base..head", "a")
     scanned: list[str] = []
@@ -107,13 +105,32 @@ def test_semgrep_waits_for_a_slot_that_frees_after_the_pressure_wait(
         "_commit_paths": lambda *_a: ["source.py"],
         "_commit_link_paths": lambda *_a: {},
         "_pushed_root_moves": lambda *_a: set(),
-        "_container_clamped": lambda seconds: seconds,
+        "_container_clamped": lambda seconds: min(seconds, container_cap),
         "_heavy_stage_slot": busy.slot,
         "_scan_pushed_head": lambda head, *_a, **_k: scanned.append(head) or 0,
     }.items():
         monkeypatch.setattr(git_hook_policy, name, value)
+    return scanned
+
+
+def test_semgrep_waits_for_a_slot_that_frees_after_the_pressure_wait(
+    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scanned = _patch_semgrep(monkeypatch, host(500.0), container_cap=float("inf"))
     assert git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path) == 0
     assert scanned == ["head"]
+
+
+def test_semgrep_does_not_wait_for_a_slot_in_a_managed_container(
+    host: Callable[..., _Host], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The container kills a push at 150 seconds, so a longer wait hides the error."""
+    busy = host(500.0)
+    scanned = _patch_semgrep(monkeypatch, busy, container_cap=150)
+    with pytest.raises(host_headroom.HeadroomTimeoutError) as caught:
+        git_hook_policy.scan_pushed_heads(io.StringIO(""), tmp_path)
+    assert caught.value.code == 3
+    assert (busy.now, scanned) == (0.0, [])
 
 
 def test_semgrep_keeps_time_to_scan_after_the_longest_slot_wait() -> None:
@@ -176,6 +193,17 @@ def test_a_released_slot_keeps_no_record(host: Callable[..., _Host]) -> None:
 def _record(**changes: object) -> bytes:
     record = {"stage": "pytest", "pid": os.getpid(), "since": time.time(), "cwd": "/w"}
     return json.dumps(record | changes).encode()
+
+
+def test_a_short_record_replaces_the_long_one_of_a_killed_holder(tmp_path: Path) -> None:
+    lock = tmp_path / "slots" / "slot-0.lock"
+    lock.parent.mkdir()
+    lock.write_bytes(_record(cwd="/w" * 400))
+    settings = host_headroom.Settings(slots=1, max_load=8.0, slot_dir=lock.parent)
+    with host_headroom.heavy_stage_slot(
+        "pytest", 0, settings=settings, load=lambda: 1.0, stream=io.StringIO()
+    ):
+        assert json.loads(lock.read_bytes())["cwd"] == str(Path.cwd())
 
 
 def _finished_pid() -> int:
