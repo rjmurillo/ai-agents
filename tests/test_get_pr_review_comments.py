@@ -59,6 +59,14 @@ copilot_classify_reviewer_priority = _copilot_mod.classify_reviewer_priority
 # ---------------------------------------------------------------------------
 
 
+def _payload(capsys):
+    # `Data`, after a check that stdout holds one success envelope.
+    document = json.loads(capsys.readouterr().out)
+    expect_equal(list(document), ["Success", "Data", "Error", "Metadata"])
+    expect_equal((document["Success"], document["Error"]), (True, None))
+    return document["Data"]
+
+
 def _completed(stdout: str = "", stderr: str = "", rc: int = 0):
     return subprocess.CompletedProcess(args=[], returncode=rc, stdout=stdout, stderr=stderr)
 
@@ -212,7 +220,7 @@ class TestMain:
         ):
             rc = main(["--pull-request", "42"])
         assert rc == 0
-        output = json.loads(capsys.readouterr().out)
+        output = _payload(capsys)
         assert output["Success"] is True
         assert output["TotalComments"] == 0
 
@@ -223,7 +231,7 @@ class TestMain:
         rc = _run_main(["--pull-request", "42"], review=[review])
 
         assert rc == 0
-        output = json.loads(capsys.readouterr().out)
+        output = _payload(capsys)
         assert output["Comments"][0]["Author"] == ""
         assert output["Comments"][0]["AuthorType"] == ""
 
@@ -238,7 +246,7 @@ class TestMain:
         )
 
         assert rc == 0
-        output = json.loads(capsys.readouterr().out)
+        output = _payload(capsys)
         assert output["Comments"][0]["Author"] == ""
         assert output["Comments"][0]["AuthorType"] == ""
 
@@ -280,7 +288,7 @@ class TestMain:
         ):
             rc = main(["--pull-request", "42", "--only-unaddressed"])
         assert rc == 0
-        output = json.loads(capsys.readouterr().out)
+        output = _payload(capsys)
         assert output["TotalComments"] == 1
         assert output["Comments"][0]["Author"] == "coderabbit[bot]"
 
@@ -319,7 +327,7 @@ class TestMain:
         ):
             rc = main(["--pull-request", "42", "--only-unaddressed", "--bot-only"])
         assert rc == 0
-        output = json.loads(capsys.readouterr().out)
+        output = _payload(capsys)
         assert output["TotalComments"] == 0
 
 
@@ -408,7 +416,7 @@ class TestGroupByReviewerPriority:
             issue=issue,
         )
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
 
         assert out["P0"]["Security"][0]["Author"] == "cursor[bot]"
         assert out["P1"]["Bug"][0]["Author"] == "human-dev"
@@ -423,7 +431,7 @@ class TestGroupByReviewerPriority:
         review = [_review_comment(1, "cursor[bot]", "SQL injection")]
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert list(out.keys())[:4] == ["P0", "P1", "P2", "Unknown"]
 
     def test_domain_key_order_within_tier(self, capsys):
@@ -433,7 +441,7 @@ class TestGroupByReviewerPriority:
             review=review,
         )
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert list(out["P0"].keys()) == ["Security", "Bug", "Style", "Summary", "General"]
 
     def test_flat_lists_without_domain(self, capsys):
@@ -443,7 +451,7 @@ class TestGroupByReviewerPriority:
         ]
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert isinstance(out["P0"], list)
         assert out["P0"][0]["Author"] == "cursor[bot]"
         assert out["P1"][0]["Author"] == "human-dev"
@@ -453,7 +461,7 @@ class TestGroupByReviewerPriority:
         review = [_review_comment(1, "randobot[bot]", "Just a passing note")]
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert out["Unknown"][0]["Author"] == "randobot[bot]"
         assert out["ReviewerPriorityCounts"]["Unknown"] == 1
         assert out["P0"] == []
@@ -464,7 +472,7 @@ class TestGroupByReviewerPriority:
 
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert out["Unknown"][0]["Author"] == ""
         assert out["ReviewerPriorityCounts"]["Unknown"] == 1
         assert out["P1"] == []
@@ -479,7 +487,7 @@ class TestGroupByReviewerPriority:
         ]
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         counts = out["ReviewerPriorityCounts"]
         assert counts["P0"] + counts["P1"] + counts["P2"] + counts["Unknown"] == 5
         assert counts == {"P0": 1, "P1": 2, "P2": 1, "Unknown": 1}
@@ -487,7 +495,7 @@ class TestGroupByReviewerPriority:
     def test_no_comments_yields_empty_tiers(self, capsys):
         rc = _run_main(["--pull-request", "1", "--group-by-reviewer-priority"], review=[])
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert out["TotalComments"] == 0
         assert out["P0"] == [] and out["P1"] == [] and out["P2"] == [] and out["Unknown"] == []
 
@@ -499,7 +507,7 @@ class TestGroupByDomainRegression:
         review = [_review_comment(1, "cursor[bot]", "SQL injection")]
         rc = _run_main(["--pull-request", "1", "--group-by-domain"], review=review)
         assert rc == 0
-        out = json.loads(capsys.readouterr().out)
+        out = _payload(capsys)
         assert "P0" not in out
         assert out["Security"][0]["Author"] == "cursor[bot]"
         assert list(out.keys())[:5] == ["Security", "Bug", "Style", "Summary", "General"]
@@ -511,6 +519,114 @@ def test_human_comment_is_listed_and_counted(capsys):
     rc = _run_main(["--pull-request", "42"], review=[review])
 
     expect_equal(rc, 0)
-    output = json.loads(capsys.readouterr().out)
+    output = _payload(capsys)
     expect_equal(output["AuthorSummary"], [{"Author": "human", "Count": 1}])
     expect("LifecycleState" not in output["Comments"][0], "unexpected LifecycleState")
+
+
+@pytest.mark.parametrize("output_format", ["json", "auto"])
+def test_envelope_wraps_a_success(output_format, capsys):
+    rc = _run_main(
+        ["--pull-request", "7", "--output-format", output_format],
+        review=[_review_comment(1, "human-dev", "Rename this")],
+    )
+
+    document = json.loads(capsys.readouterr().out)
+    expect_equal((rc, document["Success"], document["Error"]), (0, True, None))
+    expect_equal((document["Data"]["PullRequest"], len(document["Data"]["Comments"])), (7, 1))
+    expect_equal(document["Metadata"]["Script"], "get_pr_review_comments.py")
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--exclude-stale"], "--exclude-stale requires --detect-stale"),
+        (["--only-stale"], "--only-stale requires --detect-stale"),
+        (
+            ["--detect-stale", "--exclude-stale", "--only-stale"],
+            "--exclude-stale and --only-stale are mutually exclusive",
+        ),
+        (["--bot-only"], "--bot-only requires --only-unaddressed"),
+    ],
+)
+def test_envelope_reports_a_flag_conflict(flags, message, capsys):
+    rc = _run_main(["--pull-request", "7", *flags])
+
+    captured = capsys.readouterr()
+    document = json.loads(captured.out)
+    error = document["Error"]
+    expect_equal((rc, document["Success"]), (1, False))
+    expect_equal((error["Message"], error["Code"], error["Type"]), (message, 1, "InvalidParams"))
+    expect(message in captured.err, captured.err)
+
+
+_TIMEOUT_MESSAGE = "A gh call for PR #7 passed its 30 second limit."
+
+
+def _run_with_a_gh_timeout(output_format, capsys):
+    with (
+        patch("get_pr_review_comments.assert_gh_authenticated"),
+        patch("get_pr_review_comments.resolve_repo_params", return_value=RepoInfo("o", "r")),
+        patch(
+            "get_pr_review_comments.get_pr_review_comments",
+            side_effect=subprocess.TimeoutExpired(["gh"], 30),
+        ),
+    ):
+        rc = main(["--pull-request", "7", "--output-format", output_format])
+    captured = capsys.readouterr()
+    expect_equal(rc, 3)
+    expect(_TIMEOUT_MESSAGE in captured.err, captured.err)
+    return captured.out
+
+
+def test_envelope_reports_a_gh_timeout(capsys):
+    error = json.loads(_run_with_a_gh_timeout("json", capsys))["Error"]
+
+    expect_equal(
+        (error["Message"], error["Code"], error["Type"]), (_TIMEOUT_MESSAGE, 3, "ApiError")
+    )
+
+
+def test_human_output_of_a_gh_timeout_is_empty(capsys):
+    expect_equal(_run_with_a_gh_timeout("human", capsys), "")
+
+
+@pytest.mark.parametrize(
+    ("code", "error_code", "error_type"),
+    [
+        (1, 1, "InvalidParams"),
+        (3, 3, "ApiError"),
+        (4, 4, "AuthError"),
+        (2, 2, "General"),
+        ("text", 1, "InvalidParams"),
+    ],
+)
+def test_envelope_of_a_failed_fetch_keeps_the_exit(code, error_code, error_type, capsys):
+    with (
+        patch("get_pr_review_comments.assert_gh_authenticated", side_effect=SystemExit(code)),
+        pytest.raises(SystemExit) as exc,
+    ):
+        main(["--pull-request", "7"])
+
+    document = json.loads(capsys.readouterr().out)
+    error = document["Error"]
+    expect_equal((exc.value.code, document["Success"]), (code, False))
+    expect_equal((error["Code"], error["Type"]), (error_code, error_type))
+    expect("PR #7" in error["Message"], error["Message"])
+
+
+def test_human_errors_stay_on_stderr(capsys):
+    rc = _run_main(["--pull-request", "7", "--only-stale", "--output-format", "human"])
+
+    captured = capsys.readouterr()
+    expect_equal((rc, captured.out), (1, ""))
+    expect("--only-stale requires --detect-stale" in captured.err, captured.err)
+
+
+def test_human_success_prints_no_envelope(capsys):
+    rc = _run_main(
+        ["--pull-request", "7", "--output-format", "human"],
+        review=[_review_comment(1, "human-dev", "Rename this")],
+    )
+
+    expect_equal((rc, capsys.readouterr().out), (0, "PR #7: 1 review comment\n"))

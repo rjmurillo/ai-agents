@@ -31,6 +31,7 @@ import re
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 
 EXIT_OK = 0
@@ -47,7 +48,7 @@ _SCAN_GLOBS = (
 # A run: key, optionally preceded by a YAML list dash, introducing a block
 # scalar (| or >). Inline one-line commands (no block scalar) are single
 # commands, not logic blocks, and are skipped.
-_RUN_KEY = re.compile(r"^(?P<indent>\s*)(?:-\s+)?run:\s*(?P<scalar>[|>][+-]?\d*)\s*$")
+_RUN_KEY = re.compile(r"^(?P<indent>\s*(?:-\s+)?)run:\s*(?P<scalar>[|>][+-]?\d*)\s*$")
 
 # High-signal logic markers, matching the manual-audit criteria: conditionals,
 # loops, parsing pipes, computed variables, and output assembly.
@@ -112,9 +113,69 @@ def _strip_static_output(line: str) -> str:
     return _blank_static_operands(line)
 
 
-# A quoted heredoc delimiter (``<<'EOF'`` or ``<<"EOF"``) disables every
-# expansion, so the body is inert text the shell copies out verbatim.
-_HEREDOC_OPEN = re.compile(r"<<-?\s*(?P<q>[\"'])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=q)")
+# The shell that the scanner can read without doubt: words, strings, comments, plain
+# expansions, and redirections. A heredoc body is hidden only after nothing but this, because
+# a quote or a ``<<`` that the scanner misplaces hides live code (issue #8547). Add no
+# bracket, parenthesis, or backtick: each one can turn a later ``<<`` or ``#`` into text.
+# ``_READING_CHANGE`` names the plain words that change how bash reads the lines after them.
+_PLAIN_EXPANSION = r"\$(?: \w | \{\w+ (?: :[\w./:-]* )? \} )"
+_PLAIN_SHELL = re.compile(
+    rf"""
+    (?P<newline>\n)
+  | <<(?P<dash>-?)[ \t]*(?P<quote>['"])(?P<delimiter>[\w.-]+)(?P=quote)(?=[ \t\n;|&<>]|\Z)
+  | (?P<comment> (?<![^ \t\n;]) \#[^\n]* )
+  | (?: [\w./:,+%=@-] | [ \t;|&>] | <(?!<)
+      | (?<![^ \t\n]) \\\n
+      | '[^'\n]*'
+      | "(?: [^"\\$`\n] | \\[^\n] | {_PLAIN_EXPANSION} )*+"
+      | {_PLAIN_EXPANSION}
+    )+
+    """,
+    re.VERBOSE | re.ASCII,
+)
+# An alias can stand for ``#``, and history expansion can add a quote. Both need one of these.
+_READING_CHANGE = re.compile(
+    r"\b(?:alias|expand_aliases|posix|history|histexpand)\b | \bset\b [^\n]* [ \t]-\w*H",
+    re.VERBOSE | re.ASCII,
+)
+# Python splits lines at these characters. YAML and bash do not agree on them.
+_UNUSUAL_LINE_BREAK = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def _quoted_heredoc_rows(lines: Sequence[str]) -> set[int]:
+    """Find the lines that bash is certain to read as the body of a quoted heredoc.
+
+    Returns:
+        Their indexes, up to the first text outside ``_PLAIN_SHELL`` or in ``_READING_CHANGE``.
+    """
+    text = "\n".join(lines)
+    rows: set[int] = set()
+    pending: list[re.Match[str]] = []
+    position = row = 0
+    while token := _PLAIN_SHELL.match(text, position):
+        if not token["comment"] and _READING_CHANGE.search(token[0]):
+            return rows
+        position = token.end()
+        row += token[0].count("\n")
+        if token["delimiter"]:
+            pending.append(token)
+        if not token["newline"]:
+            continue
+        for opener in pending:
+            ends = (
+                index
+                for index in range(row, len(lines))
+                if opener["delimiter"]
+                == (lines[index].lstrip("\t") if opener["dash"] else lines[index])
+            )
+            end = next(ends, None)
+            if end is None:
+                return rows
+            rows.update(range(row, end))
+            position += sum(len(line) + 1 for line in lines[row : end + 1])
+            row = end + 1
+        pending = []
+    return rows
 
 
 def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
@@ -126,23 +187,16 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     comment in ``investigation-claim-backstop.yml`` ends "See ADR-034 for
     details", and that ``for`` alone marked a static comment as shell logic.
 
-    An unquoted delimiter still expands, so those bodies are left alone.
+    An unquoted delimiter still expands, so those bodies are left alone. So is
+    a body with no terminator, and every body after shell that is not plain.
     """
-    masked: list[str] = []
-    delim: str | None = None
-    for line in lines:
-        if delim is not None:
-            if line.strip() == delim:
-                masked.append(line)
-                delim = None
-            else:
-                masked.append("")
-            continue
-        masked.append(line)
-        match = _HEREDOC_OPEN.search(line)
-        if match is not None:
-            delim = match.group("delim")
-    return masked
+    # YAML takes the margin from the first line with text, and the first line to the left
+    # of it ends the script. What follows is a YAML comment, not shell.
+    first = next((line for line in lines if line.strip(" ")), "")
+    margin = len(first) - len(first.lstrip(" "))
+    script = takewhile(lambda line: not line.strip() or not line[:margin].strip(" "), lines)
+    hidden = _quoted_heredoc_rows([line[margin:] for line in script])
+    return ["" if index in hidden else line for index, line in enumerate(lines)]
 
 
 def _strip_static_output_body(lines: Sequence[str]) -> list[str]:
@@ -214,6 +268,7 @@ def _count_code_lines(body: Iterable[str]) -> int:
 def scan_text(text: str) -> list[RunBlock]:
     """Return every ``run:`` block scalar in ``text`` with its metrics."""
     lines = text.splitlines()
+    lines_are_certain = not _UNUSUAL_LINE_BREAK.search(text)
     blocks: list[RunBlock] = []
     i = 0
     while i < len(lines):
@@ -229,7 +284,11 @@ def scan_text(text: str) -> list[RunBlock]:
         # the message text of pure output commands for the same reason (prose
         # in a remediation `echo` is not shell logic), and blank quoted heredoc
         # bodies, which are inert text rather than shell source.
-        code_body = _mask_quoted_heredocs(body)
+        # YAML joins the lines of a ``>`` block, so its heredocs are not the ones seen here.
+        # A digit (``|2``) sets the margin by hand, so the first line does not show it.
+        scalar = match.group("scalar")
+        maskable = lines_are_certain and scalar.startswith("|") and not re.search(r"\d", scalar)
+        code_body = _mask_quoted_heredocs(body) if maskable else body
         code_only_text = "\n".join(
             _strip_static_output_body(
                 [line for line in code_body if line.strip() and not line.strip().startswith("#")]

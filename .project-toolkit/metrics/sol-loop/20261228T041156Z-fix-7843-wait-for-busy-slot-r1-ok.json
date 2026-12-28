@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7843-wait-for-busy-slot",
+  "completes": "20261228T035534Z-fix-7843-wait-for-busy-slot-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "4a93701bc10913c2563c964df6c036ce1c1ee93a0733b2a09969a91b3bcc9dbc",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The slot open follows symlinks, and the new holder writes overwrite and then truncate the target",
+      "evidence": "14d59fdb6 opens the slot file with O_NOFOLLOW, and a test that links a slot to another file fails without it. Two parts of the suggested fix were not taken: a hard link is not refused, and a refused slot file gives the existing warning and runs without the cap, as every other OS error on the slots does.",
+      "file": "scripts/validation/host_headroom.py",
+      "fix": "Reject symlinks and validate that the opened file is a regular, single-link file before modifying it. Fail admission if that validation fails.",
+      "id": "S1",
+      "line": 353,
+      "outcome": "fixed",
+      "repro": "In a temporary slot directory, point `slot-0.lock` at a file containing `keep me` and acquire the slot. I verified that the target contained the holder JSON while the slot was held and was empty after release",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Semgrep starts a fresh 600-second slot wait after ref preparation has already spent part of the job deadline",
+      "evidence": "14d59fdb6 limits the wait to the time left on the deadline minus the time for the scan. test_semgrep_waits_less_after_a_slow_start (working since 5b431ae0a) gives 290 s after a 310 s start, and 600 s without the fix.",
+      "file": "scripts/validation/git_hook_policy.py",
+      "fix": "Bound both admission waits by the time left on the existing deadline and preserve time for the scan.",
+      "id": "S2",
+      "line": 4766,
+      "outcome": "fixed",
+      "repro": "With an 840-second scan deadline and a 900-second Lefthook cap, advance a fake clock by 310 seconds during ref preparation and keep every slot busy. The waiter gives up at 910 seconds, so Lefthook can kill it before it reports the holders and exits 3",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "5b431ae0aad7260ee4a96aa2489f2b5cf97fda17",
+  "head_sha": "fcc77ccca1ae3ac8fd9ab23edd20122d278ee128",
+  "key": "fix/7843-wait-for-busy-slot",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T04:11:56Z",
+  "verdict": "CHANGES"
+}
