@@ -198,7 +198,7 @@ Arm B at `eaebb3abf6` (2026-12-24) holds these limits. The table names the sourc
 | Output of one gate stream that a worker returns in memory | `scripts/validation/pre_pr_pool_worker.py`, `STREAM_LIMIT` | 65,536 characters |
 | Time a stopping worker gets before the hard exit | `scripts/validation/pre_pr_pool_stop.py`, `STOP_GRACE_SECONDS` | 10.0 s |
 | One issue lookup | `scripts/validation/active_plan_closeout.py`, `GH_TIMEOUT_SECONDS` | 30 s |
-| Affected-test selection | `scripts/validation/git_hook_policy.py`, `ON_DEMAND_SELECTION_TIMEOUT_SECONDS` | 180 s |
+| Affected-test selection | `scripts/validation/git_hook_policy.py`, `PRE_PUSH_SELECTION_TIMEOUT_SECONDS` | 180 s |
 | The `pre-pr-validation` job | `lefthook.yml`, `timeout` | 9m |
 
 ADR-134 (`.project-toolkit/architecture/ADR-134-pre-push-gate-worker-pool.md`)
