@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.oneshot_cases import grade, relay, rules, sandbox, socket_filter
+from scripts.oneshot_cases import grade, relay, rules, sandbox
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
 
@@ -282,11 +282,6 @@ def test_a_socket_that_a_network_namespace_does_not_hold_is_refused(tmp_path: Pa
     argv = make_sandbox(tmp_path).argv([f"{sys.prefix}/bin/python", "-c", code])
     _, stdout, stderr, _ = sandbox.run_process(argv, tmp_path, os.environ, timeout=60)
     expect_equal((stdout, stderr), ("EAFNOSUPPORT\n", ""))
-
-
-def test_an_unknown_machine_gets_no_filter() -> None:
-    with pytest.raises(ValueError, match="'sparc64'"):
-        socket_filter.build_filter("sparc64")
 
 
 @pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")

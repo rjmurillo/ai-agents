@@ -146,7 +146,8 @@ def _action(index: int, call: Event, actor: str, answer: Event | None) -> Event:
 
 
 def _compaction(event: Event, before: int) -> Event:
-    details = event.get("compact_metadata") or {}
+    held = event.get("compact_metadata")
+    details: Event = held if isinstance(held, dict) else {}
     tokens = details.get("pre_tokens")
     return {
         "before_action": before,

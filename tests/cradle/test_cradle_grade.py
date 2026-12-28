@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
-from scripts.cradle.grade import grade_record, scenario_tests
+from scripts.cradle.grade import displaces, grade_record, scenario_tests
 from scripts.cradle.record import STORE, load
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario, find_scenario
@@ -141,6 +141,20 @@ def test_a_solution_may_change_the_kind_of_a_path(lab: Lab, change: str) -> None
     expect_equal(launch(["sh", "-ec", f"cd {work}; {change}"], "", shell, 10).code, 0)
     grade = grade_record(lab.finish(work), lab.scenario, VENV, lab.repo)
     expect_equal((grade.accepted, grade.reason), (True, grade.reason))
+
+
+@pytest.mark.parametrize(
+    ("path", "want"),
+    [
+        ("pkg/tests", True),
+        ("pkg", True),
+        ("pkg/conftest.py/x.py", True),
+        ("pkg/test", False),
+        ("pkg/tests/more.py", False),
+    ],
+)
+def test_a_solution_cannot_displace_a_test_setting(path: str, *, want: bool) -> None:
+    expect_equal(displaces(path, {"pkg/tests/conftest.py", "pkg/conftest.py"}), want)
 
 
 @needs_sandbox

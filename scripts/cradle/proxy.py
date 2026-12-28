@@ -53,6 +53,8 @@ MAX_REFUSALS = 200
 #: A worker writes these, and a record keeps them, so each has an end.
 MAX_REASON = 300
 MAX_MODEL_NAME = 100
+#: Far above the longest reply of any model, 128,000 tokens.
+MAX_REPLY_TOKENS = 1_000_000
 #: English text and code have about four bytes in a token. Three gives a high guess.
 BYTES_PER_TOKEN = 3
 UPSTREAM_TIMEOUT_SECONDS = 900.0
@@ -149,6 +151,11 @@ def refusal(method: str, target: str, body: bytes) -> str | None:
     model = str(call.get("model", "")) if isinstance(call, dict) else ""
     if not model.startswith("claude-") or len(model) > MAX_MODEL_NAME:
         return "the call names no Claude model"
+    longest = call.get("max_tokens")
+    # ``true`` passes as 1, and that is what it would cost.
+    whole = isinstance(longest, int)
+    if url.path == MESSAGES and not (whole and 0 < longest <= MAX_REPLY_TOKENS):
+        return "max_tokens must be a whole number that a model can reach"
     return next((reason[:MAX_REASON] for reason in _outside_work(call)), None)
 
 
@@ -158,10 +165,8 @@ def worst_case(call: Record, size: int) -> float:
     Returns:
         The cost in input tokens: no cache hit, and the longest reply it allows.
     """
-    longest = call.get("max_tokens")
-    reply = max(longest, 0) if isinstance(longest, int) else 0
     prompt = size / BYTES_PER_TOKEN * TOKEN_WEIGHTS["cache_write_tokens"]
-    return prompt + reply * TOKEN_WEIGHTS["output_tokens"]
+    return float(prompt + call["max_tokens"] * TOKEN_WEIGHTS["output_tokens"])
 
 
 def _token_counts(message: JsonValue) -> dict[str, int]:
@@ -251,11 +256,12 @@ class GatewayLog:
         self.tool_uses: set[str] = set()
         self.exhausted = False
         self._held: dict[int, float] = {}
+        self._closed = False
         self._turn = threading.Condition()
 
     def _has_room(self, cost: float) -> bool:
         held = sum(self._held.values())
-        return not self._held or self.units + held + cost <= self.max_units
+        return self._closed or not self._held or self.units + held + cost <= self.max_units
 
     def admit(self, model: str, cost: float = 0.0) -> Record | None:
         """Open a row for a call, when the calls in flight leave room for its cost.
@@ -265,6 +271,8 @@ class GatewayLog:
         """
         with self._turn:
             self._turn.wait_for(lambda: self._has_room(cost))
+            if self._closed:
+                return None
             if len(self.requests) >= self.max_requests or self.units >= self.max_units:
                 self.exhausted = True
                 return None
@@ -273,6 +281,12 @@ class GatewayLog:
             self._held[len(self.requests)] = cost
             self.requests.append(row)
             return row
+
+    def close(self) -> None:
+        """Admit no more calls. The run is over, and a call that still waits is waste."""
+        with self._turn:
+            self._closed = True
+            self._turn.notify_all()
 
     def admit_count(self) -> bool:
         """
@@ -407,6 +421,7 @@ def serving(path: Path, upstream: Upstream, log: GatewayLog) -> Generator[None]:
     try:
         yield
     finally:
+        log.close()
         server.shutdown()
         server.server_close()
         path.unlink(missing_ok=True)

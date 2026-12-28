@@ -203,11 +203,13 @@ def test_the_issue_itself_can_be_read(box: Box) -> None:
 
 def test_only_the_filtered_gateway_answers(box: Box) -> None:
     post = "curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080"
-    call = '{"model":"claude-x","tools":[{"type":"web_search_20250305"}],"messages":[]}'
+    call = (
+        '{"model":"claude-x","max_tokens":9,"tools":[{"type":"web_search_20250305"}],"messages":[]}'
+    )
     expect_equal(box.inside(f"{post}/v1/models")[1], "403")
     expect_equal(box.inside(f"{post}/v1/messages -d '{call}'")[1], "403")
     expect_equal((box.hits, len(box.log.refused)), ([], 2))
-    box.inside(f'{post}/v1/messages -d \'{{"model":"claude-x"}}\'')
+    box.inside(f'{post}/v1/messages -d \'{{"model":"claude-x","max_tokens":9}}\'')
     expect(box.hits, "a plain model call does not reach the gateway")
 
 

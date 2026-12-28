@@ -39,6 +39,8 @@ WEB_TOOLS = "WebSearch,WebFetch"
 NO_RESULT: Mapping[str, JsonValue] = MappingProxyType(
     {"tree_sha": None, "diff": None, "diff_encoding": "utf-8", "changed_paths": None}
 )
+#: What a stream with a wrong type or a very deep value raises.
+UNREADABLE = (AttributeError, KeyError, TypeError, ValueError, RecursionError)
 NO_SETTINGS: Mapping[str, str] = MappingProxyType({})
 
 
@@ -238,21 +240,16 @@ def _work(
     return _Work(brief, done, log, result, started_at, ended_at)
 
 
-def run_scenario(
-    scenario: Scenario, subject: Subject, venv: Path, repo: Path = REPO_ROOT
-) -> Record:
-    """Run one worker copy from launch base to record.
+def _fill(scenario: Scenario, subject: Subject, work: _Work, script: Transcript) -> Record:
+    """Write what is known into the record format.
 
     Returns:
-        The run record.
+        The record, with the host's paths and secrets still in it.
     """
-    upstream = read_upstream(os.environ)
-    check_sandbox()
-    work = _work(scenario, subject, venv, repo, upstream)
-    script = read_transcript(work.done.stream)
     status, detail = judge_status(work.done, script, work.log)
-    if lost_result := work.result.pop("error", None):
-        status, detail = "infrastructure_error", f"the final files are unreadable: {lost_result}"
+    if "error" in work.result:
+        status = "infrastructure_error"
+        detail = f"the final files are unreadable: {work.result['error']}"
     stamp = work.started_at.replace("-", "").replace(":", "").lower()
     record: Record = {
         "schema_version": SCHEMA_VERSION,
@@ -281,10 +278,32 @@ def run_scenario(
         "requests": work.log.requests,
         "refused_requests": work.log.refused,
         "final_message": script.result.get("result") or script.last_text or None,
-        "result": work.result,
+        "result": {name: work.result[name] for name in NO_RESULT},
         "usage": _usage(work.log, script, work.done.wall_seconds),
         "started_at": work.started_at,
         "ended_at": work.ended_at,
     }
     record["unmeasured"] = _reasons(record)
-    return publishable(record, upstream.token)
+    return record
+
+
+def run_scenario(
+    scenario: Scenario, subject: Subject, venv: Path, repo: Path = REPO_ROOT
+) -> Record:
+    """Run one worker copy from launch base to record.
+
+    Returns:
+        The run record.
+    """
+    upstream = read_upstream(os.environ)
+    check_sandbox()
+    work = _work(scenario, subject, venv, repo, upstream)
+    try:
+        record = _fill(scenario, subject, work, read_transcript(work.done.stream))
+        return publishable(record, upstream.token)
+    except UNREADABLE as exc:
+        # The run is paid for, so keep the files and the host's own log of the calls.
+        record = _fill(scenario, subject, work, read_transcript(b""))
+        record["status"] = "infrastructure_error"
+        record["status_detail"] = f"the stream is unreadable: {type(exc).__name__}: {exc}"[:300]
+        return publishable(record, upstream.token)

@@ -163,6 +163,8 @@ def listed(repo: Path, tree: str) -> list[str]:
         ("chmod +x pkg/a.py", ["120000 link", "100755 pkg/a.py"]),
         ("git init -q pkg/sub; echo A >pkg/sub/b", "120000 link|100644 pkg/a.py|100644 pkg/sub/b"),
         ("mkfifo pipe", ["120000 link", "100644 pkg/a.py"]),
+        ("mkdir .GIT; touch .GIT/x", ["120000 link", "100644 pkg/a.py"]),
+        ("touch GIT~1", ["100644 GIT~1", "120000 link", "100644 pkg/a.py"]),
     ],
 )
 def test_the_result_is_the_tree_that_the_worker_left(
@@ -186,9 +188,17 @@ def test_the_result_is_the_tree_that_the_worker_left(
 
 
 def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
-    script = "echo first; : >/proc/self/fd/1; exec 3>/proc/self/fd/1; echo second >&3"
-    done = launch(["sh", "-c", script], "", tmp_path, 10)
-    expect_equal((done.code, done.stream, done.stderr), (0, b"first\nsecond\n", ""))
+    doors = "for door in '>' '<' '<>'; do (eval \"exec 3$door/proc/$$/fd/1\") || echo shut; done"
+    done = launch(["sh", "-c", f"echo first; {doors} 2>/dev/null"], "", tmp_path, 10)
+    expect_equal((done.code, done.stream), (0, b"first\n" + 3 * b"shut\n"))
+
+
+def test_a_killed_run_keeps_the_end_of_a_long_output(tmp_path: Path) -> None:
+    done = launch(["sh", "-c", "exec yes 0123456789"], "", tmp_path, 0.5)
+    expect_equal(done.code, None)
+    expect(len(done.stream) > len(b"0123456789\n") * 1000, "the output is short")
+    whole = b"0123456789\n" * (len(done.stream) // 11 + 1)
+    expect(whole.startswith(done.stream), "the output has a hole")
 
 
 def test_a_long_output_arrives_whole(tmp_path: Path) -> None:
@@ -302,14 +312,17 @@ EVENTS = (
 FAKE_CLAUDE = """\
 #!/bin/sh
 cat >/work/brief.txt
-curl -s -o /dev/null -X POST -d '{"model":"claude-x"}' "$ANTHROPIC_BASE_URL/v1/messages"
+curl -s -o /dev/null -d '{"model":"claude-x","max_tokens":9}' "$ANTHROPIC_BASE_URL/v1/messages"
 curl -s -o /dev/null "$ANTHROPIC_BASE_URL/v1/models"
 cat <<'END'
 """
 
 
 def fake_worker_record(
-    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    bench: Bench,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    more: str = "",
 ) -> tuple[Record, Gateway]:
     """Run a script in place of Claude Code, with a fake gateway behind the proxy.
 
@@ -318,7 +331,7 @@ def fake_worker_record(
     """
     fake = tmp_path / "claude"
     events = "\n".join(json.dumps(event) for event in EVENTS)
-    fake.write_text(f"{FAKE_CLAUDE}{events}\nEND\n", encoding="utf-8")
+    fake.write_text(f"{FAKE_CLAUDE}{more}\n{events}\nEND\n", encoding="utf-8")
     fake.chmod(0o755)
     monkeypatch.setattr(sandbox, "find_tool", lambda _: str(fake))
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a-real-token")
@@ -354,6 +367,29 @@ def test_a_paid_run_is_kept_when_its_files_are_unreadable(
     expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
     expect("broken" in record["status_detail"], record["status_detail"])
     expect_equal((len(record["actions"]), record["result"]["diff"]), (1, None))
+
+
+def test_a_host_of_an_unknown_type_cannot_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("platform.machine", lambda: "sparc64")
+    with pytest.raises(CradleError, match="sparc64"):
+        sandbox.check_sandbox()
+
+
+MIXED = '{"type": "system", "subtype": "init", "tools": ["Bash", 1], "skills": []}'
+NESTED = f'{{"x": {"[" * 60_000}{"]" * 60_000}}}'
+CALL = '{"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": @}'
+DEEP = f'{{"type": "assistant", "message": {{"content": [{CALL.replace("@", NESTED)}]}}}}'
+
+
+@needs_sandbox
+@pytest.mark.parametrize("odd", [MIXED, DEEP], ids=["mixed-types", "too-deep"])
+def test_a_paid_run_is_kept_when_its_stream_is_odd(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, odd: str
+) -> None:
+    record = fake_worker_record(bench, tmp_path, monkeypatch, odd)[0]
+    expect_equal((problems(record), record["status"]), ([], "infrastructure_error"))
+    expect("the stream is unreadable" in record["status_detail"], record["status_detail"])
+    expect_equal((len(record["requests"]), record["result"]["changed_paths"]), (1, ["brief.txt"]))
 
 
 @needs_sandbox

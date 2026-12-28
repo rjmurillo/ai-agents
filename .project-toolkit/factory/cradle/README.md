@@ -60,10 +60,10 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 - A worker's work after its pull request opens. The copy has no GitHub.
 - Git hooks, user-level skills, and MCP tools. The copy has none of them.
 - A verdict on a model or a brief. One run is one sample.
-- A forged input in the action log. The host copies the log out as the worker
-  writes it, so a worker cannot change a line. It could add one. The runner checks
-  that the log has the same tool calls as the gateway sent, by id. It does not
-  compare what they contain.
+- A forged input in the action log. The log leaves through a socket, which no other
+  process in the sandbox can open. A worker that takes over the Claude Code process
+  could still write there. The runner checks that the log has the same tool calls
+  as the gateway sent, by id. It does not compare what they contain.
 - A limit on memory, processes, or disk. The sandbox sets none.
 
 ## Read a record

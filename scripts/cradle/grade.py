@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import base64
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.record import REPO_ROOT, Record
@@ -21,7 +21,7 @@ from scripts.oneshot_cases.grade import is_solution, run_tests
 from scripts.oneshot_cases.sandbox import borrow_history
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from scripts.cradle.scenario import Scenario
 
@@ -34,6 +34,16 @@ class Grade(NamedTuple):
     accepted: bool | None
     reason: str
     outcomes: Mapping[str, str]
+
+
+def displaces(path: str, kept: Collection[str]) -> bool:
+    """
+    Returns:
+        Whether a file at ``path`` takes the place of a test file or a test setting:
+        one that is a folder of the path, or one in a folder that the path replaces.
+    """
+    above = {folder.as_posix() for folder in PurePosixPath(path).parents}
+    return not above.isdisjoint(kept) or any(name.startswith(f"{path}/") for name in kept)
 
 
 def _graded_tree(
@@ -53,8 +63,9 @@ def _graded_tree(
         for path in before.keys() - after.keys():
             if is_solution(path, before):
                 before[path].unlink()
+        kept = {path for path in before if not is_solution(path, before)}
         for path, held in after.items():
-            if is_solution(path, before):
+            if is_solution(path, before) and not displaces(path, kept):
                 put_entry(held, tree, path)
     for number, path in enumerate(scenario.test_files):
         held = scratch / f"test-{number}"

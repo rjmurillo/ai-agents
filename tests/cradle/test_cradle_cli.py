@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
@@ -44,7 +45,7 @@ def test_a_paid_run_with_an_invalid_record_is_kept(
     monkeypatch.setattr(cli, "SCRATCH", tmp_path / "spare")
     out = tmp_path / "deep" / "one.json"
     expect_equal(cli.main(["run", KNOWN, "--out", str(out)]), 1)
-    kept = tmp_path / "spare" / "one-baseline-1.invalid.json"
+    kept = out.with_suffix(".invalid.json")
     expect_equal((out.exists(), json.loads(kept.read_text("utf-8"))["status"]), (False, "odd"))
     expect(str(kept) in capsys.readouterr().err, "the message does not name the file")
 
@@ -59,6 +60,21 @@ def test_a_paid_run_is_kept_when_the_out_file_cannot_be_written(
     kept = tmp_path / "spare" / "one-baseline-1.json"
     expect_equal(load(kept)["run_id"], "one-baseline-1")
     expect(str(kept) in capsys.readouterr().out, "the message does not name the file")
+
+
+def test_a_paid_run_that_no_folder_takes_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_run(monkeypatch, make_record())
+    shut = tmp_path / "file"
+    shut.write_text("", encoding="utf-8")
+    monkeypatch.setattr(cli, "SCRATCH", shut)
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "last"))
+    expect_equal(cli.main(["run", KNOWN]), 0)
+    expect_equal(load(tmp_path / "last/one-baseline-1.json")["status"], "completed")
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(shut))
+    expect_equal(cli.main(["run", KNOWN]), 2)
+    expect("no place takes the record" in capsys.readouterr().err, "the loss is silent")
 
 
 def never_run(*_: str) -> Record:
@@ -79,6 +95,7 @@ def test_an_out_folder_is_refused_before_the_run(
         ("--arm", "a b"),
         ("--arm", "../up"),
         ("--arm", ""),
+        ("--arm", "a" * 65),
         ("--attempt", "0"),
         ("--attempt", "-1"),
         ("--budget", "0"),

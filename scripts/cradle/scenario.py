@@ -19,7 +19,7 @@ DISPATCHER = REPO_ROOT / ".project-toolkit/factory/dispatcher/dispatcher.md"
 BRIEF_SECTION = re.compile(r"^## Worker brief\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
 SHA = re.compile(r"[0-9a-f]{40}")
 #: Ids and arm names become parts of a run id and a file name.
-NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 FIELDS = {"id", "source", "base_sha", "issue", "accept"}
 #: The parts of a live brief that this host cannot do, said once and up front.
 HOST_NOTE = """\

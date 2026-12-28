@@ -17,6 +17,8 @@ import argparse
 import json
 import math
 import sys
+import tempfile
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -28,6 +30,8 @@ from scripts.cradle.scenario import NAME, find_scenario
 from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from scripts.cradle.record import Record
 
 SCRATCH = REPO_ROOT / ".project-toolkit/scratch/cradle"
@@ -46,8 +50,33 @@ def _validate(args: argparse.Namespace) -> int:
     return int(failed)
 
 
-def _keep(record: Record, out: Path) -> Path:
-    """Write a record. The run is paid for, so a record that cannot go there is kept.
+def _write_raw(record: Record, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def _write_first(write: Callable[[Path], None], places: Sequence[Path]) -> Path:
+    """Write to the first place that takes it.
+
+    Returns:
+        That place.
+
+    Raises:
+        CradleError: No place takes it.
+    """
+    for place in places:
+        try:
+            write(place)
+        except OSError as exc:
+            print(f"{place}: {exc}", file=sys.stderr)
+        else:
+            return place
+    message = "no place takes the record"
+    raise CradleError(message)
+
+
+def _keep(record: Record, out: Path | None) -> Path:
+    """Write a record. The run is paid for, so one that breaks the format is kept too.
 
     Returns:
         Where the record is.
@@ -55,20 +84,15 @@ def _keep(record: Record, out: Path) -> Path:
     Raises:
         RecordError: The record breaks the format.
     """
-    spare = SCRATCH / f"{record['run_id']}.json"
+    name = f"{record['run_id']}.json"
+    places = [*([out] if out else []), SCRATCH / name, Path(tempfile.gettempdir()) / name]
     try:
-        dump(record, out)
-    except OSError as exc:
-        print(f"{out}: {exc}", file=sys.stderr)
-        dump(record, spare)
-        return spare
+        return _write_first(partial(dump, record), places)
     except RecordError:
-        kept = spare.with_suffix(".invalid.json")
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_text(json.dumps(record), encoding="utf-8")
+        spares = [place.with_suffix(".invalid.json") for place in places]
+        kept = _write_first(partial(_write_raw, record), spares)
         print(f"the invalid record is in {kept}", file=sys.stderr)
         raise
-    return out
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -77,7 +101,7 @@ def _run(args: argparse.Namespace) -> int:
         raise CradleError(message)
     subject = Subject(args.model, args.effort, args.arm, args.attempt, max_budget_usd=args.budget)
     record = run_scenario(find_scenario(args.scenario), subject, args.venv)
-    out = _keep(record, args.out or SCRATCH / f"{record['run_id']}.json")
+    out = _keep(record, args.out)
     usage = record["usage"]
     print(f"{record['status']}: {len(record['actions'])} actions, {usage['cost_usd']} USD, {out}")
     if record["status_detail"]:

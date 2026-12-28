@@ -159,7 +159,10 @@ def check_sandbox() -> None:
     Raises:
         CradleError: There is no bubblewrap, or it cannot make the sandbox here.
     """
-    argv = guarded([*WALLS, "--ro-bind", "/", "/", "true"])
+    try:
+        argv = guarded([*WALLS, "--ro-bind", "/", "/", "true"])
+    except ValueError as exc:
+        raise CradleError(str(exc)) from exc
     code, _, stderr, detail = run_process(
         argv, Path.cwd(), host_environment(), timeout=CHECK_SECONDS
     )

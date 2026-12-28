@@ -6,12 +6,16 @@ runs in it, and no symlink of it is followed.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 import shutil
+import socket
 import stat
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
@@ -22,25 +26,20 @@ from scripts.oneshot_cases.sandbox import (
     borrow_history,
     fresh_history,
     git,
-    run_process,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from scripts.cradle.record import Record
     from scripts.cradle.scenario import Scenario
 
 GIT_TIMEOUT_SECONDS = 180.0
-#: Output ends in files, so a killed run keeps what it wrote and bytes stay bytes. Each
-#: ``cat`` holds the shell's own stderr, so the caller waits until both files are whole.
-TO_FILES = """\
-folder=$1; shift
-mkfifo "$folder/out" "$folder/err"
-cat <"$folder/out" >"$folder/stdout" &
-cat <"$folder/err" >"$folder/stderr" &
-exec "$@" <"$folder/brief" >"$folder/out" 2>"$folder/err"
-"""
+#: How long the last output may take to arrive after a command ends.
+DRAIN_SECONDS = 30.0
+CHUNK = 65536
+#: A name such as ``GIT~1`` is odd and harmless here, and git refuses it without these.
+ANY_NAME = ("-c", "core.protectNTFS=false", "-c", "core.protectHFS=false")
 NO_EXTRA: Mapping[str, str] = MappingProxyType({})
 
 
@@ -53,6 +52,65 @@ class Finished(NamedTuple):
     wall_seconds: float
 
 
+@contextmanager
+def copied_to(path: Path) -> Generator[socket.socket]:
+    """Copy what comes in on a socket to a file, until the last writer closes it.
+
+    A process can open a file or a pipe of another process again through ``/proc``,
+    and then change or take what that process wrote. A socket cannot be opened so.
+
+    Yields:
+        The end to write to.
+    """
+    ours, theirs = socket.socketpair()
+
+    def copy() -> None:
+        with path.open("wb") as out:
+            while chunk := ours.recv(CHUNK):
+                out.write(chunk)
+
+    reader = threading.Thread(target=copy, daemon=True)
+    reader.start()
+    try:
+        yield theirs
+    finally:
+        theirs.close()
+        reader.join(DRAIN_SECONDS)
+        ours.close()
+
+
+class Setup(NamedTuple):
+    """Where a command runs, and the open files that it reads and writes."""
+
+    folder: Path
+    env: Mapping[str, str]
+    stdin: int
+    stdout: int
+    stderr: int
+
+
+async def _wait_for(command: Sequence[str], limit: float, setup: Setup) -> int | None:
+    """Run a command to its end or to the time limit.
+
+    Returns:
+        The exit code, or None when the time ran out.
+    """
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdin=setup.stdin,
+        stdout=setup.stdout,
+        stderr=setup.stderr,
+        cwd=setup.folder,
+        env=setup.env,
+    )
+    try:
+        return await asyncio.wait_for(process.wait(), limit)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        return None
+
+
 def launch(
     argv: Sequence[str],
     brief: str,
@@ -62,8 +120,7 @@ def launch(
 ) -> Finished:
     """Run a host command with its input and its output in files of ``folder``.
 
-    The command writes to pipes. With the files themselves, a worker could open
-    its own output again and change what it said before.
+    The output is on disk as it comes, so a killed run keeps what it wrote.
 
     Returns:
         How the command ended.
@@ -71,17 +128,19 @@ def launch(
     Raises:
         CradleError: The command could not start.
     """
-    (folder / "brief").write_text(brief, encoding="utf-8")
-    command = ["/bin/sh", "-c", TO_FILES, "sh", str(folder), *argv]
+    given, said, warned = (folder / name for name in ("brief", "stdout", "stderr"))
+    given.write_text(brief, encoding="utf-8")
+    env = host_environment() | dict(extra)
     started = time.monotonic()
-    code, _, _, detail = run_process(
-        command, folder, host_environment() | dict(extra), timeout=timeout
-    )
+    with given.open("rb") as stdin, copied_to(said) as out, copied_to(warned) as err:
+        setup = Setup(folder, env, *(end.fileno() for end in (stdin, out, err)))
+        try:
+            code = asyncio.run(_wait_for(argv, timeout, setup))
+        except OSError as exc:
+            message = f"{argv[0]} did not start: {type(exc).__name__}"
+            raise CradleError(message) from exc
     wall = round(time.monotonic() - started, 1)
-    if code is None and not detail.startswith("timed out"):
-        raise CradleError(detail)
-    stderr = (folder / "stderr").read_text("utf-8", "replace")
-    return Finished(code, (folder / "stdout").read_bytes(), stderr, wall)
+    return Finished(code, said.read_bytes(), warned.read_text("utf-8", "replace"), wall)
 
 
 def export_files(repo: Path, sha: str, tree: Path) -> None:
@@ -126,7 +185,9 @@ def own_git(tree: Path, *args: str, extra: Mapping[str, str] = NO_EXTRA) -> byte
     """
     env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **extra}
     with tempfile.TemporaryDirectory(prefix="cradle-git-") as folder:
-        done = launch(["git", "-C", str(tree), *args], "", Path(folder), GIT_TIMEOUT_SECONDS, env)
+        done = launch(
+            ["git", *ANY_NAME, "-C", str(tree), *args], "", Path(folder), GIT_TIMEOUT_SECONDS, env
+        )
     if done.code != 0:
         message = f"git {args[0]} exited {done.code}: {done.stderr[-300:]}"
         raise CradleError(message)
@@ -158,7 +219,7 @@ def entries(root: Path) -> dict[str, Path]:
     while left:
         for path in left.pop().iterdir():
             mode = path.lstat().st_mode
-            if path.name in SKIPPED_FOLDERS:
+            if path.name.lower() in SKIPPED_FOLDERS:
                 continue
             if stat.S_ISDIR(mode):
                 left.append(path)

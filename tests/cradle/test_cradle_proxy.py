@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 CALL: Record = {
     "model": "claude-opus-5-6",
+    "max_tokens": 100,
     "messages": [{"role": "user", "content": "hi"}],
     "tools": [{"name": "Bash", "input_schema": {}}, {"type": "custom", "name": "Read"}],
 }
@@ -148,13 +149,30 @@ def test_a_cut_reply_has_no_output_count_and_no_half_call() -> None:
     expect_equal(reply.tokens["input_tokens"], 5)
 
 
-@pytest.mark.parametrize(
-    ("longest", "want"), [(10, 90.0), (0, 40.0), (-10, 40.0), ("10", 40.0), (None, 40.0)]
-)
-def test_the_worst_case_counts_the_prompt_and_the_longest_reply(
-    longest: JsonValue, want: float
-) -> None:
-    expect_equal(worst_case({"max_tokens": longest}, 96), want)
+def test_the_worst_case_counts_the_prompt_and_the_longest_reply() -> None:
+    expect_equal(worst_case({"max_tokens": 10}, 96), 96 / 3 * 1.25 + 10 * 5)
+
+
+@pytest.mark.parametrize("longest", [None, 0, -1, 64000.0, "10", [], 10**400, 1_000_001])
+def test_a_reply_limit_that_hides_the_cost_may_not_pass(longest: JsonValue) -> None:
+    expect(refuse({**CALL, "max_tokens": longest}), "passed")
+
+
+def test_only_a_message_call_needs_a_reply_limit() -> None:
+    body = json.dumps({**CALL, "max_tokens": None}).encode()
+    expect_equal(refusal("POST", "/v1/messages/count_tokens", body), None)
+
+
+def test_a_call_that_waits_ends_with_the_run() -> None:
+    log = GatewayLog(9, max_units=100)
+    open_row(log, 60.0)
+    late: list[Record | None] = []
+    waiting = threading.Thread(target=lambda: late.append(log.admit("claude-x", 60.0)), daemon=True)
+    waiting.start()
+    waiting.join(0.2)
+    log.close()
+    waiting.join(10)
+    expect_equal((late, len(log.requests), log.admit("claude-x")), ([None], 1, None))
 
 
 def open_row(log: GatewayLog, cost: float) -> Record:
