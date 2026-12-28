@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RENDERED = (
     "src/claude/skills/review/SKILL.md",
@@ -23,7 +25,7 @@ RENDERED = (
 )
 SKILL_FILES = ("templates/skills/review.SKILL.md.tmpl", *RENDERED)
 LOCAL_AXIS_SCRIPTS = ("assess.py", "doc_accuracy.py", "scan_principles.py", "taste_lints.py")
-STEP = re.compile(r"^(\d[a-z]?)\. ", re.M)
+STEP = re.compile(r"^(\d[a-z]?)\. ", re.MULTILINE)
 OLD_ORDER = """## Process
 
 1. Read the diff.
@@ -51,10 +53,17 @@ def _step_order(text: str) -> list[str]:
     return STEP.findall(_process(text))
 
 
+def _expect_text(phrase: str, text: str) -> None:
+    expect(phrase in text, f"missing: {phrase}")
+
+
+def _expect_missing(phrase: str, text: str) -> None:
+    expect(phrase not in text, f"still there: {phrase}")
+
+
 def _local_axis_step(text: str) -> str:
-    """Return the id of the one step that runs every axis in `local_selected`."""
     found = [k for k, v in _steps(text).items() if "Run every axis in `local_selected`" in v]
-    assert len(found) == 1, found
+    expect_equal(len(found), 1)
     return found[0]
 
 
@@ -66,12 +75,12 @@ def _runs_local_axes_first(text: str) -> bool:
 @pytest.mark.parametrize("path", SKILL_FILES)
 def test_local_axes_run_before_the_first_model_axis(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
-    assert "Run the Stage-1 spec-compliance gate" in _steps(text)["2"]
-    assert _runs_local_axes_first(text)
+    _expect_text("Run the Stage-1 spec-compliance gate", _steps(text)["2"])
+    expect(_runs_local_axes_first(text), f"{path}: a model axis runs first")
 
 
 def test_the_order_check_rejects_the_old_order() -> None:
-    assert not _runs_local_axes_first("\n" + OLD_ORDER)
+    expect(not _runs_local_axes_first("\n" + OLD_ORDER), "the old order passed")
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
@@ -79,8 +88,8 @@ def test_every_local_axis_command_sits_in_the_local_step(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     step = _steps(text)[_local_axis_step(text)]
     for script in LOCAL_AXIS_SCRIPTS:
-        assert f"<{script}>" in step
-        assert _process(text).count(f"<{script}>") == 1
+        _expect_text(f"<{script}>", step)
+        expect_equal(_process(text).count(f"<{script}>"), 1)
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
@@ -88,8 +97,8 @@ def test_axis_selection_precedes_the_local_axes(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     order = _step_order(text)
     selection = [k for k, v in _steps(text).items() if v.startswith("**Select the axes with")]
-    assert len(selection) == 1
-    assert order.index(selection[0]) < order.index(_local_axis_step(text))
+    expect_equal(len(selection), 1)
+    expect(order.index(selection[0]) < order.index(_local_axis_step(text)), f"{path}: {order}")
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
@@ -99,12 +108,12 @@ def test_a_local_fail_skips_every_model_axis(path: str) -> None:
     fail = step.split("**Any `FAIL`** (after round 1, only a counted one)", 1)[1].split(
         "**`PASS`, `WARN`, or `UNKNOWN`**", 1
     )[0]
-    assert "short-circuit" in fail
-    assert "finish the local axes" in fail
-    assert "as on a Stage-1 `CRITICAL_FAIL`" in fail
-    assert "every model axis `SKIPPED`" in fail
-    assert "`spec-compliance` and `correctness` included" in fail
-    assert "report the local findings" in fail
+    _expect_text("short-circuit", fail)
+    _expect_text("finish the local axes", fail)
+    _expect_text("as on a Stage-1 `CRITICAL_FAIL`", fail)
+    _expect_text("every model axis `SKIPPED`", fail)
+    _expect_text("`spec-compliance` and `correctness` included", fail)
+    _expect_text("report the local findings", fail)
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
@@ -112,34 +121,34 @@ def test_other_local_verdicts_go_on_to_the_merge(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     step = _steps(text)[_local_axis_step(text)]
     rest = step.split("**`PASS`, `WARN`, or `UNKNOWN`**", 1)[1]
-    assert rest.startswith(": go on; step 7 merges it.")
-    assert (
-        "When any step short-circuits, skip this merge: "
-        "the FINAL VERDICT is `CRITICAL_FAIL`." in _steps(text)["7"]
+    expect(rest.startswith(": go on; step 7 merges it."), rest[:80])
+    _expect_text(
+        "When any step short-circuits, skip this merge: the FINAL VERDICT is `CRITICAL_FAIL`.",
+        _steps(text)["7"],
     )
 
 
 @pytest.mark.parametrize("path", SKILL_FILES)
 def test_no_sentence_keeps_the_old_order(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
-    assert "after the canonical ones" not in text
-    assert "Only a Stage-1 `CRITICAL_FAIL` short-circuits" not in text
+    _expect_missing("after the canonical ones", text)
+    _expect_missing("Only a Stage-1 `CRITICAL_FAIL` short-circuits", text)
 
 
 def test_the_no_subagent_paths_keep_the_order() -> None:
     text = (REPO_ROOT / "src/claude/skills/review/resources/marker-and-no-task.md").read_text(
         encoding="utf-8"
     )
-    assert "Run the step 1c local axes first" in text
-    assert "When none returns a counted `FAIL`" in text
-    assert "The step 5 local axes" not in text
-    assert "the step 1b selection as step 4 does" in text
+    _expect_text("Run the step 1c local axes first", text)
+    _expect_text("When none returns a counted `FAIL`", text)
+    _expect_missing("The step 5 local axes", text)
+    _expect_text("the step 1b selection as step 4 does", text)
 
 
 def test_a_later_round_counts_local_findings_before_it_stops() -> None:
     path = REPO_ROOT / "src/claude/skills/review/resources/frozen-finding-contract.md"
     text = path.read_text(encoding="utf-8")
-    assert "set a `FAIL` or `WARN` again from the counted findings alone" in text
-    assert "`UNKNOWN` stays `UNKNOWN`" in text
-    assert "one that fails the axis by itself keeps `FAIL`" in text
-    assert "only warnings make it `WARN`, and none makes it `PASS`" in text
+    _expect_text("set a `FAIL` or `WARN` again from the counted findings alone", text)
+    _expect_text("`UNKNOWN` stays `UNKNOWN`", text)
+    _expect_text("one that fails the axis by itself keeps `FAIL`", text)
+    _expect_text("only warnings make it `WARN`, and none makes it `PASS`", text)
