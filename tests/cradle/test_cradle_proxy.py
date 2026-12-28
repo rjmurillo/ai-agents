@@ -437,6 +437,16 @@ def test_token_counts_have_an_end_too(tmp_path: Path, gateway: Gateway) -> None:
     expect_equal((codes, log.requests), ([200, 200, 403], []))
 
 
+def test_a_closed_run_asks_for_no_token_count(tmp_path: Path, gateway: Gateway) -> None:
+    log = GatewayLog(9)
+    target = "/v1/messages/count_tokens"
+    with serving(tmp_path / "s", Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
+        before = send(tmp_path / "s", "POST", target, BODY)[0]
+        log.close()
+        after = send(tmp_path / "s", "POST", target, BODY)[0]
+    expect_equal((before, after, len(gateway.seen)), (200, 403, 1))
+
+
 def test_only_known_headers_reach_the_gateway(tmp_path: Path, gateway: Gateway) -> None:
     raw = (
         "POST /v1/messages HTTP/1.1\r\nHost: x\r\nX-Forwarded-Host: evil\r\n"

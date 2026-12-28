@@ -5,11 +5,12 @@ Usage:
     python -m scripts.cradle run SCENARIO [--model M] [--effort E] [--budget USD]
         [--arm NAME] [--attempt N] [--out FILE] [--venv DIR]
     python -m scripts.cradle grade RECORD [RECORD ...] [--venv DIR]
+    python -m scripts.cradle fidelity RECORD [RECORD ...] [--store DIR]
     python -m scripts.cradle check-scenario SCENARIO [--venv DIR]
 
 Exit codes: 0 done and good, 1 a record is invalid, a run did not complete, a
-diff was rejected or not graded, or a scenario lists a wrong test, 2 bad input
-or a host that cannot do the work.
+diff was rejected or not graded, the behavior is not shown to be the same, or a
+scenario lists a wrong test, 2 bad input or a host that cannot do the work.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.cradle.fidelity import SAME, fidelity
 from scripts.cradle.grade import grade_record, scenario_tests
 from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
 from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario
@@ -32,6 +34,8 @@ from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import NAME, find_scenario
 from scripts.cradle.tree import held_interrupt
 from scripts.eval.actionability_io import atomic_write_text
+from scripts.forge.schema import ForgeError
+from scripts.forge.store import DEFAULT_STORE, Forge
 from scripts.oneshot_cases.sandbox import SandboxError
 
 if TYPE_CHECKING:
@@ -155,14 +159,24 @@ def _run(args: argparse.Namespace) -> int:
     return int(record["status"] != "completed")
 
 
+def _open(path: Path) -> Record:
+    try:
+        return load(path)
+    except OSError as exc:
+        message = f"the record does not open: {exc}"
+        raise CradleError(message) from exc
+
+
+def _fidelity(args: argparse.Namespace) -> int:
+    verdict = fidelity([_open(path) for path in args.records], Forge(args.store))
+    print(json.dumps(verdict, indent=2, sort_keys=True))
+    return int(verdict["verdict"] != SAME)
+
+
 def _grade(args: argparse.Namespace) -> int:
     failed = False
     for path in args.records:
-        try:
-            record = load(path)
-        except OSError as exc:
-            message = f"the record does not open: {exc}"
-            raise CradleError(message) from exc
+        record = _open(path)
         grade = grade_record(record, find_scenario(record["scenario_id"]), args.venv)
         verdict = {True: "accepted", False: "rejected", None: "not graded"}[grade.accepted]
         print(f"{verdict}: {path}: {grade.reason}")
@@ -230,6 +244,10 @@ def _parser() -> argparse.ArgumentParser:
     grade = commands.add_parser("grade", help="run the tests of the real fix on a record")
     grade.add_argument("records", nargs="+", type=Path)
     grade.set_defaults(act=_grade)
+    behavior = commands.add_parser("fidelity", help="compare records with the Forge's baseline")
+    behavior.add_argument("records", nargs="+", type=Path, help="runs of one arm, as one group")
+    behavior.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    behavior.set_defaults(act=_fidelity)
     lists = commands.add_parser("check-scenario", help="find the tests a scenario may list")
     lists.add_argument("scenario")
     lists.set_defaults(act=_check_scenario)
@@ -245,6 +263,9 @@ def main(argv: list[str] | None = None) -> int:
     except RecordError as exc:
         print(exc, file=sys.stderr)
         return 1
+    except ForgeError as exc:
+        print(exc, file=sys.stderr)
+        return exc.exit_code
     except (CradleError, SandboxError) as exc:
         print(exc, file=sys.stderr)
         return 2
