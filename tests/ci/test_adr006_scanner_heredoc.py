@@ -237,7 +237,7 @@ class TestCodeThatBashRunsStaysVisible:
         """The first body ends at ``A``. The one in the backticks is empty."""
         assert _violates("cat <<'A' `cat <<'EOF'`", "body", "A", *_LIVE, "EOF")
 
-    @pytest.mark.parametrize("word", [(r"echo a\ #'",), ("echo a\\", "#'")])
+    @pytest.mark.parametrize("word", [(r"echo a\ #'",), ("echo a\\\t#'",), ("echo a\\", "#'")])
     def test_a_hash_inside_a_word(self, word: tuple[str, ...]) -> None:
         """The quote after the ``#`` opens a string, and the ``<<`` is text in it."""
         assert _violates(*word, r"usage: <<\EOF", "'", *_LIVE, r"cat <<\EOF", "EOF")
@@ -250,6 +250,29 @@ class TestCodeThatBashRunsStaysVisible:
         condition = f"x=$({keyword} case $v in a) false;; *) false;; esac; {then} :; {done}"
         opener = r"cat <<\EOF"
         assert _violates(condition, opener, "z", "EOF)", *_LIVE, opener, "z", "EOF")
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "for i in a;do {case};done",
+            "if :;then {case};fi",
+            "if false; then :;else {case};fi",
+            "if false; then :;elif {case}; then :; fi",
+            "time {case}",
+            "time -p {case}",
+            "coproc {case}",
+        ],
+    )
+    def test_a_case_after_a_keyword_in_a_substitution(self, command: str) -> None:
+        """The body ends at ``EOF)``, not at the ``EOF`` of the second heredoc."""
+        before = f"x=$({command.format(case='case $v in a) :;; esac')})"
+        opener = r"cat <<\EOF"
+        assert _violates(before[:-1], opener, "z", "EOF)", *_LIVE, opener, "z", "EOF")
+
+    def test_a_comment_joined_to_a_paren_in_backticks(self) -> None:
+        """Both comments end at a closing backtick, so the first body is empty."""
+        lines = ("x=`(echo a)# b`", r"y=`cat <<\EOF`", "w=`(:)# c`")
+        assert _violates(*lines, *_LIVE, r"cat <<\EOF", "EOF")
 
     @pytest.mark.parametrize(
         "opened",
@@ -290,6 +313,12 @@ class TestProseStaysMasked:
         (block,) = scanner.scan_text(f"steps:\n  - run: |\n{body}\n    {sibling}\n")
         assert sibling not in block.body
         assert not scanner.is_violation(block, scanner._DEFAULT_THRESHOLD)
+
+    @pytest.mark.parametrize(
+        "line", ["# Retry if case sensitivity differs", 'echo "Fails if case differs"']
+    )
+    def test_the_words_of_a_condition_in_a_comment_or_a_string(self, line: str) -> None:
+        assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
 
     @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])
     def test_a_quote_in_an_expansion_pattern(self, pattern: str) -> None:

@@ -46,9 +46,14 @@ _OPENER = re.compile(r"(?<!<)<<(?!<)")
 # and misses a quote that opens after it.
 _ESCAPED_SPACE_HASH = re.compile(r"\\\s#")
 
-# The lexer does not know that a command, and so a ``case``, can follow these words. It
-# takes the ``)`` of the first pattern for the end of the ``$(`` around it.
-_CASE_AS_CONDITION = re.compile(r"\b(?:if|while|until)\s+case\s")
+# The lexer can miss a ``case`` after one of these words. It then takes the ``)`` of the
+# first pattern for the end of the ``$(`` around it.
+_CASE_AFTER_KEYWORD = re.compile(
+    r"\b(?:if|while|until|then|do|else|elif|time(?:\s+-p)?|coproc)\s+case\s"
+)
+
+# Inside backticks the lexer reads a comment joined to a ``)`` past the closing backtick.
+_COMMENT_AFTER_PAREN = re.compile(r"\)#")
 
 # What can follow the delimiter word of a heredoc. Anything else is more of the word.
 _WORD_ENDS = " \t;|&<>()`"
@@ -131,15 +136,17 @@ def _may_end_early(line: str, delimiter: str) -> bool:
     return text.startswith(delimiter) and ")" in text
 
 
-def _is_misread(line: str, joined: bool) -> bool:
+def _is_misread(line: str, lexed: str, joined: bool) -> bool:
     """True when the lexer is known to read ``line`` in another way than bash.
 
-    ``joined`` says that the line before ends in a live backslash.
+    ``lexed`` is ``line`` without its comments and strings. ``joined`` says that the
+    line before ends in a live backslash.
     """
     return bool(
         (joined and line.startswith("#"))
         or _ESCAPED_SPACE_HASH.search(line)
-        or _CASE_AS_CONDITION.search(line)
+        or _COMMENT_AFTER_PAREN.search(line)
+        or _CASE_AFTER_KEYWORD.search(lexed)
     )
 
 
@@ -199,8 +206,8 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     terminator line follows, a body line may end it early, the delimiter is not a
     plain word, the opener sits in backticks or after an open ``((`` or ``$((``, a quoted
     ``${`` spans lines, or a quote is still open at the block end. The same holds for text
-    that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``, and an
-    apostrophe in a comment inside backticks.
+    that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``, and a
+    comment joined to a ``)``.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
@@ -214,7 +221,7 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
         unread = _has_unread_opener(line, stack)
         lexed = _lexer._lex_line(line, stack, pending)
         index += 1
-        if unread or _is_misread(line, joined) or _is_unclear(line, stack, pending):
+        if unread or _is_misread(line, lexed, joined) or _is_unclear(line, stack, pending):
             return masked
         joined = _continues(line, lexed)
         if not _body_follows(line, lexed, stack, pending):
