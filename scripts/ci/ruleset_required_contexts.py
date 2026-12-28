@@ -62,6 +62,7 @@ REPORT_ONLY_WORKFLOWS: dict[str, str] = {
     "audit-hook-bypass.yml": DETERMINISTIC,
     "citation-verify.yml": DETERMINISTIC,
     "cli-smoke.yml": DETERMINISTIC,
+    "cradle-sandbox.yml": DETERMINISTIC,
     "dependabot-approve-and-auto-merge.yml": AUTOMATION,
     "dependency-hygiene.yml": DETERMINISTIC,
     "dependency-review.yml": DETERMINISTIC,
