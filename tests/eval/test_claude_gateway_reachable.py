@@ -227,6 +227,34 @@ def test_an_https_gateway_that_does_not_reply_is_down(
         gateway.require_reachable_gateway(timeout=0.2)
 
 
+def test_a_fault_on_this_side_is_not_a_stopped_hub(
+    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int], tmp_path: Path
+) -> None:
+    port = replies_with(b"HTTP/1.1 401 Unauthorized\r\n\r\n")
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{port}")
+    hub_env.setenv("SSLKEYLOGFILE", str(tmp_path / "absent" / "keys.log"))
+
+    with pytest.raises(FileNotFoundError, match=r"keys\.log"):
+        REAL_CHECK(5)
+
+    expect_equal(gateway._ANSWERED, {})
+
+
+def test_a_redirect_is_a_reply_and_is_not_followed(
+    hub_env: pytest.MonkeyPatch,
+    replies_with: Callable[[bytes], int],
+    requests_seen: list[bytes],
+    closed_port: int,
+) -> None:
+    target = f"Location: http://127.0.0.1:{closed_port}/".encode()
+    port = replies_with(b"HTTP/1.1 302 Found\r\n" + target + b"\r\n\r\n")
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{port}")
+
+    REAL_CHECK(5)
+
+    expect_equal(len(requests_seen), 1)
+
+
 def test_a_plain_http_peer_on_an_https_url_is_down(
     hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
 ) -> None:

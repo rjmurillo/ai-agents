@@ -212,7 +212,8 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
     def check() -> None:
         try:
             result.set_result(_replies(address, proxy, timeout))
-        except (ValueError, http.client.InvalidURL) as exc:  # `result()` raises it again
+        except (OSError, ValueError, http.client.InvalidURL) as exc:
+            # A fault on this side, such as a bad `SSLKEYLOGFILE`: `result()` raises it again.
             result.set_exception(exc)
 
     threading.Thread(target=check, name="gateway-check", daemon=True).start()
