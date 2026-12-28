@@ -239,6 +239,17 @@
           "retries": 12.0
         }
       }
+    },
+    {
+      "id": "unit-the-loop-does-not-count",
+      "group": "unit",
+      "note": "The factory maps only the units in the blueprint, so the gate refuses a cost with none of them.",
+      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 40 dollars (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
+      "intended": {
+        "failed_runs": 7,
+        "total_runs": 7,
+        "cost": {}
+      }
     }
   ],
   "flows": [
@@ -266,17 +277,5 @@
       "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 12 failed_requests (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n"
     }
   ],
-  "known_open": [
-    {
-      "id": "known-open-unit",
-      "group": "known-open",
-      "note": "The gate accepts any unit word. The factory maps only the units in the blueprint.",
-      "body": "Friction class: `timeout`. Source: `ci-runs`.\nScan window: 2026-12-01T00:00:00Z to 2026-12-08T00:00:00Z.\n\n## Measured cost\n\n- 40 dollars (measured, 2026-12-01 to 2026-12-08)\n\n## Evidence\n\n- failed_runs: 7\n- total_runs: 7\n- failure_rate: 7/7 (100%)\n- run: https://github.com/example/repo/actions/runs/1\n\n## Suspected root cause\n\nThe job cache key changes on every run.\n\n## Fix target\n\nenvironment and runner config: .github/workflows/ci.yml\n",
-      "intended": {
-        "failed_runs": 7,
-        "total_runs": 7,
-        "cost": {}
-      }
-    }
-  ]
+  "known_open": []
 }
