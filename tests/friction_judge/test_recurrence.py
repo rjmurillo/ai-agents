@@ -296,10 +296,24 @@ def test_recurrence_command_exit_codes(
     expect_equal(judge.main(["recurrence", *args]), code)
 
 
-@pytest.mark.parametrize("code", [EXTERNAL_EXIT, AUTH_EXIT])
-def test_a_github_failure_stops_the_count(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (GitHubError("no", exit_code=EXTERNAL_EXIT), EXTERNAL_EXIT),
+        (GitHubError("no", exit_code=AUTH_EXIT), AUTH_EXIT),
+        (
+            GitHubError(
+                "Resource not accessible by personal access token", exit_code=EXTERNAL_EXIT
+            ),
+            AUTH_EXIT,
+        ),
+    ],
+)
+def test_a_github_failure_stops_the_count(
+    monkeypatch: pytest.MonkeyPatch, error: GitHubError, code: int
+) -> None:
     gh = FakeGitHub()
-    monkeypatch.setattr(gh, "list_issues", Mock(side_effect=GitHubError("no", exit_code=code)))
+    monkeypatch.setattr(gh, "list_issues", Mock(side_effect=error))
     monkeypatch.setattr(judge, "GitHub", lambda *_, **__: gh)
     expect_equal(judge.main(["recurrence", "--key", KEY]), code)
 

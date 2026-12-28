@@ -40,12 +40,12 @@ uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since 
 The second command leaves out a session that also has a ledger row from before the
 merge, so no session is in both counts.
 
-The entry is measurable when both outputs have the same `total_runs` and the first
-`failed_runs` is above zero. A first `failed_runs` of zero means that the failures left
-the count window before the merge, so no result can show an improvement.
-The second `failed_runs` is `post_count`, also when it is zero. Compare it with the
-first `failed_runs`, not with `pre_count`. With a lower second `total_runs`, a
-first `failed_runs` of zero, or a failed command, leave the entry pending.
+The entry is measurable when both outputs have the same `total_runs` and at least one
+`failed_runs` is above zero. Two zeros show nothing: the failures left the count window
+before the merge, and they did not come back. The second `failed_runs` is `post_count`,
+also when it is zero. Compare it with the first `failed_runs`, not with `pre_count`.
+With a lower second `total_runs`, two zeros, or a failed command, leave the entry
+pending.
 
 Apply the rules below to other keys.
 

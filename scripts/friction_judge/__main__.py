@@ -51,7 +51,7 @@ from scripts.friction_judge.findings import (
     FindingCountsError,
     FindingsVersionError,
 )
-from scripts.friction_judge.github_io import GitHub, GitHubError
+from scripts.friction_judge.github_io import GitHub, GitHubError, token_denied
 from scripts.friction_judge.sources import iso_z
 from scripts.friction_judge.transcripts import run_tokens, scan_transcript
 
@@ -160,9 +160,9 @@ def _pattern_report(
     except ValueError as exc:
         raise cycle.CycleError(str(exc), 2) from exc
     except GitHubError as exc:
+        denied = exc.exit_code == queue_health.AUTH_EXIT or token_denied(str(exc))
         message = f"GitHub failed while counting: {exc}"
-        code = queue_health.AUTH_EXIT if exc.exit_code == queue_health.AUTH_EXIT else 3
-        raise cycle.CycleError(message, code) from exc
+        raise cycle.CycleError(message, queue_health.AUTH_EXIT if denied else 3) from exc
 
 
 def _dispatch(
