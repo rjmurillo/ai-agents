@@ -32,6 +32,7 @@ SYSTEM_FILES = ("ld.so.cache", "ssl", "alternatives", "nsswitch.conf", "localtim
 WALLS = (
     *("bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--clearenv"),
     *("--die-with-parent", "--new-session", "--cap-drop", "ALL"),
+    *("--hostname", "cradle"),
 )
 CHECK_SECONDS = 60.0
 #: The CLI needs a token to start. The proxy replaces this one.
@@ -180,7 +181,12 @@ def read_upstream(environ: Mapping[str, str]) -> Upstream:
     Raises:
         CradleError: The environment names no local gateway or no token.
     """
-    url = urlsplit(environ.get("ANTHROPIC_BASE_URL", "").strip())
+    try:
+        url = urlsplit(environ.get("ANTHROPIC_BASE_URL", "").strip())
+        port = url.port or 80
+    except ValueError as exc:
+        message = f"ANTHROPIC_BASE_URL is not a URL: {exc}"
+        raise CradleError(message) from exc
     token = environ.get("ANTHROPIC_AUTH_TOKEN", "").strip()
     if not token or url.scheme != "http" or url.hostname not in LOOPBACK:
         message = (
@@ -189,4 +195,4 @@ def read_upstream(environ: Mapping[str, str]) -> Upstream:
         )
         raise CradleError(message)
     host = "127.0.0.1" if url.hostname == "localhost" else str(url.hostname)
-    return Upstream(host, url.port or 80, url.path.rstrip("/"), token)
+    return Upstream(host, port, url.path.rstrip("/"), token)

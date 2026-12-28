@@ -48,7 +48,12 @@ TOKEN_WEIGHTS = {
     "cache_read_tokens": 0.1,
     "cache_write_tokens": 1.25,
 }
-MAX_BODY_BYTES = 64 * 1024 * 1024
+#: The provider takes no longer message call.
+MAX_BODY_BYTES = 32 * 1024 * 1024
+#: Each caller holds a thread and a body on the host, so their number has a limit.
+MAX_CALLERS = 32
+#: How long the last replies may take to arrive after the worker ended.
+SETTLE_SECONDS = 5.0
 MAX_REFUSALS = 200
 #: A worker writes these, and a record keeps them, so each has an end.
 MAX_REASON = 300
@@ -140,12 +145,16 @@ def refusal(method: str, target: str, body: bytes) -> str | None:
     Returns:
         Why the request may not leave the sandbox, or None when it may.
     """
-    url = urlsplit(target)
+    try:
+        url = urlsplit(target)
+    except ValueError:
+        return "the target is not a URL"
     strange = url.scheme or url.netloc or "#" in target
     if method != "POST" or strange or url.path not in ALLOWED_PATHS:
         return "only message calls may leave the sandbox"
     try:
-        call = json.loads(body, object_pairs_hook=_no_repeats)
+        # ``loads`` would guess UTF-16 from bytes, and the gateway might not.
+        call = json.loads(body.decode("utf-8"), object_pairs_hook=_no_repeats)
     except (ValueError, RecursionError):
         return "the body is not JSON with each key once"
     model = str(call.get("model", "")) if isinstance(call, dict) else ""
@@ -189,6 +198,8 @@ class Reply:
     def __init__(self) -> None:
         self.tokens: dict[str, int | None] = dict.fromkeys(TOKEN_FIELDS)
         self.tool_uses: list[str] = []
+        #: The gateway got the call and never answered, so it can still cost tokens.
+        self.lost = False
         self._pending = b""
         self._stream = False
         self._open: dict[str, JsonValue] = {}
@@ -257,6 +268,7 @@ class GatewayLog:
         self.exhausted = False
         self._held: dict[int, float] = {}
         self._closed = False
+        self._fixed = False
         self._turn = threading.Condition()
 
     def _has_room(self, cost: float) -> bool:
@@ -282,11 +294,16 @@ class GatewayLog:
             self.requests.append(row)
             return row
 
-    def close(self) -> None:
-        """Admit no more calls. The run is over, and a call that still waits is waste."""
+    def close(self, settle: float = SETTLE_SECONDS) -> None:
+        """Admit no more calls, wait for the last replies, and then change no more.
+
+        A record is built from these rows, so a late reply may not write to them.
+        """
         with self._turn:
             self._closed = True
             self._turn.notify_all()
+            self._turn.wait_for(lambda: not self._held, settle)
+            self._fixed = True
 
     def admit_count(self) -> bool:
         """
@@ -300,12 +317,14 @@ class GatewayLog:
     def refuse(self, method: str, path: str, reason: str) -> None:
         """Keep a refused request, up to a limit that a loop cannot exceed."""
         with self._turn:
-            if len(self.refused) < MAX_REFUSALS:
+            if len(self.refused) < MAX_REFUSALS and not self._fixed:
                 self.refused.append({"method": method, "path": path[:200], "reason": reason})
 
     def finish(self, row: Record, status: int, reply: Reply) -> None:
         """Close the row of a call. A reply with no final count costs its worst case."""
         with self._turn:
+            if self._fixed:
+                return
             row |= {"http_status": status, **reply.tokens}
             self.tool_uses.update(reply.tool_uses)
             held = self._held.pop(row["index"])
@@ -313,7 +332,7 @@ class GatewayLog:
                 weight * (reply.tokens[name] or 0) for name, weight in TOKEN_WEIGHTS.items()
             )
             cut_off = status == http.HTTPStatus.OK and reply.tokens["output_tokens"] is None
-            self.units += max(held, spent) if cut_off else spent
+            self.units += max(held, spent) if cut_off or reply.lost else spent
             self._turn.notify_all()
 
 
@@ -323,7 +342,26 @@ class _Server(socketserver.ThreadingUnixStreamServer):
     def __init__(self, path: Path, upstream: Upstream, log: GatewayLog) -> None:
         self.upstream = upstream
         self.log = log
+        self._places = threading.BoundedSemaphore(MAX_CALLERS)
         super().__init__(str(path), _Handler)
+
+    def process_request(
+        self, request: socket.socket | tuple[bytes, socket.socket], client_address: str
+    ) -> None:
+        """Start a thread for a caller, or hang up when too many are here."""
+        if self._places.acquire(blocking=False):
+            super().process_request(request, client_address)
+            return
+        self.log.refuse("CONNECT", "", "too many calls at once")
+        self.shutdown_request(request)
+
+    def process_request_thread(
+        self, request: socket.socket | tuple[bytes, socket.socket], client_address: str
+    ) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._places.release()
 
     def handle_error(
         self, request: socket.socket | tuple[bytes, socket.socket], client_address: str
@@ -387,8 +425,11 @@ class _Handler(BaseHTTPRequestHandler):
         reply, status = Reply(), 502
         try:
             try:
+                link.connect()
+                reply.lost = True
                 link.request("POST", target, body=body, headers=headers)
                 answer = link.getresponse()
+                reply.lost = False
             except (OSError, http.client.HTTPException) as exc:
                 self._answer(502, f"the gateway did not answer: {type(exc).__name__}")
                 return

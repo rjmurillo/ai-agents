@@ -2,13 +2,14 @@
 
 Usage:
     python -m scripts.cradle validate RECORD [RECORD ...]
-    python -m scripts.cradle run SCENARIO [--model M] [--effort E] [--out FILE]
-    python -m scripts.cradle grade RECORD [RECORD ...]
-    python -m scripts.cradle check-scenario SCENARIO
+    python -m scripts.cradle run SCENARIO [--model M] [--effort E] [--budget USD]
+        [--arm NAME] [--attempt N] [--out FILE] [--venv DIR]
+    python -m scripts.cradle grade RECORD [RECORD ...] [--venv DIR]
+    python -m scripts.cradle check-scenario SCENARIO [--venv DIR]
 
 Exit codes: 0 done and good, 1 a record is invalid, a run did not complete, a
-diff was not accepted, or a scenario lists a wrong test, 2 bad input or a host
-that cannot do the work.
+diff was rejected or not graded, or a scenario lists a wrong test, 2 bad input
+or a host that cannot do the work.
 """
 
 from __future__ import annotations
@@ -220,6 +221,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except (CradleError, SandboxError) as exc:
         print(exc, file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"the host cannot do this: {exc}", file=sys.stderr)
         return 2
 
 

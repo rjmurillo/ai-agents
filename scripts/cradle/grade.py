@@ -2,8 +2,8 @@
 
 The worker never saw these tests. Its diff is applied to a clean launch base,
 without its changes to test files and test settings, and the tests run in a
-sandbox with no network. The grader reads the record only, so any record in the
-format can be graded, on any host with the repository's history.
+sandbox with no network. The grader reads the record and its scenario only, so any
+record in the format can be graded, on any host with the repository's history.
 """
 
 from __future__ import annotations

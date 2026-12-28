@@ -15,7 +15,7 @@ import stat
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
@@ -38,26 +38,33 @@ GIT_TIMEOUT_SECONDS = 180.0
 #: How long the last output may take to arrive after a command ends.
 DRAIN_SECONDS = 30.0
 CHUNK = 65536
+#: The log of a long run is a few MB. The host reads it whole.
+MAX_OUTPUT_BYTES = 256 * 1024 * 1024
 #: A name such as ``GIT~1`` is odd and harmless here, and git refuses it without these.
 ANY_NAME = ("-c", "core.protectNTFS=false", "-c", "core.protectHFS=false")
 NO_EXTRA: Mapping[str, str] = MappingProxyType({})
 
 
 class Finished(NamedTuple):
-    """How the process ended. No exit code means that the time ran out."""
+    """How the process ended. No exit code means that the time ran out.
+
+    ``fault`` says why the host does not have all of the output.
+    """
 
     code: int | None
     stream: bytes
     stderr: str
     wall_seconds: float
+    fault: str = ""
 
 
 @contextmanager
-def copied_to(path: Path) -> Generator[socket.socket]:
+def copied_to(path: Path, faults: list[str]) -> Generator[socket.socket]:
     """Copy what comes in on a socket to a file, until the last writer closes it.
 
     A process can open a file or a pipe of another process again through ``/proc``,
     and then change or take what that process wrote. A socket cannot be opened so.
+    When the copy fails, the writer gets an error too and does not wait for a reader.
 
     Yields:
         The end to write to.
@@ -65,9 +72,17 @@ def copied_to(path: Path) -> Generator[socket.socket]:
     ours, theirs = socket.socketpair()
 
     def copy() -> None:
-        with path.open("wb") as out:
-            while chunk := ours.recv(CHUNK):
-                out.write(chunk)
+        room = MAX_OUTPUT_BYTES
+        try:
+            with path.open("wb") as out:
+                while (chunk := ours.recv(CHUNK)) and (room := room - len(chunk)) >= 0:
+                    out.write(chunk)
+            if room < 0:
+                faults.append(f"the {path.name} is longer than {MAX_OUTPUT_BYTES} bytes")
+        except OSError as exc:
+            faults.append(f"the host could not write the {path.name}: {type(exc).__name__}")
+        with suppress(OSError):
+            ours.shutdown(socket.SHUT_RDWR)
 
     reader = threading.Thread(target=copy, daemon=True)
     reader.start()
@@ -76,6 +91,8 @@ def copied_to(path: Path) -> Generator[socket.socket]:
     finally:
         theirs.close()
         reader.join(DRAIN_SECONDS)
+        if reader.is_alive():
+            faults.append(f"the {path.name} did not end")
         ours.close()
 
 
@@ -130,9 +147,16 @@ def launch(
     """
     given, said, warned = (folder / name for name in ("brief", "stdout", "stderr"))
     given.write_text(brief, encoding="utf-8")
+    for path in (said, warned):
+        path.touch()
+    faults: list[str] = []
     env = host_environment() | dict(extra)
     started = time.monotonic()
-    with given.open("rb") as stdin, copied_to(said) as out, copied_to(warned) as err:
+    with (
+        given.open("rb") as stdin,
+        copied_to(said, faults) as out,
+        copied_to(warned, faults) as err,
+    ):
         setup = Setup(folder, env, *(end.fileno() for end in (stdin, out, err)))
         try:
             code = asyncio.run(_wait_for(argv, timeout, setup))
@@ -140,7 +164,8 @@ def launch(
             message = f"{argv[0]} did not start: {type(exc).__name__}"
             raise CradleError(message) from exc
     wall = round(time.monotonic() - started, 1)
-    return Finished(code, said.read_bytes(), warned.read_text("utf-8", "replace"), wall)
+    stderr = warned.read_text("utf-8", "replace")
+    return Finished(code, said.read_bytes(), stderr, wall, "; ".join(faults))
 
 
 def export_files(repo: Path, sha: str, tree: Path) -> None:

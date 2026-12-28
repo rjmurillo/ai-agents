@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts.cradle import proxy
 from scripts.cradle.proxy import GatewayLog, Reply, Upstream, refusal, serving, worst_case
 from tests.cradle.cradle_helpers import STREAM, Gateway, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
@@ -56,6 +57,7 @@ def test_a_plain_model_call_may_pass(target: str) -> None:
         ("DELETE", "/v1/messages"),
         ("POST", "/v1/messages#/../models"),
         ("POST", "/v1/messages#"),
+        ("POST", "//[x"),
     ],
 )
 def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
@@ -112,7 +114,9 @@ def test_a_repeated_key_may_not_hide_a_tool() -> None:
     expect(refusal("POST", "/v1/messages", body.encode()), "passed")
 
 
-@pytest.mark.parametrize("body", [b"", b"{", b"\xff", b"[" * 200_000])
+@pytest.mark.parametrize(
+    "body", [b"", b"{", b"\xff", b"[" * 200_000, BODY.decode().encode("utf-16")]
+)
 def test_a_body_that_is_not_json_may_not_pass(body: bytes) -> None:
     expect(refusal("POST", "/v1/messages", body), "passed")
 
@@ -170,7 +174,7 @@ def test_a_call_that_waits_ends_with_the_run() -> None:
     waiting = threading.Thread(target=lambda: late.append(log.admit("claude-x", 60.0)), daemon=True)
     waiting.start()
     waiting.join(0.2)
-    log.close()
+    log.close(0)
     waiting.join(10)
     expect_equal((late, len(log.requests), log.admit("claude-x")), ([None], 1, None))
 
@@ -189,6 +193,20 @@ def test_a_reply_with_no_final_count_costs_its_worst_case() -> None:
         reply.tokens["output_tokens"] = count
         log.finish(row, status, reply)
         expect_equal(log.units, want)
+
+
+def test_a_late_reply_does_not_change_the_log_of_an_ended_run() -> None:
+    log = GatewayLog(9)
+    in_time, late = open_row(log, 1.0), open_row(log, 1.0)
+    ending = threading.Thread(target=log.close, daemon=True)
+    ending.start()
+    ending.join(0.1)
+    log.finish(in_time, 200, Reply())
+    log.close(0)
+    log.finish(late, 200, Reply())
+    log.refuse("GET", "/", "late")
+    expect_equal([row["http_status"] for row in log.requests], [200, None])
+    expect_equal(log.refused, [])
 
 
 def test_calls_in_flight_count_before_their_replies() -> None:
@@ -286,7 +304,52 @@ def test_a_dead_gateway_is_an_error_row_with_no_tokens(tmp_path: Path) -> None:
     with serving(tmp_path / "s", Upstream("127.0.0.1", port, "", GATEWAY_KEY), log):
         status, _ = send(tmp_path / "s", "POST", "/v1/messages", json.dumps(CALL).encode())
     expect_equal((status, log.requests[0]["http_status"]), (502, 502))
-    expect_equal(log.requests[0]["output_tokens"], None)
+    expect_equal((log.requests[0]["output_tokens"], log.units), (None, 0.0))
+
+
+def hang_up(server: socket.socket) -> None:
+    server.accept()[0].close()
+
+
+def test_a_gateway_that_takes_a_call_and_hangs_up_costs_the_worst_case(tmp_path: Path) -> None:
+    log = GatewayLog(9)
+    with socket.create_server(("127.0.0.1", 0)) as rude:
+        upstream = Upstream("127.0.0.1", rude.getsockname()[1], "", GATEWAY_KEY)
+        rudely = threading.Thread(target=hang_up, args=(rude,), daemon=True)
+        rudely.start()
+        with serving(tmp_path / "s", upstream, log):
+            status, _ = send(tmp_path / "s", "POST", "/v1/messages", BODY)
+    expect_equal((status, log.units), (502, worst_case(json.loads(BODY), len(BODY))))
+
+
+def knock(path: Path) -> int:
+    """Try one call.
+
+    Returns:
+        Its status, or 0 when the proxy hung up.
+    """
+    try:
+        return send(path, "POST", "/v1/messages", BODY)[0]
+    except (OSError, http.client.HTTPException):
+        return 0
+
+
+def test_too_many_callers_at_once_are_turned_away(
+    tmp_path: Path, gateway: Gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(proxy, "MAX_CALLERS", 2)
+    log, path = GatewayLog(9), tmp_path / "s"
+    idle = [socket.socket(socket.AF_UNIX) for _ in range(3)]
+    with serving(path, Upstream("127.0.0.1", gateway.port, "", GATEWAY_KEY), log):
+        for link in idle:
+            link.settimeout(10)
+            link.connect(str(path))
+        expect_equal(idle[2].recv(1), b"")
+        expect_equal([row["reason"] for row in log.refused], ["too many calls at once"])
+        for link in idle:
+            link.close()
+        wait_until(lambda: knock(path))
+    expect_equal(log.requests[0]["http_status"], 200)
 
 
 def test_a_run_cannot_exceed_its_tokens(tmp_path: Path, gateway: Gateway) -> None:

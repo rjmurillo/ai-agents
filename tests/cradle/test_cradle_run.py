@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.cradle import run, sandbox
+from scripts.cradle import run, sandbox, tree
 from scripts.cradle.proxy import GatewayLog
 from scripts.cradle.record import problems
 from scripts.cradle.run import (
@@ -22,8 +22,8 @@ from scripts.cradle.run import (
 )
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario
-from scripts.cradle.stream import Transcript
-from scripts.cradle.tree import Finished, collect_result, launch, prepare
+from scripts.cradle.stream import Transcript, read_transcript
+from scripts.cradle.tree import Finished, collect_result, copied_to, launch, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import (
@@ -202,9 +202,12 @@ def test_a_command_cannot_change_what_it_said(tmp_path: Path) -> None:
     expect_equal((done.code, done.stream), (0, b"first\n" + 3 * b"shut\n"))
 
 
+LONG_THEN_HANG = "yes 0123456789 | head -c 20000000; exec sleep 30"
+
+
 def test_a_killed_run_keeps_the_end_of_a_long_output(tmp_path: Path) -> None:
-    done = launch(["sh", "-c", "exec yes 0123456789"], "", tmp_path, 0.5)
-    expect_equal(done.code, None)
+    done = launch(["sh", "-c", LONG_THEN_HANG], "", tmp_path, 2)
+    expect_equal((done.code, done.fault), (None, ""))
     expect(len(done.stream) > len(b"0123456789\n") * 1000, "the output is short")
     whole = b"0123456789\n" * (len(done.stream) // 11 + 1)
     expect(whole.startswith(done.stream), "the output has a hole")
@@ -218,6 +221,27 @@ def test_a_long_output_arrives_whole(tmp_path: Path) -> None:
 def test_a_killed_run_keeps_its_output(tmp_path: Path) -> None:
     done = launch(["sh", "-c", "cat; echo err >&2; exec sleep 30"], "in\n", tmp_path, 0.5)
     expect_equal((done.code, done.stream, done.stderr), (None, b"in\n", "err\n"))
+
+
+def test_an_endless_output_ends_the_run_as_a_fault_of_the_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    limit = 1_000_000
+    monkeypatch.setattr(tree, "MAX_OUTPUT_BYTES", limit)
+    done = launch(["sh", "-c", "exec yes"], "", tmp_path, 30)
+    expect(done.code not in {0, None}, f"the command ran on: {done.code}")
+    expect(len(done.stream) <= limit, "the output has no limit")
+    status, why = judge_status(done, read_transcript(b""), GatewayLog(9))
+    expect_equal((status, why), ("infrastructure_error", "the stdout is longer than 1000000 bytes"))
+
+
+def test_a_copy_that_cannot_be_written_does_not_block_the_writer(tmp_path: Path) -> None:
+    faults: list[str] = []
+    with copied_to(tmp_path / "none/stdout", faults) as end:
+        end.settimeout(10)
+        with pytest.raises(BrokenPipeError):
+            end.sendall(b"x" * 50_000_000)
+    expect_equal(faults, ["the host could not write the stdout: FileNotFoundError"])
 
 
 def test_a_command_ends_with_its_own_code(tmp_path: Path) -> None:
@@ -382,6 +406,12 @@ def test_a_host_of_an_unknown_type_cannot_run(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("platform.machine", lambda: "sparc64")
     with pytest.raises(CradleError, match="sparc64"):
         sandbox.check_sandbox()
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:port", "http://[x"])
+def test_a_hub_address_that_is_no_url_is_bad_input(url: str) -> None:
+    with pytest.raises(CradleError, match="not a URL"):
+        sandbox.read_upstream({"ANTHROPIC_BASE_URL": url, "ANTHROPIC_AUTH_TOKEN": "t"})
 
 
 MIXED = '{"type": "system", "subtype": "init", "tools": ["Bash", 1], "skills": []}'

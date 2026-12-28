@@ -237,8 +237,9 @@ def test_host_files_and_processes_are_out_of_reach(box: Box, tmp_path: Path) -> 
     expect_equal(box.inside(f"find {real_home} {skip} -type f -print 2>/dev/null")[1], "")
 
 
-def test_the_host_user_has_no_name_inside(box: Box) -> None:
+def test_the_host_and_its_user_have_no_name_inside(box: Box) -> None:
     expect_equal(box.inside("id -un; id -gn; cut -d: -f1 /etc/passwd")[1], "worker\n" * 3)
+    expect_equal(box.inside("uname -n; cat /proc/sys/kernel/hostname")[1], "cradle\n" * 2)
 
 
 def test_nothing_that_the_host_runs_later_can_be_changed(box: Box) -> None:

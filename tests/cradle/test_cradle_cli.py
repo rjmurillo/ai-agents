@@ -141,6 +141,18 @@ def test_a_host_that_cannot_run_exits_with_2(
     expect_equal((cli.main(["run", KNOWN]), capsys.readouterr().err), (2, "no gateway\n"))
 
 
+def test_a_host_that_fails_exits_with_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(*_: str) -> Record:
+        message = "AF_UNIX path too long"
+        raise OSError(message)
+
+    monkeypatch.setattr(cli, "run_scenario", fail)
+    want = "the host cannot do this: AF_UNIX path too long\n"
+    expect_equal((cli.main(["run", KNOWN]), capsys.readouterr().err), (2, want))
+
+
 def test_an_unknown_scenario_exits_with_2(capsys: pytest.CaptureFixture[str]) -> None:
     expect_equal(cli.main(["run", "no-such-scenario"]), 2)
     expect("no-such-scenario" in capsys.readouterr().err, "the message does not name it")

@@ -210,6 +210,9 @@ class Sandbox(NamedTuple):
         """
         Returns:
             The command line that runs ``command`` inside the sandbox.
+
+        Raises:
+            SandboxError: There is no socket filter for this machine type.
         """
         argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session"]
         for link in ("bin", "sbin", "lib", "lib64"):
@@ -235,7 +238,10 @@ class Sandbox(NamedTuple):
             tail = [*bridge, str(gateway.port), "/opt/claude", *command[1:]]
         for name, value in env.items():
             argv += ["--setenv", name, value]
-        return guarded([*argv, "--chdir", WORK, *tail])
+        try:
+            return guarded([*argv, "--chdir", WORK, *tail])
+        except ValueError as exc:
+            raise SandboxError(str(exc)) from exc
 
 
 def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway, str]:

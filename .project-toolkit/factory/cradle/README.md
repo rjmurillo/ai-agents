@@ -32,11 +32,12 @@ effort are fixed in the command, and they match the Default row of
 `--effort` when that row changes.
 
 The worker's checkout and its caches are in the temp folder until the run ends. Set
-`TMPDIR` to a folder with room when `/tmp` is almost full.
+`TMPDIR` to a folder with room when `/tmp` is almost full. Keep that path short: it
+holds a socket, and Linux allows about 100 characters for the whole path.
 
 `grade` puts the worker's diff on the launch base, adds the tests of the real fix,
 and runs them without a network. No model takes part. It exits with 0 when each
-listed test passes.
+listed test passes, and with 1 when it rejects a record or cannot grade it.
 
 ## What a worker copy can reach
 
@@ -49,6 +50,7 @@ listed test passes.
 
 The hub is behind a proxy on the host. The proxy holds the token, passes message
 calls only, and refuses a call that makes the provider fetch a page or run a tool.
+It hangs up on a caller when 32 others are connected.
 A socket filter closes the ways that a network namespace leaves open, such as
 `AF_VSOCK` to a listener on the host.
 `tests/cradle/test_cradle_isolation.py` attacks this wall from inside, and the
@@ -74,10 +76,18 @@ Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
 - Git hooks, user-level skills, and MCP tools. The copy has none of them.
 - A verdict on a model or a brief. One run is one sample.
 - A forged input in the action log. The log leaves through a socket, which no other
-  process in the sandbox can open. A worker that takes over the Claude Code process
-  could still write there. The runner checks that the log has the same tool calls
-  as the gateway sent, by id. It does not compare what they contain.
+  process in the sandbox can open by its path. A worker that takes over the Claude
+  Code process could still write there. The kernel setting `kernel.yama.ptrace_scope`
+  stops that at 1 or more, and the sandbox does not check it. The runner checks that
+  the log has the same tool calls as the gateway sent, by id. It does not compare
+  what they contain.
+- A diff that attacks its grader. The tests run the worker's code, and that code can
+  read the repository's history, the real fix included, and can write the test
+  report. Read a diff before you trust a surprising grade.
 - A limit on memory, processes, or disk. The sandbox sets none.
+- A hidden host path. The Python environment keeps its path, so a worker can read a
+  user name there. The runner takes the home path out of the record, but not out of
+  the diff.
 
 ## Read a record
 

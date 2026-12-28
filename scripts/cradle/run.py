@@ -90,6 +90,7 @@ def judge_status(done: Finished, script: Transcript, log: GatewayLog) -> tuple[s
     broken = error and (kind == "success" or not script.actions)
     #: The first line that holds decides.
     ends = (
+        (done.fault, "infrastructure_error", done.fault),
         (done.code is None, "timed_out", f"stopped after {done.wall_seconds} s"),
         (strays, "infrastructure_error", "the stream has tool calls that the gateway never sent"),
         (log.exhausted, "budget_exhausted", "used all the model calls or tokens"),
