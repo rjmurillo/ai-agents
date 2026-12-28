@@ -17,6 +17,7 @@ import re
 import ssl
 import threading
 from collections.abc import Mapping
+from concurrent.futures import Future
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import (
@@ -57,8 +58,8 @@ UNPARSEABLE_HOST = "unparseable"
 #: Seconds a gateway gets to answer before the run stops.
 PROBE_TIMEOUT_SECONDS = 5.0
 
-#: What a proxy sends when the host behind it does not answer.
-_PROXY_GOT_NO_ANSWER = frozenset({502, 503, 504})
+#: What a proxy sends when it refuses the call or the host behind it is silent.
+_PROXY_GOT_NO_ANSWER = frozenset({407, 502, 503, 504})
 
 #: Whether each base URL answered in this process, directly or through the
 #: proxy. A run asks each one once, so a hung hub costs one timeout and not one
@@ -105,13 +106,20 @@ def url_host(raw: str) -> str:
 
 
 def usable_base_url(environ: Mapping[str, str]) -> bool:
-    """True when the base URL starts with http(s):// and names a real host."""
+    """True when the base URL starts with http(s):// and names a real host.
+
+    The host must be ASCII with no `%`. Python and Node read other hosts by
+    different rules, so the check could ask one host and the CLI call another.
+    """
     if endpoint_host(environ) == UNPARSEABLE_HOST:
         return False
     raw = environ.get(BASE_URL_ENV, "").strip()
     parts = urlsplit(raw)
+    host = parts.hostname or ""
+    if not host.isascii() or "%" in host:
+        return False
     try:
-        (parts.hostname or "").encode("idna")
+        host.encode("idna")  # an empty label or one over 63 characters
     except UnicodeError:
         return False
     # `urlsplit` drops a tab or a newline without a word, so look at the raw text.
@@ -125,13 +133,23 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def _answers(address: str, proxy: str | None, timeout: float) -> bool:
+def _speaks_tls(cause: object) -> bool:
+    """True when a TLS failure proves that the peer answered in TLS.
+
+    The CLI may trust a private CA or hold a client certificate that this
+    process does not, so an untrusted certificate or a TLS alert is a reply.
+    A plain HTTP peer on an https URL is not: the CLI cannot use it either.
+    """
+    return isinstance(cause, ssl.SSLCertVerificationError) or (
+        isinstance(cause, ssl.SSLError) and "_ALERT_" in (cause.reason or "")
+    )
+
+
+def _replies(address: str, proxy: str | None, timeout: float) -> bool:
     """True when the gateway at `address` replies. Sends no gateway credential.
 
     An open port is not a reply, because a hung hub still accepts connections.
-    A failed TLS check is a reply: the CLI may trust a private CA or hold a
-    client certificate that this process does not. Raises `ValueError` or
-    `InvalidURL` for a proxy URL that cannot be read.
+    Raises `ValueError` or `InvalidURL` for a proxy URL that cannot be read.
     """
     scheme = urlsplit(address).scheme
     opener = build_opener(ProxyHandler({scheme: proxy} if proxy else {}), _NoRedirect)
@@ -141,14 +159,32 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
         return proxy is None or exc.code not in _PROXY_GOT_NO_ANSWER
     except http.client.InvalidURL:
         raise
-    except http.client.RemoteDisconnected:
-        return False
     except http.client.HTTPException:
-        return True
+        return False
     except OSError as exc:
-        cause = exc.reason if isinstance(exc, URLError) else exc
-        return isinstance(cause, ssl.SSLError) and not isinstance(cause, ssl.SSLEOFError)
+        return _speaks_tls(exc.reason if isinstance(exc, URLError) else exc)
     return True
+
+
+def _answers(address: str, proxy: str | None, timeout: float) -> bool:
+    """`_replies` within `timeout` seconds in total.
+
+    A socket timeout starts again with each byte, and it does not cover the
+    name lookup, so the check runs in a daemon thread that this call leaves.
+    """
+    result: Future[bool] = Future()
+
+    def check() -> None:
+        try:
+            result.set_result(_replies(address, proxy, timeout))
+        except Exception as exc:  # the caller gets it from `result()`
+            result.set_exception(exc)
+
+    threading.Thread(target=check, name="gateway-check", daemon=True).start()
+    try:
+        return result.result(timeout)
+    except TimeoutError:
+        return False
 
 
 def _is_http_proxy(proxy: str | None) -> bool:
@@ -174,20 +210,16 @@ def require_reachable_gateway(
     if not usable_base_url(os.environ):
         raise GatewayUnusableError(
             f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
-            "https:// and name a host."
+            "https:// and name a host. Write a non-ASCII host in its xn-- form."
         )
     shown = endpoint_host(os.environ)
-    parts = urlsplit(os.environ[BASE_URL_ENV].strip())
-    scheme, host = parts.scheme, parts.hostname or ""
+    scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
     proxies = getproxies_environment() if child_has_proxy else {}
     proxied = (scheme in proxies or "all" in proxies) and not proxy_bypass(shown)
     proxy = proxies.get(scheme) if proxied else None
     if proxied and not _is_http_proxy(proxy):
         return
-    # HTTP needs the DNS form of the host. Without the port: IDNA reads it as
-    # part of the last label.
-    dns_shown = shown.replace(host, host.encode("idna").decode("ascii"), 1)
-    key = (f"{scheme}://{dns_shown}", proxied)
+    key = (f"{scheme}://{shown}", proxied)
     try:
         with _PROBE_LOCK:
             if key not in _ANSWERED:

@@ -200,6 +200,41 @@ def test_an_https_gateway_that_does_not_reply_is_down(
         gateway.require_reachable_gateway(timeout=0.2)
 
 
+def test_a_plain_http_peer_on_an_https_url_is_down(
+    hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
+) -> None:
+    port = replies_with(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+    hub_env.setenv("ANTHROPIC_BASE_URL", f"https://127.0.0.1:{port}")
+
+    with pytest.raises(errors.GatewayUnusableError, match="no answer from"):
+        gateway.require_reachable_gateway(timeout=1)
+
+
+def test_a_reply_that_trickles_in_does_not_extend_the_check(hub_env: pytest.MonkeyPatch) -> None:
+    """Each byte resets a socket timeout, so only a total limit stops this one."""
+    stop = threading.Event()
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def trickle() -> None:
+            peer, _ = server.accept()
+            with peer:
+                peer.recv(4096)
+                peer.sendall(b"HTTP/1.1 200")
+                while not stop.wait(0.05):
+                    peer.sendall(b" ")
+                peer.sendall(b"\r\nContent-Length: 0\r\n\r\n")
+
+        thread = threading.Thread(target=trickle, daemon=True)
+        thread.start()
+        hub_env.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.getsockname()[1]}")
+        try:
+            with pytest.raises(errors.GatewayUnusableError, match="no answer from"):
+                gateway.require_reachable_gateway(timeout=0.3)
+        finally:
+            stop.set()
+            thread.join(5)
+
+
 def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatch) -> None:
     """The CLI may trust a private CA, so this check must not refuse the run."""
 
@@ -224,6 +259,8 @@ def test_a_certificate_only_the_cli_trusts_is_a_reply(hub_env: pytest.MonkeyPatc
         "http://bad\thost:80",
         "http://a..b:80",
         "http://hub.example:port",
+        "http://my%20hub:80",
+        "http://fa\u00df.example:8443",
     ],
 )
 def test_a_url_without_a_scheme_or_host_says_why(hub_env: pytest.MonkeyPatch, url: str) -> None:
@@ -235,10 +272,11 @@ def test_a_url_without_a_scheme_or_host_says_why(hub_env: pytest.MonkeyPatch, ur
 
 _UNAUTHORIZED = b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"
 _BAD_GATEWAY = b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
+_PROXY_AUTH = b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n"
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
-@pytest.mark.parametrize("proxy_reply", [_BAD_GATEWAY, None])
+@pytest.mark.parametrize("proxy_reply", [_BAD_GATEWAY, _PROXY_AUTH, None])
 def test_a_hub_the_proxy_cannot_reach_is_down(
     hub_env: pytest.MonkeyPatch,
     closed_port: int,
@@ -273,18 +311,8 @@ def test_an_unreadable_proxy_url_fails_without_its_password(
     assert excinfo.value.__suppress_context__
 
 
-@pytest.mark.parametrize(
-    ("host", "dns_name"),
-    [
-        ("b\u00fccher.example", "xn--bcher-kva.example"),
-        ("b\u00fccher", "xn--bcher-kva"),
-        ("h" * 63, "h" * 63),
-        ("[::1]", "[::1]"),
-    ],
-)
-def test_the_check_uses_the_dns_name_of_the_host(
-    hub_env: pytest.MonkeyPatch, host: str, dns_name: str
-) -> None:
+@pytest.mark.parametrize("host", ["xn--fa-hia.example", "h" * 63, "[::1]"])
+def test_the_check_asks_the_host_the_cli_calls(hub_env: pytest.MonkeyPatch, host: str) -> None:
     checks: list[str] = []
 
     def answer(address: str, _proxy: str | None, _timeout: float) -> bool:
@@ -296,7 +324,7 @@ def test_the_check_uses_the_dns_name_of_the_host(
 
     gateway.require_reachable_gateway()
 
-    assert checks == [f"https://{dns_name}:8443"]
+    assert checks == [f"https://{host}:8443"]
 
 
 def test_a_hub_that_answers_through_the_proxy_passes(

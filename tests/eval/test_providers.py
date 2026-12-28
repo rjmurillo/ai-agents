@@ -268,10 +268,11 @@ def test_openai_provider_empty_base_url_still_caches(
     assert sent["prompt_cache_options"] == {"mode": "explicit"}
 
 
-def test_openai_factory_names_default_endpoint_for_empty_base_url(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_openai_factory_names_default_endpoint_for_blank_base_url(
+    monkeypatch: pytest.MonkeyPatch, blank: str
 ) -> None:
-    monkeypatch.setenv("OPENAI_BASE_URL", "")
+    monkeypatch.setenv("OPENAI_BASE_URL", blank)
 
     provider = _providers.resolve_provider("openai")
 

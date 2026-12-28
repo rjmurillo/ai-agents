@@ -343,6 +343,7 @@ def test_the_catch_rate_cost_note_leaves_resumed_rows_out(gateway_env: pytest.Mo
     [
         ("openai", {}, "api.openai.com"),
         ("openai", {"OPENAI_BASE_URL": ""}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": "   "}, "api.openai.com"),
         ("openai", {"OPENAI_BASE_URL": "http://127.0.0.1:8319/v1"}, "127.0.0.1:8319"),
         ("copilot-api", {"COPILOT_API_BASE_URL": "https://u:pw@hub.example/v1"}, "hub.example"),
         ("copilot-api", {}, None),

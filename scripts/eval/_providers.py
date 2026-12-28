@@ -148,14 +148,14 @@ def _make_openai() -> EvalProvider:
     # Same Any boundary the Copilot factory pins: `_http_providers` is a flat
     # sibling module, so its classes resolve to Any. Bind the contract here.
     configured = os.environ.get("OPENAI_BASE_URL")
-    custom_base_url = configured or None
+    custom_base_url = (configured or "").strip() or None
     provider: EvalProvider = _OpenAICompatibleProvider(
         name="openai",
         provider_label="OpenAI",
         key_names=["OPENAI_API_KEY"],
-        # Set but empty means "use the default", yet the SDK reads the empty
+        # Set but blank means "use the default", yet the SDK reads the blank
         # variable itself when base_url is None, so name the endpoint here.
-        base_url=OPENAI_API_BASE_URL if configured == "" else custom_base_url,
+        base_url=custom_base_url or (None if configured is None else OPENAI_API_BASE_URL),
         # A custom base URL may be a proxy or compatible server that rejects
         # unknown request fields, so explicit caching is first-party only.
         explicit_prompt_cache=custom_base_url is None,
