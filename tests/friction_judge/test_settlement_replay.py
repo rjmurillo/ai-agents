@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from scripts.friction_judge import __main__ as judge
-from scripts.friction_judge import cycle, ledger, settlements
+from scripts.friction_judge import cycle, ledger, recurrence, settlements
 from scripts.friction_judge.findings import MAX_IDS, issue_body, read_findings, write_findings
 from scripts.friction_judge.github_io import GitHubError
 from tests.friction_judge.conftest import make_finding
@@ -19,6 +19,7 @@ from tests.friction_judge.fake_github import (
     LEDGER_TITLE,
     FakeGitHub,
     cycle_record,
+    recurrence_state,
 )
 from tests.lib.expectations import expect, expect_equal
 
@@ -114,6 +115,7 @@ def replay(run_dir: Path, monkeypatch: pytest.MonkeyPatch):
     meta["window_end"] = "2026-12-20T00:00:00Z"
     write_findings(run_dir / "findings.json", [], meta)
     (run_dir / "samples.json").write_text("[]", encoding="utf-8")
+    recurrence.write_state(run_dir, recurrence_state())
     verdicts = run_dir / "verdicts.json"
     verdicts.write_text("[]", encoding="utf-8")
     github = SettlementGitHub()

@@ -55,8 +55,8 @@ threshold, `sampling_rate` and `max_sessions` bound the cost, `model` names the
 judge model, and `self_improvement` stays `false` (the judge proposes no rubric
 edits). The ingest step reads the label table from the rubric front matter and
 refuses a verdict whose label is not in the table or whose `score` differs from
-its label's score. The label's score decides pass or fail. A verdict below the
-passing score becomes a finding that carries the score and the reason.
+its label's score. The label's score decides pass or fail. Each failing verdict
+names one rubric `pattern`, or `other`: see [pattern counts](pattern-counts.md).
 
 ## Factory director source
 
@@ -151,7 +151,8 @@ judge adds. Do not copy the schema here.
   | Hub failover | the retried requests | the requests in the window to that provider |
   | Hub spend anomaly | the anomalous sessions | the sessions in the window for that client |
   | Transcripts | the sessions that show the failure | the sessions the scan read in the window |
-  | Scorer | the sessions that show the pattern | the distinct sessions that scorer judged this cycle |
+  | Scorer, named pattern | the distinct sessions that show the pattern in the [count window](pattern-counts.md) | the distinct sessions that scorer judged in the same window |
+  | Scorer, `other` | the sessions that show the incident this cycle | the distinct sessions that scorer scored this cycle, with a judgment or not |
 
   The hub reader runs two extra queries per scan: the request count per
   provider in the window, and the session count per client when spend
@@ -172,10 +173,10 @@ judge adds. Do not copy the schema here.
   | Actions | `codebase` | workflow path |
   | Transcripts, `agent-requirements` | `AGENTS.md and rules` | tool name |
   | Transcripts, `agent-tool` | `codebase` | tool name |
-  | Scorer, `agent-prior-run` | `skill files` | stage |
-  | Scorer, `agent-requirements` | `AGENTS.md and rules` | stage |
-  | Scorer, `agent-tool` | `codebase` | stage |
-  | Scorer, `model-provider` | `model routing` | stage |
+  | Scorer, `agent-prior-run` | `skill files` | the pattern's fix, or the stage for `other` |
+  | Scorer, `agent-requirements` | `AGENTS.md and rules` | the pattern's fix, or the stage for `other` |
+  | Scorer, `agent-tool` | `codebase` | the pattern's fix, or the stage for `other` |
+  | Scorer, `model-provider` | `model routing` | the pattern's fix, or the stage for `other` |
   | Filed by hand: a factory run past the [retry budget](../../factory/dispatcher/dispatcher.md#retry-budget), a rule defect, not a worker defect | `factory definition` | `.project-toolkit/factory/dispatcher/dispatcher.md` |
 - **No state in the body.** The body carries no blocker and no state word, in
   prose or in an HTML comment. The one comment is the identity line
@@ -189,11 +190,11 @@ judge adds. Do not copy the schema here.
 
 ## Filing gate
 
-`file` renders every body that it would create, then runs the friction skill's
-`validate` on each one before the first create. It runs the same check on a dry
-run. When any body fails, the judge creates nothing, writes an incomplete
+`file` renders every body that it would create or replace, then runs the friction
+skill's `validate` on each one before the first write. It runs the same check on a dry
+run. When any body fails, the judge writes nothing to GitHub, writes an incomplete
 `filing.json`, and exits 1. The error lists each finding key with its errors.
-A finding that is a duplicate or a held possible duplicate has no body to
+A held possible duplicate, or a duplicate that is not a pattern, has no body to
 check. Each issue gets the labels that the validator returns: `friction`, and
 `friction:unmeasured` when its cost is unmeasured.
 
@@ -210,7 +211,7 @@ when a source was unreachable. Recovery is unchanged.
 evidence. The judge can read existing version 2 files and writes version 3.
 Use a fresh run directory after rolling back to an earlier judge so it never
 files a version 3 finding with missing evidence. `ingest`, `file`, and `record`
-refuse unsupported versions (exit 2).
+refuse unsupported versions (exit 2), and `ingest` does so for `recurrence.json`.
 
 Record the rollback start in UTC in the judge task thread. On restoration,
 review T3 receipts from the last settlement-aware cycle's window end through
@@ -232,8 +233,8 @@ The judge keeps no state on the host that runs it.
   client names, and scorer incidents before they become part of a finding key.
 - Cycle records: comments on the open issue titled `Friction judge ledger`
   (label `friction-judge`). Each record holds the window, source states, new and
-  duplicate issues, the scan cost in tokens, the token-measured friction, and
-  the cadence decision. Nobody needs to read it; the judge reads it. The judge
+  duplicate issues, the scan cost in tokens, the token-measured friction, the scored
+  sessions, and the cadence decision. Only the judge needs to read it. The judge
   reads only comments by the ledger issue's author, so a forged comment cannot
   stop the loop or change its cadence. For ordinary findings, the ledger
   remembers runner-named duplicates without a key marker. Later cycles skip
@@ -246,14 +247,13 @@ The judge keeps no state on the host that runs it.
 ## What leaves the host
 
 This repository is public. Issues and ledger comments carry finding keys,
-record ids (session, run, and request ids), counts, timestamps, status codes,
-and the first line of a recurring tool error. The scorer agent reads a
-condensed session (prompts, tool calls, and errors, each cut short) and returns
-a reason that names the waste. Before text reaches GitHub, the judge removes
+record ids (session, run, and request ids), counts, timestamps, status codes, the
+first line of a recurring tool error, and, for the pattern `other`, the incident name
+and suspected cause. The scorer agent reads a condensed session (prompts, tool calls,
+and errors, each cut short) and returns a reason that names the waste. Before text reaches GitHub, the judge removes
 home directories and the secret shapes that `scripts/failure_classifier`
 redacts (private keys, authorization headers, API tokens, JWTs, and passwords
-in URLs or command flags). Those filters match known
-shapes only. Confidential text in another shape, for example an internal host
+in URLs or command flags). Those filters match known shapes only. Confidential text in another shape, for example an internal host
 name in an error line, can reach a public issue. The duplicate search also
 sends a finding's search terms to GitHub search before it files, including in
 a dry run. Run the judge only on factory sessions whose content may be public.
@@ -267,9 +267,9 @@ it does not fail the cycle.
 ## Loop rules
 
 - **Cadence.** `cadence.initial_minutes` is the starting interval. Two
-  consecutive cycles that file no new issue multiply the interval by
-  `backoff_factor`, up to `max_minutes`. A cycle that files a new issue
-  restores the initial interval. The judge never files a finding to keep the
+  consecutive cycles without new friction multiply the interval by `backoff_factor`,
+  up to `max_minutes`. New friction (a new issue, or a pattern in `recurred`) restores
+  the initial interval. The judge never files a finding to keep the
   loop busy.
 - **Abort.** A cycle aborts when the transcripts and the hub are both
   unavailable (no route to thread records), when Actions and the hub are both
