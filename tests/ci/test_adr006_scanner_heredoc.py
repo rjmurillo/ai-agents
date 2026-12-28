@@ -249,6 +249,21 @@ class TestCodeThatBashRunsStaysVisible:
         before = (r"echo $$'a\'", "echo '", r"usage: <<\EOF", "'")
         assert _violates(*before, *_LIVE, r"cat <<\EOF", "EOF")
 
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "echo '${v%' <<'A' # '}'",
+            "echo '${v%' <<'A' # ${v%'x'}",
+            r"echo \${v%' '<<'A' # '}'",
+            """echo "$${v%'"'x'<<'A' # '}" """,
+            "echo $${v <<'A' }",
+            """echo "$$(" <<'A' ")" """,
+        ],
+    )
+    def test_an_expansion_that_is_only_text(self, line: str) -> None:
+        """The ``<<'A'`` is live, so the ``<<'B'`` is body text and opens nothing."""
+        assert _violates(line, "text <<'B'", "A", *_LIVE, "cat <<'B'", "B")
+
     @pytest.mark.parametrize("keyword", ["if", "while", "until"])
     def test_a_case_as_a_condition_in_a_substitution(self, keyword: str) -> None:
         """The body ends at ``EOF)``, not at the ``EOF`` of the second heredoc."""

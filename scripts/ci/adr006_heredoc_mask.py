@@ -56,6 +56,10 @@ _CASE_AFTER_KEYWORD = re.compile(
 # Its lexed line then ends at that ``)``.
 _COMMENT_AFTER_PAREN = re.compile(r"\)#.*`")
 
+# Bash reads ``$$`` as the process ID, and what follows as a plain quote, brace, or paren.
+# The lexer takes the second ``$`` for the start of ``$'``, ``${``, or ``$(``.
+_TEXT_AFTER_PROCESS_ID = re.compile(r"\$\$['{(]")
+
 # Bash splits words at spaces and tabs only. The lexer also splits at a no-break space.
 _ODD_SPACE = re.compile(r"[^\S \t]")
 
@@ -83,13 +87,27 @@ class _Openers(deque[Any]):
         self.in_backticks |= _lexer._MODE_TICK in self._stack
 
 
-def _hide_pattern_quotes(line: str) -> str:
-    """Replace the quoted text in ``${v%'"'}`` patterns, keeping the line length."""
+def _opens_expansion(before: str, stack: Sequence[str]) -> bool:
+    """True when a ``${`` after ``before`` is live, not text in a string or a comment."""
+    outside, inside = list(stack), list(stack)
+    _lexer._lex_line(before, outside, deque())
+    _lexer._lex_line(before + "${", inside, deque())
+    return len(inside) > len(outside)
 
-    def _hide(match: re.Match[str]) -> str:
-        return _SINGLE_QUOTED.sub(lambda quoted: "_" * len(quoted[0]), match[0])
 
-    return _PATTERN_EXPANSION.sub(_hide, line)
+def _hide_pattern_quotes(line: str, stack: Sequence[str]) -> str:
+    """Replace the quoted text in ``${v%'"'}`` patterns, keeping the line length.
+
+    ``stack`` is the lexer state before ``line``.
+    """
+    start = 0
+    while match := _PATTERN_EXPANSION.search(line, start):
+        start = match.start() + len("${")
+        if _opens_expansion(line[: match.start()], stack):
+            hidden = _SINGLE_QUOTED.sub(lambda quoted: "_" * len(quoted[0]), match[0])
+            line = line[: match.start()] + hidden + line[match.end() :]
+            start = match.end()
+    return line
 
 
 def _continues(line: str, lexed: str) -> bool:
@@ -149,7 +167,7 @@ def _is_misread(line: str, lexed: str, joined: bool) -> bool:
     return bool(
         (joined and line.startswith("#"))
         or _ESCAPED_SPACE_HASH.search(line)
-        or "$$'" in line  # bash: the process ID and a string; lexer: ``$'...'``
+        or _TEXT_AFTER_PROCESS_ID.search(line)
         or (lexed.endswith(")") and _COMMENT_AFTER_PAREN.search(line))
         or _CASE_AFTER_KEYWORD.search(lexed)
         or _ODD_SPACE.search(lexed)
@@ -213,18 +231,18 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     plain word, the opener sits in backticks or after an open ``((`` or ``$((``, a quoted
     ``${`` spans lines, or a quote is still open at the block end. The same holds for text
     that the lexer misreads: ``a\\ #b``, ``if case``, ``a[1<<2]=3``, ``$[1<<2]``,
-    ``$$'a'``, a no-break space outside quotes, and a comment joined to a ``)`` inside
+    ``$$'a'``, ``$${a``, a no-break space outside quotes, and a comment joined to a ``)`` inside
     backticks.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
-    text = [_hide_pattern_quotes(line[margin:]) for line in lines]
+    text = [line[margin:] for line in lines]
     stack: list[str] = []
     pending = _Openers(stack)
     index = 0
     joined = False
     while index < len(text):
-        line = text[index]
+        line = _hide_pattern_quotes(text[index], stack)
         unread = _has_unread_opener(line, stack)
         lexed = _lexer._lex_line(line, stack, pending)
         index += 1
