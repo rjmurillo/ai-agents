@@ -66,6 +66,7 @@ import _transport_record as transports
 # sibling eval scripts; the call boundary is the only network surface and is
 # the sole thing tests mock.
 # ---------------------------------------------------------------------------
+from _anthropic_api import DEFAULT_MODEL
 from _anthropic_api import call_api as _call_api
 from _anthropic_api import load_api_key_for_selected_provider as _load_api_key_for_selected_provider
 from _eval_common import (
@@ -92,10 +93,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
 REPORTS_DIR = REPO_ROOT / "evals" / "reports"
 
-# Aligned with scripts/eval/eval-agent-vs-baseline.py DEFAULT_MODEL and the
-# canonical pricing table in scripts/eval/_eval_common.py
-# (MODEL_PRICING_RATES_USD_PER_1K_TOKENS).
-DEFAULT_MODEL = "claude-sonnet-4-6"
 RATE_LIMIT_SLEEP_SEC = 1.0  # fixed inter-call delay; matches eval-knowledge-integration.py
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 

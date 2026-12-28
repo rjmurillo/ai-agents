@@ -44,11 +44,10 @@ from typing import Any, TypedDict, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _anthropic_api import call_api, load_api_key_for_selected_provider
+from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
 from _transport_record import reported_transport
 
-DEFAULT_MODEL = "claude-sonnet-4-5"  # Released model id; 4.6 is a newer variant.
 DEFAULT_TRIALS = 5
 ALPHA = 0.05
 BASE_REF = "main"

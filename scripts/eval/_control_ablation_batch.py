@@ -25,7 +25,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from _control_ablation import CONTROL_NAMES, ControlFiles, is_control_name
+import _control_ablation as ablation
 from _control_ablation_history import TaskSource
 from _control_ablation_tasks import ControlAblationConfigError, Task
 from _run_changes import path_safe
@@ -94,7 +94,7 @@ def runner_state(repo_root: Path) -> dict[str, object]:
     }
 
 
-def control_manifest(control: ControlFiles) -> dict[str, object]:
+def control_manifest(control: ablation.ControlFiles) -> dict[str, object]:
     return {
         "context_bytes": control.context_bytes,
         "files": {path: sha256_text(text) for path, text in sorted(control.files.items())},
@@ -107,7 +107,7 @@ def build_provenance(
     tasks_file: Path,
     payload: Mapping[str, Any],
     sources: Mapping[str, TaskSource],
-    controls: Mapping[str, ControlFiles],
+    controls: Mapping[str, ablation.ControlFiles],
     model: str,
     pass_env: Sequence[str],
     max_cost_usd: float | None,
@@ -346,13 +346,17 @@ def refuse_recorded_cells(
     control_names: Sequence[str],
     tasks: Sequence[Task],
     repeats: range,
+    model: str | None = None,
 ) -> None:
     """Refuse a batch that would append a (task, repeat) its records already hold.
 
     Records append, so a rerun into the same `--output-dir` would duplicate a
     cell and `eval_durable_outcome.py` would refuse the file. Resume with
-    `--only-tasks` and `--start-repeat` instead.
+    `--only-tasks` and `--start-repeat` instead. With `model`, it also refuses
+    records of another model, which that script would refuse after the spend.
     """
+    if model is not None:
+        _refuse_other_model(output_dir, model)
     planned = {(task.id, repeat) for task in tasks for repeat in repeats}
     for name in control_names:
         path = output_dir / records_filename(name)
@@ -364,6 +368,43 @@ def refuse_recorded_cells(
             raise ControlAblationConfigError(
                 f"{path} already records {clash}; use a new --output-dir or --start-repeat"
             )
+
+
+def _batch_record_files(output_dir: Path) -> list[Path]:
+    """List the records files a batch wrote, also for controls this run leaves out.
+
+    A copy an operator keeps beside them (`records-reduced-backup.jsonl`) is not one.
+
+    Returns:
+        The files that exist.
+    """
+    fixed = [output_dir / records_filename(name) for name in sorted(ablation.CONTROL_NAMES)]
+    minus = sorted(output_dir.glob(f"records-{path_safe(ablation.MINUS_PREFIX)}*.jsonl"))
+    return [path for path in [*fixed, *minus] if path.is_file()]
+
+
+def _refuse_other_model(output_dir: Path, model: str) -> None:
+    """Stop a resume that would mix two models in one batch.
+
+    The default model can change between a batch and its resume (issue #7652).
+
+    Raises:
+        ControlAblationConfigError: A saved row names another model.
+    """
+    for path in _batch_record_files(output_dir):
+        for row in record_rows(path):
+            raw = row.get("config")
+            config = raw if isinstance(raw, dict) else {}
+            control = config.get("control")
+            if isinstance(control, str) and records_filename(control) != path.name:
+                continue  # a copy of a `minus:` file under another name
+            recorded = config.get("model")
+            if recorded != model:
+                message = (
+                    f"{path} records model {recorded}, not {model}; "
+                    "pass that model as --model, or use a new --output-dir"
+                )
+                raise ControlAblationConfigError(message)
 
 
 def record_rows(path: Path) -> Iterator[dict[str, object]]:
@@ -408,11 +449,11 @@ def requested_controls(raw: str) -> list[str]:
     names = [name.strip() for name in raw.split(",") if name.strip()]
     if not names:
         raise ControlAblationConfigError("--controls must name at least one control")
-    unknown = [name for name in names if not is_control_name(name)]
+    unknown = [name for name in names if not ablation.is_control_name(name)]
     if unknown:
         raise ControlAblationConfigError(
             f"--controls names unknown control(s) {unknown}; "
-            f"expected one of {sorted(CONTROL_NAMES)} or minus:<path>"
+            f"expected one of {sorted(ablation.CONTROL_NAMES)} or minus:<path>"
         )
     return names
 

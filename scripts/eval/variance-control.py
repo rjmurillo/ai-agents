@@ -43,11 +43,11 @@ if str(REPO_ROOT) not in sys.path:
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
+from _anthropic_api import DEFAULT_MODEL
 from _eval_api_adapter import AnthropicAPIAdapter
 from _scoring_engine import extract_verdict, verdict_matches
 from _transport_record import reported_transport
 
-DEFAULT_MODEL = "claude-sonnet-4-6"
 DEFAULT_REPS = 20
 
 # Mirrors OUTPUT_SHAPE_SUFFIX in eval-agent-vs-baseline.py so the model leads

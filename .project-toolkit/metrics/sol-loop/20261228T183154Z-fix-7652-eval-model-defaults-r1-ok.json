@@ -1,0 +1,64 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7652-eval-model-defaults",
+  "completes": "20261228T182924Z-fix-7652-eval-model-defaults-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "9706a8b3c742116a1505ebbbb0739c824c5e6c34c38bc58629b9f483c2196e43",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The repository-wide AST guard scans unrelated constants and misses computed defaults",
+        "file": "tests/eval/test_anthropic_model_default.py",
+        "fix": "Keep the panel check and assert the effective defaults at the changed runners\u2019 entry points. Drop the scanner and its self-tests.",
+        "id": "S2",
+        "line": 104,
+        "repro": "`_default_model_literals` flags `EXAMPLE_MODEL = \"claude-sonnet-5\"` even when unused, and misses `DEFAULT_MODEL = \"claude-\" + \"sonnet-5\"`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The issue reference gives the amendment date as the issue date",
+        "file": ".project-toolkit/architecture/ADR-058-agent-eval-discipline.md",
+        "fix": "Use the issue\u2019s creation date or omit the date.",
+        "id": "S3",
+        "line": 491,
+        "repro": "`gh issue view 7652 --repo rjmurillo/ai-agents --json createdAt` returns `2026-11-26T01:20:48Z`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Resuming a run started under the old default can mix models across variants and label the report with the new model",
+      "evidence": "55bc3e4dd04573e4b0227334b3f33c8dbc50b204: test_resume_refuses_to_mix_models",
+      "file": "scripts/eval/eval-agent-vs-baseline.py",
+      "fix": "Reject saved successful records whose model differs from the planned model before making any calls. Tell the operator to specify the recorded model or start a new run.",
+      "id": "S1",
+      "line": 863,
+      "outcome": "fixed",
+      "repro": "With the stubbed adapter, start with `--model claude-sonnet-4-6`, interrupt after the first successful call, then resume without `--model`. The runner exits 0, records the agent on `claude-sonnet-4-6` and the baseline on `claude-sonnet-5-5`, and labels the report `claude-sonnet-5-5`",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "4ae27f31c6819007337b34dc9040c0796619bc8c",
+  "key": "fix/7652-eval-model-defaults",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T18:31:54Z",
+  "verdict": "CHANGES"
+}

@@ -6,6 +6,7 @@ Offline only: the Anthropic HTTP layer is exercised through a monkeypatched
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import sys
@@ -13,6 +14,8 @@ from pathlib import Path
 from types import TracebackType
 
 import pytest
+
+from tests.lib.expectations import expect, expect_equal
 
 # scripts/eval must be on sys.path so `_anthropic_api` resolves
 # (mirrors tests/eval/test_providers.py).
@@ -23,6 +26,7 @@ sys.path.insert(0, str(_EVAL_DIR))
 try:
     import _anthropic_api
     import _eval_common
+    import _model_panel_core
 
     # verify_model_available lazily does `from _providers import ...` at
     # runtime. Import it here so it is cached in sys.modules and resolves
@@ -60,6 +64,85 @@ def test_default_model_is_live_id() -> None:
 def test_default_model_is_priced() -> None:
     # The default MUST have a pricing row so cost estimation never KeyErrors.
     assert _anthropic_api.DEFAULT_MODEL in _eval_common.MODEL_PRICING_RATES_USD_PER_1K_TOKENS
+
+
+#: Ids the CLIProxy hub answered with HTTP 400 on 2026-12-28 (issue #7652).
+_REJECTED_IDS = {
+    "claude-haiku-4-5",
+    "claude-opus-4-8",
+    "claude-sonnet-4-5",
+    "claude-sonnet-4-6",
+    "claude-sonnet-5",
+}
+
+_SHARED_DEFAULT_RUNNERS = [
+    "eval-agent-vs-baseline.py",
+    "eval-model-sweep.py",
+    "eval-oneshot-vs-shipped.py",
+    "eval-reviewer-asymmetry.py",
+    "eval-skill-overlap.py",
+    "eval_control_ablation.py",
+    "eval_runtime_parity.py",
+    "eval_skill_router.py",
+    "variance-control.py",
+]
+
+
+def _default_model_literals(source: str) -> set[str]:
+    """Collect the strings given to a `*MODEL*` constant or to an argparse `default=`.
+
+    Returns:
+        Each distinct value.
+    """
+    values: list[ast.expr | None] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [name.id for t in targets for name in ast.walk(t) if isinstance(name, ast.Name)]
+            if any("MODEL" in name for name in names):
+                value = node.value
+                values.extend(value.elts if isinstance(value, ast.Tuple) else [value])
+        elif isinstance(node, ast.keyword) and node.arg == "default":
+            values.append(node.value)
+    return {v.value for v in values if isinstance(v, ast.Constant) and isinstance(v.value, str)}
+
+
+@pytest.mark.parametrize("path", sorted(_EVAL_DIR.glob("*.py")), ids=lambda path: path.name)
+def test_no_runner_defaults_to_a_rejected_id(path: Path) -> None:
+    expect(
+        not _default_model_literals(path.read_text(encoding="utf-8")) & _REJECTED_IDS,
+        'unexpected: _default_model_literals(path.read_text(encoding="utf-8")) & _...',
+    )
+
+
+def test_the_default_panel_names_no_rejected_id() -> None:
+    models = {tier.model for tier in _model_panel_core.default_panel().tiers}
+    expect(not models & _REJECTED_IDS, "unexpected: models & _REJECTED_IDS")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'DEFAULT_MODEL = "claude-sonnet-5"',
+        'MODEL, EFFORT = "claude-sonnet-5", "high"',
+        'DEFAULT_MODEL: str = "claude-sonnet-5"',
+        'parser.add_argument("--model", default="claude-sonnet-5")',
+    ],
+)
+def test_the_default_scan_finds_a_rejected_id(source: str) -> None:
+    expect_equal(_default_model_literals(source) & _REJECTED_IDS, {"claude-sonnet-5"})
+
+
+@pytest.mark.parametrize("name", _SHARED_DEFAULT_RUNNERS)
+def test_runner_imports_the_shared_default(name: str) -> None:
+    tree = ast.parse((_EVAL_DIR / name).read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "_anthropic_api"
+        for alias in node.names
+    }
+    expect("DEFAULT_MODEL" in imported, '"DEFAULT_MODEL" is missing from imported')
 
 
 def test_call_api_default_model_is_shared_constant() -> None:

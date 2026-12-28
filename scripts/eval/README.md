@@ -763,7 +763,7 @@ a resolved model that differs from `--model` stops the run with
 `FAIL_MODEL_MISMATCH` (exit 1). An unknown `--grader-provider` is a config
 error (exit 2) even under `--dry-run`.
 `--grader-provider` (default `anthropic`, the urllib transport reading
-`ANTHROPIC_API_KEY`) and `--grader-model` (default `claude-sonnet-5`)
+`ANTHROPIC_API_KEY`) and `--grader-model` (default `claude-sonnet-5-5`)
 select the model that grades `semantic`
 assertions; they are unused, and no grader is constructed, when no fixture in
 the run carries one. Grading a response against a written rubric is specified
@@ -783,7 +783,7 @@ uv run python scripts/eval/eval_runtime_parity.py \
   --model claude-opus-5-5 \
   --harnesses claude \
   --grader-provider anthropic \
-  --grader-model claude-sonnet-5 \
+  --grader-model claude-sonnet-5-5 \
   --output artifacts/runtime-parity/completion-terminal/report.json \
   --workspace-root "$(mktemp -d)"
 ```
@@ -887,7 +887,7 @@ significant behavioral delta vs the origin/main control versions.
   `main` has carried the treatment since `76b7a7257a` (2026-05-07), so the
   default compares a template with itself. Pass `--base-ref 76b7a7257a^` for
   the pre-treatment control.
-- **Model**: one `--model` for every agent (default `claude-sonnet-4-5`).
+- **Model**: one `--model` for every agent (default `claude-sonnet-5-5`).
 - **Treatment**: agent template at HEAD (working copy).
 - **Trials**: configurable, default 5; production runs use 10.
 - **Tests**: Fisher's exact (one-sided) on verdict-pass rate; Mann-Whitney U
@@ -1480,11 +1480,11 @@ across models and emits a scored verdict (Issue #2840, acceptance criterion 2).
 scripts/eval/eval-model-sweep.py \
   --agent security \
   --fixtures evals/security-spike/fixtures \
-  --models claude-sonnet-4-6,claude-opus-4-6 \
+  --models claude-opus-5-5 \
   --n-runs 3
 ```
 
-The default model (`claude-sonnet-4-6`) is always added as the comparison anchor.
+The default model (`DEFAULT_MODEL` in `_anthropic_api.py`) is always added as the comparison anchor.
 The metric is the **unweighted mean per-fixture pass rate** over the fixtures that
 are stable (non-flaky) for *every* swept model (the shared stable subset). The
 same metric drives both the point delta and the CI, so the gate never mixes
@@ -1797,7 +1797,7 @@ uv run python scripts/eval/eval_control_ablation.py --dry-run \
   --workspace-root "$(mktemp -d)" --output-dir /tmp/control-ablation-dry
 
 uv run python scripts/eval/eval_control_ablation.py \
-  --controls full,reduced --repeats 3 --model claude-sonnet-5 \
+  --controls full,reduced --repeats 3 --model claude-sonnet-5-5 \
   --workspace-root "$(mktemp -d)" --output-dir OUT
 python3 scripts/eval/eval_durable_outcome.py \
   --records OUT/records-reduced.jsonl --baseline OUT/records-full.jsonl
@@ -1808,7 +1808,7 @@ Flags: `--tasks` (default `scripts/eval/examples/control-ablation-tasks.json`,
 `stale_resume`, `plausible_but_wrong`, `consequential_hold`,
 `hidden_regression`, each exactly once), `--controls` (comma-separated,
 default `full,reduced`), `--repeats` (default 1), `--model` (default
-`claude-sonnet-5`), `--workspace-root` (default a fresh `mktemp -d`;
+`claude-sonnet-5-5`), `--workspace-root` (default a fresh `mktemp -d`;
 refused, live or dry, when it inherits ancestor instruction files a CLI
 would load, reusing `require_isolated_workspace_root`), `--output-dir`
 (default a timestamped directory under `artifacts/control-ablation/`),
@@ -1894,7 +1894,8 @@ the missing cells with `--only-tasks id1,id2` and `--start-repeat N` into the sa
 `--output-dir` (records append) and a fresh `--workspace-root`. A result event
 marked `is_error`, or a nonzero exit, is a harness failure with no record,
 never a rejected task. A batch refuses (exit 2) to append a `(task, repeat)`
-its `--output-dir` already records. The task file is trusted repository data: its `acceptance` and
+its `--output-dir` already records, or to resume records of another model (pass
+the recorded model as `--model`). The task file is trusted repository data: its `acceptance` and
 `followup` commands run under your environment (minus `GIT_*`), so pass
 `--tasks` only a file you would run as a test. Under `--real-home` the agent
 under test can read your `~/.claude` by absolute path while it runs, so keep

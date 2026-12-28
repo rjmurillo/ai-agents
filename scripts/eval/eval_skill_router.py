@@ -16,7 +16,8 @@ each VARIANT in {before, after}, the scorer:
        - after  : the working-tree file (the rewritten description)
   2. Builds a router prompt that lists ONLY the candidate descriptions plus the
      user query, and instructs the model to reply with EXACTLY one candidate name.
-  3. Calls the Anthropic Messages API (model claude-sonnet-4-6, temperature 0).
+  3. Calls the Anthropic Messages API (model `_anthropic_api.DEFAULT_MODEL`, temperature 0
+     where the model still accepts it).
   4. Parses the chosen skill and scores it against the fixture's `correct` field.
 
 A candidate name resolves to a skill file `.claude/skills/<name>/SKILL.md` or, if
@@ -67,7 +68,7 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
-from _anthropic_api import call_api, load_api_key_for_selected_provider
+from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
 from _transport_record import reported_transport
 
@@ -81,7 +82,7 @@ from scripts.hook_utilities.frontmatter_block import (  # noqa: E402
     split_frontmatter,
 )
 
-MODEL = "claude-sonnet-4-6"
+MODEL = DEFAULT_MODEL
 # Immutable first-parent of the #2127 merge commit (817e466f8).
 # This is the exact state of main the instant before #2127 landed.
 # Do NOT change this to a branch name: a moving ref makes both arms

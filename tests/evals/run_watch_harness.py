@@ -31,7 +31,7 @@ finally:
         sys.path.remove(str(EVAL_DIR))
 
 watch_mod = cli_mod.run_watch
-SONNET = "claude-sonnet-4-6"
+SONNET = cli_mod.DEFAULT_MODEL
 HAIKU = "claude-haiku-4-5"
 RUN_ID = "live-1"
 
