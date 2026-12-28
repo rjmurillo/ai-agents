@@ -283,8 +283,8 @@ def test_the_link_step_bound_fails_when_each_path_run_rescans_the_line(unit):
 
 @pytest.mark.parametrize(
     "line",
-    ["[" * 200_000, "a" * 200_000, "[x](a" * 40_000, '[x](a "' * 30_000],
-    ids=["brackets", "path-run", "open-links", "open-titles"],
+    ["[" * 200_000, "a" * 200_000, "[x](a" * 40_000, '[x](a "' * 30_000, "[x](<a " * 30_000],
+    ids=["brackets", "path-run", "open-links", "open-titles", "open-angles"],
 )
 def test_link_and_path_parsing_is_linear_on_a_hostile_line(line):
     # Clock kept: a line of brackets, a path-like run and unclosed links stay linear. No count

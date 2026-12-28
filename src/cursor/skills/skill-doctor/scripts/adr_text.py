@@ -288,8 +288,12 @@ DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
 UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
 # Link text and target never span a `[`, and a title is at most 300 characters, so each
 # match attempt stops near the next `[`. That keeps a long line of brackets linear.
-INLINE_LINK = re.compile(r"\[[^\[\]\n]*\]\(\s*<?([^()\[\]\s<>]+)>?(?:\s+\"[^\"\n]{0,300}\")?\s*\)")
-REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
+# Group 1 is an `<...>` destination, which may hold spaces; group 2 is a bare one.
+INLINE_LINK = re.compile(
+    r"\[[^\[\]\n]*\]\(\s*(?:<([^<>\[\]\n]+)>|<?([^()\[\]\s<>]+)>?)"
+    r"(?:\s+\"[^\"\n]{0,300}\")?\s*\)"
+)
+REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^<>\n]+)>|<?(\S+?)>?(?:\s|$))")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 PATH_RUN = re.compile(r"[\w.%/+~\\-]+")
 # Bounded like ADR_NUMBER, so a hostile frontmatter value cannot overflow int().
@@ -316,8 +320,12 @@ def _links(line: str) -> Iterator[re.Match[str]]:
     yield from INLINE_LINK.finditer(masked, ref.end() if ref else 0)
 
 
+def _destination(match: re.Match[str]) -> str:
+    return match[1] or match[2]
+
+
 def link_targets(line: str) -> list[str]:
-    return [match.group(1) for match in _links(line)]
+    return [_destination(match) for match in _links(line)]
 
 
 def _decoded_target(raw: str) -> str:
@@ -357,7 +365,7 @@ def adr_refs(text: str, include_paths: bool) -> list[tuple[int, str | None]]:
     remaining = []
     start = 0
     for match in _links(text):
-        raw = match.group(1)
+        raw = _destination(match)
         if parsed := adr_link_target(raw):
             target, number = parsed
             refs.add((number, target))

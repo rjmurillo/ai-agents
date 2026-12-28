@@ -138,3 +138,17 @@ def test_a_broken_link_fix_never_picks_another_folders_record_by_order(
     (found,) = kinds(scan(capsys, seeded_repo(tmp_path / "repo", files)), "adr-broken-link")
 
     assert found["suggested_fix"] == fix
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "[Decision](<ADR-002-use queue.md>)",
+        '[Decision](<ADR-002-use queue.md> "title")',
+        "[Decision]: <ADR-002-use queue.md>",
+    ],
+    ids=["inline", "titled", "reference"],
+)
+def test_an_angle_bracket_destination_may_hold_spaces(line):
+    assert adr_text.link_targets(line) == ["ADR-002-use queue.md"]
+    assert adr_text.adr_refs(line, include_paths=False) == [(2, "ADR-002-use queue.md")]
