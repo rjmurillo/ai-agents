@@ -99,12 +99,13 @@ The exit code and the JSON are separate facts:
 | `wait_for_unresolved_zero.py` | `.` | snake_case | `success`, `settled`, `pull_request`, `observations`, `reason` | `observations[]`: `timestamp`, `unresolved_count`, `fetched_pages_complete`, `underlying_exit_code` |
 | `why_pr_blocked.py` | `.Data` | PascalCase | `Number`, `Owner`, `Repo`, `BaseBranch`, `RulesBranch`, `MergeStateStatus`, `OverallState`, `MissingRequired`, `QueuedRequired`, `AbsentRequired`, `HeadCommittedAt`, `FailingRequired`, `PendingRequired`, `IndeterminateRequired`, `BlockingRuns`, `UnresolvedThreads`, `HasBlocker`, `RulesetContextsAvailable`, `ReviewDecision`, `ChangesRequestedBlocking`, `ChangesRequestedReviews` | `ChangesRequestedReviews[]`: `Author`, `IsBot`, `ReviewId`, `Commit`, `IsStale` |
 
-These scripts print text and no JSON: `invoke_pr_comment_processing.py`,
-`new_pr.py`, and `prepare_pr_body.py`.
+These scripts print text and no JSON: `invoke_pr_comment_processing.py` and
+`prepare_pr_body.py`. `new_pr.py` prints text unless you pass `--output-format json`.
 
 After a create, `new_pr.py` prints the line `PR: number=<number> url=<url>`. With
-`--output-format json` it prints one flat object instead, with the keys `number`
-and `url`. Both are null when `gh` printed no pull request URL.
+`--output-format json` it prints one flat object instead, with the keys `success`,
+`exit_code`, `action`, `head`, `base`, `draft`, `number` and `url`. `number` and
+`url` are null when `gh` printed no pull request URL.
 
 Rules for a new script or a changed field:
 
