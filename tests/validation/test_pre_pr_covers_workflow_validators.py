@@ -51,7 +51,7 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-import checks_duplicate_code
+import check_duplicate_code
 import pre_pr
 import pre_pr_sequence
 import workflow_validator_inventory as inventory
@@ -387,9 +387,7 @@ def _new_gate_results(monkeypatch: pytest.MonkeyPatch, failing: str) -> dict[str
         lambda _root, _label: ["templates/agents/analyst.shared.md"],
     )
     # Without node_modules the duplicate-code gate is BLOCKED before it runs anything.
-    monkeypatch.setattr(
-        checks_duplicate_code.check_duplicate_code, "resolve_runner", lambda _root: Path("jscpd")
-    )
+    monkeypatch.setattr(check_duplicate_code, "resolve_runner", lambda _root: Path("jscpd"))
     gates = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
     with redirect_stdout(io.StringIO()):
         return {name: bool(gates[name].run(REPO_ROOT, argparse.Namespace())) for name in _NEW_GATES}

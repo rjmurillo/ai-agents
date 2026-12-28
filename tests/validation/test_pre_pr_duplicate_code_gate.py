@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import sys
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, NamedTuple
+from pathlib import Path
+from typing import Any, NamedTuple
 from unittest.mock import patch
 
 import pytest
 
 from scripts.validation.evidence import CheckOutcome, EvidenceState
 from scripts.validation.pre_pr import main, run_all_validations
+from scripts.validation.subprocess_runner import run_subprocess
 from tests.lib.expectations import expect, expect_equal
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 # Production imports the runner modules by bare name, so patch those copies.
 checks_ci_parity: Any = sys.modules["checks_ci_parity"]
@@ -23,6 +22,20 @@ checks_duplicate_code: Any = sys.modules["checks_duplicate_code"]
 _GATE = "Python Duplicate Code Detection"
 _CHECKER = "scripts/validation/check_duplicate_code.py"
 _DELETED_CHECKER_VERDICT = False
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "validation"
+# ``None`` makes each import of the checker fail, as it does after a branch deletes the file.
+_WITHOUT_CHECKER = """
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+sys.modules["check_duplicate_code"] = None
+import pre_pr
+import checks_duplicate_code
+
+checks_duplicate_code.require_base_ref = lambda *_args: "origin/main"
+print("verdict:", checks_duplicate_code.validate_duplicate_code(Path(sys.argv[2])))
+"""
 
 
 class _Run(NamedTuple):
@@ -83,6 +96,15 @@ def test_a_deleted_checker_still_fails(checkout: Path) -> None:
     (checkout / _CHECKER).unlink()
     verdict = checks_duplicate_code.validate_duplicate_code(checkout)
     expect(verdict is _DELETED_CHECKER_VERDICT, f"a deleted checker gave {verdict!r}")
+
+
+def test_pre_pr_starts_without_the_checker_and_fails_the_gate(checkout: Path) -> None:
+    (checkout / _CHECKER).unlink()
+    command = [sys.executable, "-c", _WITHOUT_CHECKER, str(_SCRIPTS), str(checkout)]
+    code, out, err = run_subprocess(command, timeout=60)
+    expect(code == 0, f"pre_pr.py did not start: {err}")
+    expect(f"[FAIL] {_CHECKER} is missing" in out, f"no reason given: {out}")
+    expect("verdict: False" in out, f"the gate did not fail: {out}")
 
 
 @pytest.mark.parametrize(

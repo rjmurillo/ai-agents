@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 
@@ -11,7 +12,6 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 if str(Path(__file__).resolve().parents[2]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import check_duplicate_code
 from checks_ci_parity import require_base_ref, run_workflow_validator
 
 from scripts.validation.evidence import REASON_TOOL_ABSENT, CheckOutcome
@@ -24,15 +24,18 @@ def validate_duplicate_code(repo_root: Path) -> bool | CheckOutcome:
 
     Without the locked jscpd runner the gate measured nothing, so it is
     ``BLOCKED``, not a ``FAIL`` that reads as a new clone (issue #7811). Both
-    stop the push. The check runs before the base ref is refreshed.
+    stop the push. The check runs before the base ref is refreshed. The checker
+    loads here, not at the top: a branch that deletes it must fail this gate,
+    not stop ``pre_pr.py`` before any gate runs.
 
     Returns:
         The checker's pass or fail, or a ``BLOCKED`` outcome without a runner.
     """
     if (repo_root / _CHECKER).exists():
+        checker = importlib.import_module("check_duplicate_code")
         try:
-            check_duplicate_code.resolve_runner(repo_root)
-        except check_duplicate_code.GateError as exc:
+            checker.resolve_runner(repo_root)
+        except checker.GateError as exc:
             return CheckOutcome.blocked(
                 "Python Duplicate Code Detection",
                 reason=REASON_TOOL_ABSENT,
