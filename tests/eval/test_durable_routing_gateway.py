@@ -346,6 +346,8 @@ def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%2Fquery%2Bkey&v=1"}, "a/query+key"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?key=a/query-key"}, "a%2Fquery-key a%2fquery-key"),
         ({"ANTHROPIC_BASE_URL": "https://hub/?bare-query-key&v=1"}, "bare-query-key"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?key=a%2Fquery%2Bkey"}, "a%2fquery%2bkey"),
+        ({"ANTHROPIC_AUTH_TOKEN": "tok&en<9>"}, r"tok\u0026en\u003c9\u003e"),
         ({"ANTHROPIC_AUTH_TOKEN": "tok/en+value=="}, "tok%2Fen%2Bvalue%3D%3D tok\\/en+value=="),
         ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/"}, "/path-secret"),
         ({"ANTHROPIC_BASE_URL": "https://hub/k/path-secret-123456/v1"}, "path-secret-123456"),
@@ -363,7 +365,8 @@ def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: s
 def test_text_without_a_secret_is_kept() -> None:
     env = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8319/anthropic/v1"}
     env |= {"ANTHROPIC_AUTH_TOKEN": "short", "ANTHROPIC_CUSTOM_HEADERS": "Accept: application/json"}
-    text = "http://127.0.0.1:8319 is a short url of anthropic for application/json"
+    env["ANTHROPIC_BASE_URL"] += "?api_version=&v=1"
+    text = "http://127.0.0.1:8319 is a short url of anthropic for application/json api_version="
 
     expect_equal(gateway.redact_gateway_secrets(text, env), text)
     expect_equal(gateway.redact_gateway_secrets(text, {}), text)

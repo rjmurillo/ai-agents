@@ -20,7 +20,7 @@ import threading
 from concurrent.futures import Future
 from typing import IO, TYPE_CHECKING, override
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     ProxyHandler,
@@ -105,6 +105,13 @@ _PLAIN_HEADERS = frozenset(
 )
 
 
+#: One percent-encoded byte. A peer can change the case of its hex digits.
+_PERCENT_BYTE = re.compile(r"%[0-9A-Fa-f]{2}")
+
+#: What a Go JSON encoder also escapes.
+_GO_ESCAPES = str.maketrans({"&": r"\u0026", "<": r"\u003c", ">": r"\u003e"})
+
+
 def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     """Collect the token, the custom header values and what the base URL can hide.
 
@@ -125,22 +132,30 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     # whole path and each long segment.
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
-    hidden += [part.partition("=")[2] or part for part in url.query.split("&")]
+    hidden += [part.partition("=")[2] if "=" in part else part for part in url.query.split("&")]
     hidden += [value for _, value in parse_qsl(url.query)]
     return parts + hidden + [unquote(part) for part in hidden]
 
 
-def _spellings(char: str) -> str:
-    """Build a pattern for one character of a secret, as a peer can echo it.
+def _spellings(secret: str) -> set[str]:
+    """List the ways a peer can echo a secret.
 
     Returns:
-        A regular expression for the character as it is, percent-encoded, or
-        escaped in JSON.
+        The secret as it is, percent-encoded with either hex case, and escaped
+        in JSON as Python, JavaScript, PHP and Go write it.
     """
-    percent = "".join(f"%{byte:02x}" for byte in char.encode("utf-8", "surrogateescape"))
-    escaped = {json.dumps(char)[1:-1], json.dumps(char, ensure_ascii=False)[1:-1]} - {char}
-    escaped |= {percent, "\\/"} if char == "/" else {percent}
-    return f"(?:{re.escape(char)}|(?i:{'|'.join(re.escape(form) for form in sorted(escaped))}))"
+    escaped = json.dumps(secret)[1:-1]
+    forms = {
+        secret,
+        quote(secret, safe="", errors="surrogateescape"),
+        escaped,
+        escaped.replace("/", "\\/"),
+        escaped.translate(_GO_ESCAPES),
+        json.dumps(secret, ensure_ascii=False)[1:-1],
+    }
+    lower = {_PERCENT_BYTE.sub(lambda byte: byte[0].lower(), form) for form in forms}
+    upper = {_PERCENT_BYTE.sub(lambda byte: byte[0].upper(), form) for form in forms}
+    return forms | lower | upper
 
 
 def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -> str:
@@ -153,8 +168,9 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
         `text` with `[redacted]` in place of each one.
     """
     found = {part for part in _gateway_secrets(environ) if len(part) >= _MIN_SECRET_LENGTH}
-    for part in sorted(found, key=len, reverse=True):
-        text = re.sub("".join(map(_spellings, part)), "[redacted]", text)
+    forms = {form for part in found for form in _spellings(part)}
+    for form in sorted(forms, key=len, reverse=True):
+        text = text.replace(form, "[redacted]")
     return text
 
 

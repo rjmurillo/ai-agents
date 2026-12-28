@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/7647-routing-gateway",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "c713a4e8d08f0236e327a2d0308edec3fe8b6021dcd3bda7a1a184388cdc5b5a",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "03633d2bf1efde604d98cb143d9b1be32a383d53",
+  "key": "feat/7647-routing-gateway",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T20:31:58Z",
+  "verdict": ""
+}
