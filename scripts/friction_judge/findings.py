@@ -126,7 +126,8 @@ def loop_cost_units() -> frozenset[str]:
     Returns:
         The keys of ``config.judge_format.cost_units``.
     """
-    return frozenset(load_blueprint(DEFAULT_BLUEPRINT)["config"]["judge_format"]["cost_units"])
+    judge_format = load_blueprint(DEFAULT_BLUEPRINT)["config"]["judge_format"]
+    return frozenset(judge_format["cost_units"])
 
 
 def _require_loop_unit(key: str, cost: Cost) -> None:

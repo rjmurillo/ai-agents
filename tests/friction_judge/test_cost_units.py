@@ -143,9 +143,10 @@ def test_sampled_tokens_cover_the_window_and_the_subagents(tmp_path: Path) -> No
     session = tmp_path / "s.jsonl"
     before, inside, after = "2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z", WINDOW[1]
     _write_session(session, before, inside, after)
-    _write_session(tmp_path / "s" / "subagents" / "agent-1.jsonl", "2026-12-12T01:00:00Z")
+    subagent = tmp_path / "s" / "subagents" / "agent-1.jsonl"
+    _write_session(subagent, inside, "2026-12-12T01:00:00Z", after)
     [row] = scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER)
-    expect_equal(row["session_tokens"], 2 * SAMPLE_TOKENS)
+    expect_equal(row["session_tokens"], 3 * SAMPLE_TOKENS)
 
 
 def test_a_session_with_no_measured_tokens_is_not_sampled(tmp_path: Path) -> None:

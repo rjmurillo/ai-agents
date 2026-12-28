@@ -131,18 +131,22 @@ def _assistant_message(record: JsonObject) -> JsonObject:
     return message if record.get("type") == "assistant" and isinstance(message, dict) else {}
 
 
+def _own_in_span(record: JsonObject, since: str, until: str) -> bool:
+    # ``_own_in_window`` with optional bounds: an empty bound is open.
+    if "forkedFrom" in record:
+        return False
+    if not (since or until):
+        return True
+    stamp = record.get("timestamp")
+    return isinstance(stamp, str) and since <= stamp and (not until or stamp < until)
+
+
 def _measured_tokens(path: Path, since: str, until: str = "") -> int | None:
     # None when no assistant usage row counts: a measured zero and no measurement differ.
-    # A row that a resumed session repeats counts in the source session's file only.
     seen: set[str] = set()
     total = 0
     for record in iter_records(path):
-        stamp = record.get("timestamp")
-        if "forkedFrom" in record:
-            continue
-        if since and (not isinstance(stamp, str) or stamp < since):
-            continue
-        if until and (not isinstance(stamp, str) or stamp >= until):
+        if not _own_in_span(record, since, until):
             continue
         message = _assistant_message(record)
         usage = message.get("usage")
