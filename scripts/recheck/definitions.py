@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.recheck.tools import RecheckError, git
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
-    from scripts.recheck.rows import RawDefinition, Step
+    from scripts.recheck.rows import Json, RawDefinition, Step
 
 SUITE = "evals/post-merge-recheck"
 DEFINITIONS = f"{SUITE}/definitions.json"
@@ -145,6 +145,71 @@ def covered(definition: Definition, files: list[str]) -> list[str]:
     return [path for path in files if any(pattern.match(path) for pattern in patterns)]
 
 
+def is_text(value: Json) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
+def is_texts(value: Json) -> bool:
+    return isinstance(value, list) and bool(value) and all(map(is_text, value))
+
+
+def is_files(value: Json) -> bool:
+    return isinstance(value, dict) and bool(value) and all(map(is_text, value.values()))
+
+
+def is_exit(value: Json) -> bool:
+    return isinstance(value, int) and f"{value}".isdecimal()
+
+
+def has_only(value: Json, fields: Mapping[str, Callable[[Json], bool]]) -> bool:
+    """A misspelled field would check nothing, so an unknown name is as wrong as a bad value.
+
+    Returns:
+        Whether a value is an object with known fields that all have the right shape.
+    """
+    return isinstance(value, dict) and all(
+        name in fields and fields[name](item) for name, item in value.items()
+    )
+
+
+def is_expect(value: Json) -> bool:
+    return has_only(value, EXPECT_FIELDS)
+
+
+def is_steps(value: Json) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(step, dict) and {"name", "run"} <= step.keys() and has_only(step, STEP_FIELDS)
+        for step in value
+    )
+
+
+EXPECT_FIELDS: Mapping[str, Callable[[Json], bool]] = {
+    "exit": is_exit,
+    "stdout_has": is_texts,
+    "stdout_lacks": is_texts,
+    "stderr_has": is_texts,
+    "stderr_lacks": is_texts,
+}
+STEP_FIELDS: Mapping[str, Callable[[Json], bool]] = {
+    "name": is_text,
+    "run": is_texts,
+    "stdin": is_text,
+    "write": is_files,
+    "append": is_files,
+    "expect": is_expect,
+}
+DEFINITION_FIELDS: Mapping[str, Callable[[Json], bool]] = {
+    "id": is_text,
+    "kind": is_text,
+    "touches": is_texts,
+    "condition": is_text,
+    "steps": is_steps,
+    "workflow": is_text,
+    "needs_text": is_texts,
+    "needs_files": is_texts,
+}
+
+
 def read_definition(raw: RawDefinition) -> Definition:
     """Check one definition.
 
@@ -154,33 +219,22 @@ def read_definition(raw: RawDefinition) -> Definition:
     Raises:
         RecheckError: A field is missing or has the wrong shape.
     """
-    name, kind = raw.get("id"), raw.get("kind")
-    touches, steps = raw.get("touches"), raw.get("steps", ())
+    kind = raw.get("kind")
     usable = (
-        isinstance(name, str)
+        {"id", "kind", "touches", "condition"} <= raw.keys()
+        and has_only(cast("Json", raw), DEFINITION_FIELDS)
         and kind in KINDS
-        and isinstance(raw.get("condition"), str)
-        and isinstance(touches, list)
-        and bool(touches)
-        and isinstance(steps, (list, tuple))
-        and all(
-            isinstance(step, dict)
-            and step.get("run")
-            and step.get("name")
-            and ("expect" not in step or isinstance(step["expect"], dict))
-            for step in steps
-        )
-        and (isinstance(raw.get("workflow"), str) if kind == SCHEDULED else bool(steps))
+        and bool(raw.get("workflow") if kind == SCHEDULED else raw.get("steps"))
     )
     if not usable:
-        message = f"the definition {name!r} is not usable"
+        message = f"the definition {raw.get('id')!r} is not usable"
         raise RecheckError(message)
     return Definition(
-        str(name),
-        str(kind),
-        tuple(touches or ()),
-        str(raw["condition"]),
-        tuple(steps),
+        raw["id"],
+        raw["kind"],
+        tuple(raw["touches"]),
+        raw["condition"],
+        tuple(raw.get("steps", ())),
         raw.get("workflow"),
         tuple(raw.get("needs_text", ())),
         tuple(raw.get("needs_files", ())),

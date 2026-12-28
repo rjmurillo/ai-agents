@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from scripts.recheck.rows import Check, Row
-
-Json: TypeAlias = "str | int | float | list[Json] | dict[str, Json] | None"
+    from scripts.recheck.rows import Check, Json, Row
 
 
 def row(verdict: str = "pass", *issues: int, evidence: str = "it broke") -> Row:

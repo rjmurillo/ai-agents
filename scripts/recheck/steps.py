@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.recheck.definitions import EACH_FILE
-from scripts.recheck.tools import RecheckError, git, redacted, run_process
+from scripts.recheck.tools import RecheckError, git, redacted, run_process, tail
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -96,7 +96,7 @@ def refuse_installed_project() -> None:
     if done.code:
         message = (
             f"{sys.executable} has the project installed, so it cannot judge a clone; "
-            "make an environment with `uv sync --no-install-project`"
+            f"make an environment with `uv sync --no-install-project` {tail(done.stderr)}"
         )
         raise RecheckError(message)
 

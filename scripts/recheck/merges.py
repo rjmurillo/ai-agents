@@ -69,10 +69,10 @@ def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -
     """The order is the hash of the merge commit, so nobody picks the sample.
 
     Returns:
-        A sample of the merges in a window, without the dependency bots.
+        A sample of the merges in a window, without those of bots.
 
     Raises:
-        RecheckError: The window holds more merges than one list can.
+        RecheckError: The window holds more merges than one list can, or a merge has no commit.
     """
     start, end = (f"{now - timedelta(days=days):%Y-%m-%d}" for days in (since_days, until_days))
     listed: list[PullRequest] = json.loads(
@@ -83,6 +83,9 @@ def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -
     )
     if len(listed) == LISTED:
         message = f"the window holds {LISTED} merges or more; use a shorter one"
+        raise RecheckError(message)
+    if lost := [row["number"] for row in listed if not row["mergeCommit"]]:
+        message = f"GitHub names no merge commit for {lost}"
         raise RecheckError(message)
     home = repository()
     merges = [

@@ -6,7 +6,10 @@ check, because the types do not exist when the program runs.
 
 from __future__ import annotations
 
-from typing import NotRequired, Required, TypedDict
+from typing import NotRequired, Required, TypeAlias, TypedDict
+
+#: Any value that a JSON file can hold.
+Json: TypeAlias = "str | int | float | list[Json] | dict[str, Json] | None"
 
 
 class Expect(TypedDict, total=False):

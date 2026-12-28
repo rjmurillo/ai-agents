@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from tests.recheck.fake_gh import Json
+    from scripts.recheck.rows import Json
+
 
 #: The longest comment that GitHub takes.
 COMMENT_LIMIT = 65_536

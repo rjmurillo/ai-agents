@@ -22,8 +22,7 @@ from tests.recheck.small_repo import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.recheck.rows import RawDefinition
-    from tests.recheck.fake_gh import Json
+    from scripts.recheck.rows import Json, RawDefinition
 
 
 class TestSteps:
@@ -112,6 +111,12 @@ class TestSteps:
             steps.refuse_installed_project()
 
     @staticmethod
+    def test_a_python_that_hangs_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0)
+        with pytest.raises(RecheckError, match="did not answer: no result"):
+            steps.refuse_installed_project()
+
+    @staticmethod
     def test_a_python_that_does_not_answer_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sys, "executable", "/no/such/python-8520")
         with pytest.raises(RecheckError, match="did not answer"):
@@ -177,6 +182,14 @@ class TestDefinitions:
             {"steps": [{"name": "x"}]},
             {"condition": None},
             {"kind": "scheduled"},
+            {"needs_txt": ["x"]},
+            {"steps": [{"name": "x", "run": "ls"}]},
+            {"steps": [{"name": "x", "run": ["ls"], "input": "y"}]},
+            {"steps": [{"name": "x", "run": ["ls"], "write": None}]},
+            {"steps": [{"name": "x", "run": ["ls"], "expect": {"exit": None}}]},
+            {"steps": [{"name": "x", "run": ["ls"], "expect": {"exit": True}}]},
+            {"steps": [{"name": "x", "run": ["ls"], "expect": {"stdout_has": "y"}}]},
+            {"steps": [{"name": "x", "run": ["ls"], "expect": {"stdout_hass": ["y"]}}]},
         ],
     )
     def test_an_unusable_definition_is_refused(change: dict[str, Json]) -> None:
@@ -201,7 +214,7 @@ class TestDefinitions:
         rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
         for row in map(definitions.read_definition, rows["definitions"]):
             for glob in row.touches:
-                expect(list(REPO.glob(glob)), "the glob must match a file")
+                expect(list(REPO.glob(glob)), f"{row.id}: no file matches {glob}")
             if row.workflow:
                 flow = REPO / ".github/workflows" / row.workflow
                 expect(

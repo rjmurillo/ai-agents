@@ -371,11 +371,13 @@ class TestScheduled:
         runs = ((self.OLD, "success"), (self.NEW, "failure"), later)
         expect_equal(self.judge(repo, monkeypatch, *runs), "needs-person")
 
-    @pytest.mark.parametrize("runs", [[(OLD, "success")], [(NEW, "failure")]])
-    def test_without_a_run_to_judge_or_compare_it_waits(
-        self, repo: Repo, monkeypatch: pytest.MonkeyPatch, runs: list[tuple[str, str]]
+    @pytest.mark.parametrize(
+        ("run", "verdict"), [((OLD, "success"), "pending"), ((NEW, "failure"), "needs-person")]
+    )
+    def test_only_a_run_that_did_not_happen_yet_is_pending(
+        self, repo: Repo, monkeypatch: pytest.MonkeyPatch, run: tuple[str, str], verdict: str
     ) -> None:
-        expect_equal(self.judge(repo, monkeypatch, *runs), "pending")
+        expect_equal(self.judge(repo, monkeypatch, run), verdict)
 
     def test_a_run_that_does_not_hold_the_merge_does_not_count(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch

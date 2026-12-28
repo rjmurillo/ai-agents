@@ -108,7 +108,7 @@ def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> Judgmen
         run for run in runs if run["created_at"] < merge.merged_at and run["conclusion"] in JUDGED
     ]
     if not before:
-        return {"verdict": PENDING, "evidence": f"{evidence}; no earlier run to compare with"}
+        return {"verdict": NEEDS_PERSON, "evidence": f"{evidence}; no earlier run to compare with"}
     if before[-1]["conclusion"] != SUCCESS:
         return {"verdict": BROKEN_BEFORE, "evidence": evidence}
     evidence += f"; {before[-1]['html_url']} passed before the merge"

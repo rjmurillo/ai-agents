@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -19,8 +20,7 @@ from tests.recheck.fake_gh import FakeGh, row
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from scripts.recheck.rows import Row
-    from tests.recheck.fake_gh import Json
+    from scripts.recheck.rows import Json, Row
 
 NOW = datetime(2026, 12, 27, tzinfo=UTC)
 
@@ -90,6 +90,15 @@ class TestSample:
         monkeypatch.setattr(merges, "gh", FakeGh(json.dumps(listed(1) | {"mergeCommit": None})))
         with pytest.raises(RecheckError, match="did not merge"):
             merges.named_merges([1])
+
+    @staticmethod
+    def test_a_merge_without_a_commit_does_not_leave_the_sample_unseen(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        rows = [listed(1), listed(2) | {"mergeCommit": None}]
+        monkeypatch.setattr(merges, "gh", FakeGh(json.dumps(rows)))
+        with pytest.raises(RecheckError, match=r"no merge commit for \[2\]"):
+            merges.sampled_merges(14, 7, 0, NOW)
 
 
 @pytest.mark.usefixtures("quiet")
@@ -172,7 +181,10 @@ class TestCommand:
     ) -> None:
         monkeypatch.setattr(command, "check_one", lambda *_: row("error"))
         out = str(tmp_path / "o")
-        expect(command.main(["--pr", "9", "--out", out]) == 2, "an error must end with exit 2")
+        expect(
+            command.main(["--pr", "9", "--out", out]) == command.EXIT_CONFIG,
+            "an error must end with exit 2",
+        )
 
     @staticmethod
     def test_a_merge_that_changes_the_recheck_goes_to_the_parent_s_copy(
@@ -316,6 +328,21 @@ class TestTools:
     def test_a_missing_command_is_an_outside_error() -> None:
         with pytest.raises(OutsideError, match="did not run"):
             tools.call("no-such-program-8520")
+
+    @staticmethod
+    def test_a_command_that_hangs_is_an_outside_error(monkeypatch: pytest.MonkeyPatch) -> None:
+        def hang(*_: str, **__: str) -> tools.Done:
+            message = "no result after 1 s"
+            raise TimeoutError(message)
+
+        monkeypatch.setattr(tools, "run_process", hang)
+        with pytest.raises(OutsideError, match="no result after 1 s"):
+            tools.call("gh")
+
+    @staticmethod
+    def test_output_that_is_not_text_does_not_stop_the_recheck() -> None:
+        shown = tools.call(sys.executable, "-c", r"import os; os.write(1, b'\xff ok')")
+        expect_equal(shown, "\ufffd ok")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the stand-in for gh is a script with a shebang")
