@@ -24,6 +24,7 @@ from tests.eval._control_ablation_test_support import (
     outcome,
     write_tasks,
 )
+from tests.lib.expectations import expect, expect_equal
 
 # ---------------------------------------------------------------------------
 # --dry-run (AC-2)
@@ -393,7 +394,7 @@ def test_a_resume_refuses_records_of_another_model(
 ) -> None:
     """The default model can change between a batch and its resume (#7652)."""
     tasks = load_tasks(tmp_path)
-    assert cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)) == cli.EXIT_OK
+    expect_equal(cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)), cli.EXIT_OK)
     records = tmp_path / "out" / "records-reduced.jsonl"
     saved = records.read_text(encoding="utf-8")
     records.write_text(saved.replace("claude-sonnet-5-5", "claude-sonnet-5"), encoding="utf-8")
@@ -402,9 +403,12 @@ def test_a_resume_refuses_records_of_another_model(
 
     code = cli.main(live_reduced_args(tmp_path, "--start-repeat", "1"), runner=runner)
 
-    assert code == cli.EXIT_CONFIG
-    assert runner.calls == []
-    assert "records model claude-sonnet-5, not claude-sonnet-5-5" in capsys.readouterr().err
+    expect_equal(code, cli.EXIT_CONFIG)
+    expect_equal(runner.calls, [])
+    expect(
+        "records model claude-sonnet-5, not claude-sonnet-5-5" in capsys.readouterr().err,
+        '"records model claude-sonnet-5, not claude-sonnet-5-5" is missing from ca...',
+    )
 
 
 @pytest.mark.parametrize(
@@ -421,13 +425,13 @@ def test_a_resume_reads_the_batch_files_and_no_backup(
 ) -> None:
     """A control this run leaves out still counts; a copy beside it does not (#7652)."""
     tasks = load_tasks(tmp_path)
-    assert cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)) == cli.EXIT_OK
+    expect_equal(cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)), cli.EXIT_OK)
     row = {"config": {"model": "claude-sonnet-5", "control": control}}
     (tmp_path / "out" / name).write_text(json.dumps(row) + "\n", encoding="utf-8")
 
     resume = live_reduced_args(tmp_path, "--start-repeat", "1")
 
-    assert cli.main(resume, runner=FakeClaudeRunner(tasks)) == code
+    expect_equal(cli.main(resume, runner=FakeClaudeRunner(tasks)), code)
 
 
 def test_negative_start_repeat_refuses_before_any_model_call(tmp_path: Path) -> None:

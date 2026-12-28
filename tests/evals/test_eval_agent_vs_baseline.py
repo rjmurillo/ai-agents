@@ -23,6 +23,8 @@ from typing import cast
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
 
@@ -1715,7 +1717,7 @@ class TestRunnerLiveLoop:
         for line in lines:
             payload = json.loads(line)
             assert payload["schemaVersion"] == RUN_RECORD_SCHEMA_VERSION
-            assert payload["model_id"] == "claude-sonnet-5-5"
+            expect_equal(payload["model_id"], "claude-sonnet-5-5")
 
     def test_resume_does_not_recall_completed_triples(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)
@@ -1805,10 +1807,13 @@ class TestRunnerLiveLoop:
         run([result("success"), result("error")], *old_model, "--run-id", run_id)
         capsys.readouterr()
 
-        assert run([result("success")], "--resume", run_id) == (cli_mod.EXIT_CONFIG, 0)
-        assert "Pass --model claude-sonnet-4-6" in capsys.readouterr().err
+        expect_equal(run([result("success")], "--resume", run_id), (cli_mod.EXIT_CONFIG, 0))
+        expect(
+            "Pass --model claude-sonnet-4-6" in capsys.readouterr().err,
+            '"Pass --model claude-sonnet-4-6" is missing from capsys.readouterr().err',
+        )
 
-        assert run([result("success")], *old_model, "--resume", run_id) == (0, 1)
+        expect_equal(run([result("success")], *old_model, "--resume", run_id), (0, 1))
 
     def test_resume_accepts_legacy_v1_records_with_default_seed(self, tmp_path, monkeypatch):
         self._setup(tmp_path, monkeypatch)

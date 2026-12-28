@@ -19,6 +19,7 @@ Exit codes (AGENTS.md): 0 ok, 2 config (bad path, malformed fixture, missing
 credentials, report write failure), 3 external (API failure during a live run).
 """
 
+# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -31,10 +32,10 @@ _REPO_ROOT = _EVAL_DIR.parents[1]
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-from _anthropic_api import DEFAULT_MODEL  # noqa: E402
-from _anthropic_api import call_api as _call_api  # noqa: E402
-from _eval_common import MalformedProviderMetadataError  # noqa: E402
-from _oneshot_bench_core import (  # noqa: E402
+from _anthropic_api import DEFAULT_MODEL
+from _anthropic_api import call_api as _call_api
+from _eval_common import MalformedProviderMetadataError
+from _oneshot_bench_core import (
     BenchmarkSummary,
     Fixture,
     FixtureError,

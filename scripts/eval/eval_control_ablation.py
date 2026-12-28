@@ -15,6 +15,7 @@ unisolated workspace root); 3 external (CLI missing, timeout, unparsable
 stream, missing cost, model mismatch); 4 auth (an isolated run finds no Claude login).
 """
 
+# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -34,28 +35,28 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import _control_ablation as ablation  # noqa: E402
-import _control_ablation_batch as batch  # noqa: E402
-import _control_ablation_claude as claude_run  # noqa: E402
-import _control_ablation_dry_run as dry_run  # noqa: E402
-import _control_ablation_grade as grade  # noqa: E402
-import _control_ablation_history as history  # noqa: E402
-import _control_ablation_tasks as ablation_tasks  # noqa: E402
-import _durable_review as durable_review  # noqa: E402
-import _outcome_record as outcome_record  # noqa: E402
-from _anthropic_api import DEFAULT_MODEL  # noqa: E402
-from _isolated_claude_login import (  # noqa: E402
+import _control_ablation as ablation
+import _control_ablation_batch as batch
+import _control_ablation_claude as claude_run
+import _control_ablation_dry_run as dry_run
+import _control_ablation_grade as grade
+import _control_ablation_history as history
+import _control_ablation_tasks as ablation_tasks
+import _durable_review as durable_review
+import _outcome_record as outcome_record
+from _anthropic_api import DEFAULT_MODEL
+from _isolated_claude_login import (
     IsolatedLoginError,
     isolated_login_values,
     temporary_real_home,
 )
-from _run_changes import path_safe, write_patch  # noqa: E402
-from _runtime_harness import (  # noqa: E402
+from _run_changes import path_safe, write_patch
+from _runtime_harness import (
     probe_version,
     real_home_enabled,
 )
-from _runtime_output import redacted_argv  # noqa: E402
-from _runtime_parity import ParityConfigError  # noqa: E402
+from _runtime_output import redacted_argv
+from _runtime_parity import ParityConfigError
 
 EXIT_OK = 0
 EXIT_LOGIC = 1

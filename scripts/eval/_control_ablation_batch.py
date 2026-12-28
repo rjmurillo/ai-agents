@@ -25,7 +25,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from _control_ablation import CONTROL_NAMES, MINUS_PREFIX, ControlFiles, is_control_name
+import _control_ablation as ablation
 from _control_ablation_history import TaskSource
 from _control_ablation_tasks import ControlAblationConfigError, Task
 from _run_changes import path_safe
@@ -94,7 +94,7 @@ def runner_state(repo_root: Path) -> dict[str, object]:
     }
 
 
-def control_manifest(control: ControlFiles) -> dict[str, object]:
+def control_manifest(control: ablation.ControlFiles) -> dict[str, object]:
     return {
         "context_bytes": control.context_bytes,
         "files": {path: sha256_text(text) for path, text in sorted(control.files.items())},
@@ -107,7 +107,7 @@ def build_provenance(
     tasks_file: Path,
     payload: Mapping[str, Any],
     sources: Mapping[str, TaskSource],
-    controls: Mapping[str, ControlFiles],
+    controls: Mapping[str, ablation.ControlFiles],
     model: str,
     pass_env: Sequence[str],
     max_cost_usd: float | None,
@@ -371,17 +371,26 @@ def refuse_recorded_cells(
 
 
 def _batch_record_files(output_dir: Path) -> list[Path]:
-    """The records files a batch wrote, also for controls this run leaves out.
+    """List the records files a batch wrote, also for controls this run leaves out.
 
     A copy an operator keeps beside them (`records-reduced-backup.jsonl`) is not one.
+
+    Returns:
+        The files that exist.
     """
-    fixed = [output_dir / records_filename(name) for name in sorted(CONTROL_NAMES)]
-    minus = sorted(output_dir.glob(f"records-{path_safe(MINUS_PREFIX)}*.jsonl"))
+    fixed = [output_dir / records_filename(name) for name in sorted(ablation.CONTROL_NAMES)]
+    minus = sorted(output_dir.glob(f"records-{path_safe(ablation.MINUS_PREFIX)}*.jsonl"))
     return [path for path in [*fixed, *minus] if path.is_file()]
 
 
 def _refuse_other_model(output_dir: Path, model: str) -> None:
-    """The default model can change between a batch and its resume (issue #7652)."""
+    """Stop a resume that would mix two models in one batch.
+
+    The default model can change between a batch and its resume (issue #7652).
+
+    Raises:
+        ControlAblationConfigError: A saved row names another model.
+    """
     for path in _batch_record_files(output_dir):
         for row in record_rows(path):
             raw = row.get("config")
@@ -391,10 +400,11 @@ def _refuse_other_model(output_dir: Path, model: str) -> None:
                 continue  # a copy of a `minus:` file under another name
             recorded = config.get("model")
             if recorded != model:
-                raise ControlAblationConfigError(
+                message = (
                     f"{path} records model {recorded}, not {model}; "
                     "pass that model as --model, or use a new --output-dir"
                 )
+                raise ControlAblationConfigError(message)
 
 
 def record_rows(path: Path) -> Iterator[dict[str, object]]:
@@ -439,11 +449,11 @@ def requested_controls(raw: str) -> list[str]:
     names = [name.strip() for name in raw.split(",") if name.strip()]
     if not names:
         raise ControlAblationConfigError("--controls must name at least one control")
-    unknown = [name for name in names if not is_control_name(name)]
+    unknown = [name for name in names if not ablation.is_control_name(name)]
     if unknown:
         raise ControlAblationConfigError(
             f"--controls names unknown control(s) {unknown}; "
-            f"expected one of {sorted(CONTROL_NAMES)} or minus:<path>"
+            f"expected one of {sorted(ablation.CONTROL_NAMES)} or minus:<path>"
         )
     return names
 

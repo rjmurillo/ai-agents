@@ -15,6 +15,8 @@ from types import TracebackType
 
 import pytest
 
+from tests.lib.expectations import expect, expect_equal
+
 # scripts/eval must be on sys.path so `_anthropic_api` resolves
 # (mirrors tests/eval/test_providers.py).
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -87,7 +89,11 @@ _SHARED_DEFAULT_RUNNERS = [
 
 
 def _default_model_literals(source: str) -> set[str]:
-    """String values given to a `*MODEL*` constant or to an argparse `default=`."""
+    """Collect the strings given to a `*MODEL*` constant or to an argparse `default=`.
+
+    Returns:
+        Each distinct value.
+    """
     values: list[ast.expr | None] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Assign | ast.AnnAssign):
@@ -103,12 +109,15 @@ def _default_model_literals(source: str) -> set[str]:
 
 @pytest.mark.parametrize("path", sorted(_EVAL_DIR.glob("*.py")), ids=lambda path: path.name)
 def test_no_runner_defaults_to_a_rejected_id(path: Path) -> None:
-    assert not _default_model_literals(path.read_text(encoding="utf-8")) & _REJECTED_IDS
+    expect(
+        not _default_model_literals(path.read_text(encoding="utf-8")) & _REJECTED_IDS,
+        'unexpected: _default_model_literals(path.read_text(encoding="utf-8")) & _...',
+    )
 
 
 def test_the_default_panel_names_no_rejected_id() -> None:
     models = {tier.model for tier in _model_panel_core.default_panel().tiers}
-    assert not models & _REJECTED_IDS
+    expect(not models & _REJECTED_IDS, "unexpected: models & _REJECTED_IDS")
 
 
 @pytest.mark.parametrize(
@@ -121,7 +130,7 @@ def test_the_default_panel_names_no_rejected_id() -> None:
     ],
 )
 def test_the_default_scan_finds_a_rejected_id(source: str) -> None:
-    assert _default_model_literals(source) & _REJECTED_IDS == {"claude-sonnet-5"}
+    expect_equal(_default_model_literals(source) & _REJECTED_IDS, {"claude-sonnet-5"})
 
 
 @pytest.mark.parametrize("name", _SHARED_DEFAULT_RUNNERS)
@@ -133,7 +142,7 @@ def test_runner_imports_the_shared_default(name: str) -> None:
         if isinstance(node, ast.ImportFrom) and node.module == "_anthropic_api"
         for alias in node.names
     }
-    assert "DEFAULT_MODEL" in imported
+    expect("DEFAULT_MODEL" in imported, '"DEFAULT_MODEL" is missing from imported')
 
 
 def test_call_api_default_model_is_shared_constant() -> None:
