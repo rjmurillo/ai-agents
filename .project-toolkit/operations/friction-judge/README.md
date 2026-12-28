@@ -138,7 +138,7 @@ judge adds. Do not copy the schema here.
 
 - **Cost lines.** Each line in `## Measured cost` reads
   `- <value> <unit> (measured, <first_seen> to <last_seen>)`, and the tokens
-  line has the same form. The unit names are unchanged.
+  line has the same form. [cost-units.md](cost-units.md) owns the units.
 - **Run rate.** `## Evidence` starts with `failed_runs`, `total_runs`, and
   `failure_rate: N/M (P%)`, where P is `round(100*N/M)` with halves rounded up.
   The other counts follow, then `Record ids`. A daily workflow that fails 7 of

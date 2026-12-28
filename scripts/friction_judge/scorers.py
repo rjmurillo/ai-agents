@@ -21,7 +21,12 @@ import yaml
 from scripts.failure_classifier import redact_text
 from scripts.friction_judge.findings import Cost, Finding, scrub_home, slug
 from scripts.friction_judge.github_io import REPO_ROOT
-from scripts.friction_judge.transcripts import _THREAD_RE, iter_records, session_tokens
+from scripts.friction_judge.transcripts import (
+    _THREAD_RE,
+    iter_records,
+    run_tokens,
+    session_tokens,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -44,6 +49,15 @@ WASTE_CLASSES = {
     "cost_to_human": "agent-requirements",
     "stage_overhead": "model-provider",
 }
+# The waste sources whose events are attempts: work done again, or a call that failed.
+# The other sources count something else, such as a sleep, a re-read, or a human message.
+EVENT_UNITS = {
+    "rework": "rework_events",
+    "iteration_cycles": "iteration_cycles_events",
+    "failed_tool_calls": "failed_tool_calls_events",
+}
+# The attempts that are always repeats. A failed call that nobody repeats is not a retry.
+REPEAT_SOURCES = frozenset({"rework", "iteration_cycles"})
 VERDICT_FIELDS = (
     "session_id",
     "scorer",
@@ -115,6 +129,11 @@ def _record_lines(record: JsonObject, stamp: str) -> list[str]:
     return []
 
 
+def _is_not_own(record: JsonObject) -> bool:
+    # A subagent row, or a row that a resumed session repeats from its source session.
+    return bool(record.get("isSidechain")) or "forkedFrom" in record
+
+
 def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple[str, str, str]:
     """A redacted, bounded view of one session for a judge: prompts, tool calls, errors, replies.
 
@@ -125,7 +144,7 @@ def condense(path: Path, start: str, end: str, max_chars: int = 60_000) -> tuple
     stamps: list[str] = []
     for record in iter_records(path):
         stamp = record.get("timestamp")
-        if not isinstance(stamp, str) or not start <= stamp < end or record.get("isSidechain"):
+        if not isinstance(stamp, str) or not start <= stamp < end or _is_not_own(record):
             continue
         stamps.append(stamp)
         lines.extend(_record_lines(record, stamp[:19]))
@@ -213,11 +232,19 @@ def write_samples(
 ) -> list[SampleRow]:
     """Write one condensed file per sampled session.
 
+    A session with no measured tokens in the window did no work a scorer can judge, and
+    its cost would read as a measured zero, so it is left out.
+
     Returns:
-        The brief rows, one per sampled session.
+        The brief rows, one per written session.
     """
     rows: list[SampleRow] = []
-    for path, reason in samples:
+    measured = [
+        (path, reason, tokens)
+        for path, reason in samples
+        if (tokens := run_tokens(path, start, end)) is not None
+    ]
+    for path, reason, tokens in measured:
         thread = _THREAD_RE.search(path.parent.name)
         out = run_dir / f"session-{path.stem}.txt"
         text, first, last = condense(path, start, end)
@@ -230,7 +257,7 @@ def write_samples(
                 "why_sampled": reason,
                 "first_seen": first,
                 "last_seen": last,
-                "session_tokens": session_tokens(path),
+                "session_tokens": tokens,
                 "condensed": str(out),
                 "scorer": scorer["name"],
                 "rubric": scorer["rubric"],
@@ -310,6 +337,19 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
     )
 
 
+def _incident_cost(lead: Verdict, members: list[Verdict], tokens: int) -> Cost:
+    # An event count is a cost only when one unit names every event. Otherwise the measured
+    # cost is the tokens of the sessions, an upper bound on the waste. ``Cost.tokens`` stays
+    # unset: it adds a second body line, and the loop would count the same tokens twice.
+    sources = {v["waste_source"] for v in members}
+    events = sum(v["count"] for v in members)
+    if sources <= EVENT_UNITS.keys() and len(sources) == 1:
+        return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
+    if sources <= REPEAT_SOURCES:
+        return Cost(unit="retries", value=events)
+    return Cost(unit="session_tokens", value=tokens)
+
+
 def _incident_finding(
     incident: str,
     members: list[Verdict],
@@ -319,6 +359,7 @@ def _incident_finding(
     samples, scored = context
     lead = min(members, key=itemgetter("score"))
     sessions = [v["session_id"] for v in members]
+    tokens = sum(int(samples[s]["session_tokens"]) for s in set(sessions))
     return Finding(
         key=f"scorer:{slug(scorer['name'], 24)}:{incident}",
         friction_class=WASTE_CLASSES[lead["waste_source"]],
@@ -327,7 +368,7 @@ def _incident_finding(
             f"{redact_text(lead['fixable_cause'])[:100]}"
         ),
         source=f"scorer:{scorer['name']}",
-        cost=Cost(unit=f"{lead['waste_source']}_events", value=sum(v["count"] for v in members)),
+        cost=_incident_cost(lead, members, tokens),
         root_cause=redact_text(lead["fixable_cause"]),
         fix_detail=redact_text(lead["stage"])[:60],
         counts={
@@ -335,9 +376,12 @@ def _incident_finding(
             "total_runs": scored,
             "scored_sessions": len(members),
             "waste_events": sum(v["count"] for v in members),
-            "session_tokens": sum(int(samples[s]["session_tokens"]) for s in sessions),
+            "session_tokens": tokens,
         },
-        first_seen=min(samples[s]["first_seen"] for s in sessions) or "unknown",
+        # A session with work only in its subagents has no first record of its own.
+        first_seen=min(
+            (first for s in sessions if (first := samples[s]["first_seen"])), default="unknown"
+        ),
         last_seen=max(samples[s]["last_seen"] for s in sessions) or "unknown",
         ids=sessions,
         search_terms=[incident.replace("-", " ")],
