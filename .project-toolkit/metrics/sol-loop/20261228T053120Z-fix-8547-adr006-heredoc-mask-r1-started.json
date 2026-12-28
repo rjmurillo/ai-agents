@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/8547-adr006-heredoc-mask",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "f1866ac3b9d1ea6eaa97f191b9b3be2c10d6a20a9d58e08d048075617eae82a6",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "bca59788d8adcd59c197458ce476119001714d85",
+  "key": "fix/8547-adr006-heredoc-mask",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T05:31:20Z",
+  "verdict": ""
+}
