@@ -48,7 +48,10 @@ _FENCE = re.compile(r"^```json[ \t]*\r?\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 class LedgerReadError(ValueError):
-    """The ledger cannot give a number. The message says why."""
+    """The ledger cannot give a number. The message names the part and its problem."""
+
+    def __init__(self, part: str, problem: str) -> None:
+        super().__init__(f"{part} {problem}")
 
 
 class AttemptCounts(TypedDict):
@@ -74,50 +77,45 @@ class Attempts(NamedTuple):
         if self.counts is None:
             return f"{FIELD}=unavailable"
         bound = ">=" if self.counts["lower_bound"] else ""
-        ratio = self.counts["ratio"]
-        share = "n/a" if ratio is None else f"{bound}{ratio:.1f}"
-        return f"{FIELD}={share}({bound}{self.counts['attempts']}/{self.counts['merged']})"
+        total, merged = self.counts["attempts"], self.counts["merged"]
+        share = f"{bound}{total / merged:.1f}" if merged else "n/a"
+        return f"{FIELD}={share}({bound}{total}/{merged})"
 
 
 def _fenced(comment: CommentRow, name: str) -> JsonValue:
     found = _FENCE.search(comment.get("body") or "")
-    if found is None:
-        message = f"{name} has no fenced json block"
-        raise LedgerReadError(message)
+    if not found:
+        raise LedgerReadError(name, "has no fenced json block")
     try:
         return cast("JsonValue", json.loads(found.group(1)))
     except json.JSONDecodeError as exc:
-        message = f"{name} holds invalid JSON: {exc}"
-        raise LedgerReadError(message) from exc
+        raise LedgerReadError(name, f"holds invalid JSON: {exc}") from exc
 
 
 def _trusted(comment: CommentRow, author: str, name: str) -> None:
     if comment.get("author") != author:
-        message = f"{name} was not written by {author}"
-        raise LedgerReadError(message)
+        raise LedgerReadError(name, f"was not written by {author}")
 
 
 def _rows(value: JsonValue, name: str) -> list[JsonObject]:
     if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
-        message = f"{name} is not a list of objects"
-        raise LedgerReadError(message)
+        raise LedgerReadError(name, "is not a list of objects")
     return cast("list[JsonObject]", value)
 
 
 def _state_rows(comments: list[CommentRow], ledger: DispatcherLedger) -> list[JsonObject]:
     name = f"state comment {ledger['state_comment']}"
     comment = next((c for c in comments if c.get("id") == ledger["state_comment"]), None)
-    if comment is None:
-        message = f"{name} is missing from issue #{ledger['issue']}"
-        raise LedgerReadError(message)
+    if not comment:
+        raise LedgerReadError(name, f"is missing from issue #{ledger['issue']}")
     _trusted(comment, ledger["author"], name)
     state = _fenced(comment, name)
     if not isinstance(state, dict) or state.get("schema") != SCHEMA:
-        message = f"{name} does not hold {SCHEMA}"
-        raise LedgerReadError(message)
+        raise LedgerReadError(name, f"does not hold {SCHEMA}")
     if state.get("mode") != "live":
-        message = f"the dispatcher ledger is {state.get('mode')}, so it records no attempts yet"
-        raise LedgerReadError(message)
+        problem = f"is {state.get('mode')}, so it records no attempts yet"
+        name = "the dispatcher ledger"
+        raise LedgerReadError(name, problem)
     return _rows(state.get("finished"), f"{name} finished")
 
 
@@ -130,8 +128,7 @@ def _archive_rows(comments: list[CommentRow], ledger: DispatcherLedger) -> list[
         name = f"archive comment {comment.get('id')}"
         _trusted(comment, ledger["author"], name)
         if comment.get("createdAt") != comment.get("updatedAt"):
-            message = f"{name} was edited after it was posted"
-            raise LedgerReadError(message)
+            raise LedgerReadError(name, "was edited after it was posted")
         rows += _rows(_fenced(comment, name), name)
     return rows
 
@@ -156,8 +153,8 @@ def _ended_at(entry: JsonObject) -> datetime | None:
     try:
         moment = datetime.fromisoformat(cast("str", value))
     except (TypeError, ValueError) as exc:
-        message = f"finished entry for issue {entry.get('issue')} has the end time {value!r}"
-        raise LedgerReadError(message) from exc
+        name = f"finished entry for issue {entry.get('issue')}"
+        raise LedgerReadError(name, f"has the end time {value!r}") from exc
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
@@ -171,8 +168,7 @@ def _runs(entry: JsonObject) -> dict[str, str] | None:
         run, kind = row.get("run"), row.get("kind")
         # The type check comes first, because a list is not hashable.
         if not isinstance(run, str) or not run or not isinstance(kind, str) or kind not in KINDS:
-            message = f"{name} holds a row without a run and a kind of {sorted(KINDS)}"
-            raise LedgerReadError(message)
+            raise LedgerReadError(name, f"holds a row without a run and a kind of {sorted(KINDS)}")
         runs[run] = kind
     return runs
 
@@ -187,15 +183,9 @@ def count(entries: Iterable[JsonObject], now: datetime) -> AttemptCounts:
     kinds: Counter[str] = Counter()
     issues: Counter[str] = Counter()
     merged: set[str] = set()
-    undated = 0
     lower_bound = False
-    for entry in entries:
-        ended = _ended_at(entry)
-        if ended is None:
-            undated += 1
-            continue
-        if not since <= ended <= now:
-            continue
+    ends = [(entry, _ended_at(entry)) for entry in entries]
+    for entry in [row for row, ended in ends if ended and since <= ended <= now]:
         runs = _runs(entry)
         if not runs:
             # The entry has no recorded run, and a worker still ran to reach an outcome.
@@ -208,8 +198,7 @@ def count(entries: Iterable[JsonObject], now: datetime) -> AttemptCounts:
         issues[str(entry.get("issue"))] += len(runs)
         if entry.get("outcome") == MERGED:
             # Two issues can share one pull request. Without its number, the issue stands in.
-            pull = entry.get("pr")
-            merged.add(f"issue {entry.get('issue')}" if pull is None else f"pr {pull}")
+            merged.add(f"pr {entry['pr']}" if entry.get("pr") else f"issue {entry.get('issue')}")
     total = kinds.total()
     return {
         "since": since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -217,7 +206,7 @@ def count(entries: Iterable[JsonObject], now: datetime) -> AttemptCounts:
         "merged": len(merged),
         "ratio": total / len(merged) if merged else None,
         "lower_bound": lower_bound,
-        "undated": undated,
+        "undated": sum(ended is None for _, ended in ends),
         "by_kind": dict(kinds),
         "by_issue": dict(issues),
     }

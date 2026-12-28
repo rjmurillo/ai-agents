@@ -32,7 +32,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         DispatcherLedger,
         FilingPlan,
         IngestResult,
+        JsonObject,
         ScanResult,
     )
 
@@ -104,13 +105,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _dispatcher_ledger(config: Config) -> DispatcherLedger | None:
     # The key is optional. A partial one would crash the report after every other read.
-    ledger = config.get("dispatcher_ledger")
-    if ledger is None:
+    if "dispatcher_ledger" not in config:
         return None
-    fields: dict[str, object] = dict(ledger) if isinstance(ledger, dict) else {}
+    ledger = config["dispatcher_ledger"]
+    fields = cast("JsonObject", ledger if isinstance(ledger, dict) else {})
     numbers = [fields.get(key) for key in ("issue", "state_comment")]
     author = fields.get("author")
-    if not all(type(n) is int for n in numbers) or not isinstance(author, str) or not author:
+    if not all(isinstance(n, int) for n in numbers) or not isinstance(author, str) or not author:
         message = (
             "config dispatcher_ledger needs the integers issue and state_comment "
             f"and the string author, got {ledger!r}"
