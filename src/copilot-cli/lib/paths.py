@@ -57,7 +57,7 @@ batch decision.
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 _PLUGIN_MARKER = Path(".claude-plugin") / "plugin.json"
 
@@ -88,17 +88,24 @@ def _plugin_install_root() -> Path | None:
 
 
 def _normalize_relpath(relpath: str | Path) -> Path:
-    """Reject absolute paths and parent-escapes in a skill relative path.
+    """Reject NUL bytes, anchored paths and parent-escapes in a relative path.
 
     A skill resource path is always relative to the skill directory. An
-    absolute path or a `..` segment is a caller bug and a traversal risk,
+    anchored path or a `..` segment is a caller bug and a traversal risk,
     so raise rather than resolve it.
+
+    The anchor test uses Windows rules on every host. There, joining a path
+    that has a drive (`C:foo`) or a root (`\\foo`) can discard the base, yet
+    `is_absolute()` is False for both. A POSIX absolute path has a root under
+    the same rules.
     """
+    if "\0" in str(relpath):
+        raise ValueError(f"relpath must not contain a NUL byte: {relpath!r}")
     rel = Path(relpath)
     if str(rel) == ".":
         raise ValueError(f"relpath must not be empty or '.': {relpath!r}")
-    if rel.is_absolute():
-        raise ValueError(f"relpath must be relative, got absolute: {relpath!r}")
+    if PureWindowsPath(str(relpath)).anchor:
+        raise ValueError(f"relpath must be relative, got a drive or root: {relpath!r}")
     if ".." in rel.parts:
         raise ValueError(f"relpath must not contain '..': {relpath!r}")
     return rel
@@ -127,16 +134,16 @@ def resolve_skill_resource(skill: str, relpath: str | Path) -> Path | None:
     Args:
         skill: Skill directory name (for example "review").
         relpath: Path of the resource within the skill directory, relative
-            (for example "references/analyst.md"). Must not be absolute or
-            contain a `..` segment.
+            (for example "references/analyst.md"). Must not have a drive or
+            root, or contain a `..` segment or a NUL byte.
 
     Returns:
         The resolved absolute Path of the first existing candidate, or None
         when no candidate exists.
 
     Raises:
-        ValueError: When skill is empty or relpath is absolute or escapes
-            the skill directory with `..`.
+        ValueError: When skill is empty, or when skill or relpath has a drive
+            or root, escapes its parent with `..`, or contains a NUL byte.
     """
     skill_name = _normalize_skill_name(skill)
     rel = _normalize_relpath(relpath)
@@ -171,8 +178,8 @@ def artifact_dir(subdir: str | Path, base: str | Path | None = None) -> Path:
 
     Args:
         subdir: Artifact subdirectory under the artifact root (for example
-            "analysis" or "metrics"). Must not be absolute or escape the
-            root with `..`.
+            "analysis" or "metrics"). Must not have a drive or
+            root, escape the artifact root with `..`, or contain a NUL byte.
         base: Optional base directory whose `.agents` subdirectory anchors the
             artifact root. Defaults to the current working directory. The
             `AI_AGENTS_ARTIFACT_ROOT` override, when set, takes precedence.
@@ -181,8 +188,9 @@ def artifact_dir(subdir: str | Path, base: str | Path | None = None) -> Path:
         The resolved absolute Path of `<root>/<subdir>`, which may not exist.
 
     Raises:
-        ValueError: When subdir is empty, absolute, or contains `..`, or when
-            `base` is given and is not an existing directory.
+        ValueError: When subdir is empty, has a drive or root, or contains
+            `..` or a NUL byte, or when `base` is given and is not an existing
+            directory.
     """
     if not str(subdir).strip():
         raise ValueError("subdir must be non-empty")
@@ -216,8 +224,8 @@ def resolve_artifact_root(subdir: str | Path, base: str | Path | None = None) ->
 
     Args:
         subdir: Artifact subdirectory under the artifact root (for example
-            "analysis" or "metrics"). Must not be absolute or escape the
-            root with `..`.
+            "analysis" or "metrics"). Must not have a drive or
+            root, escape the artifact root with `..`, or contain a NUL byte.
         base: Optional base directory whose `.agents` subdirectory anchors the
             artifact root. Defaults to the current working directory. The
             `AI_AGENTS_ARTIFACT_ROOT` override, when set, takes precedence.
@@ -226,7 +234,9 @@ def resolve_artifact_root(subdir: str | Path, base: str | Path | None = None) ->
         The resolved absolute Path of the created `<root>/<subdir>`.
 
     Raises:
-        ValueError: When subdir is empty, absolute, or contains `..`.
+        ValueError: When subdir is empty, has a drive or root, or contains
+            `..` or a NUL byte, or when `base` is given and is not an existing
+            directory.
         OSError: When the directory cannot be created.
     """
     target = artifact_dir(subdir, base)
