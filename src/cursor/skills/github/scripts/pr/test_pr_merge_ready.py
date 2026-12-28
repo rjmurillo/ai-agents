@@ -104,6 +104,7 @@ from github_core.checks_rollup import (
 from github_core.not_found import is_pr_not_found
 from github_core.output import add_output_format_arg, get_output_format
 from github_core.review_thread_pager import ReviewThreadsIncompleteError, collect_all_review_threads
+from why_pr_blocked import change_request_reviews, describe_change_requests
 
 # ---------------------------------------------------------------------------
 # GraphQL query
@@ -192,6 +193,19 @@ query($owner: String!, $repo: String!, $number: Int!) {
             mergeStateStatus
             reviewDecision
             headRefOid
+            latestOpinionatedReviews(first: 100) {
+                nodes {
+                    fullDatabaseId
+                    state
+                    author {
+                        __typename
+                        login
+                    }
+                    commit {
+                        oid
+                    }
+                }
+            }
             baseRefName
             baseRepository {
                 defaultBranchRef {
@@ -861,7 +875,13 @@ def _append_blocked_reason(pr: dict, reasons: list[str], *, cause_confirmed: boo
         return
     decision = pr.get("reviewDecision")
     if decision in _REVIEW_DECISION_REASONS:
-        reasons.append(_REVIEW_DECISION_REASONS[decision])
+        reason = _REVIEW_DECISION_REASONS[decision]
+        reviews = change_request_reviews(pr) if decision == "CHANGES_REQUESTED" else []
+        if reviews:
+            reason = f"{reason}: {describe_change_requests(reviews)}"
+        if any(review["IsBot"] for review in reviews):
+            reason = f"{reason}. Run detect_stale_bot_review.py for the next step"
+        reasons.append(reason)
     if not cause_confirmed and decision != "REVIEW_REQUIRED":
         reasons.append(
             "Merge state is BLOCKED and this run did not confirm the cause. Run why_pr_blocked.py"
