@@ -233,6 +233,21 @@ def test_a_yaml_comment_after_the_block_changes_nothing(tail: str) -> None:
     expect(not scanner.is_violation(block, _THRESHOLD), "the scanner read the body as code")
 
 
+def test_a_yaml_comment_after_the_block_does_not_end_a_heredoc() -> None:
+    """``#EOF`` left of the script is no terminator, so the live lines stay in view."""
+    body = f"cat <<'EOF'\ntext\nEOF\n{_LIVE}".replace("\n", "\n           ")
+    tail = "          # a\n           # b\n         #EOF"
+    (block,) = scanner.scan_text(f"      - run: |\n           {body}\n{tail}\n")
+    expect(scanner.is_violation(block, _THRESHOLD), "the scanner hid the live lines")
+
+
+def test_a_block_with_a_margin_digit_is_not_masked() -> None:
+    """With ``|2`` the first line can sit right of the margin, so nothing is hidden."""
+    body = "\n".join(f"          {line}" for line in ["cat <<'EOF'", *_PROSE.splitlines(), "EOF"])
+    (block,) = scanner.scan_text(f"      - run: |2\n{body}\n")
+    expect(scanner.is_violation(block, _THRESHOLD), "the scanner masked the block")
+
+
 def test_an_option_change_after_a_comment_still_shows_the_text() -> None:
     """Only the comment is skipped, not the line after it."""
     script = "# the history\nalias note='#'\nnote <<'A'\nLIVE\nA"

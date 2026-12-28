@@ -31,6 +31,7 @@ import re
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 
 EXIT_OK = 0
@@ -189,14 +190,12 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     An unquoted delimiter still expands, so those bodies are left alone. So is
     a body with no terminator, and every body after shell that is not plain.
     """
-    texts = [line for line in lines if line.strip()]
-    indents = [len(line) - len(line.lstrip(" ")) for line in texts]
-    end = len(texts)
-    # A comment to the left of the first line is a YAML comment after the block.
-    while end and texts[end - 1].lstrip().startswith("#") and indents[end - 1] < indents[0]:
-        end -= 1
-    margin = min(indents[:end], default=0)
-    hidden = _quoted_heredoc_rows([line[margin:] for line in lines])
+    # YAML takes the margin from the first line with text, and the first line to the left
+    # of it ends the script. What follows is a YAML comment, not shell.
+    first = next((line for line in lines if line.strip(" ")), "")
+    margin = len(first) - len(first.lstrip(" "))
+    script = takewhile(lambda line: not line.strip() or not line[:margin].strip(" "), lines)
+    hidden = _quoted_heredoc_rows([line[margin:] for line in script])
     return ["" if index in hidden else line for index, line in enumerate(lines)]
 
 
@@ -286,7 +285,9 @@ def scan_text(text: str) -> list[RunBlock]:
         # in a remediation `echo` is not shell logic), and blank quoted heredoc
         # bodies, which are inert text rather than shell source.
         # YAML joins the lines of a ``>`` block, so its heredocs are not the ones seen here.
-        maskable = lines_are_certain and match.group("scalar").startswith("|")
+        # A digit (``|2``) sets the margin by hand, so the first line does not show it.
+        scalar = match.group("scalar")
+        maskable = lines_are_certain and scalar.startswith("|") and not re.search(r"\d", scalar)
         code_body = _mask_quoted_heredocs(body) if maskable else body
         code_only_text = "\n".join(
             _strip_static_output_body(
