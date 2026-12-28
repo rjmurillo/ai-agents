@@ -121,8 +121,8 @@ def _read_staged_text(path: Path, repo_root: Path) -> str | None:
     """Read a UTF-8 file from the Git index, returning None when absent."""
     relative_path = _repo_relative_path(path, repo_root)
     reader = _INDEX_READER.get()
-    # The shared process takes one path per line, so a path with a line break goes alone.
-    if reader is None or "\n" in relative_path:
+    # The shared process takes one path per line and drops a carriage return at the end.
+    if reader is None or "\n" in relative_path or "\r" in relative_path:
         content = _read_alone(relative_path, repo_root)
     else:
         content = _read_shared(reader, relative_path)

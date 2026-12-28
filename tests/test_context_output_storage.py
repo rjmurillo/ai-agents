@@ -154,9 +154,10 @@ def test_shared_reader_rejects_non_utf8_and_reads_on(staged_repo):
         expect_equal(read_staged_text(staged_repo / "no-end.md", staged_repo), "no line end")
 
 
-def test_path_with_a_line_break_cannot_shift_the_answers(staged_repo):
+@pytest.mark.parametrize("name", ["gone\n:empty.md", "plain.md\r"])
+def test_path_with_a_line_break_cannot_give_another_file(staged_repo, name):
     with storage.shared_index_reader(staged_repo):
-        odd = staged_repo / "gone\n:empty.md"
+        odd = staged_repo / name
         expect(read_staged_text(odd, staged_repo) is None, "a path that is not staged")
         expect_equal(read_staged_text(staged_repo / "plain.md", staged_repo), "one\ntwo\n")
 
