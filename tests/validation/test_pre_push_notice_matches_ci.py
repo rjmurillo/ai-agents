@@ -1,9 +1,9 @@
-"""The pre-push notice and the opt-in full suite agree with what CI runs.
+"""The on-demand pytest notice and the opt-in full suite agree with what CI runs.
 
 Issue #6239 acceptance criteria covered here:
 
-- AC2: every pytest CI leg runs its full share on every event, so the notice a
-  contributor reads at push time must say so and must not describe the retired
+- AC2: every pytest CI leg runs its full share on every event, so the notice an
+  on-demand run prints must say so and must not describe the retired
   paths-filter behavior.
 - AC5: the opt-in full suite runs the same dedicated serial files as the CI
   runner's dedicated legs.

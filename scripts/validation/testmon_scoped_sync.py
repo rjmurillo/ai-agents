@@ -24,7 +24,7 @@ Under xdist the controller syncs from worker test ids alone
 from a sibling's file. Those rows are inert: testmon only selects collected
 tests. They go once the file is deleted or collects a test again.
 
-Pre-push loads the plugin with ``-pscripts.validation.testmon_scoped_sync``
+The on-demand run loads the plugin with ``-pscripts.validation.testmon_scoped_sync``
 from ``git_hook_policy._TESTMON_FLAGS``.
 
 The wrapper swaps ``delete_test_executions`` on the instance's database for the

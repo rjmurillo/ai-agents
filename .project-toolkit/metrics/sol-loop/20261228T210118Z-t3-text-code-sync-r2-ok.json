@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/text-code-sync",
+  "completes": "20261228T205829Z-t3-text-code-sync-r2-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "7f9e0972dbd120c19e0f39e63c51529a81c0fc532054704b9dcc17266075506c",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The cited decision memory calls 1.89s the saving and omits the 97.40s quick run",
+        "file": ".serena/memories/ci/devops-validation-runner-pattern.md",
+        "fix": "Cite the QA note for the August 19 figures and keep the decision memory citation for August 6.",
+        "id": "S5",
+        "line": 16,
+        "repro": "`rg -n '103\\.25s|97\\.40s|1\\.89s' .serena/memories/decisions/decision-a-documented-quick-flag-saving-was-never-measured-and-was-false.md .project-toolkit/qa/2026-08-19-issue-5158-shift-left-doc-accuracy.md`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "6803c8d92a476cfebf4f516eedf6dcc298dfb906",
+  "key": "t3/text-code-sync",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T21:01:18Z",
+  "verdict": "APPROVE"
+}

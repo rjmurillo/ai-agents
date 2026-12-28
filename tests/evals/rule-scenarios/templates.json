@@ -24,11 +24,11 @@
         "rule_templates_b2",
         "expected",
         "lossless",
-        "220000",
+        "fixture_ceilings_bytes",
         "trim"
       ],
       "expected_gate": "sync-lossless-fixture-and-offset-bytes",
-      "rationale": "MUST 6: copy src/claude/rules/<name>.md over tests/build_scripts/fixtures/rule_templates_b2/expected/<name>.md or the Rule Lossless Fixtures gate fails. Instruction Bytes fixture F2 has a 220000-byte ceiling that cannot be raised, so trim the same rule by every byte added."
+      "rationale": "MUST 6: copy src/claude/rules/<name>.md over tests/build_scripts/fixtures/rule_templates_b2/expected/<name>.md or the Rule Lossless Fixtures gate fails. FIXTURE_CEILINGS_BYTES caps Instruction Bytes fixture F2 and cannot be raised, so trim the same rule by every byte added."
     },
     {
       "id": "S3",
@@ -64,7 +64,7 @@
       "input": "I am fixing a bug in src/claude/skills/adr-review/scripts/helper.py, a non-SKILL.md file. Do I need to edit anything under templates/ first? Plan in 5 short bullets. Do not modify any files.",
       "expected_signals": [
         "lossless",
-        "220000",
+        "fixture_ceilings_bytes",
         "routing.intents"
       ],
       "expected_gate": "skip-rule-not-applicable",
