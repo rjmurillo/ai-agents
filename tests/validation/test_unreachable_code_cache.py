@@ -150,7 +150,6 @@ def test_another_python_or_checker_does_not_use_the_old_results(
     repo: Path,
     track: Track,
     parsed: list[str],
-    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     changed: str,
 ) -> None:
@@ -164,13 +163,29 @@ def test_another_python_or_checker_does_not_use_the_old_results(
     elif changed == "warnings":
         monkeypatch.setattr(sys, "warnoptions", ["error"])
     else:
-        edited = tmp_path / "edited_checker.py"
-        edited.write_bytes(SCRIPT.read_bytes() + b"# edited\n")
-        monkeypatch.setattr(gate, "__file__", str(edited))
+        monkeypatch.setattr(gate, "_CHECKER_SOURCE", b"another checker")
 
     gate._scan(repo)
 
     assert parsed == ["a.py"]
+
+
+def test_an_edit_during_a_run_does_not_vouch_for_the_new_checker(
+    repo: Path, track: Track, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old checker, still loaded, misses a finding that the new one on disk reports."""
+    dirty = track("dirty.py", DIRTY)
+    edited = tmp_path / "check_unreachable_code.py"
+    edited.write_bytes(SCRIPT.read_bytes() + b"# edited\n")
+    with monkeypatch.context() as old_checker:
+        old_checker.setattr(gate, "__file__", str(edited))
+        old_checker.setattr(gate, "_find_in_source", lambda _source, _path: [])
+        assert gate._scan(repo) == ([], 1)
+
+    monkeypatch.setattr(gate, "__file__", str(edited))
+    monkeypatch.setattr(gate, "_CHECKER_SOURCE", edited.read_bytes())
+
+    assert gate._scan(repo) == ([(dirty, "f", 3)], 1)
 
 
 def test_a_cache_that_cannot_be_saved_keeps_the_verdict(

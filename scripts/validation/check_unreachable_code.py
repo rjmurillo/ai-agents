@@ -42,6 +42,10 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from scripts.validation.host_headroom import cache_home  # noqa: E402
 
+# Read at import: pre_pr.py scans minutes later, and an edit in between must not make the
+# results of the loaded checker look like those of the new one.
+_CHECKER_SOURCE = Path(__file__).read_bytes()
+
 _TERMINATORS = (ast.Return, ast.Raise, ast.Continue, ast.Break)
 
 # At 65 bytes each, about 3 MB. One checkout needs about 5,400 digests (2026-12-28).
@@ -146,7 +150,7 @@ def _digest_seed() -> bytes:
     ``-W error`` and the limit on integer digits each turn some source into a ``SyntaxError``.
     """
     python = repr((sys.version, sys.flags, sys.warnoptions))
-    return hashlib.sha256(python.encode() + Path(__file__).read_bytes()).digest()
+    return hashlib.sha256(python.encode() + _CHECKER_SOURCE).digest()
 
 
 def _read_clean_digests(cache_file: Path | None) -> set[str]:
