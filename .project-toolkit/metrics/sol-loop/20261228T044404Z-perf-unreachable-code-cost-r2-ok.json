@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "perf/unreachable-code-cost",
+  "completes": "20261228T044226Z-perf-unreachable-code-cost-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "2f2dbabbc50f4fa9e88571ee099443870172a9a822b4ec01229b3b556a7ad36f",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Concatenating the path and source lets a clean file hide an unreachable statement in a different file",
+      "evidence": "A NUL byte now ends the path in the digest, so the path and the source cannot run together. test_a_path_and_its_source_do_not_run_together uses the reported repro and fails without the change.",
+      "file": "scripts/validation/check_unreachable_code.py",
+      "fix": "Add a NUL separator after the encoded path before hashing.",
+      "id": "S3",
+      "line": 222,
+      "outcome": "fixed",
+      "repro": "Run with `-W default` and scan `a.py` containing `#.pydef f(): return; x = 1` before `a.py#.py` containing `def f(): return; x = 1`. I observed zero findings with both files and one finding when scanning `a.py#.py` alone",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "c1d6226be0eed87bb7bbbd0b616bc7cdaf27d566",
+  "key": "perf/unreachable-code-cost",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T04:44:04Z",
+  "verdict": "CHANGES"
+}
