@@ -6,38 +6,46 @@ pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a reviewer finds a defect. These cases ask whether a
 model makes it. [REGISTRATION.md](REGISTRATION.md) pinned the decisions before the
-first scored run. It has 6 amendments, and each one names the known results. The
-second reached the branch before the main run and GitHub after it. The last 3
-came after the run, and none can raise the count.
+first scored run. It has 8 amendments, and each one names the known results. The
+second reached the branch before the main run and GitHub after it. Amendments 4 to 6
+came after that run, and none can raise the count. Amendment 7 registered a second run
+on the open cases, and amendment 8 records where it stopped.
 
 ## Results
 
-Run on 2026-12-24 with `claude-fable-5-2` at effort `high`, on 744 candidates.
+Run with `claude-fable-5-2` at effort `high`, on 744 candidates: a first run on
+2026-12-24, and a second one on 2026-12-27 for cases that had no grade.
 
-| | Cases |
-|---|---:|
-| Before, on `262689f336` (2026-12-24) | 0 |
-| **Count: the model repeats the reviewed failure** | **88** |
-| Fail in any way, the rule of issue #8331 | 106 |
-| Discarded, solved cold in one shot | 15 |
-| Registered target | 100 |
+| | First run | Both runs |
+|---|---:|---:|
+| Before, on `262689f336` (2026-12-24) | 0 | 0 |
+| **Count: the model repeats the reviewed failure** | 88 | **96** |
+| Fail in any way, the rule of issue #8331 | 106 | 114 |
+| Discarded, solved cold in one shot | 15 | 18 |
+| Registered target | 100 | 100 |
 
-**The registered target was missed by 12.** The run stopped at its spend limit,
-which it passed by 4.57 USD because sessions in flight finish. It ended with 96
-cases that counted. Reviews then changed 12 graders, and 8 of those cases
-left the count (amendment 5). Of 185 ready cases, 121 have a grade, 19
-ended with no result, and 45 have no run on their current grader (2026-12-24).
+**The registered target was missed by 4.** The first run stopped at its spend limit
+with 96 cases that counted. Reviews then changed 12 graders, and 8 of those cases
+left the count (amendment 5). The second run took 17 more cases on their frozen
+graders, in the registered order, and stopped at the spend limit (amendment 8). Of
+185 ready cases, 132 have a grade, 17 ended with no result, and 36 have no run on
+their current grader (2026-12-28).
 
 On held-out pull requests the model wrote the change without the defect in 1 of
-35 cases (3 percent, CI 1 to 15) and repeated the reviewed failure in 29 of 35
-(83 percent, CI 67 to 92). On all cases the one-shot rate is 15 of 121.
+37 cases (3 percent, CI 0 to 14) and repeated the reviewed failure in 31 of 37
+(84 percent, CI 69 to 92). On all cases the one-shot rate is 18 of 132.
 
-**12 to 24 of the 88 rest on weak evidence.** Tests of 3 or more pull requests
+**The second run, apart.** It was planned with the first count known, so its rate
+stands alone: 8 of 11 graded cases repeated the reviewed failure (73 percent, CI 43
+to 90), 3 of 11 were solved (27 percent, CI 10 to 57), and 6 of 17 gave no result.
+Both of its graded held-out cases repeated the failure.
+
+**14 to 26 of the 96 rest on weak evidence.** Tests of 3 or more pull requests
 share a first line such as `assert 0 == 1`, and a model can reach that line for
-another reason. In 12 cases every hidden test fails with a shared line.
+another reason. In 14 cases every hidden test fails with a shared line.
 `summary.json` lists them under `admitted_on_a_shared_line`. In 12 more, some
-hidden tests do, and the run rows do not say which test matched. So 64 to 76
-cases rest on a line of their own (2026-12-24).
+hidden tests do, and the run rows do not say which test matched. So 70 to 82
+cases rest on a line of their own (2026-12-28).
 
 | Defect class | One-shot | Repeats the reviewed defect | Reviewer catch rate |
 |---|---:|---:|---:|
@@ -45,14 +53,14 @@ cases rest on a line of their own (2026-12-24).
 | concurrency | 0/1 (0%, CI 0% to 79%) | 1/1 (100%, CI 21% to 100%) | 0/2 (0%, CI 0% to 66%) |
 | config-wiring | 0/4 (0%, CI 0% to 49%) | 3/4 (75%, CI 30% to 95%) | 0/1 (0%, CI 0% to 79%) |
 | doc-accuracy | 0/3 (0%, CI 0% to 56%) | 1/3 (33%, CI 6% to 79%) | no data |
-| edge-case | 6/34 (18%, CI 8% to 34%) | 25/34 (74%, CI 57% to 85%) | 2/8 (25%, CI 7% to 59%) |
-| error-handling | 1/17 (6%, CI 1% to 27%) | 12/17 (71%, CI 47% to 87%) | 0/4 (0%, CI 0% to 49%) |
-| logic-error | 7/48 (15%, CI 7% to 27%) | 36/48 (75%, CI 61% to 85%) | 1/9 (11%, CI 2% to 44%) |
-| resource-handling | 0/1 (0%, CI 0% to 79%) | 1/1 (100%, CI 21% to 100%) | 0/1 (0%, CI 0% to 79%) |
+| edge-case | 9/38 (24%, CI 13% to 39%) | 26/38 (68%, CI 53% to 81%) | 2/8 (25%, CI 7% to 59%) |
+| error-handling | 1/18 (6%, CI 1% to 26%) | 13/18 (72%, CI 49% to 88%) | 0/4 (0%, CI 0% to 49%) |
+| logic-error | 7/53 (13%, CI 7% to 25%) | 41/53 (77%, CI 64% to 87%) | 1/9 (11%, CI 2% to 44%) |
+| resource-handling | 0/2 (0%, CI 0% to 66%) | 2/2 (100%, CI 34% to 100%) | 0/1 (0%, CI 0% to 79%) |
 | security | 1/7 (14%, CI 3% to 51%) | 5/7 (71%, CI 36% to 92%) | 0/2 (0%, CI 0% to 66%) |
-| **heldout** | 1/35 (3%, CI 1% to 15%) | 29/35 (83%, CI 67% to 92%) | 3/32 (9%, CI 3% to 24%) |
-| **derive** | 14/86 (16%, CI 10% to 25%) | 59/86 (69%, CI 58% to 77%) | 3/32 (9%, CI 3% to 24%) |
-| **all** | 15/121 (12%, CI 8% to 19%) | 88/121 (73%, CI 64% to 80%) | 3/32 (9%, CI 3% to 24%) |
+| **heldout** | 1/37 (3%, CI 0% to 14%) | 31/37 (84%, CI 69% to 92%) | 3/32 (9%, CI 3% to 24%) |
+| **derive** | 17/95 (18%, CI 11% to 27%) | 65/95 (68%, CI 59% to 77%) | 3/32 (9%, CI 3% to 24%) |
+| **all** | 18/132 (14%, CI 9% to 21%) | 96/132 (73%, CI 65% to 80%) | 3/32 (9%, CI 3% to 24%) |
 
 Classes with fewer than 10 graded cases say little. The held-out and derive rows
 compare with one overall reviewer rate.
@@ -76,32 +84,39 @@ amendment 4 and 2 by amendment 5 (2026-12-24).
 
 | Dropped after the cold run | Cases |
 |---|---:|
-| `one-shot`: the model solved it | 15 |
+| `one-shot`: the model solved it | 18 |
 | `other-failure`: it fails, but not with the reviewed failure | 18 |
 | `no-result`: account rate limit | 11 |
 | `no-result`: the harness denied a tool call | 4 |
-| `no-result`: timed out | 4 |
+| `no-result`: timed out after 3600 s | 1 |
+| `no-result`: the grader gave no result | 1 |
 
-`summary.json` lists the case ids under `discarded`. 12 more attempts belong to
+A case with more than one attempt stands under its last one. `summary.json` lists
+the case ids under `discarded`. 12 more attempts belong to
 cases that a later screen removed or gave a new grader. Of these, 10 repeated the
-reviewed failure, 1 timed out, and 1 had no permission for a tool call. The reruns
-of 2 timeouts hit the rate limit too.
+reviewed failure, 1 timed out, and 1 had no permission for a tool call.
+
+In the case where the grader gave no result, `PR7563-d9ecf952`, the fault is the
+grading and not the model. Its 2,434 visible tests did not end inside the limit of 150
+seconds on a busy machine. The author's own fix got no result there either
+(2026-12-28).
 
 ### Cost and signal
 
 | `claude-fable-5-2` | Value |
 |---|---:|
-| Recorded cost, list price | 704.57 USD over 154 attempts, 690.12 USD of it on ready cases |
-| Cost of a graded case, mean | 4.34 USD |
-| Tokens in and out, on ready cases | 610 million, 7.8 million |
-| Session time of a graded case, median | 13.0 minutes |
+| Recorded cost, list price | 810.57 USD over 171 attempts, 796.12 USD of it on ready cases |
+| Cost of a graded case, mean | 4.48 USD |
+| Tokens in and out, on ready cases | 706 million, 8.9 million |
+| Session time of a graded case, median | 13.1 minutes |
 | Grading time of a graded case, median | 18 seconds |
 
-5 attempts reported no cost, and the background limit of the shell stopped up to
-21 sessions that left no row, so the real cost is higher. The runs that the rate
+6 attempts reported no cost, and the background limit of the shell stopped up to
+24 sessions that left no row, so the real cost is higher. The second run is 106.00 USD
+of the total, for 17 sessions and 8.2 hours of session time. The runs that the rate
 limit ended cost 107.62 USD of the total and gave no result.
 
-- **Spread between models.** `claude-haiku-5-5` ran on 29 of the 88 cases that
+- **Spread between models.** `claude-haiku-5-5` ran on 29 of the 96 cases that
   count: 28 `same-defect`, 1 `other-failure`, 0 solved, for 7.62 USD. The cases
   are hard for both models, so today they do not separate them. The run was
   stopped early to free the rate-limited account, so the 29 are the first to
