@@ -51,6 +51,7 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import checks_duplicate_code
 import pre_pr
 import pre_pr_sequence
 import workflow_validator_inventory as inventory
@@ -371,7 +372,6 @@ _NEW_GATES: dict[str, str] = {
 def _new_gate_results(monkeypatch: pytest.MonkeyPatch, failing: str) -> dict[str, bool]:
     """Run each new gate with one validator's command forced to exit 1."""
     import checks_ci_parity
-    import checks_duplicate_code
 
     def fake(argv: list[str], **_kwargs: object) -> tuple[int, str, str]:
         return (1 if failing in " ".join(argv) else 0), "", ""
