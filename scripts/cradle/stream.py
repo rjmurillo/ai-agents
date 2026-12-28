@@ -68,7 +68,13 @@ def read_events(raw: bytes) -> list[Event]:
 
 def _text(content: JsonValue) -> str:
     if isinstance(content, list):
-        parts = (block.get("text", "") for block in content if isinstance(block, dict))
+        # A search for tools answers with the names of tools and no text.
+        names = ("text", "tool_name")
+        parts = (
+            next((block[name] for name in names if block.get(name)), "")
+            for block in content
+            if isinstance(block, dict)
+        )
         return "\n".join(str(part) for part in parts)
     return content if isinstance(content, str) else ""
 

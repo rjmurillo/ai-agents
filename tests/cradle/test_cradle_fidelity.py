@@ -194,9 +194,12 @@ def test_a_call_with_no_answer_is_no_result(store: Forge) -> None:
     for run in group:
         # 1 error in 19 answers is over the limit. In 20 it is not.
         run["actions"] = [*a_run(act=Act(errors=1))["actions"][:19], open_call]
+        run["status"] = "timed_out"
     expect_equal(tally_of(group[0])["tool_results"], 19)
     failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
     expect_equal(failed, ["tool_error_rate"])
+    # A run that ended by itself left no call open, whatever its record shows.
+    expect_equal(tally_of({**group[0], "status": "completed"})["tool_results"], 20)
 
 
 @pytest.mark.parametrize(
@@ -209,27 +212,35 @@ def test_a_call_with_no_answer_is_no_result(store: Forge) -> None:
     ],
 )
 def test_each_trace_of_an_answer_counts(fields: dict[str, JsonValue], answers: int) -> None:
-    record = a_run(actions=[make_action() | fields])
+    record = a_run(actions=[make_action() | fields], status="timed_out")
     expect_equal(tally_of(record)["tool_results"], answers)
 
 
-def test_a_second_model_leaves_only_the_calls_of_the_main_agent(store: Forge) -> None:
-    group = runs()
+@pytest.mark.parametrize("actor", ["main", "toolu_0"])
+def test_a_run_with_a_second_model_is_named_and_not_counted(store: Forge, actor: str) -> None:
+    group = runs(ENOUGH + 1)
     mixed = group[0]
-    helper = make_action(CALLS, tool="Read", actor="toolu_0", is_error=True, output="no")
-    mixed["actions"].append(helper)
-    expect_equal(tally_of(mixed)["tools"], {"Bash": CALLS, "Read": 1})
-    mixed["requests"].append({**mixed["requests"][0], "index": 1, "model": "claude-haiku-5-5"})
-    tally = tally_of(mixed)
-    expect_equal((tally["records"], tally["tools"]), (1, {"Bash": CALLS}))
-    expect_equal((tally["models"], tally["failure_modes"]), ({"claude-opus-5-6": 1}, {}))
+    mixed["actions"].append(make_action(CALLS, tool="Read", actor=actor))
+    cheap = {**mixed["requests"][0], "index": 1, "model": "claude-haiku-5-5"}
+    mixed["requests"] = [*mixed["requests"], cheap]
     verdict = fidelity(group, store)
-    expect_equal((verdict["verdict"], verdict["calls_left_out"]), (SAME, 1))
+    expect_equal(verdict["verdict"], SAME)
+    expect_equal(verdict["not_counted"], {mixed["run_id"]: "a second model answered"})
+    expect(mixed["run_id"] not in verdict["runs"], "the mixed run was counted")
+    # One cheap call can take a run out. It can never bring a group to a pass.
+    expect_equal(fidelity(group[:ENOUGH], store)["verdict"], TOO_FEW)
+
+
+def test_a_second_model_that_never_answered_changes_nothing(store: Forge) -> None:
+    record = a_run()
+    failed = {"index": 1, "model": "claude-haiku-5-5", "http_status": 529}
+    record["requests"].append({**record["requests"][0], **failed})
+    expect_equal(fidelity([record], store)["not_counted"], {})
 
 
 def test_runs_with_no_tool_call_are_not_gradeable(store: Forge) -> None:
     verdict = fidelity([{**run, "actions": []} for run in runs()], store)
-    expect_equal((verdict["verdict"], verdict["calls_left_out"]), (NOT_GRADEABLE, 0))
+    expect_equal(verdict["verdict"], NOT_GRADEABLE)
 
 
 def test_a_forged_tool_name_costs_no_time() -> None:
@@ -242,7 +253,8 @@ def test_a_forged_tool_name_costs_no_time() -> None:
 def test_a_broken_run_is_named_and_not_counted(store: Forge) -> None:
     broken = a_run(ENOUGH, status="infrastructure_error")
     verdict = fidelity([*runs(), broken], store)
-    expect_equal((verdict["verdict"], verdict["not_counted"]), (SAME, [broken["run_id"]]))
+    expect_equal(verdict["verdict"], SAME)
+    expect_equal(verdict["not_counted"], {broken["run_id"]: "infrastructure error"})
     expect(broken["run_id"] not in verdict["runs"], "the broken run was counted")
     expect_equal(fidelity([broken], store)["verdict"], NOT_GRADED)
 

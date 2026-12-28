@@ -55,8 +55,9 @@ one group. It needs no sandbox, network, or model, and prints the verdict as JSO
 It exits with 1 and no JSON when a record is invalid or the baseline is not gradeable,
 and with 2 when there is no baseline or the records are not of one arm.
 
-When a second model answered in a run, such as a cheaper subagent, only the calls of the
-main agent count. `calls_left_out` says how many tool calls that drops.
+A run in which a second model answered, such as a cheaper subagent, does not count. A
+record does not say which model made a tool call. `not_counted` names each such run and
+the reason, so runs that delegate to another model get no verdict yet.
 
 | Verdict | Meaning | Exit code |
 | --- | --- | --- |
@@ -64,7 +65,7 @@ main agent count. `calls_left_out` says how many tool calls that drops.
 | `different behavior` | At least one is. `checks` says which | 1 |
 | `too few runs` | Under 60 runs, so under 30 in each half | 1 |
 | `not gradeable` | The earlier runs differ from the later ones, or a needed value is missing. `stability` says which | 1 |
-| `not graded` | Every run ended in an infrastructure error | 1 |
+| `not graded` | No run counts. `not_counted` says why | 1 |
 
 Read the checks of a small group as numbers and not as an answer, because one session
 varies more than the limits allow. Of 23 live sessions of `claude-opus-5-6` at high

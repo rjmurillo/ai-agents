@@ -62,6 +62,11 @@ def test_exit_codes_and_denials(
     expect_equal(action["denied"], want[2] != "none")
 
 
+def test_a_search_for_tools_keeps_the_names_it_found() -> None:
+    found: JsonValue = [{"type": "tool_reference", "tool_name": name} for name in ("A", "B")]
+    expect_equal(one_action("ToolSearch", found)["output"], "A\nB")
+
+
 def test_a_call_with_no_answer_or_in_the_background_has_no_exit_code() -> None:
     background = call("Bash", {"command": "x", "run_in_background": True}, "t2")
     events = call("Bash", {"command": "x"}), background, answer("started", "t2")

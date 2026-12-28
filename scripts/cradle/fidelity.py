@@ -29,7 +29,6 @@ NOT_GRADEABLE = "not gradeable"
 NOT_GRADED = "not graded"
 
 HTTP_OK = 200
-MAIN = "main"
 #: The one store whose sessions hold what a record holds: Claude Code's own.
 COMPARABLE_SOURCE = "transcripts"
 #: The API allows no longer tool name. A forged one can be of any length.
@@ -51,9 +50,8 @@ class Verdict(TypedDict):
     verdict: str
     subject: str
     runs: list[str]
-    not_counted: list[str]
-    #: Tool calls of subagents that no one can match to a model.
-    calls_left_out: int
+    #: The other runs, each with the reason.
+    not_counted: dict[str, str]
     baseline: str
     digest: str
     checks: list[Check]
@@ -61,42 +59,50 @@ class Verdict(TypedDict):
     stability: list[Check]
 
 
-def _has_answer(action: Record) -> bool:
-    """A run can end while a call is open. The record then has no text and no exit code.
+def _answered(record: Record) -> list[Record]:
+    return [row for row in record["requests"] if row["http_status"] == HTTP_OK]
+
+
+def _why_not(record: Record) -> str | None:
+    """The Forge gives each tool call to the model that made it. A record does not name
+    that model, so a run in which two models answered cannot be counted.
+
+    Returns:
+        Why a run is no session of its model pick, or None when it is one.
+    """
+    if record["status"] == "infrastructure_error":
+        return "infrastructure error"
+    mixed = any(row["model"] != record["subject"]["model"] for row in _answered(record))
+    return "a second model answered" if mixed else None
+
+
+def _has_answer(record: Record, action: Record) -> bool:
+    """Only a run that was cut short can end with an open call. That call has no trace.
 
     Returns:
         Whether the call got a result.
     """
-    return bool(action["output"]) or action["exit_code"] is not None or action["is_error"]
+    trace = action["output"] or action["exit_code"] is not None or action["is_error"]
+    return record["status"] == "completed" or bool(trace)
 
 
 def tally_of(record: Record) -> SessionTally:
     """Count a record the way the Forge counts the transcript of a session.
 
-    The Forge gives each tool call to the model that made it. A record names the actor
-    and not the model. So when a second model answered in the run, only the calls of the
-    main agent count, because the subject's model made those.
-
     Returns:
-        The tally of what the subject's model did.
+        The tally of a run in which only the subject's model answered.
     """
-    model = record["subject"]["model"]
-    answered = [row for row in record["requests"] if row["http_status"] == HTTP_OK]
-    alone = all(row["model"] == model for row in answered)
+    label = model_label(record["subject"]["model"])
     tally = new_tally(record["run_id"], record["started_at"])
-    for row in answered:
-        if row["model"] != model:
-            continue
+    for row in _answered(record):
         tally["records"] += 1
         tally["complete"] += row["output_tokens"] is not None
-        tally["models"][model_label(model)] += 1
+        tally["models"][label] += 1
         fresh = sum(row[field] or 0 for field in FRESH_FIELDS)
         add_request(tally, str(row["index"]), row["output_tokens"] or 0, fresh)
     for action in record["actions"]:
-        if not alone and action["actor"] != MAIN:
-            continue
         tally["tools"][tool_name(action["tool"][:TOOL_NAME_CHARS])] += 1
-        tally["tool_results"] += _has_answer(action)
+        tally["tool_results"] += _has_answer(record, action)
         if action["is_error"]:
             tally["failure_modes"][failure_mode(action["output"])] += 1
     return tally
@@ -142,7 +148,7 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
     model never leaks in.
 
     Returns:
-        The verdict, with each check. An infrastructure error is not a session.
+        The verdict, with each check, and the runs that are no session of the pick.
 
     Raises:
         CradleError: The records do not belong together, or the pick's baseline
@@ -153,7 +159,8 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
     if baseline["graded_source"] != COMPARABLE_SOURCE:
         message = f"the baseline of {pick.subject.slug} is from the {baseline['graded_source']}"
         raise CradleError(message)
-    counted = [record for record in records if record["status"] != "infrastructure_error"]
+    reasons = {record["run_id"]: _why_not(record) for record in records}
+    counted = [record for record in records if reasons[record["run_id"]] is None]
     tallies = [tally_of(record) for record in counted]
     checks = compare(baseline["metrics"], measure(tallies))
     first, second = halves(tallies)
@@ -162,9 +169,7 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
         verdict=_word(checks, stability) if tallies else NOT_GRADED,
         subject=pick.subject.slug,
         runs=[record["run_id"] for record in counted],
-        not_counted=[r["run_id"] for r in records if r["status"] == "infrastructure_error"],
-        calls_left_out=sum(len(record["actions"]) for record in counted)
-        - sum(tally["tools"].total() for tally in tallies),
+        not_counted={run: reason for run, reason in reasons.items() if reason},
         baseline=baseline["version"],
         digest=baseline["digest"],
         checks=checks,
