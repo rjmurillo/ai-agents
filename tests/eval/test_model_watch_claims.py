@@ -188,7 +188,7 @@ def test_a_non_watch_error_inside_the_loop_is_reported_then_raised(tmp_path: Pat
     expect("Run stopped: `kaboom`" in read_markdown(tmp_path), "report.md has the stop line")
 
 
-RERUN = f"python3 scripts/eval/model_watch.py check --model {OLD} --live"
+RERUN = f"EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model {OLD} --live"
 
 
 def test_an_exception_after_a_claim_leaves_a_stop_notice(tmp_path: Path) -> None:
