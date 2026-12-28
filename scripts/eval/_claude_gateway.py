@@ -12,6 +12,7 @@ returns the token or sends it anywhere.
 from __future__ import annotations
 
 import http.client
+import json
 import os
 import re
 import ssl
@@ -19,7 +20,7 @@ import threading
 from collections.abc import Mapping
 from concurrent.futures import Future
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 from urllib.request import (
     HTTPRedirectHandler,
     ProxyHandler,
@@ -41,6 +42,7 @@ __all__ = [
     "gateway_configured",
     "gateway_preempt",
     "redact_gateway_secrets",
+    "redact_gateway_values",
     "require_reachable_gateway",
     "url_host",
     "usable_base_url",
@@ -86,21 +88,48 @@ def gateway_preempt(environ: Mapping[str, str]) -> ResolvedCredential | None:
     return ResolvedCredential(STEP_GATEWAY) if gateway_configured(environ) else None
 
 
-def redact_gateway_secrets(text: str, environ: Mapping[str, str] | None = None) -> str:
-    """`text` without the gateway token and the custom header values.
-
-    A child on the gateway step holds both, so a hub error or the agent under
-    test can repeat them. A part under 8 characters is no credential, and to
-    remove it would damage the text.
-    """
-    env = os.environ if environ is None else environ
+def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
+    """The token, the custom header values and what the base URL can hide."""
     parts = env.get(AUTH_TOKEN_ENV, "").split()
     for line in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines():
         parts += line.partition(":")[2].split()
-    for part in sorted(set(parts), key=len, reverse=True):
-        if len(part) >= 8:
-            text = text.replace(part, "[redacted]")
+    raw = env.get(BASE_URL_ENV, "").strip()
+    try:
+        url = urlsplit(raw)
+    except ValueError:
+        return [*parts, raw]
+    if url.path.strip("/"):
+        parts.append(raw)  # a path can hold a key, but a segment can be a plain word
+    hidden = [url.username or "", url.password or "", url.query]
+    hidden += [value for _, value in parse_qsl(url.query)]
+    return parts + hidden + [unquote(part) for part in hidden]
+
+
+def redact_gateway_secrets(text: str, environ: Mapping[str, str] | None = None) -> str:
+    """`text` without the gateway token, custom header values or URL credentials.
+
+    A child on the gateway step holds them, so a hub error or the agent under
+    test can repeat them, also escaped inside JSON. A part under 8 characters
+    is no credential, and to remove it would damage the text.
+    """
+    found = {p for p in _gateway_secrets(os.environ if environ is None else environ) if len(p) >= 8}
+    forms = found | {
+        json.dumps(p, ensure_ascii=ascii_)[1:-1] for p in found for ascii_ in (False, True)
+    }
+    for part in sorted(forms, key=len, reverse=True):
+        text = text.replace(part, "[redacted]")
     return text
+
+
+def redact_gateway_values(value: object) -> object:
+    """A JSON value with `redact_gateway_secrets` applied to each string and key."""
+    if isinstance(value, str):
+        return redact_gateway_secrets(value)
+    if isinstance(value, Mapping):
+        return {redact_gateway_values(k): redact_gateway_values(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [redact_gateway_values(item) for item in value]
+    return value
 
 
 def endpoint_host(environ: Mapping[str, str]) -> str:

@@ -40,6 +40,7 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
+from _claude_gateway import redact_gateway_values
 from _eval_errors import GatewayUnusableError
 from _harness_capability import HarnessCapabilityError, load_matrix
 from _routing_claude import CLAUDE_AMBIENT_HOME
@@ -216,7 +217,7 @@ def _run_live(
                     failed = failed or failed_row
                     if stop is not None and stop != BUDGET_SPENT:
                         limit_stop = stop
-                handle.write(json.dumps(item) + "\n")
+                handle.write(json.dumps(redact_gateway_values(item)) + "\n")
                 handle.flush()
     if version_stop is not None:
         return int(version_stop.exit_code)

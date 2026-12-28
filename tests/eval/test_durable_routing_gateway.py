@@ -21,6 +21,7 @@ from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, ex
 from tests.eval._routing_runner_test_support import cli as routing_cli
 from tests.eval.test_routing_claude import StreamRunner, _invoke
 
+gateway = sys.modules["_claude_gateway"]
 process = sys.modules["_durable_process"]
 errors = sys.modules["_eval_errors"]
 transport = sys.modules["_transport_record"]
@@ -108,7 +109,8 @@ def _durable_run(
 ) -> tuple[int, list[dict[str, str]]]:
     """Run the CLI over one task. Returns (exit code, the environment of each child).
 
-    With `leak`, the fake agent copies its token into the files it may edit.
+    With `leak`, the fake agent copies its token into the files it may edit and
+    into the name of a new file.
     """
     scenario = load("RB-01-bounded-implementation")
     fake = fake_runner(scenario, ["known_good"])
@@ -117,6 +119,9 @@ def _durable_run(
     def runner(argv: Any, **kwargs: Any) -> Any:
         envs.append(kwargs["env"])
         done = fake(argv, **kwargs)
+        if leak:
+            named = f"{kwargs['env']['ANTHROPIC_AUTH_TOKEN']}.txt"
+            (Path(kwargs["cwd"]) / named).write_text("x", encoding="utf-8")
         for name in scenario.allowed_paths if leak else ():
             with (Path(kwargs["cwd"]) / name).open("a", encoding="utf-8") as handle:
                 handle.write(f"# token = {kwargs['env']['ANTHROPIC_AUTH_TOKEN']}\n")
@@ -165,8 +170,13 @@ class _Backend:
         return None
 
 
-def _routing_run(monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str]) -> list[Any]:
-    """Drive `_run_live` over one row per harness; each row builds its real child env."""
+def _routing_run(
+    monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str], **fields: object
+) -> list[Any]:
+    """Drive `_run_live` over one row per harness; each row builds its real child env.
+
+    `fields` join the graded result, as the changed paths of a real run do.
+    """
 
     def planned(row: Any, *_args: object) -> Any:
         if row.harness == "claude":
@@ -175,7 +185,9 @@ def _routing_run(monkeypatch: pytest.MonkeyPatch, out: Path, harnesses: list[str
 
     monkeypatch.setattr(routing_cli, "LiveBackend", _Backend)
     monkeypatch.setattr(routing_cli, "run_planned", planned)
-    monkeypatch.setattr(routing_cli, "result_to_dict", lambda _result: {"status": "ACCEPTED"})
+    monkeypatch.setattr(
+        routing_cli, "result_to_dict", lambda _result: {"status": "ACCEPTED", **fields}
+    )
     monkeypatch.setattr(routing_cli, "require_pinned_versions", lambda *_: None)
     rows = [
         SimpleNamespace(scenario_id="S", arm="A", harness=name, harness_version="1")
@@ -249,3 +261,40 @@ def test_a_token_the_agent_writes_to_a_file_is_not_saved(
     saved = [path.read_text(encoding="utf-8") for path in tmp_path.rglob("*") if path.is_file()]
     assert any("token = [redacted]" in text for text in saved)
     assert not any(GATEWAY_TOKEN in text for text in saved)
+
+
+def test_a_token_in_a_changed_path_does_not_reach_a_routing_row(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    export_gateway(monkeypatch)
+    grade = {"changed_paths": [f"src/{GATEWAY_TOKEN}.py"], GATEWAY_TOKEN: 3}
+
+    _, row = _routing_run(monkeypatch, tmp_path / "rows.jsonl", ["claude"], grades=(grade,))
+
+    assert row["grades"] == [{"changed_paths": ["src/[redacted].py"], "[redacted]": 3}]
+
+
+@pytest.mark.parametrize(
+    ("env", "leaked"),
+    [
+        ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "user-name p@ss-word"),
+        ({"ANTHROPIC_BASE_URL": "https://user-name:p%40ss-word@hub/"}, "p%40ss-word"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/?key=query%2Fsecret"}, "query/secret"),
+        ({"ANTHROPIC_BASE_URL": "https://hub/path-secret/v1"}, "https://hub/path-secret/v1"),
+        ({"ANTHROPIC_BASE_URL": "https://[bad-secret"}, "https://[bad-secret"),
+        ({"ANTHROPIC_CUSTOM_HEADERS": 'x: quo"te\\secret'}, json.dumps('quo"te\\secret')),
+        ({"ANTHROPIC_CUSTOM_HEADERS": "x: s\u00e9cret-key"}, json.dumps("s\u00e9cret-key")),
+    ],
+)
+def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
+    seen = gateway.redact_gateway_secrets(leaked, env).strip('"')
+
+    assert set(seen.split()) == {"[redacted]"}
+
+
+def test_text_without_a_secret_is_kept() -> None:
+    env = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8319", "ANTHROPIC_AUTH_TOKEN": "short"}
+    text = "http://127.0.0.1:8319 is a short url"
+
+    assert gateway.redact_gateway_secrets(text, env) == text
+    assert gateway.redact_gateway_secrets(text, {}) == text

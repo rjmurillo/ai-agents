@@ -44,7 +44,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from _claude_gateway import redact_gateway_secrets
+from _claude_gateway import redact_gateway_secrets, redact_gateway_values
 from _durable_live import (
     CONTROLS,
     DEFAULT_MAX_TURNS,
@@ -221,7 +221,8 @@ def plan_report(
 
 
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
-    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), "utf-8")
+    lines = [json.dumps(redact_gateway_values(row), sort_keys=True) + "\n" for row in rows]
+    path.write_text("".join(lines), "utf-8")
 
 
 def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], int]:
@@ -333,8 +334,8 @@ def _run_live(
             "first_repeat": args.first_repeat,
             "repeats": args.repeats,
             "launches": budget.used,
-            "harness_failures": [list(item) for item in result.harness_failures],
-            "reviewer_failures": [list(item) for item in result.reviewer_failures],
+            "harness_failures": redact_gateway_values(result.harness_failures),
+            "reviewer_failures": redact_gateway_values(result.reviewer_failures),
             "change_patches": len(result.patches),
             "control_bytes": {n: len(t.encode("utf-8")) for n, t in texts.items()},
         }
