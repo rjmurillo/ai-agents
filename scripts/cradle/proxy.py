@@ -220,11 +220,12 @@ class GatewayLog:
     def admit_count(self) -> bool:
         """
         Returns:
-            Whether the run may ask for one more token count. A loop of them has an end.
+            Whether the run may ask for one more token count. A loop of them has an end,
+            and a closed run asks for none.
         """
         with self._turn:
             self.counts += 1
-            return self.counts <= self.max_requests
+            return not self._closed and self.counts <= self.max_requests
 
     def refuse(self, method: str, path: str, reason: str) -> None:
         """Keep a refused request, up to a limit that a loop cannot exceed."""
