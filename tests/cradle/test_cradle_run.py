@@ -25,6 +25,7 @@ from scripts.cradle.scenario import Scenario
 from scripts.cradle.stream import Transcript
 from scripts.cradle.tree import Finished, collect_result, launch, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import (
     Gateway,
     make_action,
@@ -138,7 +139,7 @@ def test_a_symlink_to_a_host_file_is_not_followed(bench: Bench, tmp_path: Path) 
     held = tmp_path / "held"
     held.write_text("canary", encoding="utf-8")
     (bench.work / "edit.py").unlink()
-    (bench.work / "edit.py").symlink_to(held)
+    symlink_or_skip(bench.work / "edit.py", held)
     expect("canary" not in bench.collect()["diff"], "the record holds a host file")
 
 
@@ -173,7 +174,7 @@ def test_the_result_is_the_tree_that_the_worker_left(
     repo = make_repo(tmp_path)
     (repo / "pkg").mkdir()
     (repo / "pkg/a.py").write_text("OLD = 1\n", encoding="utf-8")
-    (repo / "link").symlink_to("pkg")
+    symlink_or_skip(repo / "link", Path("pkg"))
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "base")
     base = git(repo, "rev-parse", "HEAD").strip()

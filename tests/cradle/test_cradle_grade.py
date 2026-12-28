@@ -13,6 +13,7 @@ from scripts.cradle.record import STORE, load
 from scripts.cradle.sandbox import CradleError
 from scripts.cradle.scenario import Scenario, find_scenario
 from scripts.cradle.tree import collect_result, launch, prepare
+from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import make_record, needs_sandbox
 from tests.eval.oneshot_cases_support import commit, make_repo
 from tests.lib.expectations import expect, expect_equal
@@ -78,7 +79,7 @@ def lab(tmp_path: Path) -> Lab:
     old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "tests/__init__.py": ""}
     old["pkg/old/a.py"] = "A = 1\n"
     (repo / "pkg").mkdir()
-    (repo / "pkg/alias").symlink_to("old")
+    symlink_or_skip(repo / "pkg/alias", Path("old"))
     base = commit(repo, old, "base")
     fix = commit(repo, {"pkg/mod.py": RIGHT, "tests/test_mod.py": TEST}, "fix")
     issue = ("one", "owner/name", 7, "Title", "Body")
