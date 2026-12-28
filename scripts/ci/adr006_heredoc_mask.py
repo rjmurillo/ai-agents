@@ -49,6 +49,8 @@ _WORD_ENDS = " \t;|&<>()`"
 # (a quote, a substitution, arithmetic) must close before the shell reads the body.
 _BODY_MODES = frozenset({_lexer._MODE_GROUP, _lexer._MODE_CASE})
 
+_ARITH_MODES = frozenset({_lexer._MODE_CMD_ARITH, _lexer._MODE_ARITH})
+
 
 class _Openers(deque[Any]):
     """Heredocs the lexer found, each paired with its nesting depth in ``stack``."""
@@ -126,8 +128,8 @@ def _is_unclear(line: str, stack: Sequence[str], pending: _Openers) -> bool:
     # A quoted ``${`` still open here is most likely a quote the lexer misread.
     if _lexer._MODE_DQ_PARAM in stack:
         return True
-    # Bash also reads ``((`` as two subshells, and then a heredoc can open in it.
-    if _lexer._MODE_CMD_ARITH in stack:
+    # Bash also reads ``((`` and ``$((`` as two subshells, and then a ``<<`` opens a heredoc.
+    if _OPENER.search(line) and not _ARITH_MODES.isdisjoint(stack):
         return True
     # Any backtick in the body would end the substitution, and the body with it.
     return bool(pending) and (pending.in_backticks or _has_unclear_delimiter(line))
@@ -175,8 +177,8 @@ def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
 
     Text stays visible when the scanner cannot tell where a body starts or ends: no
     terminator line follows, a body line may end it early, the delimiter is not a
-    plain word, the opener sits in backticks, a quoted ``${`` or a ``((`` spans lines,
-    or a quote is still open at the block end.
+    plain word, the opener sits in backticks or after an open ``((`` or ``$((``, a quoted
+    ``${`` spans lines, or a quote is still open at the block end.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)

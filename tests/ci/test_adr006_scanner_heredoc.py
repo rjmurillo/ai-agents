@@ -233,9 +233,13 @@ class TestCodeThatBashRunsStaysVisible:
         """The body is empty: bash runs the next line."""
         assert _violates(opener, *_LIVE, "EOF", "E-F", "A")
 
-    def test_two_subshells_that_look_like_arithmetic(self) -> None:
+    @pytest.mark.parametrize(
+        "opened",
+        [("((cat <<'X'); true)",), ("x=$((echo a); true)", "cat <<'X'")],
+    )
+    def test_two_subshells_that_look_like_arithmetic(self, opened: tuple[str, ...]) -> None:
         """The ``))`` and the ``<<'EOF'`` are body text, so the later ``EOF`` ends nothing."""
-        assert _violates("((cat <<'X'); true)", "))", "cat <<'EOF'", "X", *_LIVE, "EOF")
+        assert _violates(*opened, "))", "cat <<'EOF'", "X", *_LIVE, "EOF")
 
     @pytest.mark.parametrize(("quoted", "end"), [(r"\$X", "$X"), ("$'EOF'", "EOF")])
     def test_an_opener_the_lexer_cannot_read(self, quoted: str, end: str) -> None:
@@ -279,6 +283,12 @@ class TestProseStaysMasked:
     )
     def test_a_shift_or_a_quoted_operator_before_it(self, line: str) -> None:
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
+
+    @pytest.mark.parametrize(
+        "lines", [("(( a = 1 +", "2 ))"), ("if (( a > 1 &&", "b < 2 )); then :; fi")]
+    )
+    def test_arithmetic_that_spans_lines_before_it(self, lines: tuple[str, ...]) -> None:
+        assert not _violates(*lines, "cat <<'EOF'", *_PROSE, "EOF")
 
     def test_a_here_string_before_it(self) -> None:
         assert not _violates('cat <<< "$y"', "cat <<'EOF'", *_PROSE, "EOF")
