@@ -6,7 +6,7 @@ pull request where an accepted review finding forced a fix commit (issue #8331).
 
 Reviewer evals ask whether a reviewer finds a defect. These cases ask whether a
 model makes it. [REGISTRATION.md](REGISTRATION.md) pinned the decisions before the
-first scored run. It has 8 amendments, and each one names the known results. The
+first scored run. It has 9 amendments, and each one names the known results. The
 second reached the branch before the main run and GitHub after it. Amendments 4 to 6
 came after that run, and none can raise the count. Amendment 7 registered a second run
 on the open cases, and amendment 8 records where it stopped.
