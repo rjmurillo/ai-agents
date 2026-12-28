@@ -80,7 +80,8 @@ def test_no_routing_query_aims_at_the_retired_skill() -> None:
 
 def test_azure_devops_pack_keeps_pipeline_validator_only() -> None:
     config = yaml.safe_load(read_text(REPO_ROOT / "templates" / "platforms" / "hermes.yaml"))
-    pack = config["artifacts"]["skills"]["packs"]["azure-devops"]
+    skills = config["artifacts"]["skills"]
+    pack = skills["packs"]["azure-devops"]
     require(pack["skills"] == ["pipeline-validator"], f"the pack lists {pack['skills']}")
     shipped = sorted(path.name for path in (_PACK / "skills").iterdir())
     require(shipped == ["pipeline-validator"], f"the rendered pack holds {shipped}")
