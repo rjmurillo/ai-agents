@@ -1,4 +1,4 @@
-# Skill: A detached process dies silently when its log directory disappears (90%)
+# Skill: A detached push never starts when its log directory is missing at launch (90%)
 
 ## Statement
 
@@ -11,18 +11,26 @@ nohup setsid bash -c "flock /tmp/push-lock-$SLUG.lock git push origin $BR \
   > /tmp/r16/push.log 2>&1; echo REAL_EXIT=\$? >> /tmp/r16/push.log" >/dev/null 2>&1 &
 ```
 
-If the log directory is under `/tmp` and `/tmp` is cleaned while the session is
-running, the redirect has nowhere to write and **the command never starts**.
-There is no error anywhere, because the only channel that would have carried
-one was the redirect that failed. Polling the log looks identical to a push
+If the log directory is missing **at launch**, the redirect fails with exit 1 and
+**the command never starts**. The launch line sends the shell's own error to
+`/dev/null`, so nothing reports it. Polling the log looks identical to a push
 that is still working: no `REAL_EXIT` line, no output.
+
+If the directory is deleted **after launch**, the push stays alive and runs to
+its end. Its output goes to the unlinked file, so the log path is unreadable,
+and `REAL_EXIT` never appears because that append reopens the missing path. Do
+not relaunch: check `ps`, then compare the refs. Probed 2026-08-02 and again
+2026-12-28; see
+`decision-a-detached-push-dies-only-if-its-log-dir-is-missing-at-launch`.
 
 Measured on 2026-08-02: a P0 push was believed in flight for about ten minutes.
 `/tmp/r16` had been removed mid-session. `ls -la /tmp/r16/` returned
-`No such file or directory` and `ps` showed no `git push` process at all.
+`No such file or directory` and `ps` showed no `git push` process at all. The
+inferred cause is that the directory was already gone at launch.
 
 ## Recipe
 
+Run `mkdir -p` on the log directory before launch, and stop if it fails.
 Write scratch files, logs, and the lock to `~/src/scratch/`, never `/tmp`. Every
 agent must agree on one lock path for mutual exclusion to work, and `/tmp` is
 the wrong place to put it: a wipe there leaves the holder's descriptor on a
@@ -46,15 +54,16 @@ test -f "$S/push-$SLUG.log" || echo "log missing, the redirect failed"
 ps -eo pid,etime,args | grep "git push" | grep -v grep
 ```
 
-An absent log file five seconds in means the launch failed, not that the push
-is quiet.
+An absent log file five seconds in, with no process, means the launch failed,
+not that the push is quiet.
 
 The log alone cannot tell you which of four states you are in. Read it together
 with the process table and the `REAL_EXIT` sentinel.
 
 | Log | `REAL_EXIT` | Process | State |
 |---|---|---|---|
-| missing | absent | none | launch failed, the redirect had nowhere to write |
+| missing | absent | none | launch failed, or the directory went away and the push ended: compare the refs |
+| missing | absent | alive | the directory went away after launch, leave it alone |
 | growing | absent | alive | still working, leave it alone |
 | full, ends on a success line | absent | none | killed midway, relaunch is correct |
 | any | present | none | finished, read the code |
