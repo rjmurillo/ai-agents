@@ -1,0 +1,124 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/f69ab581",
+  "completes": "20261228T152236Z-t3-f69ab581-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 7,
+    "overlap": 2,
+    "raw": 8,
+    "sol_only": 5
+  },
+  "critic_sha256": "09150dc1754ba2c238e0d8223235e6f523ef46314c40b48f48abcd350567ce9e",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "Overlapping scans can leave the issue behind the committed ledger",
+        "file": "scripts/friction_judge/recurrence.py",
+        "fix": "Recount from committed ledger rows when publishing.",
+        "id": "S8",
+        "line": 270,
+        "repro": "Start both scans at `2/4`, give the first a new failure and the second a new pass, then file and record both in order. The issue ends at `2/5` and below threshold while the ledger recount is `3/6` and ready",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Model-written `fixable_cause` can publish credentials in both the issue and the ledger",
+      "evidence": "fae35130a removes the cause text from rows and evidence; test_the_ledger_row_carries_no_secret_and_no_home_directory",
+      "file": "scripts/friction_judge/recurrence.py",
+      "fix": "Build public evidence from the rubric, session IDs, timestamps, and counts. Keep model-written cause and incident text private.",
+      "id": "S1",
+      "line": 307,
+      "outcome": "fixed",
+      "repro": "A synthetic Google Maps API key in a named-pattern verdict survived `ingest`, `file`, and `record` in both public bodies",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "An entirely expired window leaves a stale issue eligible for work",
+      "evidence": "fae35130a writes an unmeasured body for an empty window; test_an_empty_count_window_takes_the_issue_out_of_ready",
+      "file": "scripts/friction_judge/recurrence.py",
+      "fix": "Refresh the issue with an explicit empty-window state the queue treats as ineligible.",
+      "id": "S2",
+      "line": 292,
+      "outcome": "fixed",
+      "repro": "Reach `3/5` and `ready`, advance past 14 days, and run an empty cycle. The ledger recount is `0/0` and the queue still reads `3/5` and `ready`",
+      "severity": "blocker",
+      "sol_only": false
+    },
+    {
+      "claim": "`file` can make a pattern ready before the ledger contains the sessions supporting its count",
+      "evidence": "The count is true and the issue names each session. record runs again in the same run directory: test_a_failed_record_loses_no_session_when_it_runs_again",
+      "file": "scripts/friction_judge/filing.py",
+      "fix": "Publish the new issue counts after the supporting rows are durable, and make publication retryable.",
+      "id": "S3",
+      "line": 241,
+      "outcome": "disagree",
+      "repro": "Start at `2/4`, file a third failure, then fail the `record` comment write. The queue reads `3/5` and `ready`, while the ledger stays at `2/4` and has no row for the third failure",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A create-timeout retry can replace an unrelated issue's body",
+      "evidence": "fae35130a updates only issues that hold the key; test_a_retry_never_replaces_the_issue_that_a_timeout_search_found",
+      "file": "scripts/friction_judge/filing.py",
+      "fix": "Verify the current author and leading marker before repairing labels or editing a recovered issue.",
+      "id": "S4",
+      "line": 223,
+      "outcome": "fixed",
+      "repro": "Have the timeout lookup return an untrusted same-title issue that quotes the marker below its first line. The first pass saves its number, and the retry labels it and replaces its body",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The live check can credit a fix using the same sessions on both sides of the merge",
+      "evidence": "fae35130a leaves out a session with an earlier row; test_a_merge_compares_no_session_with_itself",
+      "file": ".project-toolkit/factory/improvement-loop/prompts/live-check.md",
+      "fix": "Use disjoint session cohorts and exclude spans that cross the merge.",
+      "id": "S5",
+      "line": 37,
+      "outcome": "fixed",
+      "repro": "Score five sessions before the merge with three failures, then rescore the same five after the merge as passes. The commands return `3/5` and `0/5` for identical IDs, so the prompt reports improvement. A scored span crossing the merge also enters the baseline based on its first timestamp",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The cycle-start fallback can move subagent work across an issue close",
+      "evidence": "fae35130a takes times from subagents too; test_condense_takes_its_times_from_the_subagents_too",
+      "file": "scripts/friction_judge/recurrence.py",
+      "fix": "Use the observed subagent timestamps and leave undated rows out of time-bounded counts.",
+      "id": "S6",
+      "line": 299,
+      "outcome": "fixed",
+      "repro": "During transcript catch-up, score a session with only subagent work at 05:00, a pattern issue closed at 05:45, and a cycle start at 06:00. The judge timestamps the row at 06:00 and opens a successor at `1/1`",
+      "severity": "should",
+      "sol_only": false
+    },
+    {
+      "claim": "A contradictory failed verdict can enter the denominator as a pass",
+      "evidence": "fae35130a refuses the verdict; test_a_failing_verdict_without_a_waste_source_is_refused",
+      "file": "scripts/friction_judge/scorers.py",
+      "fix": "Reject a below-threshold verdict with no waste source before creating a scored row.",
+      "id": "S7",
+      "line": 389,
+      "outcome": "fixed",
+      "repro": "Add a `mostly_inefficient` verdict naming `late-cheap-check` with `waste_source: none` to a `2/4` issue. Ingest accepts it and publishes `2/5`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "35714f9d038e303b07cc9e77daea32715128fc87",
+  "key": "t3/f69ab581",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T15:29:25Z",
+  "verdict": "CHANGES"
+}

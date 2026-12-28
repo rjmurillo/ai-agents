@@ -296,6 +296,20 @@ class GitHub:
             message = f"issue #{number} exists without labels: {exc}"
             raise LabelError(number, message) from exc
 
+    def edit_body(self, number: int, body_file: Path) -> ScriptData:
+        """Replace the whole body of an issue.
+
+        Returns:
+            The ``Data`` of ``edit_issue_body.py``.
+        """
+        return self.call(
+            "issue/edit_issue_body.py",
+            "--issue",
+            str(number),
+            "--body-file",
+            str(_scrubbed(body_file)),
+        )
+
     def comment(self, number: int, body_file: Path) -> ScriptData:
         return self.call(
             "issue/post_issue_comment.py",

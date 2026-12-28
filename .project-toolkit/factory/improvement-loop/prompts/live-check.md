@@ -21,7 +21,33 @@ at least the baseline number of opportunities for that action, a recorded
 receipt cannot measure a live-dispatch finding. The recorded `failed_runs`
 is `post_count`, including
 when it is explicitly zero. If evidence is incomplete, leave the entry
-pending. Apply the rules below to other keys.
+pending.
+
+For a key with the form `scorer:<scorer>:pattern:<pattern>`, use only the judge
+ledger. The judge refreshes the open issue every cycle, also after the merge, so
+its body is not evidence here. Count the sessions from before the merge:
+
+```bash
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --until <merged_at>
+```
+
+Then count the same number of sessions from after the merge:
+
+```bash
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs of the first output>
+```
+
+The second command leaves out a session that also has a ledger row from before the
+merge, so no session is in both counts.
+
+The entry is measurable when both outputs have the same `total_runs` and at least one
+`failed_runs` is above zero. Two zeros show nothing: the failures left the count window
+before the merge, and they did not come back. The second `failed_runs` is `post_count`,
+also when it is zero. Compare it with the first `failed_runs`, not with `pre_count`.
+With a lower second `total_runs`, two zeros, or a failed command, leave the entry
+pending.
+
+Apply the rules below to other keys.
 
 1. Look up the issues that carry the entry's `friction_key` marker
    (`<!-- friction-key: ... -->`) yourself, open and closed, with the `github`
@@ -51,7 +77,8 @@ pending. Apply the rules below to other keys.
 
 For each measurable entry:
 
-3. Set `moved` to true when `post_count` is lower than `pre_count`, else false.
+3. Set `moved` to true when `post_count` is lower than `pre_count`, else false. For a
+   pattern key, use the first `failed_runs` from above in place of `pre_count`.
 4. When `moved` is true, change nothing on the issue here: record closes it after
    the cycle record posts. A run that stops before its record then leaves the
    evidence as it found it, and the next cycle measures the entry again. When
