@@ -62,13 +62,13 @@ class TestSteps:
 
     def test_a_traceback_fails_a_step_that_exits_zero(self) -> None:
         done = subprocess.CompletedProcess([], 0, "", steps.TRACEBACK + "\n")
-        assert "it printed a traceback" in steps.problems_of({}, done)
+        assert "it printed a traceback" in steps.problems_of({}, done, "/x")
 
     def test_a_token_at_the_cut_does_not_reach_the_evidence(self) -> None:
         token = "ghp_" + "a1B2" * 9
         output = f"{token} " + "x" * (steps.TAIL_CHARS - 10)
         done = subprocess.CompletedProcess([], 1, "", output)
-        assert token[-9:] not in "".join(steps.problems_of({}, done))
+        assert token[-9:] not in "".join(steps.problems_of({}, done, "/x"))
 
     def test_a_step_gets_no_module_path(self, tmp_path: Path) -> None:
         assert "PYTHONPATH" not in steps.step_environment(tmp_path)

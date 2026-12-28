@@ -99,7 +99,20 @@ class TestVerdicts:
         repo.commit({"app/job.py": "raise ValueError('two')\n"})
         row = judged(repo, merge)
         assert row["verdict"] == "needs-person"
-        assert "in another way" in row["checks"][0]["evidence"]
+        assert "with another output" in row["checks"][0]["evidence"]
+
+    def test_a_number_that_differs_in_each_run_does_not_hide_a_break(self, repo: Repo) -> None:
+        text = "import os, time; raise ValueError(object(), os.getpid(), time.time_ns())\n"
+        assert judged(repo, repo.commit({"app/job.py": text}))["verdict"] == "fail"
+
+    def test_a_removal_beside_a_repaired_failure_is_named(self, repo: Repo) -> None:
+        repo.commit(suite(COLD) | {"app/old.py": "print(1)\n"})
+        (repo.path / "app/old.py").unlink()
+        merge = repo.commit({"app/job.py": "1 / 0\n"})
+        repo.commit({"app/job.py": COUNTER})
+        row = judged(repo, merge)
+        assert row["verdict"] == "fixed-since"
+        assert "not run: app/old.py" in row["checks"][0]["evidence"]
 
     def test_the_folder_of_a_run_does_not_make_two_failures_differ(self, repo: Repo) -> None:
         text = "import pathlib; raise ValueError(pathlib.Path(__file__).resolve())\n"
@@ -128,6 +141,23 @@ class TestVerdicts:
         row = judged(repo, repo.commit({"app/job.py": "import helper\n" + COUNTER + "#\n"}))
         assert row["verdict"] == "fail"
         assert "No module named 'helper'" in row["checks"][0]["evidence"]
+
+    @pytest.mark.parametrize(
+        ("name", "path"),
+        [
+            ("scripts", "scripts/other.py"),
+            ("scripts", "docs/scripts/note.md"),
+            ("scripts.tool", "skill/scripts/tool.py"),
+            ("openai", "docs/openai/old.md"),
+        ],
+    )
+    def test_an_unrelated_deletion_does_not_make_a_missing_module_its_fault(
+        self, repo: Repo, name: str, path: str
+    ) -> None:
+        repo.commit({path: "", "scripts/tool.py": ""})
+        (repo.path / path).unlink()
+        text = f"raise ModuleNotFoundError({f'No module named {name!r}'!r})\n"
+        assert judged(repo, repo.commit({"app/job.py": text}))["verdict"] == "needs-person"
 
     def test_the_evidence_names_each_step_that_broke(self, repo: Repo) -> None:
         row = judged(repo, repo.commit({"app/job.py": "print('?')\n"}))

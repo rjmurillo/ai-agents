@@ -23,7 +23,7 @@ environment, and each step is a new process.
 - `fixed-since`: the same, but the step does not fail on `main` any more.
 - `needs-person`: something is wrong and the recheck cannot say that the merge did it. A
   scheduled run failed or never finished, a new command has no parent result, a command
-  needs a module that this environment can lack, `main` fails in another way now, a check ran
+  needs a module that this environment can lack, `main` fails with another output now, a check ran
   a file before the merge and does not run it after, or the merge also changed the recheck.
 - `broken-before`: the check fails on the parent too, so the merge did not cause it.
 - `pending`: the scheduled run did not happen yet.

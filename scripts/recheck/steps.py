@@ -110,8 +110,13 @@ def write_inputs(step: Mapping[str, Any], places: Mapping[str, str]) -> None:
                 handle.write(fill(text, places))
 
 
-def problems_of(expect: Mapping[str, Any], done: subprocess.CompletedProcess[str]) -> list[str]:
-    """Compare a finished process with what its step expects."""
+def problems_of(
+    expect: Mapping[str, Any], done: subprocess.CompletedProcess[str], folder: str
+) -> list[str]:
+    """Compare a finished process with what its step expects.
+
+    Each run has its own folder. Without the name, two runs of one defect read the same.
+    """
     found = []
     wanted = expect.get("exit", 0)
     if done.returncode != wanted:
@@ -129,7 +134,7 @@ def problems_of(expect: Mapping[str, Any], done: subprocess.CompletedProcess[str
         ]
     if found:
         # Redact first: a cut token no longer has the shape that the redactor knows.
-        text = redacted(done.stderr.strip() or done.stdout.strip())
+        text = redacted(done.stderr.strip() or done.stdout.strip()).replace(folder, "{folder}")
         found.append("output ends: " + text[-TAIL_CHARS:])
     return found
 
@@ -159,10 +164,7 @@ def run_step(
         message = f"the step {name!r} did not start: {exc}"
         raise RecheckError(message) from exc
     else:
-        problems = problems_of(step.get("expect", {}), done)
-    # Each run has its own folder. Without the name, two runs of one defect read the same.
-    folder = str(Path(places["tree"]).parent)
-    problems = [problem.replace(folder, "{folder}") for problem in problems]
+        problems = problems_of(step.get("expect", {}), done, str(Path(places["tree"]).parent))
     return StepResult(name, tuple(problems), round(time.monotonic() - started, 2))
 
 

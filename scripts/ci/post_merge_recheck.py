@@ -52,8 +52,7 @@ from scripts.recheck.steps import (  # noqa: E402
     refuse_installed_project,
     step_environment,
 )
-from scripts.recheck.tools import OutsideError, RecheckError, git, tail  # noqa: E402
-from scripts.redact_secrets import redact_ci_sink  # noqa: E402
+from scripts.recheck.tools import OutsideError, RecheckError, git, redacted, tail  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -66,7 +65,7 @@ def empty_row(merge: Merge, verdict: str, note: str) -> dict[str, Any]:
     """Return the row of a merge that no definition ran on."""
     row = {"pr": merge.pr, "merge": merge.commit, "merged_at": merge.merged_at}
     row |= {"issues": list(merge.issues), "checks": [], "seconds": 0.0}
-    return row | {"verdict": verdict, "note": redact_ci_sink(note).text}
+    return row | {"verdict": verdict, "note": redacted(note)}
 
 
 def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:

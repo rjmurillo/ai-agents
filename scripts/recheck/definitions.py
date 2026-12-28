@@ -10,9 +10,12 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from scripts.recheck.tools import RecheckError, git
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 SUITE = "evals/post-merge-recheck"
 DEFINITIONS = f"{SUITE}/definitions.json"
@@ -51,10 +54,24 @@ def changed_files(repo: Path, merge: str) -> list[str]:
     return [path for path in listed.split("\0") if path]
 
 
-def deleted_files(repo: Path, merge: str) -> list[str]:
-    """Return each path the merge commit removed from ``main``; a rename removes one."""
+def module_names(paths: Iterable[str]) -> set[str]:
+    """Return each name that can import one of these files, from any folder above it."""
+    found = set()
+    for path in paths:
+        parts = path.removesuffix(".py").removesuffix("/__init__").split("/")
+        if path.endswith(".py"):
+            found |= {".".join(parts[start:]) for start in range(len(parts))}
+    return found
+
+
+def gone_modules(repo: Path, merge: str) -> set[str]:
+    """Return the names of the modules that the merge removed and that no file has now."""
     flags = ("--name-only", "--no-renames", "--diff-filter=D", "-z")
-    return [path for path in git(repo, "diff", *flags, f"{merge}^1", merge).split("\0") if path]
+    deleted = module_names(git(repo, "diff", *flags, f"{merge}^1", merge).split("\0"))
+    if not deleted:
+        return deleted
+    kept = git(repo, "ls-tree", "-r", "--name-only", "-z", merge).split("\0")
+    return deleted - module_names(kept)
 
 
 def stopped_files(definition: Definition, repo: Path, merge: str, files: list[str]) -> list[str]:
