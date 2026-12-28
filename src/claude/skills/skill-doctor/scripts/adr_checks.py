@@ -209,7 +209,10 @@ def check_links(docs: Sequence[AdrDoc], survey: Survey) -> list[Finding]:
                     continue
                 seen.add(key)
                 if is_broken_link_target(resolved, rel_join(folder_rel, resolved.name), survey):
-                    findings.append(_broken_link(doc, number, target, adr_number, by_number))
+                    holders = by_number.get(adr_number, [])
+                    findings.append(
+                        _broken_link(doc, number, target, adr_number, holders, resolved)
+                    )
     return findings
 
 
@@ -219,11 +222,16 @@ def linked_path(doc: AdrDoc, target: str, aliases: dict[Path, Path]) -> Path:
 
 
 def _broken_link(
-    doc: AdrDoc, line: int, target: str, number: int, by_number: dict[int, list[AdrFile]]
+    doc: AdrDoc, line: int, target: str, number: int, holders: list[AdrFile], resolved: Path
 ) -> Finding:
-    existing = by_number.get(number)
-    if existing:
-        fix = f"Point the link at {existing[0].rel}, the file that holds ADR-{number}."
+    # Two folders may reuse a number, so the linked folder's record comes first.
+    near = [file for file in holders if file.path.parent == resolved.parent]
+    matches = near or holders
+    if len(matches) == 1:
+        fix = f"Point the link at {matches[0].rel}, the file that holds ADR-{number}."
+    elif matches:
+        shown = ", ".join(sorted(file.rel for file in matches))
+        fix = f"Several files hold ADR-{number}: {shown}. Point the link at the record the text means."
     else:
         fix = f"No file holds ADR-{number}. Remove the link or restore that record."
     evidence = {"path": doc.file.rel, "line": line, "target": target, "number": number}

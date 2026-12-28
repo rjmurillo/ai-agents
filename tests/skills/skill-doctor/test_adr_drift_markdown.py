@@ -112,3 +112,29 @@ def test_only_a_blank_or_active_status_has_its_citations_checked(tmp_path, capsy
     repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/keep.py": "x\n"})
 
     assert bool(kinds(scan(capsys, repo), "adr-cited-path-missing")) is checked
+
+
+@pytest.mark.parametrize(
+    ("citing", "fix"),
+    [
+        ("docs/adr", "Point the link at docs/adr/ADR-001-mine.md, the file that holds ADR-1."),
+        (
+            "docs/architecture",
+            "Several files hold ADR-1: docs/adr/ADR-001-mine.md, docs/decisions/ADR-001-other.md."
+            " Point the link at the record the text means.",
+        ),
+    ],
+    ids=["linked-folder", "ambiguous"],
+)
+def test_a_broken_link_fix_never_picks_another_folders_record_by_order(
+    tmp_path, capsys, citing, fix
+):
+    files = {
+        "docs/decisions/ADR-001-other.md": adr_body(1),
+        "docs/adr/ADR-001-mine.md": adr_body(1),
+        f"{citing}/ADR-002-citing.md": adr_body(2, body="[x](ADR-001-old.md)"),
+    }
+
+    (found,) = kinds(scan(capsys, seeded_repo(tmp_path / "repo", files)), "adr-broken-link")
+
+    assert found["suggested_fix"] == fix
