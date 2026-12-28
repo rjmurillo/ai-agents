@@ -165,6 +165,13 @@ def test_grade_prints_a_verdict_and_fails_unless_accepted(
     expect_equal(capsys.readouterr().out, f"{word}: {path}: why\n")
 
 
+def test_grade_exits_with_2_when_the_record_does_not_open(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    expect_equal(cli.main(["grade", str(tmp_path / "none.json")]), 2)
+    expect("none.json" in capsys.readouterr().err, "the file is not named")
+
+
 @pytest.mark.parametrize(("extra", "code"), [((), 0), (("t::gone",), 1)])
 def test_check_scenario_fails_on_a_test_that_the_fix_does_not_turn_green(
     monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...], code: int

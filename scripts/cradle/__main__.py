@@ -40,16 +40,19 @@ SCRATCH = REPO_ROOT / ".project-toolkit/scratch/cradle"
 
 
 def _validate(args: argparse.Namespace) -> int:
-    failed = False
+    code = 0
     for path in args.records:
         try:
             load(path)
         except RecordError as exc:
             print(exc, file=sys.stderr)
-            failed = True
+            code = max(code, 1)
+        except OSError as exc:
+            print(exc, file=sys.stderr)
+            code = 2
         else:
             print(f"valid: {path}")
-    return int(failed)
+    return code
 
 
 def _write_raw(record: Record, path: Path) -> None:
@@ -128,7 +131,11 @@ def _run(args: argparse.Namespace) -> int:
 def _grade(args: argparse.Namespace) -> int:
     failed = False
     for path in args.records:
-        record = load(path)
+        try:
+            record = load(path)
+        except OSError as exc:
+            message = f"the record does not open: {exc}"
+            raise CradleError(message) from exc
         grade = grade_record(record, find_scenario(record["scenario_id"]), args.venv)
         verdict = {True: "accepted", False: "rejected", None: "not graded"}[grade.accepted]
         print(f"{verdict}: {path}: {grade.reason}")

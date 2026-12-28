@@ -37,7 +37,7 @@ ROW_LISTS = ("requests", "compactions")
 
 
 class RecordError(ValueError):
-    """The record cannot be read or breaks the format."""
+    """The file is not a record, or the record breaks the format."""
 
     def __init__(self, path: Path, found: list[str]) -> None:
         super().__init__(f"{path}: {'; '.join(found)}")
@@ -170,17 +170,18 @@ def _no_constant(name: str) -> None:
 
 
 def load(path: Path) -> Record:
-    """Read a record and check it.
+    """Read a record and check it. A file that does not open is an ``OSError``.
 
     Returns:
         The record.
 
     Raises:
-        RecordError: The file cannot be read, is not JSON, or breaks the format.
+        RecordError: The file is not JSON, or breaks the format.
     """
+    raw = path.read_bytes()
     try:
-        record = json.loads(path.read_text(encoding="utf-8"), parse_constant=_no_constant)
-    except (OSError, ValueError, RecursionError) as exc:
+        record = json.loads(raw.decode("utf-8"), parse_constant=_no_constant)
+    except (ValueError, RecursionError) as exc:
         raise RecordError(path, [f"cannot read: {exc}"]) from exc
     found = problems(record)
     if found:
