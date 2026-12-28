@@ -41,7 +41,7 @@ def evidence_comment(row: dict[str, Any]) -> str:
     lines = [
         f"<!-- post-merge-recheck:{row['merge']} -->",
         f"The post-merge recheck of #{row['pr']} (`{row['merge'][:12]}`) failed. "
-        "The same check passed on the commit before the merge.",
+        "The same check did not fail before the merge.",
     ]
     for check in row["checks"]:
         if check["verdict"] == FAIL:

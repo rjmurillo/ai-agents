@@ -195,6 +195,13 @@ class TestScheduled:
     ) -> None:
         assert self.judge(repo, monkeypatch, (self.NEW, new), (self.OLD, old)) == verdict
 
+    def test_a_cancelled_run_says_nothing(
+        self, repo: Repo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        later = ("2026-12-22T00:00:00Z", "success")
+        runs = ((self.OLD, "success"), (self.NEW, "cancelled"), later)
+        assert self.judge(repo, monkeypatch, *runs) == "pass"
+
     def test_a_later_run_does_not_hide_the_first_one(
         self, repo: Repo, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -243,13 +250,14 @@ class TestSteps:
         assert [(item.name, item.problems) for item in found] == [("app/a.py", ())]
 
     def test_late_data_reaches_the_next_process(self, repo: Repo) -> None:
+        show = ["{python}", "-c", "print(open(r'{work}/in').read())"]
         row = RESTART | {
             "steps": [
-                {"name": "a", "write": {"in": "1"}, "run": ["cat", "{work}/in"]},
+                {"name": "a", "write": {"in": "1"}, "run": show},
                 {
                     "name": "b",
                     "append": {"in": "2"},
-                    "run": ["cat", "{work}/in"],
+                    "run": show,
                     "expect": {"stdout_has": ["12"], "stdout_lacks": ["1\n"]},
                 },
             ]
@@ -258,7 +266,9 @@ class TestSteps:
         assert [item.problems for item in found] == [(), ()]
 
     def test_an_input_outside_the_work_folder_is_refused(self, repo: Repo) -> None:
-        row = RESTART | {"steps": [{"name": "a", "write": {"../x": "1"}, "run": ["true"]}]}
+        row = RESTART | {
+            "steps": [{"name": "a", "write": {"../x": "1"}, "run": ["{python}", "-V"]}]
+        }
         with pytest.raises(RecheckError, match="leaves the work folder"):
             steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
 
@@ -267,10 +277,12 @@ class TestSteps:
         assert "it printed a traceback" in steps.problems_of({}, done)
 
     def test_a_step_that_hangs_fails(self, repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.2)
-        row = RESTART | {"steps": [{"name": "a", "run": ["sleep", "5"]}]}
+        monkeypatch.setattr(steps, "STEP_TIMEOUT_SECONDS", 0.5)
+        row = RESTART | {
+            "steps": [{"name": "a", "run": ["{python}", "-c", "import time; time.sleep(9)"]}]
+        }
         found = steps.run_definition(definitions.read_definition(row), repo.path, "HEAD", [])
-        assert found[0].problems == ("no result after 0.2 s",)
+        assert found[0].problems == ("no result after 0.5 s",)
 
     def test_a_missing_program_is_not_a_failed_change(self, repo: Repo) -> None:
         row = RESTART | {"steps": [{"name": "a", "run": ["no-such-program-8520"]}]}

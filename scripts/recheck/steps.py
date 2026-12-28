@@ -56,7 +56,7 @@ def step_environment(tree: Path, home: Path) -> dict[str, str]:
     """Return the environment of a step: a clean login on a machine with the tools."""
     kept = {name: os.environ[name] for name in KEPT_VARIABLES if name in os.environ}
     # The clone comes first, so an editable install of another checkout cannot answer.
-    return kept | {"HOME": str(home), "PYTHONPATH": str(tree)}
+    return kept | {"HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(tree)}
 
 
 def write_inputs(step: Mapping[str, Any], places: Mapping[str, str]) -> None:
@@ -156,7 +156,8 @@ def run_definition(
         if not all((tree / path).is_file() for path in definition.needs_files):
             return []
         environment = step_environment(tree, home)
-        places = {"python": sys.executable, "tree": str(tree), "home": str(home), "work": str(work)}
+        paths = {"python": Path(sys.executable), "tree": tree, "home": home, "work": work}
+        places = {name: path.as_posix() for name, path in paths.items()}
         targets = files_to_run(definition, tree, files) if definition.kind == EACH_FILE else [""]
         return [
             run_step(step, places | {"file": target}, environment)

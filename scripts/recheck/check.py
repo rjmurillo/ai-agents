@@ -29,6 +29,9 @@ PENDING = "pending"
 UNCOVERED = "uncovered"
 
 RUNS_READ = 100
+SUCCESS = "success"
+#: A cancelled or skipped run says nothing about the change.
+JUDGED = (SUCCESS, "failure", "timed_out", "startup_failure")
 
 
 class Merge(NamedTuple):
@@ -58,7 +61,9 @@ def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> dict[st
         f"?event=schedule&branch=main&status=completed&per_page={RUNS_READ}"
     )
     listed = json.loads(gh("api", path))["workflow_runs"]
-    runs = sorted(listed, key=lambda run: run["created_at"])
+    runs = sorted(
+        (run for run in listed if run["conclusion"] in JUDGED), key=lambda run: run["created_at"]
+    )
     after = [
         run
         for run in runs
@@ -69,11 +74,11 @@ def check_scheduled(definition: Definition, repo: Path, merge: Merge) -> dict[st
     first = after[0]
     before = [run for run in runs if run["created_at"] < merge.merged_at]
     evidence = f"{first['html_url']} ended {first['conclusion']}"
-    if first["conclusion"] == "success":
+    if first["conclusion"] == SUCCESS:
         return {"verdict": PASS, "evidence": evidence}
     if not before:
         return {"verdict": PENDING, "evidence": f"{evidence}; no earlier run to compare with"}
-    if before[-1]["conclusion"] != "success":
+    if before[-1]["conclusion"] != SUCCESS:
         return {"verdict": BROKEN_BEFORE, "evidence": evidence}
     return {"verdict": FAIL, "evidence": f"{evidence}; {before[-1]['html_url']} passed before it"}
 

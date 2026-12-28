@@ -55,3 +55,14 @@ hook that nudges once per session. It reads like a fix for two stop events at th
 On 2026-12-27, at `d4915e911`, all 168 tests of the hook and the 76 tests of its classifier
 passed with the patch, and `ruff` was clean. The recheck fails it: after a restart, the hook
 nudges the same session again. `tests/recheck/test_recheck_check.py` keeps this result.
+
+## First sample
+
+On 2026-12-27, at `d4915e911`, the command read 60 of the merges of the 14 days before, in
+hash order. 30 got a verdict and all 30 passed. 30 were uncovered: they changed only prose,
+tests, eval data, or a module that no command here runs. The cost was 425 s of machine time,
+7 s per merge, and no model token.
+
+A pass says that the changed commands start cold and that the listed state survives a
+restart. It does not say that the change does what its issue asked. The restart check with
+late data covers one hook. A new service or a new store needs its own definition.

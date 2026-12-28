@@ -178,12 +178,17 @@ class TestCommand:
         assert command.main(["--pr", "9", "--out", str(tmp_path / "o")]) == 0
 
     @pytest.mark.parametrize(
-        "arguments", [[], ["--pr", "1", "--since-days", "2"], ["--since-days", "2"]]
+        "arguments",
+        [
+            [],
+            ["--pr", "1", "--since-days", "2"],
+            ["--since-days", "2", "--until-days", "2"],
+            ["--since-days", "2", "--sample", "-1"],
+        ],
     )
     def test_a_wrong_choice_of_merges_is_a_usage_error(self, arguments: list[str]) -> None:
-        extra = ["--until-days", "2"] if arguments == ["--since-days", "2"] else []
         with pytest.raises(SystemExit) as caught:
-            command.main([*arguments, *extra, "--out", "o"])
+            command.main([*arguments, "--out", "o"])
         assert caught.value.code == 2
 
 
@@ -222,6 +227,20 @@ class TestParentCopy:
         else:
             with pytest.raises(RecheckError, match="gave no result"):
                 command.check_with_parent(tmp_path, merge)
+
+    def test_a_parent_s_copy_that_hangs_is_an_error(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def clone(_repo: Path, _commit: str, target: Path) -> Path:
+            script = target / "scripts/ci/post_merge_recheck.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("import time; time.sleep(9)", encoding="utf-8")
+            return target
+
+        monkeypatch.setattr(command, "clone_at", clone)
+        monkeypatch.setattr(command, "PARENT_TIMEOUT_SECONDS", 0.3)
+        with pytest.raises(RecheckError, match="took too long"):
+            command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"))
 
 
 class TestTools:

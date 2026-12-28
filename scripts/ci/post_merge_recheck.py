@@ -43,6 +43,8 @@ if TYPE_CHECKING:
 
 EXIT_OK, EXIT_FAILED, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
 LISTED = 500
+PARENT_TIMEOUT_SECONDS = 1800
+GH_VARIABLES = ("GH_TOKEN", "GH_REPO")
 FIELDS = "number,author,mergeCommit,mergedAt,closingIssuesReferences"
 
 
@@ -98,20 +100,30 @@ def check_with_parent(repo: Path, merge: Merge) -> dict[str, Any]:
         if not command.is_file():
             return row | {"note": "it adds the recheck; its parent has none to judge it with"}
         out = Path(folder) / "row.jsonl"
-        subprocess.run(
-            [sys.executable, str(command), "--pr", str(merge.pr), "--out", str(out)]
-            + ["--repo-root", str(repo.resolve()), "--as-parent"],
-            cwd=tree,
-            env=step_environment(tree, Path.home())
-            | {name: os.environ[name] for name in ("GH_TOKEN", "GH_REPO") if name in os.environ},
-            capture_output=True,
-            timeout=3600,
-            check=False,
-        )
-        if not out.is_file():
-            message = f"the parent's recheck gave no result for pull request {merge.pr}"
+        try:
+            done = subprocess.run(
+                [sys.executable, str(command), "--pr", str(merge.pr), "--out", str(out)]
+                + ["--repo-root", str(repo.resolve()), "--as-parent"],
+                cwd=tree,
+                env=step_environment(tree, Path.home())
+                | {name: os.environ[name] for name in GH_VARIABLES if name in os.environ},
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=PARENT_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            message = f"the parent's recheck of pull request {merge.pr} took too long"
+            raise RecheckError(message) from exc
+        rows = out.read_text(encoding="utf-8").splitlines() if out.is_file() else []
+        if not rows:
+            message = (
+                f"the parent's recheck gave no result for pull request {merge.pr}: "
+                f"{done.stderr.strip()[-300:]}"
+            )
             raise RecheckError(message)
-        return dict(json.loads(out.read_text(encoding="utf-8").splitlines()[-1]))
+        return dict(json.loads(rows[-1]))
 
 
 def report_failure(row: dict[str, Any]) -> list[str]:
@@ -133,15 +145,28 @@ def report_failure(row: dict[str, Any]) -> list[str]:
     return done
 
 
+def days_or_count(text: str) -> int:
+    """Read a whole number that is not negative."""
+    value = int(text)
+    if value < 0:
+        message = f"{value} is negative"
+        raise argparse.ArgumentTypeError(message)
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Describe the command line."""
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--pr", type=int, action="append", default=[], help="a merged pull request")
-    parser.add_argument("--since-days", type=int, help="start of the window, in days before now")
-    parser.add_argument("--until-days", type=int, default=0, help="end of the window")
-    parser.add_argument("--sample", type=int, default=0, help="merges to check; 0 is all of them")
+    parser.add_argument(
+        "--since-days", type=days_or_count, help="start of the window, in days before now"
+    )
+    parser.add_argument("--until-days", type=days_or_count, default=0, help="end of the window")
+    parser.add_argument(
+        "--sample", type=days_or_count, default=0, help="merges to check; 0 is all of them"
+    )
     parser.add_argument("--out", type=Path, required=True, help="JSON lines, one per merge")
     parser.add_argument("--tip", default="origin/main", help="commit that holds the definitions")
     parser.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="repository to clone")
@@ -160,6 +185,7 @@ def recheck(options: argparse.Namespace) -> int:
         else sampled_merges(options.since_days, options.until_days, options.sample, now)
     )
     rows = []
+    options.out.write_text("", encoding="utf-8")
     for merge in merges:
         own = any(map(is_protected, changed_files(repo, merge.commit)))
         if own and not options.as_parent:
