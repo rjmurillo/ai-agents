@@ -221,6 +221,19 @@ DEFINITION_FIELDS: Mapping[str, Callable[[Json], bool]] = {
 }
 
 
+def has_own_names(raw: RawDefinition) -> bool:
+    """Two steps with one name would share one result.
+
+    Returns:
+        Whether each step has its own name, and one per file when it runs for each file.
+    """
+    names = [step["name"] for step in raw.get("steps", ())]
+    per_file = raw["kind"] == EACH_FILE
+    return len(set(names)) == len(names) and not (
+        per_file and any("{file}" not in name for name in names)
+    )
+
+
 def read_definition(raw: RawDefinition) -> Definition:
     """Check one definition.
 
@@ -236,6 +249,7 @@ def read_definition(raw: RawDefinition) -> Definition:
         and has_only(cast("Json", raw), DEFINITION_FIELDS)
         and kind in KINDS
         and bool(raw.get("workflow") if kind == SCHEDULED else raw.get("steps"))
+        and has_own_names(raw)
     )
     if not usable:
         message = f"the definition {raw.get('id')!r} is not usable"

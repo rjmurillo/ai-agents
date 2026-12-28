@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from scripts.recheck.steps import StepResult
 
 PASS, FAIL = "pass", "fail"
+#: A scheduled run can pass a merge and never fail it, so such a pass has its own name.
+RUN_ONLY = "scheduled-run-only"
 #: The merge failed, and the tip of ``main`` does not fail any more.
 FIXED = "fixed-since"
 #: Something is wrong or not measured, and the recheck cannot say that the merge did it.
@@ -48,8 +50,8 @@ ORDER = (FAIL, FIXED, NEEDS_PERSON, BROKEN_BEFORE, PASS, PENDING)
 
 #: What Python prints when a command does not find a module.
 MISSING_MODULE = re.compile(r"No module named '([\w.]+)'")
-#: An address, a hash, a time, or a process id. A small count is part of the result.
-VARIES = re.compile(r"0x[0-9a-fA-F]+|\b(?=[a-f]*\d)[0-9a-f]{8,}\b|\d+\.\d+|\d{3,}")
+#: An address, a hash, a time, or a process id. A count or an HTTP status is a result.
+VARIES = re.compile(r"0x[0-9a-fA-F]+|\b(?=[a-f]*\d)[0-9a-f]{8,}\b|\d+\.\d+|\d{4,}")
 RUNS_READ = 100
 SUCCESS = "success"
 #: A cancelled or skipped run says nothing about the change.
@@ -143,7 +145,8 @@ def signature(item: StepResult) -> tuple[str, ...]:
     """Reduce a failed step to the parts that stay the same in each run.
 
     A process id, an address, or a time differs in each run, so a long number or one with
-    a decimal point does not count. A short one does: 3 results are not 1 result.
+    a decimal point does not count. A short one does: 3 results are not 1 result, and
+    HTTP 401 is not HTTP 500.
 
     Returns:
         How a step failed: what it expected, and the last line that it printed.
@@ -270,6 +273,15 @@ def overall(checks: Iterable[Judgment]) -> str:
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)
 
 
+def named(verdict: str, checks: Iterable[Check]) -> str:
+    """
+    Returns:
+        The verdict of a row. A pass without a check that ran a step has its own name.
+    """
+    ran = any(check.get("steps") for check in checks)
+    return RUN_ONLY if verdict == PASS and not ran else verdict
+
+
 def run_checks(
     repo: Path, merge: Merge, tip: str, known: list[Definition], errors: list[Exception]
 ) -> list[Check]:
@@ -320,7 +332,7 @@ def check_merge(repo: Path, merge: Merge, tip: str) -> Row:
 
     When one check stops with an error, the other checks still run. A failure that they find
     stands, and its row names the error. Without a failure the merge ends in the error, which
-    names the checks that finished.
+    names the checks that finished and shows why an old one failed.
 
     Returns:
         The row of the merge.
@@ -342,15 +354,19 @@ def check_merge(repo: Path, merge: Merge, tip: str) -> Row:
         check["evidence"] = f"this check changed after the merge\n{check['evidence']}"
         checks.append(check)
     if overall(judged) != FAIL:
-        finished = [f"{check['id']}: {check['verdict']}" for check in checks]
-        raise_joined(errors, f"finished {', '.join(finished)}; " if finished else "")
+        finished = [
+            f"{check['id']}: {check['verdict']}"
+            + (f" ({check['evidence']})" if check["verdict"] == FAIL else "")
+            for check in checks
+        ]
+        raise_joined(errors, f"finished {', '.join(finished)}" if finished else "")
     row: Row = {
         "pr": merge.pr,
         "merge": merge.commit,
         "merged_at": merge.merged_at,
         "issues": list(merge.issues),
         "definitions_from": source,
-        "verdict": overall(judged),
+        "verdict": named(overall(judged), checks),
         "checks": checks,
         "seconds": round(time.monotonic() - started, 1),
     }

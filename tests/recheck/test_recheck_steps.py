@@ -258,7 +258,7 @@ class TestCommittedRestart:
     """The committed definition on the committed hook, then with the committed bad change."""
 
     HOOK = ".claude/hooks/Stop/invoke_reflect_nudge.py"
-    NEEDS = (".claude/hooks/Stop", ".claude/lib", "scripts/failure_classifier")
+    NEEDS = (".claude/hooks/Stop", ".claude/lib")
 
     def test_the_hook_passes_and_the_seeded_change_fails_after_a_restart(self, repo: Repo) -> None:
         for name in self.NEEDS:
@@ -280,12 +280,28 @@ class TestCommittedRestart:
         expect("after a restart, the same session stays silent" in broken, repr(broken))
         expect("first stop event nudges" not in broken, repr(broken))
 
+        repo.git("checkout", "-q", good)
+        bad = repo.commit({".claude/lib/failure_classifier/classifier.py": "raise RuntimeError\n"})
+        found = steps.run_definition(definition, repo.path, bad, [])
+        expect_equal([bool(item.problems) for item in found], [True] * 4)
+
     @staticmethod
     @pytest.mark.parametrize(
-        "name", [".claude/hooks/invoke_dispatch_claude.py", ".claude/lib/claude_hook_dispatch.py"]
+        "name",
+        [
+            ".claude/hooks/invoke_dispatch_claude.py",
+            ".claude/hooks/dispatch_groups.json",
+            ".claude/lib/claude_hook_dispatch.py",
+            ".claude/lib/claude_hook_protocol.py",
+            ".claude/lib/hook_dispatch.py",
+            ".claude/lib/hook_dispatch_protocol.py",
+            ".claude/lib/hook_dispatch_timeout.py",
+            ".claude/lib/output_capture.py",
+            ".claude/lib/shim_loader.py",
+        ],
     )
     def test_the_program_that_starts_the_hooks_is_covered(repo: Repo, name: str) -> None:
-        for folder in (".claude/hooks", ".claude/lib", "scripts/failure_classifier"):
+        for folder in (".claude/hooks", ".claude/lib"):
             ignore = shutil.ignore_patterns("__pycache__")
             shutil.copytree(REPO / folder, repo.path / folder, ignore=ignore, dirs_exist_ok=True)
         good = repo.commit({"note": "1"})
@@ -318,7 +334,7 @@ class TestErrors:
             expect("no-such-program-8520" in found["note"], repr(found["note"]))
         else:
             with pytest.raises(
-                RecheckError, match=r"^finished restart: pass; .*no-such-program-8520"
+                RecheckError, match=r"no-such-program-8520'; finished restart: pass$"
             ):
                 judged(repo, merge)
 

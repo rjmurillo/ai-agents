@@ -13,7 +13,7 @@ from scripts.recheck.tools import RecheckError, gh
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from datetime import datetime
+    from datetime import date
 
     from scripts.recheck.rows import PullRequest
 
@@ -97,7 +97,7 @@ def closed_by(number: int, merge: Merge) -> bool:
     return closer.get("number") == merge.pr or closer.get("oid") == merge.commit
 
 
-def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -> list[Merge]:
+def sampled_merges(since_days: int, until_days: int, size: int, today: date) -> list[Merge]:
     """The order is the hash of the merge commit, so nobody picks the sample.
 
     The window is whole days. Its last day is out unless that is today, so that two runs
@@ -110,7 +110,7 @@ def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -
         RecheckError: The window holds more merges than one list can, or a merge has no commit.
     """
     last = until_days + 1 if until_days else 0
-    start, end = (f"{now - timedelta(days=days):%Y-%m-%d}" for days in (since_days, last))
+    start, end = (f"{today - timedelta(days=days):%Y-%m-%d}" for days in (since_days, last))
     listed: list[PullRequest] = json.loads(
         gh(
             *("pr", "list", "--state", "merged", "--base", "main", "--limit", str(LISTED)),

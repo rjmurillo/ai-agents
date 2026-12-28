@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.ci import post_merge_recheck as command
-from scripts.recheck import definitions, report, steps, tools
+from scripts.recheck import definitions, reopen, report, steps, tools
 from scripts.recheck.check import Merge
 from tests.lib.expectations import expect, expect_equal
+from tests.recheck.fake_gh import row
 from tests.recheck.small_repo import RESTART, Repo
 
 if TYPE_CHECKING:
@@ -136,15 +137,10 @@ class TestText:
         expect_equal(tools.head(fill + TOKEN, 100), fill.strip())
 
 
-def test_a_failed_row_of_the_parent_s_copy_keeps_its_note(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    merge = Merge(9, "a" * 40, "t")
-    failed = command.empty_row(merge, "fail", "stopped: x")
-
+def from_parent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, given: Row) -> Row:
     def write(arguments: list[str], **_: str) -> tools.Done:
         out = Path(arguments[arguments.index("--out") + 1])
-        out.write_text(json.dumps(failed), encoding="utf-8")
+        out.write_text(json.dumps(given), encoding="utf-8")
         return tools.Done(0, "", "")
 
     def clone(_repo: Path, _commit: str, target: Path) -> Path:
@@ -156,6 +152,45 @@ def test_a_failed_row_of_the_parent_s_copy_keeps_its_note(
     monkeypatch.setenv("GH_REPO", "o/r")
     monkeypatch.setattr(command, "clone_at", clone)
     monkeypatch.setattr(command, "run_process", write)
-    found = command.check_with_parent(tmp_path, merge, "HEAD")
+    return command.check_with_parent(tmp_path, Merge(given["pr"], given["merge"], "t"), "HEAD")
+
+
+def test_a_failed_row_of_the_parent_s_copy_keeps_its_note(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    failed = command.empty_row(Merge(9, "a" * 40, "t"), "fail", "stopped: x")
+    found = from_parent(monkeypatch, tmp_path, failed)
     expect_equal(found["verdict"], "needs-person")
     expect(found["note"].startswith("stopped: x; the merge also changed"), repr(found["note"]))
+
+
+def test_an_older_copy_does_not_name_a_scheduled_run_a_pass(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    old = row("pass")
+    expect_equal(from_parent(monkeypatch, tmp_path, old)["verdict"], "pass")
+    del old["checks"][0]["steps"]
+    expect_equal(from_parent(monkeypatch, tmp_path, old)["verdict"], "scheduled-run-only")
+
+
+@pytest.mark.parametrize("cut", [b'{"pr": 1', b'{"note": "\xc3'])
+def test_a_row_that_was_cut_does_not_hide_the_whole_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], cut: bytes
+) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_bytes(json.dumps(row("fail")).encode("utf-8") + b"\n" + cut)
+    expect_equal(reopen.read_rows(path), [row("fail")])
+    expect("the last row was cut" in capsys.readouterr().err, "no note about the cut row")
+
+
+def test_a_whole_last_row_counts_without_a_line_break(tmp_path: Path) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_text(json.dumps(row("fail")), encoding="utf-8")
+    expect_equal(reopen.read_rows(path), [row("fail")])
+
+
+def test_a_broken_line_before_the_end_is_not_readable(tmp_path: Path) -> None:
+    path = tmp_path / "rows.jsonl"
+    path.write_text('{"pr": 1\n' + json.dumps(row("fail")) + "\n", encoding="utf-8")
+    with pytest.raises(tools.RecheckError, match="not readable"):
+        reopen.read_rows(path)
