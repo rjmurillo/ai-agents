@@ -203,27 +203,32 @@ def h1_form(text: str) -> str | None:
 
 
 def doc_status(frontmatter: dict[str, Any], lines: Sequence[str], start: int) -> str:
-    """Lowercase status text: frontmatter first, then a Status section or line."""
+    """Lowercase status text: frontmatter first, then a Status section, then a Status line.
+
+    A section whose first line starts with no status word, such as a "Status of the
+    migration" narrative, does not override an earlier Status line.
+    """
     value = frontmatter.get("status")
     if isinstance(value, str) and value:
         return value.lower()
     prose = list(prose_lines(lines, start))
     in_section = False
+    fallback: str | None = None
     for index, (_, line) in enumerate(prose):
         if STATUS_HEADING.match(line):
             in_section = True
             continue
         if in_section:
             if line.startswith("#"):
-                return ""
+                break
             if line.strip():
-                return line.strip().lower()
+                value = line.strip().lower()
+                return value if fallback is None or status_word(value) in STATUS_WORDS else fallback
             continue
-        following = prose[index + 1][1] if index + 1 < len(prose) else ""
-        inline = _inline_status(line, following)
-        if inline is not None:
-            return inline
-    return ""
+        if fallback is None:
+            following = prose[index + 1][1] if index + 1 < len(prose) else ""
+            fallback = _inline_status(line, following)
+    return fallback or ""
 
 
 def _inline_status(line: str, following: str) -> str | None:
@@ -245,7 +250,8 @@ def _inline_status(line: str, following: str) -> str | None:
 
 
 def status_word(status: str) -> str:
-    match = re.match(r"[a-z]+", status.strip("*_ ").lower())
+    """The first word, past any leading marks or emoji, or `""` when there is none."""
+    match = re.search(r"[a-z]+", status.lower())
     return match.group(0) if match else ""
 
 

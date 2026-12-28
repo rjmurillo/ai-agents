@@ -235,7 +235,9 @@ def _broken_link(
 def check_cited_paths(repo: Path, docs: Sequence[AdrDoc]) -> list[Finding]:
     findings: list[Finding] = []
     for doc in docs:
-        if status_word(doc.status) not in ACTIVE_STATUSES:
+        word = status_word(doc.status)
+        # A status with no word is unrecognized, not blank, so it is not checked.
+        if word not in ACTIVE_STATUSES or (doc.status.strip() and not word):
             continue
         for line, path in cited_paths(doc):
             first = path.split("/", 1)[0]

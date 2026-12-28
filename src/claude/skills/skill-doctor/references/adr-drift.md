@@ -194,7 +194,8 @@ Details that decide what fires:
   path, the fix suggests a return link if a bare number would select the wrong
   record. An existing frontmatter list takes the new reference as a list item.
 - Status: frontmatter `status`, then a Status section, then a `Status: x` line or
-  a two-cell `| Status | x |` row. A wider row is a table header and names no
+  a two-cell `| Status | x |` row. A section whose first line starts with no
+  status word does not override a `Status:` line or row above it. A wider row is a table header and names no
   status. So is a two-cell row above a `|---|` row, unless its second cell is a
   status word, as in a key and value table.
 - `adr-superseded-by-commit`: a commit message that pairs `ADR-N` with

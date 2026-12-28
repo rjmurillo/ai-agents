@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import adr_text
 import pytest
+from adr_drift_helpers import adr_path, kinds, scan, seeded_repo
+from adr_drift_helpers import adr_text as adr_body
 
 
 def _live(*lines: str) -> list[str]:
@@ -74,3 +76,39 @@ def test_frontmatter_longer_than_80_lines_is_still_frontmatter():
     lines = ["---", "status: superseded", *[f"k{i}: v" for i in range(90)], "---", "# Title"]
     front, _, start = adr_text.parse_frontmatter(lines)
     assert (front.get("status"), start) == ("superseded", len(lines) - 1)
+
+
+@pytest.mark.parametrize(
+    ("lines", "status"),
+    [
+        (["Status: Proposed", "", "## Status", "", "Accepted"], "accepted"),
+        (
+            ["Status: Proposed", "", "## Status", "", "- Superseded by ADR-5"],
+            "- superseded by adr-5",
+        ),
+        (["Status: Accepted", "", "## Status of the move", "", "Two services remain."], "accepted"),
+        (["Status: Accepted", "", "## Status", "", "## Context"], "accepted"),
+        (["## Status", "", "Pending review"], "pending review"),
+    ],
+    ids=["section-wins", "bulleted", "prose-section", "empty-section", "section-only"],
+)
+def test_a_status_section_wins_over_an_inline_status(lines, status):
+    assert _status(*lines) == status
+
+
+@pytest.mark.parametrize(
+    ("status", "checked"),
+    [
+        ('"❌ Superseded"', False),
+        ('"❌"', False),
+        ('"✅ Accepted"', True),
+        ('""', True),
+    ],
+    ids=["emoji-superseded", "symbol-only", "emoji-accepted", "blank"],
+)
+def test_only_a_blank_or_active_status_has_its_citations_checked(tmp_path, capsys, status, checked):
+    text = adr_body(1, status=status, body="See `src/gone.py`.").split("## Status")[0]
+    text += "## Context\n\nSee `src/gone.py`.\n"
+    repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/keep.py": "x\n"})
+
+    assert bool(kinds(scan(capsys, repo), "adr-cited-path-missing")) is checked
