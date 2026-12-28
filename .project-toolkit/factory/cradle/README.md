@@ -89,7 +89,7 @@ when Claude Code compacts the session, and `compare-arms` shows what an accepted
 cost in each arm. This compares the default with a smaller window, three runs each:
 
 ```bash
-arms=.project-toolkit/scratch/arms
+arms=.project-toolkit/scratch/arms-$(date -u +%Y%m%dT%H%M%S)
 for n in 1 2 3; do
   uv run python -m scripts.cradle run issue-8171-ignored-validators \
     --attempt $n --out $arms/default-$n.json
@@ -101,7 +101,8 @@ uv run python -m scripts.cradle compare-arms $arms/*.json
 ```
 
 One run of each arm cost 1.80 and 2.62 USD (2026-12-28, `claude-opus-5-6`, high effort),
-so these six runs cost near 13 USD.
+so these six runs cost near 13 USD. Use a new folder for each comparison, as above. A run
+never replaces a record, so in an old folder `compare-arms` would report on the old runs.
 
 | Setting | Values | Effect |
 | --- | --- | --- |
@@ -130,7 +131,7 @@ prints one JSON report. It names the run that it grades on stderr.
 - `per_accepted` is the spend of all runs of the arm for each accepted result. The report
   never accepts a run that did not complete, and it counts the spend of that run. The
   value is null when the arm has no accepted result, or when a run did not measure the
-  spend. `at_least` then gives the known part.
+  spend. `at_least` is the known part of the total, not of the value for each result.
 - `incomplete` lists what the comparison lacks: a second arm, three runs of each
   scenario in each arm, equal numbers of runs, a grade, a value, or an attempt. A lost
   attempt hides its result, so give all of them, the broken ones too. The report cannot
