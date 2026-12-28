@@ -76,7 +76,6 @@ _ORPHANED_REASON = (
 # non-empty reason, so that adding one is a decision rather than a way to
 # silence this test.
 _NOT_WORKFLOW_INVOKED: dict[str, str] = {
-    "adr006_heredoc_mask.py": "Library of adr006_run_block_scanner.py. No CLI of its own.",
     "rule_counts.py": (
         "Library used by base_derived_ratchet.py and merge_tree_ratchet_check.py. "
         "Compares independent rule counts in the existing ratchet gates."
