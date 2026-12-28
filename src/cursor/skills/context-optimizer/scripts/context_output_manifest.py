@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
@@ -15,6 +16,7 @@ from context_output_storage import (
     _read_text,
     _repo_relative_path,
     _resolved_repo_root,
+    shared_index_reader,
 )
 from path_validation import validate_path_within_repo
 
@@ -118,10 +120,15 @@ def check_manifest(
     staged: bool = False,
 ) -> ManifestReport:
     """Check every source and generated output named by the manifest."""
+    effective_root = _resolved_repo_root(repo_root)
+    with shared_index_reader(effective_root) if staged else nullcontext():
+        return _check_manifest(manifest_path, effective_root, staged=staged)
+
+
+def _check_manifest(manifest_path: Path, effective_root: Path, *, staged: bool) -> ManifestReport:
     from context_output_index import _detail_file_contents
     from context_output_parsing import parse_sections
 
-    effective_root = _resolved_repo_root(repo_root)
     manifest = load_manifest(manifest_path, effective_root, staged)
     issues: list[str] = []
     regenerate: list[str] = []
