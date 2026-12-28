@@ -2902,8 +2902,8 @@ def test_run_check_removes_a_generated_tree_behind_a_git_marker(
 
 # --- #3856: bytecode written inside the guard's snapshot window -----------
 #
-# The pre-push hook runs `python-tests` and `build-all-check` in the same
-# lefthook job group with `parallel: true`. Pytest imports .claude/lib, so
+# A pytest run can overlap `build_all.py --check`; pre-push once ran both in
+# one parallel group (until ADR-104, 2026-11-26). Pytest imports .claude/lib, so
 # CPython writes __pycache__/*.pyc while the REQ-003-010 guard is walking
 # the same tree. _ignored_paths() queries git once per snapshot, so a .pyc
 # created after that query still lands in the walk and reads as a generator
