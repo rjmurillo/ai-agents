@@ -437,3 +437,36 @@ def test_frontmatter_accepts_whole_numbers_and_relative_paths(value, refs):
     items = data["supersedes"]
     item = items if isinstance(items, str) else " ".join(items)
     assert text_module.frontmatter_refs(item) == refs
+
+
+def _over_cap(number):
+    return adr_text(number) + "x" * text_module.ADR_MAX_BYTES
+
+
+@pytest.mark.parametrize("edge", ["[ADR-002]", "['ADR-002-decision.md']"], ids=["number", "path"])
+def test_an_unread_supersession_target_is_not_reported_missing(tmp_path, capsys, edge):
+    one = adr_text(1).replace("supersedes: []", f"supersedes: {edge}")
+
+    result = _scan(tmp_path, capsys, {adr_path(1): one, adr_path(2): _over_cap(2)})
+
+    assert len(result["read_errors"]) == 1
+    _check_supersession(result, [])
+
+
+def test_an_unread_record_is_not_replaced_by_the_same_number_in_another_folder(tmp_path, capsys):
+    one = adr_text(1).replace("supersedes: []", "supersedes: [ADR-002]")
+    files = {
+        "docs/adr/ADR-001-a.md": one,
+        "docs/adr/ADR-002-b.md": _over_cap(2),
+        "docs/decisions/ADR-002-other.md": adr_text(2),
+    }
+
+    _check_supersession(_scan(tmp_path, capsys, files), [])
+
+
+def test_a_missing_target_is_still_reported_while_another_record_is_unread(tmp_path, capsys):
+    one = adr_text(1).replace("supersedes: []", "supersedes: [ADR-009]")
+
+    result = _scan(tmp_path, capsys, {adr_path(1): one, adr_path(2): _over_cap(2)})
+
+    assert len(kinds(result, "adr-supersedes-missing-target")) == 1
