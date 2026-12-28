@@ -566,8 +566,9 @@ _TIMEOUT_MESSAGE = "A gh call for PR #7 passed its 30 second limit."
 def _run_with_a_gh_timeout(output_format, capsys):
     with (
         patch("get_pr_review_comments.assert_gh_authenticated"),
+        patch("get_pr_review_comments.resolve_repo_params", return_value=RepoInfo("o", "r")),
         patch(
-            "get_pr_review_comments.resolve_repo_params",
+            "get_pr_review_comments.get_pr_review_comments",
             side_effect=subprocess.TimeoutExpired(["gh"], 30),
         ),
     ):

@@ -559,6 +559,7 @@ def _create_pr(
     """
     print("Creating PR...")
     sys.stdout.flush()
+    timed_out = False
     try:
         result = subprocess.run(
             _build_gh_args(args, head, body),
@@ -576,6 +577,7 @@ def _create_pr(
         partial = exc.stdout or ""
         printed = partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial
         exit_code = 3
+        timed_out = True
         print("gh pr create passed its 60 second limit", file=sys.stderr)
     created = [match for word in printed.split() if (match := _PR_URL.fullmatch(word))]
     url = created[-1].group(0) if created else None
@@ -601,7 +603,12 @@ def _create_pr(
     else:
         if url is not None:
             print(f"PR: number={number} url={url}")
-        print(f"PR creation failed (exit code: {exit_code})", file=sys.stderr)
+            problem = f"gh created PR #{number}, then failed. Do not create it again"
+        elif timed_out:
+            problem = "PR creation has an unknown result. Look for the PR before a retry"
+        else:
+            problem = "PR creation failed"
+        print(f"{problem} (exit code: {exit_code})", file=sys.stderr)
 
     return exit_code
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from scripts.github_core.bot_config import get_bot_authors_config
 from tests.lib.expectations import expect, expect_equal
 from tests.skills.claude_skills_import import import_skill_script
 
@@ -82,6 +83,17 @@ def test_a_listed_machine_account_is_a_bot_without_the_app_suffix(monkeypatch):
         [(review["Author"], review["IsBot"]) for review in reviews],
         [("machine-account", True), ("person-bot", False)],
     )
+
+
+def test_a_bot_list_with_an_empty_category_still_loads(tmp_path, monkeypatch):
+    config = tmp_path / "bot-authors.yml"
+    config.write_text("reviewer:\n  - machine-account\nautomation:\n", encoding="utf-8")
+    # Without a repository root the loader accepts a file under tmp_path.
+    monkeypatch.setattr("scripts.github_core.bot_config._find_repo_root", lambda: None)
+
+    bots = get_bot_authors_config(config_path=str(config), force=True)
+
+    expect_equal(bots, {"reviewer": ["machine-account"], "automation": [], "repository": []})
 
 
 def test_only_change_requests_are_kept_and_each_one_is_named():

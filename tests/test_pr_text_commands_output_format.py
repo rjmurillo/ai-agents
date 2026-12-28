@@ -149,6 +149,19 @@ def test_new_pr_text_names_the_pull_request_of_a_failed_gh_call(new_pr, capsys):
     expect_equal(rc, 1)
     expect("PR: number=9 url=https://github.com/o/r/pull/9" in captured.out, captured.out)
     expect("PR created successfully!" not in captured.out, captured.out)
+    expect("gh created PR #9, then failed" in captured.err, captured.err)
+    expect("PR creation failed" not in captured.err, captured.err)
+
+
+def test_new_pr_text_calls_the_result_unknown_after_a_bare_timeout(new_pr, capsys):
+    new_pr.gh.side_effect = _mod.subprocess.TimeoutExpired(["gh"], 60)
+
+    rc = new_pr(*_CREATE)
+
+    captured = capsys.readouterr()
+    expect_equal(rc, 3)
+    expect("PR creation has an unknown result" in captured.err, captured.err)
+    expect("PR creation failed" not in captured.err, captured.err)
 
 
 @pytest.mark.parametrize(
