@@ -318,9 +318,21 @@ class TestStaleCitationsFail:
         # line when it was first written literally.
         assert f"{'docs/notes.md'}:1" in out
 
-    def test_untracked_file_fails(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "docs/notes.md",
+            # Authored files beside an exempt scored run record stay policed.
+            "evals/code-review-catch-rate/results/2026-12-26-some-model.md",
+            "evals/code-review-catch-rate/corpus.json",
+            "evals/third-party-review-gap/results/summary.json",
+        ],
+    )
+    def test_untracked_file_fails(
+        self, path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         root = _repo(tmp_path)
-        _add_doc(root, "docs/notes.md", f"See {GONE}:1 for details.\n")
+        _add_doc(root, path, f"See {GONE}:1 for details.\n")
 
         code, out = _run(root, capsys)
 
