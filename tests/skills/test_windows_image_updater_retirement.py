@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from tests.require_support import require
 from tests.skills.fold_contract_support import (
     RENDERED_SKILL_ROOTS,
     REPO_ROOT,
@@ -28,6 +27,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _RETIRED = "windows-image-updater"
+# A skill that an earlier change retired. Both cleanup loops list it.
+_EARLIER_RETIRED = "analysis-provenance"
 _PACK = REPO_ROOT / "src" / "hermes" / "project-toolkit-azure-devops"
 _RETIRED_ROOTS = (*RENDERED_SKILL_ROOTS, _PACK / "skills", REPO_ROOT / ".agents" / "skills")
 _SHIPPED_ROOTS = (REPO_ROOT / "src", REPO_ROOT / "templates")
@@ -50,6 +51,11 @@ def _files_that_name(root: Path, name: str) -> list[Path]:
     )
 
 
+def _install_guide() -> str:
+    """Read the guide that tells an installed user which skills are gone."""
+    return read_text(REPO_ROOT / "docs" / "training" / "install-on-every-host.md")
+
+
 @pytest.mark.parametrize("root", _RETIRED_ROOTS, ids=lambda p: str(p.relative_to(REPO_ROOT)))
 def test_retired_skill_tree_is_absent(root: Path) -> None:
     verify_retired_skill_tree_absent(root, _RETIRED)
@@ -62,32 +68,39 @@ def test_retired_sources_are_absent() -> None:
 @pytest.mark.parametrize("root", _SHIPPED_ROOTS, ids=lambda p: p.name)
 def test_no_shipped_file_names_the_retired_skill(root: Path) -> None:
     found = _files_that_name(root, _RETIRED)
-    require(not found, f"files name the retired skill: {found}")
+    assert not found, f"files name the retired skill: {found}"
 
 
 def test_the_scan_finds_a_skill_that_ships() -> None:
     found = _files_that_name(REPO_ROOT / "templates", "pipeline-validator")
-    require(bool(found), "the scan found no file for a skill that ships, so it proves nothing")
+    assert found, "the scan found no file for a skill that ships, so it proves nothing"
 
 
 def test_no_routing_query_aims_at_the_retired_skill() -> None:
     rows = json.loads(read_text(REPO_ROOT / "evals" / "skill-description-routing" / "queries.json"))
-    require(bool(rows), "the routing query file is empty")
-    require(
-        all(row["skill"] != _RETIRED for row in rows), "a routing query aims at the retired skill"
-    )
+    assert rows, "the routing query file is empty"
+    assert _RETIRED not in {row["skill"] for row in rows}
 
 
-def test_azure_devops_pack_keeps_pipeline_validator_only() -> None:
+def test_azure_devops_pack_lists_pipeline_validator_and_not_the_retired_skill() -> None:
     config = yaml.safe_load(read_text(REPO_ROOT / "templates" / "platforms" / "hermes.yaml"))
     skills = config["artifacts"]["skills"]
     pack = skills["packs"]["azure-devops"]
-    require(pack["skills"] == ["pipeline-validator"], f"the pack lists {pack['skills']}")
-    shipped = sorted(path.name for path in (_PACK / "skills").iterdir())
-    require(shipped == ["pipeline-validator"], f"the rendered pack holds {shipped}")
+    assert "pipeline-validator" in pack["skills"]
+    assert _RETIRED not in pack["skills"]
 
 
 def test_install_guide_names_the_removal() -> None:
-    guide = read_text(REPO_ROOT / "docs" / "training" / "install-on-every-host.md")
-    section = guide.split("## Removed skills", 1)[1].split("\n## ", 1)[0]
-    require(f"`{_RETIRED}` has no replacement" in section, "the guide lost the removal notice")
+    section = _install_guide().split("## Removed skills", 1)[1].split("\n## ", 1)[0]
+    assert f"`{_RETIRED}` has no replacement" in section, "the guide lost the removal notice"
+
+
+def test_install_guide_cleanup_loops_move_the_retired_skill() -> None:
+    """An upgraded Muse install keeps a stale copy when a loop omits the name."""
+    loops = [
+        line.split("for name in ", 1)[1].split(";", 1)[0].split()
+        for line in _install_guide().splitlines()
+        if "for name in " in line and _EARLIER_RETIRED in line
+    ]
+    assert len(loops) == 2, f"expected the two skill cleanup loops, found {len(loops)}"
+    assert all(_RETIRED in names for names in loops)

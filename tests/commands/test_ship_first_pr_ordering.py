@@ -180,11 +180,11 @@ class TestValidatorRouting:
 
     def test_validator_integration_section_names_no_caller(self) -> None:
         """The last caller is retired (issue #7599), so no caller row may stay."""
-        table = section(
+        integration = section(
             VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8"), "Integration with Other Skills"
         )
-        callers = re.findall(r"^\| `(?P<name>[a-z0-9-]+)` \|", table, re.MULTILINE)
-        assert "No skill in this toolkit calls this skill" in table
+        callers = re.findall(r"^\| `(?P<name>[a-z0-9-]+)` \|", integration, re.MULTILINE)
+        assert "No skill in this toolkit calls this skill" in integration
         assert callers == []
 
 
