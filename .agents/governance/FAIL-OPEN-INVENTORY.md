@@ -100,7 +100,7 @@ the repository machine-verifies who may use it.
 | `.claude/rules/universal.md` MUST NOT item 2 | `LEFTHOOK`, `LEFTHOOK_EXCLUDE`, `LEFTHOOK_BIN`, config override, direct hook edit, `--no-verify` | hook execution wholesale | anyone with local shell access | NONE by construction; these are lefthook's own variables, so grepping this repository for them returns nothing and no repo-side audit exists | no repo-side audit found | forbidden by rule already; enforcement surface B: keep bypass. Forbidden by rule already; the audit-hook-bypass workflow is the trail. | rjmurillo | 2026-12-31 |
 
 One decoy, recorded so a later reader does not mistake it for a hatch:
-`git_hook_policy.py:8820-8825` reads `SKIP_CLI_E2E`, then rejects it, printing
+`git_hook_policy.py:8827-8832` reads `SKIP_CLI_E2E`, then rejects it, printing
 `ERROR: SKIP_CLI_E2E=true cannot bypass a required CLI E2E gate` and exiting 2.
 Setting it hardens the gate rather than skipping it.
 
@@ -111,7 +111,7 @@ of these return success not because they found nothing, but because they could
 not run at all, and the two outcomes print differently only to a human reading
 stdout.
 
-The YAML job name is `yaml-advisory` (`scripts/validation/git_hook_policy.py:9042`).
+The YAML job name is `yaml-advisory` (`scripts/validation/git_hook_policy.py:9049`).
 
 Command-start handling: `_run_command` catches `OSError` at `scripts/validation/git_hook_policy.py:958-996`, returning exit 3.
 The old `except FileNotFoundError` never ran; a missing tool was reported as findings.
