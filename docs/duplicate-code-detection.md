@@ -14,6 +14,8 @@ uv run python scripts/validation/check_duplicate_code.py --base-ref origin/main
 
 Run `npm ci --ignore-scripts` to install the integrity-locked detector.
 Without that installation, the checker exits with a configuration error.
+Pre-PR then reports the gate as `BLOCKED` with `reason=tool.absent`, not as a
+duplicate-code failure. The push still stops, because nothing was measured.
 The checker runs only the locked `node_modules/jscpd` runner and ignores the environment.
 
 ## What is scanned
