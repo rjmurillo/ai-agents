@@ -252,7 +252,9 @@ def test_condense_takes_its_times_from_the_subagents_too(tmp_path: Path) -> None
     sub = tmp_path / "s" / "subagents" / "agent-x.jsonl"
     sub.parent.mkdir(parents=True)
     times = ("2026-12-12T01:00:00Z", "2026-12-12T02:00:00Z")
-    sub.write_text("".join(map(event, times)), encoding="utf-8")
+    # A file is not always in time order.
+    lines = map(event, ("2026-12-12T01:30:00Z", times[1], times[0]))
+    sub.write_text("".join(lines), encoding="utf-8")
     _, first, last = scorers.condense(path, "2026-12-11", "2026-12-18", max_chars=LONG_BUDGET)
     expect_equal((first, last), times)
 

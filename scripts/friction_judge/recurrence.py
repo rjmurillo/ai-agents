@@ -168,14 +168,16 @@ def held_pattern(body: str) -> str | None:
 def read_rows(
     gh: GitHub, config: Config, history: list[CycleRecord], period: tuple[str, str]
 ) -> list[ScoredRow]:
-    """Read the rows whose whole span is in ``period``, also from a ledger closed in it.
+    """Read the rows in ``period``, also from a ledger closed in it.
+
+    A row is in the period when it starts at or after its start and ends before its end.
 
     Returns:
         The rows of the closed ledgers, then the rows of ``history``.
     """
     start, end = period
     rows = history_rows([*closed_ledger_history(gh, config, start), *history])
-    return [row for row in rows if start <= row["first_seen"] and row["last_seen"] <= end]
+    return [row for row in rows if start <= row["first_seen"] and row["last_seen"] < end]
 
 
 def read_state(

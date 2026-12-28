@@ -123,7 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
     again.add_argument(
         "--until",
         type=_utc,
-        help="count rows that end by this ISO time; default: now",
+        help="count rows that end before this ISO time; default: now",
     )
     again.add_argument("--sessions", type=int, help="count only the first N scored sessions")
     return parser

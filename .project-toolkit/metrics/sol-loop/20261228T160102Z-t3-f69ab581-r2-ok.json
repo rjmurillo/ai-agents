@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/f69ab581",
+  "completes": "20261228T155600Z-t3-f69ab581-r2-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "7ee844616b0d1320195ba71f4d6b123e109fae8faec3b01dbcf8817a9c9d0d2c",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "An earlier row from a different scorer excludes a valid post-merge session",
+        "file": "scripts/friction_judge/recurrence.py",
+        "fix": "Scope the earlier-row exclusion to the scorer in the requested key.",
+        "id": "S9",
+        "line": 427,
+        "repro": "Give scorer B the only pre-merge row for session A, then give scorer A a post-merge row for that session. Scorer A's `--since` report omits it",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "58168421c827b0902651b1dd61561369fbfc6d17",
+  "key": "t3/f69ab581",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T16:01:02Z",
+  "verdict": "CHANGES"
+}

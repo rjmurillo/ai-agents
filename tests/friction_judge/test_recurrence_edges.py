@@ -108,6 +108,15 @@ def test_a_failed_record_loses_no_session_when_it_runs_again(factory: Judge) -> 
     expect_equal(factory.status(), (2, 2, "below_threshold"))
 
 
+def test_a_session_that_ends_at_the_merge_is_only_after_it(factory: Judge) -> None:
+    record = factory.run(Scored("a", LATE))
+    [row] = record["scored"]
+    merged = row["first_seen"] = row["last_seen"]
+    periods = [("2026-01-01T00:00:00Z", merged), (merged, iso_z(factory.now))]
+    found = [recurrence.read_rows(factory.gh, CONFIG, [record], period) for period in periods]
+    expect_equal(found, [[], [row]])
+
+
 def test_a_retry_never_replaces_the_issue_that_a_timeout_search_found(factory: Judge) -> None:
     run_dir = factory.scan([Scored("a", LATE)])
     cycle.ingest(CONFIG, run_dir, [make_verdict(Scored("a", LATE))])

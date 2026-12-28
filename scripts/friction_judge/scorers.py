@@ -200,7 +200,7 @@ def _subagent_stats(sub: Path, start: str, end: str) -> _SubagentStats:
         message = record.get("message")
         if not isinstance(stamp, str) or not start <= stamp < end or not isinstance(message, dict):
             continue
-        first, last = first or stamp, stamp
+        first, last = min(first or stamp, stamp), max(last, stamp)
         content = message.get("content")
         blocks = [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
         if record.get("type") == "user" and not brief:
