@@ -570,7 +570,7 @@ WORKFLOW_LOCAL_TIMEOUT_SECONDS = 1_740
 # delta. Override the base ref for tests or non-standard remotes.
 WORKFLOW_LOCAL_BASE_REF_ENV = "WORKFLOW_LOCAL_BASE_REF"
 WORKFLOW_LOCAL_DEFAULT_BASE = "origin/main"
-# Kept below PYTHON_TESTS_JOB_CAP_SECONDS (15m) so this fires first and the
+# Kept below ON_DEMAND_PYTEST_CAP_SECONDS (15m) so this fires first and the
 # reader gets a diagnostic instead of a bare kill (ADR-086 Decision item 9).
 # Hard ceiling on any subprocess this module spawns while running inside a
 # managed remote container. A container is reclaimed after a period without
@@ -624,12 +624,12 @@ TEST_SUITE_TIMEOUT_SECONDS = 780
 # whole-suite runs: 462s cold at the scaled cap, 575s at a cap of 4. The
 # no-database case never starts (see `_should_defer_cold_selection`); a run that still
 # passes 180s, for example after a lock change, stops and fails the run.
-PRE_PUSH_SELECTION_TIMEOUT_SECONDS = 180
+ON_DEMAND_SELECTION_TIMEOUT_SECONDS = 180
 # Job cap (15m) for an on-demand hook pytest run; a test pins cap above budget.
 # Issue #6609: a pytest run waits for host headroom before its budget clock
 # starts, so the wait is what this cap leaves above the budget, less a margin
 # for setup and teardown that the budget does not cover.
-PYTHON_TESTS_JOB_CAP_SECONDS = 900
+ON_DEMAND_PYTEST_CAP_SECONDS = 900
 HEADROOM_MARGIN_SECONDS = 60
 # pytest exits 5 when a collect-only run finds no tests; a partition can be empty.
 _PYTEST_NO_TESTS_COLLECTED = 5
@@ -650,7 +650,7 @@ _TESTMON_FLAGS = (
 )
 # Opt into building `.testmondata` here, with this many seconds for the whole run.
 # No hosted database exists (ADR-104, issue #7833), and a cold build runs every
-# test, far past PRE_PUSH_SELECTION_TIMEOUT_SECONDS. Unset, a run with no database
+# test, far past ON_DEMAND_SELECTION_TIMEOUT_SECONDS. Unset, a run with no database
 # collects instead.
 TESTMON_BUILD_BUDGET_ENV = "AI_AGENTS_TESTMON_BUILD_BUDGET_SECONDS"
 TESTMON_COVERAGE_CORE_ENV = "COVERAGE_CORE"
@@ -8087,7 +8087,7 @@ def _suite_budget_seconds() -> float:
     """Return the whole-step budget: the build's own, the full suite's, or the selection's.
 
     The full-suite opt-in keeps the larger suite budget (issue #6200); the default
-    path gets `PRE_PUSH_SELECTION_TIMEOUT_SECONDS`.
+    path gets `ON_DEMAND_SELECTION_TIMEOUT_SECONDS`.
 
     Raises:
         ValueError: the build budget is not from 1 to 86400, the full-suite
@@ -8103,7 +8103,7 @@ def _suite_budget_seconds() -> float:
         )
     if build_budget is not None:
         return build_budget
-    return TEST_SUITE_TIMEOUT_SECONDS if full_suite else PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    return TEST_SUITE_TIMEOUT_SECONDS if full_suite else ON_DEMAND_SELECTION_TIMEOUT_SECONDS
 
 
 def _failure_code(returncode: int) -> int:
@@ -8362,11 +8362,11 @@ def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
     margin do not use. A build waits as a selection does: no hook, so no cap, bounds it.
     """
     if _testmon_build_budget() is not None:
-        suite_budget = PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+        suite_budget = ON_DEMAND_SELECTION_TIMEOUT_SECONDS
         budget = _container_clamped(suite_budget)  # its own budget can be under the clamp
     if budget < suite_budget or _in_ci():
         return 0.0
-    return max(0.0, PYTHON_TESTS_JOB_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
+    return max(0.0, ON_DEMAND_PYTEST_CAP_SECONDS - suite_budget - HEADROOM_MARGIN_SECONDS)
 
 
 def _semgrep_headroom_wait_seconds(budget: float) -> float:
@@ -8544,7 +8544,7 @@ def _report_selection_overrun(outcome: _PytestOutcome, suite_budget: float, budg
             file=sys.stderr,
         )
         return
-    if not outcome.timed_out or suite_budget != PRE_PUSH_SELECTION_TIMEOUT_SECONDS:
+    if not outcome.timed_out or suite_budget != ON_DEMAND_SELECTION_TIMEOUT_SECONDS:
         return
     print(
         f"ERROR: the tests testmon selected did not finish in {budget:g}s. CI runs every test "

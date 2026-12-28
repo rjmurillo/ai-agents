@@ -144,7 +144,7 @@ def test_collection_that_spends_the_budget_blocks_the_push(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _cold(monkeypatch, tmp_path)
-    monkeypatch.setattr(git_hook_policy, "PRE_PUSH_SELECTION_TIMEOUT_SECONDS", 0)
+    monkeypatch.setattr(git_hook_policy, "ON_DEMAND_SELECTION_TIMEOUT_SECONDS", 0)
     calls, _printed = _stub(monkeypatch)
     assert git_hook_policy.run_pytest(tmp_path) == 1
     assert calls == []
@@ -157,7 +157,7 @@ def test_collection_runs_inside_the_selection_budget(
     _cold(monkeypatch, tmp_path)
     calls, _printed = _stub(monkeypatch)
     git_hook_policy.run_pytest(tmp_path)
-    budget = git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    budget = git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
     assert budget - 5 < calls[0]["timeout_seconds"] <= budget
 
 
@@ -248,7 +248,7 @@ def test_a_selection_that_spends_the_budget_blocks_the_push_and_says_what_to_do(
         with closing(sqlite3.connect(tmp_path / ".testmondata")) as connection:
             connection.execute("PRAGMA user_version = 1")
     monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "PRE_PUSH_SELECTION_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(git_hook_policy, "ON_DEMAND_SELECTION_TIMEOUT_SECONDS", 0.1)
     monkeypatch.setattr(git_hook_policy, "_run_command", _timing_out(0.1))
     monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
 
@@ -320,7 +320,7 @@ def test_a_failure_that_ends_after_the_deadline_is_not_blamed_on_the_budget(
 ) -> None:
     """The message keys on the child having been killed, not on the clock."""
     monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "PRE_PUSH_SELECTION_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(git_hook_policy, "ON_DEMAND_SELECTION_TIMEOUT_SECONDS", 0.05)
     # One partition, so no later partition is refused for lack of time.
     only = ["python", "-m", "pytest", "--testmon"]
     monkeypatch.setattr(git_hook_policy, "_testmon_commands", lambda _root: [only])

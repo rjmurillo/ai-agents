@@ -70,8 +70,8 @@ def test_the_testmon_budget_is_the_selection_budget(
 ) -> None:
     """Issue #6200: the selection gets 180s, not the 780s of a whole-suite run."""
     first = _captured_children(monkeypatch, tmp_path)[0]["timeout_seconds"]
-    assert git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS - 5 < first
-    assert first <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    assert git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS - 5 < first
+    assert first <= git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
 
 
 def test_the_selection_budget_plus_the_recorded_earlier_stages_is_under_the_target() -> None:
@@ -83,9 +83,9 @@ def test_the_selection_budget_plus_the_recorded_earlier_stages_is_under_the_targ
     is that job once it passes pre-pr-validation's 170s.
     """
     stages_before_the_group = 26
-    worst_push = stages_before_the_group + git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    worst_push = stages_before_the_group + git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
     assert worst_push <= 300
-    assert git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS < (
+    assert git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS < (
         git_hook_policy.TEST_SUITE_TIMEOUT_SECONDS
     )
 
@@ -106,7 +106,7 @@ def test_a_blank_build_budget_counts_as_unset(
 ) -> None:
     monkeypatch.setenv(git_hook_policy.TESTMON_BUILD_BUDGET_ENV, value)
     timeout = _captured_children(monkeypatch, tmp_path)[0]["timeout_seconds"]
-    assert timeout <= git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS
+    assert timeout <= git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
 
 
 @pytest.mark.parametrize("value", ["0", "-5", "abc", "1.5", "86401", "9999999999"])

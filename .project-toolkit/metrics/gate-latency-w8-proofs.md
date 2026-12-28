@@ -48,7 +48,7 @@ selectors produced a failure with a test name absent from the control log.
 The receipt holds the rule of that count (`selector_rule`). The 2 selectors
 with no failure are in S6: the selection did not run them, as in set 10. The
 longest run took 68.3 s against the selection limit of 180 s
-(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists
+(`git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS`). The sample consists
 of six handpicked fixes. It cannot estimate the miss rate on other changes.
 Pre-push does not start this selection. It is the on-demand run of a
 developer.
@@ -90,7 +90,7 @@ The receipt holds the rule of that count (`selector_rule`). One selector of
 S4 names a parametrized test. The 2 selectors with no failure are in S6: the
 selection did not run them. The longest run took 83.4 s against the
 selection limit of 180 s
-(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists
+(`git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS`). The sample consists
 of six handpicked fixes. It cannot estimate the miss rate on other changes.
 
 The receipt also holds the comparison of one process against 8 workers of
@@ -129,7 +129,7 @@ a failure with a test name absent from the control log. The receipt holds the
 rule of that count (`selector_rule`). One selector of S4 names a parametrized
 test. The 2 selectors with no failure are in S6: the selection did not run
 them. The longest run took 70.8 s against the selection limit of 180 s
-(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists of
+(`git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS`). The sample consists of
 six handpicked fixes. It cannot estimate the miss rate on other changes.
 
 The receipt also holds the comparison of one process against 8 workers at
@@ -167,7 +167,7 @@ a failure with a test name absent from the control log. The receipt holds the
 rule of that count (`selector_rule`). One selector of S4 names a parametrized
 test. The 2 selectors with no failure are in S6: the selection did not run
 them. The longest run took 64.9 s against the selection limit of 180 s
-(`git_hook_policy.PRE_PUSH_SELECTION_TIMEOUT_SECONDS`). The sample consists of
+(`git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS`). The sample consists of
 six handpicked fixes. It cannot estimate the miss rate on other changes.
 
 The receipt also holds the comparison of one process against 8 workers at

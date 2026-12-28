@@ -21,7 +21,7 @@ class TestHookModeBanner:
     """The success banner must not claim PR-readiness when running as a hook job.
 
     Issue #4506: pre_pr.py runs in a parallel lefthook group alongside
-    python-tests, ratchets, and other jobs. It only validates its own subset.
+    the type check, smokes, and other jobs. It only validates its own subset.
     Printing "Ready to create pull request!" is a false claim when sibling jobs
     may still be running or may have failed.
 
