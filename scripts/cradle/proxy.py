@@ -17,6 +17,8 @@ import http
 import http.client
 import json
 import math
+import select
+import socket
 import socketserver
 import threading
 from contextlib import contextmanager, suppress
@@ -28,7 +30,6 @@ from scripts.cradle.lost_time import LostTime
 from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, is_plain, price, refusal
 
 if TYPE_CHECKING:
-    import socket
     from collections.abc import Generator
     from pathlib import Path
 
@@ -55,6 +56,8 @@ GATEWAY_REFUSALS = frozenset({401, 402, 403, 408, 429})
 UPSTREAM_TIMEOUT_SECONDS = 900.0
 #: A caller that sends nothing gives its place back.
 CALLER_TIMEOUT_SECONDS = 60.0
+#: A caller that leaves after this much silence left because of the gateway.
+PATIENCE_SECONDS = 60.0
 CHUNK = 65536
 VERBS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
 TOKEN_FIELDS = {
@@ -96,10 +99,8 @@ class Reply:
         self.tool_uses: list[str] = []
         #: The gateway got the call and never answered, so it can still cost tokens.
         self.lost = False
-        #: The caller hung up first, so the gateway is not to blame for a missing end.
+        #: The caller hung up first, so the reply has no end.
         self.abandoned = False
-        #: The caller left before the gateway said anything, so it waited for nothing.
-        self.late = False
         self._pending = b""
         self._stream = False
         self._open: dict[str, JsonValue] = {}
@@ -248,11 +249,12 @@ class GatewayLog:
             self.units += cost
             server_error = status >= http.HTTPStatus.INTERNAL_SERVER_ERROR
             broken = server_error or status in GATEWAY_REFUSALS or unfinished
-            failed = broken and not reply.abandoned
+            waited = self._lost_time.silence(row["index"]) >= PATIENCE_SECONDS
+            failed = waited if reply.abandoned else broken
             if failed:
                 self._failed += 1
                 self._failed_units += cost
-            self._lost_time.end(row["index"], failed=failed or reply.late)
+            self._lost_time.end(row["index"], failed=failed)
             self._turn.notify_all()
 
     def starved(self) -> bool:
@@ -422,17 +424,29 @@ class _Handler(BaseHTTPRequestHandler):
             if row is not None:
                 self.server.log.finish(row, status, reply)
 
-    def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply, row: Record | None) -> None:
+    def _hear(self, row: Record | None) -> None:
+        """Note that a part of the reply came in for a caller that is still there.
+
+        The relay in the sandbox closes only its sending side when a caller leaves, so
+        a write would still work.
+
+        Raises:
+            BrokenPipeError: The caller left.
+        """
+        ready = select.select([self.connection], [], [], 0)[0]
+        if ready and not self.connection.recv(1, socket.MSG_PEEK):
+            raise BrokenPipeError
         self.server.log.hear(row)
+
+    def _pass_on(self, answer: http.client.HTTPResponse, reply: Reply, row: Record | None) -> None:
+        self._hear(row)
         self.send_response(answer.status)
         for name, default in REPLY_HEADERS.items():
             if value := answer.getheader(name, default):
                 self.send_header(name, value)
-        reply.late = True
         self.end_headers()
-        reply.late = False
         for chunk in _chunks(answer, reply):
-            self.server.log.hear(row)
+            self._hear(row)
             self.wfile.write(chunk)
             self.wfile.flush()
 

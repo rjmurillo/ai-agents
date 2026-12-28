@@ -9,6 +9,7 @@ import pytest
 
 from scripts.cradle.lost_time import LostTime
 from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from tests.cradle.cradle_helpers import wait_until
 from tests.cradle.test_cradle_faults import raw_call
 from tests.lib.expectations import expect, expect_equal
 
@@ -72,6 +73,9 @@ def play(held: LostTime, clock: list[float], event: Event) -> None:
         ([(0, "start", 0), (100, "hear", 0), (1000, "stop", 0)], 900),
         # What fails after the stop loses no time of the run.
         ([(990, "start", 0), (1000, "stop", 0), (1004, "bad", 0)], 10),
+        # What comes after the stop does not hide the silence before it.
+        ([(400, "start", 0), (1000, "stop", 0), (1001, "hear", 0)], 600),
+        ([(400, "start", 0), (1000, "stop", 0), (1001, "good", 0)], 600),
     ],
 )
 def test_lost_time(clock: list[float], events: list[Event], lost: float) -> None:
@@ -127,30 +131,52 @@ def test_the_silence_before_the_stop_is_lost(
     expect_equal([log.stalled(lost * 10), log.stalled(lost * 10 + 1)], [True, False])
 
 
-@pytest.mark.parametrize(("left", "stalled"), [(True, True), (False, False)])
-def test_a_caller_that_gave_up_waiting_lost_its_time(
-    tmp_path: Path, clock: list[float], *, left: bool, stalled: bool
+HEAD = b"HTTP/1.1 200 OK\r\n\r\n"
+
+
+@pytest.mark.parametrize("first", [b"", HEAD, HEAD + b"{"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("close", 60.0, True),
+        # The relay in the sandbox closes only its sending side.
+        ("shutdown", 60.0, True),
+        # A quick hang-up is the caller's own choice.
+        ("close", 59.0, False),
+        ("shutdown", 59.0, False),
+        ("stay", 60.0, False),
+    ],
+)
+def test_a_caller_that_gave_up_waiting_lost_its_call(
+    tmp_path: Path, clock: list[float], first: bytes, case: tuple[str, float, bool]
 ) -> None:
     server, upstream = gateway()
-    log = GatewayLog(9)
-    reply = b'HTTP/1.1 200 OK\r\n\r\n{"usage": {"output_tokens": 1}}'
-    with server, serving(tmp_path / "s", upstream, log):
-        caller = socket.socket(socket.AF_UNIX)
+    leave, waited, lost = case
+    log = GatewayLog(1)
+    whole = HEAD + b'{"usage": {"output_tokens": 1}}'
+    with (
+        server,
+        serving(tmp_path / "s", upstream, log),
+        socket.socket(socket.AF_UNIX) as caller,
+    ):
         caller.connect(str(tmp_path / "s"))
+        caller.settimeout(10)
         caller.sendall(raw_call())
         link = server.accept()[0]
-        clock[0] = 50.0
-        if left:
-            caller.close()
         link.recv(65536)
-        link.sendall(reply)
-        link.close()
-        if not left:
-            caller.settimeout(10)
-            while caller.recv(65536):
-                pass
+        if first:
+            link.sendall(first)
+            expect(caller.recv(65536), "nothing came through")
+        clock[0] = waited
+        if leave == "close":
             caller.close()
-    expect_equal(log.stalled(500.0), stalled)
+        elif leave == "shutdown":
+            caller.shutdown(socket.SHUT_WR)
+        link.sendall(whole[len(first) :])
+        link.close()
+        wait_until(lambda: log.requests[0]["http_status"])
+    log.exhausted = True
+    expect_equal((log.stalled(waited * 10), log.starved()), (lost, lost))
 
 
 def test_the_caller_hears_when_to_call_again(tmp_path: Path) -> None:

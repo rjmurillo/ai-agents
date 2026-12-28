@@ -118,7 +118,7 @@ right.
 | `failed` | The worker's harness ended the run with an error of the run itself, such as a turn limit. |
 | `timed_out` | The runner stopped the worker at the time limit. |
 | `budget_exhausted` | The run used all its model calls or its dollar limit. |
-| `infrastructure_error` | The Cradle, the gateway, or the harness broke. This includes a run that reached a limit of calls, tokens, or time when the gateway lost a tenth of that limit or more. Lost time is the time of failed calls, the pause of at most 120 s after each one, and the silence in a call that is still open at the end. Do not grade this run. |
+| `infrastructure_error` | The Cradle, the gateway, or the harness broke. This includes a run that reached a limit of calls, tokens, or time when the gateway lost a tenth of that limit or more. Lost time is the time of failed calls, the pause of at most 120 s after each one, and the silence in a call that is still open at the end. A call that its caller left after 60 s of silence counts as failed. Do not grade this run. |
 
 **Source.** `source` names the real issue in `issue`, or a made-up case in
 `case_id`. A record has one of the two.

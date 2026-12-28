@@ -26,7 +26,7 @@ def _union(spans: list[tuple[float, float]]) -> float:
 class LostTime:
     """When each call started, was last heard from, and failed.
 
-    The caller holds a lock around each method.
+    The caller holds a lock around each method. Nothing changes after ``stop``.
     """
 
     def __init__(self) -> None:
@@ -41,18 +41,32 @@ class LostTime:
 
     def hear(self, call: int) -> None:
         """Note that the gateway sent a part of the reply now."""
-        if call in self._heard:
+        if self._running():
             self._heard[call] = time.monotonic()
+
+    def silence(self, call: int) -> float:
+        """
+        Returns:
+            How long the gateway sent nothing for this call, until now or the stop.
+        """
+        return self._now() - self._heard[call]
 
     def end(self, call: int, *, failed: bool) -> None:
         """Note the end of a call. All the time of a failed one is lost."""
-        del self._heard[call]
-        if failed:
-            self._failed.append((self._starts[call], time.monotonic()))
+        if self._running():
+            del self._heard[call]
+            if failed:
+                self._failed.append((self._starts[call], time.monotonic()))
 
     def stop(self) -> None:
         """Note that the worker ended now. Time after this is not part of the run."""
-        self._stop = min(self._stop, time.monotonic())
+        self._stop = self._now()
+
+    def _now(self) -> float:
+        return min(time.monotonic(), self._stop)
+
+    def _running(self) -> bool:
+        return self._stop == math.inf
 
     def _pause(self, end: float) -> float:
         later = (start for start in self._starts.values() if start >= end)
@@ -64,7 +78,7 @@ class LostTime:
             The time of failed calls, of the pause after each one, and of the silence
             in each call that is still open.
         """
-        stop = min(time.monotonic(), self._stop)
+        stop = self._now()
         spans = [(start, self._pause(end)) for start, end in self._failed]
         spans += [(heard, stop) for heard in self._heard.values()]
         return _union([(start, min(end, stop)) for start, end in spans])

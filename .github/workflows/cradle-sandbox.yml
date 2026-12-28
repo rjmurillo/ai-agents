@@ -15,6 +15,7 @@ on:
     paths:
       - .github/workflows/cradle-sandbox.yml
       - .project-toolkit/factory/cradle/**
+      - .project-toolkit/factory/dispatcher/dispatcher.md
       - .python-version
       - conftest.py
       - pyproject.toml
@@ -48,6 +49,7 @@ on:
     paths:
       - .github/workflows/cradle-sandbox.yml
       - .project-toolkit/factory/cradle/**
+      - .project-toolkit/factory/dispatcher/dispatcher.md
       - .python-version
       - conftest.py
       - pyproject.toml
