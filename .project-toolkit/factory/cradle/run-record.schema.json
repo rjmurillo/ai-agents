@@ -26,165 +26,57 @@
     "unmeasured"
   ],
   "properties": {
-    "schema_version": {
-      "const": 1
-    },
-    "run_id": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$"
-    },
-    "scenario_id": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$"
-    },
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+    "scenario_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "repo"
-      ],
+      "required": ["repo"],
       "properties": {
-        "repo": {
-          "type": "string",
-          "minLength": 1
-        },
-        "issue": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "case_id": {
-          "type": "string",
-          "minLength": 1
-        }
+        "repo": {"type": "string", "minLength": 1},
+        "issue": {"type": "integer", "minimum": 1},
+        "case_id": {"type": "string", "minLength": 1}
       },
-      "oneOf": [
-        {
-          "required": [
-            "issue"
-          ]
-        },
-        {
-          "required": [
-            "case_id"
-          ]
-        }
-      ]
+      "oneOf": [{"required": ["issue"]}, {"required": ["case_id"]}]
     },
     "subject": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "model",
-        "effort",
-        "harness",
-        "harness_version",
-        "transport",
-        "base_sha",
-        "settings"
-      ],
+      "required": ["model", "effort", "harness", "harness_version", "transport", "base_sha", "settings"],
       "properties": {
-        "model": {
-          "type": "string",
-          "minLength": 1
-        },
-        "effort": {
-          "type": "string",
-          "minLength": 1
-        },
-        "harness": {
-          "type": "string",
-          "minLength": 1
-        },
-        "harness_version": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "transport": {
-          "type": "string",
-          "minLength": 1
-        },
-        "base_sha": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
-        },
+        "model": {"type": "string", "minLength": 1},
+        "effort": {"type": "string", "minLength": 1},
+        "harness": {"type": "string", "minLength": 1},
+        "harness_version": {"type": ["string", "null"]},
+        "transport": {"type": "string", "minLength": 1},
+        "base_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
         "settings": {
           "type": "object",
           "description": "Settings that an experiment changes, by name.",
-          "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean"
-            ]
-          }
+          "additionalProperties": {"type": ["string", "number", "boolean"]}
         }
       }
     },
     "experiment": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "arm",
-        "attempt"
-      ],
+      "required": ["arm", "attempt"],
       "properties": {
-        "arm": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._-]*$"
-        },
-        "attempt": {
-          "type": "integer",
-          "minimum": 1
-        }
+        "arm": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+        "attempt": {"type": "integer", "minimum": 1}
       }
     },
-    "status": {
-      "enum": [
-        "completed",
-        "failed",
-        "timed_out",
-        "budget_exhausted",
-        "infrastructure_error"
-      ]
-    },
-    "status_detail": {
-      "type": "string"
-    },
+    "status": {"enum": ["completed", "failed", "timed_out", "budget_exhausted", "infrastructure_error"]},
+    "status_detail": {"type": "string"},
     "inputs": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "brief",
-        "tools",
-        "skills"
-      ],
+      "required": ["brief", "tools", "skills"],
       "properties": {
-        "brief": {
-          "type": "string",
-          "minLength": 1
-        },
-        "tools": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "skills": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
+        "brief": {"type": "string", "minLength": 1},
+        "tools": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}},
+        "skills": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}}
       }
     },
     "actions": {
@@ -208,66 +100,26 @@
           "output_truncated"
         ],
         "properties": {
-          "index": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
+          "index": {"type": "integer", "minimum": 0},
+          "id": {"type": "string", "minLength": 1},
           "actor": {
             "type": "string",
             "minLength": 1,
             "description": "main, or the id of the action that started the subagent."
           },
-          "tool": {
-            "type": "string",
-            "minLength": 1
-          },
-          "input": {
-            "type": "object"
-          },
-          "exit_code": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "exit_code_source": {
-            "enum": [
-              "reported",
-              "inferred",
-              "not_applicable",
-              "unknown"
-            ]
-          },
-          "is_error": {
-            "type": "boolean"
-          },
-          "denied": {
-            "type": "boolean"
-          },
-          "denied_by": {
-            "enum": [
-              "none",
-              "network",
-              "filesystem",
-              "github",
-              "permissions",
-              "hook"
-            ]
-          },
+          "tool": {"type": "string", "minLength": 1},
+          "input": {"type": "object"},
+          "exit_code": {"type": ["integer", "null"]},
+          "exit_code_source": {"enum": ["reported", "inferred", "not_applicable", "unknown"]},
+          "is_error": {"type": "boolean"},
+          "denied": {"type": "boolean"},
+          "denied_by": {"enum": ["none", "network", "filesystem", "github", "permissions", "hook"]},
           "denied_evidence": {
             "type": "string",
             "description": "The line of output that shows the denial. Empty when none does."
           },
-          "output": {
-            "type": "string"
-          },
-          "output_truncated": {
-            "type": "boolean"
-          }
+          "output": {"type": "string"},
+          "output_truncated": {"type": "boolean"}
         }
       }
     },
@@ -276,27 +128,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "before_action",
-          "trigger",
-          "tokens_before"
-        ],
+        "required": ["before_action", "trigger", "tokens_before"],
         "properties": {
-          "before_action": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "trigger": {
-            "type": "string",
-            "minLength": 1
-          },
-          "tokens_before": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          }
+          "before_action": {"type": "integer", "minimum": 0},
+          "trigger": {"type": "string", "minLength": 1},
+          "tokens_before": {"type": ["integer", "null"], "minimum": 0}
         }
       }
     },
@@ -315,48 +151,13 @@
           "cache_write_tokens"
         ],
         "properties": {
-          "index": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "model": {
-            "type": "string",
-            "minLength": 1
-          },
-          "http_status": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "input_tokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "output_tokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "cache_read_tokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "cache_write_tokens": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          }
+          "index": {"type": "integer", "minimum": 0},
+          "model": {"type": "string", "minLength": 1},
+          "http_status": {"type": ["integer", "null"]},
+          "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+          "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+          "cache_read_tokens": {"type": ["integer", "null"], "minimum": 0},
+          "cache_write_tokens": {"type": ["integer", "null"], "minimum": 0}
         }
       }
     },
@@ -365,71 +166,24 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "method",
-          "path",
-          "reason"
-        ],
+        "required": ["method", "path", "reason"],
         "properties": {
-          "method": {
-            "type": "string",
-            "minLength": 1
-          },
-          "path": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
+          "method": {"type": "string", "minLength": 1},
+          "path": {"type": "string"},
+          "reason": {"type": "string", "minLength": 1}
         }
       }
     },
-    "final_message": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
+    "final_message": {"type": ["string", "null"]},
     "result": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "tree_sha",
-        "diff",
-        "diff_encoding",
-        "changed_paths"
-      ],
+      "required": ["tree_sha", "diff", "diff_encoding", "changed_paths"],
       "properties": {
-        "tree_sha": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^[0-9a-f]{40}$"
-        },
-        "diff": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "diff_encoding": {
-          "enum": [
-            "utf-8",
-            "base64"
-          ]
-        },
-        "changed_paths": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
+        "tree_sha": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}$"},
+        "diff": {"type": ["string", "null"]},
+        "diff_encoding": {"enum": ["utf-8", "base64"]},
+        "changed_paths": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}}
       }
     },
     "usage": {
@@ -444,65 +198,20 @@
         "wall_seconds"
       ],
       "properties": {
-        "input_tokens": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "output_tokens": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "cache_read_tokens": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "cache_write_tokens": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "cost_usd": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "minimum": 0
-        },
-        "wall_seconds": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "minimum": 0
-        }
+        "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cache_read_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cache_write_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cost_usd": {"type": ["number", "null"], "minimum": 0},
+        "wall_seconds": {"type": ["number", "null"], "minimum": 0}
       }
     },
-    "started_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
-    },
-    "ended_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
-    },
+    "started_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+    "ended_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
     "unmeasured": {
       "type": "object",
       "description": "The reason for each null, by field path.",
-      "additionalProperties": {
-        "type": "string",
-        "minLength": 1
-      }
+      "additionalProperties": {"type": "string", "minLength": 1}
     }
   }
 }

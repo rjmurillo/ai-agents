@@ -10,10 +10,10 @@ change under the same issue.
 ## Read a record
 
 One record is one JSON file. [`run-record.schema.json`](run-record.schema.json)
-is the format, and [`examples/`](examples/) holds a record of a real run.
+is the format, and [`fixtures/`](fixtures/) holds a record of a real run.
 
 ```bash
-uv run python -m scripts.cradle validate .project-toolkit/factory/cradle/examples/*.json
+uv run python -m scripts.cradle validate .project-toolkit/factory/cradle/fixtures/*.json
 ```
 
 Exit code 0 means that each record is valid. Exit code 1 means that a record is
@@ -76,5 +76,5 @@ is a measured value: nothing was there.
 
 The schema refuses unknown fields, so each change to the fields is a new version.
 Change `schema_version` in the schema, `SCHEMA_VERSION` in
-`scripts/cradle/record.py`, the examples, and this page together, and tell the
+`scripts/cradle/record.py`, the records in `fixtures/`, and this page together, and tell the
 owners of the graders. `load` reads the current version only.

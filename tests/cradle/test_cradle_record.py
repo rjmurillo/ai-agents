@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from scripts.cradle.record import Record
     from scripts.friction_judge.schema import JsonValue
 
-EXAMPLES = sorted((STORE / "examples").glob("*.json"))
+EXAMPLES = sorted((STORE / "fixtures").glob("*.json"))
 
 
 def test_the_store_has_an_example() -> None:
@@ -166,8 +166,9 @@ def test_a_null_inside_an_object_needs_a_reason(part: str, name: str) -> None:
     ],
 )
 def test_a_null_in_a_row_needs_a_reason(part: str, row: Record, name: str) -> None:
-    expect_equal(problems(make_record(**{part: [row]})), [])
-    held = {part: [row | {name: None}]}
+    measured: Record = {part: [row]}
+    held: Record = {part: [row | {name: None}]}
+    expect_equal(problems(make_record(**measured)), [])
     expect_equal(
         problems(make_record(**held)), [f"{part}[].{name} is null and unmeasured gives no reason"]
     )
@@ -175,7 +176,7 @@ def test_a_null_in_a_row_needs_a_reason(part: str, row: Record, name: str) -> No
 
 
 def test_a_subagent_names_the_action_that_started_it() -> None:
-    actions = [make_action(0), make_action(1, actor="toolu_0")]
+    actions: list[JsonValue] = [make_action(0), make_action(1, actor="toolu_0")]
     expect_equal(problems(make_record(actions=actions)), [])
 
 
@@ -187,6 +188,15 @@ def test_a_number_that_json_does_not_have_is_refused(tmp_path: Path) -> None:
     path.write_text(json.dumps(make_record(usage=usage)), encoding="utf-8")
     with pytest.raises(RecordError, match="NaN"):
         load(path)
+
+
+def test_a_record_has_one_line_for_each_action(tmp_path: Path) -> None:
+    path = tmp_path / "one.json"
+    record = make_record(actions=[make_action(0, output="a\nb"), make_action(1)])
+    dump(record, path)
+    lines = path.read_text(encoding="utf-8").split("\n")
+    expect_equal([line.count('"exit_code":') for line in lines if "exit_code" in line], [1, 1])
+    expect_equal(load(path), record)
 
 
 def test_the_code_and_the_schema_name_one_version() -> None:

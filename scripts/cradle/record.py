@@ -133,6 +133,26 @@ def load(path: Path) -> Record:
     return dict(record)
 
 
+def _layout(record: Record) -> str:
+    """Put each field, and each row of a list, on one line. A run has many rows.
+
+    Returns:
+        The record as JSON. A number with no form in JSON gives a ValueError.
+    """
+
+    def write(value: JsonValue) -> str:
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+    fields = []
+    for name, value in record.items():
+        text = write(value)
+        if isinstance(value, list) and value:
+            rows = ",\n".join(f"    {write(row)}" for row in value)
+            text = f"[\n{rows}\n  ]"
+        fields.append(f"  {write(name)}: {text}")
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
+
 def dump(record: Record, path: Path) -> None:
     """Check a record and write it. An invalid record is never written.
 
@@ -146,8 +166,8 @@ def dump(record: Record, path: Path) -> None:
     if found:
         raise RecordError(path, found)
     try:
-        text = json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False)
+        text = _layout(record)
     except ValueError as exc:
         raise RecordError(path, [str(exc)]) from exc
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(f"{text}\n".encode("utf-8", "replace"))
+    path.write_bytes(text.encode("utf-8", "replace"))
