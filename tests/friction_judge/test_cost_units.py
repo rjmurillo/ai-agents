@@ -118,7 +118,7 @@ def test_the_loop_knows_every_unit_written_in_the_judge() -> None:
     folder = REPO_ROOT / "scripts" / "friction_judge"
     found = {unit for path in sorted(folder.glob("*.py")) for unit in _cost_units(path)}
     # The one computed unit. The waste source tests above cover each of its values.
-    unknown = found - set(JUDGE["cost_units"]) - {"EVENT_UNITS[lead['waste_source']]"}
+    unknown = found - set(JUDGE["cost_units"]) - {"EVENT_UNITS[source]"}
     expect_equal(unknown, set())
     expect("failed_requests" in found, "the scan found no unit")
 

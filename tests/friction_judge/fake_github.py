@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, override
 
-from scripts.friction_judge import cycle, ledger
+from scripts.friction_judge import cycle, ledger, recurrence
 from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import GitHub, GitHubError, LabelError
 from scripts.friction_judge.schema import CycleRecord
@@ -20,7 +20,9 @@ if TYPE_CHECKING:
         Config,
         Decision,
         IssueRow,
+        Recurrence,
         RunRow,
+        ScoredRow,
         ScriptData,
     )
 
@@ -61,6 +63,8 @@ class FakeGitHub(GitHub):
         self.created: list[CreatedIssue] = []
         self.fail = False
         self.closed: set[int] = set()
+        self.closed_at: dict[int, str] = {}
+        self.edited: list[int] = []
 
     @override
     def list_issues(
@@ -68,6 +72,11 @@ class FakeGitHub(GitHub):
     ) -> list[IssueRow]:
         if self.fail:
             raise GitHubError(LIST_FAILURE)
+        if search is not None and search.startswith("author:"):
+            # The judge looks for a closed ledger by its author.
+            author = search.removeprefix("author:").split()[0]
+            rows = self.list_issues(label=CONFIG["ledger"]["label"], state=state)
+            return [row for row in rows if row.get("author") == author]
         if search is not None:
             return [
                 {"number": n}
@@ -76,10 +85,36 @@ class FakeGitHub(GitHub):
                 for n in numbers
             ]
         return [
-            {"number": n, "title": i["title"], "author": i.get("author", "judge")}
+            {
+                "number": n,
+                "title": i["title"],
+                "author": i.get("author", "judge"),
+                "closedAt": self.closed_at.get(n),
+            }
             for n, i in self.issues.items()
-            if label in i["labels"] and n not in self.closed
+            if label in i["labels"] and (n in self.closed) == (state == "closed")
         ]
+
+    def close(self, number: int, when: str) -> None:
+        self.closed.add(number)
+        self.closed_at[number] = when
+
+    @override
+    def issue_context(self, number: int) -> ScriptData:
+        issue = self.issues[number]
+        return {
+            "number": number,
+            "body": issue["body"],
+            "labels": issue["labels"],
+            "state": self.issue_state(number),
+        }
+
+    @override
+    def edit_body(self, number: int, body_file: Path) -> ScriptData:
+        expect_equal(oct(body_file.stat().st_mode & 0o777), FILE_MODE)
+        self.issues[number]["body"] = body_file.read_text(encoding="utf-8")
+        self.edited.append(number)
+        return {}
 
     @override
     def issue_state(self, number: int) -> str:
@@ -176,6 +211,17 @@ CONFIG: Config = json.loads((cycle.DEFAULT_CONFIG).read_text(encoding="utf-8"))
 LEDGER_TITLE = CONFIG["ledger"]["title"]
 
 
+def recurrence_state() -> Recurrence:
+    # What ``scan`` writes when no earlier cycle scored a session.
+    return {
+        "schema_version": recurrence.VERSION,
+        "count_start": "2026-12-06T00:00:00Z",
+        "count_end": "2026-12-20T00:00:00Z",
+        "restarts": {},
+        "rows": [],
+    }
+
+
 def secret_file(path: Path) -> Path:
     path.write_text("ledger", encoding="utf-8")
     path.chmod(0o600)
@@ -216,6 +262,8 @@ class CycleFields(TypedDict, total=False):
     decision: Decision
     abort_issue: int
     ledger_issue: int
+    scored: list[ScoredRow]
+    recurred: list[int]
 
 
 def cycle_record(**fields: Unpack[CycleFields]) -> CycleRecord:

@@ -55,6 +55,7 @@ def consumer(request, monkeypatch, capsys, tmp_path):
     now = datetime(2026, 12, 22, tzinfo=UTC)
     if request.param == "judge":
         monkeypatch.setattr(cycle, "_read_ledger", Mock(return_value=(None, [])))
+        monkeypatch.setattr(judge.GitHub, "list_issues", Mock(return_value=[]))
         monkeypatch.setattr(sources, "read_hub", Mock(return_value=sources.SourceResult([], "ok")))
         monkeypatch.setattr(
             sources, "read_actions", Mock(return_value=sources.SourceResult([], "ok"))

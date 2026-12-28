@@ -40,7 +40,7 @@ def test_two_empty_cycles_lower_the_cadence_to_the_cap() -> None:
             "action": "lower_cadence",
             "cadence_minutes": 720,
             "token_check": "not_comparable",
-            "reason": "two consecutive cycles filed no new friction",
+            "reason": "two consecutive cycles found no new friction",
         },
     )
     capped = ledger.decide(prior, _current(cadence_minutes=1440), CADENCE)

@@ -28,6 +28,13 @@ FRICTION_CLASSES = ("agent-prior-run", "agent-tool", "agent-requirements", "mode
 _KEY_PATTERN = r"[a-z0-9][a-z0-9:/._-]{2,119}"
 KEY_RE = re.compile(_KEY_PATTERN)
 KEY_MARKER_RE = re.compile(rf"<!-- friction-key: ({_KEY_PATTERN}) -->")
+# A scorer pattern counts over many cycles. An incident slug holds no colon, so a
+# per-incident key never matches.
+PATTERN_KEY_RE = re.compile(r"scorer:([a-z0-9-]+):pattern:([a-z0-9-]+)")
+
+
+def is_pattern_key(key: str) -> bool:
+    return PATTERN_KEY_RE.fullmatch(key) is not None
 
 
 def key_marker(key: str) -> str:
@@ -135,12 +142,15 @@ def _require_loop_unit(key: str, cost: Cost) -> None:
         raise CostUnitError(key, cost.unit)
 
 
-def _counts_problem(counts: dict[str, float]) -> str:
+def _counts_problem(key: str, counts: dict[str, float]) -> str:
     values = [counts.get(name) for name in RUN_COUNTS]
     # type() is int, not isinstance: bool subclasses int, and True would render as 1/1 measured.
     if not all(is_int(v) for v in values):
         return f"{' and '.join(RUN_COUNTS)} must be whole numbers, got {values}"
     failed, total = counts["failed_runs"], counts["total_runs"]
+    if failed == total == 0 and is_pattern_key(key):
+        # An open pattern issue stays honest when every scored session left the window.
+        return ""
     if total <= 0:
         return f"total_runs is {total}: a run rate needs a total above 0, and none is known"
     if failed < 0 or failed > total:
@@ -180,7 +190,8 @@ class Finding:
 
     The constructor checks the key and the class, refuses counts without a
     usable run rate (``failed_runs`` and ``total_runs``), removes user home
-    directories from the free text, and dedupes and caps the ids.
+    directories from the free text, and dedupes the ids. It caps them, except for a
+    scorer pattern, whose issue shows each counted session.
     ``fix_detail`` is the one-line detail after the fix target in the body.
 
     Raises:
@@ -210,7 +221,7 @@ class Finding:
         problem = _identity_problem(fields["key"], fields["friction_class"])
         if problem:
             raise ValueError(problem)
-        count_problem = _counts_problem(fields["counts"])
+        count_problem = _counts_problem(fields["key"], fields["counts"])
         if count_problem:
             raise FindingCountsError(fields["key"], count_problem)
         _require_loop_unit(fields["key"], fields["cost"])
@@ -225,7 +236,9 @@ class Finding:
         self.first_seen = fields["first_seen"]
         self.last_seen = fields["last_seen"]
         ids = fields.get("ids") or []
-        self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:MAX_IDS]
+        # A pattern's count adds up many cycles, so the body names every session behind it.
+        cap = None if is_pattern_key(self.key) else MAX_IDS
+        self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:cap]
         self.evidence = [one_line(scrub_home(line)) for line in fields.get("evidence", ())]
         terms = fields.get("search_terms") or []
         self.search_terms = [scrub_home(t) for t in terms]
@@ -336,8 +349,24 @@ def failure_percent(failed: int, total: int) -> int:
     return (200 * failed + total) // (2 * total)
 
 
+def _cost_lines(finding: Finding) -> list[str]:
+    cost = finding.cost
+    if not finding.counts["total_runs"]:
+        return [
+            "- cost: unmeasured",
+            "- Reason: the judge scored no session in the count window",
+            "- Closing measurement: a later cycle that scores a session writes the counts here",
+        ]
+    lines = [_measured(cost.value, cost.unit, finding)]
+    if cost.tokens is not None:
+        lines.append(_measured(cost.tokens, "tokens", finding))
+    return lines
+
+
 def _run_rate_lines(finding: Finding) -> list[str]:
     failed, total = int(finding.counts["failed_runs"]), int(finding.counts["total_runs"])
+    if not total:
+        return [f"- {name}: unmeasured" for name in (*RUN_COUNTS, "failure_rate")]
     percent = failure_percent(failed, total)
     return [
         f"- failed_runs: {failed}",
@@ -401,18 +430,18 @@ def issue_body(
         The Markdown body, with home directories scrubbed and HTML comment
         openers in free text made visible. The identity marker stays a comment.
     """
-    cost = finding.cost
     lines = [
         f"Friction class: `{finding.friction_class}`. Source: `{finding.source}`.",
         f"Scan window: {window[0]} to {window[1]}.",
         "",
         "## Measured cost",
         "",
-        _measured(cost.value, cost.unit, finding),
+        *_cost_lines(finding),
+        "",
+        "## Evidence",
+        "",
+        *_run_rate_lines(finding),
     ]
-    if cost.tokens is not None:
-        lines.append(_measured(cost.tokens, "tokens", finding))
-    lines += ["", "## Evidence", "", *_run_rate_lines(finding)]
     others = sorted((n, v) for n, v in finding.counts.items() if n not in RUN_COUNTS)
     lines += [_count_line(name, val, finding) for name, val in others]
     if finding.ids:
