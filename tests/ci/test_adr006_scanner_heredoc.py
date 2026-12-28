@@ -244,6 +244,11 @@ class TestCodeThatBashRunsStaysVisible:
         """The quote after the ``#`` opens a string, and the ``<<`` is text in it."""
         assert _violates(*word, r"usage: <<\EOF", "'", *_LIVE, r"cat <<\EOF", "EOF")
 
+    def test_a_string_joined_to_the_process_id(self) -> None:
+        """Bash closes the string at ``\\'``. The ``<<`` is text in the next string."""
+        before = (r"echo $$'a\'", "echo '", r"usage: <<\EOF", "'")
+        assert _violates(*before, *_LIVE, r"cat <<\EOF", "EOF")
+
     @pytest.mark.parametrize("keyword", ["if", "while", "until"])
     def test_a_case_as_a_condition_in_a_substitution(self, keyword: str) -> None:
         """The body ends at ``EOF)``, not at the ``EOF`` of the second heredoc."""
@@ -322,6 +327,7 @@ class TestProseStaysMasked:
             "# Retry if case sensitivity differs",
             'echo "Fails if case differs"',
             "# Follow up (required)#123",
+            "# see `f(x)#y`",
             "echo 'a\u00a0b' # c\u00a0d",
         ],
     )
