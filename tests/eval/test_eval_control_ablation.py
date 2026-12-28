@@ -407,6 +407,29 @@ def test_a_resume_refuses_records_of_another_model(
     assert "records model claude-sonnet-5, not claude-sonnet-5-5" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("name", "control", "code"),
+    [
+        ("records-reduced-backup.jsonl", "reduced", cli.EXIT_OK),
+        ("records-minus_a.md-old.jsonl", "minus:a.md", cli.EXIT_OK),
+        ("records-minus_a.md.jsonl", "minus:a.md", cli.EXIT_CONFIG),
+        ("records-full.jsonl", "full", cli.EXIT_CONFIG),
+    ],
+)
+def test_a_resume_reads_the_batch_files_and_no_backup(
+    tmp_path: Path, name: str, control: str, code: int
+) -> None:
+    """A control this run leaves out still counts; a copy beside it does not (#7652)."""
+    tasks = load_tasks(tmp_path)
+    assert cli.main(live_reduced_args(tmp_path), runner=FakeClaudeRunner(tasks)) == cli.EXIT_OK
+    row = {"config": {"model": "claude-sonnet-5", "control": control}}
+    (tmp_path / "out" / name).write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    resume = live_reduced_args(tmp_path, "--start-repeat", "1")
+
+    assert cli.main(resume, runner=FakeClaudeRunner(tasks)) == code
+
+
 def test_negative_start_repeat_refuses_before_any_model_call(tmp_path: Path) -> None:
     runner = FakeClaudeRunner(load_tasks(tmp_path))
 

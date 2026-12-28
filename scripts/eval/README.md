@@ -1869,7 +1869,8 @@ the missing cells with `--only-tasks id1,id2` and `--start-repeat N` into the sa
 `--output-dir` (records append) and a fresh `--workspace-root`. A result event
 marked `is_error`, or a nonzero exit, is a harness failure with no record,
 never a rejected task. A batch refuses (exit 2) to append a `(task, repeat)`
-its `--output-dir` already records. The task file is trusted repository data: its `acceptance` and
+its `--output-dir` already records, or to resume records of another model (pass
+the recorded model as `--model`). The task file is trusted repository data: its `acceptance` and
 `followup` commands run under your environment (minus `GIT_*`), so pass
 `--tasks` only a file you would run as a test. Under `--real-home` the agent
 under test can read your `~/.claude` by absolute path while it runs, so keep

@@ -25,7 +25,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from _control_ablation import CONTROL_NAMES, ControlFiles, is_control_name
+from _control_ablation import CONTROL_NAMES, MINUS_PREFIX, ControlFiles, is_control_name
 from _control_ablation_history import TaskSource
 from _control_ablation_tasks import ControlAblationConfigError, Task
 from _run_changes import path_safe
@@ -370,12 +370,26 @@ def refuse_recorded_cells(
             )
 
 
+def _batch_record_files(output_dir: Path) -> list[Path]:
+    """The records files a batch wrote, also for controls this run leaves out.
+
+    A copy an operator keeps beside them (`records-reduced-backup.jsonl`) is not one.
+    """
+    fixed = [output_dir / records_filename(name) for name in sorted(CONTROL_NAMES)]
+    minus = sorted(output_dir.glob(f"records-{path_safe(MINUS_PREFIX)}*.jsonl"))
+    return [path for path in [*fixed, *minus] if path.is_file()]
+
+
 def _refuse_other_model(output_dir: Path, model: str) -> None:
     """The default model can change between a batch and its resume (issue #7652)."""
-    for path in sorted(output_dir.glob("records-*.jsonl")):
+    for path in _batch_record_files(output_dir):
         for row in record_rows(path):
-            config = row.get("config")
-            recorded = config.get("model") if isinstance(config, dict) else None
+            raw = row.get("config")
+            config = raw if isinstance(raw, dict) else {}
+            control = config.get("control")
+            if isinstance(control, str) and records_filename(control) != path.name:
+                continue  # a copy of a `minus:` file under another name
+            recorded = config.get("model")
             if recorded != model:
                 raise ControlAblationConfigError(
                     f"{path} records model {recorded}, not {model}; "
