@@ -106,11 +106,13 @@ class Setup(NamedTuple):
     stderr: int
 
 
-async def _wait_for(command: Sequence[str], limit: float, setup: Setup) -> int | None:
-    """Run a command to its end or to the time limit.
+async def _wait_for(
+    command: Sequence[str], limit: float, setup: Setup, faults: list[str]
+) -> int | None:
+    """Run a command to its end, to the time limit, or to a Ctrl+C.
 
     Returns:
-        The exit code, or None when the time ran out.
+        The exit code, or None when the host stopped the command.
     """
     process = await asyncio.create_subprocess_exec(
         *command,
@@ -122,8 +124,12 @@ async def _wait_for(command: Sequence[str], limit: float, setup: Setup) -> int |
     )
     try:
         return await asyncio.wait_for(process.wait(), limit)
-    except TimeoutError:
-        process.kill()
+    except (TimeoutError, asyncio.CancelledError) as exc:
+        if isinstance(exc, asyncio.CancelledError):
+            # Python cancels the wait on a Ctrl+C. The run is paid for, so keep its output.
+            faults.append("Ctrl+C stopped the run")
+        with suppress(ProcessLookupError):
+            process.kill()
         await process.wait()
         return None
 
@@ -159,7 +165,7 @@ def launch(
     ):
         setup = Setup(folder, env, *(end.fileno() for end in (stdin, out, err)))
         try:
-            code = asyncio.run(_wait_for(argv, timeout, setup))
+            code = asyncio.run(_wait_for(argv, timeout, setup, faults))
         except OSError as exc:
             message = f"{argv[0]} did not start: {type(exc).__name__}"
             raise CradleError(message) from exc

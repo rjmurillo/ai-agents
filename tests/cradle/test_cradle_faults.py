@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import http.client
 import json
+import signal
 import socket
+import sys
 import threading
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.cradle.proxy import GatewayLog, Reply, Upstream, serving
+from scripts.cradle.tree import launch
 from tests.cradle.cradle_helpers import STREAM, serve_gateway, wait_until
 from tests.lib.expectations import expect, expect_equal
 
@@ -178,3 +181,25 @@ def test_a_token_count_needs_no_reply_limit(tmp_path: Path, longest: str | int |
     ):
         expect(b" 200 " in ask(tmp_path / "s", call), "the count failed")
     expect_equal((log.requests, log.counts), ([], 1))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot signal one thread")
+def test_ctrl_c_stops_a_run_and_keeps_its_output(
+    tmp_path: Path,
+) -> None:
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    main, limit = threading.main_thread().ident or 0, 20
+
+    def press() -> None:
+        wait_until((tmp_path / "ready").exists)
+        signal.pthread_kill(main, signal.SIGINT)
+
+    person = threading.Thread(target=press)
+    person.start()
+    try:
+        done = launch(["sh", "-c", "echo paid; : >ready; exec sleep 30"], "", tmp_path, limit)
+    finally:
+        person.join()
+        signal.signal(signal.SIGINT, before)
+    expect_equal((done.code, done.stream, done.fault), (None, b"paid\n", "Ctrl+C stopped the run"))
+    expect(done.wall_seconds < limit, "the command ran on")
