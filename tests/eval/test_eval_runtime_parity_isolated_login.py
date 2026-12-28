@@ -91,7 +91,7 @@ def test_existing_login_step_stops_the_run_with_an_auth_error(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     set_sources(monkeypatch, "_claude_cli", disk=lambda _env: None, probe=True)
 
-    with pytest.raises(parity.IsolatedLoginError, match="needs a token"):
+    with pytest.raises(parity.claude_login.IsolatedLoginError, match="needs a token"):
         parity._fixture_env(tmp_path, "claude", "claude")
 
 
@@ -102,7 +102,7 @@ def test_missing_credential_stops_the_run_with_an_auth_error(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     set_sources(monkeypatch, "_claude_cli", disk=lambda _env: None, probe=False)
 
-    with pytest.raises(parity.IsolatedLoginError):
+    with pytest.raises(parity.claude_login.IsolatedLoginError):
         parity._fixture_env(tmp_path, "claude", "claude")
 
 

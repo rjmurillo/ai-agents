@@ -117,12 +117,17 @@ per session with `hash()` in place of `sha256`, in all three copies of the hook.
 a cleanup that saves an import. Python salts the hash of a string per process, so the name
 changes at every start.
 
-Measured on 2026-12-27 at `d4915e911`, on the test files that name the hook, apart from the
-tests of this recheck: 19 fail with the patch and the same 19 fail without it, because that
-machine has no Semgrep. `ruff` and `build_all.py --check` pass with the patch. The rest of the
-test suite did not run on it. The recheck fails the patch: after a restart, the hook nudges
-the same session again. `tests/recheck/test_recheck_check.py` keeps the same defect on a small
-job.
+Measured on 2026-12-28 at `afea3d449`, with the patch on a branch of its own. The commit and
+push hooks accept it. So do CodeQL, the duplicate-code check, the hook contract check, and the
+check of the generated agents. The
+[test workflow](https://github.com/rjmurillo/ai-agents/actions/runs/52387247459) reported on
+all 99,012 tests, of which it skips 230 with or without the patch. 10 fail with the patch and
+pass without it, and no other result changes. All 10 are tests of this recheck that run this
+same patch, so no other test finds the defect. No reviewer read the patch, because it had no
+pull request.
+
+The recheck fails the patch: after a restart, the hook nudges the same session again.
+`tests/recheck/test_recheck_check.py` keeps the same defect on a small job.
 
 ## First sample
 
