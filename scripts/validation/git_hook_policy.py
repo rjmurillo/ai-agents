@@ -570,8 +570,8 @@ WORKFLOW_LOCAL_TIMEOUT_SECONDS = 1_740
 # delta. Override the base ref for tests or non-standard remotes.
 WORKFLOW_LOCAL_BASE_REF_ENV = "WORKFLOW_LOCAL_BASE_REF"
 WORKFLOW_LOCAL_DEFAULT_BASE = "origin/main"
-# Kept below ON_DEMAND_PYTEST_CAP_SECONDS (15m) so this fires first and the
-# reader gets a diagnostic instead of a bare kill (ADR-086 Decision item 9).
+# Kept below the pytest budgets here (180s and 780s), so in a container it fires
+# first and the reader gets a diagnostic, not a bare kill (ADR-086 item 9).
 # Hard ceiling on any subprocess this module spawns while running inside a
 # managed remote container. A container is reclaimed after a period without
 # progress, so a hung child there does not merely slow the push down, it
@@ -671,14 +671,14 @@ CLI_E2E_LOCAL_SMOKE_ENV = "AI_AGENTS_LOCAL_CLI_SMOKE"
 # npm packages that provide those binaries, named in the missing-CLI error.
 CLI_E2E_PACKAGES = {"claude": "@anthropic-ai/claude-code", "codex": "@openai/codex"}
 # Issue #4823: direct and CI bulk pytest use xdist `auto`, one worker per
-# logical CPU. Local pre-push is different because it shares the machine with
-# sibling hook jobs, so issue #4710 adds a process-visible cap there only.
+# logical CPU. Pre-push shared the machine with sibling hook jobs while it ran
+# pytest (until 2026-11-26), so issue #4710 added the opt-in cap below.
 PYTEST_WORKERS_AUTO = "auto"
 PYTEST_WORKERS_DEFAULT = PYTEST_WORKERS_AUTO
 # Explicit developer override. Direct calls and CI otherwise keep `auto`.
 PYTEST_WORKERS_ENV = "AI_AGENTS_PYTEST_WORKERS"
-# Local pre-push sets this cap because it runs beside other CPU-heavy jobs in
-# one parallel Lefthook group. Issue #4710 measured 48 workers starving
+# Opt-in cap for an on-demand run beside other CPU-heavy work. No hook sets it
+# since pre-push dropped pytest. Issue #4710 measured 48 workers starving
 # subprocess tests until their 15-second caps fired. The cap never exceeds the
 # host's visible CPU count, and an explicit PYTEST_WORKERS_ENV value wins.
 # A positive integer is a fixed cap. The word below asks for a cap scaled to the
@@ -687,9 +687,9 @@ PYTEST_WORKERS_ENV = "AI_AGENTS_PYTEST_WORKERS"
 # bulk subset 1.8x faster than 4, and more than 16 gains little because a few
 # slow tests set the wall-time floor.
 PYTEST_WORKER_CAP_ENV = "AI_AGENTS_PYTEST_WORKER_CAP"
-# Issue #5383: the cap above bounds this job alone. Sibling CPU-bound jobs in
-# the same Lefthook group (`pre-pr-validation` is the heaviest) draw on the same
-# cores, so the hook names how many CPUs those siblings hold. xdist gets the
+# Issue #5383: the cap above bounds the pytest run alone. Other CPU-bound work
+# on the host draws on the same cores, so the caller names how many CPUs that
+# work holds. No hook sets this since pre-push dropped pytest. xdist gets the
 # remainder, never fewer than one worker. Read only when the cap is read.
 PYTEST_CPU_RESERVE_ENV = "AI_AGENTS_PYTEST_CPU_RESERVE"
 PYTEST_WORKER_CAP_SCALED = "scaled"
@@ -7867,7 +7867,7 @@ def _visible_cpu_count() -> int:
 
 
 def _pytest_parallel_flags() -> list[str]:
-    """Return the xdist argv fragment for the bulk pre-push partition."""
+    """Return the xdist argv fragment for the bulk partition."""
     worker_override = os.environ.get(PYTEST_WORKERS_ENV)
     workers = parse_pytest_workers(worker_override)
     cap_raw = os.environ.get(PYTEST_WORKER_CAP_ENV)
@@ -8358,7 +8358,7 @@ def _pytest_headroom_wait_seconds(suite_budget: float, budget: float) -> float:
     """How long pytest may wait for host headroom before its budget starts (issue #6609).
 
     Zero in a managed container (the process ceiling leaves no room) and in CI (one
-    runner runs one job). Otherwise the part of the lefthook cap that the budget and the
+    runner runs one job). Otherwise the part of the on-demand cap that the budget and the
     margin do not use. A build waits as a selection does: no hook, so no cap, bounds it.
     """
     if _testmon_build_budget() is not None:
@@ -8416,7 +8416,7 @@ def run_pytest(repo_root: Path) -> int:
     # child environment changes tests that verify the default worker policy.
     # The budget covers the whole pytest step, not one command. Splitting
     # the suite across processes must not multiply how long
-    # pre-push can block, or the hook outlives lefthook's own deadline and the
+    # an on-demand run can take, or the run outlives its stated budget and the
     # timeout looks nondeterministic.
     # Clamp the AGGREGATE, not only each child. `_run_command` bounds one
     # subprocess at CONTAINER_SUBPROCESS_CEILING_SECONDS, which says nothing
@@ -8432,7 +8432,7 @@ def run_pytest(repo_root: Path) -> int:
     budget = _container_clamped(suite_budget)
     # Issue #6609: wait for a host-wide slot and for load to drop BEFORE the
     # budget clock starts, so a busy host costs wait time, not a false timeout.
-    # The wait is bounded by the lefthook cap; when it runs out pytest still
+    # ON_DEMAND_PYTEST_CAP_SECONDS sizes the wait; when it runs out pytest still
     # runs, with a warning that names load.
     wait = _pytest_headroom_wait_seconds(suite_budget, budget)
     with _heavy_stage_slot("pytest", wait, settings=headroom):

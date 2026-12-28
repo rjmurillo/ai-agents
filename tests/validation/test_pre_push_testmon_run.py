@@ -77,10 +77,10 @@ def test_the_testmon_budget_is_the_selection_budget(
 def test_the_selection_budget_plus_the_recorded_earlier_stages_is_under_the_target() -> None:
     """Arithmetic over a recorded measurement, not a live check of sibling jobs.
 
-    ADR-104 targets 300s per push.
+    ADR-104 targets 300s per push. Pre-push ran pytest until 2026-11-26.
     The stages before the expensive group took 26s in-hook (2026-10-13), so the
-    push worst case is those stages plus the longest job in the group. Pytest
-    is that job once it passes pre-pr-validation's 170s.
+    push worst case was those stages plus the longest job in the group. Pytest
+    was that job once it passed pre-pr-validation's 170s.
     """
     stages_before_the_group = 26
     worst_push = stages_before_the_group + git_hook_policy.ON_DEMAND_SELECTION_TIMEOUT_SECONDS
