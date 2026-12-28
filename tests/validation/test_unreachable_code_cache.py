@@ -145,7 +145,7 @@ def test_a_cut_digest_matches_nothing(
     assert parsed == ["a.py"]
 
 
-@pytest.mark.parametrize("changed", ["python", "warnings", "checker"])
+@pytest.mark.parametrize("changed", ["python", "flags", "warnings", "checker"])
 def test_another_python_or_checker_does_not_use_the_old_results(
     repo: Path,
     track: Track,
@@ -159,6 +159,8 @@ def test_another_python_or_checker_does_not_use_the_old_results(
     parsed.clear()
     if changed == "python":
         monkeypatch.setattr(sys, "version", "another Python")
+    elif changed == "flags":
+        monkeypatch.setattr(sys, "flags", "other flags")
     elif changed == "warnings":
         monkeypatch.setattr(sys, "warnoptions", ["error"])
     else:
@@ -283,3 +285,20 @@ def test_the_command_blocks_a_planted_statement_on_every_run(repo: Path, track: 
         code, output = run()
         assert code == 1, output
         assert "a.py" in output
+
+
+def test_a_warning_filter_for_one_file_applies_to_its_copy(repo: Path, track: Track) -> None:
+    source = 'x = "\\q"\n'
+    track("one.py", source)
+    copy = track("two.py", source)
+
+    done = subprocess.run(
+        [sys.executable, "-W", f"error::SyntaxWarning:{copy.with_suffix('')}", SCRIPT, repo],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "two.py" in done.stderr

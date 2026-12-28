@@ -213,7 +213,9 @@ def _scan(repo_root: Path) -> tuple[list[tuple[Path, str, int]], int]:
             raise ScanError(f"Python source is not a regular file: {path}")
         try:
             source = path.read_bytes()
-            digest = hashlib.sha256(seed + source).hexdigest()
+            # A warning filter can name one file, so equal source can then differ by path.
+            scope = os.fsencode(path) if sys.warnoptions else b""
+            digest = hashlib.sha256(seed + scope + source).hexdigest()
             if digest in known or digest in clean:
                 clean.add(digest)
                 continue
