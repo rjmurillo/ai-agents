@@ -1,0 +1,74 @@
+# Cradle Sandbox
+#
+# Attacks the sandbox that holds copies of factory workers (issue #8534): pushes,
+# GitHub writes, other network calls, host files, and the gateway token. The main
+# test job has no bubblewrap and skips these tests, so this job installs it and
+# sets CRADLE_REQUIRE_SANDBOX, which turns each skip into a failure. No model runs.
+
+name: Cradle Sandbox
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/cradle-sandbox.yml
+      - .project-toolkit/factory/cradle/**
+      - scripts/cradle/**
+      - scripts/eval/_durable_process.py
+      - scripts/oneshot_cases/**
+      - tests/cradle/**
+      - tests/lib/**
+      - uv.lock
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/cradle-sandbox.yml
+      - .project-toolkit/factory/cradle/**
+      - scripts/cradle/**
+      - scripts/eval/_durable_process.py
+      - scripts/oneshot_cases/**
+      - tests/cradle/**
+      - tests/lib/**
+      - uv.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cradle-sandbox-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  cradle-sandbox:
+    name: Cradle Sandbox
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install bubblewrap and let it make user namespaces
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap curl
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install the project
+        run: uv sync --frozen --extra dev
+
+      - name: Attack the sandbox and grade the committed records
+        env:
+          CRADLE_REQUIRE_SANDBOX: "1"
+        run: uv run --frozen --extra dev python -m pytest tests/cradle -p no:cacheprovider -n auto
