@@ -68,9 +68,10 @@ BLOCKING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "sendgrid-api-key",
         re.compile(_NOT_ALNUM_BEFORE + r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"),
     ),
+    # No lookbehind: an escaped newline in a JSON log puts an `n` before the prefix.
     (
         "github-token-embedded",
-        re.compile(_NOT_ALNUM_BEFORE + r"(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}"),
+        re.compile(r"(?:(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9._-]{36,})"),
     ),
     ("github-pat-embedded", re.compile(_NOT_ALNUM_BEFORE + r"github_pat_[A-Za-z0-9_]{22,}")),
 )

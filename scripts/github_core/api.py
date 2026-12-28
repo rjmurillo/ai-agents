@@ -352,7 +352,8 @@ class GhAuthResult:
 
 # Credentials that must never reach an error envelope or log line.
 _TOKEN_REDACTION_PATTERN = re.compile(
-    r"gh[opsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|\b[A-Fa-f0-9]{40}\b"
+    r"gh[opu]_[A-Za-z0-9]{20,}|ghs_[A-Za-z0-9._-]{20,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|\b[A-Fa-f0-9]{40}\b"
 )
 
 # Signatures that mark a transport (REST/GraphQL) as transiently degraded

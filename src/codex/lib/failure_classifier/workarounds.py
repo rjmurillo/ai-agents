@@ -101,7 +101,12 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1" + _REDACTED,
     ),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + _REDACTED),
-    (re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b"), _REDACTED),
+    # An App token is `ghs_APPID_JWT` since 2026: dots, hyphens, underscores, any length.
+    # No boundary before the prefix: an escaped newline in a JSON log puts an `n` there.
+    (
+        re.compile(r"(?:(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b|ghs_[A-Za-z0-9._-]{20,})"),
+        _REDACTED,
+    ),
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), _REDACTED),
     (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), _REDACTED),

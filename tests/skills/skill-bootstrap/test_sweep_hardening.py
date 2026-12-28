@@ -632,3 +632,8 @@ def test_per_finding_batch_id_that_differs_is_rejected(sweep):
     assert code == 1
     assert "findings[0]: batch_id differs from the rows file batch_id" in payload["errors"]
     assert not sweep.accepted.exists()
+
+
+@pytest.mark.parametrize("tail", ["aB3" * 12, "1234567_eyJ" + "aB3" * 12 + ".eyJx-Y_z.sig"])
+def test_both_forms_of_a_github_app_token_are_flagged(tail):
+    assert ("github_token", 6) in bootstrap_sweep.sensitive_hits(f"value ghs_{tail} end")
