@@ -97,11 +97,11 @@ job.
 
 ## First sample
 
-On 2026-12-27, at `d4915e911`, the command read 60 of the merges of the 14 days before, in
-hash order. 29 of the 29 judged merges passed. 30 were uncovered: they changed only prose,
-tests, eval data, or a module that no command here runs. One needs a person: #8523 removed a
-command that the check runs, which was its purpose. The cost was 271 s of machine time, 5 s
-per merge, and no model token. The same sample took 539 s while the host was busy.
+On 2026-12-28, at `51a61f26f`, the command read 60 of the merges since 2026-12-13, in hash
+order. 28 of the 28 judged merges passed, and none of them rests on a scheduled run alone. 31
+were uncovered: they changed only prose, tests, eval data, or a module that no command here
+runs. One needs a person: #8523 removed a command that the check runs, which was its purpose.
+The cost was 345 s of machine time, 6 s per merge, and no model token.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with
