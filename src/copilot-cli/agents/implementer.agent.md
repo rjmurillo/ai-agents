@@ -15,7 +15,6 @@ tools:
   - github/pull_request_read
   - github/issue_read
   - github/add_issue_comment
-  - cloudmcp-manager/*
   - serena/*
 role: executor
 isolation_required: true

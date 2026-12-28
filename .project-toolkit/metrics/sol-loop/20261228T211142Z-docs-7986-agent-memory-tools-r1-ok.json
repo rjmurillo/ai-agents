@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "docs/7986-agent-memory-tools",
+  "completes": "20261228T210830Z-docs-7986-agent-memory-tools-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "686fc0315d74e8acf9fade7cda5cb31c8a2565f908e79f91401a6a3e38a12297",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The revised docstring describes 500 lines as an error threshold, but the audit rates skills over 500 lines as `oversized` when they lack a size exception",
+        "file": "src/claude/skills/skillforge/scripts/skill_modularity_audit.py",
+        "fix": "Describe the oversized threshold and its size exception.",
+        "id": "S2",
+        "line": 17,
+        "repro": "Audit a readable 501-line `SKILL.md` without a size exception. `audit_skill()` returns `oversized`, and the CLI exits 1 only in CI mode",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The new memory examples use Claude Code tool names on Copilot and VS Code surfaces, whose Serena tools use `serena/<tool>`. The same mismatch appears in the advisor, security, and retrospective prompts",
+      "evidence": "35aec8028: the eight templates name serena/list_memories and serena/read_memory; the retrospective test asserts it",
+      "file": "templates/agents/architect.copilot.md.tmpl",
+      "fix": "Use `serena/list_memories` and `serena/read_memory` on those surfaces, and update the retrospective assertion that pins the Claude Code spelling.",
+      "id": "S1",
+      "line": 153,
+      "outcome": "fixed",
+      "repro": "Compare the architect's new call with `serena/read_memory` at line 43 and the platform syntax documented in `templates/README.md:250`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "ce37e69fa12b3737652c376cd9a650d908af2cd1",
+  "key": "docs/7986-agent-memory-tools",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T21:11:42Z",
+  "verdict": "CHANGES"
+}

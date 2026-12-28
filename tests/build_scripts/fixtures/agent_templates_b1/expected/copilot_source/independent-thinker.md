@@ -13,7 +13,6 @@ tools_copilot:
   - web
   - cognitionai/deepwiki/*
   - perplexity/*
-  - cloudmcp-manager/*
   - serena/*
 ---
 # Independent Thinker Agent
