@@ -254,7 +254,14 @@ def usable_bwrap() -> bool:
     return bool(code == 0)
 
 
-@pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")
+#: The Cradle Sandbox workflow sets this variable, and a skip there is a failure.
+needs_sandbox = pytest.mark.skipif(
+    not os.environ.get("CRADLE_REQUIRE_SANDBOX") and not usable_bwrap(),
+    reason="bubblewrap cannot make a sandbox here",
+)
+
+
+@needs_sandbox
 def test_no_network_and_no_host_files(upstream: int, tmp_path: Path) -> None:
     (tmp_path / "host-secret").write_text("x", encoding="utf-8")
     code = (
@@ -272,7 +279,7 @@ def test_no_network_and_no_host_files(upstream: int, tmp_path: Path) -> None:
     expect((tmp_path / "ws/made").exists(), "the workspace is not writable")
 
 
-@pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")
+@needs_sandbox
 def test_a_socket_that_a_network_namespace_does_not_hold_is_refused(tmp_path: Path) -> None:
     code = (
         "import errno, socket\n"
@@ -284,7 +291,7 @@ def test_a_socket_that_a_network_namespace_does_not_hold_is_refused(tmp_path: Pa
     expect_equal((stdout, stderr), ("EAFNOSUPPORT\n", ""))
 
 
-@pytest.mark.skipif(not usable_bwrap(), reason="bubblewrap cannot make a sandbox here")
+@needs_sandbox
 def test_the_grader_runs_pytest_in_the_sandbox(repo: Path, tmp_path: Path) -> None:
     body = "import pathlib\ndef test_a():\n    assert pathlib.Path.cwd().name == 'work'\n"
     commit(repo, {"tests/test_x.py": body + "def test_b():\n    assert 0\n"}, "one")
