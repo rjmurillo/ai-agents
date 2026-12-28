@@ -1,0 +1,61 @@
+=================================== FAILURES ===================================
+__________________ TestLiveRepository.test_repository_passes ___________________
+[gw0] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/build_scripts/test_check_agent_source_parity.py:476: in test_repository_passes
+    assert gate.main(["--repo-root", str(_REPO_ROOT)]) == gate.EXIT_OK
+E   AssertionError: assert 1 == 0
+E    +  where 1 = <function main at 0x7ff3c327e8d0>(['--repo-root', '/home/runner/work/ai-agents/ai-agents'])
+E    +    where <function main at 0x7ff3c327e8d0> = gate.main
+E    +  and   0 = gate.EXIT_OK
+----------------------------- Captured stdout call -----------------------------
+Examined 30 agents; 56 divergences pinned in the baseline.
+  PIN-CHANGED: architect claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: devops claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: high-level-advisor claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: high-level-advisor claude-shared section:Strategic Knowledge Available (edited since pinned; review, then re-record)
+  PIN-CHANGED: qa claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: retrospective claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: retrospective claude-shared section:Root Cause Pattern Management (edited since pinned; review, then re-record)
+  PIN-STALE: independent-thinker claude-shared section:Memory Protocol (now agrees; remove the pin)
+  PIN-STALE: task-decomposer claude-shared section:Memory Protocol (now agrees; remove the pin)
+FAIL: 9 source parity issue(s). Contract: GENERATOR-FILES.md.
+_________ TestLiveRepository.test_contradiction_in_live_template_fails _________
+[gw0] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/build_scripts/test_check_agent_source_parity.py:491: in test_contradiction_in_live_template_fails
+    assert gate.main(["--repo-root", str(tmp_path)]) == gate.EXIT_OK
+E   AssertionError: assert 1 == 0
+E    +  where 1 = <function main at 0x7ff3c327e8d0>(['--repo-root', '/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw0/test_contradiction_in_live_tem0'])
+E    +    where <function main at 0x7ff3c327e8d0> = gate.main
+E    +  and   0 = gate.EXIT_OK
+----------------------------- Captured stdout call -----------------------------
+Examined 30 agents; 56 divergences pinned in the baseline.
+  PIN-CHANGED: architect claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: devops claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: high-level-advisor claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: high-level-advisor claude-shared section:Strategic Knowledge Available (edited since pinned; review, then re-record)
+  PIN-CHANGED: qa claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: retrospective claude-shared section:Memory Protocol (edited since pinned; review, then re-record)
+  PIN-CHANGED: retrospective claude-shared section:Root Cause Pattern Management (edited since pinned; review, then re-record)
+  PIN-STALE: independent-thinker claude-shared section:Memory Protocol (now agrees; remove the pin)
+  PIN-STALE: task-decomposer claude-shared section:Memory Protocol (now agrees; remove the pin)
+FAIL: 9 source parity issue(s). Contract: GENERATOR-FILES.md.
+=============================== warnings summary ===============================
+tests/ci/test_copilot_model.py::test_detects_substitution[NOT AVAILABLE; USING 'gpt-5.4' INSTEAD-gpt-5.4]
+  /home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/capture.py:205: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fefa4d749a0>
+    super().__init__(io.BytesIO(), encoding="UTF-8", newline="", write_through=True)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-1.xml -
+=========================== short test summary info ============================
+FAILED tests/build_scripts/test_check_agent_source_parity.py::TestLiveRepository::test_repository_passes - AssertionError: assert 1 == 0
+ +  where 1 = <function main at 0x7ff3c327e8d0>(['--repo-root', '/home/runner/work/ai-agents/ai-agents'])
+ +    where <function main at 0x7ff3c327e8d0> = gate.main
+ +  and   0 = gate.EXIT_OK
+FAILED tests/build_scripts/test_check_agent_source_parity.py::TestLiveRepository::test_contradiction_in_live_template_fails - AssertionError: assert 1 == 0
+ +  where 1 = <function main at 0x7ff3c327e8d0>(['--repo-root', '/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw0/test_contradiction_in_live_tem0'])
+ +    where <function main at 0x7ff3c327e8d0> = gate.main
+ +  and   0 = gate.EXIT_OK
+= 2 failed, 5992 passed, 22 skipped, 1 warning, 11 subtests passed in 290.11s (0:04:50) =
+##[error]Process completed with exit code 1.

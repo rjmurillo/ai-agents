@@ -1,0 +1,24 @@
+=================================== FAILURES ===================================
+_____________________ test_all_workflow_retention_conform ______________________
+[gw3] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/ci/test_adr015_workflow_retention.py:254: in test_all_workflow_retention_conform
+    pytest.fail("\n".join(lines))
+E   Failed: ADR-015 retention-days violations (1):
+E     .github/workflows/model-release-benchmarks.yml:128: 14 days  (allowed: [1, 7])
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3172) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+tests/skills/pr/test_cluster_threads.py::TestGistSimilarity::test_partial_overlap_is_jaccard
+  <frozen importlib._bootstrap_external>:511: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbcc2ed94e0>
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-5.xml -
+=========================== short test summary info ============================
+FAILED tests/ci/test_adr015_workflow_retention.py::test_all_workflow_retention_conform - Failed: ADR-015 retention-days violations (1):
+  .github/workflows/model-release-benchmarks.yml:128: 14 days  (allowed: [1, 7])
+===== 1 failed, 14255 passed, 19 skipped, 3 warnings in 216.54s (0:03:36) ======
+##[error]Process completed with exit code 1.

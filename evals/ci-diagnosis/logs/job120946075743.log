@@ -1,0 +1,25 @@
+=================================== FAILURES ===================================
+_________________ test_uv_entry_covers_every_uv_lock_directory _________________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_dependabot_config.py:54: in test_uv_entry_covers_every_uv_lock_directory
+    assert normalized <= configured
+E   AssertionError: assert {'/', '/build...mantic-hooks'} <= {'/', '/packa...mantic-hooks'}
+E     
+E     Extra items in the left set:
+E     '/build/plugin-scanner'
+=============================== warnings summary ===============================
+tests/skills/skill-bootstrap/test_snapshot.py::test_snapshot_output_root_outside_allowed_set_exits_two[skills]
+  /opt/hostedtoolcache/Python/3.14.8/x64/lib/python3.14/argparse.py:2468: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f849d09b100>
+    if self._negative_number_matcher.match(arg_string):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/test_dependabot_config.py::test_uv_entry_covers_every_uv_lock_directory - AssertionError: assert {'/', '/build...mantic-hooks'} <= {'/', '/packa...mantic-hooks'}
+  
+  Extra items in the left set:
+  '/build/plugin-scanner'
+====== 1 failed, 12878 passed, 24 skipped, 1 warning in 231.64s (0:03:51) ======
+##[error]Process completed with exit code 1.

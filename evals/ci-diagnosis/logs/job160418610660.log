@@ -1,0 +1,59 @@
+=================================== FAILURES ===================================
+_______________ test_root_package_json_has_exactly_the_pi_shape ________________
+[gw3] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pi_package_manifest.py:94: in test_root_package_json_has_exactly_the_pi_shape
+    assert manifest_problems(load_manifest(), REPO_ROOT) == []
+E   assert ["devDependen...d': '5.4.3'}"] == []
+E     
+E     Left contains one more item: "devDependencies must be exactly {'jscpd': '5.4.3'}"
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     "devDependencies must be exactly {'jscpd': '5.4.3'}",
+E     + ]
+___________ test_manifest_problems_flags_a_missing_skills_directory ____________
+[gw3] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pi_package_manifest.py:138: in test_manifest_problems_flags_a_missing_skills_directory
+    assert problems == ["pi.skills path ./src/claude/skills is not a directory"]
+E   assert ["devDependen... a directory'] == ['pi.skills p... a directory']
+E     
+E     At index 0 diff: "devDependencies must be exactly {'jscpd': '5.4.3'}" != 'pi.skills path ./src/claude/skills is not a directory'
+E     Left contains one more item: 'pi.skills path ./src/claude/skills is not a directory'
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E       [
+E     +     "devDependencies must be exactly {'jscpd': '5.4.3'}",
+E           'pi.skills path ./src/claude/skills is not a directory',
+E       ]
+=============================== warnings summary ===============================
+tests/test_merge_pr.py::TestMain::test_pr_not_found_exits_3
+  /home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/setuponly.py:31: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f87de12b790>
+    @pytest.hookimpl(wrapper=True)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/test_pi_package_manifest.py::test_root_package_json_has_exactly_the_pi_shape - assert ["devDependen...d': '5.4.3'}"] == []
+  
+  Left contains one more item: "devDependencies must be exactly {'jscpd': '5.4.3'}"
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     "devDependencies must be exactly {'jscpd': '5.4.3'}",
+  + ]
+FAILED tests/test_pi_package_manifest.py::test_manifest_problems_flags_a_missing_skills_directory - assert ["devDependen... a directory'] == ['pi.skills p... a directory']
+  
+  At index 0 diff: "devDependencies must be exactly {'jscpd': '5.4.3'}" != 'pi.skills path ./src/claude/skills is not a directory'
+  Left contains one more item: 'pi.skills path ./src/claude/skills is not a directory'
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+    [
+  +     "devDependencies must be exactly {'jscpd': '5.4.3'}",
+        'pi.skills path ./src/claude/skills is not a directory',
+    ]
+= 2 failed, 15469 passed, 5 skipped, 1 warning, 14 subtests passed in 286.28s (0:04:46) =
+##[error]Process completed with exit code 1.

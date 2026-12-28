@@ -1,0 +1,44 @@
+=================================== FAILURES ===================================
+______________ test_every_capturing_call_under_scripts_pins_utf8 _______________
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_subprocess_text_encoding.py:2276: in test_every_capturing_call_under_scripts_pins_utf8
+    assert offenders == [], (
+E   AssertionError: text-capturing subprocess calls must pass encoding="utf-8": scripts/eval/eval_longitudinal_pilot.py:62, scripts/eval/eval_longitudinal_pilot.py:305
+E   assert ['scripts/eva...pilot.py:305'] == []
+E     
+E     Left contains 2 more items, first extra item: 'scripts/eval/eval_longitudinal_pilot.py:62'
+E     
+E     Full diff:
+E     - []
+E     + [
+E     +     'scripts/eval/eval_longitudinal_pilot.py:62',
+E     +     'scripts/eval/eval_longitudinal_pilot.py:305',
+E     + ]
+=============================== warnings summary ===============================
+tests/validation/test_check_adr_links.py::test_link_inside_fenced_block_is_ignored[~~~]
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/inspect.py:2433: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x73bfb79ae7a0>
+    _get_signature_of = functools.partial(_signature_from_callable,
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/test_check_review_thread_resolution_shas.py::test_comment_opener_in_fence_does_not_hide_prose
+  <string>:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a62bfd3b2e0>
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-1.xml -
+=========================== short test summary info ============================
+FAILED tests/test_subprocess_text_encoding.py::test_every_capturing_call_under_scripts_pins_utf8 - AssertionError: text-capturing subprocess calls must pass encoding="utf-8": scripts/eval/eval_longitudinal_pilot.py:62, scripts/eval/eval_longitudinal_pilot.py:305
+assert ['scripts/eva...pilot.py:305'] == []
+  
+  Left contains 2 more items, first extra item: 'scripts/eval/eval_longitudinal_pilot.py:62'
+  
+  Full diff:
+  - []
+  + [
+  +     'scripts/eval/eval_longitudinal_pilot.py:62',
+  +     'scripts/eval/eval_longitudinal_pilot.py:305',
+  + ]
+====== 1 failed, 12200 passed, 4 skipped, 2 warnings in 193.04s (0:03:13) ======
+##[error]Process completed with exit code 1.

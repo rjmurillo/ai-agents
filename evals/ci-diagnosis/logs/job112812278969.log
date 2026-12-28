@@ -1,0 +1,22 @@
+=================================== FAILURES ===================================
+_______ TestRuffStepGating.test_ruff_step_gets_base_ref_from_environment _______
+[gw0] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/workflows/test_pytest_ruff_step.py:135: in test_ruff_step_gets_base_ref_from_environment
+    assert "github.event.pull_request.base.sha" in env["RUFF_RATCHET_BASE_REF"]
+E   assert 'github.event.pull_request.base.sha' in "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before || 'HEAD~1' }}"
+=============================== warnings summary ===============================
+tests/validation/test_codeowners_coverage.py::TestTheRepositoryCodeowners::test_the_enforcement_paths_owned_by_the_seed_list_are_owned[.github/workflows/pytest.yml]
+tests/validation/test_closure_manifest_cli.py::TestTheRepositoryItself::test_every_pinned_context_has_an_entrypoint
+  /home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/fixtures.py:1313: PytestRemovedIn10Warning: Class-scoped fixture defined as instance method is deprecated.
+  Instance attributes set in this fixture will NOT be visible to test methods,
+  as each test gets a new instance while the fixture runs only once per class.
+  Use @classmethod decorator and set attributes on cls instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#class-scoped-fixture-as-instance-method
+    fixturefunc = resolve_fixture_function(fixturedef, request)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-bulk-nested.xml -
+=========================== short test summary info ============================
+FAILED tests/workflows/test_pytest_ruff_step.py::TestRuffStepGating::test_ruff_step_gets_base_ref_from_environment - assert 'github.event.pull_request.base.sha' in "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before || 'HEAD~1' }}"
+===== 1 failed, 11276 passed, 35 skipped, 2 warnings in 193.56s (0:03:13) ======
+##[error]Process completed with exit code 1.

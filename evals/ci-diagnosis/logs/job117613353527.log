@@ -1,0 +1,33 @@
+=================================== FAILURES ===================================
+________________ test_claude_declares_explicit_read_only_tools _________________
+[gw1] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_analyst_skill_resolution.py:160: in test_claude_declares_explicit_read_only_tools
+    _assert_read_only_tools(canonical_tools, CLAUDE_ALLOWED_TOOLS)
+tests/test_analyst_skill_resolution.py:134: in _assert_read_only_tools
+    assert set(tools) == allowed_tools, (
+E   AssertionError: analyst tool contract mismatch: unexpected=['ToolSearch', 'mcp__claude_ai_Context7__*', 'mcp__context7__*', 'mcp__plugin_context7_context7__*'], missing=['mcp__context7__get_library_docs', 'mcp__context7__resolve_library_id']
+E   assert {'Glob', 'Gre...ext7__*', ...} == frozenset({'G...ntents', ...})
+E     
+E     Extra items in the left set:
+E     'ToolSearch'
+E     'mcp__context7__*'
+E     'mcp__claude_ai_Context7__*'
+E     'mcp__plugin_context7_context7__*'
+E     Extra items in the right set:...
+E     
+E     ...Full output truncated (35 lines hidden), use '-vv' to show
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_analyst_skill_resolution.py::test_claude_declares_explicit_read_only_tools - AssertionError: analyst tool contract mismatch: unexpected=['ToolSearch', 'mcp__claude_ai_Context7__*', 'mcp__context7__*', 'mcp__plugin_context7_context7__*'], missing=['mcp__context7__get_library_docs', 'mcp__context7__resolve_library_id']
+assert {'Glob', 'Gre...ext7__*', ...} == frozenset({'G...ntents', ...})
+  
+  Extra items in the left set:
+  'ToolSearch'
+  'mcp__context7__*'
+  'mcp__claude_ai_Context7__*'
+  'mcp__plugin_context7_context7__*'
+  Extra items in the right set:...
+  
+  ...Full output truncated (35 lines hidden), use '-vv' to show
+=========== 1 failed, 24405 passed, 14 skipped in 271.68s (0:04:31) ============
+##[error]Process completed with exit code 1.

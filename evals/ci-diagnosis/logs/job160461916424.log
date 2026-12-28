@@ -1,0 +1,13 @@
+=================================== FAILURES ===================================
+_ test_behavioral_request_routes_to_library_reference[working_with_legacy_code_low_coverage-Fix token expiration in auth.py.-Analysis found low test coverage, old file age, and a characterization test need.-references/working-with-legacy-code.md] _
+[gw1] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/eval/test_eval_rule_activation.py:972: in test_behavioral_request_routes_to_library_reference
+    assert selected_skill == "software-engineering-library", test_name
+E   AssertionError: working_with_legacy_code_low_coverage
+E   assert None == 'software-engineering-library'
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-5.xml -
+=========================== short test summary info ============================
+FAILED tests/eval/test_eval_rule_activation.py::test_behavioral_request_routes_to_library_reference[working_with_legacy_code_low_coverage-Fix token expiration in auth.py.-Analysis found low test coverage, old file age, and a characterization test need.-references/working-with-legacy-code.md] - AssertionError: working_with_legacy_code_low_coverage
+assert None == 'software-engineering-library'
+=========== 1 failed, 17880 passed, 10 skipped in 313.17s (0:05:13) ============
+##[error]Process completed with exit code 1.

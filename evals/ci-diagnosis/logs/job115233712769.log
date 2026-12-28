@@ -1,0 +1,29 @@
+=================================== FAILURES ===================================
+_ test_consumer_module_imports_the_shared_resolver[test_lefthook_integration.py] _
+[gw1] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/support/test_lefthook_binary.py:150: in test_consumer_module_imports_the_shared_resolver
+    assert defined == set()
+E   AssertionError: assert {'test_instal...runner_order'} == set()
+E     
+E     Extra items in the left set:
+E     'test_installed_shim_resolves_lefthook_in_runner_order'
+E     
+E     Full diff:
+E     - set()
+E     + {
+E     +     'test_installed_shim_resolves_lefthook_in_runner_order',
+E     + }
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/support/test_lefthook_binary.py::test_consumer_module_imports_the_shared_resolver[test_lefthook_integration.py] - AssertionError: assert {'test_instal...runner_order'} == set()
+  
+  Extra items in the left set:
+  'test_installed_shim_resolves_lefthook_in_runner_order'
+  
+  Full diff:
+  - set()
+  + {
+  +     'test_installed_shim_resolves_lefthook_in_runner_order',
+  + }
+=========== 1 failed, 24073 passed, 46 skipped in 292.87s (0:04:52) ============
+##[error]Process completed with exit code 1.

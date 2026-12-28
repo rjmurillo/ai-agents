@@ -1,0 +1,29 @@
+=================================== FAILURES ===================================
+___________ test_tool_grant_names_each_skill_script_and_no_git_grep ____________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/evals/test_eval_skill_bootstrap_capability.py:360: in test_tool_grant_names_each_skill_script_and_no_git_grep
+    assert named == {p.name for p in scripts.glob("bootstrap_*.py")}
+E   AssertionError: assert {'bootstrap_b...trap_mine.py'} == {'bootstrap_b...trap_mine.py'}
+E     
+E     Extra items in the right set:
+E     'bootstrap_friction.py'
+E     
+E     Full diff:
+E       {
+E           'bootstrap_boundary.py',...
+E     
+E     ...Full output truncated (6 lines hidden), use '-vv' to show
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/evals/test_eval_skill_bootstrap_capability.py::test_tool_grant_names_each_skill_script_and_no_git_grep - AssertionError: assert {'bootstrap_b...trap_mine.py'} == {'bootstrap_b...trap_mine.py'}
+  
+  Extra items in the right set:
+  'bootstrap_friction.py'
+  
+  Full diff:
+    {
+        'bootstrap_boundary.py',...
+  
+  ...Full output truncated (6 lines hidden), use '-vv' to show
+=========== 1 failed, 13240 passed, 13 skipped in 247.60s (0:04:07) ============
+##[error]Process completed with exit code 1.

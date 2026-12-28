@@ -1,0 +1,18 @@
+=================================== FAILURES ===================================
+__________ test_the_chain_bound_fails_when_the_loader_expands_aliases __________
+[gw3] linux -- Python 3.14.10 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/build_scripts/test_validate_agent_matrix_refs_cost.py:102: in test_the_chain_bound_fails_when_the_loader_expands_aliases
+    with pytest.raises(AssertionError, match="steps at depth"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE AssertionError
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3209) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/build_scripts/test_validate_agent_matrix_refs_cost.py::test_the_chain_bound_fails_when_the_loader_expands_aliases - Failed: DID NOT RAISE AssertionError
+= 1 failed, 16937 passed, 9 skipped, 2 warnings, 49 subtests passed in 343.09s (0:05:43) =
+##[error]Process completed with exit code 1.

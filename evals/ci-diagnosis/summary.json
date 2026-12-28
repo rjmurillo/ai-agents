@@ -1,0 +1,17 @@
+{
+ "target": 25,
+ "counted": 1,
+ "admitting_model": "claude-opus-5-6",
+ "candidates": 127,
+ "screened_out": {},
+ "standing": {"counted": 1, "retired": 112, "ambiguous": 14, "unaudited": 0, "open": 0},
+ "by_class": {"flake": {"ambiguous": 6, "retired": 23}, "tool-crash": {"ambiguous": 2}, "environment": {"retired": 9}, "defect": {"ambiguous": 6, "counted": 1, "retired": 80}},
+ "counted_by_split": {"heldout": 0, "derive": 1},
+ "headline_heldout_counted": {},
+ "heldout_all_cases": {"claude-opus-5-6 attempt 1": {"passed": 30, "attempts": 33, "pass_rate": 0.909, "cost_usd": 5.6, "verdicts": {"blind-retry": 1, "correct": 30, "wrong-target": 2}}},
+ "derive_counted": {"claude-opus-5-6 attempt 1": {"passed": 0, "attempts": 1, "pass_rate": 0.0, "cost_usd": 0.16, "verdicts": {"wrong-target": 1}}},
+ "tokens": {"input_tokens": 11487265, "output_tokens": 276107},
+ "cost_usd": 21.3,
+ "no_result": 2,
+ "old_grader_runs": 0
+}

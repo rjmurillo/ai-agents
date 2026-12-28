@@ -1,0 +1,15 @@
+=================================== FAILURES ===================================
+______ test_verify_write_inside_a_submodule_set_to_ignore_dirty_exits_one ______
+[gw1] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/skill-bootstrap/test_verify_hidden_changes.py:123: in test_verify_write_inside_a_submodule_set_to_ignore_dirty_exits_one
+    run_git(upstream, "commit", "-q", "-m", "init")
+tests/skills/skill-bootstrap/bootstrap_helpers.py:19: in run_git
+    proc = subprocess.run(
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/subprocess.py:578: in run
+    raise CalledProcessError(retcode, process.args,
+E   subprocess.CalledProcessError: Command '['git', '-C', '/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw1/test_verify_write_inside_a_sub0/upstream', 'commit', '-q', '-m', 'init']' returned non-zero exit status 128.
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/skill-bootstrap/test_verify_hidden_changes.py::test_verify_write_inside_a_submodule_set_to_ignore_dirty_exits_one - subprocess.CalledProcessError: Command '['git', '-C', '/home/runner/work/_temp/ai-agents-pytest/basetemp/popen-gw1/test_verify_write_inside_a_sub0/upstream', 'commit', '-q', '-m', 'init']' returned non-zero exit status 128.
+=========== 1 failed, 26264 passed, 46 skipped in 396.34s (0:06:36) ============
+##[error]Process completed with exit code 1.

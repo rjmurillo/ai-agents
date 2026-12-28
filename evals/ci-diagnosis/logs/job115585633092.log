@@ -1,0 +1,18 @@
+=================================== FAILURES ===================================
+_________________ test_the_live_tree_repeats_no_retired_claim __________________
+[gw2] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_check_retired_ownership_claims.py:309: in test_the_live_tree_repeats_no_retired_claim
+    assert main(["--repo-root", str(_REPO_ROOT)]) == EXIT_OK
+E   AssertionError: assert 1 == 0
+E    +  where 1 = main(['--repo-root', '/home/runner/work/ai-agents/ai-agents'])
+----------------------------- Captured stderr call -----------------------------
+1 retired ownership claim(s) found:
+  .agents/governance/GENERATOR-FILES.md:94: hand-maintained agent tree
+    | `security-references` | `.github/agents/security/references/*.md` | `derived` | `build/scripts/check_surface_parity.py` (hand-maintained byte copy, identity t
+hand-maintained agent tree: Every agent tree is generated (ADR-109 B1). Say generated or binplaced, and point at the template.
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_check_retired_ownership_claims.py::test_the_live_tree_repeats_no_retired_claim - AssertionError: assert 1 == 0
+ +  where 1 = main(['--repo-root', '/home/runner/work/ai-agents/ai-agents'])
+=========== 1 failed, 26832 passed, 49 skipped in 299.88s (0:04:59) ============
+##[error]Process completed with exit code 1.

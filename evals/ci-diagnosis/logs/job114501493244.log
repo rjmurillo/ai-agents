@@ -1,0 +1,33 @@
+=================================== FAILURES ===================================
+______ test_every_skill_support_file_has_a_twin_in_the_claude_plugin_tree ______
+[gw0] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/e2e/test_claude_skill_support_mirror_parity.py:76: in test_every_skill_support_file_has_a_twin_in_the_claude_plugin_tree
+    assert not missing, "support files missing from src/claude/skills/:\n" + "\n".join(missing)
+E   AssertionError: support files missing from src/claude/skills/:
+E     ai-agents-architecture-contract/references/hook-runtime.md
+E     ai-agents-architecture-contract/references/provenance.md
+E     ai-agents-architecture-contract/references/weak-points.md
+E     ai-agents-change-control/references/gate-ladder.md
+E     ai-agents-change-control/references/incident-history.md
+E     ai-agents-change-control/references/provenance.md
+E     ai-agents-diagnostics-toolkit/references/instrument-guides.md
+E     ai-agents-empirical-probe-toolkit/references/provenance.md
+E     ai-agents-empirical-probe-toolkit/references/worked-examples.md
+E     ai-agents-failure-archaeology/references/incidents.md
+E   assert not ['ai-agents-architecture-contract/references/hook-runtime.md', 'ai-agents-architecture-contract/references/provenance.md', 'ai-agents-architecture-contract/references/weak-points.md', 'ai-agents-change-control/references/gate-ladder.md', 'ai-agents-change-control/references/incident-history.md', 'ai-agents-change-control/references/provenance.md', ...]
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/e2e/test_claude_skill_support_mirror_parity.py::test_every_skill_support_file_has_a_twin_in_the_claude_plugin_tree - AssertionError: support files missing from src/claude/skills/:
+  ai-agents-architecture-contract/references/hook-runtime.md
+  ai-agents-architecture-contract/references/provenance.md
+  ai-agents-architecture-contract/references/weak-points.md
+  ai-agents-change-control/references/gate-ladder.md
+  ai-agents-change-control/references/incident-history.md
+  ai-agents-change-control/references/provenance.md
+  ai-agents-diagnostics-toolkit/references/instrument-guides.md
+  ai-agents-empirical-probe-toolkit/references/provenance.md
+  ai-agents-empirical-probe-toolkit/references/worked-examples.md
+  ai-agents-failure-archaeology/references/incidents.md
+assert not ['ai-agents-architecture-contract/references/hook-runtime.md', 'ai-agents-architecture-contract/references/provenance.md', 'ai-agents-architecture-contract/references/weak-points.md', 'ai-agents-change-control/references/gate-ladder.md', 'ai-agents-change-control/references/incident-history.md', 'ai-agents-change-control/references/provenance.md', ...]
+============ 1 failed, 7420 passed, 33 skipped in 284.55s (0:04:44) ============
+##[error]Process completed with exit code 1.

@@ -1,0 +1,19 @@
+=================================== FAILURES ===================================
+__ TestManifestContract.test_committed_manifest_checks_every_declared_output ___
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_context_output_manifest_contract.py:37: in test_committed_manifest_checks_every_declared_output
+    assert report.details_checked == 113
+E   assert 114 == 113
+E    +  where 114 = ManifestReport(sources_checked=12, indexes_checked=12, details_checked=114, details_found=114, issues=[], regenerate=[]).details_checked
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3811) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_context_output_manifest_contract.py::TestManifestContract::test_committed_manifest_checks_every_declared_output - assert 114 == 113
+ +  where 114 = ManifestReport(sources_checked=12, indexes_checked=12, details_checked=114, details_found=114, issues=[], regenerate=[]).details_checked
+===== 1 failed, 14187 passed, 25 skipped, 2 warnings in 342.20s (0:05:42) ======
+##[error]Process completed with exit code 1.

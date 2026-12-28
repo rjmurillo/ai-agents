@@ -1,0 +1,76 @@
+=================================== FAILURES ===================================
+__________ test_other_detector_guidance_surfaces_state_actual_inputs ___________
+[gw2] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_knowledge_surface_consistency.py:152: in test_other_detector_guidance_surfaces_state_actual_inputs
+    text = _normalized(path)
+           ^^^^^^^^^^^^^^^^^
+tests/test_knowledge_surface_consistency.py:93: in _normalized
+    return " ".join(_read(path).split())
+                    ^^^^^^^^^^^
+tests/test_knowledge_surface_consistency.py:59: in _read
+    return path.read_text(encoding="utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:787: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:771: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-architecture-contract/SKILL.md'
+________________ test_skill_docs_enumerate_every_pytest_marker _________________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pytest_marker_skill_docs.py:46: in test_skill_docs_enumerate_every_pytest_marker
+    text = path.read_text(encoding="utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:787: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:771: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+_________________ test_skill_docs_cite_the_marker_list_anchor __________________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pytest_marker_skill_docs.py:57: in test_skill_docs_cite_the_marker_list_anchor
+    text = path.read_text(encoding="utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:787: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:771: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+_________ test_validation_skill_provenance_cites_pytest_section_anchor _________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pytest_marker_skill_docs.py:67: in test_validation_skill_provenance_cites_pytest_section_anchor
+    text = path.read_text(encoding="utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:787: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:771: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-validation-and-qa/SKILL.md'
+_____________ test_safe_push_transport_marker_has_behavioral_gloss _____________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pytest_marker_skill_docs.py:91: in test_safe_push_transport_marker_has_behavioral_gloss
+    text = path.read_text(encoding="utf-8")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:787: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../_temp/uv-python-dir/cpython-3.14.7-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:771: in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_knowledge_surface_consistency.py::test_other_detector_guidance_surfaces_state_actual_inputs - FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-architecture-contract/SKILL.md'
+FAILED tests/test_pytest_marker_skill_docs.py::test_skill_docs_enumerate_every_pytest_marker - FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+FAILED tests/test_pytest_marker_skill_docs.py::test_skill_docs_cite_the_marker_list_anchor - FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+FAILED tests/test_pytest_marker_skill_docs.py::test_validation_skill_provenance_cites_pytest_section_anchor - FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-validation-and-qa/SKILL.md'
+FAILED tests/test_pytest_marker_skill_docs.py::test_safe_push_transport_marker_has_behavioral_gloss - FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/ai-agents/ai-agents/src/copilot-cli/skills/ai-agents-config-catalog/SKILL.md'
+=========== 5 failed, 19397 passed, 46 skipped in 274.65s (0:04:34) ============
+##[error]Process completed with exit code 1.
