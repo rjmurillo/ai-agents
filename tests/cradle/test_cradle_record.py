@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -72,6 +74,7 @@ def test_a_full_record_is_valid() -> None:
         ({"actions": [make_action(denied_by="network")]}, "denied_evidence disagree"),
         ({"actions": [make_action(denied_evidence="x")]}, "denied_evidence disagree"),
         ({"actions": [make_action(is_error=True)]}, "a failed action has no inferred exit code"),
+        ({"actions": [make_action(id="main")]}, "an action has the id main"),
         ({"actions": [make_action(actor="toolu_9")]}, "no earlier action started the actor"),
         ({"actions": [make_action(actor="toolu_0")]}, "no earlier action started the actor"),
         (
@@ -249,6 +252,22 @@ def test_a_record_that_json_would_change_is_not_written(tmp_path: Path, action: 
     with pytest.raises(RecordError, match="does not give the same record back"):
         dump(record, path)
     expect(not path.exists(), "the changed record is on disk")
+
+
+def test_a_write_that_fails_leaves_the_older_record_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "one.json"
+    dump(make_record(final_message="older"), path)
+
+    def full(*_: str | Path) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full)
+    with pytest.raises(OSError, match="No space"):
+        dump(make_record(final_message="newer"), path)
+    expect_equal(load(path)["final_message"], "older")
+    expect_equal([held.name for held in tmp_path.iterdir()], ["one.json"])
 
 
 def test_a_diff_that_utf8_cannot_hold_is_refused(tmp_path: Path) -> None:
