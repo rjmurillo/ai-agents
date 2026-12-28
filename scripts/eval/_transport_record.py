@@ -16,14 +16,15 @@ from typing import NotRequired, TypedDict
 import _billing_matrix as billing
 import _claude_gateway as gateway
 import _cli_credentials as credentials
+import _eval_api_adapter_constants as constants
 
 __all__ = ["TransportRecord", "reported_transport", "transport_line", "transport_record"]
 
 #: The variable that names the endpoint of each OpenAI-compatible cell, and the
 #: URL its factory in `_providers` uses without one. `copilot-api` has none.
 _BASE_URL_CELLS = {
-    "openai": ("OPENAI_BASE_URL", billing.OPENAI_API_BASE_URL),
-    "copilot-api": (billing.COPILOT_API_BASE_URL_ENV, ""),
+    "openai": ("OPENAI_BASE_URL", constants.OPENAI_API_BASE_URL),
+    "copilot-api": (constants.COPILOT_API_BASE_URL_ENV, ""),
 }
 
 

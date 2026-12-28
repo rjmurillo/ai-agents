@@ -57,7 +57,6 @@ from typing import Any, Protocol, cast
 # when a caller has the repo root on sys.path, and a monkeypatch applied to
 # one copy would not reach the other.
 from _billing_matrix import (
-    COPILOT_API_BASE_URL_ENV,
     DEFAULT_ANTHROPIC_NAMES,
     cell_for_provider,
     is_default_anthropic,
@@ -65,6 +64,7 @@ from _billing_matrix import (
 from _claude_cli import _ClaudeCLIProvider
 from _codex_cli import _CodexCLIProvider
 from _copilot_cli import _CopilotCLIProvider
+from _eval_api_adapter_constants import COPILOT_API_BASE_URL_ENV
 
 # Re-exported rather than re-implemented. Callers and tests reach the HTTP
 # transports through this module because `resolve_provider` lives here; the

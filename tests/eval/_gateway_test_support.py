@@ -9,8 +9,10 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import ModuleType
+from typing import ClassVar, override
 
 import pytest
 
@@ -33,6 +35,21 @@ MODEL = "claude-sonnet-5-5"
 ClaudeProvider = _claude_cli._ClaudeCLIProvider
 
 _EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
+
+
+class RefusesCheck(BaseHTTPRequestHandler):
+    """A hub that answers, and refuses the unauthenticated check."""
+
+    seen: ClassVar[list[str]] = []
+
+    def do_HEAD(self) -> None:
+        type(self).seen.append(str(self.headers))
+        self.send_response(401)
+        self.end_headers()
+
+    @override
+    def log_message(self, format: str, *args: str) -> None:
+        """Keep the access log out of the test output."""
 
 
 def load_prompt_change() -> ModuleType:
