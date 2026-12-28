@@ -257,6 +257,37 @@ def test_a_hub_the_proxy_cannot_reach_is_down(
     assert "proxy-secret" not in str(excinfo.value)
 
 
+@pytest.mark.parametrize(
+    "proxy", ["http:/user:proxy-secret@proxy:3128", "http://a..b:3128", "http://127.0.0.1:abc"]
+)
+def test_an_unreadable_proxy_url_fails_without_its_password(
+    hub_env: pytest.MonkeyPatch, proxy: str
+) -> None:
+    hub_env.setenv("ANTHROPIC_BASE_URL", "http://hub.example")
+    hub_env.setenv("HTTP_PROXY", proxy)
+
+    with pytest.raises(errors.GatewayUnusableError, match="HTTP_PROXY is not") as excinfo:
+        gateway.require_reachable_gateway(timeout=1)
+
+    assert "proxy-secret" not in str(excinfo.value)
+    assert excinfo.value.__suppress_context__
+
+
+def test_a_non_ascii_host_is_checked_by_its_dns_name(hub_env: pytest.MonkeyPatch) -> None:
+    checks: list[str] = []
+
+    def answer(address: str, _proxy: str | None, _timeout: float) -> bool:
+        checks.append(address)
+        return True
+
+    hub_env.setattr(gateway, "_answers", answer)
+    hub_env.setenv("ANTHROPIC_BASE_URL", "https://b\u00fccher.example:8443")
+
+    gateway.require_reachable_gateway()
+
+    assert checks == ["https://xn--bcher-kva.example:8443"]
+
+
 def test_a_hub_that_answers_through_the_proxy_passes(
     hub_env: pytest.MonkeyPatch, replies_with: Callable[[bytes], int]
 ) -> None:

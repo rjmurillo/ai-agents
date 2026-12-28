@@ -130,7 +130,8 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
 
     An open port is not a reply, because a hung hub still accepts connections.
     A failed TLS check is a reply: the CLI may trust a private CA or hold a
-    client certificate that this process does not.
+    client certificate that this process does not. Raises `ValueError` or
+    `InvalidURL` for a proxy URL that cannot be read.
     """
     scheme = urlsplit(address).scheme
     opener = build_opener(ProxyHandler({scheme: proxy} if proxy else {}), _NoRedirect)
@@ -138,6 +139,8 @@ def _answers(address: str, proxy: str | None, timeout: float) -> bool:
         opener.open(Request(address, method="HEAD"), timeout=timeout).close()
     except HTTPError as exc:
         return proxy is None or exc.code not in _PROXY_GOT_NO_ANSWER
+    except http.client.InvalidURL:
+        raise
     except http.client.RemoteDisconnected:
         return False
     except http.client.HTTPException:
@@ -180,11 +183,17 @@ def require_reachable_gateway(
     proxy = proxies.get(scheme) if proxied else None
     if proxied and not _is_http_proxy(proxy):
         return
-    key = (f"{scheme}://{shown}", proxied)
-    with _PROBE_LOCK:
-        if key not in _ANSWERED:
-            _ANSWERED[key] = _answers(key[0], proxy, timeout)
-        answered = _ANSWERED[key]
+    key = (f"{scheme}://{shown.encode('idna').decode('ascii')}", proxied)
+    try:
+        with _PROBE_LOCK:
+            if key not in _ANSWERED:
+                _ANSWERED[key] = _answers(key[0], proxy, timeout)
+            answered = _ANSWERED[key]
+    except (ValueError, http.client.InvalidURL):
+        # The original text can quote the proxy URL, password included.
+        raise GatewayUnusableError(
+            f"{scheme.upper()}_PROXY is not a usable proxy URL. Use http://host:port."
+        ) from None
     if not answered:
         way = f" through the proxy in {scheme.upper()}_PROXY" if proxied else ""
         hint = "add the host to NO_PROXY, " if proxied else ""
