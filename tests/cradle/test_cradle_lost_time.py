@@ -85,6 +85,15 @@ def test_lost_time(clock: list[float], events: list[Event], lost: float) -> None
     expect_equal(held.seconds(), float(lost))
 
 
+def read_to(caller: socket.socket, part: bytes) -> None:
+    """Read until ``part`` came through. The proxy sends headers before it reads the body."""
+    got = b""
+    while not got.endswith(part[-len(b"\r\n\r\n") :]):
+        more = caller.recv(65536)
+        expect(more, f"only {got!r} came through")
+        got += more
+
+
 @pytest.mark.parametrize(("seconds", "stalled"), [(0.0, False), (100.0, True), (101.0, False)])
 def test_a_tenth_of_the_run_is_the_limit(
     clock: list[float], seconds: float, *, stalled: bool
@@ -123,7 +132,7 @@ def test_the_silence_before_the_stop_is_lost(
         for part in parts:
             clock[0] += 10
             link.sendall(part)
-            expect(caller.recv(65536), "nothing came through")
+            read_to(caller, part)
         clock[0] = 50.0
         log.close(settle=0.01)
         clock[0] = 90.0
@@ -166,7 +175,7 @@ def test_a_caller_that_gave_up_waiting_lost_its_call(
         link.recv(65536)
         if first:
             link.sendall(first)
-            expect(caller.recv(65536), "nothing came through")
+            read_to(caller, first)
         clock[0] = waited
         if leave == "close":
             caller.close()
