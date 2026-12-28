@@ -20,7 +20,7 @@ from scripts.recheck.report import evidence_comment, marker_of
 from scripts.recheck.tools import OutsideError, RecheckError, gh, tail
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Generator, Iterable, Sequence
 
     from scripts.recheck.rows import Row
 
@@ -90,7 +90,7 @@ def is_reported(number: int, marker: str) -> bool:
 
 
 @contextmanager
-def collected(errors: list[ValueError]) -> Iterator[None]:
+def collected(errors: list[ValueError]) -> Generator[None]:
     """Keep the error of one report, so that the next report still runs."""
     try:
         yield
@@ -99,17 +99,10 @@ def collected(errors: list[ValueError]) -> Iterator[None]:
 
 
 def raise_joined(errors: Sequence[ValueError], before: str = "") -> None:
-    """Raise one error for all of them, if there are any.
-
-    Raises:
-        OutsideError: One of them is an outside error.
-        RecheckError: None of them is.
-    """
-    message = before + "; ".join(map(str, errors))
-    if any(isinstance(exc, OutsideError) for exc in errors):
-        raise OutsideError(message)
+    """Raise one error for all of them, an outside error when one of them is."""
     if errors:
-        raise RecheckError(message)
+        outside = any(isinstance(exc, OutsideError) for exc in errors)
+        raise (OutsideError if outside else RecheckError)(before + "; ".join(map(str, errors)))
 
 
 def report_failure(row: Row, places: list[str]) -> None:
