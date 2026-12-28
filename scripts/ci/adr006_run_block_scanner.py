@@ -116,6 +116,7 @@ def _strip_static_output(line: str) -> str:
 # expansions, and redirections. A heredoc body is hidden only after nothing but this, because
 # a quote or a ``<<`` that the scanner misplaces hides live code (issue #8547). Add no
 # bracket, parenthesis, or backtick: each one can turn a later ``<<`` or ``#`` into text.
+# ``_READING_CHANGE`` names the plain words that change how bash reads the lines after them.
 _PLAIN_EXPANSION = r"\$(?: \w | \{\w+ (?: :[\w./:-]* )? \} )"
 _PLAIN_SHELL = re.compile(
     rf"""
@@ -130,6 +131,11 @@ _PLAIN_SHELL = re.compile(
     """,
     re.VERBOSE | re.ASCII,
 )
+# An alias can stand for ``#``, and history expansion can add a quote. Both need one of these.
+_READING_CHANGE = re.compile(
+    r"\b(?:alias|expand_aliases|posix|history|histexpand)\b | \bset\b [^\n]* [ \t]-\w*H",
+    re.VERBOSE | re.ASCII,
+)
 # Python splits lines at these characters. YAML and bash do not agree on them.
 _UNUSUAL_LINE_BREAK = re.compile(r"\r(?!\n)|[\v\f\x1c-\x1e\x85\u2028\u2029]")
 
@@ -138,13 +144,15 @@ def _quoted_heredoc_rows(lines: Sequence[str]) -> set[int]:
     """Find the lines that bash is certain to read as the body of a quoted heredoc.
 
     Returns:
-        Their indexes, up to the first text outside ``_PLAIN_SHELL``.
+        Their indexes, up to the first text outside ``_PLAIN_SHELL`` or in ``_READING_CHANGE``.
     """
     text = "\n".join(lines)
     rows: set[int] = set()
     pending: list[re.Match[str]] = []
     position = row = 0
     while token := _PLAIN_SHELL.match(text, position):
+        if _READING_CHANGE.search(token[0]):
+            return rows
         position = token.end()
         row += token[0].count("\n")
         if token["delimiter"]:

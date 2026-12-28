@@ -163,6 +163,7 @@ def _violates(script: str) -> bool:
         pytest.param("echo $'a\\' <<'A' # '\nLIVE\nA", id="escape-in-an-ansi-string"),
         pytest.param("cat <\\\n<'A'\nuse <<'B'\nA\nLIVE\nB", id="operator-over-two-lines"),
         pytest.param("cat <<'A' <<'B'\nbody\nA\nbody\nB\nLIVE\nA", id="code-after-two-bodies"),
+        # Bash runs the first live line of the next two. The rest is the body, and it counts too.
         pytest.param(
             "cat <<'A' - 'a\nb'; LIVE\nbody\nA", id="single-string-that-ends-on-the-next-line"
         ),
@@ -172,6 +173,20 @@ def _violates(script: str) -> bool:
         pytest.param('echo "$(echo "x <<\'A\' # ")"\nLIVE\nA', id="string-in-a-substitution"),
         pytest.param("echo ${v:-'} <<'A' # '}\nLIVE\nA", id="string-in-an-expansion"),
         pytest.param("cat <<'A'\n\tA\nuse <<'B'\nA\nLIVE\nB", id="tab-before-a-false-end"),
+        pytest.param('echo "`echo "x <<\'A\' # "`"\nLIVE\nA', id="backtick-in-a-string"),
+        pytest.param(
+            "shopt -s expand_aliases\nalias note='#'\nnote <<'END-1'\nLIVE\nEND-1", id="alias"
+        ),
+        pytest.param("set -o posix\nalias note='#'\nnote <<'A'\nLIVE\nA", id="posix-alias"),
+        pytest.param("alias note='#'\nnote <<'A'\nLIVE\nA", id="alias-in-sh"),
+        pytest.param(
+            "set -o history -o histexpand\necho '\" #'\necho \"!!:1\" <<'A'\nLIVE\nA",
+            id="history-expansion",
+        ),
+        pytest.param(
+            "set -o history\nset -H\necho '\" #'\necho \"!!:1\" <<'A'\nLIVE\nA",
+            id="history-expansion-by-letter",
+        ),
     ],
 )
 def test_code_that_bash_runs_is_a_violation(script: str) -> None:
