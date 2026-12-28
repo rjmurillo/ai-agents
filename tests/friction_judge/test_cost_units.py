@@ -1,0 +1,132 @@
+"""The judge and the factory loop share one list of cost units: the blueprint's ``cost_units``."""
+
+from __future__ import annotations
+
+import ast
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.factory.loop_queue import missing_fields, parse_finding
+from scripts.friction_judge import __main__ as judge_cli
+from scripts.friction_judge import cycle, findings, scorers
+from scripts.friction_judge.findings import Cost, issue_body
+from scripts.friction_judge.github_io import REPO_ROOT
+from tests.factory.factory_helpers import JUDGE
+from tests.friction_judge.conftest import make_finding
+from tests.friction_judge.test_scorers import SAMPLES, SCORER, _verdict
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.friction_judge.findings import Finding
+
+WINDOW = ("2026-12-11T00:00:00Z", "2026-12-18T00:00:00Z")
+EVENTS = 3
+SAMPLE_TOKENS = 10
+ATTEMPT_WASTE = {
+    "rework": "rework_events",
+    "iteration_cycles": "iteration_cycles_events",
+    "failed_tool_calls": "failed_tool_calls_events",
+    "flailing": "flailing_events",
+}
+OTHER_WASTE = sorted(set(scorers.WASTE_CLASSES) - set(ATTEMPT_WASTE))
+
+
+def _scored(*wastes: str) -> Finding:
+    # One failing session per waste source, all with one incident key.
+    verdicts = [
+        _verdict(session, 0.4, waste_source=waste, count=EVENTS)
+        for session, waste in zip("abc", wastes, strict=False)
+    ]
+    [finding] = scorers.findings_from_verdicts(verdicts, SCORER, SAMPLES)
+    return finding
+
+
+@pytest.mark.parametrize("waste", sorted(scorers.WASTE_CLASSES))
+def test_the_loop_reads_the_cost_of_every_waste_source(waste: str) -> None:
+    parsed = parse_finding(issue_body(_scored(waste), WINDOW), JUDGE)
+    expect_equal(missing_fields(parsed, JUDGE), [])
+    expect_equal(parsed.problems, [])
+
+
+@pytest.mark.parametrize(("waste", "unit"), sorted(ATTEMPT_WASTE.items()))
+def test_repeated_attempts_are_filed_as_events(waste: str, unit: str) -> None:
+    finding = _scored(waste, waste)
+    expect_equal(finding.cost, Cost(unit=unit, value=2 * EVENTS))
+    expect_equal(parse_finding(issue_body(finding, WINDOW), JUDGE).cost, {"retries": 2 * EVENTS})
+
+
+@pytest.mark.parametrize("waste", OTHER_WASTE)
+def test_events_that_are_not_attempts_are_filed_as_session_tokens(waste: str) -> None:
+    finding = _scored(waste, waste)
+    expect_equal(finding.cost, Cost(unit="session_tokens", value=2 * SAMPLE_TOKENS))
+    expect_equal(finding.counts["waste_events"], 2 * EVENTS)
+    parsed = parse_finding(issue_body(finding, WINDOW), JUDGE)
+    expect_equal(parsed.cost, {"tokens": 2 * SAMPLE_TOKENS})
+
+
+def test_an_incident_with_two_waste_sources_is_filed_as_session_tokens() -> None:
+    # One unit name cannot describe a sum of two kinds of event.
+    finding = _scored("rework", "stage_overhead")
+    expect_equal(finding.cost, Cost(unit="session_tokens", value=2 * SAMPLE_TOKENS))
+
+
+def test_a_session_with_two_verdicts_counts_its_tokens_once() -> None:
+    verdicts = [_verdict("a", 0.4, waste_source="stage_overhead") for _ in range(2)]
+    [finding] = scorers.findings_from_verdicts(verdicts, SCORER, SAMPLES)
+    expect_equal(finding.cost.value, SAMPLE_TOKENS)
+    expect_equal(finding.counts["session_tokens"], SAMPLE_TOKENS)
+
+
+def _cost_units(path: Path) -> list[str]:
+    """Return the unit of each ``Cost(...)`` call in a file, or its source when it is not a literal.
+
+    Returns:
+        One text per call.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Cost"
+    ]
+    units = [
+        next((k.value for k in call.keywords if k.arg == "unit"), None)
+        or next(iter(call.args), None)
+        for call in calls
+    ]
+    return [
+        str(unit.value) if isinstance(unit, ast.Constant) else ast.unparse(unit)
+        for unit in units
+        if unit is not None
+    ]
+
+
+def test_the_loop_knows_every_unit_written_in_the_judge() -> None:
+    folder = REPO_ROOT / "scripts" / "friction_judge"
+    found = {unit for path in sorted(folder.glob("*.py")) for unit in _cost_units(path)}
+    # The one computed unit. The waste source tests above cover each of its values.
+    unknown = found - set(JUDGE["cost_units"]) - {"EVENT_UNITS[lead['waste_source']]"}
+    expect_equal(unknown, set())
+    expect("failed_requests" in found, "the scan found no unit")
+
+
+def test_a_finding_with_a_unit_the_loop_does_not_know_is_refused() -> None:
+    fields = make_finding("k:unit", []).to_dict()
+    fields["cost"]["unit"] = "mystery_events"
+    with pytest.raises(ValueError, match="the factory loop does not know cost unit"):
+        findings.Finding.from_dict(fields)
+
+
+def test_the_cli_reports_an_unknown_unit_and_exits_1(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise findings.CostUnitError("k:unit", "mystery_events")
+
+    monkeypatch.setattr(cycle, "file_findings", refuse)
+    code = judge_cli.main(["file", "--run-dir", str(tmp_path)])
+    expect_equal(code, 1)
+    expect("mystery_events" in capsys.readouterr().err, "the error names no unit")

@@ -66,16 +66,24 @@ config:
       - total_runs
       - completed_runs
     # Measured cost unit -> cost part (tokens, wall_minutes, retries, blocked_hours).
+    # The friction judge reads this list too: it refuses a finding with any other unit.
+    # An event unit belongs here only when one event is one more attempt at the same work.
     cost_units:
       excess_tokens: tokens
       excess_fresh_tokens: tokens
       tokens: tokens
       fresh_tokens: tokens
+      session_tokens: tokens
+      wall_minutes: wall_minutes
       runner_minutes_on_failed_runs: wall_minutes
+      blocked_hours: blocked_hours
+      retries: retries
       failed_requests: retries
       failed_tool_calls: retries
       failed_tool_calls_events: retries
       iteration_cycles_events: retries
+      rework_events: retries
+      flailing_events: retries
     # A unit that restates another unit on the same issue is not counted twice: it is
     # ignored when any unit in its list is present.
     superseded_units:
@@ -88,6 +96,10 @@ config:
       failed_tool_calls_events: failure_rate
       runner_minutes_on_failed_runs: failure_rate
       iteration_cycles_events: retry_count
+      rework_events: retry_count
+      flailing_events: retry_count
+      retries: retry_count
+      session_tokens: tokens_per_successful_outcome
       excess_tokens: tokens_per_successful_outcome
       excess_fresh_tokens: tokens_per_successful_outcome
   # Decision rule, from .project-toolkit/specs/SPEC-paired-ab-eval-gate.md.

@@ -36,10 +36,15 @@ from typing import TYPE_CHECKING, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.loop_core import LoopError
 from scripts.factory.violations_ledger import LedgerError
 from scripts.friction_judge import cycle, queue_health, settlements
 from scripts.friction_judge.filing_gate import FilingGateError
-from scripts.friction_judge.findings import FindingCountsError, FindingsVersionError
+from scripts.friction_judge.findings import (
+    CostUnitError,
+    FindingCountsError,
+    FindingsVersionError,
+)
 from scripts.friction_judge.github_io import GitHub
 from scripts.friction_judge.transcripts import run_tokens
 
@@ -160,13 +165,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         result = _dispatch(args)
-    except (cycle.CycleError, LedgerError) as exc:
+    except (cycle.CycleError, LedgerError, LoopError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return exc.code
     except FilingGateError as exc:
         print(json.dumps({"error": str(exc), "findings": exc.problems}), file=sys.stderr)
         return 1
-    except (FindingCountsError, settlements.ReviewError) as exc:
+    except (CostUnitError, FindingCountsError, settlements.ReviewError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, FindingsVersionError) as exc:

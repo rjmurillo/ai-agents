@@ -44,6 +44,14 @@ WASTE_CLASSES = {
     "cost_to_human": "agent-requirements",
     "stage_overhead": "model-provider",
 }
+# The waste sources whose events are attempts: one event is one more try at the same work.
+# The other sources (a duplicated stage, a re-read, a human message) count no attempts.
+EVENT_UNITS = {
+    "rework": "rework_events",
+    "iteration_cycles": "iteration_cycles_events",
+    "failed_tool_calls": "failed_tool_calls_events",
+    "flailing": "flailing_events",
+}
 VERDICT_FIELDS = (
     "session_id",
     "scorer",
@@ -310,6 +318,15 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
     )
 
 
+def _incident_cost(lead: Verdict, members: list[Verdict], tokens: int) -> Cost:
+    # An event count is a cost only when every event is an attempt of one kind. Otherwise
+    # the measured cost is the tokens of the sessions, an upper bound on the waste.
+    if lead["waste_source"] in EVENT_UNITS and len({v["waste_source"] for v in members}) == 1:
+        events = sum(v["count"] for v in members)
+        return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
+    return Cost(unit="session_tokens", value=tokens)
+
+
 def _incident_finding(
     incident: str,
     members: list[Verdict],
@@ -319,6 +336,7 @@ def _incident_finding(
     samples, scored = context
     lead = min(members, key=itemgetter("score"))
     sessions = [v["session_id"] for v in members]
+    tokens = sum(int(samples[s]["session_tokens"]) for s in set(sessions))
     return Finding(
         key=f"scorer:{slug(scorer['name'], 24)}:{incident}",
         friction_class=WASTE_CLASSES[lead["waste_source"]],
@@ -327,7 +345,7 @@ def _incident_finding(
             f"{redact_text(lead['fixable_cause'])[:100]}"
         ),
         source=f"scorer:{scorer['name']}",
-        cost=Cost(unit=f"{lead['waste_source']}_events", value=sum(v["count"] for v in members)),
+        cost=_incident_cost(lead, members, tokens),
         root_cause=redact_text(lead["fixable_cause"]),
         fix_detail=redact_text(lead["stage"])[:60],
         counts={
@@ -335,7 +353,7 @@ def _incident_finding(
             "total_runs": scored,
             "scored_sessions": len(members),
             "waste_events": sum(v["count"] for v in members),
-            "session_tokens": sum(int(samples[s]["session_tokens"]) for s in sessions),
+            "session_tokens": tokens,
         },
         first_seen=min(samples[s]["first_seen"] for s in sessions) or "unknown",
         last_seen=max(samples[s]["last_seen"] for s in sessions) or "unknown",
