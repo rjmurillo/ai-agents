@@ -27,6 +27,13 @@ if TYPE_CHECKING:
     from scripts.friction_judge.schema import JsonValue
 
 EXAMPLES = sorted((STORE / "fixtures").glob("*.json"))
+REFUSED_ROW = make_record()["requests"][0] | {"http_status": 529}
+NO_TOKENS = make_record()["usage"] | {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0,
+}
 
 
 def test_the_store_has_an_example() -> None:
@@ -116,6 +123,25 @@ def test_the_token_totals_are_the_sums_of_the_answered_requests() -> None:
     expect("usage.input_tokens is 1, and the answered requests add up to 2" in found, str(found))
 
 
+@pytest.mark.parametrize("requests", [[], [REFUSED_ROW]], ids=["none", "refused"])
+def test_totals_with_no_answered_request_are_zero(requests: list[JsonValue]) -> None:
+    found = problems(make_record(requests=requests))
+    expect_equal(len(found), 4)
+    expect("usage.input_tokens is 1, and the answered requests add up to 0" in found, str(found))
+    expect_equal(problems(make_record(requests=requests, usage=NO_TOKENS)), [])
+
+
+def test_a_total_is_null_when_an_answered_request_has_no_count() -> None:
+    record = make_record(unmeasured={"requests[].input_tokens": "the reply was cut"})
+    record["requests"][0]["input_tokens"] = None
+    expect_equal(
+        problems(record), ["usage.input_tokens is 1, and an answered request has no count"]
+    )
+    record["usage"]["input_tokens"] = None
+    record["unmeasured"]["usage.input_tokens"] = "the reply was cut"
+    expect_equal(problems(record), [])
+
+
 @pytest.mark.parametrize("diff", ["", "ZGlmZg=="])
 def test_a_diff_that_decodes_is_valid(diff: str) -> None:
     expect_equal(problems(make_record(result=make_result(diff))), [])
@@ -133,8 +159,8 @@ def test_a_null_with_a_reason_is_valid_and_is_not_a_zero() -> None:
 
 
 def test_one_reason_covers_the_same_null_in_every_request() -> None:
-    record = make_record()
-    record["requests"][0]["output_tokens"] = None
+    rows = [REFUSED_ROW | {"index": index, "output_tokens": None} for index in range(2)]
+    record = make_record(requests=rows, usage=NO_TOKENS)
     expect(problems(record), "a null in a request row needs a reason")
     record["unmeasured"] = {"requests[].output_tokens": "the reply ended early"}
     expect_equal(problems(record), [])
@@ -210,13 +236,14 @@ def test_a_null_inside_an_object_needs_a_reason(part: str, name: str) -> None:
             {"before_action": 0, "trigger": "auto", "tokens_before": 9},
             "tokens_before",
         ),
-        ("requests", make_record()["requests"][0], "http_status"),
-        ("requests", make_record()["requests"][0], "output_tokens"),
+        ("requests", REFUSED_ROW, "http_status"),
+        ("requests", REFUSED_ROW, "output_tokens"),
     ],
 )
 def test_a_null_in_a_row_needs_a_reason(part: str, row: Record, name: str) -> None:
-    measured: Record = {part: [row]}
-    held: Record = {part: [row | {name: None}]}
+    idle: Record = {"requests": [], "usage": NO_TOKENS}
+    measured: Record = idle | {part: [row]}
+    held: Record = idle | {part: [row | {name: None}]}
     expect_equal(problems(make_record(**measured)), [])
     expect_equal(
         problems(make_record(**held)), [f"{part}[].{name} is null and unmeasured gives no reason"]
