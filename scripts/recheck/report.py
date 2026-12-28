@@ -6,7 +6,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from scripts.recheck.check import ERROR, FAIL, FIXED, NEEDS_PERSON, ORDER, PASS, UNCOVERED
-from scripts.recheck.tools import no_orders, redacted
+from scripts.recheck.tools import head, no_orders
 
 if TYPE_CHECKING:
     from scripts.recheck.rows import Row
@@ -24,7 +24,7 @@ def fenced(text: str) -> list[str]:
     Returns:
         Text as a code block that it cannot leave, without tokens or orders to the runner.
     """
-    safe = no_orders(redacted(text)[:EVIDENCE_CHARS].replace("```", "'''"))
+    safe = no_orders(head(text, EVIDENCE_CHARS).replace("```", "'''"))
     return ["```text", safe, "```"]
 
 

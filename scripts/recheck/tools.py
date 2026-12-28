@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import os
 import re
-from contextlib import contextmanager
+import signal
+import tempfile
+import time
+from contextlib import ExitStack, contextmanager, suppress
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.ci import merge_tree_materialization as runner
@@ -18,9 +21,16 @@ from scripts.redact_secrets import redact_ci_sink
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
+    from subprocess import Popen
+    from typing import IO
 
 TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
+#: A process that prints more than this is stopped.
+OUTPUT_BYTES = 16 * 1024 * 1024
+POLL_SECONDS = 0.05
+#: The redactor needs quadratic time for one long word: 0.2 s for 8 KB, 14 s for 64 KB.
+REDACT_CHARS = 8192
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN")
 #: What ``gh`` returns when it has no login.
 GH_NO_LOGIN = 4
@@ -94,13 +104,69 @@ def no_orders(text: str) -> str:
     return LINE_ORDER.sub("> ", text.replace("##[", "## ["))
 
 
-def tail(text: str) -> str:
-    """Redact first, because a cut token has no shape.
+def tail(text: str, size: int = ERROR_CHARS) -> str:
+    """Redact before the last cut, because a cut token has no shape.
+
+    The first cut limits the time of the redactor. It drops the word that it cuts.
 
     Returns:
-        The end of an error text.
+        The end of an output or an error text.
     """
-    return redacted(text.strip())[-ERROR_CHARS:]
+    text = text.strip()
+    if len(text) > REDACT_CHARS:
+        text = text[-REDACT_CHARS:].split(maxsplit=1)[-1]
+    return redacted(text)[-size:]
+
+
+def head(text: str, size: int) -> str:
+    """
+    Returns:
+        The start of a text, redacted the way ``tail`` does it.
+    """
+    text = text.strip()
+    if len(text) > REDACT_CHARS:
+        text = text[:REDACT_CHARS].rsplit(maxsplit=1)[0]
+    return redacted(text)[:size]
+
+
+def stop_group(process: Popen[bytes]) -> None:
+    """Stop a process and the children that it left in its group."""
+    with suppress(ProcessLookupError, PermissionError):
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    process.wait()
+
+
+def wait_for(process: Popen[bytes], outputs: Sequence[IO[bytes]], timeout: float) -> None:
+    """Wait for the end of a process, within the limits of time and output.
+
+    Raises:
+        TimeoutError: The process took too long or printed too much.
+    """
+    stop = time.monotonic() + timeout
+    running = True
+    while running:
+        with suppress(runner.subprocess.TimeoutExpired):
+            process.wait(timeout=POLL_SECONDS)
+            running = False
+        if any(os.fstat(item.fileno()).st_size > OUTPUT_BYTES for item in outputs):
+            message = f"stopped after more than {OUTPUT_BYTES} bytes of output"
+            raise TimeoutError(message)
+        if running and time.monotonic() >= stop:
+            message = f"no result after {timeout} s"
+            raise TimeoutError(message)
+
+
+def text_of(output: IO[bytes]) -> str:
+    """
+    Returns:
+        What a finished process wrote, with one kind of line end.
+    """
+    output.seek(0)
+    text = output.read(OUTPUT_BYTES).decode("utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def run_process(
@@ -113,28 +179,30 @@ def run_process(
 ) -> Done:
     """Run one process to its end. It gets only the environment that the caller names.
 
-    Returns:
-        The exit code and both outputs.
+    The outputs go to files, so a process that prints without end does not fill the memory.
+    A child that the process leaves in its group ends with it.
 
-    Raises:
-        TimeoutError: The process took too long.
+    Returns:
+        The exit code and both outputs. ``wait_for`` raises the error of a stopped process.
     """
-    try:
-        done = runner.subprocess.run(
+    with ExitStack() as stack:
+        given, out, err = (stack.enter_context(tempfile.TemporaryFile()) for _ in range(3))
+        given.write(stdin.encode("utf-8"))
+        given.seek(0)
+        process = runner.subprocess.Popen(
             list(command),
             cwd=cwd,
             env=dict(env),
-            input=stdin,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
+            stdin=given,
+            stdout=out,
+            stderr=err,
+            start_new_session=True,
         )
-    except runner.subprocess.TimeoutExpired as exc:
-        message = f"no result after {timeout} s"
-        raise TimeoutError(message) from exc
-    return Done(done.returncode, done.stdout, done.stderr)
+        try:
+            wait_for(process, (out, err), timeout)
+        finally:
+            stop_group(process)
+        return Done(process.returncode, text_of(out), text_of(err))
 
 
 def call(*command: str) -> str:

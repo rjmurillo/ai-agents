@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import sys
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 import pytest
 import yaml
@@ -391,26 +391,38 @@ class TestColdHook:
         expect_equal(judged(repo, merge)["verdict"], verdict)
 
 
+class Job(NamedTuple):
+    """The guard of a job, and the step that starts the recheck."""
+
+    minutes: int
+    guard: dict[str, Json]
+    step_minutes: int
+    run: str
+
+
 class TestWorkflow:
     @staticmethod
-    def commands() -> dict[str, tuple[dict[str, Json], str]]:
+    def jobs() -> dict[str, Job]:
         text = (REPO / ".github/workflows/post-merge-recheck.yml").read_text(encoding="utf-8")
-        jobs = yaml.safe_load(text)["jobs"]
-        return {
-            name: (
-                job["steps"][0]["with"],
-                next(step["run"] for step in job["steps"] if "recheck.py" in step.get("run", "")),
-            )
-            for name, job in jobs.items()
-        }
+        found = {}
+        for name, job in yaml.safe_load(text)["jobs"].items():
+            step = next(step for step in job["steps"] if "recheck.py" in step.get("run", ""))
+            guard, minutes = job["steps"][0]["with"], job["timeout-minutes"]
+            found[name] = Job(minutes, guard, step.get("timeout-minutes", minutes), step["run"])
+        return found
 
     def test_both_jobs_name_the_same_merges(self) -> None:
         window = r"--(?:since-days|until-days|sample) \d+"
-        found = {name: re.findall(window, run) for name, (_, run) in self.commands().items()}
+        found = {name: re.findall(window, job.run) for name, job in self.jobs().items()}
         expect_equal(len(found["recheck"]), 3)
         expect_equal(found["report"], found["recheck"])
 
-    def test_the_job_that_runs_merged_code_is_closed_in(self) -> None:
-        guard = self.commands()["recheck"][0]
+    @pytest.mark.parametrize("name", ["recheck", "report"])
+    def test_a_job_is_closed_in(self, name: str) -> None:
+        guard = self.jobs()[name].guard
         expect_equal(guard["egress-policy"], "block")
-        expect_equal(guard["disable-sudo-and-containers"], True)
+        expect(guard["disable-sudo-and-containers"], repr(guard))
+
+    def test_the_recheck_runs_out_of_time_before_its_job_does(self) -> None:
+        job = self.jobs()["recheck"]
+        expect(job.step_minutes < job.minutes, repr(job))

@@ -162,7 +162,7 @@ class TestCommand:
     def test_an_error_on_one_merge_does_not_stop_the_next(
         monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception, code: int
     ) -> None:
-        def answer(_repo: Path, merge: Merge, _tip: str) -> Row:
+        def answer(_repo: Path, merge: Merge, *_: str) -> Row:
             if merge.pr == 1:
                 raise error
             return row("fail")
@@ -370,7 +370,7 @@ class TestParentCopy:
     ) -> None:
         self.parent_copy(monkeypatch, "import time; time.sleep(9)")
         monkeypatch.setattr(command, "PARENT_TIMEOUT_SECONDS", 0.3)
-        with pytest.raises(RecheckError, match="took too long"):
+        with pytest.raises(RecheckError, match=r"stopped: no result after 0\.3 s"):
             command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
 
 

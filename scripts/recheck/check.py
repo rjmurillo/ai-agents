@@ -265,12 +265,18 @@ def overall(checks: Iterable[Judgment]) -> str:
     return next((verdict for verdict in ORDER if verdict in found), UNCOVERED)
 
 
-def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> Row:
+def check_merge(repo: Path, merge: Merge, tip: str, source: str = "") -> Row:
     """Recheck one merge with the definitions its author could not change.
 
     When one check stops with an error, the other checks still run. A failure that they find
     stands, and its row names the error. Without a failure the merge ends in the error, which
     names the checks that finished.
+
+    Args:
+        repo: The repository that has the merge.
+        merge: The merged pull request.
+        tip: The commit that ``main`` is at now.
+        source: The commit that holds the definitions, when it is not the tip.
 
     Returns:
         The row of the merge.
@@ -278,11 +284,11 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
     started = time.monotonic()
     files = changed_files(repo, merge.commit)
     gone = gone_modules(repo, merge.commit)
-    source = trusted_commit(repo, merge.commit, tip)
+    source = trusted_commit(repo, merge.commit, source or tip)
+    known = load_definitions(repo, source)
     now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
     checks: list[Check] = []
     errors: list[Exception] = []
-    known = load_definitions(repo, source)
     for definition in known:
         hit = covered(definition, files)
         if not hit:
@@ -294,7 +300,7 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                 check_scheduled(definition, repo, merge)
                 if definition.kind == SCHEDULED
                 else check_steps(
-                    partial(run_definition, definition, repo, files=hit, scratch=scratch),
+                    partial(run_definition, definition, repo, files=hit),
                     merge.commit,
                     now,
                     stopped=bool(stopped_files(definition, repo, merge.commit, hit)),
@@ -317,7 +323,7 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                 "condition": old.condition,
                 "verdict": NEEDS_PERSON,
                 "evidence": "this check changed after the merge; to run the old one: "
-                f"--pr {merge.pr} --tip {merge.commit[:12]}",
+                f"--pr {merge.pr} --definitions-from {merge.commit[:12]}",
             }
             for old in replaced(repo, merge.commit, files, known)
         ]

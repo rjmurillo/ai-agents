@@ -56,7 +56,10 @@ jobs:
         run: uv sync --frozen --extra dev --no-install-project
 
       # This job runs merged code, so its token can only read. It exits 1 on a failed recheck.
+      # A step that runs out of time fails, and the failure alert reports it. A job that does
+      # is only cancelled.
       - name: Recheck the merges of the week before last
+        timeout-minutes: 50
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -65,7 +68,7 @@ jobs:
           --since-days 14 --until-days 7 --sample 40
           --out "$RUNNER_TEMP/post-merge-recheck.jsonl"
 
-      # A job that runs out of time still has the rows of the merges it read.
+      # A recheck that runs out of time still has the rows of the merges it read.
       - name: Upload the result rows
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -90,7 +93,15 @@ jobs:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          egress-policy: audit
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >-
+            api.github.com:443
+            files.pythonhosted.org:443
+            github.com:443
+            pypi.org:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
 
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

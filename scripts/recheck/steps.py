@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.recheck.definitions import EACH_FILE
-from scripts.recheck.tools import RecheckError, git, redacted, run_process, tail
+from scripts.recheck.tools import RecheckError, git, run_process, tail
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -140,9 +140,8 @@ def problems_of(expect: Expect, done: Done, folder: str) -> list[str]:
         found += [f"{stream} lacks {part!r}" for part in has or () if part not in text]
         found += [f"{stream} has {part!r}" for part in lacks or () if part in text]
     if found:
-        # Redact first: a cut token no longer has the shape that the redactor knows.
-        text = redacted(done.stderr.strip() or done.stdout.strip()).replace(folder, "{folder}")
-        found.append("output ends: " + text[-TAIL_CHARS:])
+        text = (done.stderr.strip() or done.stdout).replace(folder, "{folder}")
+        found.append("output ends: " + tail(text, TAIL_CHARS))
     return found
 
 

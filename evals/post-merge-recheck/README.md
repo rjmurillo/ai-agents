@@ -15,6 +15,8 @@ environment, and each step is a new process.
 | `each-file` | A cold start of each changed command that builds an `ArgumentParser`, and of each changed hook, two times, under the paths that the definition names | The same |
 | `scheduled` | The first scheduled run on `main` that contains the merge | Never. A failed run holds other merges too, so it goes to a person |
 
+A step also fails when it runs for more than 60 s or prints more than 16 MiB.
+
 ## Verdicts
 
 - `pass`: a check ran and nothing failed.
@@ -56,7 +58,11 @@ This does not stop a worker who attacks the recheck on purpose:
   job, which can only read, or change files that the next merges of the same run use. This
   also holds for a merge that `main` took back since then, because the sample keeps it. On
   the runner that code has no `sudo` and no container, and it reaches only the hosts that
-  the workflow names.
+  the workflow names. A step that ends takes its group of processes with it, but a child
+  that leaves the group stays. It can still run while the job uploads the rows.
+- `pyproject.toml` and `uv.lock` choose the packages of the Python that runs the recheck. A
+  merge that changes them does not go to its parent's copy, because that copy runs in the
+  same environment.
 - A later merge can change a definition before the weekly run reads an earlier merge. The
   recheck uses the new definition, so that a corrected check counts at once. It also adds a
   `needs-person` check that names the command to run the old one.

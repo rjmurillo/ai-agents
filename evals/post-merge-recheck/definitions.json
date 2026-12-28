@@ -292,9 +292,9 @@
       "touches": [
         ".github/workflows/drift-detection.yml",
         "build/scripts/detect_agent_drift.py",
-        "scripts/ci/drift_*.py",
-        "scripts/ci/report_advisory_result.py",
-        "scripts/metrics/kill_criteria.py"
+        "scripts/ci/drift_run_detection.py",
+        "scripts/ci/drift_write_summary.py",
+        "scripts/ci/report_advisory_result.py"
       ]
     },
     {
