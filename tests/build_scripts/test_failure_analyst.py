@@ -55,3 +55,11 @@ def test_a_large_pool_needs_a_supplied_draw(path: str) -> None:
         pytest.fail(f"{path} does not require a supplied draw above 25 runs")
     if "draw 25" in text.lower():
         pytest.fail(f"{path} tells the agent to draw its own sample")
+
+
+@pytest.mark.parametrize("path", [p for p in PATHS if "failure-analyst" in p])
+def test_only_a_readable_log_supplies_a_first_cause(path: str) -> None:
+    """An incomplete log can miss the first error, so it cannot name the cause."""
+    text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+    if "trace each readable log's first causal error" not in text:
+        pytest.fail(f"{path} takes a first cause from an incomplete log")
