@@ -147,7 +147,7 @@ Use the `memory-search` skill for search and the `memory` skill for persistence 
 ```text
 mcp__serena__list_memories
 mcp__serena__read_memory
-memory_file_name: "governance/[name from the list]"
+memory_name: "[name from the list]"
 ```
 
 ## Strategic Frameworks

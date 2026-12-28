@@ -182,8 +182,11 @@ def test_copilot_surfaces_name_one_persistence_backend(rel: str) -> None:
     assert "cloudmcp-manager" not in text
     storage = text.split("## Memory Protocol", maxsplit=1)[1]
     storage = storage.split("### Copilot overrides for loaded references", maxsplit=1)[0]
-    assert "mcp__serena__write_memory" in storage
-    assert "mcp__serena__edit_memory" in storage
+    # This grant has no shell, so the guard below the section forbids the Serena
+    # write tools. The section saves through the memory skill.
+    assert storage.count("with the `memory` skill") == 3
+    assert "mcp__serena__write_memory" not in storage
+    assert "mcp__serena__edit_memory" not in storage
     assert "RootCause-{Category}-{NNN}" in storage
     # The references run Claude Code commands. The Copilot body keeps its own.
     assert "scripts/validation/traceability.py --strict" in text

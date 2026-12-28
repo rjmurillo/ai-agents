@@ -409,7 +409,7 @@ Use the `memory-search` skill for search and the `memory` skill for persistence 
 ```text
 mcp__serena__list_memories
 mcp__serena__read_memory
-memory_file_name: "security/[component]"
+memory_name: "security/[component]"
 ```
 
 ## Security Checklist

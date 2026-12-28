@@ -190,9 +190,9 @@ Evaluate the retrospective itself. Write the results into the artifact's closing
 
 Use the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active. Each memory is one Markdown file, so relations go in its `## Relations` list.
 
-- **Create a root cause pattern**: `mcp__serena__write_memory` with `memory_file_name: "retrospective/rootcause-{category}-{nnn}"`. Title it `RootCause-{Category}-{NNN}`. The template is in `diagnosis-and-actions.md`.
-- **Create a skill**: `mcp__serena__write_memory` with `memory_file_name: "skills/{domain}-{description}"` and content of statement, evidence, and details.
-- **Add an observation**: `mcp__serena__edit_memory` on the existing memory.
+- **Create a root cause pattern**: save it with the `memory` skill as `retrospective/rootcause-{category}-{nnn}`. Title it `RootCause-{Category}-{NNN}`. The template is in `diagnosis-and-actions.md`.
+- **Create a skill**: save it with the `memory` skill as `skills/{domain}-{description}`, with the statement, evidence, and details.
+- **Add an observation**: update the existing memory with the `memory` skill.
 
 > **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the read tool.
 
