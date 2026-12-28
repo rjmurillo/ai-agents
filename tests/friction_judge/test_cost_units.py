@@ -10,7 +10,7 @@ import pytest
 
 from scripts.factory.loop_queue import missing_fields, parse_finding
 from scripts.friction_judge import __main__ as judge_cli
-from scripts.friction_judge import cycle, findings, scorers
+from scripts.friction_judge import findings, scorers
 from scripts.friction_judge.findings import Cost, issue_body
 from scripts.friction_judge.github_io import REPO_ROOT
 from tests.factory.factory_helpers import JUDGE
@@ -124,7 +124,7 @@ def test_a_finding_with_a_unit_the_loop_does_not_know_is_refused() -> None:
         findings.Finding.from_dict(fields)
 
 
-def _write_session(path: Path, *stamps: str) -> None:
+def _write_session(path: Path, *stamps: str, **extra: str) -> None:
     # Each stamp is one assistant message that costs SAMPLE_TOKENS.
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = [
@@ -132,6 +132,7 @@ def _write_session(path: Path, *stamps: str) -> None:
             "type": "assistant",
             "timestamp": stamp,
             "message": {"id": f"{path.stem}-{stamp}", "usage": {"input_tokens": SAMPLE_TOKENS}},
+            **extra,
         }
         for stamp in stamps
     ]
@@ -140,7 +141,8 @@ def _write_session(path: Path, *stamps: str) -> None:
 
 def test_sampled_tokens_cover_the_window_and_the_subagents(tmp_path: Path) -> None:
     session = tmp_path / "s.jsonl"
-    _write_session(session, "2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z")
+    before, inside, after = "2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z", WINDOW[1]
+    _write_session(session, before, inside, after)
     _write_session(tmp_path / "s" / "subagents" / "agent-1.jsonl", "2026-12-12T01:00:00Z")
     [row] = scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER)
     expect_equal(row["session_tokens"], 2 * SAMPLE_TOKENS)
@@ -151,6 +153,12 @@ def test_a_session_with_no_measured_tokens_is_not_sampled(tmp_path: Path) -> Non
     _write_session(session, "2026-12-10T00:00:00Z")
     expect_equal(scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER), [])
     expect_equal(list(tmp_path.glob("*.txt")), [])
+
+
+def test_history_that_a_resumed_session_repeats_is_not_measured_again(tmp_path: Path) -> None:
+    session = tmp_path / "s.jsonl"
+    _write_session(session, "2026-12-12T00:00:00Z", forkedFrom="source")
+    expect_equal(scorers.write_samples([(session, "random")], tmp_path, *WINDOW, SCORER), [])
 
 
 def test_the_cli_names_what_is_wrong_with_the_blueprint(
@@ -173,13 +181,14 @@ def test_the_cli_names_what_is_wrong_with_the_blueprint(
     expect(bool(error["details"]), "the error has no details")
 
 
-def test_the_cli_reports_an_unknown_unit_and_exits_1(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+def test_a_findings_file_with_an_unknown_unit_exits_1_and_says_what_to_do(
+    capsys: pytest.CaptureFixture[str], run_dir: Path
 ) -> None:
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise findings.CostUnitError("k:unit", "mystery_events")
-
-    monkeypatch.setattr(cycle, "file_findings", refuse)
-    code = judge_cli.main(["file", "--run-dir", str(tmp_path)])
-    expect_equal(code, 1)
-    expect("mystery_events" in capsys.readouterr().err, "the error names no unit")
+    path = run_dir / "findings.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["findings"][0]["cost"]["unit"] = "mystery_events"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    expect_equal(judge_cli.main(["file", "--run-dir", str(run_dir), "--dry-run"]), 1)
+    error = capsys.readouterr().err
+    expect("mystery_events" in error, "the error names no unit")
+    expect("run scan again in a new run directory" in error, "the error names no way out")

@@ -77,7 +77,11 @@ def slug(text: str, limit: int = 48) -> str:
 
 
 class Cost(NamedTuple):
-    """A measured cost. ``tokens`` is the token-denominated part, when measured."""
+    """A measured cost.
+
+    ``tokens`` is the token-denominated part, when measured. The abort rule compares it
+    with the scan cost, so a ``session_tokens`` upper bound leaves it unset.
+    """
 
     unit: str
     value: float
@@ -123,6 +127,11 @@ def loop_cost_units() -> frozenset[str]:
         The keys of ``config.judge_format.cost_units``.
     """
     return frozenset(load_blueprint(DEFAULT_BLUEPRINT)["config"]["judge_format"]["cost_units"])
+
+
+def _require_loop_unit(key: str, cost: Cost) -> None:
+    if cost.unit not in loop_cost_units():
+        raise CostUnitError(key, cost.unit)
 
 
 def _counts_problem(counts: dict[str, float]) -> str:
@@ -203,8 +212,7 @@ class Finding:
         count_problem = _counts_problem(fields["counts"])
         if count_problem:
             raise FindingCountsError(fields["key"], count_problem)
-        if fields["cost"].unit not in loop_cost_units():
-            raise CostUnitError(fields["key"], fields["cost"].unit)
+        _require_loop_unit(fields["key"], fields["cost"])
         self.key = fields["key"]
         self.friction_class = fields["friction_class"]
         self.title = scrub_home(fields["title"])

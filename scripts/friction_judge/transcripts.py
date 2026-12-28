@@ -131,13 +131,18 @@ def _assistant_message(record: JsonObject) -> JsonObject:
     return message if record.get("type") == "assistant" and isinstance(message, dict) else {}
 
 
-def _measured_tokens(path: Path, since: str) -> int | None:
+def _measured_tokens(path: Path, since: str, until: str = "") -> int | None:
     # None when no assistant usage row counts: a measured zero and no measurement differ.
+    # A row that a resumed session repeats counts in the source session's file only.
     seen: set[str] = set()
     total = 0
     for record in iter_records(path):
         stamp = record.get("timestamp")
+        if "forkedFrom" in record:
+            continue
         if since and (not isinstance(stamp, str) or stamp < since):
+            continue
+        if until and (not isinstance(stamp, str) or stamp >= until):
             continue
         message = _assistant_message(record)
         usage = message.get("usage")
@@ -161,19 +166,21 @@ def session_tokens(path: Path, since: str = "") -> int:
     return _measured_tokens(path, since) or 0
 
 
-def run_tokens(session_file: Path, since: str = "") -> int | None:
+def run_tokens(session_file: Path, since: str = "", until: str = "") -> int | None:
     """Tokens of one run: the session transcript plus its subagent transcripts.
+
+    With ``until``, only records before that ISO timestamp count.
 
     Returns:
         The session total plus the total of each subagent transcript, or None
-        when no assistant usage row at or after ``since`` exists in any of them.
+        when no assistant usage row of its own in that span exists in any of them.
         None means unmeasured, which differs from a measured zero.
     """
     subagents = session_file.with_suffix("") / "subagents"
     files = [session_file]
     if subagents.is_dir():
         files += sorted(subagents.glob("*.jsonl"))
-    parts = [tokens for f in files if (tokens := _measured_tokens(f, since)) is not None]
+    parts = [tokens for f in files if (tokens := _measured_tokens(f, since, until)) is not None]
     return sum(parts) if parts else None
 
 

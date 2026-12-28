@@ -232,10 +232,12 @@ def write_samples(
         The brief rows, one per written session.
     """
     rows: list[SampleRow] = []
-    for path, reason in samples:
-        tokens = run_tokens(path, start)
-        if tokens is None:
-            continue
+    measured = [
+        (path, reason, tokens)
+        for path, reason in samples
+        if (tokens := run_tokens(path, start, end)) is not None
+    ]
+    for path, reason, tokens in measured:
         thread = _THREAD_RE.search(path.parent.name)
         out = run_dir / f"session-{path.stem}.txt"
         text, first, last = condense(path, start, end)

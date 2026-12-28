@@ -28,10 +28,13 @@ follows the verdict's waste source:
 - An incident whose sessions name two or more attempt sources files their sum as
   `retries`. An incident with any other source files `session_tokens`.
 - `session_tokens` is the fresh tokens (input, output, and cache write) of the sessions
-  that show the waste, subagents included, from the start of the scan window. It counts
-  all the work of those sessions, so it is an upper bound on the waste. A session with
-  no measured tokens in the window is not sampled.
+  that show the waste, subagents included, inside the transcript window. History that a
+  resumed session repeats counts in its source session only. The number covers all the
+  work of those sessions, so it is an upper bound on the waste, and the abort rule does
+  not count it as measured friction.
+- A session with no measured tokens in the window is left out of the sample, and no
+  other session takes its place.
 - The event count stays in the `waste_events` evidence line.
 
-Issues filed before 2026-12-28 record `session_tokens` without the subagents and without
-the window start.
+An issue filed before this page existed can show `session_tokens` that leave out the
+subagents, include work outside the window, or read 0 for an unmeasured session.
