@@ -149,6 +149,7 @@ class TestVerdicts:
             ("scripts", "docs/scripts/note.md"),
             ("scripts.tool", "skill/scripts/tool.py"),
             ("openai", "docs/openai/old.md"),
+            ("openai", "docs/openai"),
         ],
     )
     def test_an_unrelated_deletion_does_not_make_a_missing_module_its_fault(

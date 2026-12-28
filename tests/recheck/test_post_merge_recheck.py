@@ -146,6 +146,11 @@ class TestCommand:
         assert [item["verdict"] for item in found] == ["error", "fail"]
         assert "0 of 1 passed" in page.read_text(encoding="utf-8")
 
+    def test_the_note_of_an_error_holds_no_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GH_TOKEN", "odd.token-shape_8520")
+        note = command.empty_row(Merge(1, "a" * 40, "t"), "error", "x odd.token-shape_8520")["note"]
+        assert "odd.token-shape_8520" not in note
+
     def test_an_error_of_the_parent_s_copy_is_not_a_green_run(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
