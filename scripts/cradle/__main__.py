@@ -71,6 +71,17 @@ def _private_place(name: str) -> Path:
     return Path(tempfile.mkdtemp(prefix="cradle-")) / name
 
 
+def _write_new(write: Callable[[Path], None], place: Path) -> None:
+    """Claim a path that does not exist, then write to it. An older record stays whole."""
+    place.parent.mkdir(parents=True, exist_ok=True)
+    place.touch(exist_ok=False)
+    try:
+        write(place)
+    except BaseException:
+        place.unlink()
+        raise
+
+
 def _write_first(write: Callable[[Path], None], places: Sequence[Callable[[], Path]]) -> Path:
     """Write to the first place that takes it. A place is made only when its turn comes.
 
@@ -83,7 +94,7 @@ def _write_first(write: Callable[[Path], None], places: Sequence[Callable[[], Pa
     for find_place in places:
         try:
             place = find_place()
-            write(place)
+            _write_new(write, place)
         except OSError as exc:
             print(f"cannot keep the record: {exc}", file=sys.stderr)
         else:

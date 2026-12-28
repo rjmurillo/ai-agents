@@ -102,6 +102,25 @@ def test_ctrl_c_during_a_run_still_writes_the_record(
     expect_equal((seen, load(tmp_path / "one.json")), ([True], make_record()))
 
 
+@pytest.mark.parametrize("status", ["completed", "odd"])
+def test_a_record_that_came_first_is_never_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    out = tmp_path / "one.json"
+    taken = out if status == "completed" else out.with_suffix(".invalid.json")
+
+    def run_beside_another(*_: str) -> Record:
+        taken.write_text("paid", encoding="utf-8")
+        return make_record(status=status)
+
+    monkeypatch.setattr(cli, "run_scenario", run_beside_another)
+    monkeypatch.setattr(cli, "SCRATCH", tmp_path / "spare")
+    cli.main(["run", KNOWN, "--out", str(out)])
+    names = sorted(path.name for path in tmp_path.rglob("*.json"))
+    expect_equal(taken.read_text(encoding="utf-8"), "paid")
+    expect_equal(names, sorted([taken.name, taken.name.replace("one", "one-baseline-1")]))
+
+
 def never_run(*_: str) -> Record:
     message = "the run started"
     raise AssertionError(message)
