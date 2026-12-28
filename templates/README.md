@@ -45,7 +45,7 @@ This concept aligns with [GitHub MCP Server toolsets](https://github.blog/change
 |---------|-------|---------|
 | `editor` | vscode, read, edit, search | architect, critic, and other agents |
 | `executor` | vscode, execute, read, edit, search | orchestrator, implementer, qa, devops |
-| `knowledge` | cloudmcp-manager/\*, serena/\*, memory | Most agents |
+| `knowledge` | serena/\*, memory | Most agents |
 | `github-research` | 7 GitHub search/read tools | analyst |
 | `github-oversight` | 6 GitHub issue/PR/workflow tools | orchestrator |
 | `github-code` | 8 GitHub repo management tools | implementer |
@@ -194,7 +194,6 @@ The pre-commit hook regenerates only after an edit to `agents/*.shared.md` or `p
      - $toolset:executor
      - web
      - $toolset:github-research
-     - cloudmcp-manager/*
      - serena/*
    ---
    ```
@@ -248,7 +247,7 @@ The script compares semantic content in key sections while ignoring platform-spe
 **Ignored (Platform-Specific):**
 
 - Claude Code Tools section
-- Tool invocation syntax (`mcp__cloudmcp-manager__*` vs `cloudmcp-manager/*`)
+- Tool invocation syntax (`mcp__serena__*` vs `serena/*`)
 - Frontmatter format differences
 - Handoff syntax (`/agent` vs `#runSubagent`)
 
@@ -314,7 +313,6 @@ tools_copilot:
   - $toolset:editor
   - web
   - perplexity/*
-  - cloudmcp-manager/*
   - serena/*
 ---
 ```
@@ -328,7 +326,7 @@ tools_copilot:
 - `## Core Mission` - Primary objective
 - `## Key Responsibilities` - Numbered list
 - `## Constraints` - What the agent should NOT do
-- `## Memory Protocol` - cloudmcp-manager usage
+- `## Memory Protocol` - `memory` skill and Serena usage
 - `## Handoff Options` - When to hand off to other agents
 
 See `agents/analyst.shared.md` for a complete example.

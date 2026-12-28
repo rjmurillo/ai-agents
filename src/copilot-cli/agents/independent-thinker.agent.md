@@ -9,7 +9,6 @@ tools:
   - web
   - cognitionai/deepwiki/*
   - perplexity/*
-  - cloudmcp-manager/*
   - serena/*
 role: strategic
 ---

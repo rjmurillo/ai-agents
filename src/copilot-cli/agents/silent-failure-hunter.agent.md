@@ -16,7 +16,6 @@ tools:
   - cognitionai/deepwiki/*
   - context7/*
   - perplexity/*
-  - cloudmcp-manager/*
   - serena/*
 role: executor
 ---

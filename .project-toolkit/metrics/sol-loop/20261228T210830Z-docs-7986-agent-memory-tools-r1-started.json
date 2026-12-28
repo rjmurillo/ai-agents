@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "docs/7986-agent-memory-tools",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "686fc0315d74e8acf9fade7cda5cb31c8a2565f908e79f91401a6a3e38a12297",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "ce37e69fa12b3737652c376cd9a650d908af2cd1",
+  "key": "docs/7986-agent-memory-tools",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T21:08:30Z",
+  "verdict": ""
+}
