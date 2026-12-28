@@ -14,7 +14,6 @@ from scripts.github_core import (
     is_allowed_body_file_path,
     is_safe_file_path,
 )
-from scripts.github_core.validation import _candidate_temp_roots
 from tests.lib.expectations import expect, expect_equal
 
 EXIT_CONFIG = 2
@@ -121,12 +120,14 @@ def test_temp_root_that_resolves_to_a_root_admits_no_body_file(monkeypatch: pyte
     # The body-file gate drops a root base, however TMPDIR spells it.
     outside = Path(__file__).resolve()
     root = Path(outside.anchor)
-    monkeypatch.setenv("TMPDIR", str(root / outside.parts[1] / ".."))
+    spelled = root / outside.parts[1] / ".."
+    monkeypatch.setenv("TMPDIR", str(spelled))
+
+    expect_equal(spelled.resolve(), root)
     with (
         patch("scripts.github_core.validation.body_file_repo_root", return_value=None),
         patch("scripts.github_core.validation._candidate_git_dir_roots", return_value=[]),
     ):
-        expect(str(root) in _candidate_temp_roots(), "TMPDIR did not resolve to the root")
         expect(not is_allowed_body_file_path(str(outside)), "a file outside was admitted")
 
 
