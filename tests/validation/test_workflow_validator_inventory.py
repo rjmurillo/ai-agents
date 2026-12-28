@@ -32,7 +32,12 @@ def _observe(run: Any, tmp_path: Path) -> inventory.Observed:
 def test_a_crash_after_the_base_lookup_is_reported(query: list[str], tmp_path: Path) -> None:
     def gate(repo_root: Path, _args: argparse.Namespace) -> bool:
         base = subprocess.run(
-            ["/usr/bin/git", *query], cwd=repo_root, capture_output=True, text=True
+            ["/usr/bin/git", *query],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if base.stdout.strip():
             raise TypeError("crash after the lookup")
