@@ -193,8 +193,8 @@ def test_the_caller_hears_when_to_call_again(tmp_path: Path) -> None:
         caller.sendall(raw_call(extra=b"Content-Type: application/json; charset=utf-7\r\n"))
         link = server.accept()[0]
         sent = link.recv(65536).decode()
-        link.sendall(b"HTTP/1.1 429 Slow\r\nRetry-After: 7\r\nX-Other: 1\r\n\r\n{}")
+        link.sendall(b"HTTP/1.1 429 Slow\r\nRetry-After: 7\r\n X-Fold: 1\r\nX-Other: 1\r\n\r\n{}")
         link.close()
         seen = answer.read().decode()
-    expect("\r\nRetry-After: 7\r\n" in seen and "X-Other" not in seen, seen)
+    expect("\r\nRetry-After: 7 X-Fold: 1\r\n" in seen and "X-Other" not in seen, seen)
     expect("utf-7" not in sent and "Content-Type: application/json\r\n" in sent, sent)

@@ -24,10 +24,16 @@ import threading
 from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, NamedTuple
-from urllib.parse import urlsplit
 
 from scripts.cradle.lost_time import LostTime
-from scripts.cradle.request_filter import MESSAGES, TOKEN_WEIGHTS, is_plain, price, refusal
+from scripts.cradle.request_filter import (
+    TARGETS,
+    TOKEN_WEIGHTS,
+    is_message,
+    is_plain,
+    price,
+    refusal,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -371,7 +377,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def handle_call(self) -> None:
         body, log, headers = self._body(), self.server.log, self._passed_headers()
-        is_message = False
+        wants_reply = False
         if body is None or "Transfer-Encoding" in self.headers:
             reason: str | None = "the body has no usable length"
         elif not is_plain("".join(headers.values())):
@@ -380,14 +386,14 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             with self.server.parsing:
                 reason = refusal(self.command, self.path, body)
-                is_message = not reason and urlsplit(self.path).path == MESSAGES
-                model, cost = price(body) if is_message else ("", 0.0)
+                wants_reply = not reason and is_message(self.path)
+                model, cost = price(body) if wants_reply else ("", 0.0)
         if reason or body is None:
             log.refuse(self.command, self.path, reason or "")
             self._answer(403, reason or "")
             return
-        row = log.admit(model, cost) if is_message else None
-        if row is None and (is_message or not log.admit_count()):
+        row = log.admit(model, cost) if wants_reply else None
+        if row is None and (wants_reply or not log.admit_count()):
             self._answer(403, "this run used all its model calls")
             return
         self._forward(body, headers, row)
@@ -399,8 +405,7 @@ class _Handler(BaseHTTPRequestHandler):
             "Accept-Encoding": "identity",
             "Content-Type": BODY_TYPE,
         }
-        url = urlsplit(self.path)
-        target = f"{up.path}{url.path}?{url.query}" if url.query else f"{up.path}{url.path}"
+        target = f"{up.path}{TARGETS[self.path]}"
         link = http.client.HTTPConnection(up.host, up.port, timeout=UPSTREAM_TIMEOUT_SECONDS)
         reply, status = Reply(), 502
         try:
@@ -443,7 +448,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(answer.status)
         for name, default in REPLY_HEADERS.items():
             if value := answer.getheader(name, default):
-                self.send_header(name, value)
+                # A folded header holds a line break, and ``send_header`` would pass it on.
+                self.send_header(name, value.replace("\r", "").replace("\n", ""))
         self.end_headers()
         for chunk in _chunks(answer, reply):
             self._hear(row)

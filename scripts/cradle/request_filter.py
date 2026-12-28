@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -17,7 +16,13 @@ if TYPE_CHECKING:
     from scripts.friction_judge.schema import JsonValue
 
 MESSAGES = "/v1/messages"
-ALLOWED_PATHS = frozenset({MESSAGES, f"{MESSAGES}/count_tokens"})
+#: The only targets that Claude Code uses. The proxy sends the value and never the text
+#: of the worker, so a worker cannot change the address of a call.
+TARGETS = {
+    f"{path}{query}": f"{path}{query}"
+    for path in (MESSAGES, f"{MESSAGES}/count_tokens")
+    for query in ("", "?beta=true")
+}
 #: A tool without a type, or with this one, runs in the worker's own process.
 CLIENT_TOOL_TYPES = (None, "custom")
 #: Content that is in the request itself. "url" and "file" make the provider fetch it.
@@ -157,18 +162,21 @@ def is_plain(text: str) -> bool:
     return text.isascii() and text.isprintable()
 
 
+def is_message(target: str) -> bool:
+    """
+    Returns:
+        Whether a target that may pass asks for a reply, and does not only count tokens.
+    """
+    return target.partition("?")[0] == MESSAGES
+
+
 def refusal(method: str, target: str, body: bytes) -> str | None:
     """Judge one request.
 
     Returns:
         Why the request may not leave the sandbox, or None when it may.
     """
-    try:
-        url = urlsplit(target)
-    except ValueError:
-        return "the target is not a URL"
-    strange = url.scheme or url.netloc or "#" in target or not is_plain(target)
-    if method != "POST" or strange or url.path not in ALLOWED_PATHS:
+    if method != "POST" or target not in TARGETS:
         return "only message calls may leave the sandbox"
     try:
         # ``loads`` would guess UTF-16 from bytes, and the gateway might not.
@@ -181,7 +189,7 @@ def refusal(method: str, target: str, body: bytes) -> str | None:
     longest = call.get("max_tokens")
     # ``true`` passes as 1, and that is what it would cost.
     whole = isinstance(longest, int)
-    if url.path == MESSAGES and not (whole and 0 < longest <= MAX_REPLY_TOKENS):
+    if is_message(target) and not (whole and 0 < longest <= MAX_REPLY_TOKENS):
         return "max_tokens must be a whole number that a model can reach"
     return next((reason[:MAX_REASON] for reason in _outside_work(call)), None)
 

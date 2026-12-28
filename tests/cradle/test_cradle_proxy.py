@@ -31,6 +31,7 @@ CALL: Record = {
 }
 GATEWAY_KEY = "real-gateway-token"
 BODY = json.dumps(CALL).encode()
+COUNT = "/v1/messages/count_tokens?beta=true"
 
 
 def with_block(block: Record) -> Record:
@@ -41,7 +42,7 @@ def refuse(call: JsonValue) -> str | None:
     return refusal("POST", "/v1/messages", json.dumps(call).encode())
 
 
-@pytest.mark.parametrize("target", ["/v1/messages", "/v1/messages?beta=true"])
+@pytest.mark.parametrize("target", ["/v1/messages", "/v1/messages?beta=true", COUNT])
 def test_a_plain_model_call_may_pass(target: str) -> None:
     expect_equal(refusal("POST", target, json.dumps(CALL).encode()), None)
 
@@ -67,6 +68,8 @@ def test_each_field_that_claude_code_sends_may_pass() -> None:
         ("POST", "/v1/messages#/../models"),
         ("POST", "/v1/messages#"),
         ("POST", "//[x"),
+        ("POST", "/v1/messages?beta=true&x=1"),
+        ("POST", "/v1/messages?"),
     ],
 )
 def test_no_other_path_or_method_may_pass(method: str, target: str) -> None:
