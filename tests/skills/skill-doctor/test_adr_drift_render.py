@@ -441,6 +441,14 @@ def test_a_history_finding_renders_its_commit_and_subject(tmp_path, capsys):
     assert "c" * 10 + " refactor: drop &lt;old&gt; path" in html and "c" * 11 not in html
 
 
+def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys):
+    _scan_file(tmp_path, [None])
+
+    code, html, err = _run(tmp_path, _adr_only(), capsys)
+
+    assert code == 2 and html == "" and "non-object finding" in err
+
+
 def test_a_decision_log_candidate_shows_its_source_file(tmp_path, capsys):
     candidate = {
         **_bootstrap_candidate(),
