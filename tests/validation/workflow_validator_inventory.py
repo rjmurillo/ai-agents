@@ -31,6 +31,7 @@ from typing import Any
 
 import yaml
 
+from scripts.validation.evidence import coerce_outcome, pre_pr_policy
 from scripts.validation.tracked_paths import clear_tracked_path_cache
 
 _SCRIPT_TOKEN = re.compile(r"scripts/validation/([A-Za-z0-9_]+)\.py")
@@ -134,6 +135,7 @@ class Observed:
 
 _TEXT_KEYS = ("text", "encoding", "errors", "universal_newlines")
 _TRACKED_FILE = "scripts/__init__.py"
+_ENVELOPE_VALIDATOR = "validate_skill_output.py"
 
 
 def _stdout_for(argv: Any, kwargs: dict[str, Any]) -> Any:
@@ -191,6 +193,9 @@ def _spawn_recorder(spawned: list[Any]) -> Iterator[None]:
 
     def run(argv: Any, *_: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
         spawned.append(argv)
+        if _argv_text(argv).endswith(_ENVELOPE_VALIDATOR):
+            # Its gate feeds it a malformed envelope and needs to see it refused.
+            return subprocess.CompletedProcess(argv, 1, "Error.Type", "")
         stdout = _stdout_for(argv, kwargs)
         return subprocess.CompletedProcess(argv, 0, stdout, type(stdout)())
 
@@ -270,6 +275,7 @@ def observe_gates(
 ) -> Observed:
     """Run each gate under the recorders and attribute what ran to that gate."""
     observed = Observed()
+    policy = pre_pr_policy()
     for name, run in gates:
         spawned: list[Any] = []
         executed: set[str] = set()
@@ -279,11 +285,11 @@ def observe_gates(
             except BaseException as error:  # a gate may exit or raise
                 observed.errors[name] = f"{type(error).__name__}: {error}"
                 verdict = None
-        # Every script exits 0 here, so a gate that only wraps one must pass. A gate
-        # that judges the tree in process is left out: a content defect fails it.
+        # Every script reports success here, so a gate that only wraps one must pass. A
+        # gate that judges the tree in process is left out: a content defect fails it.
         if (
-            (verdict in (False, None) or getattr(verdict, "state", None) == "FAIL")
-            and name not in observed.errors
+            name not in observed.errors
+            and not policy.accepts(coerce_outcome(name, verdict))
             and any(map(_starts_python, spawned))
         ):
             observed.failed.add(name)

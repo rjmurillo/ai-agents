@@ -188,7 +188,7 @@ def test_the_gate_sweep_observes_gates_run(observed: inventory.Observed) -> None
 
 def test_every_gate_runs_without_an_exception(observed: inventory.Observed) -> None:
     """The runner tests stub every gate, so this sweep is what catches a broken one (#7859)."""
-    assert (observed.errors, observed.failed) == ({}, {"Skill Output Envelope"})
+    assert (observed.errors, observed.failed) == ({}, set())
 
 
 def test_exemptions_are_not_stale(

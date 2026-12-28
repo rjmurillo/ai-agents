@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "test/7859-stub-gates-by-default",
+  "completes": "20261228T051602Z-test-7859-stub-gates-by-default-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 0
+  },
+  "critic_sha256": "917a3a392a3c47ea89bda0b1644cd2877c143ff11a27b5acf50ffb683edb3ac4",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "[tests/validation/workflow_validator_inventory.py:285] The sweep misses wrapper regressions that return `CheckOutcome.unknown(...)`, even though the runner blocks on `UNKNOWN`",
+        "file": "",
+        "fix": "coerce verdicts with the runner\u2019s `coerce_outcome` helper and flag outcomes rejected by its policy.",
+        "id": "S1",
+        "line": null,
+        "repro": "add `CheckOutcome.unknown(\"gate\", reason=REASON_MALFORMED_OUTPUT)` with expected `{\"gate\"}` to `test_a_wrapper_that_does_not_pass_is_reported`. I ran the equivalent probe and got `failed=set()`",
+        "severity": "blocker"
+      },
+      "reason": "missing-file"
+    },
+    {
+      "finding": {
+        "claim": "[tests/validation/test_pre_pr_covers_workflow_validators.py:191] The expected `Skill Output Envelope` failure masks any other non-raising failure from that gate",
+        "file": "",
+        "fix": "make the recorder return exit 1 and an `Error.Type` diagnostic for the malformed-envelope probe, then require an empty failure set.",
+        "id": "S2",
+        "line": null,
+        "repro": "simulate `find_problems` returning an additional producer contract violation. The gate still returns `False` and the asserted set stays the same",
+        "severity": "should"
+      },
+      "reason": "missing-file"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "9cc1d25767ba7f2ab62a138c1558d95238d5af0f",
+  "key": "test/7859-stub-gates-by-default",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T05:17:48Z",
+  "verdict": "CHANGES"
+}
