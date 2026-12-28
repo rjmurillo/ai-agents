@@ -385,6 +385,10 @@ def _new_gate_results(monkeypatch: pytest.MonkeyPatch, failing: str) -> dict[str
         "_changed_paths_since_base",
         lambda _root, _label: ["templates/agents/analyst.shared.md"],
     )
+    # Without node_modules the duplicate-code gate is BLOCKED before it runs anything.
+    monkeypatch.setattr(
+        checks_ci_parity.check_duplicate_code, "resolve_runner", lambda _root: Path("jscpd")
+    )
     gates = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
     with redirect_stdout(io.StringIO()):
         return {name: bool(gates[name].run(REPO_ROOT, argparse.Namespace())) for name in _NEW_GATES}
