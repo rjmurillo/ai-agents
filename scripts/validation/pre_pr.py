@@ -75,7 +75,6 @@ from checks_ci_parity import (
     validate_agent_registry,
     validate_agent_skill_discriminator,
     validate_dependency_drift,
-    validate_duplicate_code,
     validate_hook_contracts,
     validate_import_boundaries,
     validate_passive_context_budget,
@@ -111,6 +110,7 @@ from checks_dash import (
     _print_dash_violations,
     validate_dash_prohibition,
 )
+from checks_duplicate_code import validate_duplicate_code
 from checks_plugin import (
     validate_colocated_skill_tests,
     validate_copilot_agent_frontmatter,
