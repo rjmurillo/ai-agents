@@ -96,7 +96,9 @@ def test_axis_selection_precedes_the_local_axes(path: str) -> None:
 def test_a_local_fail_skips_every_model_axis(path: str) -> None:
     text = (REPO_ROOT / path).read_text(encoding="utf-8")
     step = _steps(text)[_local_axis_step(text)]
-    fail = step.split("**Any `FAIL`**", 1)[1].split("**`PASS`, `WARN`, or `UNKNOWN`**", 1)[0]
+    fail = step.split("**Any `FAIL`** (counted, after round 1)", 1)[1].split(
+        "**`PASS`, `WARN`, or `UNKNOWN`**", 1
+    )[0]
     assert "short-circuit" in fail
     assert "finish the local axes" in fail
     assert "as on a Stage-1 `CRITICAL_FAIL`" in fail
@@ -129,7 +131,7 @@ def test_the_no_subagent_paths_keep_the_order() -> None:
         encoding="utf-8"
     )
     assert "Run the step 1c local axes first" in text
-    assert "When none returns `FAIL`, run the Stage-1 `spec-compliance` axis" in text
+    assert "When none returns a counted `FAIL`" in text
     assert "The step 5 local axes" not in text
 
 
@@ -137,4 +139,4 @@ def test_a_later_round_counts_local_findings_before_it_stops() -> None:
     path = REPO_ROOT / "src/claude/skills/review/resources/frozen-finding-contract.md"
     text = path.read_text(encoding="utf-8")
     assert "Check each local finding before you short-circuit." in text
-    assert "whose findings are all flagged notes does not" in text
+    assert "whose findings are all flagged notes does not: record that axis as `PASS`" in text
