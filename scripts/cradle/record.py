@@ -6,7 +6,9 @@ a grader decides that, so ``completed`` with a wrong diff is a normal record.
 
 from __future__ import annotations
 
+import base64
 import json
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
@@ -28,6 +30,8 @@ SCHEMA_VERSION = 1
 NO_EXIT_CODE = frozenset({"not_applicable", "unknown"})
 #: Objects with a value that can be null.
 OBJECTS = ("subject", "inputs", "result", "usage")
+TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+HTTP_OK = 200
 #: Rows where a null is explained in the row or by the run's own reason for all rows.
 ROW_LISTS = ("requests", "compactions")
 
@@ -67,6 +71,7 @@ def _action_problems(actions: list[Record]) -> Iterator[str]:
     ids = [action["id"] for action in actions]
     if len(ids) != len(set(ids)):
         yield "two actions share one id"
+    actors = {"main"}
     for position, action in enumerate(actions):
         label = f"actions[{position}]"
         if action["index"] != position:
@@ -75,11 +80,57 @@ def _action_problems(actions: list[Record]) -> Iterator[str]:
             yield f"{label}: exit_code and exit_code_source disagree"
         if action["exit_code_source"] == "inferred" and action["exit_code"] != 0:
             yield f"{label}: only the exit code 0 can be inferred"
+        if action["exit_code_source"] == "inferred" and action["is_error"]:
+            yield f"{label}: a failed action has no inferred exit code"
         shown = {action["denied"], action["denied_by"] != "none", bool(action["denied_evidence"])}
         if len(shown) > 1:
             yield f"{label}: denied, denied_by, and denied_evidence disagree"
-        if action["actor"] not in {"main", *ids}:
-            yield f"{label}: no action started the actor {action['actor']}"
+        if action["actor"] not in actors:
+            yield f"{label}: no earlier action started the actor {action['actor']}"
+        actors.add(action["id"])
+
+
+def _time_problems(record: Record) -> Iterator[str]:
+    times = []
+    for name in ("started_at", "ended_at"):
+        try:
+            times.append(datetime.fromisoformat(record[name]))
+        except ValueError as exc:
+            yield f"{name} is not a real time: {exc}"
+    if times != sorted(times):
+        yield "ended_at is before started_at"
+
+
+def _diff_problems(result: Record) -> Iterator[str]:
+    if result["diff"] is None or result["diff_encoding"] != "base64":
+        return
+    try:
+        base64.b64decode(result["diff"], validate=True)
+    except ValueError as exc:
+        yield f"result.diff is not base64: {exc}"
+
+
+def _usage_problems(record: Record) -> Iterator[str]:
+    answered = [row for row in record["requests"] if row["http_status"] == HTTP_OK]
+    for name in TOKEN_FIELDS:
+        counts = [row[name] for row in answered]
+        total = record["usage"][name]
+        if total is None or not counts or None in counts:
+            continue
+        if total != sum(counts):
+            yield f"usage.{name} is {total}, and the answered requests add up to {sum(counts)}"
+
+
+def _number_problems(record: Record) -> Iterator[str]:
+    """Find a number that JSON lacks. The schema takes NaN, and 1e400 loads as Infinity.
+
+    Yields:
+        The error of the JSON writer.
+    """
+    try:
+        json.dumps(record, allow_nan=False)
+    except (ValueError, RecursionError) as exc:
+        yield f"the record has no form in JSON: {exc}"
 
 
 def problems(record: JsonValue) -> list[str]:
@@ -100,8 +151,10 @@ def problems(record: JsonValue) -> list[str]:
     found += [f"{path} is null and unmeasured gives no reason" for path in sorted(nulls - reasons)]
     found += [f"unmeasured names {path}, which is not null" for path in sorted(reasons - nulls)]
     found += _action_problems(checked["actions"])
-    if checked["ended_at"] < checked["started_at"]:
-        found.append("ended_at is before started_at")
+    found += _diff_problems(checked["result"])
+    found += _time_problems(checked)
+    found += _usage_problems(checked)
+    found += _number_problems(checked)
     return found
 
 

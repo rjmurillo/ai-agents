@@ -22,6 +22,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 from scripts.cradle.grade import grade_record, scenario_tests
 from scripts.cradle.record import REPO_ROOT, RecordError, dump, load
 from scripts.cradle.run import MAX_BUDGET_USD, Subject, run_scenario

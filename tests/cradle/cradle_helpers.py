@@ -130,6 +130,10 @@ def make_action(index: int = 0, **changes: JsonValue) -> Record:
     }
 
 
+def make_result(diff: str) -> Record:
+    return {"tree_sha": SHA, "diff": diff, "diff_encoding": "base64", "changed_paths": []}
+
+
 def make_record(**changes: JsonValue) -> Record:
     tokens = {
         "input_tokens": 1,

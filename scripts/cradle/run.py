@@ -11,8 +11,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.cradle.proxy import TOKEN_FIELDS, GatewayLog, serving
-from scripts.cradle.record import REPO_ROOT, SCHEMA_VERSION, Record
+from scripts.cradle.proxy import GatewayLog, serving
+from scripts.cradle.record import HTTP_OK, REPO_ROOT, SCHEMA_VERSION, TOKEN_FIELDS, Record
 from scripts.cradle.sandbox import CradleError, Sandbox, check_sandbox, read_upstream
 from scripts.cradle.stream import read_transcript
 from scripts.cradle.tree import Finished, collect_result, launch, prepare
@@ -33,7 +33,6 @@ MAX_BUDGET_USD = 10.0
 #: So the proxy stops a run at about twice the limit. One dollar bought 283,000 input
 #: tokens or their worth in the first measured run (claude-opus-5-6, 2026-12-28).
 UNITS_PER_USD = 283_000
-HTTP_OK = 200
 #: These two make the provider fetch pages. The proxy refuses them as well.
 WEB_TOOLS = "WebSearch,WebFetch"
 NO_RESULT: Mapping[str, JsonValue] = MappingProxyType(
