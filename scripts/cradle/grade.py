@@ -150,6 +150,9 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Se
 
     Returns:
         Their names. A scenario may list only these.
+
+    Raises:
+        CradleError: The tests did not run with the fix, so the host is at fault or the files.
     """
     with tempfile.TemporaryDirectory(prefix="cradle-check-") as folder:
         scratch = Path(folder)
@@ -159,6 +162,9 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> Se
         export_files(repo, scenario.fix_sha, fix)
         base = run_accept_tests(scenario, None, venv, scratch / "base", repo)
         fixed = run_accept_tests(scenario, fix, venv, scratch / "fixed", repo)
+    if not fixed:
+        message = f"the tests of {scenario.id} give no results with the fix on this host"
+        raise CradleError(message)
     return sorted(
         name
         for name, outcome in fixed.items()

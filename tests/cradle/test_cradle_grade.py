@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
+from scripts.cradle import grade as grade_module
 from scripts.cradle.grade import displaces, grade_record, scenario_tests
 from scripts.cradle.record import STORE, load
 from scripts.cradle.sandbox import CradleError
@@ -162,6 +163,14 @@ def test_a_solution_cannot_displace_a_test_setting(path: str, *, want: bool) -> 
 def test_a_scenario_may_list_only_tests_that_the_fix_turns_green(lab: Lab) -> None:
     found = scenario_tests(lab.scenario, VENV, lab.repo)
     expect_equal(found, ["tests.test_mod::test_add"])
+
+
+def test_a_scenario_check_with_no_results_is_no_answer(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: {})
+    with pytest.raises(CradleError, match="give no results with the fix"):
+        scenario_tests(lab.scenario, VENV, lab.repo)
 
 
 def test_an_infrastructure_error_gets_no_verdict(lab: Lab) -> None:
