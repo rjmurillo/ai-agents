@@ -39,6 +39,7 @@ WINDOW_DAYS = 7
 SCHEMA = "factory-dispatcher-state/v1"
 FIELD = "attempts_per_merged_pr"
 MERGED = "merged"
+OUTCOMES = (MERGED, "abandoned", "stalled")
 FIRST_KINDS = frozenset({"launch", "relaunch"})
 KINDS = FIRST_KINDS | {"nudge"}
 
@@ -137,6 +138,12 @@ def _archive_rows(comments: list[CommentRow], ledger: DispatcherLedger) -> list[
     return rows
 
 
+def _is_entry(row: JsonObject) -> bool:
+    # Older entries omit the newer fields. No entry omits its issue or its outcome.
+    known = row.get("outcome") in OUTCOMES
+    return known and isinstance(row.get("issue"), int) and isinstance(row.get("pr"), int | None)
+
+
 def finished_entries(comments: list[CommentRow], ledger: DispatcherLedger) -> list[JsonObject]:
     """Read the finished entries of the state comment and of every archive comment.
 
@@ -144,8 +151,15 @@ def finished_entries(comments: list[CommentRow], ledger: DispatcherLedger) -> li
 
     Returns:
         The distinct entries.
+
+    Raises:
+        LedgerReadError: a comment or an entry breaks the state contract.
     """
     rows = _state_rows(comments, ledger) + _archive_rows(comments, ledger)
+    broken = next((row for row in rows if not _is_entry(row)), None)
+    if broken is not None:
+        name = f"finished entry for issue {broken.get('issue')!r}"
+        raise LedgerReadError(name, f"needs an issue number, one of {OUTCOMES}, and a numeric pr")
     return list({json.dumps(row, sort_keys=True): row for row in rows}.values())
 
 
