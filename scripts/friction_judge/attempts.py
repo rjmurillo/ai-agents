@@ -8,7 +8,8 @@ This module reads the state comment and the archive comments of that ledger and 
 The ratio covers the ``finished`` entries of the last seven days: every attempt on them,
 abandoned and stalled ones included, over the pull requests they merged. An entry from
 before the ``attempts`` field still took one attempt or more, so it counts as one and the ratio
-is a lower bound. An entry with no end time cannot be placed in a week, so it is left out
+is a lower bound. A merge with no pull request number can count twice, so it marks a lower
+bound too. An entry with no end time cannot be placed in a week, so it is left out
 and counted in ``undated``, which the field prints when it is not zero. It can hide a merge
 as well as attempts, so it does not make the ratio a lower bound.
 
@@ -200,7 +201,9 @@ def count(entries: Iterable[JsonObject], now: datetime) -> AttemptCounts:
         kinds.update(runs.values())
         issues[str(entry.get("issue"))] += len(runs)
         if entry.get("outcome") == MERGED:
-            # Two issues can share one pull request. Without its number, the issue stands in.
+            # Two issues can share one pull request. Without its number, the issue stands in, so
+            # the merges can be too many and the ratio too low.
+            lower_bound = lower_bound or not entry.get("pr")
             merged.add(f"pr {entry['pr']}" if entry.get("pr") else f"issue {entry.get('issue')}")
     total = kinds.total()
     return {

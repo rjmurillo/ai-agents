@@ -212,7 +212,7 @@ How the ledger meets the contract:
   and compact them on write. `failures` keeps the 20 newest entries.
   `finished` keeps every `abandoned` entry and any
   `merged` entry whose issue is open or whose closure cannot be confirmed.
-  It keeps `merged` entries for confirmed closed issues for 14 days, and `stalled` entries while the issue is open and for at least 14 days, because the weekly attempt count reads both and a later run is then a relaunch. If the
+  It keeps `merged` entries for confirmed closed issues for 14 days. It keeps `stalled` entries while the issue is open, and for at least 14 days. The weekly attempt count reads both, and a run after a stall is a relaunch. If the
   new body is still over 60,000 characters, the runner drops `merged` entries
   for confirmed closed issues oldest first, but none that finished in the last seven days. In live mode, when the current
   state exceeds 50,000 characters, move retained finished entries to archive

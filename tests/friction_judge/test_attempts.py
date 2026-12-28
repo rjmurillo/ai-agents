@@ -128,7 +128,14 @@ def test_two_issues_on_one_pull_request_are_one_merge() -> None:
 
 def test_merges_without_a_pull_request_number_count_per_issue() -> None:
     result = counted(entry(1, attempts=runs("launch")), entry(2, attempts=runs("launch")))
-    expect_equal(result["merged"], 2)
+    expect_equal((result["merged"], result["lower_bound"]), (2, True))
+
+
+def test_one_merge_without_a_pull_request_number_marks_a_lower_bound() -> None:
+    known = entry(1, pr=11, attempts=runs("launch", prefix="a"))
+    unknown = entry(2, attempts=runs("launch", prefix="b"))
+    expect(counted(unknown, known)["lower_bound"], "the later merge cleared the marker")
+    expect(counted(known, unknown)["lower_bound"], "the merge without a number is not marked")
 
 
 @pytest.mark.parametrize(
@@ -205,7 +212,7 @@ def test_a_comment_that_is_no_archive_is_ignored() -> None:
 
 
 def test_windows_line_ends_parse() -> None:
-    row = state([entry(1, attempts=runs("launch"))])
+    row = state([entry(1, pr=11, attempts=runs("launch"))])
     row["body"] = row["body"].replace("\n", "\r\n")
     expect_equal(read([row]).text, "attempts_per_merged_pr=1.0(1/1)")
 
