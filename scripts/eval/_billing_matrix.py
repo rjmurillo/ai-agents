@@ -49,6 +49,13 @@ HARNESSES: tuple[str, ...] = ("claude", "codex", "copilot")
 #: operator already holds, reached through that vendor's CLI.
 BILLING_MODES: tuple[str, ...] = ("api", "subscription")
 
+#: Who pays for a run that went through a gateway, such as a local hub: the
+#: account the gateway picks. It is a run-level value, not a third billing mode,
+#: because the same cell runs direct or through a gateway depending on the
+#: environment. `cost_basis` stays the cell's own `requests` for such a run: the
+#: gateway publishes no token price, so there is no dollar figure to quote.
+PAYER_GATEWAY = "gateway"
+
 #: `cost_basis` values. `usd` means a published per-token rate exists and the
 #: report may quote dollars. `requests` means the run spends an allowance
 #: nobody publishes a token price for, so the USD column stays empty rather
@@ -171,9 +178,8 @@ _CELLS: tuple[MatrixCell, ...] = (
             "ANTHROPIC_AUTH_TOKEN (a gateway, such as a local hub) passes "
             "through as a pair and outranks the OAuth token. Half a pair is "
             "stripped, so the OAuth token never leaves for another host. "
-            "eval-prompt-change.py records "
-            "such a run as payer `gateway` with the endpoint "
-            "host, not `subscription`. "
+            f"Each runner records such a run as payer `{PAYER_GATEWAY}` with the "
+            "endpoint host, not `subscription`. "
             "UNVERIFIED: CLI 2.1.273 accepted this exact argv and returned "
             "the documented JSON envelope on 2026-09-16, but the container "
             "that ran it authenticates first-party at list price, so nothing "
@@ -458,7 +464,8 @@ def provider_help_text() -> str:
         "ANTHROPIC_API_KEY). A subscription cell needs that harness CLI "
         "logged in and no API key. "
         "Baseline and variant run on the SAME cell; cross-cell scores are not "
-        "comparable (ADR-058)."
+        "comparable (ADR-058). Payers are not comparable either: one cell run "
+        "direct and through a gateway gives two different `transport.payer` values."
     )
 
 

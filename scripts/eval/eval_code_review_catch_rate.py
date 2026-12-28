@@ -43,7 +43,8 @@ import _code_review_catch_rate_core as core
 import _code_review_catch_rate_report as report
 import _code_review_catch_rate_score as score
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
-from _transport_record import transport_record
+from _billing_matrix import PAYER_GATEWAY
+from _transport_record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/code-review-catch-rate/corpus.json"
@@ -292,21 +293,27 @@ def validate(
 SUBSCRIPTION_PROVIDERS = ("claude-cli", "codex-cli", "copilot-cli")
 
 
-def _cost_note(provider: str) -> str:
-    """Subscription CLIs report no dollar cost; the metered API path is not priced here.
+def _cost_note(provider: str, transport: dict[str, Any] | None, resumed_rows: int = 0) -> str:
+    """Who paid for the calls of this invocation. No dollar figure is computed here.
 
-    A `claude-cli` run through a gateway is not a seat run: the host at
+    `transport` is None when no call ran, so the note names no payer. A
+    `claude-cli` run through a gateway is not a seat run: the host at
     `ANTHROPIC_BASE_URL` decides who pays, so the note names that host.
     """
-    transport = transport_record()
-    if transport["payer"] == "gateway":
-        return (
-            f"{transport['payer']} at {transport['endpoint_host']} decides the bill; "
+    if transport is None:
+        return "no completed model call in this run, so no payer is recorded"
+    if transport["payer"] == PAYER_GATEWAY:
+        note = (
+            f"{PAYER_GATEWAY} at {transport['endpoint_host']} decides the bill; "
             "dollars not reported"
         )
-    if provider in SUBSCRIPTION_PROVIDERS:
-        return "subscription CLI, no metered spend; dollars not reported"
-    return "metered API; dollars not computed by this harness, see output_tokens"
+    elif provider in SUBSCRIPTION_PROVIDERS:
+        note = "subscription CLI, no metered spend; dollars not reported"
+    else:
+        note = "metered API; dollars not computed by this harness, see output_tokens"
+    if resumed_rows:
+        note += f"; covers new calls only, not the {resumed_rows} resumed rows"
+    return note
 
 
 def build_meta(
@@ -318,6 +325,7 @@ def build_meta(
 ) -> dict[str, Any]:
     """`calls` and `output_tokens` count this invocation only; `resumed_rows` were reused."""
     provider = os.environ.get("EVAL_PROVIDER") or "anthropic"
+    transport = reported_transport(calls=usage.calls if usage else 0)
     return {
         "model": args.model,
         "provider": provider,
@@ -328,7 +336,8 @@ def build_meta(
         "calls": usage.calls if usage else None,
         "output_tokens": usage.output_tokens if usage else None,
         "resumed_rows": resumed_rows,
-        "cost": _cost_note(provider),
+        "transport": transport,
+        "cost": _cost_note(provider, transport, resumed_rows),
     }
 
 

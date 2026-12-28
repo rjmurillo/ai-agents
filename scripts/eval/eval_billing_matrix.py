@@ -30,12 +30,14 @@ from collections.abc import Sequence
 from _billing_matrix import (
     BILLING_MODES,
     HARNESSES,
+    PAYER_GATEWAY,
     BillingMatrixError,
     MatrixCell,
     cells,
     format_matrix,
     resolve_selection,
 )
+from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, UNPARSEABLE_HOST, endpoint_host
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -86,6 +88,21 @@ def _executable_for(cell: MatrixCell) -> tuple[str, str] | None:
     return default, default
 
 
+def _gateway_host(cell: MatrixCell) -> str | None:
+    """The gateway host a run on this cell would reach, or None for no gateway.
+
+    The token is tested by name only, for the reason `_has_env_var` gives, so
+    `gateway_configured` is not used here: it reads the token. A token exported
+    empty therefore reads as set. The run itself then skips the gateway step.
+    """
+    if cell.provider != "claude-cli" or AUTH_TOKEN_ENV not in os.environ:
+        return None
+    if not os.environ.get(BASE_URL_ENV, "").strip():
+        return None
+    host: str = endpoint_host(os.environ)
+    return host
+
+
 def _missing_requirements(cell: MatrixCell) -> list[str]:
     """Return every hard reason this cell cannot run on this machine.
 
@@ -103,6 +120,8 @@ def _missing_requirements(cell: MatrixCell) -> list[str]:
         executable, label = probe
         if shutil.which(executable) is None:
             missing.append(f"{label} is not on PATH")
+    if _gateway_host(cell) == UNPARSEABLE_HOST:
+        missing.append(f"{BASE_URL_ENV} needs http:// or https:// and a host")
     return missing
 
 
@@ -132,6 +151,8 @@ def _has_env_var(cell: MatrixCell) -> bool:
 def _verdict(cell: MatrixCell, missing: list[str]) -> str:
     if missing:
         return NOT_READY
+    if _gateway_host(cell) is not None:
+        return READY
     if cell.env_vars_read and not cell.env_var_required and not _has_env_var(cell):
         return UNKNOWN
     return READY
@@ -147,9 +168,12 @@ def _readiness(cell: MatrixCell) -> dict[str, object]:
             + "; the CLI may still authenticate from a login on disk, which "
             "this check does not read"
         ]
+    gateway_host = _gateway_host(cell)
     return {
         "harness": cell.harness,
         "billing": cell.payer,
+        "payer": cell.payer if gateway_host is None else PAYER_GATEWAY,
+        "gateway_host": gateway_host,
         "cell": cell.name,
         "provider": cell.provider,
         "transport": cell.transport,
@@ -168,6 +192,8 @@ def _render_text(rows: Sequence[dict[str, object]]) -> str:
         missing = row["missing"]
         reasons = missing if isinstance(missing, list) else []
         detail = "; ".join(str(item) for item in reasons) or "nothing missing"
+        if row["gateway_host"] is not None:
+            detail += f"; {PAYER_GATEWAY} at {row['gateway_host']} decides who pays"
         lines.append(f"  {row['cell']}: {row['readiness']} ({detail})")
     return "\n".join(lines)
 
