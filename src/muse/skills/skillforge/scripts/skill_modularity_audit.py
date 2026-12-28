@@ -15,7 +15,7 @@ https://github.com/rjmurillo/ai-agents/issues/4327.
 
 Modularity scoring:
     - Lines: penalized above 300 and below 100; flagged above 300 (warning) and
-      500 (error)
+      500 (oversized, unless the skill declares a size exception)
     - Section density: high h2 count relative to size signals mixed concerns
     - Progressive disclosure: rewarded for using scripts/, references/, templates/
     - Focus: penalized for excessive top-level sections (>10 h2 headings)
