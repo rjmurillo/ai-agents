@@ -111,8 +111,8 @@ def _normalize_relpath(relpath: str | Path) -> Path:
     anchored path or a `..` segment is a caller bug and a traversal risk,
     so raise rather than resolve it.
 
-    Every test uses Windows rules on every host. There, joining a path that
-    has a drive (`C:foo`) or a root (`\\foo`) can discard the base, yet
+    The anchor and `..` tests use Windows rules on every host. There, joining
+    a path that has a drive (`C:foo`) or a root (`\\foo`) can discard the base, yet
     `is_absolute()` is False for both. Python before 3.12 also parses each
     joined component again, so a later drive (`logs/D:foo`) does the same. A
     POSIX absolute path has a root under these rules.
@@ -163,7 +163,7 @@ def resolve_skill_resource(skill: str, relpath: str | Path) -> Path | None:
 
     Raises:
         ValueError: When skill is empty, or when skill or relpath has a drive
-            or root, escapes its parent with `..`, or contains a NUL byte.
+            or root, or contains a `..` segment or a NUL byte.
     """
     skill_name = _normalize_skill_name(skill)
     rel = _normalize_relpath(relpath)
@@ -199,7 +199,7 @@ def artifact_dir(subdir: str | Path, base: str | Path | None = None) -> Path:
     Args:
         subdir: Artifact subdirectory under the artifact root (for example
             "analysis" or "metrics"). Must not have a drive or
-            root, escape the artifact root with `..`, or contain a NUL byte.
+            root, or contain a `..` segment or a NUL byte.
         base: Optional base directory whose `.project-toolkit` subdirectory anchors the
             artifact root. Defaults to the current working directory. The
             `AI_AGENTS_ARTIFACT_ROOT` override, when set, takes precedence.
@@ -246,7 +246,7 @@ def resolve_artifact_root(subdir: str | Path, base: str | Path | None = None) ->
     Args:
         subdir: Artifact subdirectory under the artifact root (for example
             "analysis" or "metrics"). Must not have a drive or
-            root, escape the artifact root with `..`, or contain a NUL byte.
+            root, or contain a `..` segment or a NUL byte.
         base: Optional base directory whose `.project-toolkit` subdirectory anchors the
             artifact root. Defaults to the current working directory. The
             `AI_AGENTS_ARTIFACT_ROOT` override, when set, takes precedence.

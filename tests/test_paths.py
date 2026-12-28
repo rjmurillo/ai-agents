@@ -263,12 +263,12 @@ def test_skill_resource_rejects_blank_skill(each_paths) -> None:
 
 
 def test_skill_resource_rejects_absolute_skill(each_paths) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be relative"):
         each_paths.resolve_skill_resource("/etc", "passwd")
 
 
 def test_skill_resource_rejects_skill_parent_traversal(each_paths) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'..'"):
         each_paths.resolve_skill_resource("../escape", "secret.md")
 
 
