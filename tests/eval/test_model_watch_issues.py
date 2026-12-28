@@ -84,7 +84,8 @@ class CreateFailsForSonnet(StubRun):
 
 BANNER = (
     "One or more corpora FAILED. Fix the cause, then re-run with "
-    "`python3 scripts/eval/model_watch.py check --model claude-opus-5-6 --live`."
+    "`EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check "
+    "--model claude-opus-5-6 --live`."
 )
 
 
