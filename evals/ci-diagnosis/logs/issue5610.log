@@ -1,0 +1,5 @@
+tests/ci/test_pre_pr_runs_lefthook_ratchets.py:661: in test_the_real_registry_finishes_with_margin_inside_the_deadline
+    assert measured <= deadline, (
+E   AssertionError: measured registry runtime 87.7s exceeds checks_ratchet._AGGREGATE_TIMEOUT_SECONDS at 85s, so the gate cannot finish inside its own budget.
+E   assert 87.69154135400004 <= 85
+count-ratchet registry: measured 87.7s against a 85s deadline, headroom 0.97x (target 1.5x)

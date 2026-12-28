@@ -1,0 +1,15 @@
+$ cd /home/richard/src/GitHub/rjmurillo/ai-agents2/.claude/worktrees/wf_bf35d506-d78-1
+$ git log -1 --format=%h            # d9c5e4e6c
+$ uv run pytest tests/ci/test_validation_scripts_are_reachable.py tests/test_skill_bundle_suites_run.py -q
+110 failed, 34 passed, 2 skipped
+
+$ git worktree add --detach /tmp/wt-push-4011 HEAD
+$ cd /tmp/wt-push-4011
+$ git log -1 --format=%h            # d9c5e4e6c
+$ uv run pytest tests/ci/test_validation_scripts_are_reachable.py tests/test_skill_bundle_suites_run.py -q
+144 passed, 2 skipped
+tests/ci/test_validation_scripts_are_reachable.py:493: in test_the_graph_covers_more_than_one_file
+    assert len(_reference_graph()) > 1, "the probe is not walking the tree"
+E   AssertionError: the probe is not walking the tree
+E   assert 0 > 1
+E    +  where 0 = len({})

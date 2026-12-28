@@ -1,0 +1,19 @@
+=================================== FAILURES ===================================
+________ test_default_model_imports_from_the_real_anthropic_api_module _________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/metrics/test_sg_reference_ab_api.py:40: in test_default_model_imports_from_the_real_anthropic_api_module
+    assert api.default_model() == "claude-sonnet-5"
+E   AssertionError: assert 'claude-sonnet-5-5' == 'claude-sonnet-5'
+E     
+E     - claude-sonnet-5
+E     + claude-sonnet-5-5
+E     ?                ++
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/metrics/test_sg_reference_ab_api.py::test_default_model_imports_from_the_real_anthropic_api_module - AssertionError: assert 'claude-sonnet-5-5' == 'claude-sonnet-5'
+  
+  - claude-sonnet-5
+  + claude-sonnet-5-5
+  ?                ++
+=========== 1 failed, 12459 passed, 23 skipped in 258.56s (0:04:18) ============
+##[error]Process completed with exit code 1.

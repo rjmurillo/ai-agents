@@ -41,3 +41,11 @@ that fits, when it runs cold?
   report gives the number of cases it dropped.
 - Failures cleared by an edit of the pull request text are left out, because the
   repository at that commit does not hold the cause.
+
+## Amendments
+
+- 2026-12-27, before any counted result: the redaction of the logs became
+  stricter and now runs before a long log is cut. That changed the text of some
+  logs, so the run in progress was stopped with 2 results (both `correct`) and
+  started again on the new logs. Those 2 results are not used. The sessions
+  that were still open left no cost record, so the spend total leaves them out.

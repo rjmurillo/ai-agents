@@ -1,0 +1,15 @@
+=================================== FAILURES ===================================
+_ test_thread_resolve_example_binds_the_readiness_identity[.claude/skills/pr-babysit/references/pr-autofix.md] _
+tests/test_pr_autofix_late_live_state_gate.py:296: in test_thread_resolve_example_binds_the_readiness_identity
+    assert "--resolve" in command
+E   assert '--resolve' in 'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \\\n      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" \\\n      --expected-head-sha "$EXPECTED_HEAD_SHA" \\\n      --expected-base-ref "$EXPECTED_BASE_REF" \\\n      --expected-base-sha "$EXPECTED_BASE_SHA"\n  '
+_ test_thread_resolve_example_binds_the_readiness_identity[src/copilot-cli/skills/pr-babysit/references/pr-autofix.md] _
+tests/test_pr_autofix_late_live_state_gate.py:296: in test_thread_resolve_example_binds_the_readiness_identity
+    assert "--resolve" in command
+E   assert '--resolve' in 'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \\\n      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" \\\n      --expected-head-sha "$EXPECTED_HEAD_SHA" \\\n      --expected-base-ref "$EXPECTED_BASE_REF" \\\n      --expected-base-sha "$EXPECTED_BASE_SHA"\n  '
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-pr-autofix.xml -
+=========================== short test summary info ============================
+FAILED tests/test_pr_autofix_late_live_state_gate.py::test_thread_resolve_example_binds_the_readiness_identity[.claude/skills/pr-babysit/references/pr-autofix.md] - assert '--resolve' in 'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \\\n      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" \\\n      --expected-head-sha "$EXPECTED_HEAD_SHA" \\\n      --expected-base-ref "$EXPECTED_BASE_REF" \\\n      --expected-base-sha "$EXPECTED_BASE_SHA"\n  '
+FAILED tests/test_pr_autofix_late_live_state_gate.py::test_thread_resolve_example_binds_the_readiness_identity[src/copilot-cli/skills/pr-babysit/references/pr-autofix.md] - assert '--resolve' in 'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \\\n      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" \\\n      --expected-head-sha "$EXPECTED_HEAD_SHA" \\\n      --expected-base-ref "$EXPECTED_BASE_REF" \\\n      --expected-base-sha "$EXPECTED_BASE_SHA"\n  '
+========================= 2 failed, 26 passed in 1.36s =========================
+##[error]Process completed with exit code 1.

@@ -1,0 +1,23 @@
+=================================== FAILURES ===================================
+_________ test_loader_policy_does_not_change_the_shared_parser_default _________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/validation/test_instruction_budget.py:152: in test_loader_policy_does_not_change_the_shared_parser_default
+    assert result.ok
+E   assert False
+E    +  where False = FrontmatterResult(status=<FrontmatterStatus.MALFORMED: 'malformed'>, metadata=None, raw='\n.nan: 1\n.nan: 2\n', body='body\n', error='invalid YAML frontmatter: duplicate key nan in frontmatter mapping\n  in "<unicode string>", line 3, column 1:\n    .nan: 2\n    ^', value_type=None).ok
+=============================== warnings summary ===============================
+tests/test_github_core.py::TestGhApiPaginated::test_mid_pagination_failure_exits_3_not_partial
+  /home/runner/work/ai-agents/ai-agents/scripts/github_core/api.py:1055: UserWarning: GitHub REST page request refused. Retrying in 300s: HTTP 502: bad gateway
+    result = _run_gh_api_page(url)
+
+tests/test_github_core.py::TestGhApiPaginated::test_mid_pagination_failure_exits_3_not_partial
+  /home/runner/work/ai-agents/ai-agents/scripts/github_core/api.py:1055: UserWarning: GitHub REST page request refused. Retrying in 600s: HTTP 502: bad gateway
+    result = _run_gh_api_page(url)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/validation/test_instruction_budget.py::test_loader_policy_does_not_change_the_shared_parser_default - assert False
+ +  where False = FrontmatterResult(status=<FrontmatterStatus.MALFORMED: 'malformed'>, metadata=None, raw='\n.nan: 1\n.nan: 2\n', body='body\n', error='invalid YAML frontmatter: duplicate key nan in frontmatter mapping\n  in "<unicode string>", line 3, column 1:\n    .nan: 2\n    ^', value_type=None).ok
+= 1 failed, 15846 passed, 14 skipped, 2 warnings, 22 subtests passed in 435.54s (0:07:15) =
+##[error]Process completed with exit code 1.

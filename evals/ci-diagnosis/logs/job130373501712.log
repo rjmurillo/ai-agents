@@ -110,35 +110,7 @@ E         ~~~~~~~~~^^^^^^
 E     FileNotFoundError: [Errno 2] No such file or directory: '/home/runner/work/_temp/ai-agents-pytest/tmp/pytest-of-runner/pytest-current'
 E     
 E   assert 1 == 0
-[... 22 lines cut ...]
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/pytest/__main__.py", line 9, in <module>
-      raise SystemExit(_console_main())
-                       ~~~~~~~~~~~~~^^
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/config/__init__.py", line 286, in _console_main
-      code = _main(prog=_get_prog_name(sys.argv))
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/config/__init__.py", line 262, in _main
-      ret: ExitCode | int = config.hook.pytest_cmdline_main(config=config)
-                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/pluggy/_caller.py", line 197, in __call__
-      return self._hookexec(
-             ~~~~~~~~~~~~~~^
-          self.name, self._hookimpls.copy(), call_kwargs, firstresult
-          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-      )
-      ^
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/pluggy/_manager.py", line 183, in _hookexec
-      return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
-             ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/pluggy/_execution.py", line 195, in _multicall
-      raise exception
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/pluggy/_execution.py", line 147, in _multicall
-      res = hook_impl.function(*args)
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/main.py", line 380, in pytest_cmdline_main
-      return wrap_session(config, _main)
-    File "/home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/_pytest/main.py", line 368, in wrap_session
-      config.hook.pytest_sessionfinish(
-      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
-          session=session, exitstatus=session.exitstatus
+[... about 50 lines cut ...]
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
       )
       ^

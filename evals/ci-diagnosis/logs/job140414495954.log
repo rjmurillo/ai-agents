@@ -1,0 +1,27 @@
+=================================== FAILURES ===================================
+____________ test_c901_baseline_length_matches_the_pinned_constant _____________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_strict_baselines.py:58: in test_c901_baseline_length_matches_the_pinned_constant
+    assert len(baseline) == EXPECTED_C901_BASELINE_ENTRIES, (
+E   AssertionError: [tool.ruff.lint.extend-per-file-ignores] holds 79 entries, pinned at 80. Lower the constant when you delete an entry; never raise it. New code must be under max-complexity, not added here.
+E   assert 79 == 80
+E    +  where 79 = len({'.claude/lib/claude_hook_dispatch.py': ['C901'], '.claude/lib/hook_dispatch.py': ['C901'], '.codeql/scripts/invoke_codeql_scan.py': ['C901'], '.codeql/scripts/test_codeql_config.py': ['C901'], ...})
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3250) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+tests/validation/test_portability_scan_coverage_refusal.py::TestExecCheckerCoverage::test_refuses_when_only_the_claude_root_is_populated
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:330: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x763bbd54ca90>
+    @property
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/test_strict_baselines.py::test_c901_baseline_length_matches_the_pinned_constant - AssertionError: [tool.ruff.lint.extend-per-file-ignores] holds 79 entries, pinned at 80. Lower the constant when you delete an entry; never raise it. New code must be under max-complexity, not added here.
+assert 79 == 80
+ +  where 79 = len({'.claude/lib/claude_hook_dispatch.py': ['C901'], '.claude/lib/hook_dispatch.py': ['C901'], '.codeql/scripts/invoke_codeql_scan.py': ['C901'], '.codeql/scripts/test_codeql_config.py': ['C901'], ...})
+= 1 failed, 11765 passed, 19 skipped, 3 warnings, 16 subtests passed in 419.62s (0:06:59) =
+##[error]Process completed with exit code 1.

@@ -4,7 +4,7 @@ _________________________ test_empty_cd_lands_in_home __________________________
 tests/hooks/test_settings_powershell_twins.py:428: in test_empty_cd_lands_in_home
     pytest.fail(result.stderr)
 E   Failed: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E      at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E      at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 __________ test_each_dependency_form_counts_once[using module Pester] __________
@@ -26,7 +26,7 @@ tests/skills/code-qualities-assessment/test_powershell_coupling.py:40: in _coupl
 .claude/skills/code-qualities-assessment/scripts/assess.py:2487: in _run_pwsh_counter
     raise PowerShellParserError(
 E   assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E      at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E      at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 ______ test_each_dependency_form_counts_once[using namespace System.Text] ______
@@ -48,7 +48,7 @@ tests/skills/code-qualities-assessment/test_powershell_coupling.py:40: in _coupl
 .claude/skills/code-qualities-assessment/scripts/assess.py:2487: in _run_pwsh_counter
     raise PowerShellParserError(
 E   assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E      at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E      at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 _______ test_each_dependency_form_counts_once[using assembly System.Xml] _______
@@ -70,7 +70,7 @@ tests/skills/code-qualities-assessment/test_powershell_coupling.py:40: in _coupl
 .claude/skills/code-qualities-assessment/scripts/assess.py:2487: in _run_pwsh_counter
     raise PowerShellParserError(
 E   assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E      at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E      at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 _ TestConfiguredLaunchersRun.test_the_configured_command_runs_from_a_foreign_cwd[copilot] _
@@ -80,12 +80,12 @@ tests/skills/github/test_check_github_transport.py:601: in test_the_configured_c
 E   AssertionError: copilot launcher failed: 
 E     An error has occurred that was not properly handled. Additional information is shown below. The PowerShell process will exit.
 E     Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E     File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E     File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E        at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E        at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 E     
 E   assert -6 == 0
-E    +  where -6 = CompletedProcess(args=['bash', '-c', 'pwsh -NoProfile -CommandWithArgs \'$root = if ($env:COPILOT_PLUGIN_ROOT) { $env:COPILOT_PLUGIN_ROOT } elseif ($env:CLAUDE_PLUGIN_ROOT) { $env:CLAUDE_PLUGIN_ROOT } else { ".claude" }; $exe, $pre = if (Get-Command python3 -EA SilentlyContinue) { "python3", @() } elseif (Get-Command py -EA SilentlyContinue) { "py", @("-3") } else { "python", @() }; & $exe @pre (Join-Path $root "skills/github/scripts/utils/check_github_transport.py") @args; exit ($LASTEXITCODE ?? 1)\' --output-format json'], returncode=-6, stdout='\nAn error has occurred that was not properly handled. Additional information is shown below. The PowerShell process will exit.\n', stderr="Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31\x19'\n   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)\n").returncode
+E    +  where -6 = CompletedProcess(args=['bash', '-c', 'pwsh -NoProfile -CommandWithArgs \'$root = if ($env:COPILOT_PLUGIN_ROOT) { $env:COPILOT_PLUGIN_ROOT } elseif ($env:CLAUDE_PLUGIN_ROOT) { $env:CLAUDE_PLUGIN_ROOT } else { ".claude" }; $exe, $pre = if (Get-Command python3 -EA SilentlyContinue) { "python3", @() } elseif (Get-Command py -EA SilentlyContinue) { "py", @("-3") } else { "python", @() }; & $exe @pre (Join-Path $root "skills/github/scripts/utils/check_github_transport.py") @args; exit ($LASTEXITCODE ?? 1)\' --output-format json'], returncode=-6, stdout='\nAn error has occurred that was not properly handled. Additional information is shown below. The PowerShell process will exit.\n', stderr="Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)\n").returncode
 _______ test_each_dependency_form_counts_once[#Requires -Modules Pester] _______
 [gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
 tests/skills/code-qualities-assessment/test_powershell_coupling.py:110: in test_each_dependency_form_counts_once
@@ -105,7 +105,7 @@ tests/skills/code-qualities-assessment/test_powershell_coupling.py:40: in _coupl
 .claude/skills/code-qualities-assessment/scripts/assess.py:2487: in _run_pwsh_counter
     raise PowerShellParserError(
 E   assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+E   File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
 E      at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
 E      at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 _ test_each_dependency_form_counts_once[#requires -modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.1' }] _
@@ -113,40 +113,41 @@ _ test_each_dependency_form_counts_once[#requires -modules @{ ModuleName = 'Pest
 tests/skills/code-qualities-assessment/test_powershell_coupling.py:110: in test_each_dependency_form_counts_once
     coupling = _coupling(f"{statement}\n")
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-[... 1304 lines cut ...]
+[... about 1303 lines cut ...]
+FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_incomplete_using_statement_fails_closed[process { using namespace System }\n-UsingMustBeAtStartOfScript] - AssertionError: Regex pattern did not match.
   Expected regex: 'UsingMustBeAtStartOfScript'
-  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31\x19'\n   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
+  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_incomplete_using_statement_fails_closed[trap { continue }\nusing namespace System\n-UsingMustBeAtStartOfScript] - AssertionError: Regex pattern did not match.
   Expected regex: 'UsingMustBeAtStartOfScript'
-  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31\x19'\n   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
+  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_incomplete_using_statement_fails_closed[using namespace System > out.txt\n-MissingStatementTerminator] - AssertionError: Regex pattern did not match.
   Expected regex: 'MissingStatementTerminator'
-  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31\x19'\n   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
+  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_incomplete_using_statement_fails_closed[using module @{ ModuleName = 'A'; ModuleName = 'B' }\n-DuplicateKeyInHashLiteral] - AssertionError: Regex pattern did not match.
   Expected regex: 'DuplicateKeyInHashLiteral'
-  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31\x19'\n   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
+  Actual message: "PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.\nFile name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***   at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)\n   at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)"
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_valid_using_forms_still_count_once[using namespace System\nWrite-Output ready\n] - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_valid_using_forms_still_count_once[using assembly 'x.dll'\n] - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_valid_using_forms_still_count_once[using module @{ ModuleName = 'A'; ModuleVersion = '1.0' }\n] - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_valid_using_forms_still_count_once[using namespace System\nbegin { }\nprocess { }\n] - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_valid_using_forms_still_count_once[using namespace System\ntrap { continue }\n] - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 FAILED tests/skills/code-qualities-assessment/test_powershell_coupling.py::test_a_function_named_like_the_sentinel_is_not_a_using_statement - assess.PowerShellParserError: PowerShell parser exited -6: Unhandled exception. System.IO.FileLoadException: The given assembly name was invalid.
-File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=31'
+File name: 'Microsoft.PowerShell.Commands.Utility, Version=7.6.0.500, Culture=neutral, PublicKeyToken=***
    at System.Reflection.AssemblyNameParser.Parse(ReadOnlySpan`1 name)
    at System.Reflection.AssemblyName.ParseAsAssemblySpec(Char* pAssemblyName, Void* pAssemblySpec)
 = 69 failed, 14737 passed, 17 skipped, 381 subtests passed in 267.58s (0:04:27) =

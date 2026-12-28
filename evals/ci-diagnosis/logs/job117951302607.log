@@ -1,0 +1,21 @@
+=================================== FAILURES ===================================
+__________ test_context_line_carries_exact_pointer_clause[AGENTS.md] ___________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_system_capability_doctrine.py:137: in test_context_line_carries_exact_pointer_clause
+    assert _pointer_is_exact(lines[0])
+E   AssertionError: assert False
+E    +  where False = _pointer_is_exact('Context|goal: system outcomes, not model competence (gov `agent-design-principles`; open architecture: `spec` Step 0 reframing)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return')
+__________ test_context_line_carries_exact_pointer_clause[routing.md] __________
+[gw3] linux -- Python 3.14.7 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_system_capability_doctrine.py:137: in test_context_line_carries_exact_pointer_clause
+    assert _pointer_is_exact(lines[0])
+E   AssertionError: assert False
+E    +  where False = _pointer_is_exact('Context|goal: system outcomes, not model competence (gov `agent-design-principles`; open architecture: `spec` Step 0 reframing)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return')
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_system_capability_doctrine.py::test_context_line_carries_exact_pointer_clause[AGENTS.md] - AssertionError: assert False
+ +  where False = _pointer_is_exact('Context|goal: system outcomes, not model competence (gov `agent-design-principles`; open architecture: `spec` Step 0 reframing)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return')
+FAILED tests/test_system_capability_doctrine.py::test_context_line_carries_exact_pointer_clause[routing.md] - AssertionError: assert False
+ +  where False = _pointer_is_exact('Context|goal: system outcomes, not model competence (gov `agent-design-principles`; open architecture: `spec` Step 0 reframing)|script/rule before model|delegate a task worth a brief (inputs fit, result compact), else inline|state in files, pass paths|distill once; read fields, not files|brief AI calls: job/needs/leave alone/return')
+=========== 2 failed, 23926 passed, 14 skipped in 379.96s (0:06:19) ============
+##[error]Process completed with exit code 1.

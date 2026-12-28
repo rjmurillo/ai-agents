@@ -1,0 +1,26 @@
+=================================== FAILURES ===================================
+_ test_no_adr_prose_names_a_hook_that_is_absent_without_retirement_marker[ADR-084-vendored-hook-roi-bar] _
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/hooks/test_adr_hook_claims.py:283: in test_no_adr_prose_names_a_hook_that_is_absent_without_retirement_marker
+    assert not missing, (
+E   AssertionError: ADR prose names a hook file that is not in the tree without a same-sentence or same-row retirement marker: ['ADR-084-vendored-hook-roi-bar.md:408 names `invoke_auto_retrospective.py`']. Either name the current enforcement point or mark the reference as historical in that sentence or row.
+E   assert not ['ADR-084-vendored-hook-roi-bar.md:408 names `invoke_auto_retrospective.py`']
+=============================== warnings summary ===============================
+tests/eval/test_providers.py::test_openai_provider_returns_message_content
+  <frozen os>:709: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x763880467b50>
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+tests/skills/api-doc-authoring/test_limits.py::test_lint_passes_when_one_document_holds_an_example
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/gettext.py:499: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7638a7360c70>
+    if val:
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/hooks/test_adr_hook_claims.py::test_no_adr_prose_names_a_hook_that_is_absent_without_retirement_marker[ADR-084-vendored-hook-roi-bar] - AssertionError: ADR prose names a hook file that is not in the tree without a same-sentence or same-row retirement marker: ['ADR-084-vendored-hook-roi-bar.md:408 names `invoke_auto_retrospective.py`']. Either name the current enforcement point or mark the reference as historical in that sentence or row.
+assert not ['ADR-084-vendored-hook-roi-bar.md:408 names `invoke_auto_retrospective.py`']
+====== 1 failed, 11812 passed, 6 skipped, 2 warnings in 208.76s (0:03:28) ======
+##[error]Process completed with exit code 1.

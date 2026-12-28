@@ -1,0 +1,45 @@
+=================================== FAILURES ===================================
+_____________________ test_repo_references_add_no_findings _____________________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/orphan-ref-validator/test_references_and_retired_surface.py:284: in test_repo_references_add_no_findings
+    assert in_references == []
+E   AssertionError: assert [Finding(kind...ressed=False)] == []
+E     
+E     Left contains one more item: Finding(kind='skill_name', severity='critical', target_file='src/claude/skills/retrospective/references/skeleton-fill....de/skills/. Update reference, restore the skill, or remove the mention.', expected=None, actual=None, suppressed=False)
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - []
+E     + [
+E     +     Finding(...
+E     
+E     ...Full output truncated, use '-vv' to show
+=============================== warnings summary ===============================
+tests/test_github_core.py::TestGhApiPaginated::test_mid_pagination_failure_exits_3_not_partial
+  /home/runner/work/ai-agents/ai-agents/scripts/github_core/api.py:1052: UserWarning: GitHub REST page request refused. Retrying in 300s: HTTP 502: bad gateway
+    result = _run_gh_api_page(url)
+
+tests/test_github_core.py::TestGhApiPaginated::test_mid_pagination_failure_exits_3_not_partial
+  /home/runner/work/ai-agents/ai-agents/scripts/github_core/api.py:1052: UserWarning: GitHub REST page request refused. Retrying in 600s: HTTP 502: bad gateway
+    result = _run_gh_api_page(url)
+
+tests/eval/test_routing_claude_config.py::test_codex_keeps_36_planned_unmatched_rows
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/pathlib/__init__.py:635: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79870c6b32e0>
+    return object.__new__(cls)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-5.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/orphan-ref-validator/test_references_and_retired_surface.py::test_repo_references_add_no_findings - AssertionError: assert [Finding(kind...ressed=False)] == []
+  
+  Left contains one more item: Finding(kind='skill_name', severity='critical', target_file='src/claude/skills/retrospective/references/skeleton-fill....de/skills/. Update reference, restore the skill, or remove the mention.', expected=None, actual=None, suppressed=False)
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - []
+  + [
+  +     Finding(...
+  
+  ...Full output truncated, use '-vv' to show
+= 1 failed, 14802 passed, 16 skipped, 3 warnings, 8 subtests passed in 290.67s (0:04:50) =
+##[error]Process completed with exit code 1.

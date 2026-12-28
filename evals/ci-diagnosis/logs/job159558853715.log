@@ -89,7 +89,7 @@ Running command in /home/runner/work/ai-agents/ai-agents: [/opt/hostedtoolcache/
 [2026-12-24 16:10:17] [build-stdout] [INFO] [3] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/check_git_hook_health.py in 230ms
 [2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted file /home/runner/work/ai-agents/ai-agents/scripts/validation/bypass_allowlist.py in 176ms
 [2026-12-24 16:10:17] [build-stdout] [INFO] [4] Extracted folder /home/runner/work/ai-agents/ai-agents/scripts/llm_classification in 2ms
-[... 1837 lines cut ...]
+[... about 1837 lines cut ...]
 Interpreted pathproblem query "Uncontrolled command line" (py/command-line-injection) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-078/CommandInjection.bqrs.
 Interpreted pathproblem query "Clear-text storage of sensitive information" (py/clear-text-storage-sensitive-data) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-312/CleartextStorage.bqrs.
 Interpreted pathproblem query "Clear-text logging of sensitive information" (py/clear-text-logging-sensitive-data) at path /home/runner/work/_temp/codeql_databases/python/results/codeql/python-queries/Security/CWE-312/CleartextLogging.bqrs.

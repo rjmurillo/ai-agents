@@ -1,0 +1,4 @@
+FAILED tests/test_detect_skill_violation.py::TestScriptIntegration::test_runs_without_error
+  - subprocess.TimeoutExpired: Command '[...]/detect_skill_violation.py --path <repo>' timed out after 60 seconds
+====== 1 failed, 8593 passed, 3 skipped, 45 warnings in 104.08s ======
+Validation failed: Command '[...]/detect_skill_violation.py' timed out after 30 seconds

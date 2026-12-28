@@ -1,0 +1,29 @@
+=================================== FAILURES ===================================
+__________ test_dependency_cooldown_exempts_only_reviewed_exact_pins ___________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_pyproject_dev_deps_parity.py:155: in test_dependency_cooldown_exempts_only_reviewed_exact_pins
+    assert uv_config["exclude-newer-package"] == {
+E   AssertionError: assert {'anthropic':...': False, ...} == {'anthropic':...': False, ...}
+E     
+E     Omitting 6 identical items, use -vv to show
+E     Left contains 1 more item:
+E     {'certifi': False}
+E     
+E     Full diff:
+E       {...
+E     
+E     ...Full output truncated (10 lines hidden), use '-vv' to show
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/test_pyproject_dev_deps_parity.py::test_dependency_cooldown_exempts_only_reviewed_exact_pins - AssertionError: assert {'anthropic':...': False, ...} == {'anthropic':...': False, ...}
+  
+  Omitting 6 identical items, use -vv to show
+  Left contains 1 more item:
+  {'certifi': False}
+  
+  Full diff:
+    {...
+  
+  ...Full output truncated (10 lines hidden), use '-vv' to show
+=========== 1 failed, 25227 passed, 46 skipped in 432.98s (0:07:12) ============
+##[error]Process completed with exit code 1.

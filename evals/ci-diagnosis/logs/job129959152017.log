@@ -1,0 +1,69 @@
+=================================== FAILURES ===================================
+__________ test_corpus_gate_current_guard_finds_all_baseline_findings __________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_guard_diff.py:356: in test_corpus_gate_current_guard_finds_all_baseline_findings
+    assert removed == set(), (
+E   AssertionError: Guard lost coverage: the following findings were in the baseline but are no longer reported by the current guard.
+E     If this removal is intentional (a false-positive fix), update tests/fixtures/guard_corpus_baseline.json and explain why.
+E     Missing: [('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)]
+E   assert frozenset({('...ss.run(', 4)}) == set()
+E     
+E     Extra items in the left set:
+E     ('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - set()
+E     + frozenset({...
+E     
+E     ...Full output truncated, use '-vv' to show
+___________________ test_corpus_gate_catches_weakened_guard ____________________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_guard_diff.py:483: in test_corpus_gate_catches_weakened_guard
+    assert removed_f == set(), f"Unexpected: real guard triggered the gate. Removed: {removed_f}"
+E   AssertionError: Unexpected: real guard triggered the gate. Removed: frozenset({('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)})
+E   assert frozenset({('...ss.run(', 4)}) == set()
+E     
+E     Extra items in the left set:
+E     ('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)
+E     
+E     Full diff: (-: missing in left side, +: extra in left side)
+E     - set()
+E     + frozenset({...
+E     
+E     ...Full output truncated, use '-vv' to show
+=============================== warnings summary ===============================
+tests/ci/test_adr101_publisher_workflow.py::TestTriggersAndRunners::test_the_only_trigger_is_workflow_run
+  /home/runner/work/ai-agents/ai-agents/.venv/lib/python3.14/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x710297cbae30>
+    for level in list(self.possible_simple_keys):
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-2.xml -
+=========================== short test summary info ============================
+FAILED tests/test_guard_diff.py::test_corpus_gate_current_guard_finds_all_baseline_findings - AssertionError: Guard lost coverage: the following findings were in the baseline but are no longer reported by the current guard.
+  If this removal is intentional (a false-positive fix), update tests/fixtures/guard_corpus_baseline.json and explain why.
+  Missing: [('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)]
+assert frozenset({('...ss.run(', 4)}) == set()
+  
+  Extra items in the left set:
+  ('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - set()
+  + frozenset({...
+  
+  ...Full output truncated, use '-vv' to show
+FAILED tests/test_guard_diff.py::test_corpus_gate_catches_weakened_guard - AssertionError: Unexpected: real guard triggered the gate. Removed: frozenset({('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)})
+assert frozenset({('...ss.run(', 4)}) == set()
+  
+  Extra items in the left set:
+  ('github/scripts/notifications/get_actionable_items.py', 'result = subprocess.run(', 4)
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  - set()
+  + frozenset({...
+  
+  ...Full output truncated, use '-vv' to show
+= 2 failed, 13918 passed, 55 skipped, 1 warning, 8 subtests passed in 286.29s (0:04:46) =
+##[error]Process completed with exit code 1.

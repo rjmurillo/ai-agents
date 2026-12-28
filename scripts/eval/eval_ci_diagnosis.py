@@ -97,9 +97,13 @@ def run(args: argparse.Namespace) -> int:
     def spent() -> float:
         return sum(float(row.get("cost_usd") or 0) for row in made)
 
-    with tempfile.TemporaryDirectory(prefix="cidiag-", dir=args.scratch) as scratch:
+    # A socket path has a limit of about 100 characters, so it stays out of --scratch.
+    with (
+        tempfile.TemporaryDirectory(prefix="cidiag-", dir=args.scratch) as scratch,
+        tempfile.TemporaryDirectory(prefix="cidiag-") as short,
+    ):
         root = Path(scratch)
-        with open_gateway(os.environ, root / "gateway.sock") as gateway:
+        with open_gateway(os.environ, Path(short) / "gateway.sock") as gateway:
             runner = Runner(args.repo, args.venv, gateway, args.model)
 
             def job(case_id: str) -> None:

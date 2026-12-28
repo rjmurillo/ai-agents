@@ -1,0 +1,29 @@
+=================================== FAILURES ===================================
+_ test_script_help_examples_parse_with_the_scripts_own_parser[src/claude/skills/github/scripts/pr/add_pr_review_thread_reply.py] _
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/test_script_help_examples.py:120: in test_script_help_examples_parse_with_the_scripts_own_parser
+    assert "probe_error" not in report, report.get("probe_error")
+E   AssertionError: ValueError: No escaped character
+E   assert 'probe_error' not in {'probe_error': 'ValueError: No escaped character'}
+_ test_script_help_lists_adr_035_exit_codes[src/claude/skills/github/scripts/pr/add_pr_review_thread_reply.py] _
+[gw0] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/skills/test_script_help_examples.py:131: in test_script_help_lists_adr_035_exit_codes
+    assert "probe_error" not in report, report.get("probe_error")
+E   AssertionError: ValueError: No escaped character
+E   assert 'probe_error' not in {'probe_error': 'ValueError: No escaped character'}
+=============================== warnings summary ===============================
+tests/skills/test/test_dx_trigger.py::test_unprovable_change_fails_closed[blank-only]
+  /home/runner/work/_temp/uv-python-dir/cpython-3.14.8-linux-x86_64-gnu/lib/python3.14/inspect.py:3039: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x772796ec45e0>
+    params = OrderedDict((param.name, param) for param in parameters)
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-3.xml -
+=========================== short test summary info ============================
+FAILED tests/skills/test_script_help_examples.py::test_script_help_examples_parse_with_the_scripts_own_parser[src/claude/skills/github/scripts/pr/add_pr_review_thread_reply.py] - AssertionError: ValueError: No escaped character
+assert 'probe_error' not in {'probe_error': 'ValueError: No escaped character'}
+FAILED tests/skills/test_script_help_examples.py::test_script_help_lists_adr_035_exit_codes[src/claude/skills/github/scripts/pr/add_pr_review_thread_reply.py] - AssertionError: ValueError: No escaped character
+assert 'probe_error' not in {'probe_error': 'ValueError: No escaped character'}
+= 2 failed, 14617 passed, 25 skipped, 1 warning, 8 subtests passed in 400.06s (0:06:40) =
+##[error]Process completed with exit code 1.

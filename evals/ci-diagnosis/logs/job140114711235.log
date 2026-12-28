@@ -1,0 +1,21 @@
+=================================== FAILURES ===================================
+______________ test_prompt_change_entrypoint_stops_after_one_call ______________
+[gw2] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/eval/test_malformed_metadata_entrypoints.py:267: in test_prompt_change_entrypoint_stops_after_one_call
+    module.main()
+scripts/eval/eval-prompt-change.py:1487: in main
+    prepare_output_path(args.output)
+                        ^^^^^^^^^^^
+E   AttributeError: 'types.SimpleNamespace' object has no attribute 'output'
+----------------------------- Captured stderr call -----------------------------
+  Scenarios: 1 loaded from scenarios.json
+  Runs per scenario: 1
+  Security-critical: False
+  Model: model
+  Source: test
+  Before: 6 chars, After: 5 chars
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/eval/test_malformed_metadata_entrypoints.py::test_prompt_change_entrypoint_stops_after_one_call - AttributeError: 'types.SimpleNamespace' object has no attribute 'output'
+= 1 failed, 12814 passed, 10 skipped, 16 subtests passed in 331.11s (0:05:31) ==
+##[error]Process completed with exit code 1.

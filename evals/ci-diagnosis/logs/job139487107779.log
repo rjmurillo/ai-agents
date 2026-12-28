@@ -1,0 +1,19 @@
+=================================== FAILURES ===================================
+________________________ test_per_file_limit[AGENTS.md] ________________________
+[gw3] linux -- Python 3.14.8 /home/runner/work/ai-agents/ai-agents/.venv/bin/python
+tests/test_workspace_limits.py:70: in test_per_file_limit
+    assert size <= ceiling, f"{filename} is {size} bytes, exceeds {ceiling} byte ceiling"
+E   AssertionError: AGENTS.md is 3283 bytes, exceeds 3000 byte ceiling
+E   assert 3283 <= 3000
+=============================== warnings summary ===============================
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+tests/e2e/test_local_smoke_spawn_paths.py::TestInstalledGuardCoversTheOtherSpawnPaths::test_other_programs_still_start_through_every_path
+  <frozen os>:898: DeprecationWarning: This process (pid=3012) is multi-threaded, use of fork() may lead to deadlocks in the child.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/runner/work/ai-agents/ai-agents/artifacts/pytest-results-split-4.xml -
+=========================== short test summary info ============================
+FAILED tests/test_workspace_limits.py::test_per_file_limit[AGENTS.md] - AssertionError: AGENTS.md is 3283 bytes, exceeds 3000 byte ceiling
+assert 3283 <= 3000
+===== 1 failed, 15748 passed, 13 skipped, 2 warnings in 277.44s (0:04:37) ======
+##[error]Process completed with exit code 1.
