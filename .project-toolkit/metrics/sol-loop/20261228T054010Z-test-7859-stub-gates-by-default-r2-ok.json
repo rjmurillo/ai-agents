@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "test/7859-stub-gates-by-default",
+  "completes": "20261228T053925Z-test-7859-stub-gates-by-default-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "ea442138f29692f928fa3a0c712f474695457e0069449144b3efbfa9df77c45a",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "b5d768d7a9bb88ce7c5b86566b5649a206a85952",
+  "key": "test/7859-stub-gates-by-default",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T05:40:10Z",
+  "verdict": "APPROVE"
+}

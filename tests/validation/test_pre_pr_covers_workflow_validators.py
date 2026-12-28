@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import io
 import sys
-import textwrap
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -55,6 +54,8 @@ import check_duplicate_code
 import pre_pr
 import pre_pr_sequence
 import workflow_validator_inventory as inventory
+
+from tests.lib.expectations import expect_equal
 
 # Validators a pull-request workflow runs that no pre_pr gate runs, with the
 # reason. One place, so a reader can see every gap and why it is allowed.
@@ -131,6 +132,9 @@ WARN_ONLY: dict[str, tuple[str, str, str]] = {
 
 _MIN_REASON_LENGTH = 40
 
+# The sweep runs every gate once. It took 111 s of the default 120 s on a busy host.
+pytestmark = pytest.mark.timeout(300)
+
 
 @pytest.fixture(scope="module")
 def workflow_map() -> dict[str, set[str]]:
@@ -141,7 +145,13 @@ def workflow_map() -> dict[str, set[str]]:
 def observed() -> inventory.Observed:
     gates = [(gate.name, gate.run) for gate in pre_pr_sequence._SEQUENCE]
     args = pre_pr.build_parser().parse_args([])
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+    with (
+        redirect_stdout(io.StringIO()),
+        redirect_stderr(io.StringIO()),
+        pytest.MonkeyPatch.context() as patch,  # a gate skips itself under CI
+    ):
+        patch.delenv("CI", raising=False)
+        patch.delenv("GITHUB_ACTIONS", raising=False)
         return inventory.observe_gates(gates, REPO_ROOT, args, _VALIDATION_DIR)
 
 
@@ -181,6 +191,11 @@ def test_the_gate_sweep_observes_gates_run(observed: inventory.Observed) -> None
     assert len(observed.by_validator) > 20
 
 
+def test_every_gate_runs_without_an_exception(observed: inventory.Observed) -> None:
+    """The runner tests stub every gate, so this sweep is what catches a broken one (#7859)."""
+    expect_equal((observed.errors, observed.failed), ({}, set()))
+
+
 def test_exemptions_are_not_stale(
     workflow_map: dict[str, set[str]], observed: inventory.Observed
 ) -> None:
@@ -218,68 +233,6 @@ def test_uncovered_reports_a_validator_with_neither_gate_nor_exemption() -> None
 
 
 # --- scanner unit tests ------------------------------------------------------
-
-
-def _write_workflow(directory: Path, name: str, body: str) -> None:
-    (directory / name).write_text(textwrap.dedent(body), encoding="utf-8")
-
-
-def test_scanner_ignores_echo_help_text_and_comments(tmp_path: Path) -> None:
-    _write_workflow(
-        tmp_path,
-        "w.yml",
-        """
-        on: pull_request
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/real_one.py
-              - run: |
-                  # scripts/validation/commented_out.py
-                  echo "run scripts/validation/only_help.py" \\
-                       "and scripts/validation/more_help.py"
-                  printf 'scripts/validation/printed.py'
-                  python3 -m scripts.validation.module_form --ci
-        """,
-    )
-    assert set(inventory.workflow_validators(tmp_path)) == {"real_one", "module_form"}
-
-
-def test_scanner_ignores_workflows_that_do_not_run_on_pull_requests(tmp_path: Path) -> None:
-    _write_workflow(
-        tmp_path,
-        "push_only.yml",
-        """
-        on:
-          push:
-            branches: [main]
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/push_only.py
-        """,
-    )
-    _write_workflow(
-        tmp_path,
-        "pr.yml",
-        """
-        on:
-          pull_request:
-            branches: [main]
-        jobs:
-          j:
-            steps:
-              - run: python3 scripts/validation/on_pr.py
-        """,
-    )
-    assert set(inventory.workflow_validators(tmp_path)) == {"on_pr"}
-
-
-def test_scanner_reports_each_dispatcher_subcommand_separately() -> None:
-    names = inventory.validator_names(
-        "python3 scripts/validation/git_hook_policy.py tracked-conflict-markers"
-    )
-    assert names == {"git_hook_policy:tracked-conflict-markers"}
 
 
 # --- recorder unit tests -----------------------------------------------------

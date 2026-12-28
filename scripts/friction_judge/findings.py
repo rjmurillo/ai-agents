@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import re
 from copy import deepcopy
+from functools import cache
 from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypedDict, Unpack
 
 from scripts.eval.actionability_validate import is_int
+from scripts.factory.loop_config import load_blueprint
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.friction_judge.fix_target import fix_target
 
 if TYPE_CHECKING:
@@ -74,7 +77,11 @@ def slug(text: str, limit: int = 48) -> str:
 
 
 class Cost(NamedTuple):
-    """A measured cost. ``tokens`` is the token-denominated part, when measured."""
+    """A measured cost.
+
+    ``tokens`` is the token-denominated part, when measured. The abort rule compares it
+    with the scan cost, so a ``session_tokens`` upper bound leaves it unset.
+    """
 
     unit: str
     value: float
@@ -89,6 +96,18 @@ class FindingCountsError(ValueError):
         self.key = key
 
 
+class CostUnitError(ValueError):
+    """A finding's cost has a unit that the factory loop cannot count."""
+
+    def __init__(self, key: str, unit: str) -> None:
+        super().__init__(
+            f"finding {key}: the factory loop does not know cost unit {unit!r}; "
+            f"known units are judge_format.cost_units in {DEFAULT_BLUEPRINT.name}. "
+            "If an older judge wrote findings.json, run scan again in a new run directory"
+        )
+        self.key = key
+
+
 class FindingsVersionError(RuntimeError):
     """``findings.json`` was written by a different version of the judge."""
 
@@ -98,6 +117,22 @@ class FindingsVersionError(RuntimeError):
             "run scan again in a new run directory"
         )
         self.found = found
+
+
+@cache
+def loop_cost_units() -> frozenset[str]:
+    """Read the units the factory loop counts, from its blueprint.
+
+    Returns:
+        The keys of ``config.judge_format.cost_units``.
+    """
+    judge_format = load_blueprint(DEFAULT_BLUEPRINT)["config"]["judge_format"]
+    return frozenset(judge_format["cost_units"])
+
+
+def _require_loop_unit(key: str, cost: Cost) -> None:
+    if cost.unit not in loop_cost_units():
+        raise CostUnitError(key, cost.unit)
 
 
 def _counts_problem(counts: dict[str, float]) -> str:
@@ -151,6 +186,7 @@ class Finding:
     Raises:
         ValueError: The key or the class is not valid.
         FindingCountsError: ``counts`` lacks a usable ``failed_runs`` and ``total_runs``.
+        CostUnitError: The factory loop does not know the unit of ``cost``.
     """
 
     __slots__ = (
@@ -177,6 +213,7 @@ class Finding:
         count_problem = _counts_problem(fields["counts"])
         if count_problem:
             raise FindingCountsError(fields["key"], count_problem)
+        _require_loop_unit(fields["key"], fields["cost"])
         self.key = fields["key"]
         self.friction_class = fields["friction_class"]
         self.title = scrub_home(fields["title"])
