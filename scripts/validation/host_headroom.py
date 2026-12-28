@@ -351,7 +351,7 @@ def heavy_stage_slot(
     config = read_settings() if settings is None else settings
     use_slots = config.slots > 0 and _HAS_FLOCK
     slot_files = [config.slot_dir / _SLOT_LOCK_TEMPLATE.format(i) for i in range(config.slots)]
-    slot_limit = max(wait_budget, wait_budget if slot_budget is None else slot_budget)
+    slot_limit = max(wait_budget, slot_budget if slot_budget is not None else wait_budget)
     start = clock()
     announced: set[str] = set()
     taken: tuple[int, int] | None = None
