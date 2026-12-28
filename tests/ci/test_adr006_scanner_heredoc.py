@@ -155,7 +155,7 @@ class TestWhereARealBodyStartsAndEnds:
 
     def test_an_opener_inside_a_quoted_substitution_is_masked(self) -> None:
         """Negative: ``"$(cat <<'EOF'`` is a real opener although a quote is open."""
-        assert scanner._mask_quoted_heredocs(["b=\"$(cat <<'EOF'", "for you", "EOF", ')"']) == [
+        assert scanner.mask_quoted_heredocs(["b=\"$(cat <<'EOF'", "for you", "EOF", ')"']) == [
             "b=\"$(cat <<'EOF'",
             "",
             "EOF",
@@ -164,18 +164,18 @@ class TestWhereARealBodyStartsAndEnds:
 
     def test_two_heredocs_on_one_line_mask_only_the_quoted_body(self) -> None:
         lines = ["cat <<A <<'B'", "$(run)", "A", "for you", "B", "echo done"]
-        assert scanner._mask_quoted_heredocs(lines) == [*lines[:3], "", *lines[4:]]
+        assert scanner.mask_quoted_heredocs(lines) == [*lines[:3], "", *lines[4:]]
 
     def test_a_continued_opener_line_is_not_body(self) -> None:
         """The shell joins the next line to the command before it reads the body."""
         lines = ["cat <<'EOF' | \\", "  while read -r l; do run; done", "for you", "EOF"]
-        assert scanner._mask_quoted_heredocs(lines) == [*lines[:2], "", "EOF"]
+        assert scanner.mask_quoted_heredocs(lines) == [*lines[:2], "", "EOF"]
 
     @pytest.mark.parametrize("tail", ["# note \\", "x\\\\"])
     def test_a_backslash_that_joins_nothing_starts_the_body(self, tail: str) -> None:
         """Edge: a backslash in a comment, or an escaped one, continues nothing."""
         lines = [f"cat <<'EOF' {tail}", "for you", "EOF"]
-        assert scanner._mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
+        assert scanner.mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
 
 
 _LIVE = ("if :; then echo ran; fi",) * 11
@@ -210,14 +210,16 @@ class TestCodeThatBashRunsStaysVisible:
     def test_a_substitution_opened_after_the_delimiter(self, opened: str, closed: str) -> None:
         assert _violates(f"cat <<'EOF' - {opened}", *_LIVE, closed, "body", "EOF")
 
-    @pytest.mark.parametrize("quoted", [r"\EOF", "'EOF'"])
-    @pytest.mark.parametrize(
-        ("opened", "end"), [("$(", "EOF)"), ("$(", "EOF tail)"), ("`", "EOF`")]
-    )
-    def test_a_later_heredoc_with_the_same_word(self, quoted: str, opened: str, end: str) -> None:
+    @pytest.mark.parametrize("quoted", [r"<<\EOF", "<<'EOF'"])
+    @pytest.mark.parametrize("end", ["EOF)", "EOF tail)"])
+    def test_a_later_heredoc_with_the_same_word(self, quoted: str, end: str) -> None:
         """The body ends at ``end``, not at the ``EOF`` of the second heredoc."""
-        first = (f"x={opened}cat <<{quoted}", "body", end)
-        assert _violates(*first, *_LIVE, "cat <<'EOF'", "body", "EOF")
+        first, second = (f"{name}=$(cat {quoted}" for name in "xy")
+        assert _violates(first, "body", end, *_LIVE, second, "body", "EOF", ")")
+
+    def test_a_tab_before_the_early_end(self) -> None:
+        opener = "=$(cat <<-'EOF'"
+        assert _violates(f"x{opener}", "\tEOF)", *_LIVE, f"y{opener}", "\tEOF", ")")
 
     def test_a_backtick_that_ends_the_body_on_any_line(self) -> None:
         assert _violates("x=`cat <<'EOF'", "body`", *_LIVE, "y=`cat <<'EOF'", "body", "EOF", "`")
@@ -254,9 +256,23 @@ class TestProseStaysMasked:
         line = """echo "${v//\\'/}" | awk '{print $1}'"""
         assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
 
-    def test_a_body_starts_inside_a_case_branch(self) -> None:
-        opener = "case x in x) cat <<'EOF' ;;"
-        assert not _violates(f"( {opener}", *_PROSE, "EOF", "esac )")
+    def test_a_body_starts_after_an_open_case(self) -> None:
+        opener = "( cat <<'EOF' | case x in"
+        assert not _violates(opener, *_PROSE, "EOF", "x) cat ;; esac )")
+
+    @pytest.mark.parametrize(
+        "line",
+        ["grep -q '<<' x", "n=3; : $(( 1 << $n ))", "# uses << (a heredoc)", 'echo "<< $HOME >>"'],
+    )
+    def test_a_shift_or_a_quoted_operator_before_it(self, line: str) -> None:
+        assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
+
+    @pytest.mark.parametrize("opened", ["", "( "])
+    def test_a_body_line_that_starts_with_the_delimiter(self, opened: str) -> None:
+        """Only ``$( )`` ends a body early."""
+        closed = ")" if opened else ""
+        lines = (f"{opened}cat <<'SUMMARY'", "SUMMARY (nightly)", *_PROSE, "SUMMARY", closed)
+        assert not _violates(*lines)
 
     def test_a_quoted_argument_that_ends_on_the_next_line(self) -> None:
         assert not _violates(

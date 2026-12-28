@@ -1,0 +1,201 @@
+"""Blank quoted heredoc bodies for the ADR-006 run-block scanner.
+
+The Bash lexer of the ``security-scan`` skill decides what opens a heredoc. This module
+decides which lines are its body, and shows the text when it cannot tell.
+"""
+
+from __future__ import annotations
+
+import importlib
+import re
+import sys
+from collections import deque
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+_LEXER_FOLDER = (
+    Path(__file__).resolve().parents[2] / "src" / "claude" / "skills" / "security-scan" / "scripts"
+)
+
+
+def _load_lexer(name: str) -> ModuleType:
+    """Import a Bash lexer module of the ``security-scan`` skill, which is stdlib only."""
+    folder = str(_LEXER_FOLDER)
+    if folder not in sys.path:
+        sys.path.append(folder)
+    return importlib.import_module(name)
+
+
+_lexer = _load_lexer("scan_bash_lexer")
+_heredoc = _load_lexer("scan_bash_heredoc")
+
+# Bash honours single quotes in the pattern of ``"${v%'"'}"``. The lexer reads them as
+# literal text there and would take the ``"`` between them for a closing quote.
+# An escaped quote (``${v//\\'/}``) is already literal to both, so it is not an opener.
+_PATTERN_EXPANSION = re.compile(r"""\$\{[\w@*]+[%#/](?:\\.|'[^']*'|[^'"}\\])*\}""")
+_SINGLE_QUOTED = re.compile(r"'[^']*'")
+
+# A heredoc operator, but not a ``<<<`` here-string.
+_OPENER = re.compile(r"(?<!<)<<(?!<)")
+
+# What can follow the delimiter word of a heredoc. Anything else is more of the word.
+_WORD_ENDS = " \t;|&<>()`"
+
+# Lexer modes that a heredoc body can start inside: ``(`` and ``case``. Any other mode
+# (a quote, a substitution, arithmetic) must close before the shell reads the body.
+_BODY_MODES = frozenset({_lexer._MODE_GROUP, _lexer._MODE_CASE})
+
+
+class _Openers(deque[Any]):
+    """Heredocs the lexer found, each paired with its nesting depth in ``stack``."""
+
+    def __init__(self, stack: list[str]) -> None:
+        super().__init__()
+        self._stack = stack
+
+    def append(self, heredoc: object) -> None:
+        super().append((heredoc, len(self._stack)))
+
+
+def _hide_pattern_quotes(line: str) -> str:
+    """Replace the quoted text in ``${v%'"'}`` patterns, keeping the line length."""
+
+    def _hide(match: re.Match[str]) -> str:
+        return _SINGLE_QUOTED.sub(lambda quoted: "_" * len(quoted[0]), match[0])
+
+    return _PATTERN_EXPANSION.sub(_hide, line)
+
+
+def _continues(line: str, lexed: str) -> bool:
+    """True when ``line`` ends in a live backslash, so the command goes on.
+
+    The lexer drops a comment that runs to the line end, so a shorter ``lexed``
+    means the backslash sits in one and joins nothing.
+    """
+    trailing = len(line) - len(line.rstrip("\\"))
+    return trailing % 2 == 1 and len(lexed) == len(line)
+
+
+def _has_unread_opener(line: str, stack: Sequence[str]) -> bool:
+    """True when the lexer cannot read the delimiter of an opener, as in ``<<$'EOF'``.
+
+    ``stack`` is the lexer state before ``line``. A ``<<`` in a comment, in a string, or
+    in arithmetic opens nothing.
+    """
+    for opener in _OPENER.finditer(line):
+        if _heredoc._HEREDOC_RE.match(line, opener.start()):
+            continue
+        before = line[: opener.start()]
+        modes = list(stack)
+        in_comment = len(_lexer._lex_line(before, modes, deque())) < len(before)
+        if not in_comment and (not modes or modes[-1] in _lexer._SHELL_TEXT_MODES):
+            return True
+    return False
+
+
+def _has_unclear_delimiter(line: str) -> bool:
+    """True when the lexer would look for the wrong terminator.
+
+    It reads only the first piece of ``<<'END-'OF``, and it keeps the backslash that
+    bash drops from ``<<"a\\$b"``.
+    """
+    return any(
+        line[match.end() : match.end() + 1] not in _WORD_ENDS or "\\" in (match["double"] or "")
+        for match in _heredoc._HEREDOC_RE.finditer(line)
+    )
+
+
+def _may_end_early(line: str, delimiter: str) -> bool:
+    """True for a body line such as ``EOF)``, which ends a body inside ``$( )``.
+
+    Bash runs what follows it, so a later exact ``EOF`` is not the end of this body.
+    """
+    text = line.lstrip("\t")
+    return text.startswith(delimiter) and ")" in text
+
+
+def _is_unclear(line: str, stack: Sequence[str], pending: _Openers) -> bool:
+    """True when the scanner cannot tell where the bodies opened so far end."""
+    # A quoted ``${`` still open here is most likely a quote the lexer misread.
+    if _lexer._MODE_DQ_PARAM in stack:
+        return True
+    if not pending:
+        return False
+    # Any backtick in the body would end the substitution, and the body with it.
+    in_backticks = _lexer._MODE_TICK in stack[: pending[0][1]]
+    return in_backticks or _has_unclear_delimiter(line)
+
+
+def _body_follows(line: str, lexed: str, stack: Sequence[str], pending: _Openers) -> bool:
+    """True when the next line is the first body line of a heredoc in ``pending``."""
+    if not pending or _continues(line, lexed):
+        return False
+    opened_inside = stack[pending[0][1] :]
+    return _BODY_MODES.issuperset(opened_inside)
+
+
+def _body_end(
+    text: Sequence[str],
+    start: int,
+    heredoc: Any,  # noqa: ANN401 - the lexer module is loaded by path, so it is untyped here
+    stack: Sequence[str],
+) -> int | None:
+    """Return the index of the terminator line, or None when the end is in doubt."""
+    in_substitution = _lexer._MODE_SUB in stack
+    for index in range(start, len(text)):
+        if _heredoc.is_terminator(text[index], heredoc):
+            return index
+        if in_substitution and _may_end_early(text[index], heredoc.delimiter):
+            return None
+    return None
+
+
+def mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
+    """Blank the body of every quoted heredoc, keeping its delimiters.
+
+    A quoted delimiter disables all expansion, so the body is data the shell
+    copies verbatim, not shell source. Counting it as code overstates the block
+    and scanning it for keywords produces false positives: the remediation
+    comment in ``investigation-claim-backstop.yml`` ends "See ADR-034 for
+    details", and that ``for`` alone marked a static comment as shell logic.
+
+    An unquoted delimiter still expands, so those bodies are left alone.
+
+    The lexer decides what opens a heredoc. A ``<<'EOF'`` in a comment, in a
+    quoted string, in an unquoted heredoc body, or in a ``<<<`` here-string opens
+    nothing. Reading one as an opener blanked the live code after it and passed
+    the block (issue #8547).
+
+    Text stays visible when the scanner cannot tell where a body starts or ends: no
+    terminator line follows, a body line may end it early, the delimiter is not a
+    plain word, the opener sits in backticks, a quoted ``${`` spans lines, or a quote
+    is still open at the block end.
+    """
+    masked = list(lines)
+    margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
+    text = [_hide_pattern_quotes(line[margin:]) for line in lines]
+    stack: list[str] = []
+    pending = _Openers(stack)
+    index = 0
+    while index < len(text):
+        line = text[index]
+        unread = _has_unread_opener(line, stack)
+        lexed = _lexer._lex_line(line, stack, pending)
+        index += 1
+        if unread or _is_unclear(line, stack, pending):
+            return masked
+        if not _body_follows(line, lexed, stack, pending):
+            continue
+        while pending:
+            heredoc, _depth = pending.popleft()
+            end = _body_end(text, index, heredoc, stack)
+            if end is None:
+                return masked
+            if heredoc.inert:
+                masked[index:end] = [""] * (end - index)
+            index = end + 1
+    return list(lines) if stack else masked
