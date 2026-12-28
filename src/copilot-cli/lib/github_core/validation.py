@@ -57,16 +57,20 @@ def is_safe_file_path(path: str, allowed_base: str | None = None) -> bool:
         path: The file path to validate.
         allowed_base: Base directory paths must stay within. When ``None``,
             the repository root is used, falling back to the working directory
-            only when git confirms there is no repository.
+            only when git confirms there is no repository. An explicit
+            filesystem root contains every path on it.
 
     Returns:
         True if the resolved path stays within the allowed base. False when the
         containment base cannot be established, because a check that silently
         answers a different question is worse than one that refuses to answer.
+        That includes a default base that is a filesystem root, which bounds
+        nothing and which no caller chose.
     """
     if _TRAVERSAL_PATTERN.search(path):
         return False
 
+    is_default_base = allowed_base is None
     try:
         if allowed_base is None:
             from .repo import REPO_ROOT_NOT_A_REPO, resolve_repo_root
@@ -84,8 +88,12 @@ def is_safe_file_path(path: str, allowed_base: str | None = None) -> bool:
                 # be absent, so there is no base to check containment against.
                 return False
         resolved_path = str(Path(path).resolve())
-        resolved_base = str(Path(allowed_base).resolve())
-        return resolved_path == resolved_base or resolved_path.startswith(resolved_base + os.sep)
+        base = Path(allowed_base).resolve()
+        if is_default_base and base == Path(base.anchor):
+            return False
+        # join() adds the separator that keeps a sibling such as `base_evil`
+        # out, and adds none to a filesystem root, which already ends in one.
+        return resolved_path == str(base) or resolved_path.startswith(os.path.join(base, ""))
     except (OSError, ValueError):
         return False
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,9 +13,11 @@ from scripts.github_core import (
     REPO_ROOT_NOT_A_REPO,
     REPO_ROOT_OK,
     error_and_exit,
+    is_allowed_body_file_path,
     is_github_name_valid,
     is_safe_file_path,
 )
+from scripts.github_core.validation import _candidate_temp_roots
 from tests.github_core_test_helpers import _REPO_ROOT, _thread
 from tests.mock_fidelity import assert_mock_keys_match
 
@@ -176,6 +179,77 @@ class TestIsSafeFilePath:
         target = tmp_path / "file.txt"
         target.touch()
         assert is_safe_file_path(str(target), str(target)) is True
+
+    def test_explicit_filesystem_root_contains_its_descendants(self, tmp_path: Path):
+        """A root already ends in a separator, so adding one matched nothing."""
+        child = tmp_path / "file.txt"
+        child.touch()
+        root = child.resolve().anchor
+        assert is_safe_file_path(str(child), root) is True
+        assert is_safe_file_path(root, root) is True
+
+    def test_traversal_stays_blocked_under_a_filesystem_root(self, tmp_path: Path):
+        root = tmp_path.resolve().anchor
+        assert is_safe_file_path(str(tmp_path / ".." / "file.txt"), root) is False
+
+    def test_implicit_filesystem_root_is_not_a_boundary(self, tmp_path: Path):
+        """Nobody chose this base. A process in ``/`` outside any repository
+        must not have every file on the host count as contained.
+        """
+        child = tmp_path / "file.txt"
+        child.touch()
+        root = child.resolve().anchor
+        with patch(
+            "scripts.github_core.repo.resolve_repo_root",
+            return_value=(None, REPO_ROOT_NOT_A_REPO),
+        ):
+            with patch("os.getcwd", return_value=root):
+                assert is_safe_file_path(str(child)) is False
+
+    def test_nul_byte_is_refused_under_a_filesystem_root(self, tmp_path: Path):
+        assert is_safe_file_path("a\x00b", tmp_path.resolve().anchor) is False
+
+    def test_parent_of_the_base_is_outside(self, tmp_path: Path):
+        base = tmp_path / "safe"
+        base.mkdir()
+        assert is_safe_file_path(str(tmp_path), str(base)) is False
+
+    @pytest.mark.parametrize("base_suffix", ["", os.sep])
+    def test_sibling_prefix_is_refused_with_or_without_a_trailing_separator(
+        self, tmp_path: Path, base_suffix: str
+    ):
+        base = tmp_path / "safe"
+        base.mkdir()
+        sibling = tmp_path / "safe_evil"
+        sibling.touch()
+        assert is_safe_file_path(str(sibling), str(base) + base_suffix) is False
+
+    def test_symlink_that_leaves_the_base_is_refused(self, tmp_path: Path):
+        base = tmp_path / "safe"
+        base.mkdir()
+        secret = tmp_path / "secret.txt"
+        secret.touch()
+        link = base / "link.txt"
+        try:
+            link.symlink_to(secret)
+        except (OSError, NotImplementedError):
+            pytest.skip("this host cannot create symlinks")
+        assert is_safe_file_path(str(link), str(base)) is False
+        assert is_safe_file_path(str(link), str(link.resolve().anchor)) is True
+
+    def test_temp_root_that_resolves_to_the_filesystem_root_admits_no_body_file(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """The body-file gate drops a root base, however TMPDIR spells it."""
+        outside = Path(__file__).resolve()
+        root = Path(outside.anchor)
+        monkeypatch.setenv("TMPDIR", str(root / outside.parts[1] / ".."))
+        with (
+            patch("scripts.github_core.validation.body_file_repo_root", return_value=None),
+            patch("scripts.github_core.validation._candidate_git_dir_roots", return_value=[]),
+        ):
+            assert str(root) in _candidate_temp_roots()
+            assert is_allowed_body_file_path(str(outside)) is False
 
 
 class TestErrorAndExit:
