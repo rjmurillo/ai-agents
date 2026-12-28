@@ -54,7 +54,7 @@ is set. So it is resolved first, recorded as `gateway`, and no OAuth token is
 injected next to it. The gateway decides which account pays, so a `gateway`
 run is not a direct subscription run: `endpoint_host` names the host it
 reached, and a runner that writes a `transport` block records it through
-`_transport_record`. Neither the token nor the URL path is recorded.
+`eval_transport.record`. Neither the token nor the URL path is recorded.
 `_claude_gateway` owns the pair. `gateway_check` stops the run in seconds when
 the gateway does not answer.
 

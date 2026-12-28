@@ -1,4 +1,4 @@
-"""The shape of the `transport` block that `_transport_record` builds."""
+"""The shape of the `transport` block that `record.py` builds."""
 
 from __future__ import annotations
 

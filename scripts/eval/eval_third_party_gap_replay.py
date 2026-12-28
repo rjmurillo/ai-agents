@@ -44,7 +44,7 @@ import _third_party_gap_core as core
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_api_adapter_constants import http_timeout_seconds
 from _third_party_gap_report import aggregate, compare
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/third-party-review-gap/replay-corpus.json"

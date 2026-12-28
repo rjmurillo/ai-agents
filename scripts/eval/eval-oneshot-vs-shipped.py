@@ -32,7 +32,6 @@ _REPO_ROOT = _EVAL_DIR.parents[1]
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-import _transport_record as transports
 from _anthropic_api import DEFAULT_MODEL
 from _anthropic_api import call_api as _call_api
 from _eval_common import MalformedProviderMetadataError
@@ -49,6 +48,7 @@ from _oneshot_bench_core import (
     parse_judge_response,
     select_hardest,
 )
+from eval_transport import record as transports
 
 
 def _load_api_key_for_selected_provider(*args: object) -> str:

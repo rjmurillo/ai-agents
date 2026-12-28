@@ -148,7 +148,7 @@ class Case:
         self.out = tmp_path / "out.json"
 
     def main(
-        self, script: str, *argv: str, **attributes: Path | Callable[..., Path | str | list]
+        self, script: str, *argv: str, **attributes: Path | Callable[..., Path | str | list | tuple]
     ) -> None:
         module = load(script)
         for name, value in attributes.items():

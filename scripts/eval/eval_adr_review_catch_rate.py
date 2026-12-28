@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _adr_catch_rate_core as core
 import _adr_catch_rate_stats as stats
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
-from _transport_record import reported_transport
+from eval_transport.record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CORPUS = "evals/adr-review-catch-rate/corpus.json"

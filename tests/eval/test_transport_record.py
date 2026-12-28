@@ -28,7 +28,7 @@ from tests.eval._gateway_test_support import (
 from tests.lib.expectations import expect, expect_equal
 
 prompt_change = load_prompt_change()
-transport = sys.modules["_transport_record"]
+transport = sys.modules["eval_transport.record"]
 inherited_settings = sys.modules["eval_transport.inherited_settings"]
 
 

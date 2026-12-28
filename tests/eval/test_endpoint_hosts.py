@@ -12,11 +12,11 @@ from types import SimpleNamespace
 import pytest
 
 from tests.eval._gateway_test_support import load_prompt_change
-from tests.eval.test_providers import _providers
 from tests.lib.expectations import expect, expect_equal
 
 load_prompt_change()
-transport = sys.modules["_transport_record"]
+_providers = sys.modules["_providers"]
+transport = sys.modules["eval_transport.record"]
 hosts = sys.modules["eval_transport.endpoint_hosts"]
 
 

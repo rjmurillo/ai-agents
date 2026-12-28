@@ -241,7 +241,7 @@ value. Payers are not
 comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the
-block with `_transport_record.py`. JSONL runners write it on each row. The
+block with `eval_transport/record.py`. JSONL runners write it on each row. The
 scripts that only start other runners write no block of their own: read the
 block in the result of the runner that they start. These are `eval-suite.py`,
 `eval-model-panel.py`, `eval-model-sweep.py`, and `model_watch*.py`.
