@@ -9,18 +9,17 @@ from __future__ import annotations
 import json
 import re
 import tempfile
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.recheck.check import FAIL
-from scripts.recheck.merges import named_merges
+from scripts.recheck.merges import closed_by, named_merges
 from scripts.recheck.report import evidence_comment, marker_of
-from scripts.recheck.tools import OutsideError, RecheckError, gh, tail
+from scripts.recheck.tools import RecheckError, collected, gh, raise_joined, tail
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable, Sequence
+    from collections.abc import Iterable
 
     from scripts.recheck.rows import Row
 
@@ -97,24 +96,10 @@ def is_reported(number: int, marker: str) -> bool:
     )
 
 
-@contextmanager
-def collected(errors: list[ValueError]) -> Generator[None]:
-    """Keep the error of one report, so that the next report still runs."""
-    try:
-        yield
-    except ValueError as exc:
-        errors.append(exc)
-
-
-def raise_joined(errors: Sequence[ValueError], before: str = "") -> None:
-    """Raise one error for all of them, an outside error when one of them is."""
-    if errors:
-        outside = any(isinstance(exc, OutsideError) for exc in errors)
-        raise (OutsideError if outside else RecheckError)(before + "; ".join(map(str, errors)))
-
-
 def report_failure(row: Row, places: list[str]) -> None:
     """Reopen the issues a failed merge closed, once; without one, comment on the merge.
+
+    An issue that a person or another merge closed last stays closed.
 
     Args:
         row: The failed row.
@@ -135,17 +120,24 @@ def report_failure(row: Row, places: list[str]) -> None:
     if merge.merged_at < oldest:
         message = f"pull request {merge.pr} merged more than {MAX_AGE_DAYS} days ago"
         raise RecheckError(message)
-    errors: list[ValueError] = []
+    errors: list[Exception] = []
+    issues: list[int] = []
+    for number in merge.issues:
+        with collected(errors):
+            if closed_by(number, merge):
+                issues.append(number)
+    # A lookup that failed is not a "no", so the merge does not get the comment for it.
+    others = [] if errors else [merge.pr]
     with tempfile.TemporaryDirectory(prefix="recheck-comment-") as folder:
         body = Path(folder) / "comment.md"
         body.write_text(evidence_comment(row), encoding="utf-8")
-        for number in merge.issues or (merge.pr,):
+        for number in issues or others:
             with collected(errors):
                 if is_reported(number, marker_of(row)):
                     continue
                 # The comment comes last. It marks the report as done, so a rerun of a job
                 # that failed before it reports again.
-                if merge.issues:
+                if issues:
                     gh("issue", "reopen", str(number))
                 gh("issue", "comment", str(number), "--body-file", str(body))
                 places.append(f"#{number}")
@@ -163,7 +155,7 @@ def report_rows(rows: Iterable[Row]) -> list[str]:
             were tried.
     """
     places: list[str] = []
-    errors: list[ValueError] = []
+    errors: list[Exception] = []
     failed = [row for row in rows if row.get("verdict") == FAIL]
     if len(failed) > MAX_REPORTS:
         message = f"{len(failed)} failed rows, more than the {MAX_REPORTS} of one run"

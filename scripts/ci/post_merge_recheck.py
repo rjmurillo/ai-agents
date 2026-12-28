@@ -15,8 +15,8 @@ Usage::
     python scripts/ci/post_merge_recheck.py --report rows.jsonl
 
 Exit codes: 0 no recheck failed, 1 a recheck failed, 2 a definition or argument is not
-usable, 3 GitHub or git did not answer. An error on one merge does not stop the others; its
-code is the exit code at the end.
+usable, 3 GitHub or git did not answer, 4 ``gh`` has no login. An error on one merge does
+not stop the others; its code is the exit code at the end.
 """
 
 from __future__ import annotations
@@ -52,6 +52,8 @@ from scripts.recheck.steps import (
     step_environment,
 )
 from scripts.recheck.tools import (
+    TOKENS,
+    LoginError,
     OutsideError,
     RecheckError,
     git,
@@ -67,8 +69,18 @@ if TYPE_CHECKING:
     from scripts.recheck.rows import Row
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-EXIT_OK, EXIT_FAILED, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
+EXIT_OK, EXIT_FAILED, EXIT_CONFIG, EXIT_EXTERNAL, EXIT_LOGIN = 0, 1, 2, 3, 4
 PARENT_TIMEOUT_SECONDS = 1800
+
+
+def exit_code(error: Exception) -> int:
+    """
+    Returns:
+        The exit code for an error that stopped a recheck.
+    """
+    if isinstance(error, LoginError):
+        return EXIT_LOGIN
+    return EXIT_EXTERNAL if isinstance(error, (OutsideError, OSError)) else EXIT_CONFIG
 
 
 def empty_row(merge: Merge, verdict: str, note: str) -> Row:
@@ -109,8 +121,7 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
         out = Path(folder) / "row.jsonl"
         # The origin of the clone is a folder, so gh needs the name of the repository.
         outside = {"GH_REPO": repository()}
-        if token := os.environ.get("GH_TOKEN"):
-            outside["GH_TOKEN"] = token
+        outside |= {name: token for name in TOKENS if (token := os.environ.get(name))}
         try:
             done = run_process(
                 [
@@ -225,8 +236,7 @@ def recheck(options: argparse.Namespace) -> int:
         except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
             row = empty_row(merge, ERROR, f"{type(exc).__name__}: {exc}")
             row["seconds"] = round(time.monotonic() - started, 1)
-            outside = isinstance(exc, (OutsideError, OSError))
-            code = max(code, EXIT_EXTERNAL if outside else EXIT_CONFIG)
+            code = max(code, exit_code(exc))
         code = max(code, {FAIL: EXIT_FAILED, ERROR: EXIT_CONFIG}.get(row["verdict"], EXIT_OK))
         rows.append(row)
         with options.out.open("a", encoding="utf-8") as handle:
@@ -262,7 +272,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return recheck(options)
     except RecheckError as exc:
         print(no_orders(f"error: {exc}"), file=sys.stderr)
-        return EXIT_EXTERNAL if isinstance(exc, OutsideError) else EXIT_CONFIG
+        return exit_code(exc)
 
 
 if __name__ == "__main__":

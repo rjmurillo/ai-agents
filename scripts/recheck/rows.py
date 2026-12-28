@@ -121,7 +121,7 @@ class PullRequest(TypedDict):
     """A pull request, as ``gh`` lists it."""
 
     number: int
-    author: Author
+    author: Author | None
     mergeCommit: Commit | None
     mergedAt: str
     closingIssuesReferences: list[ClosedIssue]

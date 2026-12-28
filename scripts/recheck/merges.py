@@ -19,6 +19,20 @@ if TYPE_CHECKING:
 
 LISTED = 500
 FIELDS = "number,author,mergeCommit,mergedAt,closingIssuesReferences"
+CLOSER = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      timelineItems(last: 1, itemTypes: CLOSED_EVENT) {
+        nodes { ... on ClosedEvent { closer {
+          ... on PullRequest { number }
+          ... on Commit { oid }
+        } } }
+      }
+    }
+  }
+}
+"""
 
 
 def repository() -> str:
@@ -65,6 +79,23 @@ def named_merges(numbers: Sequence[int]) -> list[Merge]:
     return found
 
 
+def closed_by(number: int, merge: Merge) -> bool:
+    """A merge can name an issue that a person closed first, for example as a duplicate.
+
+    Returns:
+        Whether the last thing that closed an issue is this merge.
+    """
+    found = json.loads(
+        gh(
+            *("api", "graphql", "-F", "owner={owner}", "-F", "name={repo}"),
+            *("-F", f"number={number}", "-f", f"query={CLOSER}"),
+        )
+    )
+    events = found["data"]["repository"]["issue"]["timelineItems"]["nodes"]
+    closer = (events[-1]["closer"] if events else None) or {}
+    return closer.get("number") == merge.pr or closer.get("oid") == merge.commit
+
+
 def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -> list[Merge]:
     """The order is the hash of the merge commit, so nobody picks the sample.
 
@@ -95,7 +126,7 @@ def sampled_merges(since_days: int, until_days: int, size: int, now: datetime) -
     merges = [
         merge_of(row, made["oid"], home)
         for row in listed
-        if (made := row["mergeCommit"]) and not row["author"].get("is_bot")
+        if (made := row["mergeCommit"]) and not (row["author"] or {}).get("is_bot")
     ]
     merges.sort(key=lambda merge: hashlib.sha256(merge.commit.encode()).hexdigest())
     return merges[:size] if size else merges

@@ -16,7 +16,7 @@ from tests.recheck.fake_gh import row
 from tests.recheck.small_repo import (
     COLD,
     COUNTER,
-    FORGETFUL,
+    LOSSY,
     RESTART,
     Repo,
     judged,
@@ -35,7 +35,7 @@ class TestVerdicts:
 
     @staticmethod
     def test_a_change_that_forgets_its_state_fails_on_the_restart_only(repo: Repo) -> None:
-        row = judged(repo, repo.commit({"app/job.py": FORGETFUL}))
+        row = judged(repo, repo.commit({"app/job.py": LOSSY}))
         expect_equal(row["verdict"], "fail")
         expect(
             "restart: stdout lacks 'again'" in row["checks"][0]["evidence"],
@@ -48,13 +48,13 @@ class TestVerdicts:
 
     @staticmethod
     def test_a_failure_that_was_there_before_is_not_the_change_s_fault(repo: Repo) -> None:
-        repo.commit({"app/job.py": FORGETFUL})
-        row = judged(repo, repo.commit({"app/job.py": FORGETFUL + "# more\n"}))
+        repo.commit({"app/job.py": LOSSY})
+        row = judged(repo, repo.commit({"app/job.py": LOSSY + "# more\n"}))
         expect_equal(row["verdict"], "broken-before")
 
     @staticmethod
     def test_a_failure_that_main_repaired_since_does_not_blame_the_merge_now(repo: Repo) -> None:
-        merge = repo.commit({"app/job.py": FORGETFUL})
+        merge = repo.commit({"app/job.py": LOSSY})
         repo.commit({"app/job.py": COUNTER})
         row = judged(repo, merge)
         expect_equal(row["verdict"], "fixed-since")
@@ -135,7 +135,7 @@ class TestVerdicts:
 
     @staticmethod
     def test_a_number_that_differs_in_each_run_does_not_hide_a_break(repo: Repo) -> None:
-        text = "import os, time; raise ValueError(object(), os.getpid(), time.time_ns())\n"
+        text = "import os, time; raise ValueError(object(), os.getpid() + 1000, time.time_ns())\n"
         expect_equal(judged(repo, repo.commit({"app/job.py": text}))["verdict"], "fail")
 
     @staticmethod
@@ -274,7 +274,7 @@ class TestEvidence:
     @staticmethod
     def test_a_definition_whose_file_is_not_there_yet_does_not_apply(repo: Repo) -> None:
         repo.commit(suite(RESTART | {"needs_files": ["app/later.py"]}))
-        row = judged(repo, repo.commit({"app/job.py": FORGETFUL}))
+        row = judged(repo, repo.commit({"app/job.py": LOSSY}))
         expect_equal((row["verdict"], row["checks"]), ("uncovered", []))
 
 
@@ -288,7 +288,7 @@ class TestTrust:
     @staticmethod
     def test_a_merge_that_edits_the_definitions_is_judged_by_the_old_ones(repo: Repo) -> None:
         soft: RawDefinition = RESTART | {"steps": RESTART["steps"][:1]}
-        row = judged(repo, repo.commit(suite(soft) | {"app/job.py": FORGETFUL}))
+        row = judged(repo, repo.commit(suite(soft) | {"app/job.py": LOSSY}))
         expect_equal(row["definitions_from"], repo.git("rev-parse", "HEAD^1"))
         expect_equal(row["verdict"], "fail")
 
@@ -296,9 +296,9 @@ class TestTrust:
     @pytest.mark.parametrize(
         ("later", "code", "verdict"),
         [
-            (suite(RESTART | {"steps": RESTART["steps"][:1]}), FORGETFUL, "needs-person"),
-            (suite(COLD | {"touches": ["other/*.py"]}), FORGETFUL, "needs-person"),
-            (suite(RESTART | {"condition": "x"}), FORGETFUL, "fail"),
+            (suite(RESTART | {"steps": RESTART["steps"][:1]}), LOSSY, "needs-person"),
+            (suite(COLD | {"touches": ["other/*.py"]}), LOSSY, "needs-person"),
+            (suite(RESTART | {"condition": "x"}), LOSSY, "fail"),
             (suite(RESTART, COLD), COUNTER + "#\n", "pass"),
         ],
     )
@@ -312,7 +312,7 @@ class TestTrust:
     @staticmethod
     def test_a_merge_that_moves_the_definitions_away_is_judged_by_the_old_ones(repo: Repo) -> None:
         repo.git("mv", definitions.DEFINITIONS, "gone.json")
-        row = judged(repo, repo.commit({"app/job.py": FORGETFUL}))
+        row = judged(repo, repo.commit({"app/job.py": LOSSY}))
         expect_equal(row["verdict"], "fail")
 
     @staticmethod
@@ -454,7 +454,7 @@ class TestScheduled:
         both = {"nightly/a.py": "2", "app/job.py": COUNTER + "# more\n"}
         with pytest.raises(OutsideError, match="down"):
             judged(repo, repo.commit(both))
-        found = judged(repo, repo.commit({"nightly/a.py": "3", "app/job.py": FORGETFUL}))
+        found = judged(repo, repo.commit({"nightly/a.py": "3", "app/job.py": LOSSY}))
         expect_equal([found["verdict"], len(found["checks"])], ["fail", 1])
 
 

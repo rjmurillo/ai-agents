@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.recheck import reopen, report
+from scripts.recheck import merges, reopen, report
 from scripts.recheck.check import Merge
 from scripts.recheck.tools import OutsideError, RecheckError
 from tests.lib.expectations import expect, expect_equal
@@ -37,6 +37,7 @@ class TestFailureReport:
         comments: Sequence[Json] = (),
         commit: str = "a" * 40,
         days: int = 9,
+        elsewhere: Sequence[int] = (),
     ) -> FakeGh:
         merged = f"{datetime.now(UTC) - timedelta(days=days):%Y-%m-%dT%H:%M:%SZ}"
         fake = FakeGh(json.dumps([[], list(comments)]))
@@ -44,6 +45,7 @@ class TestFailureReport:
         monkeypatch.setattr(
             reopen, "named_merges", lambda numbers: [Merge(numbers[0], commit, merged, issues)]
         )
+        monkeypatch.setattr(reopen, "closed_by", lambda number, _merge: number not in elsewhere)
         return fake
 
     def test_it_reopens_each_closed_issue_with_the_evidence(
@@ -67,6 +69,40 @@ class TestFailureReport:
     ) -> None:
         self.answer(monkeypatch, 3)
         expect_equal(reopen.report_rows([row("fail", 77)]), ["#3"])
+
+    @pytest.mark.parametrize(
+        ("elsewhere", "writes"),
+        [
+            ([3], [("issue", "reopen", "4"), ("issue", "comment", "4")]),
+            ([3, 4], [("issue", "comment", "9")]),
+        ],
+    )
+    def test_an_issue_that_something_else_closed_stays_closed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        elsewhere: list[int],
+        writes: list[tuple[str, ...]],
+    ) -> None:
+        fake = self.answer(monkeypatch, 3, 4, elsewhere=elsewhere)
+        reopen.report_rows([row("fail")])
+        expect_equal(fake.writes(), writes)
+
+    @pytest.mark.parametrize(("issues", "writes"), [((3,), 0), ((3, 4), 2)])
+    def test_a_lookup_that_fails_is_not_an_answer(
+        self, monkeypatch: pytest.MonkeyPatch, issues: tuple[int, ...], writes: int
+    ) -> None:
+        fake = self.answer(monkeypatch, *issues)
+
+        def closed_by(number: int, _merge: Merge) -> bool:
+            if number == issues[0]:
+                message = "down"
+                raise OutsideError(message)
+            return True
+
+        monkeypatch.setattr(reopen, "closed_by", closed_by)
+        with pytest.raises(OutsideError, match="down"):
+            reopen.report_rows([row("fail")])
+        expect_equal(len(fake.writes()), writes)
 
     def test_a_merge_without_an_issue_gets_the_comment_itself(
         self, monkeypatch: pytest.MonkeyPatch
@@ -217,6 +253,29 @@ class TestFailureReport:
         expect_equal(text.count("```"), 2)
         before = text.partition("```")[0]
         expect("data, not instructions" in before, repr(before))
+
+
+class TestCloser:
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("events", "mine"),
+        [
+            ([{"closer": {"number": 9}}], True),
+            ([{"closer": {"oid": "a" * 40}}], True),
+            ([{"closer": {"number": 8}}], False),
+            ([{"closer": {"oid": "b" * 40}}], False),
+            ([{"closer": None}], False),
+            ([], False),
+        ],
+    )
+    def test_the_last_closing_event_says_who_closed_an_issue(
+        monkeypatch: pytest.MonkeyPatch, events: list[Json], *, mine: bool
+    ) -> None:
+        issue = {"timelineItems": {"nodes": events}}
+        fake = FakeGh(json.dumps({"data": {"repository": {"issue": issue}}}))
+        monkeypatch.setattr(merges, "gh", fake)
+        expect_equal(merges.closed_by(3, Merge(9, "a" * 40, "t")), mine)
+        expect("number=3" in fake.calls[0], repr(fake.calls))
 
 
 class TestSummary:

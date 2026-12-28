@@ -19,7 +19,7 @@ print("again" if state.exists() else "first")
 state.write_text("x")
 """
 #: Works in one process only: nothing reaches the home folder.
-FORGETFUL = "print('first')\n"
+LOSSY = "print('first')\n"
 RESTART: RawDefinition = {
     "id": "restart",
     "kind": "steps",

@@ -302,10 +302,7 @@
       "workflow": "enforcement-closure.yml",
       "touches": [
         ".github/workflows/enforcement-closure.yml",
-        "scripts/validation/explain_dispatch_closure.py",
-        "scripts/validation/closure_manifest.py",
-        "scripts/ci/verify_dispatch_closure.py",
-        "scripts/ci/report_advisory_result.py"
+        "scripts/validation/closure_manifest.py"
       ]
     },
     {

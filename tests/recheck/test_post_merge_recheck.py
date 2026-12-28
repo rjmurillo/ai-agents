@@ -15,7 +15,7 @@ import pytest
 from scripts.ci import post_merge_recheck as command
 from scripts.recheck import definitions, merges, reopen, tools
 from scripts.recheck.check import Merge
-from scripts.recheck.tools import OutsideError, RecheckError
+from scripts.recheck.tools import LoginError, OutsideError, RecheckError
 from tests.lib.expectations import expect, expect_equal
 from tests.recheck.fake_gh import FakeGh, row
 
@@ -29,10 +29,10 @@ def reference(number: int, name: str = "r") -> dict[str, Json]:
     return {"number": number, "repository": {"name": name, "owner": {"login": "O"}}}
 
 
-def listed(number: int, *issues: int, bot: bool = False) -> dict[str, Json]:
+def listed(number: int, *issues: int, bot: bool | None = False) -> dict[str, Json]:
     return {
         "number": number,
-        "author": {"is_bot": bot},
+        "author": None if bot is None else {"is_bot": bot},
         "mergeCommit": {"oid": f"{number:040x}"},
         "mergedAt": "2026-12-20T00:00:00Z",
         "closingIssuesReferences": [reference(item) for item in issues],
@@ -70,7 +70,7 @@ class TestSample:
 
     @staticmethod
     def test_the_bots_are_out_and_the_order_is_the_hash(monkeypatch: pytest.MonkeyPatch) -> None:
-        rows = [listed(1), listed(2, bot=True), listed(3, 8), listed(4)]
+        rows = [listed(1), listed(2, bot=True), listed(3, 8), listed(4, bot=None)]
         fake = FakeGh(json.dumps(rows))
         monkeypatch.setattr(merges, "gh", fake)
         found = merges.sampled_merges(14, 7, 0, NOW)
@@ -156,7 +156,7 @@ class TestCommand:
                 (TypeError("x"), 2),
                 (AttributeError("x"), 2),
             ),
-            *((OutsideError("x"), 3), (OSError("x"), 3)),
+            *((OutsideError("x"), 3), (OSError("x"), 3), (LoginError("x"), 4)),
         ],
     )
     def test_an_error_on_one_merge_does_not_stop_the_next(
@@ -325,7 +325,7 @@ class TestParentCopy:
     ) -> None:
         code = (
             "import json, os, sys\nfrom pathlib import Path\n"
-            "names = [os.environ.get(name) for name in ('GH_TOKEN', 'GH_REPO')]\n"
+            "names = [os.environ.get(name) for name in ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_REPO')]\n"
             "names.append(sys.argv[sys.argv.index('--tip') + 1])\n"
             "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"
             f"row = json.loads({json.dumps(row())!r})\n"
@@ -340,8 +340,9 @@ class TestParentCopy:
 
         monkeypatch.setattr(command, "clone_at", clone)
         monkeypatch.setenv("GH_TOKEN", "stand-in")
+        monkeypatch.setenv("GITHUB_TOKEN", "second")
         found = command.check_with_parent(tmp_path, Merge(9, "a" * 40, "t"), "HEAD")
-        expect_equal(found["note"], "stand-in o/r HEAD")
+        expect_equal(found["note"], "stand-in second o/r HEAD")
 
     @staticmethod
     @pytest.mark.usefixtures("tree")

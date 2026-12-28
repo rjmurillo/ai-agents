@@ -80,8 +80,8 @@ uv sync --frozen --extra dev --no-install-project
 `--report rows.jsonl` reopens the issue that a failed merge closed and adds the evidence.
 It does this once per merge when the account of the workflow reports. It refuses more than 40 failed rows and merges older than 30 days, because
 the rows come from a job that ran merged code. Inside those limits a false row can still
-name a merge that the sample did not hold. A merge that closed no issue gets the comment on
-its pull request. The order of the sample is the hash of the merge commit, so nobody picks
+name a merge that the sample did not hold. An issue that a person or another merge closed
+last stays closed. A merge that closed no issue gets the comment on its pull request. The order of the sample is the hash of the merge commit, so nobody picks
 it. The sample holds each merge that a bot did not open, factory work or not, because no field
 of a merge says which one it is.
 

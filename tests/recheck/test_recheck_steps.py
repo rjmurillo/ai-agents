@@ -11,10 +11,11 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from scripts.recheck import definitions, steps
-from scripts.recheck.tools import Done, RecheckError
+from scripts.recheck import check, definitions, steps, tools
+from scripts.recheck.steps import StepResult
+from scripts.recheck.tools import Done, LoginError, OutsideError, RecheckError
 from tests.lib.expectations import expect, expect_equal
-from tests.recheck.small_repo import COLD, REPO, RESTART, Repo, judged, suite
+from tests.recheck.small_repo import COLD, COUNTER, LOSSY, REPO, RESTART, Repo, judged, suite
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -296,3 +297,73 @@ class TestCommittedRestart:
         expect_equal([item.problems for item in found], [()] * 2)
         found = steps.run_definition(definition, repo.path, bad, [])
         expect_equal([bool(item.problems) for item in found], [True, True])
+
+
+class TestErrors:
+    BROKEN: RawDefinition = RESTART | {
+        "id": "broken",
+        "steps": [{"name": "x", "run": ["no-such-program-8520"]}],
+    }
+
+    @pytest.mark.parametrize(("code", "verdict"), [(LOSSY, "fail"), (COUNTER + "#\n", None)])
+    def test_a_check_that_cannot_start_does_not_hide_a_failure(
+        self, repo: Repo, code: str, verdict: str | None
+    ) -> None:
+        repo.commit(suite(RESTART, self.BROKEN))
+        merge = repo.commit({"app/job.py": code})
+        if verdict:
+            expect_equal(judged(repo, merge)["verdict"], verdict)
+        else:
+            with pytest.raises(RecheckError, match="no-such-program-8520"):
+                judged(repo, merge)
+
+    @staticmethod
+    def test_old_definitions_that_nobody_can_read_do_not_hide_a_failure(repo: Repo) -> None:
+        good = suite(RESTART)
+        repo.commit(dict.fromkeys(good, "{"))
+        merge = repo.commit({"app/job.py": LOSSY})
+        repo.commit(good)
+        expect_equal(judged(repo, merge)["verdict"], "fail")
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("one", "other", "same"),
+        [
+            ("found 1 result", "found 3 results", False),
+            ("process 4711", "process 98", False),
+            ("process 4711", "process 5822", True),
+            ("in 0.12 s", "in 11.5 s", True),
+        ],
+    )
+    def test_a_small_count_is_a_part_of_the_result(one: str, other: str, *, same: bool) -> None:
+        first, second = (check.signature(StepResult("x", (text,), 0.0)) for text in (one, other))
+        expect_equal(first == second, same)
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("program", "code", "kind"),
+        [("gh", 4, LoginError), ("gh", 1, OutsideError), ("git", 4, OutsideError)],
+    )
+    def test_only_gh_says_that_there_is_no_login(
+        monkeypatch: pytest.MonkeyPatch, program: str, code: int, kind: type[RecheckError]
+    ) -> None:
+        monkeypatch.setattr(tools, "run_process", lambda *_, **__: Done(code, "", "x"))
+        with pytest.raises(OutsideError) as caught:
+            tools.call(program, "api")
+        expect_equal(type(caught.value), kind)
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("errors", "kind"),
+        [
+            ([RecheckError("a"), RecheckError("b")], RecheckError),
+            ([RecheckError("a"), OSError("b")], OutsideError),
+            ([LoginError("a"), OutsideError("b")], LoginError),
+        ],
+    )
+    def test_the_joined_error_has_the_kind_that_a_rerun_can_repair(
+        errors: list[Exception], kind: type[RecheckError]
+    ) -> None:
+        with pytest.raises(RecheckError, match=r"^a; b$") as caught:
+            tools.raise_joined(errors)
+        expect_equal(type(caught.value), kind)

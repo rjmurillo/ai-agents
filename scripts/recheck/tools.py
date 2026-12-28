@@ -9,18 +9,21 @@ from __future__ import annotations
 
 import os
 import re
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.ci import merge_tree_materialization as runner
 from scripts.redact_secrets import redact_ci_sink
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
 
 TIMEOUT_SECONDS = 180
 ERROR_CHARS = 300
 TOKENS = ("GH_TOKEN", "GITHUB_TOKEN")
+#: What ``gh`` returns when it has no login.
+GH_NO_LOGIN = 4
 #: The GitHub runner takes ``::`` as an order at the start of a line, ``##[`` anywhere in it.
 LINE_ORDER = re.compile(r"(?:^|(?<=\r))(?=\s*::)", re.MULTILINE)
 
@@ -37,6 +40,33 @@ class OutsideError(RecheckError):
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
+
+
+class LoginError(OutsideError):
+    """``gh`` has no login."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+
+
+@contextmanager
+def collected(errors: list[Exception]) -> Generator[None]:
+    """Keep the error of one part, so that the next part still runs."""
+    try:
+        yield
+    except (OSError, ValueError) as exc:
+        errors.append(exc)
+
+
+def raise_joined(errors: Sequence[Exception], before: str = "") -> None:
+    """Raise one error for all of them, of the kind that a rerun can repair if one is."""
+    if errors:
+        kind = RecheckError
+        if any(isinstance(exc, (OutsideError, OSError)) for exc in errors):
+            kind = OutsideError
+        if any(isinstance(exc, LoginError) for exc in errors):
+            kind = LoginError
+        raise kind(before + "; ".join(map(str, errors)))
 
 
 class Done(NamedTuple):
@@ -114,6 +144,7 @@ def call(*command: str) -> str:
 
     Raises:
         OutsideError: The command failed or took too long.
+        LoginError: ``gh`` has no login.
     """
     shown = " ".join(command[:4])
     try:
@@ -123,7 +154,8 @@ def call(*command: str) -> str:
         raise OutsideError(message) from exc
     if done.code:
         message = f"{shown} failed: {tail(done.stderr)}"
-        raise OutsideError(message)
+        no_login = command[0] == "gh" and done.code == GH_NO_LOGIN
+        raise (LoginError if no_login else OutsideError)(message)
     return done.stdout
 
 

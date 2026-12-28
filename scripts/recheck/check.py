@@ -21,7 +21,7 @@ from scripts.recheck.definitions import (
     trusted_commit,
 )
 from scripts.recheck.steps import run_definition
-from scripts.recheck.tools import OutsideError, gh, git
+from scripts.recheck.tools import OutsideError, collected, gh, git, raise_joined
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Mapping
@@ -48,7 +48,8 @@ ORDER = (FAIL, FIXED, NEEDS_PERSON, BROKEN_BEFORE, PASS, PENDING)
 
 #: What Python prints when a command does not find a module.
 MISSING_MODULE = re.compile(r"No module named '([\w.]+)'")
-VARIES = re.compile(r"0x[0-9a-fA-F]+|\b(?=[a-f]*\d)[0-9a-f]{8,}\b|\d+")
+#: An address, a hash, a time, or a process id. A small count is part of the result.
+VARIES = re.compile(r"0x[0-9a-fA-F]+|\b(?=[a-f]*\d)[0-9a-f]{8,}\b|\d+\.\d+|\d{3,}")
 RUNS_READ = 100
 SUCCESS = "success"
 #: A cancelled or skipped run says nothing about the change.
@@ -141,7 +142,8 @@ def lacks_module(item: StepResult, gone: Container[str]) -> bool:
 def signature(item: StepResult) -> tuple[str, ...]:
     """Reduce a failed step to the parts that stay the same in each run.
 
-    A process id, an address, or a time differs in each run, so no number counts.
+    A process id, an address, or a time differs in each run, so a long number or one with
+    a decimal point does not count. A short one does: 3 results are not 1 result.
 
     Returns:
         How a step failed: what it expected, and the last line that it printed.
@@ -266,14 +268,14 @@ def overall(checks: Iterable[Judgment]) -> str:
 def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> Row:
     """Recheck one merge with the definitions its author could not change.
 
-    When GitHub gives no answer to one check, the other checks still run, and a failure that
-    they find stands.
+    When one check stops with an error, the other checks still run, and a failure that they
+    find stands.
 
     Returns:
         The row of the merge.
 
     Raises:
-        OutsideError: One check had no answer, and no other check failed.
+        RecheckError: One check stopped with an error, and no other check failed.
     """
     started = time.monotonic()
     files = changed_files(repo, merge.commit)
@@ -281,14 +283,15 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
     source = trusted_commit(repo, merge.commit, tip)
     now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
     checks: list[Check] = []
-    unread: list[OutsideError] = []
+    errors: list[Exception] = []
     known = load_definitions(repo, source)
     for definition in known:
         hit = covered(definition, files)
         if not hit:
             continue
         clock = time.monotonic()
-        try:
+        found = None
+        with collected(errors):
             found = (
                 check_scheduled(definition, repo, merge)
                 if definition.kind == SCHEDULED
@@ -300,9 +303,6 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                     gone=gone,
                 )
             )
-        except OutsideError as exc:
-            unread.append(exc)
-            continue
         if found is not None:
             checks.append(
                 {
@@ -312,19 +312,19 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                     "seconds": round(time.monotonic() - clock, 1),
                 }
             )
-    checks += [
-        {
-            "id": f"{old.id} (old)",
-            "condition": old.condition,
-            "verdict": NEEDS_PERSON,
-            "evidence": "this check changed after the merge; to run the old one: "
-            f"--pr {merge.pr} --tip {merge.commit[:12]}",
-        }
-        for old in replaced(repo, merge.commit, files, known)
-    ]
-    if unread and overall(checks) != FAIL:
-        message = "; ".join(map(str, unread))
-        raise OutsideError(message)
+    with collected(errors):
+        checks += [
+            {
+                "id": f"{old.id} (old)",
+                "condition": old.condition,
+                "verdict": NEEDS_PERSON,
+                "evidence": "this check changed after the merge; to run the old one: "
+                f"--pr {merge.pr} --tip {merge.commit[:12]}",
+            }
+            for old in replaced(repo, merge.commit, files, known)
+        ]
+    if overall(checks) != FAIL:
+        raise_joined(errors)
     return {
         "pr": merge.pr,
         "merge": merge.commit,
