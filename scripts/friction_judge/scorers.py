@@ -68,9 +68,13 @@ VERDICT_FIELDS = (
     "stage",
     "count",
     "fixable_cause",
+    "pattern",
     "incident",
 )
 INSUFFICIENT = "insufficient_evidence"
+# A passing session has no pattern. A failing one that fits no named pattern is ``other``.
+NO_PATTERN = "none"
+OTHER_PATTERN = "other"
 TEXT_FIELDS = tuple(f for f in VERDICT_FIELDS if f not in {"score", "count"})
 
 
@@ -267,6 +271,40 @@ def write_samples(
     return rows
 
 
+class Pattern(NamedTuple):
+    """One named cause from the rubric. The same cause gives the same name in every cycle."""
+
+    name: str
+    description: str
+    fix: str
+
+
+def rubric_patterns(rubric: Path) -> dict[str, Pattern]:
+    """Read the pattern table from a rubric's front matter.
+
+    Returns:
+        The patterns by name, without the reserved ``none`` and ``other``.
+
+    Raises:
+        ValueError: The table is missing, or a name is not a unique lower-case slug.
+    """
+    try:
+        front = yaml.safe_load(rubric.read_text(encoding="utf-8").split("---", 2)[1])
+        rows = [
+            Pattern(str(r["value"]), str(r["description"]), str(r["fix"]))
+            for r in front["patterns"]
+        ]
+    except (OSError, IndexError, KeyError, TypeError, yaml.YAMLError) as exc:
+        message = f"rubric {rubric} has no readable pattern table: {exc}"
+        raise ValueError(message) from exc
+    names = [row.name for row in rows]
+    bad = [n for n in names if n != slug(n) or n in {NO_PATTERN, OTHER_PATTERN}]
+    if bad or len(set(names)) != len(names):
+        message = f"rubric {rubric} needs unique lower-case pattern names, got {names}"
+        raise ValueError(message)
+    return {row.name: row for row in rows}
+
+
 def label_scores(rubric: Path) -> dict[str, float]:
     """Read the label table from a rubric's front matter: each label maps to one score.
 
@@ -309,6 +347,17 @@ def _contract_problems(verdict: Verdict, labels: Mapping[str, float]) -> list[st
     return problems
 
 
+def _pattern_problems(
+    verdict: Verdict, patterns: Mapping[str, Pattern], *, failing: bool
+) -> list[str]:
+    allowed = [*sorted(patterns), OTHER_PATTERN]
+    if failing and verdict["pattern"] not in allowed:
+        return [f"pattern of a failing verdict must be one of {allowed}"]
+    if verdict["pattern"] not in {*allowed, NO_PATTERN}:
+        return [f"pattern must be {NO_PATTERN} or one of {allowed}"]
+    return []
+
+
 def validate_verdict(verdict: Verdict, labels: Mapping[str, float]) -> list[str]:
     """Check one verdict against the verdict contract and the rubric's label table.
 
@@ -328,7 +377,12 @@ def validate_verdict(verdict: Verdict, labels: Mapping[str, float]) -> list[str]
     return missing or not_text or _contract_problems(verdict, labels)
 
 
-def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -> bool:
+def fails(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, float]) -> bool:
+    """Tell whether a valid verdict of ``scorer`` is friction.
+
+    Returns:
+        True for a label below the passing score with a known waste source.
+    """
     return (
         verdict["scorer"] == scorer["name"]
         and verdict["label"] != INSUFFICIENT
@@ -337,14 +391,19 @@ def _counts_toward(verdict: Verdict, scorer: ScorerConfig, labels: Mapping[str, 
     )
 
 
-def _incident_cost(lead: Verdict, members: list[Verdict], tokens: int) -> Cost:
-    # An event count is a cost only when one unit names every event. Otherwise the measured
-    # cost is the tokens of the sessions, an upper bound on the waste. ``Cost.tokens`` stays
-    # unset: it adds a second body line, and the loop would count the same tokens twice.
-    sources = {v["waste_source"] for v in members}
-    events = sum(v["count"] for v in members)
-    if sources <= EVENT_UNITS.keys() and len(sources) == 1:
-        return Cost(unit=EVENT_UNITS[lead["waste_source"]], value=events)
+def waste_cost(sources: set[str], events: int, tokens: int) -> Cost:
+    """The measured cost of failing sessions with the given waste sources.
+
+    An event count is a cost only when one unit names every event. Otherwise the cost is
+    the tokens of the sessions, an upper bound on the waste. ``Cost.tokens`` stays unset:
+    it adds a second body line, and the loop would count the same tokens twice.
+
+    Returns:
+        The cost, in a unit that the factory loop knows.
+    """
+    source = next(iter(sources))
+    if len(sources) == 1 and source in EVENT_UNITS:
+        return Cost(unit=EVENT_UNITS[source], value=events)
     if sources <= REPEAT_SOURCES:
         return Cost(unit="retries", value=events)
     return Cost(unit="session_tokens", value=tokens)
@@ -360,6 +419,7 @@ def _incident_finding(
     lead = min(members, key=itemgetter("score"))
     sessions = [v["session_id"] for v in members]
     tokens = sum(int(samples[s]["session_tokens"]) for s in set(sessions))
+    events = sum(v["count"] for v in members)
     return Finding(
         key=f"scorer:{slug(scorer['name'], 24)}:{incident}",
         friction_class=WASTE_CLASSES[lead["waste_source"]],
@@ -368,14 +428,14 @@ def _incident_finding(
             f"{redact_text(lead['fixable_cause'])[:100]}"
         ),
         source=f"scorer:{scorer['name']}",
-        cost=_incident_cost(lead, members, tokens),
+        cost=waste_cost({v["waste_source"] for v in members}, events, tokens),
         root_cause=redact_text(lead["fixable_cause"]),
         fix_detail=redact_text(lead["stage"])[:60],
         counts={
             "failed_runs": len(set(sessions)),
             "total_runs": scored,
             "scored_sessions": len(members),
-            "waste_events": sum(v["count"] for v in members),
+            "waste_events": events,
             "session_tokens": tokens,
         },
         # A session with work only in its subagents has no first record of its own.
@@ -398,8 +458,9 @@ def _incident_finding(
 def findings_from_verdicts(
     verdicts: list[Verdict], scorer: ScorerConfig, samples: dict[str, SampleRow]
 ) -> list[Finding]:
-    """Group failing verdicts by incident key; each group becomes one finding.
+    """Check every verdict, then group the failing ones that fit no pattern by incident.
 
+    A verdict that names a pattern is counted over many cycles in ``recurrence``.
     ``samples`` maps a session id to its sample row (tokens and time span). A
     finding's run rate is the sessions that show the pattern over the distinct
     sessions this scorer scored, passing and failing verdicts alike.
@@ -412,9 +473,12 @@ def findings_from_verdicts(
             label in the scorer's rubric, or names an unsampled session.
     """
     labels = label_scores(REPO_ROOT / scorer["rubric"])
+    patterns = rubric_patterns(REPO_ROOT / scorer["rubric"])
     groups: dict[str, list[Verdict]] = defaultdict(list)
     for verdict in verdicts:
         problems = validate_verdict(verdict, labels)
+        failing = not problems and fails(verdict, scorer, labels)
+        problems = problems or _pattern_problems(verdict, patterns, failing=failing)
         if problems:
             message = f"verdict for {verdict.get('session_id')}: {'; '.join(problems)}"
             raise ValueError(message)
@@ -423,7 +487,7 @@ def findings_from_verdicts(
                 f"verdict names session {verdict['session_id']}, which this cycle did not sample"
             )
             raise ValueError(message)
-        if _counts_toward(verdict, scorer, labels):
+        if failing and verdict["pattern"] == OTHER_PATTERN:
             groups[slug(scrub_home(redact_text(verdict["incident"])), 60)].append(verdict)
     scored = len({v["session_id"] for v in verdicts})
     return [

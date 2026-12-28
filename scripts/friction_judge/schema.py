@@ -36,6 +36,7 @@ class CadenceConfig(TypedDict):
 class WindowConfig(TypedDict):
     first_cycle_hours: int
     max_hours: int
+    recurrence_hours: int
 
 
 class Thresholds(TypedDict):
@@ -115,6 +116,7 @@ class IssueRow(TypedDict, total=False):
     assignees: list[str]
     url: str
     createdAt: str
+    closedAt: str | None
 
 
 class CommentRow(TypedDict, total=False):
@@ -197,6 +199,46 @@ class Decision(TypedDict):
     token_check: NotRequired[str]
 
 
+class ScoredRow(TypedDict):
+    """One session that a scorer judged. ``pattern`` is ``none`` when the session passed."""
+
+    session_id: str
+    scorer: str
+    pattern: str
+    incident: str
+    cause: str
+    waste_source: str
+    count: int
+    session_tokens: int
+    first_seen: str
+    last_seen: str
+
+
+class Recurrence(TypedDict):
+    """``recurrence.json``: what ``ingest`` needs to count a pattern over many cycles.
+
+    ``restarts`` maps a pattern key to the last close time of its issue.
+    """
+
+    schema_version: int
+    count_start: str
+    count_end: str
+    cycle_start: str
+    restarts: dict[str, str]
+    rows: list[ScoredRow]
+
+
+class PatternReport(TypedDict):
+    """What ``recurrence`` prints: both counts of one pattern and the sessions behind them."""
+
+    key: str
+    since: str
+    failed_runs: int
+    total_runs: int
+    failed_sessions: list[str]
+    scored_sessions: list[str]
+
+
 class CycleRecord(TypedDict):
     """One ledger comment: what a cycle read, filed, and decided."""
 
@@ -215,6 +257,9 @@ class CycleRecord(TypedDict):
     decision: NotRequired[Decision]
     abort_issue: NotRequired[int]
     ledger_issue: NotRequired[int]
+    # Absent from the records that an older judge wrote.
+    scored: NotRequired[list[ScoredRow]]
+    recurred: NotRequired[list[int]]
 
 
 class FilingPlan(TypedDict):
@@ -227,6 +272,9 @@ class FilingPlan(TypedDict):
     dry_run: bool
     complete: bool
     settlement_evidence: NotRequired[dict[str, str]]
+    # Open pattern issues whose body this run replaced, and those it left alone, with why.
+    updated: dict[str, int]
+    not_updated: dict[str, str]
 
 
 class SampleRow(TypedDict):
@@ -254,6 +302,7 @@ class ScanMeta(TypedDict):
     sources: dict[str, str]
     sessions_read: int
     verdicts: NotRequired[int]
+    scored: NotRequired[list[ScoredRow]]
     violations: NotRequired[list[Violation]]
 
 
@@ -318,4 +367,5 @@ class Verdict(TypedDict):
     stage: str
     count: int
     fixable_cause: str
+    pattern: str
     incident: str

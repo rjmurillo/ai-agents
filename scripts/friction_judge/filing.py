@@ -10,10 +10,18 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, TypedDict
 
+from scripts.factory.loop_config import load_blueprint
+from scripts.factory.loop_core import DEFAULT_BLUEPRINT
 from scripts.friction_judge import settlements
-from scripts.friction_judge.filing_gate import gate, refuse_duplicate_keys, required_labels
+from scripts.friction_judge.filing_gate import (
+    FilingGateError,
+    gate,
+    refuse_duplicate_keys,
+    required_labels,
+)
 from scripts.friction_judge.findings import (
     KEY_MARKER_RE,
+    is_pattern_key,
     issue_body,
     issue_title,
     key_marker,
@@ -60,6 +68,7 @@ def remembered_duplicates(gh: GitHub, found_ledger: tuple[int, str] | None) -> d
 
     The ledger remembers ordinary runner-selected duplicates while they stay
     open. Settlement matches are checked against current issue evidence each cycle.
+    A pattern belongs only to the issue that carries its marker.
 
     Returns:
         The finding key and issue number of each remembered duplicate that is still open.
@@ -70,7 +79,7 @@ def remembered_duplicates(gh: GitHub, found_ledger: tuple[int, str] | None) -> d
             {
                 str(k): int(v)
                 for k, v in (entry.get("duplicates") or {}).items()
-                if not str(k).startswith(SETTLEMENT_PREFIX)
+                if not str(k).startswith(SETTLEMENT_PREFIX) and not is_pattern_key(str(k))
             }
         )
     states = {n: gh.issue_state(n) for n in set(known.values())}
@@ -129,18 +138,21 @@ class Filer:
             "unlabeled": unlabeled,
             "duplicates": {},
             "possible_duplicates": {},
+            "updated": {},
+            "not_updated": {},
             "dry_run": options["dry_run"],
             "complete": False,
         }
 
     def run(self) -> None:
-        """Decide each finding, gate every body to be filed, then create the issues.
+        """Decide each finding, gate every body, then create and update the issues.
 
-        A duplicate key or invalid body raises ``FilingGateError`` before issue creation.
+        A duplicate key or invalid body raises ``FilingGateError`` before any write.
         An existing settlement issue that needs updated evidence or metadata is reported
         as a ``ReviewError`` after the other findings are processed.
         """
         refuse_duplicate_keys(f.key for f in self.found)
+        self._refuse_pattern_duplicates()
         if not self.options["dry_run"]:
             self._repair_labels()
         found_ledger = find_ledger(self.gh, self.config)
@@ -151,10 +163,13 @@ class Filer:
             remembered_duplicates(self.gh, found_ledger),
         )
         to_file = [f for f in self.found if self._is_new(f, known_keys, author)]
-        bodies = {f.key: self._body(f) for f in to_file}
+        to_update = [f for f in self.found if self._is_stale(f)]
+        bodies = {f.key: self._body(f) for f in [*to_file, *to_update]}
         gate(bodies)
         for finding in to_file:
             self._file_or_record(finding, bodies[finding.key])
+        for finding in to_update:
+            self._update_issue(finding, bodies[finding.key])
         if self.lookup_errors or self.evidence_errors:
             error = (
                 self.lookup_errors[0]
@@ -169,6 +184,37 @@ class Filer:
         }
         if recorded:
             self.plan["settlement_evidence"] = recorded
+
+    def _refuse_pattern_duplicates(self) -> None:
+        # A pattern issue is known by its marker. A runner's pick would hide the count.
+        problem = "a pattern key cannot be a duplicate of another issue"
+        problems = {k: [problem] for k in self.options["duplicates"] if is_pattern_key(k)}
+        if problems:
+            raise FilingGateError(problems)
+
+    def _is_stale(self, finding: Finding) -> bool:
+        # True when an open pattern issue takes this cycle's counts. The live check compares
+        # the counts from before a fix, so the body of an attempted issue stays as it is.
+        number = self.plan["duplicates"].get(finding.key)
+        if number is None or not is_pattern_key(finding.key):
+            return False
+        issue = self.gh.issue_context(number)
+        attempted = load_blueprint(DEFAULT_BLUEPRINT)["config"]["state_labels"]["attempted"]
+        if attempted in (issue.get("labels") or ()):
+            self.plan["not_updated"][finding.key] = f"#{number} has the label {attempted}"
+            return False
+        if identity_marker(issue.get("body") or "") != key_marker(finding.key):
+            reason = f"#{number} starts with the marker of another finding"
+            self.plan["not_updated"][finding.key] = reason
+            return False
+        return True
+
+    def _update_issue(self, finding: Finding, body_text: str) -> None:
+        number = self.plan["duplicates"][finding.key]
+        if not self.options["dry_run"]:
+            path = self.run_dir / f"update-{number}.md"
+            self.gh.edit_body(number, private_file(path, body_text))
+        self.plan["updated"][finding.key] = number
 
     def _is_new(
         self, finding: Finding, known_keys: tuple[dict[str, int], ...], author: str

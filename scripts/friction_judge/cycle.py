@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 
 from scripts.factory import violations_ledger
-from scripts.friction_judge import abort, ledger, scorers, settlements, sources
+from scripts.friction_judge import abort, ledger, recurrence, scorers, settlements, sources
 from scripts.friction_judge.filing import FileOptions, Filer, private_file
 from scripts.friction_judge.filing_gate import FilingGateError
 from scripts.friction_judge.findings import Finding, read_findings, write_findings
@@ -27,9 +26,11 @@ if TYPE_CHECKING:
         CycleRecord,
         FilingPlan,
         IngestResult,
+        Recurrence,
         SampleRow,
         ScanMeta,
         ScanResult,
+        ScoredRow,
         Verdict,
     )
 
@@ -44,7 +45,6 @@ LEDGER_BODY = (
     "Nobody needs to read this issue.\n"
 )
 MILESTONE_KEYS = {"milestone_default": "Future", "release_milestone": "v0.7.0"}
-_SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 SOURCE_NAMES = ("hub", "actions", "transcripts")
 
 
@@ -208,7 +208,19 @@ def scan(
     }
     write_findings(run_dir / "findings.json", found, meta)
     (run_dir / "samples.json").write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
+    recurrence.write_state(run_dir, _recurrence_state(config, gh, history, (start, end)))
     return {**meta, "findings": len(found), "samples": len(samples)}
+
+
+def _recurrence_state(
+    config: Config, gh: GitHub, history: list[CycleRecord], cycle: tuple[datetime, datetime]
+) -> Recurrence:
+    hours = config["window"]["recurrence_hours"]
+    try:
+        return recurrence.read_state(gh, config["label"], history, cycle, hours)
+    except GitHubError as exc:
+        message = f"cannot read the closed friction issues: {exc}"
+        raise CycleError(message, 3) from exc
 
 
 def _sample(
@@ -260,24 +272,32 @@ def ingest(config: Config, run_dir: Path, verdicts: list[Verdict]) -> IngestResu
         Counts of verdicts and resulting findings.
 
     Raises:
-        CycleError: A scorer verdict is invalid.
+        CycleError: A scorer verdict is invalid, or an older judge ran the scan.
     """
     found, meta = read_findings(run_dir / "findings.json")
     rows: list[SampleRow] = json.loads((run_dir / "samples.json").read_text(encoding="utf-8"))
     samples = {row["session_id"]: row for row in rows}
     kept = [f for f in found if not f.source.startswith(("scorer:", settlements.SOURCE))]
     added: list[Finding] = []
+    scored: list[ScoredRow] = []
+    try:
+        state = recurrence.load_state(run_dir)
+    except recurrence.RecurrenceFileError as exc:
+        raise CycleError(str(exc), 2) from exc
     for scorer in config["scorers"]:
         mine = [v for v in verdicts if v.get("scorer") == scorer["name"]]
         try:
-            added += scorers.findings_from_verdicts(mine, scorer, samples)
+            new, rows_scored = recurrence.score_cycle(mine, scorer, samples, state)
         except ValueError as exc:
             raise CycleError(str(exc), 1) from exc
+        added += new
+        scored += rows_scored
     unknown = {str(v.get("scorer")) for v in verdicts} - {s["name"] for s in config["scorers"]}
     if unknown:
         message = f"verdicts name unknown scorers: {sorted(unknown)}"
         raise CycleError(message, 1)
     meta["verdicts"] = len(verdicts)
+    meta["scored"] = scored
     count = settlements.write_ingested(run_dir, kept + added, meta)
     return {"verdicts": len(verdicts), "scorer_findings": len(added), "settlement_findings": count}
 
@@ -318,31 +338,6 @@ def file_findings(
     return filer.plan
 
 
-def scan_transcript(
-    env: Mapping[str, str], cwd: Path, root_env: str, since: datetime | None = None
-) -> Path | None:
-    """This run's session transcript for ``cwd``, when it can be told apart from others.
-
-    A host that keeps no transcripts (for example a container) has none. With
-    ``since``, the transcript is the one file written at or after the cycle
-    start. When two or more were, another session shares this checkout and
-    its usage would be charged to this cycle, so none is returned. The cycle
-    then records its scan cost as unmeasured instead of using a wrong one.
-
-    Returns:
-        The transcript path, or None.
-    """
-    root = env.get(root_env, "").strip() or str(Path.home() / ".claude")
-    folder = Path(root) / "projects" / _SLUG_UNSAFE.sub("-", str(cwd))
-    files = (
-        sorted(folder.glob("*.jsonl"), key=lambda p: p.stat().st_mtime) if folder.is_dir() else []
-    )
-    if since is not None:
-        files = [f for f in files if f.stat().st_mtime >= since.timestamp()]
-        return files[0] if len(files) == 1 else None
-    return files[-1] if files else None
-
-
 def _cycle_record(
     found: list[Finding], meta: ScanMeta, plan: FilingPlan, scan_tokens: int | None, now: datetime
 ) -> CycleRecord:
@@ -358,6 +353,8 @@ def _cycle_record(
         "possible_duplicates": plan["possible_duplicates"],
         "friction_tokens": sum(f.cost.tokens or 0 for f in found),
         "scan_tokens": scan_tokens,
+        "scored": meta.get("scored", []),
+        "recurred": recurrence.recurred(meta.get("scored", []), plan["duplicates"]),
     }
 
 

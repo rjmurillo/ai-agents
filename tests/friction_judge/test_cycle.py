@@ -14,6 +14,7 @@ from scripts.factory.violations_ledger import read_entries
 from scripts.friction_judge import cycle, ledger
 from scripts.friction_judge.findings import read_findings, write_findings
 from scripts.friction_judge.github_io import REPO_ROOT
+from scripts.friction_judge.transcripts import scan_transcript
 from tests.friction_judge.fake_github import (
     CONFIG,
     KNOWN_TOKENS,
@@ -303,7 +304,7 @@ def test_run_dir_must_be_outside_the_repo_and_empty(tmp_path: Path) -> None:
 
 
 def test_a_host_without_transcripts_has_no_scan_transcript(tmp_path: Path) -> None:
-    found = cycle.scan_transcript({"ROOT": str(tmp_path)}, tmp_path / "repo", "ROOT")
+    found = scan_transcript({"ROOT": str(tmp_path)}, tmp_path / "repo", "ROOT")
     expect(found is None, f"found a transcript at {found}")
 
 
@@ -315,10 +316,10 @@ def test_only_one_transcript_written_since_the_start_is_charged(tmp_path: Path) 
     os.utime(folder / "old.jsonl", (0, 0))
     started = datetime.fromtimestamp(1, UTC)
     (folder / "mine.jsonl").write_text("{}\n", encoding="utf-8")
-    found = cycle.scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
+    found = scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
     expect_equal(found, folder / "mine.jsonl")
     (folder / "other.jsonl").write_text("{}\n", encoding="utf-8")
-    shared = cycle.scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
+    shared = scan_transcript({"ROOT": str(tmp_path)}, repo, "ROOT", started)
     expect(shared is None, "a checkout shared by two sessions charged one of them")
 
 

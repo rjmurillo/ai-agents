@@ -49,6 +49,7 @@ class VerdictFields(TypedDict, total=False):
     stage: str
     count: int
     fixable_cause: str
+    pattern: str
     incident: str
 
 
@@ -63,6 +64,7 @@ def _verdict(session: str, score: float, /, **overrides: Unpack[VerdictFields]) 
         "stage": "implementer",
         "count": 3,
         "fixable_cause": "run pytest before push",
+        "pattern": "other",
         "incident": "late local check",
     }
     values.update(overrides)

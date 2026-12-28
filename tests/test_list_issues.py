@@ -456,6 +456,22 @@ class TestMain:
         assert len(output) == 1
         assert output[0]["number"] == 1
 
+    @pytest.mark.parametrize("closed_at", ["2026-01-03T00:00:00Z", None])
+    def test_close_time_is_requested_and_returned(self, capsys, closed_at):
+        payload = [_issue(number=7, state="CLOSED") | {"closedAt": closed_at}]
+        with (
+            patch("list_issues.assert_gh_authenticated"),
+            patch("list_issues.resolve_repo_params", return_value=RepoInfo(owner="o", repo="r")),
+            patch(
+                "subprocess.run", return_value=_completed(stdout=json.dumps(payload), rc=0)
+            ) as run,
+        ):
+            assert main(["--state", "closed"]) == 0
+        command = run.call_args_list[0].args[0]
+        assert "closedAt" in command[command.index("--json") + 1].split(",")
+        [row] = json.loads(capsys.readouterr().out)["Data"]["issues"]
+        assert row["closedAt"] == closed_at
+
     def test_null_labels_and_assignees_handled(self, capsys):
         payload = [
             {

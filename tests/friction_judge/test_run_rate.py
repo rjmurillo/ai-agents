@@ -255,6 +255,7 @@ def _verdict(session: str, label: str) -> Verdict:
         "stage": "implementer",
         "count": 2,
         "fixable_cause": "run pytest before push",
+        "pattern": "other",
         "incident": "late local check",
     }
 

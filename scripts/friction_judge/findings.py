@@ -28,6 +28,13 @@ FRICTION_CLASSES = ("agent-prior-run", "agent-tool", "agent-requirements", "mode
 _KEY_PATTERN = r"[a-z0-9][a-z0-9:/._-]{2,119}"
 KEY_RE = re.compile(_KEY_PATTERN)
 KEY_MARKER_RE = re.compile(rf"<!-- friction-key: ({_KEY_PATTERN}) -->")
+# A scorer pattern counts over many cycles. An incident slug holds no colon, so a
+# per-incident key never matches.
+PATTERN_KEY_RE = re.compile(r"scorer:([a-z0-9-]+):pattern:([a-z0-9-]+)")
+
+
+def is_pattern_key(key: str) -> bool:
+    return PATTERN_KEY_RE.fullmatch(key) is not None
 
 
 def key_marker(key: str) -> str:
@@ -180,7 +187,8 @@ class Finding:
 
     The constructor checks the key and the class, refuses counts without a
     usable run rate (``failed_runs`` and ``total_runs``), removes user home
-    directories from the free text, and dedupes and caps the ids.
+    directories from the free text, and dedupes the ids. It caps them, except for a
+    scorer pattern, whose issue shows each counted session.
     ``fix_detail`` is the one-line detail after the fix target in the body.
 
     Raises:
@@ -225,7 +233,9 @@ class Finding:
         self.first_seen = fields["first_seen"]
         self.last_seen = fields["last_seen"]
         ids = fields.get("ids") or []
-        self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:MAX_IDS]
+        # A pattern's count adds up many cycles, so the body names every session behind it.
+        cap = None if is_pattern_key(self.key) else MAX_IDS
+        self.ids = list(dict.fromkeys(scrub_home(i) for i in ids))[:cap]
         self.evidence = [one_line(scrub_home(line)) for line in fields.get("evidence", ())]
         terms = fields.get("search_terms") or []
         self.search_terms = [scrub_home(t) for t in terms]

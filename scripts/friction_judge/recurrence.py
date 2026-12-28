@@ -1,0 +1,339 @@
+"""Count one scorer pattern over the judge cycles of a sliding window.
+
+A cycle scores a few sessions, so no single cycle can show that a problem repeats.
+Each ledger record therefore keeps one row for every session it scored, passing
+sessions too. ``scan`` copies the rows inside the count window to the run directory.
+``ingest`` adds the rows of this cycle and counts:
+
+- ``failed_runs``: the distinct sessions that show the pattern.
+- ``total_runs``: the distinct sessions that the scorer scored.
+
+One start time bounds both counts. It is the start of the count window, or the last
+time an issue for the pattern closed, whichever is later. A closed issue means that a
+fix landed or that the pattern was refused, so older sessions no longer count.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import timedelta
+from operator import itemgetter
+from typing import TYPE_CHECKING, NamedTuple
+
+from scripts.failure_classifier import redact_text
+from scripts.friction_judge import scorers
+from scripts.friction_judge.findings import (
+    MAX_IDS,
+    PATTERN_KEY_RE,
+    Finding,
+    is_pattern_key,
+    one_line,
+    scrub_home,
+    slug,
+)
+from scripts.friction_judge.github_io import REPO_ROOT, identity_marker
+from scripts.friction_judge.ledger import find_ledger, ledger_history
+from scripts.friction_judge.sources import iso_z
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from datetime import datetime
+    from pathlib import Path
+
+    from scripts.friction_judge.github_io import GitHub
+    from scripts.friction_judge.schema import (
+        Config,
+        CycleRecord,
+        PatternReport,
+        Recurrence,
+        SampleRow,
+        ScoredRow,
+        ScorerConfig,
+        Verdict,
+    )
+
+FILE_NAME = "recurrence.json"
+VERSION = 1
+MAX_CAUSE_CHARS = 200
+
+
+class RecurrenceFileError(RuntimeError):
+    """The run directory has no recurrence file that this judge can read."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"{path} is missing or has another version; run scan again in a new run directory"
+        )
+
+
+class Tally(NamedTuple):
+    """The sessions behind one pattern's run rate, both since the same time."""
+
+    failing: list[ScoredRow]
+    scored: list[str]
+
+    @property
+    def failed_ids(self) -> list[str]:
+        return list(dict.fromkeys(row["session_id"] for row in self.failing))
+
+
+def pattern_key(scorer: str, pattern: str) -> str:
+    return f"scorer:{slug(scorer, 24)}:pattern:{pattern}"
+
+
+def history_rows(history: Iterable[CycleRecord]) -> list[ScoredRow]:
+    """Read the scored sessions of each cycle record. An older record has none.
+
+    Returns:
+        The rows in ledger order.
+    """
+    return [row for record in history for row in record.get("scored", ())]
+
+
+def tally(rows: Iterable[ScoredRow], key: str, since: str, sessions: int | None = None) -> Tally:
+    """Count the pattern ``key`` over the sessions first seen at or after ``since``.
+
+    A session that two cycles scored counts once in each number. ``sessions`` keeps only
+    the first so many scored sessions, so two periods can be compared at equal size.
+
+    Returns:
+        The failing rows and the ids of all scored sessions, oldest first.
+
+    Raises:
+        ValueError: ``key`` is not a pattern key.
+    """
+    match = PATTERN_KEY_RE.fullmatch(key)
+    if match is None:
+        message = f"{key!r} is not a pattern key (scorer:<scorer>:pattern:<pattern>)"
+        raise ValueError(message)
+    scorer, pattern = match.groups()
+    mine = sorted(
+        (r for r in rows if slug(r["scorer"], 24) == scorer and r["first_seen"] >= since),
+        key=itemgetter("first_seen", "session_id"),
+    )
+    scored = list(dict.fromkeys(r["session_id"] for r in mine))[:sessions]
+    kept = set(scored)
+    failing = [r for r in mine if r["pattern"] == pattern and r["session_id"] in kept]
+    return Tally(failing, scored)
+
+
+def _restarts(gh: GitHub, label: str, start: str) -> dict[str, str]:
+    # The last close time of each pattern key, for issues that closed inside the window.
+    restarts: dict[str, str] = {}
+    for issue in gh.list_issues(label=label, state="closed"):
+        closed = issue.get("closedAt") or ""
+        if closed < start:
+            continue
+        key = _marked_key(gh.issue_body(int(issue["number"])))
+        if is_pattern_key(key):
+            restarts[key] = max(closed, restarts.get(key, ""))
+    return restarts
+
+
+def _marked_key(body: str) -> str:
+    marker = identity_marker(body) or ""
+    return marker.removeprefix("<!-- friction-key: ").removesuffix(" -->")
+
+
+def read_state(
+    gh: GitHub, label: str, history: list[CycleRecord], cycle: tuple[datetime, datetime], hours: int
+) -> Recurrence:
+    """Collect what the counts need from GitHub, so that ``ingest`` reads no network.
+
+    ``cycle`` is the start and the end of this scan. ``hours`` is the count window.
+
+    Returns:
+        The state that ``write_state`` stores in the run directory.
+    """
+    start, end = cycle
+    count_start = iso_z(end - timedelta(hours=hours))
+    return {
+        "schema_version": VERSION,
+        "count_start": count_start,
+        "count_end": iso_z(end),
+        "cycle_start": iso_z(start),
+        "restarts": _restarts(gh, label, count_start),
+        "rows": [r for r in history_rows(history) if r["first_seen"] >= count_start],
+    }
+
+
+def write_state(run_dir: Path, state: Recurrence) -> None:
+    path = run_dir / FILE_NAME
+    path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
+def load_state(run_dir: Path) -> Recurrence:
+    """Read the state that ``scan`` wrote.
+
+    Returns:
+        The state.
+
+    Raises:
+        RecurrenceFileError: An older judge scanned this run directory.
+    """
+    path = run_dir / FILE_NAME
+    if path.is_file():
+        state: Recurrence = json.loads(path.read_text(encoding="utf-8"))
+        if state.get("schema_version") == VERSION:
+            return state
+    raise RecurrenceFileError(path)
+
+
+def since(state: Recurrence, key: str) -> str:
+    return max(state["count_start"], state["restarts"].get(key, ""))
+
+
+def score_cycle(
+    verdicts: list[Verdict],
+    scorer: ScorerConfig,
+    samples: dict[str, SampleRow],
+    state: Recurrence,
+) -> tuple[list[Finding], list[ScoredRow]]:
+    """Turn one scorer's verdicts into findings and into the rows the ledger keeps.
+
+    A verdict that names a pattern counts with the earlier cycles. A verdict that names
+    ``other`` stays a finding for its own incident in this cycle.
+
+    Returns:
+        The findings, and one row for each verdict.
+    """
+    rubric = REPO_ROOT / scorer["rubric"]
+    # This call also checks every verdict, so the rows below read valid fields only.
+    found = scorers.findings_from_verdicts(verdicts, scorer, samples)
+    labels = scorers.label_scores(rubric)
+    rows = [
+        _row(v, samples[v["session_id"]], state, failing=scorers.fails(v, scorer, labels))
+        for v in verdicts
+    ]
+    for name, pattern in scorers.rubric_patterns(rubric).items():
+        key = pattern_key(scorer["name"], name)
+        counted = tally([*state["rows"], *rows], key, since(state, key))
+        if counted.failing:
+            found.append(_finding(key, pattern, counted, scorer, state))
+    return found, rows
+
+
+def _row(verdict: Verdict, sample: SampleRow, state: Recurrence, *, failing: bool) -> ScoredRow:
+    # A session with work only in its subagents has no first record of its own.
+    first = sample["first_seen"] or state["cycle_start"]
+    return {
+        "session_id": scrub_home(verdict["session_id"]),
+        "scorer": verdict["scorer"],
+        "pattern": verdict["pattern"] if failing else scorers.NO_PATTERN,
+        "incident": slug(_public(verdict["incident"]), 60) if failing else "",
+        "cause": _public(verdict["fixable_cause"])[:MAX_CAUSE_CHARS] if failing else "",
+        "waste_source": verdict["waste_source"] if failing else "none",
+        "count": verdict["count"] if failing else 0,
+        "session_tokens": int(sample["session_tokens"]),
+        "first_seen": first,
+        "last_seen": sample["last_seen"] or first,
+    }
+
+
+def _public(text: str) -> str:
+    # The ledger is a public issue: remove secrets and home directories, keep one line.
+    return one_line(scrub_home(redact_text(text)))
+
+
+def _finding(
+    key: str, pattern: scorers.Pattern, counted: Tally, scorer: ScorerConfig, state: Recurrence
+) -> Finding:
+    rows, ids = counted.failing, counted.failed_ids
+    # Two verdicts on one session in one cycle share one measured token count.
+    tokens = sum({(r["session_id"], r["first_seen"]): r["session_tokens"] for r in rows}.values())
+    events = sum(r["count"] for r in rows)
+    sources = Counter(r["waste_source"] for r in rows)
+    main_source = min(sources, key=lambda name: (-sources[name], name))
+    return Finding(
+        key=key,
+        friction_class=scorers.WASTE_CLASSES[main_source],
+        title=f"{pattern.name.replace('-', ' ')}: {pattern.fix}",
+        source=f"scorer:{scorer['name']}",
+        cost=scorers.waste_cost(set(sources), events, tokens),
+        root_cause=pattern.description,
+        fix_detail=pattern.fix,
+        counts={
+            "failed_runs": len(ids),
+            "total_runs": len(counted.scored),
+            "waste_events": events,
+            "session_tokens": tokens,
+        },
+        first_seen=min(r["first_seen"] for r in rows),
+        last_seen=max(r["last_seen"] for r in rows),
+        ids=ids,
+        evidence=_evidence(key, counted, state),
+        search_terms=[],
+        score={
+            "scorer": scorer["name"],
+            "pattern": pattern.name,
+            "passing_score": scorer["passing_score"],
+        },
+    )
+
+
+def _evidence(key: str, counted: Tally, state: Recurrence) -> list[str]:
+    # Every failing session is in the record ids. The newest also say what happened.
+    lines = [
+        (
+            f"Count window: {since(state, key)} to {state['count_end']}, for the failed and the "
+            "total sessions. A session counts once, also when two cycles scored it."
+        ),
+        (
+            "All counted sessions are in the `scored` rows of the judge ledger. "
+            f"`python -m scripts.friction_judge recurrence --key {key}` lists them."
+        ),
+    ]
+    latest = {r["session_id"]: r for r in counted.failing}
+    for row in list(latest.values())[-MAX_IDS:]:
+        what = f"{row['incident']}: {row['cause']}"
+        lines.append(f"Session `{row['session_id']}` ({row['first_seen']}): {what}")
+    return lines
+
+
+def recurred(rows: Iterable[ScoredRow], duplicates: dict[str, int]) -> list[int]:
+    """The open pattern issues that failed again in this cycle.
+
+    Returns:
+        The issue numbers, sorted.
+    """
+    seen = {pattern_key(r["scorer"], r["pattern"]) for r in rows}
+    return sorted({n for key, n in duplicates.items() if is_pattern_key(key) and key in seen})
+
+
+def report(
+    config: Config,
+    gh: GitHub,
+    now: datetime,
+    key: str,
+    period: tuple[str | None, int | None] = (None, None),
+) -> PatternReport:
+    """List the sessions behind a pattern's count, for a person or the live check.
+
+    ``period`` is the start time and the number of scored sessions to count from there.
+    Without a start time, the count starts where ``ingest`` starts it.
+
+    Returns:
+        Both counts, with every session id.
+
+    Raises:
+        ValueError: ``key`` is not a pattern key, or the number of sessions is below 1.
+    """
+    start, sessions = period
+    if sessions is not None and sessions < 1:
+        message = f"the number of sessions must be 1 or more, got {sessions}"
+        raise ValueError(message)
+    history = ledger_history(gh, find_ledger(gh, config))
+    if start is None:
+        hours = config["window"]["recurrence_hours"]
+        start = since(read_state(gh, config["label"], history, (now, now), hours), key)
+    counted = tally(history_rows(history), key, start, sessions)
+    return {
+        "key": key,
+        "since": start,
+        "failed_runs": len(counted.failed_ids),
+        "total_runs": len(counted.scored),
+        "failed_sessions": counted.failed_ids,
+        "scored_sessions": counted.scored,
+    }

@@ -2,9 +2,10 @@
 
 Each comment holds one JSON record. The records drive the two loop rules:
 
-- Cadence: two consecutive cycles that file no new issue lower the cadence by
-  the configured factor, up to the configured maximum. A cycle that files a new
-  issue restores the initial cadence.
+- Cadence: two consecutive cycles without new friction lower the cadence by the
+  configured factor, up to the configured maximum. A cycle with new friction
+  restores the initial cadence. New friction is a new issue, or an open pattern
+  issue that failed again: its count needs more sessions, so the judge keeps on.
 - Abort: a cycle aborts when it cannot read thread records (transcripts and the
   hub both down) or run records (Actions and the hub both down), or when its
   scan cost more tokens than the token-measured friction of the prior cycle.
@@ -85,6 +86,10 @@ def source_up(state: str) -> bool:
     return state == "ok" or state.startswith("ok (")
 
 
+def _found_new(record: CycleRecord) -> bool:
+    return bool(record.get("new_filed") or record.get("recurred"))
+
+
 def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceConfig) -> Decision:
     """Apply the abort and cadence rules to the finished cycle ``current``.
 
@@ -123,21 +128,21 @@ def decide(history: list[CycleRecord], current: CycleRecord, cadence: CadenceCon
         else:
             baseline = "scan_under_friction"
     initial = int(cadence["initial_minutes"])
-    if current["new_filed"] and minutes != initial:
+    if _found_new(current) and minutes != initial:
         return {
             "action": "reset_cadence",
             "cadence_minutes": initial,
             "token_check": baseline,
-            "reason": "this cycle filed new friction, so the cadence returns to its initial value",
+            "reason": "this cycle found new friction, so the cadence returns to its initial value",
         }
-    if prior is not None and not current["new_filed"] and not prior.get("new_filed"):
+    if prior is not None and not _found_new(current) and not _found_new(prior):
         lowered = min(int(cadence["max_minutes"]), int(minutes * float(cadence["backoff_factor"])))
         if lowered > minutes:
             return {
                 "action": "lower_cadence",
                 "cadence_minutes": lowered,
                 "token_check": baseline,
-                "reason": "two consecutive cycles filed no new friction",
+                "reason": "two consecutive cycles found no new friction",
             }
     return {
         "action": "continue",

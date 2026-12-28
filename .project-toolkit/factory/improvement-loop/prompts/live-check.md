@@ -21,7 +21,22 @@ at least the baseline number of opportunities for that action, a recorded
 receipt cannot measure a live-dispatch finding. The recorded `failed_runs`
 is `post_count`, including
 when it is explicitly zero. If evidence is incomplete, leave the entry
-pending. Apply the rules below to other keys.
+pending.
+
+For a key with the form `scorer:<scorer>:pattern:<pattern>`, use only the judge
+ledger. The judge counts such a key over many cycles and does not change the body
+of an attempted issue, so the open issue is not evidence. Read `total_runs` from
+that body and count the same number of sessions from after the merge:
+
+```bash
+uv run --frozen python -m scripts.friction_judge recurrence --key <key> --since <merged_at> --sessions <total_runs>
+```
+
+The entry is measurable when the output has the same `total_runs` as the body.
+Its `failed_runs` is `post_count`, also when it is zero. With a lower
+`total_runs`, or after a failed command, leave the entry pending.
+
+Apply the rules below to other keys.
 
 1. Look up the issues that carry the entry's `friction_key` marker
    (`<!-- friction-key: ... -->`) yourself, open and closed, with the `github`
