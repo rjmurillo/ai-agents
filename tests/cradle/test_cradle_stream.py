@@ -67,6 +67,13 @@ def test_a_search_for_tools_keeps_the_names_it_found() -> None:
     expect_equal(one_action("ToolSearch", found)["output"], "A\nB")
 
 
+def test_a_picture_shows_that_the_tool_answered() -> None:
+    expect_equal(one_action("Read", [{"type": "image", "source": {}}])["output"], "[image]")
+    expect_equal(one_action("Read", [{"type": "text", "text": ""}])["output"], "")
+    # The worker writes the stream, so a type can be anything.
+    expect_equal(one_action("Read", [{"type": ["x"]}, {"text": "y"}])["output"], "[['x']]\ny")
+
+
 def test_a_call_with_no_answer_or_in_the_background_has_no_exit_code() -> None:
     background = call("Bash", {"command": "x", "run_in_background": True}, "t2")
     events = call("Bash", {"command": "x"}), background, answer("started", "t2")

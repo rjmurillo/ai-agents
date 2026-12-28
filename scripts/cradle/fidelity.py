@@ -28,6 +28,8 @@ TOO_FEW = "too few runs"
 NOT_GRADEABLE = "not gradeable"
 NOT_GRADED = "not graded"
 
+SECOND_MODEL = "a second model answered"
+
 HTTP_OK = 200
 #: The one store whose sessions hold what a record holds: Claude Code's own.
 COMPARABLE_SOURCE = "transcripts"
@@ -73,17 +75,19 @@ def _why_not(record: Record) -> str | None:
     if record["status"] == "infrastructure_error":
         return "infrastructure error"
     mixed = any(row["model"] != record["subject"]["model"] for row in _answered(record))
-    return "a second model answered" if mixed else None
+    return SECOND_MODEL if mixed else None
 
 
 def _has_answer(record: Record, action: Record) -> bool:
-    """Only a run that was cut short can end with an open call. That call has no trace.
+    """An open call leaves no trace. A tool can also answer with nothing, but not Bash:
+    a foreground command that ended has an exit code, and any other one has a text.
 
     Returns:
         Whether the call got a result.
     """
     trace = action["output"] or action["exit_code"] is not None or action["is_error"]
-    return record["status"] == "completed" or bool(trace)
+    silent = record["status"] == "completed" and action["exit_code_source"] != "unknown"
+    return bool(trace) or silent
 
 
 def tally_of(record: Record) -> SessionTally:
@@ -126,17 +130,19 @@ def _pick(records: Sequence[Record]) -> Pick:
     return picks.pop()
 
 
-def _word(checks: Sequence[Check], stability: Sequence[Check]) -> str:
+def _word(checks: Sequence[Check], stability: Sequence[Check], *, whole: bool) -> str:
     """Ask what the Forge asks of a stored candidate: it must agree with itself first.
 
-    The limits are for groups of sessions, so a thin group proves neither answer.
+    The limits are for groups of sessions, so a thin group proves neither answer. A
+    group is not whole when its own behavior took a run out, and the rest is then a
+    selection: runs that all fail could leave by one call to a cheap model.
 
     Returns:
         The verdict on a group of runs.
     """
     if any(c["name"] == "sessions" and c["status"] != "pass" for c in (*checks, *stability)):
         return TOO_FEW
-    if not holds(stability):
+    if not whole or not holds(stability):
         return NOT_GRADEABLE
     return SAME if holds(checks) else DIFFERENT
 
@@ -144,8 +150,8 @@ def _word(checks: Sequence[Check], stability: Sequence[Check]) -> str:
 def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
     """Compare a group of runs with the baseline of their model pick.
 
-    The baseline is the one of the day of the first run, so later behavior of the
-    model never leaks in.
+    The baseline is the one of the day of the first counted run, so later behavior of
+    the model never leaks in.
 
     Returns:
         The verdict, with each check, and the runs that are no session of the pick.
@@ -155,18 +161,20 @@ def fidelity(records: Sequence[Record], store: Forge) -> Verdict:
             comes from a store that a record cannot be compared with.
     """
     pick = _pick(records)
-    baseline = store.baseline(pick.subject, min(record["started_at"] for record in records)[:10])
+    reasons = {record["run_id"]: _why_not(record) for record in records}
+    counted = [record for record in records if reasons[record["run_id"]] is None]
+    day = min(record["started_at"] for record in counted or records)[:10]
+    baseline = store.baseline(pick.subject, day)
     if baseline["graded_source"] != COMPARABLE_SOURCE:
         message = f"the baseline of {pick.subject.slug} is from the {baseline['graded_source']}"
         raise CradleError(message)
-    reasons = {record["run_id"]: _why_not(record) for record in records}
-    counted = [record for record in records if reasons[record["run_id"]] is None]
     tallies = [tally_of(record) for record in counted]
     checks = compare(baseline["metrics"], measure(tallies))
     first, second = halves(tallies)
     stability = compare(measure(first), measure(second))
+    whole = SECOND_MODEL not in reasons.values()
     return Verdict(
-        verdict=_word(checks, stability) if tallies else NOT_GRADED,
+        verdict=_word(checks, stability, whole=whole) if tallies else NOT_GRADED,
         subject=pick.subject.slug,
         runs=[record["run_id"] for record in counted],
         not_counted={run: reason for run, reason in reasons.items() if reason},

@@ -198,8 +198,17 @@ def test_a_call_with_no_answer_is_no_result(store: Forge) -> None:
     expect_equal(tally_of(group[0])["tool_results"], 19)
     failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
     expect_equal(failed, ["tool_error_rate"])
-    # A run that ended by itself left no call open, whatever its record shows.
+    # In a run that ended by itself, a tool that shows nothing answered with nothing.
     expect_equal(tally_of({**group[0], "status": "completed"})["tool_results"], 20)
+
+
+def test_an_open_command_in_a_completed_run_is_no_result(store: Forge) -> None:
+    open_call = make_action(CALLS, exit_code=None, exit_code_source="unknown")
+    calls = [*a_run(act=Act(errors=1))["actions"][:19], open_call]
+    group = [a_run(number, actions=calls) for number in range(ENOUGH)]
+    expect_equal(group[0]["status"], "completed")
+    failed = [c["name"] for c in fidelity(group, store)["checks"] if c["status"] == "fail"]
+    expect_equal(failed, ["tool_error_rate"])
 
 
 @pytest.mark.parametrize(
@@ -216,19 +225,34 @@ def test_each_trace_of_an_answer_counts(fields: dict[str, JsonValue], answers: i
     expect_equal(tally_of(record)["tool_results"], answers)
 
 
+def ask_haiku(run: Record) -> None:
+    cheap = {**run["requests"][0], "index": 1, "model": "claude-haiku-5-5"}
+    run["requests"] = [*run["requests"], cheap]
+
+
 @pytest.mark.parametrize("actor", ["main", "toolu_0"])
 def test_a_run_with_a_second_model_is_named_and_not_counted(store: Forge, actor: str) -> None:
     group = runs(ENOUGH + 1)
     mixed = group[0]
     mixed["actions"].append(make_action(CALLS, tool="Read", actor=actor))
-    cheap = {**mixed["requests"][0], "index": 1, "model": "claude-haiku-5-5"}
-    mixed["requests"] = [*mixed["requests"], cheap]
+    ask_haiku(mixed)
     verdict = fidelity(group, store)
-    expect_equal(verdict["verdict"], SAME)
     expect_equal(verdict["not_counted"], {mixed["run_id"]: "a second model answered"})
     expect(mixed["run_id"] not in verdict["runs"], "the mixed run was counted")
-    # One cheap call can take a run out. It can never bring a group to a pass.
+    # The other 60 match the baseline, but the group is no longer whole.
+    expect({c["status"] for c in verdict["checks"]} <= {"pass", "unavailable"}, "a check failed")
+    expect_equal(verdict["verdict"], NOT_GRADEABLE)
     expect_equal(fidelity(group[:ENOUGH], store)["verdict"], TOO_FEW)
+
+
+def test_odd_runs_cannot_leave_by_a_call_to_a_cheap_model(store: Forge) -> None:
+    odd = [a_run(ENOUGH + n, Act(tool="Read")) for n in range(ENOUGH)]
+    expect_equal(fidelity([*runs(), *odd], store)["verdict"], NOT_GRADEABLE)
+    for run in odd:
+        ask_haiku(run)
+    verdict = fidelity([*runs(), *odd], store)
+    expect_equal((len(verdict["runs"]), len(verdict["not_counted"])), (ENOUGH, ENOUGH))
+    expect_equal(verdict["verdict"], NOT_GRADEABLE)
 
 
 def test_a_second_model_that_never_answered_changes_nothing(store: Forge) -> None:
@@ -298,6 +322,10 @@ def test_the_baseline_never_holds_behavior_from_after_the_run(store: Forge) -> N
     expect_equal(fidelity([a_run()], store)["baseline"], later.version)
     # The first run of the group decides, wherever it is in the list.
     expect_equal(fidelity([a_run(1), early], store)["baseline"], WEEK.version)
+    # A run that does not count decides only when no run counts.
+    broken: Record = {**early, "status": "infrastructure_error"}
+    expect_equal(fidelity([a_run(1), broken], store)["baseline"], later.version)
+    expect_equal(fidelity([broken], store)["baseline"], WEEK.version)
 
 
 @pytest.mark.usefixtures("store")

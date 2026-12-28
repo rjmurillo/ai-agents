@@ -66,16 +66,21 @@ def read_events(raw: bytes) -> list[Event]:
     return events
 
 
+def _block_text(block: Event) -> str:
+    """A search for tools answers with their names, and a picture has no text at all.
+
+    Returns:
+        The text of a block, or what shows that the tool answered.
+    """
+    kind = block.get("type")
+    if kind is None or kind == "text":
+        return str(block.get("text") or "")
+    return str(block.get("tool_name") or f"[{kind}]")
+
+
 def _text(content: JsonValue) -> str:
     if isinstance(content, list):
-        # A search for tools answers with the names of tools and no text.
-        names = ("text", "tool_name")
-        parts = (
-            next((block[name] for name in names if block.get(name)), "")
-            for block in content
-            if isinstance(block, dict)
-        )
-        return "\n".join(str(part) for part in parts)
+        return "\n".join(_block_text(block) for block in content if isinstance(block, dict))
     return content if isinstance(content, str) else ""
 
 
