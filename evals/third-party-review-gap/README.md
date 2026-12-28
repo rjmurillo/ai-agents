@@ -255,6 +255,9 @@ results from those files with no model call. A rebuilt result says
 rows. These rows predate that stamp and say `not recorded`; the run parameters
 above are the ones that applied. New runs write them on every row.
 
+Later runs of this split on newer models, with their limits, are in
+[the model-watch record](../model-watch/README.md#recorded-live-runs).
+
 ## Run
 
 The committed corpora come from one dump, mined on 2026-11-15. The dump holds
