@@ -134,11 +134,14 @@ limit ended cost 107.62 USD of the total and gave no result.
   For 24 cases, 10 of them with a new grader, the reviewed code went the same
   way, and all 24 graded `same-defect`.
 - **Hand audit.** The agent that built this eval read the first 15 `derive` cases
-  that counted in the first run, in case order, against their findings. In 12, every
-  hidden test traces to a finding. In 1, some do. In 2, none do: the only finding is
-  about prose, and the tests grade another defect. The screen
-  `tests-of-an-earlier-fix` has since removed one of the 2. The agent did not read
-  the cases of the second run.
+  that counted in the first run, in the registered order (SHA-256 of the case id),
+  against their findings. In 12, every hidden test traces to a finding. In 1, some
+  do. In 2, none do: the only finding is about prose, and the tests grade another
+  defect. One of the 2, `PR6674-30472d37`, is still in the count, because no
+  registered rule removes a case for that. Without it the count is 103. The other,
+  `PR6682-a5f1552d`, left the count for another reason: it has fewer than 2 tests of
+  its own (`tests-of-an-earlier-fix`). The agent did not read the cases of the second
+  run, so more such cases can be in the 104.
 - **Independent review.** It found that some hidden tests came with an earlier
   fix commit of the same pull request. The screen `tests-of-an-earlier-fix`
   drops a case with fewer than 2 tests of its own. It took 6 of 193 ready cases,
@@ -241,6 +244,7 @@ A new best model needs a new run: change `ADMITTING_MODEL` in
   relay passes any request to the model endpoint, and the session holds the
   token. A gateway that runs web tools on its side would be a way out. No run
   was checked for this.
+  The published runs came before the socket filter (2026-12-28).
 - **Some None-handling tests are dropped.** The `interface` rule also matches
   messages such as `argument of type 'NoneType' is not iterable`. That can only
   cost cases. No graded run ended as `interface-only`.
