@@ -58,7 +58,7 @@ An absent log file five seconds in, with no process, means one of two things: th
 launch failed, or the directory went away and the push ended. Compare the remote
 ref with your head before you relaunch.
 
-The log alone cannot tell you which of four states you are in. Read it together
+The log alone cannot tell you which of five states you are in. Read it together
 with the process table and the `REAL_EXIT` sentinel.
 
 | Log | `REAL_EXIT` | Process | State |

@@ -40,21 +40,18 @@ Measured 2026-08-06, one run per mode on one branch, with Path Normalization sti
 The runner is wired into lefthook pre-push, not a `.githooks/` script (`.githooks/pre-commit` no longer exists):
 
 ```yaml
-# lefthook.yml:345-349
+# lefthook.yml, job pre-pr-validation (excerpt, 2026-12-28)
 - name: pre-pr-validation
-  timeout: 15m
-  run: uv run --frozen python scripts/validation/pre_pr.py
+  timeout: 20m
+  run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
   env:
     SKIP_AUTOFIX: "1"
 ```
 
-Pytest is a **separate** pre-push job, not part of the runner:
+Pytest is not part of the runner, and no pre-push job runs it. ADR-104 removed the `python-tests` job on 2026-11-26. CI runs the suite. To run the selected tests by hand:
 
-```yaml
-# lefthook.yml:351-353
-- name: python-tests
-  timeout: 30m
-  run: uv run --frozen python scripts/validation/git_hook_policy.py pytest
+```bash
+uv run python scripts/validation/git_hook_policy.py pytest
 ```
 
 Run the runner by hand with:
@@ -87,13 +84,13 @@ Make changes → Quick validation → Fix → Commit → Full validation → Cre
 - `scripts/validation/pre_pr.py` - Main validation runner
 - `scripts/validation/pre_pr_sequence.py` - The ordered check sequence
 - `.project-toolkit/devops/validation-runner-pattern.md` - DevOps pattern documentation
-- `lefthook.yml:345-353` - Pre-push wiring (runner, then pytest separately)
+- `lefthook.yml` - Pre-push wiring (job `pre-pr-validation`)
 
 Both `.agents/SHIFT-LEFT.md` and `.githooks/pre-commit` were listed here until 2026-07-28. Neither exists; lefthook replaced the `.githooks/` layout.
 
 ## Lessons Learned
 
-1. **Fast feedback is critical**: Quick mode (30s) vs Full mode (90s) dramatically changes developer behavior
+1. **Measure a fast mode before you credit it**: quick mode saved 1.35s on 2026-08-06 (55.84s against 57.19s). This line claimed 30s against 90s with no measurement until 2026-12-28
 2. **Seeing every failure at once beats stopping early**: the runner aggregates all 35 checks instead of halting, so one push surfaces the full list
 3. **Clear fix suggestions are essential**: Generic error messages are useless
 4. **Consistent status indicators improve scannability**: Text-based indicators easier to scan than emojis
