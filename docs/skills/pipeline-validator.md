@@ -8,7 +8,7 @@ Runs the Azure DevOps pipelines for your current repo and branch in order (PR bu
 ## When to use it
 
 - You have an Azure DevOps PR open on your branch and want its pipelines driven to green.
-- An Azure DevOps change-making skill, such as [`windows-image-updater`](windows-image-updater.md), finished creating a PR.
+- An Azure DevOps change-making skill of your own finished creating a PR.
 - Trigger phrases: `validate pipelines`, `trigger and fix pipelines`, `run pipeline validation`, `check pr pipelines`, `monitor pipelines for {repo}`.
 
 ## When not to use it
@@ -91,7 +91,6 @@ The Hermes Azure DevOps pack ships this skill too. A host that sets no plugin ro
 
 ## Related
 
-- [`windows-image-updater`](windows-image-updater.md): calls this skill after it creates a PR.
 - [`ship`](ship.md): checks GitHub CI for GitHub PRs.
 - Source: [`SKILL.md`](../../src/claude/skills/pipeline-validator/SKILL.md)
 - Error catalog: [`error-patterns.md`](../../src/claude/skills/pipeline-validator/references/error-patterns.md)

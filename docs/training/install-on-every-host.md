@@ -345,9 +345,9 @@ Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it
 | `project-toolkit-knowledge` | 20 | Memory, context, decisions, requirements, strategy, documentation |
 | `project-toolkit-quality` | 11 | Security and reliability engineering, code and documentation standards, metrics, model review and benchmarking |
 | `project-toolkit-authoring` | 5 | Creating, measuring, and tuning skills, context placement, agent prose |
-| `project-toolkit-azure-devops` | 2 | Azure DevOps pipeline validation and OneBranch pipeline image updates |
+| `project-toolkit-azure-devops` | 1 | Azure DevOps pipeline validation |
 
-The five packs contain 59 skills (2026-12-19). [src/hermes/README.md](../../src/hermes/README.md) lists the excluded skills and the reasons. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
+The five packs contain 58 skills (2026-12-28). [src/hermes/README.md](../../src/hermes/README.md) lists the excluded skills and the reasons. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
 
 Hermes scans each pack before it installs it. At the pinned hermes-agent commit (`63d0b94120`) it rated `project-toolkit-quality`, `project-toolkit-knowledge`, and `project-toolkit-azure-devops` `SAFE`, and authoring and delivery `CAUTION`. A `CAUTION` pack needs `--force`.
 
@@ -392,7 +392,7 @@ What to do depends on what you installed:
 - Only delivery: reinstall it the way the Update step says. Install or update quality afterwards to keep `benchmark-models`.
 - Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Knowledge contains 20 skills (2026-12-16). Install the authoring pack to keep the skills that moved there. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
 - Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
-- Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
+- Azure DevOps skill: `pipeline-validator` moved from delivery to its own pack, `project-toolkit-azure-devops`. To keep it, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list the skill twice. We did not measure the duplicate count for this move.
 - Order matters even if both packs are already installed. Update delivery before installing or updating quality, and update knowledge before installing or updating authoring. Hermes can list moved skills twice while an old source pack is installed. In the knowledge-to-authoring move on 2026-11-24, pinned Hermes `63d0b94120` listed 95 skills with six duplicates, then 89 with none after reinstalling knowledge.
 
 Uninstall:
@@ -448,7 +448,7 @@ The copy loop leaves old skill folders in place. See [Removed skills](#removed-s
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
+for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation windows-image-updater; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
   fi
@@ -479,7 +479,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
-   for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
+   for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix pr-comment-responder pr-babysit maintainer-review reviewer-findings takeover modernize push-pr world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation windows-image-updater; do
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
        mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
          || echo "backup failed, kept $root/skills/$name" >&2
@@ -541,7 +541,7 @@ After you update, use these replacements for skills removed from the toolkit. Se
 - Use `memory` in place of `memory-gate`, `memory-maintenance`, and `memory-reflexion`. The procedures are in `references/gate.md`, `references/maintenance.md`, and `references/reflexion.md` within the skill.
 - Use `technical-writing` in place of `doc-accuracy`, `codebase-documenter`, `api-doc-authoring`, `prose-self-check`, and `fix-markdown-fences`. Ask for `check documentation accuracy`, `document this API`, `prose self-check`, or `fix markdown fences`. Each procedure is in `references/` within the skill. Its scripts are in `scripts/` and the documenter templates are in `assets/templates/`. The `test` skill ships the document accuracy scanner scripts.
 
-The toolkit removed `negotiation` as a skill.
+The toolkit removed `negotiation` and `windows-image-updater` as skills. `windows-image-updater` has no replacement. It was too specific for a general toolkit.
 
 ## Check your result
 
@@ -868,7 +868,7 @@ ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-authoring/skills/*
 ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-azure-devops/skills/*/ | wc -l
 ```
 
-Expect `21`, `20`, `11`, `5`, and `2` (59 skills total on 2026-12-19). Hermes gets skills only.
+Expect `21`, `20`, `11`, `5`, and `1` (58 skills total on 2026-12-28). Hermes gets skills only.
 
 Not run: a Hermes model turn that uses a skill. `hermes skills list` showed no plugin skills in our run, so do not use it as your check.
 
