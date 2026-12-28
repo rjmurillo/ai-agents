@@ -10,7 +10,7 @@ shorter is always better. See references/modularity-guidelines.md.
 This script audits all skills in .claude/skills/ and produces a report with
 modularity scores and refactoring recommendations. Its length curve has two sides:
 it subtracts 1 point per 10 lines above 300 and 1 point per 10 lines below 100, at
-most 40 points on each side. The lower side came from
+most 40 points above and 10 below. The lower side came from
 https://github.com/rjmurillo/ai-agents/issues/4327.
 
 Modularity scoring:

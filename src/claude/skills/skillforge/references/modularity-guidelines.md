@@ -48,7 +48,7 @@ focus, not as a study finding.
 | Modularity score | >=80 | Run the audit script |
 
 The audit script's length curve has two sides. `_score_modularity` subtracts 1 point per 10
-lines above 300 and 1 point per 10 lines below 100, at most 40 points on each side. The lower
+lines above 300 and 1 point per 10 lines below 100, at most 40 points above and 10 below. The lower
 side came from <https://github.com/rjmurillo/ai-agents/issues/4327>. A 40-line
 skill loses 6 points on length and a 280-line skill loses none. The 100-line floor comes from
 this repository's own skill sizes, not from the study. Do not cut a skill toward the floor to
