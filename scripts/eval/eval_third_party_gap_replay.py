@@ -313,6 +313,7 @@ def rebuilt_meta(
 
 
 def _meta(args: argparse.Namespace, corpus_sha: str, usage: dict[str, int]) -> dict[str, Any]:
+    # `calls` and `output_tokens` count this invocation only; `resumed_rows` were reused.
     return {
         **run_stamp(args),
         "split": args.split,
@@ -373,6 +374,7 @@ def main(
     if checkpoint is not None:
         repair_tail(checkpoint)
     rows = run(jobs, caller, args.workers, checkpoint, done, stamp)
+    usage["resumed_rows"] = sum((r["revision"], int(r["trial"])) in expected for r in done)
     return _finish(args, rows, revisions, corpus_sha, usage)
 
 

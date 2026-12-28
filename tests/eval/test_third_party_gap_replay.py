@@ -135,7 +135,7 @@ class TestMain:
         assert sorted(r["revision"] for r in reloaded) == ["TG001", "TG002"]
 
     def test_a_resume_of_a_subset_ignores_rows_outside_it(
-        self, corpus: Path, tmp_path: Path
+        self, corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         checkpoint = tmp_path / "rows.jsonl"
         assert replay.main(args(corpus, "--checkpoint", str(checkpoint)), caller(), git) == 0
@@ -145,7 +145,9 @@ class TestMain:
             args(corpus, "--checkpoint", str(checkpoint), "--revisions", "TG001"), fake, git
         )
 
-        assert code == 0
+        # The last printed result is the resumed one: one row reused, not two.
+        printed = json.loads(capsys.readouterr().out.split("\n}\n")[-2] + "\n}")
+        assert (code, printed["meta"]["resumed_rows"]) == (0, 1)
         assert fake.calls == []
 
     def test_checkpoint_answers_for_a_changed_prompt_are_refused(

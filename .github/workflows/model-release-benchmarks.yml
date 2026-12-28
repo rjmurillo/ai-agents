@@ -17,7 +17,7 @@
 # An exception after a claim edits it to a stop notice with the re-run
 # command. A claimed model gets no second automatic paid attempt: its issue
 # exists even when a row FAILED, the job stays red, and the cause is fixed by
-# hand with `check --model <id> --live`. If the final edit fails the job exits
+# hand with the live command under Spend. If the final edit fails the job exits
 # 3 and the model stays handled. A failure before any live work (fetch, dry
 # run, baseline) files nothing, so the next daily run retries it for free. A
 # --smoke run files nothing. A DEFERRED model (cap, race, time, or missing
@@ -25,8 +25,8 @@
 #
 # Spend: CI never spends. This job reads no secret other than GITHUB_TOKEN and
 # passes no --live, so each corpus reports NOT RUN with its plan. Live runs are
-# by hand, with the key exported:
-#   python3 scripts/eval/model_watch.py check --model <id> --live
+# by hand, from a signed-in Claude session, with no API key:
+#   EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
 # A live run in CI needs an owner decision (#8388). ADR-114 and ADR-101 require
 # a job that reads a provider secret to declare the agent-claude environment,
 # and the 2026-11-25 decision removed every agent-* job. A test pins that this
@@ -64,7 +64,7 @@
 #
 # Every new model gets its watch issue from the plan-only pass, so the daily
 # pass skips it afterwards. Run it live by hand:
-#   python3 scripts/eval/model_watch.py check --model <id> --live
+#   EVAL_PROVIDER=claude-cli python3 scripts/eval/model_watch.py check --model <id> --live
 #
 # Opt one corpus out: python3 scripts/eval/model_watch.py auto-runs off <id>
 
