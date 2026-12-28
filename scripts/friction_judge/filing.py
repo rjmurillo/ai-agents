@@ -30,7 +30,7 @@ from scripts.friction_judge.github_io import GitHubError, LabelError, identity_m
 from scripts.friction_judge.ledger import TrustedAuthors, find_ledger, ledger_history
 
 if TYPE_CHECKING:
-    from collections.abc import Container
+    from collections.abc import Callable
     from pathlib import Path
 
     from scripts.friction_judge.findings import Finding
@@ -54,19 +54,22 @@ def private_file(path: Path, text: str) -> Path:
     return path
 
 
-def open_keys(gh: GitHub, label: str, trusted: Container[str]) -> dict[str, int]:
+def open_keys(gh: GitHub, label: str, trusts: Callable[[str], bool]) -> dict[str, int]:
     """The key markers on open friction issues.
 
     The judge rewrites the body of a pattern issue, so a pattern key counts only on an
-    issue from a trusted author.
+    issue from a trusted author that starts with its marker. Another issue can quote it.
 
     Returns:
         The first issue number for each key.
     """
     keys: dict[str, int] = {}
     for issue in gh.list_issues(label=label):
-        for key in KEY_MARKER_RE.findall(gh.issue_body(int(issue["number"]))):
-            if not is_pattern_key(key) or issue.get("author", "") in trusted:
+        body = gh.issue_body(int(issue["number"]))
+        for key in KEY_MARKER_RE.findall(body):
+            if not is_pattern_key(key) or (
+                identity_marker(body) == key_marker(key) and trusts(issue.get("author", ""))
+            ):
                 keys.setdefault(key, int(issue["number"]))
     return keys
 
@@ -166,13 +169,13 @@ class Filer:
         found_ledger = find_ledger(self.gh, self.config)
         trusted = TrustedAuthors(self.gh, self.config, found_ledger)
         known_keys = (
-            open_keys(self.gh, self.config["label"], trusted),
+            open_keys(self.gh, self.config["label"], trusted.trusts),
             self.options["duplicates"],
             remembered_duplicates(self.gh, found_ledger),
         )
         to_file = [f for f in self.found if self._is_new(f, known_keys, trusted)]
         to_file = self._still_open(to_file, trusted)
-        to_update = [f for f in self._pattern_counts(known_keys[0]) if self._is_stale(f)]
+        to_update = self._pattern_counts(known_keys[0])
         bodies = {f.key: self._body(f) for f in [*to_file, *to_update]}
         gate(bodies)
         for finding in to_file:
@@ -225,20 +228,12 @@ class Filer:
         quiet = self.pattern_issues.keys() - {f.key for f in counted}
         if quiet:
             state = recurrence.load_state(self.run_dir)
-            scored = self.meta.get("scored", [])
+            scored = self.meta.get("scored", ())
             counted += recurrence.quiet_findings(self.config, state, scored, quiet)
         for key in self.pattern_issues.keys() - {f.key for f in counted}:
             reason = "no session was scored in the count window, or the rubric dropped the pattern"
             self.plan["not_updated"][key] = reason
         return counted
-
-    def _is_stale(self, finding: Finding) -> bool:
-        number = self.pattern_issues[finding.key]
-        if identity_marker(self.gh.issue_body(number)) != key_marker(finding.key):
-            reason = f"#{number} starts with the marker of another finding"
-            self.plan["not_updated"][finding.key] = reason
-            return False
-        return True
 
     def _update_issue(self, finding: Finding, body_text: str) -> None:
         number = self.pattern_issues[finding.key]
@@ -279,7 +274,7 @@ class Filer:
     ) -> None:
         try:
             issue = self.gh.issue_context(number)
-            accepted = issue.get("state") != "CLOSED" or issue.get("author", "") in trusted
+            accepted = issue.get("state") != "CLOSED" or trusted.trusts(issue.get("author", ""))
         except GitHubError as exc:
             self.lookup_errors.append(exc)
             return
@@ -300,7 +295,7 @@ class Filer:
         label = self.config["label"]
         query = f'"{event}" in:body label:"{label}"'
         hits = self.gh.list_issues(search=query, state="closed")
-        numbers = (issue["number"] for issue in hits if issue.get("author", "") in trusted)
+        numbers = (issue["number"] for issue in hits if trusted.trusts(issue.get("author", "")))
         marker = key_marker(finding.key)
         return next(
             (n for n in numbers if self._matches_settlement(self.gh.issue_context(n), marker)), None

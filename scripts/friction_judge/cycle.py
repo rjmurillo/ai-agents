@@ -357,8 +357,8 @@ def _cycle_record(
         "possible_duplicates": plan["possible_duplicates"],
         "friction_tokens": sum(f.cost.tokens or 0 for f in found),
         "scan_tokens": scan_tokens,
-        "scored": meta.get("scored", []),
-        "recurred": recurrence.recurred(meta.get("scored", []), plan["duplicates"]),
+        "scored": list(meta.get("scored", ())),
+        "recurred": recurrence.recurred(meta.get("scored", ()), plan["duplicates"]),
     }
 
 

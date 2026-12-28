@@ -16,7 +16,7 @@ fix landed or that the pattern was refused, so older sessions no longer count.
 from __future__ import annotations
 
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
@@ -106,8 +106,9 @@ def history_rows(history: Iterable[CycleRecord]) -> list[ScoredRow]:
 def tally(rows: Iterable[ScoredRow], key: str, since: str, sessions: int | None = None) -> Tally:
     """Count the pattern ``key`` over the sessions first seen at or after ``since``.
 
-    A session that two cycles scored counts once in each number. ``sessions`` keeps only
-    the first so many scored sessions, so two periods can be compared at equal size.
+    A session that two cycles scored counts once in each number. A session that the
+    scorer could not judge counts in neither. ``sessions`` keeps only the first so many
+    scored sessions, so two periods can be compared at equal size.
 
     Returns:
         The failing rows and the ids of all scored sessions, oldest first.
@@ -121,7 +122,13 @@ def tally(rows: Iterable[ScoredRow], key: str, since: str, sessions: int | None 
         raise ValueError(message)
     scorer, pattern = match.groups()
     mine = sorted(
-        (r for r in rows if slug(r["scorer"], 24) == scorer and r["first_seen"] >= since),
+        (
+            r
+            for r in rows
+            if slug(r["scorer"], 24) == scorer
+            and r["first_seen"] >= since
+            and r["pattern"] != scorers.INSUFFICIENT
+        ),
         key=itemgetter("first_seen", "session_id"),
     )
     scored = list(dict.fromkeys(r["session_id"] for r in mine))[:sessions]
@@ -142,7 +149,7 @@ def restarts_between(
     restarts: dict[str, str] = {}
     for issue in gh.list_issues(label=label, state="closed"):
         closed = issue.get("closedAt") or ""
-        if not start <= closed <= end or issue.get("author", "") not in trusted:
+        if not start <= closed <= end or not trusted.trusts(issue.get("author", "")):
             continue
         key = _marked_key(gh.issue_body(int(issue["number"])))
         if is_pattern_key(key):
@@ -237,14 +244,17 @@ def score_cycle(
 
     Returns:
         The findings, and one row for each verdict.
+
+    Raises:
+        ValueError: Two verdicts of the scorer name one session.
     """
     rubric = REPO_ROOT / scorer["rubric"]
-    repeated = [i for i, n in Counter(v.get("session_id") for v in verdicts).items() if n > 1]
+    # This call also checks every verdict, so the lines below read valid fields only.
+    found = scorers.findings_from_verdicts(verdicts, scorer, samples)
+    repeated = [i for i, n in Counter(v["session_id"] for v in verdicts).items() if n > 1]
     if repeated:
         message = f"more than one verdict from {scorer['name']} for sessions {repeated}"
         raise ValueError(message)
-    # This call also checks every verdict, so the rows below read valid fields only.
-    found = scorers.findings_from_verdicts(verdicts, scorer, samples)
     labels = scorers.label_scores(rubric)
     rows = [
         _row(v, samples[v["session_id"]], state, failing=scorers.fails(v, scorer, labels))
@@ -259,7 +269,7 @@ def score_cycle(
 
 
 def quiet_findings(
-    config: Config, state: Recurrence, scored: list[ScoredRow], keys: Collection[str]
+    config: Config, state: Recurrence, scored: Iterable[ScoredRow], keys: Collection[str]
 ) -> list[Finding]:
     """Count the patterns in ``keys`` that ``score_cycle`` gave no finding for.
 
@@ -282,10 +292,12 @@ def quiet_findings(
 def _row(verdict: Verdict, sample: SampleRow, state: Recurrence, *, failing: bool) -> ScoredRow:
     # A session with work only in its subagents has no first record of its own.
     first = sample["first_seen"] or state["cycle_start"]
+    unjudged = verdict["label"] == scorers.INSUFFICIENT
+    passed = scorers.INSUFFICIENT if unjudged else scorers.NO_PATTERN
     return {
         "session_id": scrub_home(verdict["session_id"]),
         "scorer": verdict["scorer"],
-        "pattern": verdict["pattern"] if failing else scorers.NO_PATTERN,
+        "pattern": verdict["pattern"] if failing else passed,
         "incident": slug(_public(verdict["incident"]), 60) if failing else "",
         "cause": _public(verdict["fixable_cause"])[:MAX_CAUSE_CHARS] if failing else "",
         "waste_source": verdict["waste_source"] if failing else "none",
@@ -301,15 +313,29 @@ def _public(text: str) -> str:
     return one_line(scrub_home(redact_text(text)))
 
 
+def _distinct_spans(rows: Iterable[ScoredRow]) -> list[ScoredRow]:
+    # The first cycle on a new ledger reads a longer window again, so two rows of one
+    # session can cover the same work. Keep the larger one, so the cost counts it once.
+    kept: dict[str, list[ScoredRow]] = defaultdict(list)
+    for row in sorted(rows, key=itemgetter("session_tokens"), reverse=True):
+        larger = kept[row["session_id"]]
+        if all(
+            row["last_seen"] < other["first_seen"] or other["last_seen"] < row["first_seen"]
+            for other in larger
+        ):
+            larger.append(row)
+    return [row for spans in kept.values() for row in spans]
+
+
 def _finding(
     key: str, pattern: scorers.Pattern, counted: Tally, scorer: ScorerConfig, state: Recurrence
 ) -> Finding:
     rows, ids = counted.failing, counted.failed_ids
-    # Two cycles can store the same span of one session: count its tokens once.
-    tokens = sum({(r["session_id"], r["first_seen"]): r["session_tokens"] for r in rows}.values())
-    events = sum(r["count"] for r in rows)
+    spans = _distinct_spans(rows)
+    tokens = sum(r["session_tokens"] for r in spans)
+    events = sum(r["count"] for r in spans)
     # With no failing session left there is no waste source, and each source costs 0.
-    sources = Counter(r["waste_source"] for r in rows) or Counter(["rework"])
+    sources = Counter(r["waste_source"] for r in spans) or Counter(["rework"])
     main_source = min(sources, key=lambda name: (-sources[name], name))
     return Finding(
         key=key,

@@ -8,7 +8,8 @@ problem repeats. The friction judge adds up the sessions that name the same patt
   its count covers one cycle only. Two incident names are not proof of one cause.
 - **Counts.** `failed_runs` is the distinct sessions that show the pattern.
   `total_runs` is all distinct sessions that the scorer scored. A session that two
-  cycles scored counts once.
+  cycles scored counts once. A session with the label `insufficient_evidence` counts
+  in neither number, because nobody could judge it. Its row stays in the ledger.
 - **Count window.** Both counts start at the same time: `window.recurrence_hours`
   before the scan, or the last close of an issue for the key when that is later.
   A closed issue restarts the count, so a fixed problem is not filed again for
@@ -20,13 +21,18 @@ problem repeats. The friction judge adds up the sessions that name the same patt
   from a ledger that closed inside the window.
 - **Issue body.** `file` replaces the body of the open issue with the new counts
   every cycle, also when no failed session is left in the window. Write notes in
-  comments, because the next cycle removes them from the body.
+  comments, because the next cycle removes them from the body. The body stays as it is
+  when no session was scored in the window. Close the issue of a pattern that you
+  remove from the rubric, because no cycle updates it.
+- **Cost.** Two rows of one session that cover the same time count once, with the
+  larger token number.
 - **Filing plan.** `updated` lists the open pattern issues whose body `file` replaces.
   `not_updated` gives the reason for each one it leaves alone. The runner cannot name
   a duplicate for a pattern key.
 - **Old run directory.** `ingest` exits 2 when `recurrence.json` is missing or has
   another version. Run `scan` again in a new run directory.
-- **Trust.** Only an issue from the ledger author, the repository owner, or the
+- **Trust.** An issue holds a pattern key only when its body starts with that marker.
+  Only an issue from the ledger author, the repository owner, or the
   author of a closed ledger holds a pattern key or restarts its count.
 
 To check a count, list the sessions behind it. The command is read-only:

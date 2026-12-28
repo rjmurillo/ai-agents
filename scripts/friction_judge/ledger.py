@@ -206,9 +206,7 @@ class TrustedAuthors:
         self.known = {found[1]: True} if found else {}
         self.known |= {config["repo"]["owner"]: True, "": False}
 
-    def __contains__(self, author: object) -> bool:
-        if not isinstance(author, str):
-            return False
+    def trusts(self, author: str) -> bool:
         if author not in self.known:
             title, label = self.ledger["title"], self.ledger["label"]
             closed = self.gh.list_issues(

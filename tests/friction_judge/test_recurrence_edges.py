@@ -1,0 +1,123 @@
+"""Edge cases of the pattern count: overlaps, unjudged sessions, markers, and closes."""
+
+from __future__ import annotations
+
+import json
+from copy import copy
+from datetime import timedelta
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.friction_judge import __main__ as judge
+from scripts.friction_judge import cycle, recurrence, scorers
+from scripts.friction_judge.findings import key_marker
+from scripts.friction_judge.sources import iso_z
+from tests.friction_judge.fake_github import CONFIG, LEDGER_ISSUE
+from tests.friction_judge.pattern_judge import (
+    ISSUE,
+    KEY,
+    LATE,
+    SAMPLE_TOKENS,
+    Scored,
+    make_verdict,
+    run_cycles,
+)
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from tests.friction_judge.fake_github import IssueRecord
+    from tests.friction_judge.pattern_judge import Judge
+
+USAGE_EXIT = 2
+
+
+def test_the_count_before_a_merge_stays_the_same_after_the_issue_closes(
+    factory: Judge, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_cycles(factory, late=10, passed=20)
+    merged = iso_z(factory.now)
+    factory.run(Scored("after", LATE), Scored("clean"))
+    factory.gh.close(ISSUE, iso_z(factory.now))
+    monkeypatch.setattr(judge, "GitHub", lambda *_, **__: factory.gh)
+    expect_equal(judge.main(["recurrence", "--key", KEY, "--until", merged]), 0)
+    report = json.loads(capsys.readouterr().out)
+    expect_equal((report["failed_runs"], report["total_runs"]), (10, 30))
+
+
+def test_a_session_that_nobody_could_judge_counts_in_neither_number(factory: Judge) -> None:
+    factory.run(Scored("a", LATE), Scored("b", LATE), Scored("c", LATE))
+    record = factory.run(Scored("d", scorers.INSUFFICIENT), Scored("e", scorers.INSUFFICIENT))
+    expect_equal(factory.status(), (3, 3, "below_threshold"))
+    expect_equal([row["session_id"] for row in record["scored"]], ["d", "e"])
+
+
+@pytest.mark.parametrize(
+    ("hours", "events", "tokens"),
+    [(8, 2, 8 * SAMPLE_TOKENS), (1, 4, 2 * SAMPLE_TOKENS)],
+    ids=["overlap", "separate"],
+)
+def test_the_cost_counts_overlapping_spans_of_one_session_once(
+    factory: Judge, hours: int, events: int, tokens: int
+) -> None:
+    factory.run(Scored("a", LATE))
+    run_dir = factory.scan([Scored("a", LATE, hours)])
+    cycle.ingest(CONFIG, run_dir, [make_verdict(Scored("a", LATE))])
+    [finding] = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))["findings"]
+    counts = finding["counts"]
+    expect_equal((counts["waste_events"], counts["session_tokens"]), (events, tokens))
+    expect_equal((counts["failed_runs"], finding["cost"]["value"]), (1, events))
+
+
+def test_a_session_with_work_only_in_subagents_counts(factory: Judge) -> None:
+    factory.run(Scored("a", LATE, hours=0))
+    expect_equal(factory.status()[:2], (1, 1))
+
+
+def test_an_issue_that_quotes_a_pattern_marker_does_not_hold_the_key(factory: Judge) -> None:
+    factory.run(Scored("a", LATE))
+    body = f"{key_marker('actions:red:x')}\n{key_marker(KEY)}\n"
+    quote: IssueRecord = {"title": "t", "labels": ["friction"], "body": body, "author": "judge"}
+    factory.gh.issues = {7: quote, **factory.gh.issues}
+    factory.run(Scored("b", LATE))
+    expect_equal(factory.gh.issues[7]["body"], body)
+    expect_equal((factory.status()[:2], len(factory.gh.created)), ((2, 2), 1))
+
+
+def test_an_issue_that_lost_its_marker_gets_a_successor(factory: Judge) -> None:
+    factory.run(Scored("a", LATE))
+    factory.run(Scored("b", LATE))
+    factory.gh.issues[ISSUE]["body"] = "edited by hand"
+    factory.run(Scored("c", LATE))
+    expect_equal(factory.status(ISSUE + 1)[:2], (3, 3))
+
+
+def test_a_close_after_the_scan_holds_back_only_that_pattern(factory: Judge) -> None:
+    factory.run(Scored("a", LATE))
+    rows = [Scored("b", LATE), Scored("c", scorers.OTHER_PATTERN)]
+    run_dir = factory.scan(rows)
+    factory.gh.close(ISSUE, iso_z(factory.now + timedelta(minutes=30)))
+    cycle.ingest(CONFIG, run_dir, [make_verdict(row) for row in rows])
+    plan = factory.file(run_dir)
+    expect_equal((list(plan["not_updated"]), len(plan["filed"])), ([KEY], 1))
+    expect(KEY not in plan["filed"], "the closed pattern was filed again")
+
+
+def test_a_closed_issue_with_another_title_is_not_a_ledger(factory: Judge) -> None:
+    factory.run(Scored("a", LATE))
+    factory.gh.issues[7] = copy(factory.gh.issues[LEDGER_ISSUE])
+    factory.gh.issues[7]["title"] = "Notes on the ledger"
+    factory.gh.comments[7] = factory.gh.comments[LEDGER_ISSUE]
+    factory.gh.comments[LEDGER_ISSUE] = []
+    factory.gh.close(7, iso_z(factory.now))
+    factory.run(Scored("b", LATE))
+    expect_equal(factory.status()[:2], (1, 1))
+
+
+def test_file_refuses_a_run_directory_from_another_judge(factory: Judge) -> None:
+    run_dir = factory.scan([Scored("a", LATE)])
+    cycle.ingest(CONFIG, run_dir, [make_verdict(Scored("a", LATE))])
+    (run_dir / recurrence.FILE_NAME).write_text('{"schema_version": 0}', encoding="utf-8")
+    with pytest.raises(cycle.CycleError, match="run scan again") as caught:
+        factory.file(run_dir)
+    expect_equal(caught.value.code, USAGE_EXIT)
