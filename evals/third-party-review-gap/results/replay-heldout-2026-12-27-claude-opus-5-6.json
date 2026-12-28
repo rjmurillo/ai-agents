@@ -8,7 +8,8 @@
     "date": "2026-12-27",
     "corpus_sha256": "712546c7a245c5e1ff2a6803282c38caf76005c5e7017f492e46815ac57fc258",
     "calls": 90,
-    "output_tokens": 192818
+    "output_tokens": 192818,
+    "resumed_rows": 12
   },
   "result": {
     "all": {

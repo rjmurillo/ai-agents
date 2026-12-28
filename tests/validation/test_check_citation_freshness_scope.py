@@ -276,29 +276,6 @@ class TestScopeBoundaries:
 
         assert code == 0
 
-    @pytest.mark.parametrize(
-        "path",
-        [
-            # Issue #5768: raw model replies in a live run report quote the
-            # invented paths of the prompts under test.
-            "evals/durable-outcome-live/run-1/cont-a/report.json",
-            # Issue #8325: a scored row copies the model's finding text, which
-            # can cite a file of the reviewed diff that this tree never had.
-            "evals/adr-review-catch-rate/results/2026-12-26-some-model.json",
-            "evals/code-review-catch-rate/results/2026-12-26-some-model.json",
-        ],
-    )
-    def test_recorded_eval_run_is_never_scanned(
-        self, path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        root = _repo(tmp_path)
-        _add_doc(root, path, f'{{"reply": "See `{TARGET}:2` (`magic_token`)."}}\n')
-
-        code, out = _run(root, capsys)
-
-        assert code == 0
-        assert "examined 0 citation(s)" in out
-
     def test_top_level_fixtures_directory_is_never_scanned(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

@@ -304,7 +304,9 @@ No delta here is a model-only change:
 
 The first Opus 5.6 attempt on 2026-12-26 failed 253 of 284 calls. The 31 good
 rows were kept through each runner's `--checkpoint`, and only the failed calls
-ran again. The registry baselines are unchanged.
+ran again. In the code review and third-party results, `meta.calls` and
+`meta.output_tokens` count the final run only, and `meta.resumed_rows` counts the
+kept rows. The registry baselines are unchanged.
 
 Files are named by date and model under `results/` in
 `evals/code-review-catch-rate/`, `evals/adr-review-catch-rate/` and
