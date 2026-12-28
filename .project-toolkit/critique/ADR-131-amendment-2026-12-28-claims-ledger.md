@@ -19,4 +19,4 @@ Scope: the retire of `windows-image-updater`. Checked on 2026-12-28 against the 
 | 13 | The delivery pack holds 399 files against a budget of 399; `pipeline-validator` has 12 | count | `git ls-files src/hermes/project-toolkit-delivery`, `packMaxFiles` in `templates/platforms/hermes.yaml`, `git ls-files src/claude/skills/pipeline-validator` | VERIFIED |
 | 14 | The spec has the decision rule that this retire overrides | quote | Read `SPEC-skill-catalog-listing-caps.md:135` | VERIFIED |
 
-The critic seat did the refuting work on rows 1 to 10 and found no wrong row. It could not check row 1. No separate refuting seat ran. The author added rows 11 to 14 after the review.
+The critic seat did the refuting work on rows 1 to 10 and found no wrong row. It could not check row 1. No separate refuting seat ran. The author added rows 11 to 14 after the review. The author also rewrote row 8 after the review, when `src/muse/README.md` gained its cleanup entry, so the critic saw only the older row 8. The code reviewers ran the command of the new row 8 and got the same one match.
