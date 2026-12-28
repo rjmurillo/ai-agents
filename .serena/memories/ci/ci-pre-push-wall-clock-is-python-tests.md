@@ -137,6 +137,11 @@ gate ever set. Passing any of them now fails with argparse exit code 2.
 
 ## Reproduce
 
+Pre-push ran pytest with this cap until the ADR-104 amendment of 2026-11-26. No
+hook runs pytest or sets the cap now, so the first command is an on-demand run.
+The `ai-agents-config-catalog` rows for `AI_AGENTS_PYTEST_WORKER_CAP` and
+`AI_AGENTS_PYTEST_CPU_RESERVE` state the current contract.
+
 ```bash
 AI_AGENTS_PYTEST_WORKER_CAP=4 uv run --frozen python scripts/validation/git_hook_policy.py pytest
 SKIP_AUTOFIX=1 uv run --frozen python scripts/validation/pre_pr.py   # per-gate times print at the end
