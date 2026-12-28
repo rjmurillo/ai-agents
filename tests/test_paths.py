@@ -23,6 +23,7 @@ via importlib.util (same approach as tests/test_bootstrap.py).
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -286,8 +287,8 @@ def test_skill_resource_rejects_parent_traversal(each_paths) -> None:
         each_paths.resolve_skill_resource("review", "../../secrets.md")
 
 
-# Every form below replaces or re-roots the base when Windows joins it, so
-# `base / relpath` leaves `base`. The host that runs the test does not matter.
+# Every form below can discard part of the base when Windows joins it. The last
+# two do so only on Python before 3.12. The host that runs the test does not matter.
 _WINDOWS_ANCHORED = [
     "C:foo",
     "c:foo/bar",
@@ -296,6 +297,8 @@ _WINDOWS_ANCHORED = [
     "C:/foo",
     "\\foo",
     "\\\\srv\\share\\foo",
+    "./D:foo",
+    "logs/D:foo",
 ]
 
 
@@ -330,10 +333,25 @@ def test_skill_name_rejects_nul_byte(each_paths) -> None:
         each_paths.resolve_skill_resource("rev\x00iew", "SKILL.md")
 
 
-@pytest.mark.parametrize("ok", ["pr:123", "logs/C:foo", "a.b/c", Path("scripts/s.py")])
+@pytest.mark.parametrize("ok", ["pr:123", "logs/pr:123", "a.b/c", Path("scripts/s.py")])
 def test_relpath_keeps_relative_names_that_have_no_drive(each_paths, ok: str | Path) -> None:
-    # A colon alone is not a drive: only a single leading letter makes one.
+    # A colon is a drive mark only after a single leading character.
     assert each_paths._normalize_relpath(ok) == Path(ok)
+
+
+@pytest.mark.parametrize("bad", ["..\\..\\x", "logs\\..\\..\\x"])
+def test_relpath_rejects_backslash_traversal_on_every_host(each_paths, bad: str) -> None:
+    with pytest.raises(ValueError, match="'..'"):
+        each_paths.artifact_dir(bad)
+
+
+def test_relpath_checks_the_path_of_any_path_like_object(each_paths, tmp_path: Path) -> None:
+    # str(DirEntry) is a repr, so a check on it would miss the absolute path.
+    (tmp_path / "x").touch()
+    with os.scandir(tmp_path) as entries:
+        entry = next(entries)
+    with pytest.raises(ValueError, match="must be relative"):
+        each_paths.resolve_skill_resource("review", entry)
 
 
 @pytest.mark.parametrize("bad", ["a/b", "review/references"])

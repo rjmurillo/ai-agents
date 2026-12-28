@@ -111,19 +111,22 @@ def _normalize_relpath(relpath: str | Path) -> Path:
     anchored path or a `..` segment is a caller bug and a traversal risk,
     so raise rather than resolve it.
 
-    The anchor test uses Windows rules on every host. There, joining a path
-    that has a drive (`C:foo`) or a root (`\\foo`) can discard the base, yet
-    `is_absolute()` is False for both. A POSIX absolute path has a root under
-    the same rules.
+    Every test uses Windows rules on every host. There, joining a path that
+    has a drive (`C:foo`) or a root (`\\foo`) can discard the base, yet
+    `is_absolute()` is False for both. Python before 3.12 also parses each
+    joined component again, so a later drive (`logs/D:foo`) does the same. A
+    POSIX absolute path has a root under these rules.
     """
-    if "\0" in str(relpath):
+    raw = os.fspath(relpath)
+    if "\0" in raw:
         raise ValueError(f"relpath must not contain a NUL byte: {relpath!r}")
-    rel = Path(relpath)
+    rel = Path(raw)
     if str(rel) == ".":
         raise ValueError(f"relpath must not be empty or '.': {relpath!r}")
-    if PureWindowsPath(str(relpath)).anchor:
+    win = PureWindowsPath(raw)
+    if win.anchor or any(PureWindowsPath(part).drive for part in win.parts):
         raise ValueError(f"relpath must be relative, got a drive or root: {relpath!r}")
-    if ".." in rel.parts:
+    if ".." in win.parts:
         raise ValueError(f"relpath must not contain '..': {relpath!r}")
     return rel
 
