@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
+from tests.require_support import require as verify
 from tests.skills.fold_contract_support import (
     RENDERED_SKILL_ROOTS,
     REPO_ROOT,
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 _RETIRED = "windows-image-updater"
 # A skill that an earlier change retired. Both cleanup loops list it.
 _EARLIER_RETIRED = "analysis-provenance"
+_CLEANUP_LOOPS = 2
 _PACK = REPO_ROOT / "src" / "hermes" / "project-toolkit-azure-devops"
 _RETIRED_ROOTS = (*RENDERED_SKILL_ROOTS, _PACK / "skills", REPO_ROOT / ".agents" / "skills")
 _SHIPPED_ROOTS = (REPO_ROOT / "src", REPO_ROOT / "templates")
@@ -52,7 +54,11 @@ def _files_that_name(root: Path, name: str) -> list[Path]:
 
 
 def _install_guide() -> str:
-    """Read the guide that tells an installed user which skills are gone."""
+    """Read the guide that tells an installed user which skills are gone.
+
+    Returns:
+        The text of the guide.
+    """
     return read_text(REPO_ROOT / "docs" / "training" / "install-on-every-host.md")
 
 
@@ -68,31 +74,33 @@ def test_retired_sources_are_absent() -> None:
 @pytest.mark.parametrize("root", _SHIPPED_ROOTS, ids=lambda p: p.name)
 def test_no_shipped_file_names_the_retired_skill(root: Path) -> None:
     found = _files_that_name(root, _RETIRED)
-    assert not found, f"files name the retired skill: {found}"
+    verify(not found, f"files name the retired skill: {found}")
 
 
 def test_the_scan_finds_a_skill_that_ships() -> None:
     found = _files_that_name(REPO_ROOT / "templates", "pipeline-validator")
-    assert found, "the scan found no file for a skill that ships, so it proves nothing"
+    verify(bool(found), "the scan found no file for a skill that ships, so it proves nothing")
 
 
 def test_no_routing_query_aims_at_the_retired_skill() -> None:
     rows = json.loads(read_text(REPO_ROOT / "evals" / "skill-description-routing" / "queries.json"))
-    assert rows, "the routing query file is empty"
-    assert _RETIRED not in {row["skill"] for row in rows}
+    verify(bool(rows), "the routing query file is empty")
+    verify(
+        all(row["skill"] != _RETIRED for row in rows), "a routing query aims at the retired skill"
+    )
 
 
 def test_azure_devops_pack_lists_pipeline_validator_and_not_the_retired_skill() -> None:
     config = yaml.safe_load(read_text(REPO_ROOT / "templates" / "platforms" / "hermes.yaml"))
     skills = config["artifacts"]["skills"]
     pack = skills["packs"]["azure-devops"]
-    assert "pipeline-validator" in pack["skills"]
-    assert _RETIRED not in pack["skills"]
+    verify("pipeline-validator" in pack["skills"], f"the pack lists {pack['skills']}")
+    verify(_RETIRED not in pack["skills"], f"the pack lists {pack['skills']}")
 
 
 def test_install_guide_names_the_removal() -> None:
     section = _install_guide().split("## Removed skills", 1)[1].split("\n## ", 1)[0]
-    assert f"`{_RETIRED}` has no replacement" in section, "the guide lost the removal notice"
+    verify(f"`{_RETIRED}` has no replacement" in section, "the guide lost the removal notice")
 
 
 def test_install_guide_cleanup_loops_move_the_retired_skill() -> None:
@@ -102,5 +110,5 @@ def test_install_guide_cleanup_loops_move_the_retired_skill() -> None:
         for line in _install_guide().splitlines()
         if "for name in " in line and _EARLIER_RETIRED in line
     ]
-    assert len(loops) == 2, f"expected the two skill cleanup loops, found {len(loops)}"
-    assert all(_RETIRED in names for names in loops)
+    verify(len(loops) == _CLEANUP_LOOPS, f"found {len(loops)} skill cleanup loops")
+    verify(all(_RETIRED in names for names in loops), "a cleanup loop omits the retired skill")
