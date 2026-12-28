@@ -24,6 +24,8 @@ COPIES = [
 @pytest.fixture(params=COPIES)
 def each_paths(request: pytest.FixtureRequest):
     spec = importlib.util.spec_from_file_location("paths_copy_under_test", request.param)
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load {request.param}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
