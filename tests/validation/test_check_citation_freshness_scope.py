@@ -293,6 +293,43 @@ class TestScopeBoundaries:
         assert code == 0
         assert "examined 0 citation(s)" in out
 
+    @pytest.mark.parametrize("corpus", ["adr-review-catch-rate", "code-review-catch-rate"])
+    def test_scored_review_run_record_is_never_scanned(
+        self, corpus: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # Issue #8325: a scored row copies the model's finding text, which can
+        # cite a file of the reviewed diff that this tree never had.
+        root = _repo(tmp_path)
+        _add_doc(
+            root,
+            f"evals/{corpus}/results/2026-12-26-some-model.json",
+            '{"matched": "`lib/util.py:3` drops the guard."}\n',
+        )
+
+        code, out = _run(root, capsys)
+
+        assert code == 0
+        assert "examined 0 citation(s)" in out
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "evals/code-review-catch-rate/results/2026-12-26-some-model.md",
+            "evals/code-review-catch-rate/corpus.json",
+            "evals/third-party-review-gap/results/summary.json",
+        ],
+    )
+    def test_authored_files_beside_a_scored_run_stay_policed(
+        self, path: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = _repo(tmp_path)
+        _add_doc(root, path, '{"note": "`lib/util.py:3` drops the guard."}\n')
+
+        code, out = _run(root, capsys)
+
+        assert code == 1
+        assert "lib/util.py:3" in out
+
     def test_top_level_fixtures_directory_is_never_scanned(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

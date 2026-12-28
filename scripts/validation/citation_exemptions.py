@@ -23,6 +23,9 @@ _EVAL_RUN_RECORD = re.compile(
     # durable-outcome-live run reports hold the same raw replies (issue #5768).
     r"|^evals/durable-outcome-live/.+/report[^/]*\.json$"
     r"|^evals/docs-review-catch-rate/[^/]+/results/.+\.json$"
+    # Scored review runs copy the model's finding text, which cites files of the
+    # reviewed diff. The Markdown report beside each record stays policed.
+    r"|^evals/(?:adr|code)-review-catch-rate/results/[^/]+\.json$"
     # sol-loop run logs record each finding's file:line at the reviewed head.
     # The skill commits them with the branch, and JSON cannot carry an ignore
     # marker, so a later fix that moves the cited code would block the branch.
