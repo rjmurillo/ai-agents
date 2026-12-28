@@ -434,6 +434,11 @@ class TestScheduled:
         monkeypatch.setattr(check, "gh", refuse)
         with pytest.raises(OutsideError):
             judged(repo, repo.commit({"nightly/a.py": "1"}))
+        both = {"nightly/a.py": "2", "app/job.py": COUNTER + "# more\n"}
+        with pytest.raises(OutsideError, match="down"):
+            judged(repo, repo.commit(both))
+        found = judged(repo, repo.commit({"nightly/a.py": "3", "app/job.py": FORGETFUL}))
+        expect_equal([found["verdict"], len(found["checks"])], ["fail", 1])
 
 
 class TestSeededChange:

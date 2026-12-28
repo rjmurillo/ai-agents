@@ -86,6 +86,63 @@
       ]
     },
     {
+      "id": "hook-dispatch-restart",
+      "kind": "steps",
+      "condition": "a restart of the program that starts each registered hook",
+      "touches": [
+        ".claude/hooks/invoke_dispatch_claude.py",
+        ".claude/hooks/dispatch_groups.json",
+        ".claude/lib/*.py",
+        ".claude/lib/hook_utilities/**"
+      ],
+      "steps": [
+        {
+          "name": "the dispatcher runs its Stop group",
+          "write": {
+            "session.jsonl": "{\"type\": \"user\", \"promptSource\": \"typed\", \"message\": {\"content\": \"No, that's wrong.\"}}\n"
+          },
+          "run": [
+            "{python}",
+            ".claude/hooks/invoke_dispatch_claude.py",
+            "--group",
+            "plugin-stop-1-reflect_nudge",
+            "--advisory"
+          ],
+          "stdin": "{\"hook_event_name\": \"Stop\", \"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_has": [
+              "systemMessage",
+              "1 correction"
+            ]
+          }
+        },
+        {
+          "name": "after a restart, the same group stays silent",
+          "run": [
+            "{python}",
+            ".claude/hooks/invoke_dispatch_claude.py",
+            "--group",
+            "plugin-stop-1-reflect_nudge",
+            "--advisory"
+          ],
+          "stdin": "{\"hook_event_name\": \"Stop\", \"session_id\": \"recheck-1\", \"transcript_path\": \"{work}/session.jsonl\"}",
+          "expect": {
+            "exit": 0,
+            "stdout_lacks": [
+              "systemMessage"
+            ],
+            "stderr_has": [
+              "already nudged"
+            ]
+          }
+        }
+      ],
+      "needs_files": [
+        ".claude/hooks/invoke_dispatch_claude.py"
+      ]
+    },
+    {
       "id": "cold-hook",
       "kind": "each-file",
       "condition": "a new process on a new clone, with an empty home folder, two times",

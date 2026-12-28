@@ -265,3 +265,22 @@ class TestCommittedRestart:
         broken = [item.name for item in found if item.problems]
         expect("after a restart, the same session stays silent" in broken, repr(broken))
         expect("first stop event nudges" not in broken, repr(broken))
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        "name", [".claude/hooks/invoke_dispatch_claude.py", ".claude/lib/claude_hook_dispatch.py"]
+    )
+    def test_the_program_that_starts_the_hooks_is_covered(repo: Repo, name: str) -> None:
+        for folder in (".claude/hooks", ".claude/lib", "scripts/failure_classifier"):
+            ignore = shutil.ignore_patterns("__pycache__")
+            shutil.copytree(REPO / folder, repo.path / folder, ignore=ignore, dirs_exist_ok=True)
+        good = repo.commit({"note": "1"})
+        bad = repo.commit({name: "raise RuntimeError\n"})
+        rows = json.loads((REPO / definitions.DEFINITIONS).read_text(encoding="utf-8"))
+        row = next(item for item in rows["definitions"] if item["id"] == "hook-dispatch-restart")
+        definition = definitions.read_definition(row)
+        expect_equal(definitions.covered(definition, [name]), [name])
+        found = steps.run_definition(definition, repo.path, good, [])
+        expect_equal([item.problems for item in found], [()] * 2)
+        found = steps.run_definition(definition, repo.path, bad, [])
+        expect_equal([bool(item.problems) for item in found], [True, True])

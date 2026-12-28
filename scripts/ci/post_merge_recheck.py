@@ -133,7 +133,8 @@ def check_with_parent(repo: Path, merge: Merge, tip: str) -> Row:
             raise RecheckError(message)
     row = rows[-1]
     same = (row.get("pr"), row.get("merge")) == (merge.pr, merge.commit)
-    if not same or not {"verdict", "checks", "seconds"} <= row.keys():
+    shapes = (("verdict", str), ("checks", list), ("seconds", (int, float)))
+    if not same or not all(isinstance(row.get(name), kind) for name, kind in shapes):
         message = f"the parent's recheck gave no usable row for pull request {merge.pr}"
         raise RecheckError(message)
     if row["verdict"] == FAIL:

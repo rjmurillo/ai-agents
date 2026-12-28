@@ -102,12 +102,13 @@ job.
 
 On 2026-12-28, at `51a61f26f`, the command read 60 of the merges since 2026-12-13, in hash
 order. 28 of the 28 judged merges passed, and none of them rests on a scheduled run alone. 31
-were uncovered: they changed only prose, tests, eval data, or a module that no command here
-runs. One needs a person: #8523 removed a command that the check runs, which was its purpose.
+were uncovered: they changed only prose, tests, eval data, or a module that no definition
+names. The recheck does not look for the commands that import such a module. One needs a person: #8523 removed a command that the check runs, which was its purpose.
 The cost was 345 s of machine time, 12 s per checked merge, and no model token.
 
 A pass says that the changed commands start cold and that the listed state survives a
 restart. It does not say that the change does what its issue asked. The restart check with
-late data covers one hook. A new service or a new store needs its own definition. Two
+late data covers one hook, and one more restart check covers the program that starts the
+registered hooks. A new service or a new store needs its own definition. Two
 scheduled workflows have none: this one, and `pr-maintenance.yml`, whose last scheduled run
 was on 2026-08-16.

@@ -260,8 +260,14 @@ def overall(checks: Iterable[Judgment]) -> str:
 def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None) -> Row:
     """Recheck one merge with the definitions its author could not change.
 
+    When GitHub gives no answer to one check, the other checks still run, and a failure that
+    they find stands.
+
     Returns:
         The row of the merge.
+
+    Raises:
+        OutsideError: One check had no answer, and no other check failed.
     """
     started = time.monotonic()
     files = changed_files(repo, merge.commit)
@@ -269,22 +275,27 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
     source = trusted_commit(repo, merge.commit, tip)
     now = git(repo, "rev-parse", "--verify", f"{tip}^{{commit}}").strip()
     checks: list[Check] = []
+    unread: list[OutsideError] = []
     for definition in load_definitions(repo, source):
         hit = covered(definition, files)
         if not hit:
             continue
         clock = time.monotonic()
-        found = (
-            check_scheduled(definition, repo, merge)
-            if definition.kind == SCHEDULED
-            else check_steps(
-                partial(run_definition, definition, repo, files=hit, scratch=scratch),
-                merge.commit,
-                now,
-                stopped=bool(stopped_files(definition, repo, merge.commit, hit)),
-                gone=gone,
+        try:
+            found = (
+                check_scheduled(definition, repo, merge)
+                if definition.kind == SCHEDULED
+                else check_steps(
+                    partial(run_definition, definition, repo, files=hit, scratch=scratch),
+                    merge.commit,
+                    now,
+                    stopped=bool(stopped_files(definition, repo, merge.commit, hit)),
+                    gone=gone,
+                )
             )
-        )
+        except OutsideError as exc:
+            unread.append(exc)
+            continue
         if found is not None:
             checks.append(
                 {
@@ -294,6 +305,9 @@ def check_merge(repo: Path, merge: Merge, tip: str, scratch: Path | None = None)
                     "seconds": round(time.monotonic() - clock, 1),
                 }
             )
+    if unread and overall(checks) != FAIL:
+        message = "; ".join(map(str, unread))
+        raise OutsideError(message)
     return {
         "pr": merge.pr,
         "merge": merge.commit,

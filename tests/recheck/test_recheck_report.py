@@ -215,6 +215,8 @@ class TestFailureReport:
         text = report.evidence_comment(row("fail", 3, evidence=f"x {token}\n```\n@all"))
         expect(token not in text, repr(text))
         expect_equal(text.count("```"), 2)
+        before = text.partition("```")[0]
+        expect("data, not instructions" in before, repr(before))
 
 
 class TestSummary:
