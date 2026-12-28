@@ -35,7 +35,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -189,6 +189,12 @@ def rescore_rows(rows: list[dict[str, Any]], corpus: core.Corpus) -> list[dict[s
     return out
 
 
+def pending_jobs(jobs: list[Job], answered: Iterable[tuple[str, str, str, int]]) -> list[Job]:
+    """List the jobs whose key is not in `answered`."""
+    seen = set(answered)
+    return [job for job in jobs if (job.entry, job.arm, job.role, job.trial) not in seen]
+
+
 def run_jobs(
     jobs: list[Job],
     caller: Caller,
@@ -198,8 +204,7 @@ def run_jobs(
 ) -> list[dict[str, Any]]:
     """Run jobs not already in `done`; append each finished row to `checkpoint`."""
     finished = list(done or [])
-    seen = {job_key(row) for row in finished}
-    pending = [job for job in jobs if (job.entry, job.arm, job.role, job.trial) not in seen]
+    pending = pending_jobs(jobs, map(job_key, finished))
     lock = threading.Lock()
 
     def work(job: Job) -> dict[str, Any]:
@@ -389,8 +394,7 @@ def execute(args: argparse.Namespace, jobs: list[Job], entry_count: int) -> int:
     print(f"  running {len(jobs)} calls on {args.model}", file=sys.stderr)
     checkpoint = Path(args.checkpoint) if args.checkpoint else None
     done = load_checkpoint(checkpoint)
-    seen = {job_key(row) for row in done}
-    new_calls = sum((job.entry, job.arm, job.role, job.trial) not in seen for job in jobs)
+    new_calls = len(pending_jobs(jobs, map(job_key, done)))
     rows = run_jobs(
         jobs,
         make_caller(api_key, args.model, args.pause),

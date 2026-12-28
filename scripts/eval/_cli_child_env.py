@@ -4,41 +4,13 @@
 use. `inherited_process_env` is the inherit-by-default builder the Claude cell
 uses. Both force the same few variables and apply overrides last.
 `_cli_transport` re-exports both, so callers import them from there.
-
-`behavior_setting_names` lists the operator settings in a child environment
-that can change what a run does. Reports carry those names, never the values.
 """
 
 from __future__ import annotations
 
 import os
-import re
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-__all__ = ["behavior_setting_names", "inherited_process_env", "minimal_process_env"]
-
-#: Settings that change a Claude CLI run without changing its credential: the
-#: model and thinking overrides, the request headers, the network path, and
-#: `NODE_OPTIONS`, which can preload code into the CLI process. Proxy names
-#: are read in both cases, as the CLI reads them.
-_BEHAVIOR_SETTINGS = re.compile(
-    r"ANTHROPIC_(?:MODEL|SMALL_FAST_MODEL|DEFAULT_\w+_MODEL|CUSTOM_HEADERS)"
-    r"|MAX_THINKING_TOKENS|API_TIMEOUT_MS|NODE_EXTRA_CA_CERTS|NODE_OPTIONS"
-    r"|NODE_TLS_REJECT_UNAUTHORIZED"
-    r"|(?:HTTPS?|ALL|NO)_PROXY|(?:https?|all|no)_proxy"
-)
-
-
-def behavior_setting_names(env: Mapping[str, str]) -> list[str]:
-    """List what in `env` can change a Claude run.
-
-    Returns:
-        The names, sorted. Never a value.
-    """
-    return sorted(name for name in env if _BEHAVIOR_SETTINGS.fullmatch(name))
+__all__ = ["inherited_process_env", "minimal_process_env"]
 
 
 def minimal_process_env(

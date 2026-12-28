@@ -15,6 +15,7 @@ import pytest
 
 from tests.eval._cli_transport_test_support import _claude_cli
 from tests.eval._credential_test_support import _cli_credentials as creds
+from tests.eval._credential_test_support import inherited_settings
 from tests.eval._gateway_test_support import (
     GATEWAY_TOKEN,
     GATEWAY_URL,
@@ -420,7 +421,7 @@ def test_the_settings_are_unknown_until_a_child_starts(clean_env: pytest.MonkeyP
 
 def test_a_cell_without_a_claude_child_records_no_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVAL_PROVIDER", "codex-cli")
-    creds.remember_settings(["NODE_OPTIONS"])
+    inherited_settings.remember_settings({"NODE_OPTIONS": "--inspect"})
 
     expect(
         transport.transport_record()["inherited_settings"] is None,

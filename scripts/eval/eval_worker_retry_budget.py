@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 harness = import_module("_claude_skill_harness")
 transport_records = import_module("_transport_record")
-eval_errors = import_module("_eval_errors")
+gateway_check = import_module("gateway_check")
 git_show = import_module("eval_io_portability_gap").git_show
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -217,7 +217,7 @@ def run_case(case: Case, brief: str, model: str) -> Attempt:
         except RuntimeError as exc:
             error = str(exc)[:200]
             print(f"worker-retry-budget: {case.id} failed: {error}", file=sys.stderr)
-            if isinstance(exc, eval_errors.GatewayUnusableError):
+            if isinstance(exc, gateway_check.GatewayUnusableError):
                 break
             continue
         tokens = (reply.input_tokens_total or 0) + (reply.output_tokens or 0)

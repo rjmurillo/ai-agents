@@ -53,9 +53,10 @@ CLIProxy hub, for example). Because Claude Code ranks the auth token above
 is set. So it is resolved first, recorded as `gateway`, and no OAuth token is
 injected next to it. The gateway decides which account pays, so a `gateway`
 run is not a direct subscription run: `endpoint_host` names the host it
-reached, and each runner writes it through `_transport_record`.
-Neither the token nor the URL path is recorded. `_claude_gateway` owns the pair,
-and stops the run in seconds when the gateway does not answer.
+reached, and a runner that writes a `transport` block records it through
+`_transport_record`. Neither the token nor the URL path is recorded.
+`_claude_gateway` owns the pair. `gateway_check` stops the run in seconds when
+the gateway does not answer.
 
 The base URL and the auth token reach the child only as a pair. A base URL
 exported without the token is stripped, so the OAuth token on the other steps
@@ -97,7 +98,6 @@ from _claude_gateway import (
     BASE_URL_ENV,
     gateway_configured,
     gateway_preempt,
-    require_reachable_gateway,
 )
 from _cli_credential_sources import claude_disk_token, claude_login_probe
 from _cli_credentials import (
@@ -107,19 +107,18 @@ from _cli_credentials import (
     CredentialSpec,
     ResolvedCredential,
     remember_resolution,
-    remember_settings,
     resolve_cached,
 )
 from _cli_transport import (
     BASE_ENV_ALLOWLIST,
-    behavior_setting_names,
     build_envelope,
     inherited_process_env,
     minimal_process_env,
     run_cli,
     validate_timeout,
 )
-from _eval_errors import GatewayUnusableError
+from gateway_check import gateway_error, require_reachable_gateway
+from inherited_settings import remember_settings
 
 __all__ = ["_ClaudeCLIProvider"]
 
@@ -255,11 +254,10 @@ class _ClaudeCLIProvider:
         gateway = credential.step == STEP_GATEWAY
         if gateway and not gateway_configured(os.environ):
             # The step is cached for the process; the pair has since changed.
-            message = (
+            raise gateway_error(
                 f"{PROVIDER_LABEL} resolved a gateway, but {BASE_URL_ENV} or "
                 f"{AUTH_TOKEN_ENV} is no longer set. Rerun with both exported."
             )
-            raise GatewayUnusableError(message)
         denied = set(_BLOCKED_BILLING_ENV)
         if gateway:
             require_reachable_gateway(child_has_proxy=inherit)
@@ -289,7 +287,7 @@ class _ClaudeCLIProvider:
         else:
             allow = BASE_ENV_ALLOWLIST | (_GATEWAY_ONLY_ENV if gateway else frozenset())
             env = minimal_process_env(allow=allow, blocked=frozenset(denied), overrides=overrides)
-        remember_settings(behavior_setting_names(env))
+        remember_settings(env)
         return env
 
     @staticmethod

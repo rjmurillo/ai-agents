@@ -214,10 +214,14 @@ with a 400. Measured 2026-12-28 on one hub: `claude-sonnet-4-5` gave `unknown
 provider for model`, and `claude-sonnet-5` gave `credit balance is too low`.
 
 Before the first call the runner checks that the hub answers, without sending
-the token. A stopped hub, a hung hub, or a URL with no scheme stops the run in
-about 5 seconds, and no retry repeats it. The check goes through an exported
-`HTTP_PROXY` or `HTTPS_PROXY`, as the CLI does. Behind a SOCKS or TLS proxy, or
-`ALL_PROXY` alone, only the URL is checked.
+the token. A stopped hub, a hung hub, or a URL with no scheme fails each call in
+about 5 seconds or less, and no retry repeats it. The cause goes to stderr once,
+as an `ERROR: Claude gateway network error` line that names the host and the
+kind of fault. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
+as the CLI does. Behind a SOCKS or TLS proxy, or `ALL_PROXY` alone, only the URL
+is checked. The check asks for a reply, not for a working model: a hub that
+sends HTTP 502, 503, or 504 passes, and so does one with a certificate that this
+process does not trust or that has expired. The CLI then reports the fault.
 
 A gateway run is not a direct subscription run: the gateway decides which
 account pays. The JSON report (stdout, or the `--output` file) says so in its
@@ -237,13 +241,21 @@ value. Payers are not
 comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the
-block with `_transport_record.py`. JSONL runners write it on each row. A run that
-plans no call, such as a rescore, writes `null`, because this shell did not
-produce the stored rows. A runner that counts only completed calls, such as
-`eval_code_review_catch_rate.py` or `eval_third_party_gap_replay.py`, also writes
-`null` when every call fails. A runner that counts planned calls then names the
-transport that it was set to use. `eval_runtime_parity.py` writes it as `grader_transport`, for its
-judge only. `eval_billing_matrix.py` names the gateway host before a run.
+block with `_transport_record.py`. JSONL runners write it on each row. The
+scripts that only start other runners write no block of their own: read the
+block in the result of the runner that they start. These are `eval-suite.py`,
+`eval-model-panel.py`, `eval-model-sweep.py`, and `model_watch*.py`.
+`eval_runtime_parity.py` writes the block as `grader_transport`, for its judge
+only. `eval_billing_matrix.py` names the gateway host before a run. An
+`anthropic-sdk` run records no host, because the SDK reads `ANTHROPIC_BASE_URL`
+itself. Its payer reads `api`, even when that variable names a hub.
+
+A run that plans no call, such as a rescore, writes `null`, because this shell
+did not produce the stored rows. When every call fails, the result depends on
+what the runner counts. `eval_code_review_catch_rate.py` counts completed calls,
+so it writes `null`. `eval_third_party_gap_replay.py` writes no report, and
+`null` on a resume that has stored rows. A runner that counts planned calls
+names the transport that it was set to use.
 
 The base URL and the auth token reach the child only as a pair. A base URL
 exported without the token is stripped, so the OAuth token on any other step

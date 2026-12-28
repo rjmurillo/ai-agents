@@ -305,7 +305,7 @@ def test_a_dead_gateway_is_shown_and_not_tried_again(
     def fake(text: str, **_: vd.Json) -> None:
         calls.append(text)
         message = "no answer from hub"
-        raise vd.eval_errors.GatewayUnusableError(message)
+        raise vd.gateway_check.GatewayUnusableError(message)
 
     monkeypatch.setattr("_claude_skill_harness.run_harness", fake)
     expect_equal(

@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 harness = import_module("_claude_skill_harness")
 reported_transport = import_module("_transport_record").reported_transport
-eval_errors = import_module("_eval_errors")
+gateway_check = import_module("gateway_check")
 positive = import_module("_eval_common").positive
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
@@ -405,7 +405,7 @@ def run_case(case: Case, options: Options) -> Attempt:
         except RuntimeError as exc:
             error = str(exc)[:200]
             print(f"verification-discipline: {case.id} failed: {error}", file=sys.stderr)
-            if isinstance(exc, eval_errors.GatewayUnusableError):
+            if isinstance(exc, gateway_check.GatewayUnusableError):
                 break
             continue
         reads = [read.path for read in reply.file_reads if read.returned and read.path]

@@ -22,6 +22,7 @@ try:
     import _cli_credential_sources
     import _cli_credentials
     import _copilot_cli
+    import inherited_settings
 finally:
     sys.path[:] = _ORIGINAL_SYS_PATH
 
@@ -31,6 +32,7 @@ __all__ = [
     "_cli_credential_sources",
     "_cli_credentials",
     "_copilot_cli",
+    "inherited_settings",
     "TRANSPORT_MODULES",
     "install_inert_sources",
     "reset_cache",
@@ -40,6 +42,7 @@ __all__ = [
 
 def reset_cache() -> None:
     _cli_credentials.reset_credential_cache()
+    inherited_settings.forget_settings()
 
 
 def set_sources(

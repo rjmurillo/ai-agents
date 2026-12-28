@@ -44,11 +44,8 @@ import _anthropic_api as anthropic_api
 import _eval_api_adapter_constants as _constants
 import _eval_common
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
-from _eval_errors import (
-    GatewayUnusableError,
-    MalformedProviderMetadataError,
-    SpendCeilingReachedError,
-)
+from _eval_errors import MalformedProviderMetadataError, SpendCeilingReachedError
+from gateway_check import GatewayUnusableError
 
 call_api = anthropic_api.call_api
 load_api_key = anthropic_api.load_api_key
