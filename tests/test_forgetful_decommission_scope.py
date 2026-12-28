@@ -89,7 +89,6 @@ EXEMPTIONS: dict[str, tuple[str, int, str]] = {
         "rows key on a historical PRD file name",
     ),
     "evals/memory-spike/runs/20260528T061135Z-94708c8e/runs.jsonl": (RECORD, 3, _FROZEN_RUN),
-    ".project-toolkit/factory/cradle/fixtures/issue-7820-baseline-1.json": (RECORD, 1, _FROZEN_RUN),
     "evals/reports/adr-063-kill-gate-20260708/memory-search.json": (RECORD, 4, _FROZEN_RUN),
     "evals/reports/skill-triage-20260509-135851/results.json": (RECORD, 1, _FROZEN_RUN),
     "evals/reports/skill-triage-20260509-135851/run.log": (RECORD, 9, _FROZEN_RUN),

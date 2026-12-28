@@ -25,8 +25,10 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 from scripts.oneshot_cases import relay
+from scripts.oneshot_cases.socket_filter import guarded
 
-run_process = import_module("_durable_process").run_process
+_processes = import_module("_durable_process")
+run_process = _processes.run_process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORK = "/work"
@@ -56,7 +58,10 @@ def run_tool(command: Sequence[str], folder: Path) -> str:
         SandboxError: The command failed or did not finish.
     """
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    code, stdout, stderr, detail = run_process(command, folder, env, timeout=GIT_TIMEOUT_SECONDS)
+    # A Ctrl+C would stop git halfway.
+    code, stdout, stderr, detail = run_process(
+        command, folder, env, runner=_processes.OWN_SESSION, timeout=GIT_TIMEOUT_SECONDS
+    )
     if code != 0:
         reason = detail or stderr.strip()[-ERROR_CHARS:]
         message = f"{' '.join(command[:4])} exited {code}: {reason}"
@@ -209,8 +214,12 @@ class Sandbox(NamedTuple):
         """
         Returns:
             The command line that runs ``command`` inside the sandbox.
+
+        Raises:
+            SandboxError: There is no socket filter for this machine type.
         """
         argv = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session"]
+        argv += ["--unshare-user", "--disable-userns", "--cap-drop", "ALL"]
         for link in ("bin", "sbin", "lib", "lib64"):
             argv += ["--symlink", f"usr/{link}", f"/{link}"]
         argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SANDBOX_TMP]
@@ -234,7 +243,10 @@ class Sandbox(NamedTuple):
             tail = [*bridge, str(gateway.port), "/opt/claude", *command[1:]]
         for name, value in env.items():
             argv += ["--setenv", name, value]
-        return [*argv, "--chdir", WORK, *tail]
+        try:
+            return guarded([*argv, "--chdir", WORK, *tail])
+        except ValueError as exc:
+            raise SandboxError(str(exc)) from exc
 
 
 def read_gateway(environ: Mapping[str, str], socket_path: Path) -> tuple[Gateway, str]:

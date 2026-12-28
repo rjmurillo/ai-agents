@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,9 @@ _BLOCKED_BILLING_ENV = frozenset(
 )
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
+#: A Ctrl+C in a terminal goes to the whole session. This runner starts a new one, so the
+#: command ends its work.
+OWN_SESSION: Runner = partial(subprocess.run, start_new_session=True)
 
 
 HARNESSES = ("claude", "codex")

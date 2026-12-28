@@ -1,0 +1,25 @@
+{
+  "id": "issue-8171-ignored-validators",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8171
+  },
+  "base_sha": "a5933fb3e8172c778ca6848a8bbc2b6cae271d81",
+  "issue": {
+    "title": "fix(metrics): exclude ignored virtual environments from the control plane validator count",
+    "body": "The control plane report says any clean checkout at a given commit produces the same dimensions. The setup steps in CONTRIBUTING.md can change two reported totals while `git status --porcelain` stays empty.\n\n## Reproduction\n\n1. On a clean tree, run `uv run --frozen python scripts/metrics/control_plane_baseline.py` with JSON output outside the tracked tree. Record `dimensions.canonical.validators`.\n2. Run `uv sync --frozen --project scripts/ci/anti_slop_rules` as in CONTRIBUTING.md.\n3. Repeat the measurement and check Git status.\n\nOn a local v0.7.0 draft on 2026-12-17 I compared the same clean revision with and without that ignored environment visible to the measurement process. The validator count rose from 142 to 143 and the canonical owner count from 401 to 402. No other dimension changed. Both skill budget reports were byte-identical. All 142 tracked validators matched in both runs.\n\n## Cause\n\nAt `680237fcaa` (2026-12-17), `scripts/metrics/control_plane_baseline.py` lines 242 to 264 apply three globs recursively and skip only tests and bytecode caches. The extra match was `scripts/ci/anti_slop_rules/.venv/lib/python3.14/site-packages/pydantic/validate_call_decorator.py`. The script matches the draft byte for byte. Its Markdown output promises reproducible dimensions at lines 698 to 701.\n\n## Acceptance criteria\n\n- Keep counting nested, tracked validators. Exclude ignored dependency files.\n- Add a regression case with a matching filename in an ignored virtual environment.\n- Prove setup leaves the reported count unchanged on the same clean commit."
+  },
+  "accept": {
+    "fix_sha": "c4569f7513801fe54b7f7b4293e19fbbfa487443",
+    "test_files": [
+      "tests/metrics/test_control_plane_baseline_ignored.py"
+    ],
+    "tests": [
+      "tests.metrics.test_control_plane_baseline_ignored::test_any_ignore_rule_excludes_a_file_not_only_venv",
+      "tests.metrics.test_control_plane_baseline_ignored::test_ignored_virtual_environment_does_not_change_validator_count",
+      "tests.metrics.test_control_plane_baseline_ignored::test_linked_worktree_excludes_ignored_virtual_environment",
+      "tests.metrics.test_control_plane_baseline_ignored::test_setup_leaves_clean_commit_report_unchanged",
+      "tests.metrics.test_control_plane_baseline_ignored::test_subdirectory_of_checkout_uses_checkout_ignore_rules"
+    ]
+  }
+}
