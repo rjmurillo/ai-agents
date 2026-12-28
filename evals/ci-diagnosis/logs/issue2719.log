@@ -1,7 +1,0 @@
-workflow-local-test: FAIL
-  [ok] actionlint
-  [ok] gh act -n
-  [FAIL] gh act (full)
-...
-[Slash Command Quality Gates/check-paths] | [command]/usr/bin/git branch --show-current
-[Slash Command Quality Gates/check-paths] | fatal: not a git repository: (null)

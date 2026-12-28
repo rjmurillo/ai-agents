@@ -11,8 +11,15 @@ not go to `main`.
 | Missed, and the recorded answer does not hold up in the audit | 14 |
 | Missed, and the recorded answer holds up (counted) | 1 |
 
-The runs cost 21.30 USD. `corpus.jsonl` holds each case with its proof and audit, `runs/` holds
-each answer, and `logs/` holds the redacted logs. `python scripts/eval/eval_ci_diagnosis.py
-report --check` recomputes the counts.
+The runs cost 21.30 USD. `corpus.jsonl` holds each case with its proof and audit, and `runs/`
+holds each answer. The redacted logs are in commit `8ca30fa6c` (2026-12-28) of this branch, not in
+its tip: they quote old line numbers, and the push check for citations reads those as live ones.
+
+To recompute the counts:
+
+```bash
+git checkout 8ca30fa6c -- evals/ci-diagnosis/logs
+python scripts/eval/eval_ci_diagnosis.py report --check
+```
 
 An independent reader audited only the 15 misses. The 112 solved cases were not audited.
