@@ -136,7 +136,8 @@ def _strip_static_output(line: str) -> str:
 
 # Bash honours single quotes in the pattern of ``"${v%'"'}"``. The lexer reads them as
 # literal text there and would take the ``"`` between them for a closing quote.
-_PATTERN_EXPANSION = re.compile(r"""\$\{!?[\w@*]+(?:\[[^\]]*\])?[%#/^,](?:'[^']*'|[^'"}])*\}""")
+# An escaped quote (``${v//\\'/}``) is already literal to both, so it is not an opener.
+_PATTERN_EXPANSION = re.compile(r"""\$\{[\w@*]+[%#/](?:\\.|'[^']*'|[^'"}\\])*\}""")
 _SINGLE_QUOTED = re.compile(r"'[^']*'")
 
 # What can follow the delimiter word of a heredoc. Anything else is more of the word.
@@ -170,20 +171,32 @@ def _hide_pattern_quotes(line: str) -> str:
 def _continues(line: str, lexed: str) -> bool:
     """True when ``line`` ends in a live backslash, so the command goes on.
 
-    The lexer drops a comment, so a shorter ``lexed`` means the backslash sits
-    in one and joins nothing.
+    The lexer drops a comment that runs to the line end, so a shorter ``lexed``
+    means the backslash sits in one and joins nothing.
     """
     trailing = len(line) - len(line.rstrip("\\"))
     return trailing % 2 == 1 and len(lexed) == len(line)
 
 
-def _has_joined_delimiter(line: str) -> bool:
-    """True when a delimiter is built from pieces, as in ``<<'END-'OF``.
+def _has_unclear_delimiter(line: str) -> bool:
+    """True when the lexer would look for the wrong terminator.
 
-    The lexer reads only the first piece, so it would look for the wrong terminator.
+    It reads only the first piece of ``<<'END-'OF``, and it keeps the backslash that
+    bash drops from ``<<"a\\$b"``.
     """
-    openers = _heredoc._HEREDOC_RE.finditer(line)
-    return any(line[match.end() : match.end() + 1] not in _WORD_ENDS for match in openers)
+    return any(
+        line[match.end() : match.end() + 1] not in _WORD_ENDS or "\\" in (match["double"] or "")
+        for match in _heredoc._HEREDOC_RE.finditer(line)
+    )
+
+
+def _may_end_early(line: str, delimiter: str) -> bool:
+    """True for a body line such as ``EOF)``, which ends a body inside ``$( )``.
+
+    Bash runs what follows it, so a later exact ``EOF`` is not the end of this body.
+    """
+    text = line.lstrip("\t")
+    return text.startswith(delimiter) and any(closer in text for closer in ")`")
 
 
 def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
@@ -202,8 +215,9 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
     nothing. Reading one as an opener blanked the live code after it and passed
     the block (issue #8547).
 
-    Text stays visible when its end is in doubt: no terminator line follows, the
-    delimiter is built from pieces, or a quote is still open at the block end.
+    Text stays visible when its end is in doubt: no terminator line follows, a body
+    line may end it early, the delimiter is not a plain word, or a quote is still
+    open at the block end.
     """
     masked = list(lines)
     margin = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
@@ -217,7 +231,7 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
         index += 1
         if not pending:
             continue
-        if _has_joined_delimiter(line):
+        if _has_unclear_delimiter(line):
             return masked
         opened_inside = stack[pending[0][1] :]
         if _continues(line, lexed) or not _BODY_MODES.issuperset(opened_inside):
@@ -226,6 +240,8 @@ def _mask_quoted_heredocs(lines: Sequence[str]) -> list[str]:
             heredoc, _depth = pending.popleft()
             end = index
             while end < len(text) and not _heredoc.is_terminator(text[end], heredoc):
+                if _may_end_early(text[end], heredoc.delimiter):
+                    return masked
                 end += 1
             if end == len(text):
                 return masked

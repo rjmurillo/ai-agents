@@ -178,10 +178,6 @@ class TestWhereARealBodyStartsAndEnds:
         assert scanner._mask_quoted_heredocs(lines) == [lines[0], "", "EOF"]
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))
-
-
 _LIVE = ("if :; then echo ran; fi",) * 11
 _PROSE = ("wait for item",) * 11
 
@@ -214,8 +210,23 @@ class TestCodeThatBashRunsStaysVisible:
     def test_a_substitution_opened_after_the_delimiter(self, opened: str, closed: str) -> None:
         assert _violates(f"cat <<'EOF' - {opened}", *_LIVE, closed, "body", "EOF")
 
-    def test_an_open_quote_at_the_block_end_masks_nothing(self) -> None:
-        assert _violates("cat <<'EOF'", *_LIVE, "EOF", 'echo "open')
+    @pytest.mark.parametrize("quoted", [r"\EOF", "'EOF'"])
+    @pytest.mark.parametrize(
+        ("opened", "end"), [("$(", "EOF)"), ("$(", "EOF tail)"), ("`", "EOF`")]
+    )
+    def test_a_later_heredoc_with_the_same_word(self, quoted: str, opened: str, end: str) -> None:
+        """The body ends at ``end``, not at the ``EOF`` of the second heredoc."""
+        first = (f"x={opened}cat <<{quoted}", "body", end)
+        assert _violates(*first, *_LIVE, "cat <<'EOF'", "body", "EOF")
+
+    def test_an_escape_in_the_delimiter_with_its_raw_text_later(self) -> None:
+        """Bash ends the body at ``a$b``, and ``a\\$b`` is a later line."""
+        assert _violates(r'cat <<"a\$b"', "body", "a$b", *_LIVE, r": <<'X'", r"a\$b", "X")
+
+
+def test_an_open_quote_at_the_block_end_masks_nothing() -> None:
+    """Such a script does not parse, so nothing in it is known to be a body."""
+    assert _violates("cat <<'EOF'", *_LIVE, "EOF", 'echo "open')
 
 
 class TestProseStaysMasked:
@@ -224,6 +235,14 @@ class TestProseStaysMasked:
     @pytest.mark.parametrize("pattern", ["%'\"'", "#'\"'", "//'\"'/", "%%'\"'*"])
     def test_a_quote_in_an_expansion_pattern(self, pattern: str) -> None:
         assert not _violates(f'v="${{v{pattern}}}"', "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_an_escaped_quote_in_an_expansion_pattern(self) -> None:
+        line = """echo "${v//\\'/}" | awk '{print $1}'"""
+        assert not _violates(line, "cat <<'EOF'", *_PROSE, "EOF")
+
+    def test_a_body_starts_inside_a_case_branch(self) -> None:
+        opener = "case x in x) cat <<'EOF' ;;"
+        assert not _violates(f"( {opener}", *_PROSE, "EOF", "esac )")
 
     def test_a_quoted_argument_that_ends_on_the_next_line(self) -> None:
         assert not _violates(
@@ -236,3 +255,7 @@ class TestProseStaysMasked:
     )
     def test_a_body_starts_inside_a_group(self, opener: str, closer: str) -> None:
         assert not _violates(opener, *_PROSE, "EOF", closer)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
