@@ -102,6 +102,10 @@ The exit code and the JSON are separate facts:
 These scripts print text and no JSON: `invoke_pr_comment_processing.py`,
 `new_pr.py`, and `prepare_pr_body.py`.
 
+After a create, `new_pr.py` prints the line `PR: number=<number> url=<url>`. With
+`--output-format json` it prints one flat object instead, with the keys `number`
+and `url`. Both are null when `gh` printed no pull request URL.
+
 Rules for a new script or a changed field:
 
 - A new `pr/` script prints the envelope through `write_skill_output` and

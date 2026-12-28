@@ -74,6 +74,7 @@ def test_new_pr_json_reports_the_url_alone_on_stdout(new_pr, capsys):
             "head": "feat/x",
             "base": "main",
             "draft": False,
+            "number": 9,
             "url": _URL,
         },
     )
@@ -81,12 +82,40 @@ def test_new_pr_json_reports_the_url_alone_on_stdout(new_pr, capsys):
     expect(new_pr.gh.call_args.kwargs["stdout"], "gh wrote its URL to the inherited stdout")
 
 
-def test_new_pr_auto_leaves_the_gh_url_on_the_inherited_stdout(new_pr, capsys):
+@pytest.mark.parametrize("fmt", [(), ("--output-format", "human")])
+def test_new_pr_text_names_the_number_and_the_url(fmt, new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout=f"Warning: 1 uncommitted change\n{_URL}\n")
+
+    rc = new_pr(*_CREATE, *fmt)
+
+    lines = capsys.readouterr().out.splitlines()
+    expect_equal(rc, 0)
+    expect("PR created successfully!" in lines, lines)
+    expect(f"PR: number=9 url={_URL}" in lines, lines)
+
+
+@pytest.mark.parametrize("stdout", ["", "https://github.com/o/r/compare\n", "created\n"])
+def test_new_pr_reports_a_url_that_gh_did_not_print(stdout, new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout=stdout)
+
     rc = new_pr(*_CREATE)
 
-    out = capsys.readouterr().out
-    expect_equal((rc, new_pr.gh.call_args.kwargs["stdout"]), (0, None))
-    expect("PR created successfully!" in out, out)
+    captured = capsys.readouterr()
+    expect_equal(rc, 0)
+    expect("PR: number=" not in captured.out, captured.out)
+    expect(stdout.strip() in captured.out, "the text gh printed was lost")
+    expect("gh printed no pull request URL" in captured.err, captured.err)
+
+
+def test_new_pr_json_reports_a_null_number_without_a_url(new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout="created\n")
+
+    rc = new_pr(*_CREATE, *_AS_JSON)
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    expect_equal((rc, result["number"], result["url"]), (0, None, None))
+    expect("created" in captured.err, captured.err)
 
 
 def test_new_pr_json_reports_a_failed_gh_call(new_pr, capsys):
@@ -96,6 +125,19 @@ def test_new_pr_json_reports_a_failed_gh_call(new_pr, capsys):
 
     result = json.loads(capsys.readouterr().out)
     expect_equal((rc, result["success"], result["exit_code"], result["url"]), (1, False, 1, None))
+    expect_equal(result["number"], None)
+
+
+def test_new_pr_text_keeps_what_a_failed_gh_call_printed(new_pr, capsys):
+    new_pr.gh.return_value = _completed(stdout="partial output\n", rc=1)
+
+    rc = new_pr(*_CREATE)
+
+    captured = capsys.readouterr()
+    expect_equal(rc, 1)
+    expect("partial output" in captured.out, captured.out)
+    expect("PR created successfully!" not in captured.out, captured.out)
+    expect("PR creation failed (exit code: 1)" in captured.err, captured.err)
 
 
 @pytest.mark.parametrize(("code", "expected"), [(1, 1), ("message", 1), (None, 0)])

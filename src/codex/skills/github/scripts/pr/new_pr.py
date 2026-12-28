@@ -19,6 +19,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -34,7 +35,12 @@ class _Outcome(TypedDict, total=False):
     head: str
     base: str
     draft: bool
+    number: int | None
     url: str | None
+
+
+# gh prints the URL of the new pull request on its own line.
+_PR_URL = re.compile(r"https://\S+/pull/(\d+)")
 
 
 def _load_sibling(name: str):
@@ -334,7 +340,8 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Output format. 'json' prints one JSON object on stdout and moves the "
             "progress text to stderr. 'human' and 'auto' print the progress text, "
-            "or the bare path with --prepare-body-file (default: auto)."
+            "or the bare path with --prepare-body-file (default: auto). Every "
+            "format reports the number and the URL of the new PR."
         ),
     )
     return parser
@@ -545,18 +552,17 @@ def _build_gh_args(
 def _create_pr(
     args: argparse.Namespace, head: str, body: str, outcome: _Outcome | None = None
 ) -> int:
-    """Create the pull request and report the result.
+    """Create the pull request and report its number and URL.
 
-    ``gh`` writes the PR URL to its stdout. JSON output captures it, so the URL
-    lands in ``outcome`` and the JSON object stays alone on this process's stdout.
+    ``gh`` writes only the PR URL to its stdout, so the run captures it, prints
+    the number beside it, and records both in ``outcome`` for JSON output.
     """
-    capture = args.output_format == "json"
     print("Creating PR...")
     sys.stdout.flush()
     result = subprocess.run(
         _build_gh_args(args, head, body),
         input=body if body or args.body_file else None,
-        stdout=subprocess.PIPE if capture else None,
+        stdout=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -564,13 +570,22 @@ def _create_pr(
         check=False,
     )
     exit_code = result.returncode
-    if capture and outcome is not None:
-        urls = [line for line in result.stdout.split() if line.startswith("https://")]
-        outcome["url"] = urls[-1] if urls else None
+    created = [match for word in result.stdout.split() if (match := _PR_URL.fullmatch(word))]
+    url = created[-1].group(0) if created else None
+    number = int(created[-1].group(1)) if created else None
+    if outcome is not None:
+        outcome["number"] = number
+        outcome["url"] = url
+    if url is None and result.stdout.strip():
+        print(result.stdout.strip())
 
     if exit_code == 0:
         print()
         print("PR created successfully!")
+        if url is None:
+            print("WARNING: gh printed no pull request URL", file=sys.stderr)
+        else:
+            print(f"PR: number={number} url={url}")
         print()
         print("Next steps:")
         print("  - CI will run additional validations (PR description, QA, security)")
