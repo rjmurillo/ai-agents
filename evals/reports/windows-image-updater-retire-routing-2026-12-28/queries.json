@@ -1,0 +1,74 @@
+[
+ {
+  "id": "pipeline-validator:close#r1",
+  "skill": "pipeline-validator",
+  "kind": "close",
+  "query": "Trigger the Azure DevOps PR pipeline for my branch, watch it, and if it fails read the build logs, fix, push and retrigger."
+ },
+ {
+  "id": "pipeline-validator:close#r2",
+  "skill": "pipeline-validator",
+  "kind": "close",
+  "query": "Trigger the Azure DevOps PR pipeline for my branch, watch it, and if it fails read the build logs, fix, push and retrigger."
+ },
+ {
+  "id": "pipeline-validator:close#r3",
+  "skill": "pipeline-validator",
+  "kind": "close",
+  "query": "Trigger the Azure DevOps PR pipeline for my branch, watch it, and if it fails read the build logs, fix, push and retrigger."
+ },
+ {
+  "id": "pipeline-validator:paraphrase#r1",
+  "skill": "pipeline-validator",
+  "kind": "paraphrase",
+  "query": "Keep running Buddy Build for this branch until it goes green, diagnosing each failure from logs and checking the PR description is complete."
+ },
+ {
+  "id": "pipeline-validator:paraphrase#r2",
+  "skill": "pipeline-validator",
+  "kind": "paraphrase",
+  "query": "Keep running Buddy Build for this branch until it goes green, diagnosing each failure from logs and checking the PR description is complete."
+ },
+ {
+  "id": "pipeline-validator:paraphrase#r3",
+  "skill": "pipeline-validator",
+  "kind": "paraphrase",
+  "query": "Keep running Buddy Build for this branch until it goes green, diagnosing each failure from logs and checking the PR description is complete."
+ },
+ {
+  "id": "windows-image-updater:close#r1",
+  "skill": "windows-image-updater",
+  "kind": "close",
+  "query": "Migrate our OneBranch pipelines from LTSC2019 to LTSC2022, bump the AdoPipelineGeneration package and regenerate with ConfigGen."
+ },
+ {
+  "id": "windows-image-updater:close#r2",
+  "skill": "windows-image-updater",
+  "kind": "close",
+  "query": "Migrate our OneBranch pipelines from LTSC2019 to LTSC2022, bump the AdoPipelineGeneration package and regenerate with ConfigGen."
+ },
+ {
+  "id": "windows-image-updater:close#r3",
+  "skill": "windows-image-updater",
+  "kind": "close",
+  "query": "Migrate our OneBranch pipelines from LTSC2019 to LTSC2022, bump the AdoPipelineGeneration package and regenerate with ConfigGen."
+ },
+ {
+  "id": "windows-image-updater:paraphrase#r1",
+  "skill": "windows-image-updater",
+  "kind": "paraphrase",
+  "query": "Update the container image our Windows ADO pipelines use, and confirm the old image reference is gone."
+ },
+ {
+  "id": "windows-image-updater:paraphrase#r2",
+  "skill": "windows-image-updater",
+  "kind": "paraphrase",
+  "query": "Update the container image our Windows ADO pipelines use, and confirm the old image reference is gone."
+ },
+ {
+  "id": "windows-image-updater:paraphrase#r3",
+  "skill": "windows-image-updater",
+  "kind": "paraphrase",
+  "query": "Update the container image our Windows ADO pipelines use, and confirm the old image reference is gone."
+ }
+]
