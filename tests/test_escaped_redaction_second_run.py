@@ -141,3 +141,30 @@ def test_a_quote_on_the_same_line_closes_the_value_before_a_word() -> None:
 @pytest.mark.parametrize("name", ["_ESCAPED_BREAK", "_ESCAPED_SPACE"])
 def test_both_redactors_read_the_same_escaped_line_break(name: str) -> None:
     expect(getattr(redact_secrets, name), getattr(workarounds, name))
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "AKIA" + "ABCD1234" * 2,
+        "ASIA" + "ABCD1234" * 2,
+        "xoxb-" + "1a" * 8,
+        "sk-" + "a1" * 12,
+        "sk_live_" + "a1" * 8,
+        "ghp_" + "a1" * 12,
+        "eyJ" + ".".join(["a1" * 5] * 3),
+    ],
+)
+@pytest.mark.parametrize(
+    "before",
+    [
+        r"password=[redacted]\n",
+        r"password=\"[redacted]\"\r\n",
+        r"key=-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\u000a",
+    ],
+)
+def test_a_token_on_the_escaped_line_after_a_mask_is_masked(before: str, token: str) -> None:
+    masked = redact_text(f"{before}{token} next")
+
+    expect(token in masked, False)
+    expect(masked.endswith("[redacted] next"), True)

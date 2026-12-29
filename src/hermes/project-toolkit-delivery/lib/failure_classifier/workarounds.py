@@ -95,6 +95,8 @@ _SHELL_WORD = rf"(?:{_JOINED_PART}|[^\s\"'\\%s])+"
 _ESCAPED_BREAK = r"\\(?:[nrt]|u000[9ad])"
 _ESCAPED_SPACE = rf"(?:\s|(?<!\\)\\*{_ESCAPED_BREAK})"
 _AFTER_ESCAPED_BREAK = r"(?:(?<=\\[nrt])|(?<=\\u000[9ad]))"
+# A flag with no value ends its line, so the next line is not its value.
+_NO_FLAG_VALUE = r"(?:[ \t=]|(?<!\\)\\+(?:t|u0009))*(?:[-\r\n]|\\+(?:[nr]|u000[ad]))"
 _SCHEME = rf"(?:(?:bearer|basic|token){_ESCAPED_SPACE}+)?"
 _ESCAPED_VALUE_START = re.compile(rf"(?i){_ESCAPED_SPACE}*{_SCHEME}")
 _LEADING_QUOTE = r"(?P<quote>\\+[\"'])?"
@@ -150,7 +152,7 @@ _ESCAPED_TEXT_RULES: tuple[_EscapedTextRule, ...] = (
     ),
     _shell_word_rule(
         rf"(?i)(?:(?<!\w)|{_AFTER_ESCAPED_BREAK}){_FLAG_NAME}"
-        r"(?=[ \t=\"'\\])(?![ \t=]*-)[ \t=]*",
+        rf"(?=[ \t=\"'\\])(?!{_NO_FLAG_VALUE})[ \t=]*",
         stops="",
     ),
     _shell_word_rule(
@@ -175,6 +177,17 @@ _PRIVATE_KEY = re.compile(
     r".*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)",
     re.DOTALL,
 )
+# A token in plain text starts at a word boundary. After an escaped line break there is none.
+_TOKEN_SHAPES: tuple[str, ...] = (
+    r"(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b",
+    r"github_pat_[A-Za-z0-9_]{20,}\b",
+    r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b",
+    r"sk-[A-Za-z0-9_-]{20,}",
+    r"(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+    r"xox[baprs]-[A-Za-z0-9-]{10,}\b",
+    r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
+)
+_ESCAPED_TOKEN = re.compile(rf"{_AFTER_ESCAPED_BREAK}(?:{'|'.join(_TOKEN_SHAPES)})")
 # Each rule masks what comes after its group, or the full match if it has no group. The bearer
 # rule keeps its scheme word. ``_plain_rule_spans`` depends on this.
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -186,16 +199,7 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1" + _REDACTED,
     ),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + _REDACTED),
-    (re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b"), _REDACTED),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), _REDACTED),
-    (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), _REDACTED),
-    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), _REDACTED),
-    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), _REDACTED),
-    (
-        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-        _REDACTED,
-    ),
+    *((re.compile(rf"\b{shape}"), _REDACTED) for shape in _TOKEN_SHAPES),
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+(?=@)"), r"\1" + _REDACTED),
     (
         re.compile(
@@ -265,14 +269,14 @@ def _ends_value(text: str, quote: str, position: int) -> bool:
 
 
 def _is_masked(text: str, start: int) -> bool:
-    """Tell if an earlier run masked the value at ``start``.
+    """Tell if the value at ``start`` is already a mask, from an earlier rule or run.
 
     The rules read on over an escaped quote or an escaped line break after such a value, and
     would mask the text there.
 
     Returns:
-        True for a mask that ends the value. A mask with no quotes ends it only before a space or
-        a line break, because a value goes on after a separator such as a comma.
+        True for a mask that ends the value. A mask with no quotes ends it only before a space, a
+        line break, or the end of the text. A value goes on after a separator such as a comma.
     """
     if quoted := _QUOTED_MASK.match(text, start):
         return _ends_value(text, quoted["quote"], quoted.end())
@@ -378,8 +382,10 @@ def _shell_word_end(
     return end
 
 
-def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[int, int]]:
-    """Find the value of each name in ``text``.
+def _escaped_value_spans(
+    text: str, rule: _EscapedTextRule, closing: set[int]
+) -> Iterator[tuple[int, int]]:
+    """Find the value of each name in ``text``. ``closing`` comes from ``_closing_quotes``.
 
     Yields:
         The start and end of each value. Values can overlap.
@@ -391,7 +397,7 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
     known_words: dict[int, int] = {}
     part: re.Match[str] | None = None
     part_end = 0
-    quotes = _QuoteEnds(_closing_quotes(text), {})
+    quotes = _QuoteEnds(closing, {})
     for name in rule.name.finditer(text):
         gap = _ESCAPED_VALUE_START.match(text, name.end())
         start = gap.end() if gap else name.end()
@@ -458,9 +464,10 @@ def _redact_escaped_text(text: str) -> str:
     """Mask each part that the rules for plain text or for escaped text find.
 
     The mask is the union of both, so it covers each character of a value that the plain rules
-    mask, except after a value that an earlier run masked. An escaped quote before a mask stays
-    only if the same quote is after it. A second run reads one alone as the start of a value.
-    Two masks with only quotes between them are one mask.
+    mask, except after a value that is already a mask. An escaped quote before a mask stays only
+    if the same quote is after it. A second run reads one alone as the start of a value. A quote
+    after a mask goes with the quote before it, or if its partner is inside the mask. Two masks
+    with only quotes between them are one mask.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
@@ -469,8 +476,11 @@ def _redact_escaped_text(text: str) -> str:
         _without_edges(text, start, end) if _ESCAPED_QUOTE.match(text, start) else (start, end)
         for start, end in _plain_rule_spans(text)
     ]
+    spans += [token.span() for token in _ESCAPED_TOKEN.finditer(text)]
+    closing = _closing_quotes(text)
     for rule in _ESCAPED_TEXT_RULES:
-        spans += [_without_edges(text, *span) for span in _escaped_value_spans(text, rule)]
+        found = _escaped_value_spans(text, rule, closing)
+        spans += [_without_edges(text, *span) for span in found]
     masks: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         masked_to = masks[-1][1] if masks else -1

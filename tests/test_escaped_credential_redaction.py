@@ -248,6 +248,8 @@ def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
         rf"password=ab\". {VALUE}\" ok",
         rf"{{\"user\": \"b\", \"password\": ab\", {VALUE}\"}}",
         rf"password=\", {VALUE}\"",
+        rf"say \\\"x password=ab\", {VALUE}\" ok",
+        rf"say \"password=\", ab\".{VALUE}\" ok",
         rf"""password=ab\nmy_token: "it's {VALUE}""",
         rf"""password=ab\nmy_token: 'a"b {VALUE}""",
     ],

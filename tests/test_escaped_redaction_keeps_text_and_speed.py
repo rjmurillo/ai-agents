@@ -163,6 +163,19 @@ def test_a_backslash_elsewhere_does_not_change_the_plain_rules(text: str) -> Non
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        r"gh auth login --with-token\nTraceback (most recent call last)",
+        r"gh auth login --with-token --json x\n",
+        r"gh auth login --with-token\t\u000a\"step two failed\" next",
+        'C:\\x --with-token \n{"msg": "line two"}\nline 3',
+    ],
+)
+def test_a_flag_with_no_value_keeps_the_next_line(text: str) -> None:
+    expect(redact_text(text), text)
+
+
+@pytest.mark.parametrize(
     "unit",
     [
         r"password=x\n",
@@ -184,6 +197,8 @@ def test_a_backslash_elsewhere_does_not_change_the_plain_rules(text: str) -> Non
         r"\token=''",
         "authorization=a",
         "x\\npassword=(\n",
+        "x\\npassword={\n",
+        r"--token\t",
         'x\\npassword=\\"a\n',
     ],
 )
