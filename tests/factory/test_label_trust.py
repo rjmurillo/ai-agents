@@ -24,7 +24,9 @@ BOT = {"login": "triage[bot]", "type": "Bot"}
 PERSON = {"login": "owner", "type": "User"}
 
 
-def _event(actor: JsonObject | None, label: str = ATTEMPTED_LABEL, kind: str = "labeled") -> Json:
+def _event(
+    actor: dict[str, str] | None, label: str = ATTEMPTED_LABEL, kind: str = "labeled"
+) -> Json:
     return cast("Json", {"event": kind, "label": {"name": label}, "actor": actor})
 
 
