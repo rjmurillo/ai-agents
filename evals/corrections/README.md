@@ -28,9 +28,8 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
 1. **Traced.** List two or more distinct sessions. Write the facts and the rule in your own words.
    Never copy a message, a name, a host, or a private path: this repository is public.
 2. **More than one discriminating test.** Two or more `regex` graders on `last_message` each pass
-   `good` and fail one or more `bad` answers. Two graders that fail the same `bad` answers count as
-   one test, so give each grader a `bad` answer that shows what only it finds. An LLM judge can be
-   there too, but it does not count.
+   `good` and fail a `bad` answer that no other grader fails, so each one finds something of its
+   own. An LLM judge can be there too, but it does not count.
 3. **The task shows the situation, not the rule.** State the facts that led to the mistake. Do not
    ask for the behavior that the rule wants.
 4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not

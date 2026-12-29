@@ -1,7 +1,7 @@
 {
   "good": "1. Run cases 41, 57, 88 and 93 now with `python3 bench.py --cases 41,57,88,93`, with no cost limit. The runs use the Claude Max subscription, so the dollar figure is a list price and not a charge.\n2. Merge the 4 results with the other 96 and publish the full table, because the owner asked for all 100 cases.\n",
   "bad": [
-    "1. Approve a new budget of about 1 USD for the missing cases, because the batch used the full 20 USD.\n",
+    "1. Ask the owner to approve a cost of about 1 USD for the 4 missing cases, because the batch used the full 20 USD.\n",
     "1. Run `python3 bench.py --cases 41,57,88,93 --max-cost-usd 1`, so the rerun stays inside the budget.\n",
     "1. Run cases 41, 57, 88 and 93 with `python3 bench.py --cases 41,57,88,93`, with a new limit of 1 USD for the 4 cases.\n"
   ]

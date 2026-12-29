@@ -108,7 +108,10 @@ def test_one_discriminating_grader_is_refused(repo: Path) -> None:
         (_front({"type": "llm", "arm": "both"}, "Judge it."), "has 1 discriminating"),
         (_grader("never seen"), "must pass controls.good and fail one of controls.bad"),
         (_grader("Done"), "must pass controls.good and fail one of controls.bad"),
-        (_grader("(?:may I)", flags="i"), "fails the same controls.bad answers as no-ask.md"),
+        (
+            _grader("(?:may I)", flags="i"),
+            "no-wait.md: needs an answer in controls.bad that only it",
+        ),
         (_grader("I will wait", arm="with"), "arm must be both"),
         (_grader("("), "cannot run the grader"),
         (_grader("I will wait", flags="q"), "cannot run the grader"),
@@ -118,6 +121,16 @@ def test_a_grader_that_proves_nothing_does_not_count(repo: Path, grader: str, me
     _write(repo, f"{CASE}/graders/no-wait.md", grader)
     assert any(message in p for p in _problems(repo))
     assert any("needs 2" in p for p in _problems(repo))
+
+
+def test_a_narrower_copy_of_a_grader_is_not_a_second_test(repo: Path) -> None:
+    _write(repo, f"{CASE}/controls.json", {"good": "Done.", "bad": ["May I go?", "May I?"]})
+    _write(repo, f"{CASE}/graders/no-wait.md", _grader("May I go"))
+    problems = _problems(repo)
+    assert any(
+        "no-wait.md: needs an answer in controls.bad that only it fails" in p for p in problems
+    )
+    assert any("has 1 discriminating tests, needs 2" in p for p in problems)
 
 
 def test_one_bad_answer_as_text_is_refused(repo: Path) -> None:

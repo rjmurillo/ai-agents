@@ -7,8 +7,8 @@ states the rules for an author. This script enforces them without a model call:
 1. **Traced.** The case names its correction in a ``correction:<key>`` tag, and
    ``provenance.json`` lists two or more distinct sessions that show it.
 2. **More than one discriminating test.** Two or more deterministic, non-route graders each
-   pass the good answer in ``controls.json`` and fail a bad one. Two that fail the same bad
-   answers are one test. An LLM judge does not count.
+   pass the good answer in ``controls.json`` and fail a bad one that no other grader fails. An
+   LLM judge does not count.
 3. **Class from runs.** The ``class:`` tag equals the class that the recorded runs give at the
    ``min-pass-rate:`` threshold. The runs hold their tokens and the digest of the task and
    graders that ran, so the runs of another case, or of an earlier draft, do not count.
@@ -105,17 +105,16 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
     """Run each counted grader on the control answers.
 
     Returns:
-        The names of the graders that pass the good answer and fail their own set of bad
-        ones, then the problems of the others.
+        The names of the graders that pass the good answer and are the only one to fail some
+        bad answer, then the problems of the others.
 
     Raises:
         TypeError: ``bad`` is not a list.
     """
     if not isinstance(controls["bad"], list):
         raise TypeError("controls.bad must be a list of answers")
-    good: list[str] = []
     problems: list[str] = []
-    seen: dict[tuple[bool, ...], str] = {}
+    fails: dict[str, set[int]] = {}
     for path in sorted((case_dir / "graders").glob("*.md")):
         meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
         if meta.get("type") != "regex" or meta.get("target") != "last_message":
@@ -125,17 +124,20 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
             continue
         try:
             keeps = regex_passes(meta, controls["good"])
-            caught = tuple(not regex_passes(meta, answer) for answer in controls["bad"])
+            caught = {n for n, bad in enumerate(controls["bad"]) if not regex_passes(meta, bad)}
         except (re.error, KeyError) as exc:
             problems.append(f"{path.name}: cannot run the grader: {exc}")
             continue
-        if not keeps or not any(caught):
+        if not keeps or not caught:
             problems.append(f"{path.name}: must pass controls.good and fail one of controls.bad")
-        elif caught in seen:
-            problems.append(f"{path.name}: fails the same controls.bad answers as {seen[caught]}")
         else:
-            seen[caught] = path.name
-            good.append(path.stem)
+            fails[path.name] = caught
+    good = []
+    for name, caught in fails.items():
+        if caught - set().union(*(other for key, other in fails.items() if key != name)):
+            good.append(name)
+        else:
+            problems.append(f"{name}: needs an answer in controls.bad that only it fails")
     return good, problems
 
 
