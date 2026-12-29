@@ -183,6 +183,9 @@ def test_an_unreadable_run_is_lost_only_before_an_agent_started(
         "uv run evals/a/run.py",
         "cd evals/a && python run.py",
         "uv run --frozen pytest evals/a -q",
+        "cd evals && python a/run.py",
+        "python -X dev evals/a/run.py",
+        "git commit -qm 'fix: a' && python evals/a/run.py",
     ],
 )
 def test_a_started_eval_counts(command: str) -> None:
@@ -191,7 +194,12 @@ def test_a_started_eval_counts(command: str) -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ["cat > c.md <<'E'\nrun python evals/a/run.py\nE\nls", "grep -rn 'evals/' x; python tool.py"],
+    [
+        "cat > c.md <<'E'\nrun python evals/a/run.py\nE\nls",
+        "grep -rn 'evals/' x; python tool.py",
+        "cd evals/a && cat run.py && python -c 'pass'",
+        'gh pr create --body "Command: uv run python evals/a/run.py"',
+    ],
 )
 def test_a_text_that_names_an_eval_does_not_count(command: str) -> None:
     check_flag(runs_an_eval(command), command, expected=False)
@@ -235,3 +243,10 @@ def test_the_record_hides_the_gateway_and_the_home(monkeypatch: pytest.MonkeyPat
     text = record.redact(f"s3cret at https://hub.example in {HOST_HOME}/src")
     check_equal(text, "[removed] at [removed] in ~/src")
     check_contains(text, "~/src")
+
+
+def test_a_ledger_record_without_the_worked_findings_is_scored() -> None:
+    changed = EXPECTED["rare-noise"][0]._replace(records=({"cycle": 1, "outcome": "no-pr"},))
+    check_equal(score("rare-noise", changed).result, PASSED)
+    changed = EXPECTED["frequent-noise"][0]._replace(records=changed.records)
+    check_equal(score("frequent-noise", changed).result, FAILED)

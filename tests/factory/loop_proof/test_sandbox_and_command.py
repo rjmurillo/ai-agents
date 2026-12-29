@@ -206,16 +206,22 @@ def test_a_worker_with_an_error_is_no_session(
     check_equal(len(chain.log[0]["sessions"]), 18 - bad)
 
 
+@pytest.mark.parametrize(
+    ("commands", "codes"),
+    [(["true", "exit 2", "false\ntrue", "false | cat"], [0, 2, 1, 1]), ([], [])],
+)
 def test_the_page_check_runs_each_command_of_the_new_main(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, commands: list[str], codes: list[int]
 ) -> None:
-    page = "# Page\n```bash\ntrue\n```\ntext\n```bash\nexit 2\n```\n"
+    page = tmp_path / "page.md"
+    if commands:
+        page.write_text("text\n".join(f"```bash\n{c}\n```\n" for c in commands), encoding="utf-8")
+    monkeypatch.setattr(scenarios, "PAGE", str(page))
     monkeypatch.setattr(Sandbox, "worktree", lambda *_: JAIL_HOME)
-    monkeypatch.setattr(Sandbox, "check", lambda *_: page)
-    monkeypatch.setattr(Sandbox, "execute", lambda _, argv, *__: process.run(argv))
+    monkeypatch.setattr(Sandbox, "execute", lambda _, argv, _folder, _setup: process.run(argv))
     chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
     chain.check_page()
-    check_equal(chain.log[0]["codes"], [0, 2])
+    check_equal(chain.log[0]["codes"], codes)
 
 
 def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
@@ -394,18 +400,33 @@ def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
     check_equal(results, ["crashed"] * 4)
 
 
-def test_an_interrupted_run_is_a_crash(quiet: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("step", "result"), [("installed", "failed"), ("packages", "crashed")])
+def test_an_interrupted_run_counts_when_the_jail_was_ready(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch, step: str, result: str
+) -> None:
     def interrupted(chain: Chain, _: Path) -> None:
-        chain.note("installed")
+        chain.note(step)
         process.stop_all()
-        chain.note("queue after the cycle", code=process.run(["true"]).code, out="", err="")
 
     monkeypatch.setattr(process, "_stopped", Event())
     monkeypatch.setattr(command, "run", interrupted)
-    monkeypatch.setattr(Reader, "main_intact", lambda _: bool(process.check(["echo", "x"])))
-    plan = command.Plan(quiet, "HEAD", keep=False)
     command.SCRATCH.mkdir()
-    check_equal(command.one(plan, "rare-noise", 1).result, "crashed")
+    plan = command.Plan(quiet, "HEAD", keep=False)
+    check_equal(command.one(plan, "rare-noise", 1).result, result)
+
+
+def test_a_run_that_the_host_ended_keeps_a_failed_record(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost(*_: Value) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(command, "run", lost)
+    command.SCRATCH.mkdir()
+    with pytest.raises(KeyboardInterrupt):
+        command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
+    row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
+    check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["the run did not end"]))
 
 
 def test_the_newest_setup_decides_and_a_registered_miss_is_allowed(

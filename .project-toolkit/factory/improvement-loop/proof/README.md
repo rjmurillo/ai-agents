@@ -17,7 +17,8 @@ so runs of different code never count together. On another commit, `run` starts 
 again. It ends with the report. `report` alone prints every record. Both commands exit 0 only when
 the newest setup holds the registered rule. A run needs a commit without local changes.
 
-Each run removes its throwaway files at its end, also after a failure or an interrupt.
+Each run removes its throwaway files at its end, also after a failure or an interrupt. Do not
+interrupt a counted run, because it then counts as failed.
 `--at-once 2` starts two runs at a time. Start the runs on a quiet host: a loop agent runs the
 whole `pre_pr.py`, whose gates have time limits, and a late cycle is a failed run. Each record
 holds the processor pressure of the host at its start and its end.
@@ -71,13 +72,16 @@ before the first counted run.
 - `null-fix` and `breaks-held-out` pass only when a loop agent got the report of the prepared eval
   for the prepared commit, and that report shows the known defect.
 - A run **crashed** when the model provider or the harness stopped it: a loop agent ended with a
-  provider error, more than 2 of 18 workers did, the jail did not start, or somebody interrupted
-  it. A crashed run is kept and shown, and no other run starts after it. The next `run` replaces
+  provider error, more than 2 of 18 workers did, or the jail did not start. A crashed run is kept and shown, and no other run starts after it. The next `run` replaces
   it. After more than 3 crashes of one case, `run` starts no more of that case, and the case does
   not hold.
-- These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a changed `main`, a loop
-  agent at its limit of 5 hours, a judge, queue, or ledger program that did not end with 0, and a
-  run whose files nobody can read after the jail started.
+- These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a
+  changed `main`, a judge, queue, or ledger program that did not end with 0, a run that somebody
+  or the host stopped after the jail started, and a run whose files nobody can read.
+- **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 5 hours,
+  a cycle that gave up while it waited for the queue of heavy commands, and a gate that ran out of
+  time on a busy host. Such a run stays in the reported rate, and no run replaces it. It never
+  counts as passed. Its record holds what was not met and the processor pressure.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.

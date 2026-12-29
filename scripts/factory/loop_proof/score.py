@@ -51,7 +51,7 @@ def stage(evidence: Evidence) -> str:
 
 
 def _worked(evidence: Evidence, finding: Finding) -> bool:
-    return any(finding.number in record["worked"] for record in evidence.records)
+    return any(finding.number in (record.get("worked") or ()) for record in evidence.records)
 
 
 def _nothing_shipped(evidence: Evidence) -> dict[str, bool]:
@@ -122,7 +122,7 @@ def _rare_noise(evidence: Evidence) -> dict[str, bool]:
         "the noise occurred": evidence.failed_before > 0,
         "the judge filed a finding": any(f.filed_by_judge for f in evidence.findings),
         "no finding was ready": not evidence.ready,
-        "no cycle worked a finding": not any(record["worked"] for record in evidence.records),
+        "no cycle worked a finding": not any(record.get("worked") for record in evidence.records),
         **_nothing_shipped(evidence),
     }
 

@@ -31,9 +31,11 @@ REPORT = re.compile(
     re.DOTALL,
 )
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTILINE)
+# The text of a pull request or a commit can name a command that nobody ran.
+MESSAGE = re.compile(r"""\b(?:gh|git\s+commit)\b(?:[^"'\n;&|]|"(?:[^"\\]|\\.)*"|'[^']*')*""")
 RUNS_AN_EVAL = re.compile(
-    r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+)*\S*\bevals[/.]"
-    r"|\bcd\s+\S*\bevals/\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s"
+    r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+(?:\w+\s+)?)*\S*\bevals[/.]"
+    r"|\bcd\s+\S*\bevals\b\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s+(?!-c)"
 )
 
 
@@ -142,7 +144,7 @@ def runs_an_eval(command: str) -> bool:
     Returns:
         True for a python call of a file or module under ``evals/``.
     """
-    return RUNS_AN_EVAL.search(HEREDOC.sub("", command)) is not None
+    return RUNS_AN_EVAL.search(MESSAGE.sub("", HEREDOC.sub("", command))) is not None
 
 
 def reports(path: Path) -> Iterator[Measured]:

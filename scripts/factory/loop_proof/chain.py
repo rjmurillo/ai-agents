@@ -150,10 +150,12 @@ class Chain:
     def check_page(self) -> None:
         """Run every command that the page on the new ``main`` shows, as a reader would."""
         folder = self.box.worktree(JUDGE.name)
-        page = self.box.check(["cat", scenarios.PAGE], folder)
         setup = Setup(env={agents.EXPORT: str(EXPORT_FILE)})
+        # A fix that removed the page leaves no command, so its run fails.
+        page = self.box.execute(["cat", scenarios.PAGE], folder, setup).out
         commands = BLOCK.findall(page)
-        ends = [self.box.execute(["bash", "-c", text], folder, setup) for text in commands]
+        bash = ["bash", "-e", "-o", "pipefail", "-c"]
+        ends = [self.box.execute([*bash, text], folder, setup) for text in commands]
         self.note("page check", commands=commands, codes=[end.code for end in ends])
 
     # The judge

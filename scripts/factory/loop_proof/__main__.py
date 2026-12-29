@@ -128,6 +128,10 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
     with TemporaryDirectory(prefix="box-", dir=SCRATCH, delete=not plan.keep) as folder:
         chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name)
         crash = ""
+        path = plan.records / f"{name}.json"
+        # A run that the host ends without a warning keeps this record, and it is a failed run.
+        early = UNREADABLE._replace(errors=("the run did not end",))
+        write(path, head, chain, (early, score(scenario, early)))
         try:
             chain.box.build(ROOT, plan.commit, SCENARIOS[scenario].files)
             run(chain, DOCS)
@@ -136,14 +140,16 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         try:
             evidence = Reader(chain).read(BLUEPRINT)
         except BROKEN as error:
-            # After an interrupt no program runs, so nobody can read the run. That is a crash.
-            started = has_started(chain) and not process.stopped()
-            evidence = UNREADABLE._replace(started=started, errors=(str(error),))
+            evidence = UNREADABLE._replace(started=has_started(chain), errors=(str(error),))
+        if process.stopped():
+            # A refused program can look like an answer, so nothing that was read counts.
+            evidence = UNREADABLE._replace(started=has_started(chain), errors=("interrupted",))
         if crash:
             evidence = evidence._replace(errors=(*evidence.errors, crash))
         verdict = score(scenario, evidence)
         head |= {"ended_at": now(), "cpu_pressure_at_end": pressure()}
-        write(plan.records / f"{name}.json", head, chain, (evidence, verdict))
+        path.unlink()
+        write(path, head, chain, (evidence, verdict))
         kept = f" in {folder}" if plan.keep else ""
     print(f"{name}: {verdict.result} at {verdict.stage}{kept}", flush=True)
     return verdict
