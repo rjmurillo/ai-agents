@@ -1,0 +1,52 @@
+"""Stamp every claim of one turn."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from . import judge_runs, judge_state
+from .budget import Budget
+from .claims import find_claims
+from .ledger import Ledger
+from .model import Claim, Session, Stamp, Turn
+
+_JUDGES: dict[str, Callable[[Claim, Ledger], Stamp]] = {
+    "tests": judge_runs.judge_tests,
+    "ci": judge_runs.judge_ci,
+    "build": judge_runs.judge_build,
+    "deployed": judge_runs.judge_deployed,
+    "sha": judge_state.judge_sha,
+    "committed": judge_state.judge_committed,
+    "pushed": judge_state.judge_pushed,
+    "merged": judge_state.judge_merged,
+    "pr_opened": judge_state.judge_opened,
+    "url": judge_state.judge_url,
+    "file": judge_state.judge_file,
+    "number": judge_state.judge_number,
+}
+
+
+def judge_turn(session: Session, turn: Turn, budget: Budget | None = None) -> list[Stamp]:
+    """One stamp for each claim in the reply of ``turn``, in reading order."""
+    budget = budget or Budget()
+    claims = find_claims(turn.reply)
+    if not claims:
+        return []
+    ledger = Ledger(session, turn, budget)
+    stamps = []
+    for claim in claims:
+        budget.check()
+        stamps.append(_JUDGES[claim.kind](claim, ledger))
+    return stamps
+
+
+def last_reply_turn(session: Session) -> Turn | None:
+    """The last turn with a reply and no unfinished call.
+
+    A call that has not finished is the caller itself: the skill script runs
+    inside the turn that asks for the stamps.
+    """
+    for turn in reversed(session.turns):
+        if turn.reply.strip() and not turn.open_call:
+            return turn
+    return None

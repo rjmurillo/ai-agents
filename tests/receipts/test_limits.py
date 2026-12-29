@@ -1,0 +1,187 @@
+"""Time bounds, hostile input, and the import rule (REQ-050 AC-7, AC-19 to AC-21)."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import pkgutil
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+import scripts.receipts
+from scripts.receipts import (
+    KINDS,
+    Budget,
+    BudgetExceededError,
+    judge_turn,
+    last_reply_turn,
+    read_session,
+)
+from scripts.receipts.claims import MAX_CLAIMS, find_claims
+from scripts.receipts.shell import parse
+from scripts.receipts.text import MAX_LINE_CHARS
+from tests.receipts.transcripts import claude_records, copilot_records, lines
+
+PACKAGE = Path(scripts.receipts.__file__).parent
+HOSTILE_CHARS = 100_000
+SEEDS = (
+    " ", "\t", "a", "1", "f0", "#", "/", ".", "-", "*", "`", "[", "(", "|", "=", ":", "_", "\\",
+    "1 ", "a ", "a.", "a/", "1,", "#1 ", "# ", "* ", "- ", "=1 ", "1 passed, ", "36 tests ",
+    "36 of ", "all ", "tests ", "test tests ", "checks ", "PR #1 ", "PR ", "merged ", "opened ",
+    "created `a", "created ", "deployed ", "published ", "https://a", "https://", "pushed ",
+    "build ", "def test_", "test('", "open(a", "--deselect ", "FAILED a::", "[a", "a1b2c3d",
+    "a1b2c3d..", "a1b2c3d ", "* [new branch] ", "not ", "is ", "(#1", "/pull/", '"', "'", "\n",
+    "\u2139 pass ", "Ran 1 test", "test result: ok. ", "Tests: ", "commit ", "HEAD ",
+)  # fmt: skip
+
+
+def _patterns() -> dict[str, re.Pattern[str]]:
+    found = {}
+    for info in pkgutil.iter_modules([str(PACKAGE)]):
+        module = importlib.import_module(f"scripts.receipts.{info.name}")
+        for name, value in vars(module).items():
+            values = list(value.values()) if isinstance(value, dict) else value
+            for place, item in enumerate(values if isinstance(values, (tuple, list)) else [values]):
+                item = item[-1] if isinstance(item, tuple) and item else item
+                if isinstance(item, re.Pattern):
+                    found[f"{info.name}.{name}.{place}"] = item
+    return found
+
+
+PATTERNS = _patterns()
+
+
+def _hostile(seed: str, chars: int = HOSTILE_CHARS) -> str:
+    return seed * (chars // len(seed))
+
+
+def _seconds(pattern: re.Pattern[str], text: str) -> float:
+    start = time.process_time()
+    for _ in pattern.finditer(text):
+        pass
+    return time.process_time() - start
+
+
+def _slowest(pattern: re.Pattern[str]) -> float:
+    """The slowest full-size scan. A short scan of every seed picks the ones to try."""
+    short = sorted(SEEDS, key=lambda seed: _seconds(pattern, _hostile(seed, HOSTILE_CHARS // 20)))
+    return max(_seconds(pattern, _hostile(seed)) for seed in short[-5:])
+
+
+@pytest.mark.parametrize("name", sorted(PATTERNS))
+def test_each_pattern_reads_hostile_text_in_time(name: str) -> None:
+    assert _slowest(PATTERNS[name]) < 1.0
+
+
+def _module_level_patterns(path: Path) -> int:
+    nodes = [ast.parse(path.read_text(encoding="utf-8"))]
+    found = 0
+    while nodes:
+        node = nodes.pop()
+        found += isinstance(node, ast.Call) and ast.unparse(node.func) == "re.compile"
+        nodes += [n for n in ast.iter_child_nodes(node) if not isinstance(n, ast.FunctionDef)]
+    return found
+
+
+def test_the_pattern_scan_finds_every_module_level_pattern() -> None:
+    written = sum(_module_level_patterns(path) for path in PACKAGE.glob("*.py"))
+
+    assert len({(pattern.pattern, pattern.flags) for pattern in PATTERNS.values()}) == written
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_claim_finder_reads_a_hostile_reply_in_time(seed: str) -> None:
+    line = _hostile(seed, MAX_LINE_CHARS)
+    reply = "\n".join([_hostile(seed), *[line] * (HOSTILE_CHARS // MAX_LINE_CHARS)])
+    start = time.process_time()
+    claims = find_claims(reply)
+
+    assert time.process_time() - start < 1.0
+    assert len(claims) <= MAX_CLAIMS
+
+
+EVERY_KIND = (
+    "36 tests pass. CI is green. The build passes. Commit `a1b2c3d` is on main. I committed it. "
+    "I pushed it. PR 12 is merged. I opened PR 13. The app is deployed. "
+    "I published it at https://a.test/b. I updated `src/a.py`. 7 files changed."
+)
+PRODUCERS = (
+    "pytest -q", "gh pr checks 12", "npm run build", "git log --oneline", "git commit -m x",
+    "git push", "gh pr view 12 --json state", "gh pr create", "npx wrangler deploy",
+)  # fmt: skip
+
+
+OWN_VALUES = ("7 ", "7 a ", "7 file", "12 ", "https://a.test/b", "https://a.test/b/ ", "a1b2c3d ")
+
+
+@pytest.mark.parametrize("seed", (*SEEDS, *OWN_VALUES))
+def test_the_judges_read_hostile_output_in_time(seed: str) -> None:
+    calls = [{"run": command, "out": _hostile(seed)} for command in PRODUCERS]
+    raw = lines(claude_records([{"calls": calls, "reply": EVERY_KIND}]))
+    start = time.process_time()
+    session = read_session(raw)
+    stamps = judge_turn(session, session.turns[0])
+
+    assert time.process_time() - start < 2.0
+    assert {stamp.claim.kind for stamp in stamps} == set(KINDS)
+
+
+@pytest.mark.parametrize(
+    "seed", ["$(", "`", '"', "'", "(", "<<A\n", ">", "a;", "\\", '"$(', "bash -c "]
+)
+def test_the_shell_reader_takes_a_hostile_command_in_time(seed: str) -> None:
+    start = time.process_time()
+    parse(_hostile(seed))
+
+    assert time.process_time() - start < 1.0
+
+
+@pytest.mark.parametrize("build", [claude_records, copilot_records])
+def test_a_4_mb_transcript_takes_under_2_seconds(build: object) -> None:
+    assert callable(build)
+    row = "src/module_name.py:120: some ordinary line of tool output, number 42\n"
+    calls = [{"run": f"grep -rn word{i} src", "out": row * 90} for i in range(8)]
+    turn = {"calls": calls, "reply": "I read the module. 42 files changed, and `a1b2c3d` is new."}
+    last = {
+        "calls": [{"run": "pytest -q", "out": row * 50 + "36 passed in 1.20s"}],
+        "reply": "36 tests pass. Commit `a1b2c3d` is on main. I pushed. 7 files changed.",
+    }
+    raw = lines(build([*[turn] * 82, last]))
+    assert sum(map(len, raw)) > 4 * 1024 * 1024
+
+    start = time.process_time()
+    session = read_session(raw)
+    judged = last_reply_turn(session)
+    assert judged is not None
+    stamps = judge_turn(session, judged)
+
+    assert time.process_time() - start < 2.0
+    assert len(stamps) == 4
+
+
+def test_the_judge_stops_at_its_deadline() -> None:
+    session = read_session(
+        lines(
+            claude_records([{"calls": [{"run": "pytest", "out": ""}], "reply": "36 tests pass."}])
+        )
+    )
+    ticks = iter([0.0, 6.0])
+
+    with pytest.raises(BudgetExceededError):
+        judge_turn(session, session.turns[0], Budget(5, clock=lambda: next(ticks)))
+
+
+def test_the_package_imports_only_the_standard_library_and_itself() -> None:
+    outside = set()
+    for path in PACKAGE.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                outside.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                outside.add((node.module or "").split(".")[0])
+
+    assert outside <= sys.stdlib_module_names
