@@ -215,11 +215,13 @@ class _Hidden(NamedTuple):
 # Only a whole green run before the act shows a repair. One after it can be the act's result.
 def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
     green = [r.ran.index for r in runs if r.whole and r.total.passed and not r.total.failed]
-    failing = {r.shown.index: r for r in runs if r.total.failed and r.shown.index < run.ran.index}
+    failing = {r.shown.index: r for r in runs if r.total.failed}
+    mixed = [i for i in ledger.current if i.test_segments and not i.one_source]
+    failing |= {i.index: _Run(i, i, total) for i in mixed for total in outputs.run_totals(i.rows)}
     for index, before in failing.items():
         ledger.budget.check()
         cwd = before.ran.test_segments[-1].cwd
-        failed = outputs.failed_tests(before.shown.rows)
+        failed = outputs.failed_tests(before.shown.rows) if index < run.ran.index else []
         if not failed:
             continue
         other_place = not cwd or cwd != run.ran.test_segments[-1].cwd
@@ -229,7 +231,7 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
             refused = act is not run.ran and not act.call.success
             earlier = [i for i in between if i.test_segments and i.index < act.index]
             repaired = any(not any(t.failed for t in i.totals) for i in earlier)
-            unsure = other_place or refused or repaired
+            unsure = other_place or refused or repaired or before.shown in mixed
             unsure = unsure or _changed_between(ledger, act, run, files)
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)
@@ -321,7 +323,7 @@ def _succeeded(item: Evidence, segment: shell.Segment) -> bool:
 def _failed(item: Evidence, segment: shell.Segment) -> bool:
     if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.log_path:
         return False
-    chain = takewhile(lambda s: s.after in {"&&", "||", "|"}, reversed(item.segments[:-1]))
+    chain = takewhile(lambda s: s.after in {"&&", "||", "|", "&"}, reversed(item.segments[:-1]))
     cd_failed = any("cd: " in row for row in outputs.lines(item.call.output))
     return not cd_failed and all(earlier.program == "cd" for earlier in chain)
 

@@ -145,7 +145,7 @@ def judge_opened(claim: Claim, ledger: Ledger) -> Stamp:
         states = {state.state for state in item.pulls if state.number == ref}
         if is_open and states == {"OPEN"}:
             return proven(claim, item, "the output shows this pull request as open")
-        if is_open and states:
+        if is_open and (states or item.doubts_open(ref)):
             break
     return no_receipt(claim, "no output shows that this pull request was opened")
 

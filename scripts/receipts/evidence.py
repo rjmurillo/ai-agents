@@ -100,6 +100,11 @@ class Evidence(CallFacts):
             found.extend(outputs.logged_merges(self.rows))
         return [item for item in found if item.number]
 
+    # Whether an output that proves no state still speaks against "``ref`` is open".
+    def doubts_open(self, ref: int) -> bool:
+        states = [] if self.reads_pulls else outputs.pull_states(self.nodes)
+        return any(s.number in {0, ref} and s.state != "OPEN" for s in states)
+
     @cached_property
     def opened(self) -> list[int]:
         """The PR numbers that a create command printed."""
