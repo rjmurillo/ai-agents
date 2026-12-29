@@ -62,6 +62,34 @@ def test_dotnet_shim_without_a_runtime_skips_and_names_dotnet_root(
     assert "issue #7812" in reason
 
 
+def test_dotnet_skip_reason_quotes_the_host_line_and_not_earlier_output(path_with: Path) -> None:
+    _stub_pwsh(
+        path_with,
+        "echo 'shim: preparing environment' >&2; "
+        "echo 'You must install or update .NET to run this application.' >&2; exit 150",
+    )
+
+    reason = probe.pwsh_skip_reason()
+
+    assert reason is not None
+    assert "You must install or update .NET to run this application." in reason
+    assert "preparing environment" not in reason
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "echo 'Write-Error: docs say You must install .NET first' >&2; exit 1",
+        "echo 'You must install .NET to run this application.' >&2; exit 0",
+    ],
+    ids=["quoted-mid-line", "exit-zero"],
+)
+def test_the_dotnet_text_without_a_host_fault_runs_the_test(path_with: Path, body: str) -> None:
+    _stub_pwsh(path_with, body)
+
+    assert probe.pwsh_skip_reason() is None
+
+
 def test_ci_never_skips_the_dotnet_shim_fault(
     path_with: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

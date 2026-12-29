@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 import shutil
 import subprocess
 
@@ -33,11 +34,9 @@ _LAUNCH_FAULTS = (
     "cannot execute binary file",
     "permission denied",
 )
-# The .NET host prints one of these when it finds no usable runtime.
-_DOTNET_HOST_FAULTS = (
-    "you must install or update .net",
-    "you must install .net",
-)
+# The .NET host starts a line with this when it finds no usable runtime. A line
+# that only quotes the text is not a host fault.
+_DOTNET_HOST_FAULT = re.compile(r"^You must install (?:or update )?\.NET\b.*", re.MULTILINE)
 _PROBE_TIMEOUT_SECONDS = 60
 
 
@@ -65,12 +64,13 @@ def pwsh_skip_reason() -> str | None:
     if probe.returncode == 0 and _MARKER in probe.stdout:
         return None
     output = (probe.stderr or probe.stdout).strip()
-    lowered = output.lower()
-    if any(fault in lowered for fault in _DOTNET_HOST_FAULTS):
+    host_fault = _DOTNET_HOST_FAULT.search(output)
+    if probe.returncode != 0 and host_fault is not None:
         return (
-            f"pwsh is installed but its .NET host cannot start: {output.splitlines()[0]} "
+            f"pwsh is installed but its .NET host cannot start: {host_fault.group(0).strip()} "
             "Set DOTNET_ROOT to the directory that holds the runtime (issue #7812)"
         )
+    lowered = output.lower()
     if not any(fault in lowered for fault in _LAUNCH_FAULTS):
         # pwsh started and rejected the probe. Let the test decide.
         return None

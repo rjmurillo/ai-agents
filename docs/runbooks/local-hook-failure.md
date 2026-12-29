@@ -12,11 +12,11 @@ push that a hook blocks.
 - Every git command fails with `fatal: this operation must be run in a work tree`.
 - Git reports a bad line in `packed-refs`.
 - The hook does not run at all.
-- Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) fail PowerShell
-  tests with `You must install or update .NET to run this application`, or with
-  `PowerShell did not start: the .NET host behind`. The same tests fail on a
-  clean `main`. A checkout from before the issue #7812 fix prints
-  `PowerShell parser exited 150` instead.
+- Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) skip PowerShell
+  tests, and the skip reason names `DOTNET_ROOT`. A checkout from before the
+  issue #7812 fix fails those tests instead, also on a clean `main`, with
+  `PowerShell parser exited 150`.
+- `assess.py` reports `PowerShell did not start: the .NET host behind`.
 - The pre-push `workflow-local-run` job fails with this error, while
   `docker info` exits 0:
   `failed to connect to the docker API at unix:///var/run/docker.sock`
