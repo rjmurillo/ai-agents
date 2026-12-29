@@ -657,10 +657,11 @@ replaces GitHub model routing for the run, the same limit noted above for
 `eval_harness_capability.py`.
 
 Example, Copilot on its subscription login (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`,
-or `GITHUB_TOKEN`):
+or `GITHUB_TOKEN`). `env -u` drops an exported BYOK endpoint, which would
+otherwise win:
 
 ```bash
-uv run python scripts/eval/eval_runtime_parity.py \
+env -u COPILOT_PROVIDER_BASE_URL uv run python scripts/eval/eval_runtime_parity.py \
   --fixtures scripts/eval/examples/runtime-parity-fixtures.json \
   --harnesses copilot \
   --model claude-haiku-4-5 \
