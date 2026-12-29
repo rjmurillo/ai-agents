@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/8341-description-trim-round3",
+  "completes": "20261228T231429Z-fix-8341-description-trim-round3-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "72aeac72e0a07c1727eb6baaf58d3d39ce7f80b27c56d2bcc2c33455a81a0cfd",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "\"The default cell repeats the lifted condition\" overstates the visibility probe",
+        "file": "README.md",
+        "fix": "Say the probe observed the same description coverage at both caps.",
+        "id": "S1",
+        "line": 38,
+        "repro": "Compare listing-visibility.json, which shows the same description coverage at both caps, with the Sonnet JSONL files, which show different outcomes for skillforge:paraphrase and ai-agents-external-claims:paraphrase",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "ed0535fb1a0fa6d08bd748e0865d69131c6aeef9",
+  "key": "fix/8341-description-trim-round3",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T23:15:52Z",
+  "verdict": "APPROVE"
+}
