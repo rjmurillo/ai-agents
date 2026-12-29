@@ -104,6 +104,11 @@ from example_scope_helpers import run_cli, unresolved
             "record Order(string Id, IReadOnlyList<Line> Items, Line[] All);",
             set(),
         ),
+        (
+            "record Tags(IReadOnlyDictionary<string, int> Map, IReadOnlySet<int> Ids,"
+            " IReadOnlyCollection<int> All);",
+            set(),
+        ),
         ("record Pair((int First, int Second) both);", set()),
         ("record Empty();", set()),
     ],
