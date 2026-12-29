@@ -373,6 +373,12 @@ def test_a_test_that_loses_its_passing_cases_is_broken(
         ({"a]": "passed"}, {"a]": "passed", "bad]": "failed"}, {"a]": "passed"}, False),
         ({"a]": "passed"}, {"a]": "failed"}, {"a]": "passed", "bad]": "failed"}, False),
         ({"a]": "passed", "b]": "failed"}, {"b]": "failed"}, {"b]": "failed"}, False),
+        (
+            {"a]": "passed"},
+            {"a]": "failed", "b]": "skipped"},
+            {"a]": "passed", "b]": "failed"},
+            False,
+        ),
         ({"old]": "failed"}, {"old]": "failed", "b]": "failed"}, {"b]": "passed"}, True),
     ],
 )

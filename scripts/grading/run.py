@@ -53,7 +53,7 @@ class Results(TypedDict):
 
     runs: dict[str, RunFacts]
     broken: dict[str, str]
-    #: Tests that failed on the merge and passed in the rerun, so they do not count.
+    #: Tests that failed on the merge, but each case that counts passed in one of the two runs.
     passed_on_rerun: list[str]
     vanished: list[str]
     not_passed_on_base: list[str]
@@ -184,12 +184,13 @@ def best_of(merge: Mapping[str, str], again: Mapping[str, str]) -> dict[str, str
 
     Returns:
         The results of both runs of one test. A case passes when it passes in one of them.
+        If not, the worse of its two results counts.
     """
-    settled = {
-        case: PASSED if PASSED in {result, again.get(case)} else result
-        for case, result in merge.items()
+    both = {case: {merge.get(case), again.get(case)} for case in (*merge, *again)}
+    return {
+        case: PASSED if PASSED in results else max(filter(None, results), key=ORDER.index)
+        for case, results in both.items()
     }
-    return {**again, **settled}
 
 
 def run_at(
