@@ -1,0 +1,77 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7829-discriminator-edit-runs",
+  "completes": "20261229T012349Z-fix-7829-discriminator-edit-runs-r2-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 4,
+    "sol_only": 2
+  },
+  "critic_sha256": "8b7c518fe1c72aaa3965ba2ab5c4b21541c72bd4060eb8e281543d4530b627f5",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The report can put PR-authored text at the start of a runner log line, where Actions interprets workflow commands",
+        "file": "scripts/validation/check_agent_skill_discriminator.py",
+        "fix": "Escape line breaks before logging the rationale.",
+        "id": "S3",
+        "line": 558,
+        "repro": "Score an override whose rationale spans two lines. The second line is printed without a prefix",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The guard asserts every conditional step in the workflow",
+        "file": "tests/ci/test_agent_skill_discriminator_workflow_wiring.py",
+        "fix": "Keep the exact condition checks on the jobs and steps that control edit-run scoring.",
+        "id": "S4",
+        "line": 299,
+        "repro": "Add a failure-only diagnostics step after scoring. The test fails even though edit runs still score the body",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A failed live read lets an older edit run pass using an override that has since been removed",
+      "evidence": "tests/validation/test_agent_skill_discriminator_body.py::test_a_failed_read_never_passes_on_the_older_body",
+      "file": "scripts/validation/agent_skill_discriminator_body.py",
+      "fix": "Retry transient errors and report a distinct read failure if GitHub still cannot supply the current body.",
+      "id": "S1",
+      "line": 47,
+      "outcome": "fixed",
+      "repro": "Score an agent regression after removing the override, then run the older event with `gh api` returning HTTP 502. The current body fails and the older event passes",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The path filter omits the new body reader, so a PR changing only that file skips the discriminator",
+      "evidence": "tests/ci/test_agent_skill_discriminator_workflow_wiring.py::TestAgentFilterCoversTheCheckerSources",
+      "file": ".github/workflows/agent-skill-discriminator-check.yml",
+      "fix": "Add the helper to the filter and the existing source coverage test.",
+      "id": "S2",
+      "line": 70,
+      "outcome": "fixed",
+      "repro": "Evaluate the `agents` filter against `scripts/validation/agent_skill_discriminator_body.py` as the sole changed path. It returns false",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "0628e65847a5d0064d299c27d2efc48d113bf2c5",
+  "head_sha": "86579ac2d3ead6567491d739f735a0f99a6fd71e",
+  "key": "fix/7829-discriminator-edit-runs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T01:29:54Z",
+  "verdict": "CHANGES"
+}
