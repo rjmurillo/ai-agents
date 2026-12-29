@@ -80,6 +80,7 @@ def test_a_dead_hub_is_named_once_on_stderr(
     said = capsys.readouterr().err
 
     expect_equal(said.count(f"ERROR: Claude gateway network error: no answer from {dead_hub} "), 1)
+    expect("error: Claude gateway" not in said, "the adapter repeats the cause for each call")
     expect("(connection refused)" in said, "the failure class is missing")
     expect("claude" not in started, "a claude process started")
     expect(GATEWAY_TOKEN not in said, "GATEWAY_TOKEN is in said")

@@ -183,20 +183,6 @@ def _categorize_error(exc: Exception) -> str:
     return cast(str, ERR_UNKNOWN)
 
 
-def _reported_category(exc: Exception) -> str:
-    """Categorize `exc`, and print the text of a gateway error.
-
-    That text names a host and variables, never a value, and says what to fix.
-    Other exception text stays unprinted.
-
-    Returns:
-        The category that `_categorize_error` gives.
-    """
-    if isinstance(exc, GatewayUnusableError):
-        print(f"error: {exc}", file=sys.stderr)
-    return _categorize_error(exc)
-
-
 # Retried = transient. Anything else is recorded once and not retried.
 _TRANSIENT: frozenset[str] = frozenset({ERR_RATE_LIMIT, ERR_SERVER_ERROR, ERR_TIMEOUT})
 
@@ -574,7 +560,7 @@ class AnthropicAPIAdapter:
             except (MalformedProviderMetadataError, SpendCeilingReachedError):
                 raise
             except Exception as exc:  # broad on purpose: categorize then decide
-                category = _reported_category(exc)
+                category = _categorize_error(exc)
                 latency_ms = (self._clock() - attempt_start) * 1000.0
                 _emit_log(
                     {

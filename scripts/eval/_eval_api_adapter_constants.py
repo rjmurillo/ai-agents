@@ -86,7 +86,7 @@ BANNED_LOG_FIELDS: frozenset[str] = frozenset(
 
 #: The openai SDK's own default, named so an empty OPENAI_BASE_URL can be replaced
 #: with it: the SDK would otherwise read the empty string itself. It lives here
-#: because `eval_transport.record` reads it too, and must not need a vendor SDK.
+#: because `eval_transport.endpoint_hosts` reads it too, and must not need a vendor SDK.
 OPENAI_API_BASE_URL = "https://api.openai.com/v1"
 
 #: The copilot/api cell names no endpoint by default, on purpose. GitHub

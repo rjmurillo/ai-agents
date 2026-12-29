@@ -216,12 +216,15 @@ provider for model`, and `claude-sonnet-5` gave `credit balance is too low`.
 Before the first call the runner checks that the hub answers, without sending
 the token. A stopped hub, a hung hub, or a URL with no scheme fails each call in
 about 5 seconds or less, and no retry repeats it. The cause goes to stderr once,
-as an `ERROR: Claude gateway network error` line that names the host and the
-kind of fault. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
+as an `ERROR:` line. For a hub that gives no answer, the line starts with
+`ERROR: Claude gateway network error` and names the host and the kind of fault.
+A runner that prints its failed rows can repeat the cause there. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
 as the CLI does. Behind a SOCKS or TLS proxy, or `ALL_PROXY` alone, only the URL
 is checked. The check asks for a reply, not for a working model: a hub that
 sends HTTP 502, 503, or 504 passes, and so does one with a certificate that this
 process does not trust or that has expired. The CLI then reports the fault.
+Through an HTTP proxy to an `http://` hub those three statuses fail the check,
+because they can come from the proxy itself.
 
 A gateway run is not a direct subscription run: the gateway decides which
 account pays. The JSON report (stdout, or the `--output` file) says so in its
@@ -241,7 +244,9 @@ value. Payers are not
 comparable: do not compare a gateway score with a direct OAuth score.
 
 Every runner in this folder that calls a model through a billing cell writes the
-block with `eval_transport/record.py`. JSONL runners write it on each row. The
+block with `eval_transport/record.py`. A runner whose result is a JSONL file writes
+it on each row. The
+checkpoints of the catch-rate and gap-replay runners carry none. The
 scripts that only start other runners write no block of their own: read the
 block in the result of the runner that they start. These are `eval-suite.py`,
 `eval-model-panel.py`, `eval-model-sweep.py`, and `model_watch*.py`.
@@ -251,7 +256,8 @@ only. `eval_billing_matrix.py` names the gateway host before a run. An
 itself. Its payer reads `api`, even when that variable names a hub.
 
 A run that plans no call, such as a rescore, writes `null`, because this shell
-did not produce the stored rows. When every call fails, the result depends on
+did not produce the stored rows. On a resume the block covers the new calls only,
+and `resumed_rows` or `resumed_records` counts the stored ones. When every call fails, the result depends on
 what the runner counts. `eval_code_review_catch_rate.py` counts completed calls,
 so it writes `null`. `eval_third_party_gap_replay.py` writes no report, and
 `null` on a resume that has stored rows. A runner that counts planned calls

@@ -44,6 +44,7 @@ import _third_party_gap_core as core
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_api_adapter_constants import http_timeout_seconds
 from _third_party_gap_report import aggregate, compare
+from eval_transport.gateway_check import GatewayUnusableError
 from eval_transport.record import reported_transport
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -149,7 +150,8 @@ def call_with_rate_limit_backoff(
         try:
             return send()
         except RuntimeError as exc:
-            if not RATE_LIMITED.search(str(exc)):
+            # A gateway error can quote a proxy's own HTTP 429. No wait brings it back.
+            if isinstance(exc, GatewayUnusableError) or not RATE_LIMITED.search(str(exc)):
                 raise
             print(f"rate limited (HTTP 429), attempt {attempt}: waiting {wait}s", file=sys.stderr)
             sleep(wait)

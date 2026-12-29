@@ -247,6 +247,19 @@ def _reset_rate_limit_breaker() -> Iterator[None]:
     replay.RATE_LIMIT_EXHAUSTED.clear()
 
 
+def test_a_dead_gateway_is_not_a_rate_limit() -> None:
+    waits: list[float] = []
+    fault = replay.GatewayUnusableError("no answer (the proxy sent HTTP 429)")
+
+    def send() -> str:
+        raise fault
+
+    with pytest.raises(replay.GatewayUnusableError):
+        replay.call_with_rate_limit_backoff(send, waits.append)
+
+    expect_equal(waits, [])
+
+
 class TestRateLimitBackoff:
     def test_retries_429_then_returns(self) -> None:
         answers: Iterator[str | Exception] = iter([RuntimeError("HTTP 429: rate_limit"), "ok"])
