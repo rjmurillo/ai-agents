@@ -326,10 +326,17 @@ def test_the_documented_facts_run(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("mode", ["live", "observe-only"])
 def test_a_live_state_holds_no_error_text(mode: str) -> None:
-    row = {"source": "gh", "error": "secret text"}
-    state, _ = run_cycle(new_state(mode=mode, failures=[row, "old"]))
-    expect_equal("secret text" in json.dumps(state), mode != "live")
-    expect_equal(state["failures"][0]["source"], "gh")
+    rows = [{"source": "gh", "error": "secret a"}, {"at": "now", "note": "secret b"}, "secret c"]
+    state, _ = run_cycle(new_state(mode=mode, failures=copy.deepcopy(rows)))
+    if mode != "live":
+        expect_equal(state["failures"], rows)
+        return
+    expect("secret" not in json.dumps(state), "the public record holds error text")
+    expect_equal(state["failures"][0], {"source": "gh", "signature": rules.signature("secret a")})
+    again, _ = run_cycle(state, 2)
+    expect_equal(again["failures"], state["failures"])
+    with pytest.raises(rules.InputError, match="failures"):
+        run_cycle(new_state(mode=mode, failures="secret"))
 
 
 def test_an_issue_that_closes_loses_its_failures_and_keeps_its_attempts() -> None:

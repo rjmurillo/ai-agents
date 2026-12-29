@@ -49,6 +49,8 @@ DERIVED = (
 )
 OUTCOMES = frozenset(ENDED + FAILED + DERIVED)
 DISPOSITIONS = ("relaunch", "rewrite", "close", "blocked_human")
+#: What a row of ``failures`` may hold, because the ledger is public.
+FAILURE_FIELDS = ("source", "at", "error_class", "signature", "call", "step", "count", "routes")
 #: What an ``ended`` event may add to the finished entry, because the ledger is public.
 FINISHED_FIELDS = frozenset(
     {"abandoned_at", "attempt_receipt", "evidence", "finished_at", "head", "pointer", "pr", "step"}

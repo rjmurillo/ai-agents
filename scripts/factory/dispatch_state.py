@@ -10,6 +10,7 @@ import copy
 from datetime import datetime, timedelta, timezone
 
 from scripts.factory.dispatch_rules import (
+    FAILURE_FIELDS,
     FINISHED_FIELDS,
     OUTAGE,
     STATE_SCHEMA,
@@ -80,11 +81,19 @@ class DispatchState:
                 self._bounds(row["issue"])["launch"] = "before the guard"
 
     def _hide_errors(self) -> None:
-        """Replace the error text in ``failures``, because the live record is public."""
-        rows = self.state.get("failures")
-        for row in rows if isinstance(rows, list) else []:
-            if isinstance(row, dict) and "error" in row:
-                row["signature"] = signature(str(row.pop("error")))
+        """Keep only the documented fields of ``failures``, because the live record is public.
+
+        Every other value can hold error text, so a signature takes its place.
+        """
+        rows = self.state.get("failures") or []
+        if not isinstance(rows, list):
+            raise InputError("failures is not a list")
+        for place, row in enumerate(rows):
+            entry = row if isinstance(row, dict) else {"error": row}
+            hidden = [str(entry[key]) for key in entry if key not in FAILURE_FIELDS]
+            rows[place] = {key: entry[key] for key in entry if key in FAILURE_FIELDS}
+            if hidden:
+                rows[place].setdefault("signature", signature(" ".join(hidden)))
 
     def _launched(self) -> list[Row]:
         pending = self.state.get("pending_launch")

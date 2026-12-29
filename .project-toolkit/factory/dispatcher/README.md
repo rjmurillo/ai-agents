@@ -48,7 +48,7 @@ The state record holds seven things:
    entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
-4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, the error class, and a `signature` in place of the error text, because the ledger is public. The guard replaces an `error` field in live mode. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
+4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds `call`, `step`, `count`, and the `routes` tried. In live mode the guard removes any other field.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 6. `issue_bounds`: the attempts and the failures of each issue.
 7. `exceptions`: the work that June owns.
