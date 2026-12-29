@@ -132,13 +132,15 @@ def test_intake_sync_removes_only_the_label_that_the_bot_set(
 def test_intake_sync_keeps_a_label_that_a_person_set_after_the_queue_read(
     world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    changed = 2
+
     def read_while_a_person_sets_the_label(_owner: str, _repo: str, number: int) -> Issue:
-        if number == 2:
-            world.events[2].append(_event(PERSON))
+        if number == changed:
+            world.events[changed].append(_event(PERSON))
         return world.issues[number - 1]
 
     world.add(1, [_event(BOT)], ATTEMPTED_LABEL)
-    world.add(2, [_event(BOT)], ATTEMPTED_LABEL)
+    world.add(changed, [_event(BOT)], ATTEMPTED_LABEL)
     monkeypatch.setattr(github, "fetch_issue", read_while_a_person_sets_the_label)
     actions = cast("list[JsonObject]", _run(["intake-sync"], capsys)["actions"])
     check_equal(world.log, [("remove", 1, ATTEMPTED_LABEL)], "writes")
