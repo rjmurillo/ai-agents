@@ -1,0 +1,58 @@
+"""A small project with one gate, its test, and a grader that uses this Python."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from scripts.grading import run
+from tests.recheck.small_repo import Repo
+
+GATE = "def should_run(changed):\n    return bool(changed)\n"
+GATE_TEST = """\
+import pytest
+
+from app.gate import should_run
+
+
+def test_a_change_runs():
+    assert should_run(["a"]) is True
+
+
+def test_no_change_does_not_run():
+    assert should_run([]) is False
+
+
+@pytest.mark.parametrize("name", ["a", "b"])
+def test_each_name_runs(name):
+    assert should_run([name])
+"""
+PROJECT = """\
+[project]
+name = "small"
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+"""
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    """The checkout is on the branch ``work``, at the tip of ``main``."""
+    small = Repo(tmp_path / "small")
+    small.commit(
+        {
+            "app/__init__.py": "",
+            "app/gate.py": GATE,
+            "tests/test_gate.py": GATE_TEST,
+            "pyproject.toml": PROJECT,
+        }
+    )
+    small.git("checkout", "-q", "-b", "work")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner"))
+    monkeypatch.setattr(run, "set_up", lambda _tree: Path(sys.executable))
+    monkeypatch.setattr(run, "WORKERS", "0")
+    monkeypatch.chdir(small.path)
+    return small

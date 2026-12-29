@@ -1,0 +1,162 @@
+"""The commits and the worktree that a grade runs on (issue #8614)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+from scripts.recheck.tools import Done, OutsideError, RecheckError, git, run_process, tail
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
+
+SETUP_SECONDS = 600
+#: Names that give head code a login, or a way to steer the next step of the job.
+WITHHELD = ("GH_", "GITHUB_", "ACTIONS_", "VIRTUAL_ENV", "PYTEST_", "UV_PROJECT")
+AUTHOR = ("-c", "user.name=grader", "-c", "user.email=grader@example.invalid")
+NODE_PACKAGES = (".", "scripts/ci/anti_slop_ts")
+
+
+class Pair(NamedTuple):
+    """The merge that a grade is for: ``merge`` is ``head`` merged into ``base``."""
+
+    base: str
+    head: str
+    merge: str
+
+
+def commit_id(repo: Path, name: str) -> str:
+    """
+    Returns:
+        The full id of a commit.
+    """
+    return git(repo, "rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}").strip()
+
+
+def merge_of(repo: Path, base: str, head: str) -> Pair:
+    """Merge the head into the base, so that a head behind the base does not undo the base.
+
+    Returns:
+        The commits. No branch and no checkout changes.
+
+    Raises:
+        RecheckError: The head conflicts with the base.
+        OutsideError: git did not answer.
+    """
+    base, head = commit_id(repo, base), commit_id(repo, head)
+    command = ["git", "-C", str(repo), "merge-tree", "--write-tree", "--name-only", base, head]
+    done = run_process(command, env=clean_env())
+    if done.code == 1:
+        message = f"the head conflicts with the base, so merge the base first: {tail(done.stdout)}"
+        raise RecheckError(message)
+    if done.code:
+        message = f"git merge-tree failed: {tail(done.stderr)}"
+        raise OutsideError(message)
+    tree = done.stdout.split()[0]
+    parents = ("-p", base, "-p", head)
+    return Pair(base, head, git(repo, *AUTHOR, "commit-tree", tree, *parents, "-m", "m").strip())
+
+
+def merge_from_ci(repo: Path, merge: str) -> Pair:
+    """GitHub made this merge commit. Its first parent is the base that the checks run on.
+
+    Returns:
+        The commits, fetched when they are not here.
+
+    Raises:
+        RecheckError: The commit is not a merge of two commits.
+    """
+    git(repo, "fetch", "--no-tags", "origin", merge)
+    ids = git(repo, "rev-list", "--parents", "-n", "1", merge).split()
+    if len(ids) != len(Pair._fields):
+        message = f"{merge} is not the merge commit of a pull request"
+        raise RecheckError(message)
+    return Pair(base=ids[1], head=ids[2], merge=ids[0])
+
+
+def clean_env(**more: str) -> dict[str, str]:
+    """
+    Returns:
+        This environment without a login and without the files that steer a job.
+    """
+    kept = {name: value for name, value in os.environ.items() if not name.startswith(WITHHELD)}
+    return kept | more
+
+
+def work_root(repo: Path) -> Path:
+    """
+    Returns:
+        A folder outside the repository and outside the system's temporary folder: some
+        tests of this repository act on where they run.
+    """
+    given = os.environ.get("RUNNER_TEMP")
+    main = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    return Path(given) if given else Path.home() / "worktrees" / main.parent.name
+
+
+@contextmanager
+def worktree(repo: Path, commit: str) -> Generator[Path]:
+    """Yield a new worktree at a commit. Its parent folder is free for other files."""
+    root = work_root(repo)
+    root.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix="grading-", dir=root))
+    try:
+        git(repo, "worktree", "add", "--quiet", "--detach", str(scratch / "tree"), commit)
+        yield scratch / "tree"
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+        with suppress(OutsideError):
+            git(repo, "worktree", "prune")
+
+
+def set_up(tree: Path) -> Path:
+    """Install what the lock files of the checked-out commit name.
+
+    Returns:
+        The Python of the new environment.
+
+    Raises:
+        OutsideError: An install failed, so nothing can be graded.
+    """
+    commands = [["uv", "sync", "--frozen", "--extra", "dev", "--quiet"]]
+    if shutil.which("npm"):
+        commands += [
+            ["npm", "ci", "--ignore-scripts", "--silent", "--prefix", folder]
+            for folder in NODE_PACKAGES
+            if (tree / folder / "package-lock.json").is_file()
+        ]
+    for command in commands:
+        try:
+            done = run_process(command, env=clean_env(), cwd=tree, timeout=SETUP_SECONDS)
+        except OSError as exc:
+            done = Done(1, "", str(exc))
+        if done.code:
+            message = f"{' '.join(command[:3])} failed: {tail(done.stderr)}"
+            raise OutsideError(message)
+    return tree / ".venv/bin/python"
+
+
+def check_out(tree: Path, commit: str) -> None:
+    """Put the worktree at a commit. The installed packages stay."""
+    git(tree, "checkout", "--quiet", "--force", "--detach", commit)
+    git(tree, "clean", "-ffdq")
+
+
+def graded_commit(tree: Path, pair: Pair, restore: Sequence[str], left_out: Sequence[str]) -> str:
+    """Build the merge with the grading files of the base, as one commit on the base.
+
+    Returns:
+        The commit, so that a test which asks git for the state gets a clean one.
+    """
+    check_out(tree, pair.merge)
+    # First, because a new folder can stand where a restored file belongs.
+    if left_out:
+        git(tree, "--literal-pathspecs", "rm", "--quiet", "--force", "--", *left_out)
+    if restore:
+        git(tree, "--literal-pathspecs", "checkout", pair.base, "--", *restore)
+    files = git(tree, "write-tree").strip()
+    return git(tree, *AUTHOR, "commit-tree", files, "-p", pair.base, "-m", "graded").strip()
