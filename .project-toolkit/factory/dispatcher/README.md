@@ -51,8 +51,8 @@ The state record holds seven things:
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 6. `issue_bounds`: for each issue, `worker_attempts`, the `failures` by signature with
-   their run IDs, the `launch` that the guard allowed, `live` while a worker owns
-   the issue, and `cleared_at`. The ledger
+   their run IDs, the `launch` that the guard allowed, `live` with the thread
+   that owns the issue, and `cleared_at`. The ledger
    is public, so a signature is a hash and never the error text.
 7. `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
    cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,

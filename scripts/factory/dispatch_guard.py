@@ -302,9 +302,8 @@ class Guard:
         return _section(self.train, "active").get("issue") == issue
 
     def _waits_for_train(self, issue: int) -> bool:
-        return self._holds_train(issue) or any(
-            row.get("issue") == issue for row in _rows(self.train, "waiting")
-        )
+        waiting = any(row.get("issue") == issue for row in _rows(self.train, "waiting"))
+        return waiting and not self._holds_train(issue)
 
     def _open_rows(self, issue: int) -> list[Row]:
         rows: list[Row] = self.state["exceptions"]
@@ -367,21 +366,25 @@ class Guard:
         if worker is None:
             self.decisions.append({"issue": issue, "outcome": reason, "action": "ignored"})
             return False
-        entry: Row = {"issue": issue, "outcome": outcome, "finished_at": self.stamp}
+        self._record(worker, outcome, reason, source)
+        self._forget_launch(issue)
+        if "waiting" in self.train:
+            waiting = _rows(self.train, "waiting")
+            self.train["waiting"] = [row for row in waiting if row.get("issue") != issue]
+        self.ended_now.add(issue)
+        return True
+
+    def _record(self, worker: Row, outcome: str, reason: str, source: Row) -> None:
+        entry: Row = {"issue": worker["issue"], "outcome": outcome, "finished_at": self.stamp}
         entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
         entry.update({k: v for k, v in source.items() if k not in ("kind", "issue", "outcome")})
         if reason != outcome:
             entry["reason"] = reason
         if outcome == "abandoned":
             entry.setdefault("abandoned_at", entry["finished_at"])
-        self.state["active_workers"].remove(worker)
-        self._forget_launch(issue)
+        workers = self.state["active_workers"]
+        self.state["active_workers"] = [row for row in workers if row is not worker]
         self.state["finished"].append(entry)
-        if "waiting" in self.train:
-            waiting = _rows(self.train, "waiting")
-            self.train["waiting"] = [row for row in waiting if row.get("issue") != issue]
-        self.ended_now.add(issue)
-        return True
 
     def _forget_launch(self, issue: int) -> None:
         for key in ("launch", "live"):
@@ -441,9 +444,7 @@ class Guard:
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = _issue(event, "event ended"), event.get("outcome")
-        if not self._is_current(issue, _text(event, "thread_id", "event ended")):
-            self.decisions.append({"issue": issue, "outcome": _known(outcome), "action": "ignored"})
-            return
+        thread = _text(event, "thread_id", "event ended")
         extra = set(event) - FINISHED_FIELDS - {"kind", "issue", "outcome", "thread_id"}
         if extra:
             raise InputError(
@@ -454,6 +455,13 @@ class Guard:
         for key in ("finished_at", "abandoned_at"):
             if key in source:
                 _moment(source[key], f"ended {key!r}")
+        if not self._is_current(issue, thread):
+            earlier = self._ended_entry(issue, thread)
+            if outcome == "merged" and earlier and earlier["outcome"] != "merged":
+                self._merge_late(issue, earlier, source)
+                return
+            self.decisions.append({"issue": issue, "outcome": _known(outcome), "action": "ignored"})
+            return
         if outcome == "merged":
             if self._finish(issue, "merged", "merged", source):
                 self.state["issue_bounds"].pop(str(issue), None)
@@ -472,7 +480,23 @@ class Guard:
     def _is_current(self, issue: int, thread: object) -> bool:
         """Tell if a thread is the worker that owns the issue now, not an earlier one."""
         owner = (self._worker(issue) or {}).get("thread_id")
+        if not owner and thread and self._ended_entry(issue, thread):
+            return False
         return not owner or not thread or owner == thread
+
+    def _ended_entry(self, issue: int, thread: object) -> Row | None:
+        rows: list[Row] = self.state["finished"]
+        same = [row for row in rows if (row.get("issue"), row.get("thread_id")) == (issue, thread)]
+        return same[-1] if same else None
+
+    def _merge_late(self, issue: int, entry: Row, source: Row) -> None:
+        """Record a merge from a worker that this program ended before its PR merged."""
+        entry.pop("reason", None)
+        entry.pop("abandoned_at", None)
+        fields = {k: v for k, v in source.items() if k in FINISHED_FIELDS and v}
+        entry.update({"finished_at": self.stamp, **fields, "outcome": "merged"})
+        self._bounds(issue).update(worker_attempts=0, failures={})
+        self._decide(issue, "merged")
 
     def _on_failure(self, event: Row) -> None:
         issue, run = _issue(event, "event failure"), _text(event, "id", "event failure")
@@ -505,10 +529,12 @@ class Guard:
                 self._hold_launch(issue)
             else:
                 self._stall(issue, "same_failure" if outcome in FAILED else "unknown", source)
-        elif outcome in FAILED:
-            self._decide(issue, str(outcome), signature=mark, count=len(runs))
-        else:
+        elif outcome not in FAILED:
             self._raise(issue, "unknown", source["evidence"], source)
+        elif ended:
+            self.decisions.append({"issue": issue, "outcome": known, "action": "counted"})
+        else:
+            self._decide(issue, str(outcome), signature=mark, count=len(runs))
 
     def _hold_launch(self, issue: int) -> None:
         """Move a launch with no known result to its exception, so the queue can move on."""
@@ -562,6 +588,8 @@ class Guard:
         launch = not blocked and not owned and not frozen
         if launch:
             bounds["launch"] = self.cycle
+        elif not owned:
+            bounds.pop("launch", None)
         self.decisions.append(
             {
                 "issue": issue,
@@ -584,9 +612,10 @@ class Guard:
 
     def _check_launches(self) -> None:
         """Find each launch and each end that did not go through this program."""
-        live = {row["issue"] for row in self.state["active_workers"]}
+        self._end_extra_workers()
+        live = {row["issue"]: row.get("thread_id") for row in self.state["active_workers"]}
         for key, bounds in list(self.state["issue_bounds"].items()):
-            if bounds.get("live") and int(key) not in live:
+            if "live" in bounds and bounds["live"] != live.get(int(key), "no worker"):
                 self._forget_launch(int(key))
                 bounds["worker_attempts"] += 1
                 self.decisions.append(
@@ -600,11 +629,32 @@ class Guard:
                 self._raise(
                     row["issue"], "unguarded_launch", evidence, {"pointer": row.get("thread_id")}
                 )
-        for issue in live:
-            self._bounds(issue)["live"] = True
+        for issue, thread in live.items():
+            self._bounds(issue)["live"] = thread
 
-    def _forget_outage_failures(self) -> None:
-        for bounds in self.state["issue_bounds"].values():
+    def _end_extra_workers(self) -> None:
+        """Keep one worker for each issue, the one that this program knew first."""
+        kept: dict[int, Row] = {}
+        for row in self.state["active_workers"]:
+            known = self._bounds(row["issue"]).get("live")
+            if row["issue"] not in kept or (known and row.get("thread_id") == known):
+                kept[row["issue"]] = row
+        for row in list(self.state["active_workers"]):
+            issue, thread = row["issue"], row.get("thread_id")
+            if row is kept[issue]:
+                continue
+            source: Row = {
+                "evidence": [f"thread {thread} is a second worker for the issue"],
+                "pointer": thread,
+            }
+            self._record(row, "stalled", "unguarded_launch", source)
+            self._bounds(issue)["worker_attempts"] += 1
+            self._raise(issue, "unguarded_launch", source["evidence"], source)
+
+    def _forget_outage_failures(self, issue: int | None = None) -> None:
+        """Remove what an outage caused, for one issue or for all of them."""
+        rows = self.state["issue_bounds"]
+        for bounds in rows.values() if issue is None else [self._bounds(issue)]:
             bounds["failures"] = {
                 mark: entry
                 for mark, entry in bounds["failures"].items()
@@ -644,7 +694,11 @@ class Guard:
         # that the thread was unreadable, so the next good read sets the start.
         start = read.get("run_count") if progress else 0
         worker["stillness"] = {"progress": progress, "run": start}
-        return still is not None
+        if still is None:
+            return False
+        # A worker that pushes has runs that start, so its old provider failures are over.
+        self._forget_outage_failures(worker["issue"])
+        return True
 
     def _read_silence(self, worker: Row, read: Row, *, hidden: bool, moved: bool) -> None:
         """Count an unreadable cycle, and end the worker at a bound.

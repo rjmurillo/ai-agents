@@ -322,7 +322,7 @@ Facts:
 | Kind | Fields | Use |
 | --- | --- | --- |
 | `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
-| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. |
+| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. `error` names the failing test, file, or line, not only the exit status. |
 | `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is a short name, such as `gh`. |
 | `issue_closed` | `issue` | An issue with an open exception closed. |
 | `pick` | `issue`, `body_edited_at`, `abandoned_at` | A candidate from step 4. Give `abandoned_at` when an archived entry holds the last abandon. |
@@ -355,7 +355,8 @@ Bounds, all in `routes.json`:
 - **Same failure.** The same outcome, step, and error in `same_failure` separate
   runs ends the worker as `stalled`. The signature ignores times, IDs, and
   durations. The count belongs to the issue, so a new cycle or a fresh worker does
-  not restart it.
+  not restart it. New work on GitHub removes only `never_started` and
+  `provider_failure` from the count, because it shows that runs start again.
 - **Unreadable worker.** After `unreadable_cycles` cycles the slot is free and the
   issue goes back to the queue. A good read or new work on GitHub restarts the
   count. When two or more workers are active and none is readable, one cause can
@@ -363,16 +364,20 @@ Bounds, all in `routes.json`:
   only toward the longer bound `all_unreadable_cycles`.
 - **No handoff.** `runs_without_handoff` runs or `cycles_without_progress` cycles
   with no new work on GitHub end the worker and open an exception. A worker that
-  waits for the train is exempt.
+  waits for the train is exempt. The worker that holds the active train slot keeps
+  it, and the exception goes to June.
 - **Unresolved launch.** The third lost reply moves `pending_launch` into an
   exception. The queue continues, and that issue stays closed to new launches.
 
 The guard counts cycles in which T3 answered, so an outage or a paused schedule
 ends no worker. It ends no worker in quota outage mode. It never frees the active
 train slot, and opens an exception instead. An event that names an earlier thread
-never ends the worker that owns the issue now. An ended worker leaves
+never ends the worker that owns the issue now. A late `merged` from an ended thread
+changes its finished entry to `merged`. An ended worker leaves
 `active_workers` in the same write that opens its exception. If the runner removes
-a worker without the guard, the guard still counts it as an attempt.
+a worker without the guard, the guard still counts it as an attempt. If the state
+holds two workers for one issue, the guard keeps the one that it knew. It ends the
+other as `stalled` and opens an `unguarded_launch`.
 
 ## Merge train
 

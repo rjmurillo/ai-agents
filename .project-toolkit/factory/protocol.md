@@ -99,8 +99,8 @@ worker cannot open one, and cannot invent another state in which work waits.
 
 An exception that ends a worker frees its slot. Three exceptions do not end the
 worker, so it keeps its slot and its work: the active merge train slot, whose grant
-can still merge, an `unguarded_launch`, and an `unknown` failure that did not
-repeat.
+can still merge, an `unguarded_launch` of the only worker of its issue, and an
+`unknown` failure that did not repeat.
 
 1. The dispatcher reports the exception to June in the cycle that opens it, and
    each day while it stays open.
@@ -122,7 +122,7 @@ repeat.
 
 A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
 closes it, and the report still goes to June. The same source opens the same row
-again when it fails within a day. If it stays open for a day, June repairs the source.
+again when it fails within a day, and June hears of it at most once a day. If it stays open for a day, June repairs the source.
 
 ## Quota outage mode
 
