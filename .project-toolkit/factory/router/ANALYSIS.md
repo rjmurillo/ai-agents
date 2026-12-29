@@ -55,6 +55,49 @@ quality or cost ranking.
   worker-thread PRs were merged, with **0** assignable to a specific run. This
   is a different cohort from the June tally.
 
+## Tokens per merged PR
+
+The ratio is the token total of the worker threads that delivered a merged PR,
+divided by the count of those PRs. `scripts/factory/merge_tokens.py` prints it
+from the private capture that the [repeat collection](GAPS.md#repeat-collection)
+makes. The capture must start before the first run of each thread you measure.
+
+```sh
+python3 -m scripts.factory.merge_tokens calls "$capture" > "$merge_calls"
+# Send each line to gateway hub_logs_run_query. Put all returned rows in one JSON array.
+python3 -m scripts.factory.merge_tokens report "$capture" "$merge_usage"
+```
+
+- **Merge.** A PR counts when an agent or created link of a worker thread
+  records its merge inside the window. The merge time comes from the T3
+  snapshot of the PR, so check each merged head on GitHub before you call the
+  merge verified. A PR counts once, also when two threads link it.
+- **Tokens.** One window for each thread and provider session goes from the
+  first attempt start to the last attempt end. It holds the work of background
+  agents between two runs. The total adds input, output, cache-read and
+  cache-write tokens. Reasoning tokens are already in the output tokens.
+- **Coverage.** A thread with a missing or ambiguous window is unknown, never
+  zero. Its PRs leave `measured_prs`, and `tokens_per_merged_pr` is then null.
+  `tokens_per_measured_pr` covers the measured merges only.
+- **Not in the total.** Worker threads with no merged PR, review threads on
+  another provider and the dispatcher cycles. Report those costs separately.
+
+The launch-base pin and the merge train landed on 2026-12-23 (`9fb0063d7`,
+2026-12-23). The two measures below stand on each side of that merge.
+
+| Measure | Merged PRs | Tokens | Tokens per PR | Coverage |
+| --- | --- | --- | --- | --- |
+| Before: worker rows of `dataset.jsonl` with a thread PR, 2026-12-18 to 2026-12-19 | 7 | 382,043,988 | 54,577,712 | 77 of 81 runs, no work between runs: the true total is higher |
+| After: `merge_tokens.py`, 2026-12-26 14:00 UTC up to 2026-12-29 20:00 UTC | 24 | 1,239,006,786 | 51,625,283 | all 24 PRs |
+
+In the second measure, 1,142,618,777 of the tokens (92%) are cache reads.
+
+**The two measures do not prove a saving.** The difference is 5%. The first
+one misses traffic, has only 7 PRs, and comes from other tasks and another
+model (`claude-opus-5-5` for 76 of its 81 runs). Use the second one as the
+baseline for the next change. To compare two dispatcher definitions, run the
+report once for the window of each and label each result with the definition SHA.
+
 ## Model and effort
 
 **PR success** would divide merges by merges plus closed-unmerged outcomes in
