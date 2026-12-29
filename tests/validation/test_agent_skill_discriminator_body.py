@@ -2,107 +2,102 @@
 
 from __future__ import annotations
 
-import subprocess
-from pathlib import Path
-from typing import Any
+import itertools
+from typing import TYPE_CHECKING
+from unittest.mock import Mock, call
 
 import pytest
 
 from scripts.validation import agent_skill_discriminator_body as body_module
 from scripts.validation import check_agent_skill_discriminator as discriminator
+from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 REPO = "owner/repo"
-TOKEN = "[skill-discriminator: needs its own context]"
+ENDPOINT = "repos/owner/repo/pulls/12"
+OVERRIDE = "[skill-discriminator: needs its own context]"
+Reply = tuple[dict[str, str | None] | list[str] | None, str]
+
+BAD_GATEWAY: Reply = (None, "gh: Bad Gateway (HTTP 502)")
+# ADR-035: an external source did not answer.
+EXTERNAL_ERROR = 3
 
 
-class _FakeGh:
-    """Stand in for ``subprocess.run`` and record each command."""
-
-    def __init__(self, outcome: subprocess.CompletedProcess[str] | Exception) -> None:
-        self._outcome = outcome
-        self.commands: list[list[str]] = []
-
-    def __call__(self, command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        self.commands.append(command)
-        if isinstance(self._outcome, Exception):
-            raise self._outcome
-        return self._outcome
-
-
-def _install(
-    monkeypatch: pytest.MonkeyPatch, outcome: subprocess.CompletedProcess[str] | Exception
-) -> _FakeGh:
-    fake = _FakeGh(outcome)
-    monkeypatch.setattr(body_module.subprocess, "run", fake)
+def _install(monkeypatch: pytest.MonkeyPatch, *replies: Reply) -> Mock:
+    # Each call takes the next reply, and the last one repeats.
+    endless = itertools.chain(replies, itertools.repeat(replies[-1]))
+    fake = Mock(side_effect=endless)
+    monkeypatch.setattr(body_module, "gh_api_get", fake)
+    monkeypatch.setattr(body_module, "_RETRY_DELAY_SECONDS", 0.0)
     return fake
 
 
-def _completed(code: int, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], code, stdout=stdout, stderr=stderr)
-
-
-@pytest.fixture(autouse=True)
-def _no_delay(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(body_module, "_RETRY_DELAY_SECONDS", 0.0)
-
-
-@pytest.mark.parametrize("live", ["new text\n", ""], ids=["edited", "emptied"])
-def test_it_returns_the_body_github_holds(monkeypatch: pytest.MonkeyPatch, live: str) -> None:
-    fake = _install(monkeypatch, _completed(0, stdout=live))
-
-    assert body_module.current_pr_body(REPO, "12") == live
-    # The filter matters: an unfiltered reply would also score the PR title.
-    target = "repos/owner/repo/pulls/12"
-    assert fake.commands == [["gh", "api", target, "--jq", '.body // ""']]
+def _holds(body: str | None) -> Reply:
+    return {"title": f"title {OVERRIDE}", "body": body}, ""
 
 
 @pytest.mark.parametrize(
-    ("outcome", "detail"),
+    ("live", "expected"),
+    [("new text\n", "new text\n"), ("", ""), (None, "")],
+    ids=["edited", "emptied", "never-written"],
+)
+def test_it_returns_the_body_github_holds(
+    monkeypatch: pytest.MonkeyPatch, live: str | None, expected: str
+) -> None:
+    fake = _install(monkeypatch, _holds(live))
+
+    expect_equal(body_module.current_pr_body(REPO, "12"), expected)
+    fake.assert_called_once_with(ENDPOINT)
+
+
+@pytest.mark.parametrize(
+    ("reply", "detail"),
     [
-        (_completed(1, stderr="HTTP 502"), "HTTP 502"),
-        (_completed(4), "gh exited 4"),
-        (FileNotFoundError("gh"), "gh"),
-        (subprocess.TimeoutExpired("gh", 30), "timed out"),
+        (BAD_GATEWAY, "HTTP 502"),
+        (({"message": "odd"}, ""), "no pull request body"),
+        (([], ""), "no pull request body"),
     ],
-    ids=["http-error", "silent-exit", "no-gh", "timeout"],
+    ids=["http-error", "no-body-field", "not-an-object"],
 )
 def test_a_read_that_keeps_failing_raises_after_three_attempts(
-    monkeypatch: pytest.MonkeyPatch,
-    outcome: subprocess.CompletedProcess[str] | Exception,
-    detail: str,
+    monkeypatch: pytest.MonkeyPatch, reply: Reply, detail: str
 ) -> None:
-    fake = _install(monkeypatch, outcome)
+    fake = _install(monkeypatch, reply)
 
     with pytest.raises(body_module.BodyReadError, match=detail):
         body_module.current_pr_body(REPO, "12")
-    assert len(fake.commands) == 3
+    expect_equal(fake.call_args_list, [call(ENDPOINT)] * 3)
 
 
 def test_a_transient_failure_is_retried_and_reported(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    outcomes = iter([_completed(1, stderr="HTTP 502"), _completed(0, stdout="text")])
-    monkeypatch.setattr(body_module.subprocess, "run", lambda *_, **__: next(outcomes))
+    _install(monkeypatch, BAD_GATEWAY, _holds("text"))
 
-    assert body_module.current_pr_body(REPO, "12") == "text"
-    assert "Body read 1 of 3 failed, owner/repo PR 12: HTTP 502" in capsys.readouterr().err
+    expect_equal(body_module.current_pr_body(REPO, "12"), "text")
+    logged = capsys.readouterr().err
+    expect("Body read 1 of 3 failed, owner/repo PR 12: gh: Bad Gateway" in logged, logged)
 
 
 @pytest.mark.parametrize(
     ("repository", "number"), [("", "12"), (REPO, ""), (REPO, "12/files"), ("../x/y", "12")]
 )
-def test_a_malformed_target_never_reaches_gh(
+def test_a_malformed_target_never_reaches_github(
     monkeypatch: pytest.MonkeyPatch, repository: str, number: str
 ) -> None:
-    fake = _install(monkeypatch, _completed(0, stdout="unused"))
+    fake = _install(monkeypatch, _holds("unused"))
 
     with pytest.raises(body_module.BodyReadError, match="not a pull request"):
         body_module.current_pr_body(repository, number)
-    assert fake.commands == []
+    fake.assert_not_called()
 
 
-def _candidate_repo(tmp_path: Path) -> Path:
-    """Write one agent that scores 2, so only an override token clears it."""
+@pytest.fixture
+def candidate_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    # One agent that scores 2, so only an override token clears it.
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
     agent = tmp_path / ".claude" / "agents" / "widget.md"
     agent.parent.mkdir(parents=True)
     agent.write_text("---\nname: widget\n---\n" + "| a | b |\n" * 10, encoding="utf-8")
@@ -112,56 +107,44 @@ def _candidate_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _run(repo: Path, stale_body: str, number: str) -> int:
-    return discriminator.main(
-        ["--repo-root", str(repo), "--pr-body", stale_body, "--pr-number", number]
-        + ["--changed-files", ".claude/agents/widget.md"]
-    )
+def _run(repo: Path, stale_body: str, *extra: str) -> int:
+    command = ["--repo-root", str(repo), "--pr-body", stale_body]
+    return discriminator.main([*command, "--changed-files", ".claude/agents/widget.md", *extra])
 
 
 @pytest.mark.parametrize(
-    ("live", "expected"),
-    [(TOKEN, 0), ("no token", 1)],
+    ("stale", "live", "expected"),
+    [("no token", OVERRIDE, 0), (OVERRIDE, "no token", 1)],
     ids=["token-added-later", "token-removed-later"],
 )
 def test_an_older_run_scores_the_current_body(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, live: str, expected: int
+    monkeypatch: pytest.MonkeyPatch, candidate_repo: Path, stale: str, live: str, expected: int
 ) -> None:
     """Overlapping runs reach the same result, whichever one finishes last."""
-    _install(monkeypatch, _completed(0, stdout=live))
-    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
-    stale = "no token" if expected == 0 else TOKEN
+    _install(monkeypatch, _holds(live))
 
-    assert _run(_candidate_repo(tmp_path), stale, "12") == expected
-
-
-def test_an_ambient_pr_number_does_not_reach_github(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Other jobs export ``PR_NUMBER``; only the flag selects the live body."""
-    fake = _install(monkeypatch, _completed(0, stdout="unused"))
-    monkeypatch.setenv("PR_NUMBER", "12")
-    monkeypatch.setenv("CHANGED_FILES", ".claude/agents/widget.md")
-    repo = str(_candidate_repo(tmp_path))
-
-    assert discriminator.main(["--repo-root", repo, "--pr-body", TOKEN]) == 0
-    assert fake.commands == []
+    expect_equal(_run(candidate_repo, stale, "--pr-number", "12"), expected)
 
 
 def test_a_failed_read_never_passes_on_the_older_body(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, candidate_repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _install(monkeypatch, _completed(1, stderr="HTTP 502"))
-    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    _install(monkeypatch, BAD_GATEWAY)
 
-    assert _run(_candidate_repo(tmp_path), TOKEN, "12") == 3
-    assert "HTTP 502" in capsys.readouterr().err
+    expect_equal(_run(candidate_repo, OVERRIDE, "--pr-number", "12"), EXTERNAL_ERROR)
+    logged = capsys.readouterr().err
+    expect(
+        "Could not read the current PR body, owner/repo PR 12: gh: Bad Gateway" in logged, logged
+    )
 
 
-def test_a_run_without_a_pr_number_scores_the_given_body(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize("extra", [(), ("--pr-number", "")], ids=["no-flag", "empty-flag"])
+def test_without_the_flag_it_scores_the_given_body(
+    monkeypatch: pytest.MonkeyPatch, candidate_repo: Path, extra: tuple[str, ...]
 ) -> None:
-    fake = _install(monkeypatch, _completed(0, stdout="unused"))
+    """Other jobs export ``PR_NUMBER``; only the flag selects the live body."""
+    fake = _install(monkeypatch, _holds("unused"))
+    monkeypatch.setenv("PR_NUMBER", "12")
 
-    assert _run(_candidate_repo(tmp_path), TOKEN, "") == 0
-    assert fake.commands == []
+    expect_equal(_run(candidate_repo, OVERRIDE, *extra), 0)
+    fake.assert_not_called()
