@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
+import pytest
 from adr_render_helpers import adr_only, finding, run, scan_file
 
 from tests.lib.expectations import expect, expect_equal
 
 
-def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys):
-    scan_file(tmp_path, [None])
+def test_a_non_object_finding_exits_2_instead_of_reporting_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    findings: list[Any] = [None]
+    scan_file(tmp_path, findings)
 
     code, html, err = run(tmp_path, adr_only(), capsys)
 
@@ -16,7 +23,9 @@ def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys
     expect("non-object finding" in err, err)
 
 
-def test_history_findings_for_two_folders_name_their_own_record(tmp_path, capsys):
+def test_history_findings_for_two_folders_name_their_own_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     findings = [
         finding(
             group="History",
