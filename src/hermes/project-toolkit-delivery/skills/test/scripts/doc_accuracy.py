@@ -1972,7 +1972,10 @@ _DECLARATION_RES: dict[str, re.Pattern[str]] = {
 }
 
 _CSHARP_RECORD_PARAMS_RE = re.compile(r"\brecord\s+[A-Z]\w*\s*\(([^)]*)\)")
-_CSHARP_RECORD_PROP_RE = re.compile(r"\b[\w<>\[\],.?]+\s+([A-Z]\w*)")
+# The name ends its parameter once the default value is cut, so the type in
+# ``MissingType Items = null`` and the names in the default stay checked.
+_CSHARP_PARAM_DEFAULT_RE = re.compile(r"=[^,]*")
+_CSHARP_RECORD_PROP_RE = re.compile(r"(?<=[\w>\]?])\s+([A-Z]\w*)\s*(?=,|$)")
 
 _JS_BUILTIN_TYPES = frozenset(
     {
@@ -2059,6 +2062,10 @@ _CSHARP_FRAMEWORK_TYPES_EXTRA = frozenset(
         "InvalidCastException",
         "InvalidOperationException",
         "IOException",
+        "IReadOnlyCollection",
+        "IReadOnlyDictionary",
+        "IReadOnlyList",
+        "IReadOnlySet",
         "KeyValuePair",
         "Lazy",
         "LinkedList",
@@ -2164,7 +2171,8 @@ def _example_declaration_names(code: str, lang: str) -> set[str]:
         names.update(re.findall(r"(?:^|,)\s*([A-Za-z]\w*)", body))
     if lang == "csharp":
         for params in _CSHARP_RECORD_PARAMS_RE.findall(stripped):
-            names.update(_CSHARP_RECORD_PROP_RE.findall(params))
+            declared = _CSHARP_PARAM_DEFAULT_RE.sub("", params)
+            names.update(_CSHARP_RECORD_PROP_RE.findall(declared))
     return names
 
 

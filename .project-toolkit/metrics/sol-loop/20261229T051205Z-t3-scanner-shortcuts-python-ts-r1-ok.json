@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/scanner-shortcuts-python-ts",
+  "completes": "20261229T050926Z-t3-scanner-shortcuts-python-ts-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 1,
+    "raw": 2,
+    "sol_only": 0
+  },
+  "critic_sha256": "0010109568e0f2230f0a0a051ac27ec28c970dabb26209b012bcd88637607a27",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The tuple and empty-record cases pass on both revisions and exercise behavior outside the requested fix",
+        "file": "tests/skills/test/doc_accuracy/test_verified_example_bindings.py",
+        "fix": "Drop those two rows.",
+        "id": "S2",
+        "line": 112,
+        "repro": "Run both snippets through `unresolved` on the base and head",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A comparison in an optional parameter's default value can hide an unresolved name",
+      "evidence": "b0fe0eea9e: lookbehind rejects a spaced > or >>; new test row fails on 5774b47af",
+      "file": "src/claude/skills/test/scripts/doc_accuracy.py",
+      "fix": "Capture property names only from the declaration before each parameter's default value, and add this case to the regression tests.",
+      "id": "S1",
+      "line": 1976,
+      "outcome": "fixed",
+      "repro": "`unresolved(\"record Options(bool Flag = 1 > MissingLimit, int Next = 0);\", \"csharp\")` returns `{\"MissingLimit\"}` on the base and `set()` on the head",
+      "severity": "should",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "5774b47af42ebcef586aa7972d8fc38a0cdd9bc4",
+  "key": "t3/scanner-shortcuts-python-ts",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T05:12:05Z",
+  "verdict": "CHANGES"
+}

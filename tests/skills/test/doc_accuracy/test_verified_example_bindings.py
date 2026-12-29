@@ -90,6 +90,38 @@ from example_scope_helpers import run_cli, unresolved
         ("using System;\nvar x = new System();", {"System"}),
         ("using System;\nvar x = new MissingWidget();", {"MissingWidget"}),
         ("using System.IO.Stream input = Open();", {"System", "Open"}),
+        # Issue #7501: a record parameter declares its name, not its type.
+        ("record Order(string Id, MissingType Items);", {"MissingType"}),
+        (
+            "record Order(string Id, MissingA Items, MissingB Next);\nvar x = order.Items;",
+            {"MissingA", "MissingB"},
+        ),
+        ("record Order(\n    string Id,\n    MissingType? Items = null);", {"MissingType"}),
+        ("record Order(string Id, Dictionary<string, MissingType> Items);", {"MissingType"}),
+        ("record Order(string Id, Func<MissingA, MissingB, int> Map);", {"MissingA", "MissingB"}),
+        (
+            (
+                "record Line(int Count);\n"
+                "record Order(string Id, IReadOnlyList<Line> Items, Line[] All);"
+            ),
+            set(),
+        ),
+        (
+            (
+                "record Tags(IReadOnlyDictionary<string, int> Map, IReadOnlySet<int> Ids,"
+                " IReadOnlyCollection<int> All);"
+            ),
+            set(),
+        ),
+        (
+            (
+                "record Options(bool Flag = 1 > MissingA, int Bits = 8 >> MissingB,"
+                " string Text = null ?? MissingC, int Next = 0);"
+            ),
+            {"MissingA", "MissingB", "MissingC"},
+        ),
+        ("record Pair((int First, int Second) both);", set()),
+        ("record Empty();", set()),
     ],
 )
 def test_csharp_example_bindings(code: str, expected: set[str]) -> None:
