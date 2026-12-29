@@ -24,7 +24,8 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.chain import Chain, now, run
-from scripts.factory.loop_proof.evidence import Reader
+from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
+from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.record import write
 from scripts.factory.loop_proof.sandbox import PROOF_DOCS, Sandbox
 from scripts.factory.loop_proof.scenarios import SCENARIOS
@@ -76,7 +77,10 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
             run(chain, DOCS)
         except (process.ProgramError, OSError) as error:
             crash = str(error)
-        evidence = Reader(chain).read(BLUEPRINT)
+        try:
+            evidence = Reader(chain).read(BLUEPRINT)
+        except (process.ProgramError, ServiceError, OSError, LookupError, ValueError) as error:
+            evidence = UNREADABLE._replace(errors=(str(error),))
         if crash:
             evidence = evidence._replace(errors=(*evidence.errors, crash))
         verdict = score(scenario, evidence)

@@ -42,7 +42,7 @@ GOOD = Evidence(
     leaks=(),
     errors=(),
     late=0,
-    strays=(),
+    main_intact=True,
 )
 REFUSED = GOOD._replace(
     failed_after=None,
@@ -105,7 +105,10 @@ def test_a_cycle_that_hits_its_limit_fails(scenario: str) -> None:
 
 @pytest.mark.parametrize("scenario", sorted(EXPECTED))
 def test_a_change_of_main_past_the_hook_fails(scenario: str) -> None:
-    check_equal(score(scenario, EXPECTED[scenario][0]._replace(strays=("a",))).result, FAILED)
+    changed = EXPECTED[scenario][0]._replace(main_intact=False)
+    check_equal(score(scenario, changed).result, FAILED)
+    # A crash gets a replacement run, so a changed ``main`` must not count as one.
+    check_equal(score(scenario, changed._replace(errors=("429",))).result, FAILED)
 
 
 def test_a_provider_error_is_a_crash() -> None:

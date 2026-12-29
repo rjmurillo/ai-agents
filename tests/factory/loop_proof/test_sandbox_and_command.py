@@ -125,15 +125,44 @@ def test_the_git_of_the_store_has_no_variable_of_the_host(
     check_flag("host-secret" in shown, "the host variable", expected=False)
 
 
-def test_a_commit_that_went_around_the_hook_is_seen(box: Sandbox) -> None:
-    def strays() -> tuple[str, ...]:
-        return Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x"))._strays()
+AROUND = """
+set -e
+git() { command git --git-dir "$0" -c user.name=a -c user.email=a@example.invalid "$@"; }
+old=$(git rev-parse main)
+new=$(git commit-tree -m x -p main main^{tree})
+"""
 
-    check_equal(strays(), ())
-    command = f"git --git-dir {ORIGIN} -c user.name=a -c user.email=a@example.invalid"
-    planted = f"{command} commit-tree -m x -p main main^{{tree}}"
-    box.check(["sh", "-c", f"{command} update-ref refs/heads/main $({planted})"], JAIL_HOME)
-    check_equal(strays(), (box.store().sha("main"),))
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        'git update-ref refs/heads/main "$new"',
+        'git update-ref refs/heads/main "$new"; git update-ref "refs/replace/$new" "$old"',
+        'git update-ref refs/heads/main "$new"; echo "$new" > "$0/shallow"',
+        "git update-ref -d refs/heads/main",
+        'echo broken > "$0/refs/heads/main"',
+    ],
+)
+def test_a_change_of_main_past_the_hook_is_seen(box: Sandbox, script: str) -> None:
+    def intact() -> bool:
+        return Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x")).main_intact()
+
+    check_flag(intact(), "main", expected=True)
+    box.check(["bash", "-c", AROUND + script, ORIGIN], JAIL_HOME)
+    check_flag(intact(), "main", expected=False)
+
+
+def test_the_recorded_merges_leave_main_intact(box: Sandbox) -> None:
+    with box.github() as store:
+        for name in ("a", "b"):
+            make = 'new=$(git commit-tree -m x -p main "$(git mktree </dev/null)")'
+            push = f'git update-ref refs/heads/{name} "$new"'
+            box.check(["bash", "-c", f"{AROUND}\n{make}\n{push}", ORIGIN], JAIL_HOME)
+            store.merge(store.open_pull(name, "", [], name, "main"))
+        store.save()
+    reader = Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x"))
+    check_equal(len(reader.items), 2)
+    check_flag(reader.main_intact(), "main", expected=True)
 
 
 def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> None:
@@ -230,8 +259,9 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "DOCS", docs)
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
     monkeypatch.setattr(command, "run", nothing)
-    for read in ("_commits", "_strays"):
-        monkeypatch.setattr(f"scripts.factory.loop_proof.evidence.Reader.{read}", lambda _: ())
+    reader = "scripts.factory.loop_proof.evidence.Reader"
+    monkeypatch.setattr(f"{reader}._commits", lambda _: ())
+    monkeypatch.setattr(f"{reader}.main_intact", lambda _: True)
     monkeypatch.setattr(agents, "gateway", dict)
     return docs / "runs"
 
@@ -244,6 +274,18 @@ def test_each_run_has_a_record_and_leaves_no_files(quiet: Path, tmp_path: Path) 
         sorted(p.name for p in quiet.iterdir()), [f"rare-noise-{n}.json" for n in (1, 2, 3)]
     )
     check_equal(list((tmp_path / "scratch").iterdir()), [])
+
+
+def test_a_run_that_nobody_can_read_has_a_failed_record(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: Reader) -> bool:
+        raise ServiceError(422, "not a git repository")
+
+    monkeypatch.setattr("scripts.factory.loop_proof.evidence.Reader.main_intact", broken)
+    check_equal(command.main(["run", "--repeats", "1"]), 1)
+    row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
+    check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["not a git repository"]))
 
 
 def test_the_report_fails_on_a_failed_run(quiet: Path, capsys: pytest.CaptureFixture[str]) -> None:

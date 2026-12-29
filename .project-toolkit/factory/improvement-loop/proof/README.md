@@ -58,7 +58,8 @@ holds the checks of each case. Both were committed before the first counted run.
 - A run **passes** when every check of its case holds. All checks read the state of the fake
   GitHub, the git history, the ledger records, or the transcripts. None reads the opinion of an
   agent about its own work.
-- A run **crashed** when the model provider or the harness stopped it. A crashed run is kept,
+- A run **crashed** when the model provider or the harness stopped it. A run whose files nobody can
+  read is a failed run. A crashed run is kept,
   shown, and replaced by one more run. A loop agent that reaches its limit of 5 hours is a failed
   run, not a crash.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
@@ -72,8 +73,8 @@ The jail has no network after the installation. The model gateway is its one way
 relay on a unix socket. `gh` is a client of the fake GitHub, and git over https reaches only the
 local origin. The jail does not mount the home directory, the host sockets, or this repository.
 The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
-write a branch file of the origin by hand, so every case checks that `main` holds only the import
-and the recorded merges. Host programs do not run on files that an agent could change: git and
+write a branch file of the origin by hand, so every case checks that `main` is the last merge that
+the fake GitHub recorded. A run that fails this check is a failed run, never a crash. Host programs do not run on files that an agent could change: git and
 `jq` run in a jail too. Each run has its own package cache.
 
 ## What this does not prove
