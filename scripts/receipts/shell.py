@@ -18,6 +18,9 @@ _HEREDOC_OPEN = re.compile(r"<<-?[ \t]{0,8}(['\"]?)([A-Za-z_][A-Za-z0-9_]{0,60})
 _REDIRECT = re.compile(r"(?:&|\d)?>{1,2}\|?(?:&\d|&-)?")
 _DURATION = re.compile(r"\d{1,9}(?:\.\d{1,3})?[smhd]?")
 _INTERPRETER = re.compile(r"(?:python|pypy)(?:\d(?:\.\d{1,2})?)?")
+# Shell words that a command can follow in the same segment. ``!`` turns the exit status
+# around, so it stays: a command behind it is not known.
+_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{"}
 _WRAPPERS = {
     "timeout": 1,
     "flock": 1,
@@ -297,6 +300,8 @@ def _unwrap(words: list[str]) -> list[str]:
 def _after_wrapper(words: list[str], index: int) -> int | None:
     """The index after one wrapper, or ``None`` when no wrapper starts here."""
     name = posixpath.basename(words[index])
+    if words[index] in _KEYWORDS:
+        return index + 1
     following = words[index + 1] if index + 1 < len(words) else ""
     if name in _RUNNERS and following == "run":
         return _skip_flags(words, index + 2)

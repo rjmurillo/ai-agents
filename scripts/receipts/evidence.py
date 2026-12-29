@@ -15,8 +15,6 @@ READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebF
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
 
-_SOURCE_CODE = (".py", ".pyi", ".ts", ".tsx", ".js", ".mjs", ".cs", ".go", ".rs", ".sh", ".ps1")
-
 
 class Evidence:
     """Lazy facts about one call. Every fact comes from output, never arguments."""
@@ -45,9 +43,7 @@ class Evidence:
     def rows(self) -> list[str]:
         """The output lines, without the ones that can be the command's own words."""
         own = speech.together(
-            speech.spoken(segment, self.call.command)
-            for segment in self.segments
-            if self._shown_files or not speech.to_a_file(segment)
+            speech.spoken(segment, self.call.command) for segment in self.segments
         )
         if own is None:
             return []
@@ -65,8 +61,8 @@ class Evidence:
 
     @cached_property
     def totals(self) -> list[outputs.TestTotal]:
-        """Every test-run total in the output."""
-        return [] if self.mixes_older_file else outputs.run_totals(self.rows)
+        """Every test-run total in the output, when only a test command can have made it."""
+        return outputs.run_totals(self.rows) if self.one_source else []
 
     @cached_property
     def test_segments(self) -> list[shell.Segment]:
@@ -217,16 +213,18 @@ class Evidence:
         return {path for segment in self.segments for path in _shown_by(segment)}
 
     @property
-    def mixes_older_file(self) -> bool:
-        """Whether the output can hold the result of a command and of an older file.
+    def one_source(self) -> bool:
+        """Whether the runs of this call, or one file, are the only source of a result line.
 
-        No total then says which of the two it comes from. Source code holds no results.
+        A command that is not known to be quiet can show an older result, so it counts as a
+        second source.
         """
-        shown = {path for path in self._shown_files if not path.endswith(_SOURCE_CODE)}
         if self.reads_text:
-            return len(shown) > 1
+            return len(self._shown_files) < 2
         named = {target for segment in self.segments for target in _targets(segment)}
-        return not shown <= self.written_files | named
+        runs = [*self.test_segments, *self.build_segments]
+        quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
+        return quiet and self._shown_files <= self.written_files | named
 
     @cached_property
     def _logs_default_branch(self) -> bool:
@@ -270,7 +268,7 @@ def _shown_by(segment: shell.Segment) -> set[str]:
     if segment.program not in commands.SHOWS_FILES:
         return set()
     words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
-    if segment.program in commands.TAKES_PATTERN:
+    if segment.program in commands.TAKES_PATTERN and not commands.has_pattern_flag(segment):
         words = words[1:]
     return {shell.resolve(word, segment.cwd) or word for word in words}
 

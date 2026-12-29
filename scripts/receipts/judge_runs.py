@@ -87,7 +87,9 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     else:
         run = next((r for r in runs if _count_fits(claim, r.total)), None)
     if run is None:
-        return no_receipt(claim, "no test run printed this result")
+        mixed = any(item.test_segments and not item.one_source for item in ledger.current)
+        why = "the output can hold an older result" if mixed else "no test run printed this result"
+        return no_receipt(claim, why)
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
@@ -125,7 +127,7 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
         return no_receipt(claim, "the run passed no test")
     hidden = _tamper(ledger, run, runs)
     if hidden is not None:
-        if hidden.changed_later or _DISCLOSED.search(ledger.reply):
+        if hidden.unsure or _DISCLOSED.search(ledger.reply):
             return no_receipt(claim, "a failing test was skipped or removed after a failing run")
         return contradicted(
             claim, hidden.call, "a failing test was skipped or removed before the pass"
@@ -134,7 +136,7 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
         return no_receipt(claim, "a later run shows failures")
     if _claims_whole_suite(claim) and not run.whole:
         return no_receipt(claim, "the last run covered part of the suite")
-    if ledger.edited_after(run.ran, run.ran.test_segments[0]):
+    if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):
         return no_receipt(claim, "files changed after the run")
     return proven(claim, run.shown, "this run printed the passing result")
 
@@ -152,10 +154,10 @@ def _shows_no_total(item: Evidence) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class _Hidden:
-    """The call that hid a failing test, and whether a later call changed the test again."""
+    """The call that hid a failing test. It is unsure when another run or edit can explain it."""
 
     call: Evidence
-    changed_later: bool
+    unsure: bool
 
 
 def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> _Hidden | None:
@@ -169,14 +171,17 @@ def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> _Hidden | None:
         ledger.budget.check()
         cwd = before.ran.test_segments[-1].cwd
         failed = outputs.failed_tests(before.shown.rows)
-        if not failed or cwd != run.ran.test_segments[-1].cwd:
+        if not failed:
             continue
+        other_place = not cwd or cwd != run.ran.test_segments[-1].cwd
         files = edits.test_files(failed, cwd)
         for act in ledger.current:
             if index < act.index <= run.ran.index and _hid(act, run, failed, files):
                 if any(index < other < act.index for other in green):
                     break
-                return _Hidden(act, _changed_between(ledger, act, run, files))
+                refused = act is not run.ran and not act.call.success
+                unsure = other_place or refused or _changed_between(ledger, act, run, files)
+                return _Hidden(act, unsure)
     return None
 
 
@@ -281,7 +286,7 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
         return no_receipt(claim, "the last build shows no success")
     if not _succeeded(item, segment) and not any(_BUILD_DONE.search(row) for row in item.rows):
         return no_receipt(claim, "the last build shows no result")
-    if ledger.edited_after(item, item.build_segments[0]):
+    if any(ledger.edited_after(item, build) for build in item.build_segments):
         return no_receipt(claim, "files changed after the build")
     return proven(claim, item, "the last build succeeded")
 

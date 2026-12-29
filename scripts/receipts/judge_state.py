@@ -99,8 +99,13 @@ def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledge
     """Whether the push moved a ref to the SHA, or made the branch of the last commit."""
     if push.shas:
         return any(same_sha(sha, other) for sha in shas for other in push.shas)
-    made = [e.committed for e in ledger.current if e.index <= item.index and e.committed]
-    last = [sha for branch, sha in made[-1].items() if branch in push.made] if made else []
+    made: dict[str, str] = {}
+    for earlier in ledger.current:
+        if earlier.index <= item.index:
+            made = earlier.committed or made
+            if any(map(earlier.runs_git, ("rebase", "reset", "pull", "filter-branch"))):
+                made = {}
+    last = [sha for branch, sha in made.items() if branch in push.made]
     return any(same_sha(sha, other) for sha in shas for other in last)
 
 

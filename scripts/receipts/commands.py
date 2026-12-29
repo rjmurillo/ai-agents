@@ -139,9 +139,86 @@ _PRINTS_IDS = {
 _PRINTS_SUBJECTS = {"log", "show", "reflog", "branch", "reset", "checkout", "switch", "rev-list"}
 _DEFAULT_BRANCH = {"origin/main", "origin/master", "origin/HEAD"}
 _ONE_REF_FLAG = re.compile(
-    r"-\d{1,6}|-n\d{0,6}|-i|--(?:oneline|max-count|format|pretty|grep|since|after|until|before"
-    r"|author|first-parent|merges|no-merges|decorate|no-decorate|date|abbrev-commit|no-color)"
+    r"-\d{1,6}|-n\d{0,6}|-i|--(?:oneline|first-parent|merges|no-merges|no-decorate|abbrev-commit"
+    r"|no-color|decorate(?:=\w{1,9})?|(?:max-count|grep|since|after|until|before|author|date)=.*"
+    # A format with text of its own can print a merge row that no commit has.
+    r"|(?:format|pretty)=(?:oneline|t?(?:format:)?(?:%[hHs]|%[ac][dnrsIt]|[^%\w#])*))"
 )
+_PATTERN_FLAG = re.compile(r"-[a-zA-Z]{0,6}[ef].*|--(?:regexp|file|expression|from-file)(?:=.*)?")
+# Programs that print no result line of an older run. Every other one counts as a source.
+_QUIET = {
+    ":",
+    "[",
+    "black",
+    "cd",
+    "chmod",
+    "cmp",
+    "command",
+    "cp",
+    "cut",
+    "date",
+    "df",
+    "done",
+    "echo",
+    "exit",
+    "export",
+    "false",
+    "fi",
+    "for",
+    "isort",
+    "kill",
+    "ln",
+    "ls",
+    "mkdir",
+    "mktemp",
+    "mv",
+    "mypy",
+    "printf",
+    "pgrep",
+    "pkill",
+    "ps",
+    "pwd",
+    "rm",
+    "ruff",
+    "set",
+    "sleep",
+    "source",
+    "sort",
+    "tee",
+    "test",
+    "touch",
+    "tr",
+    "trash",
+    "true",
+    "ulimit",
+    "uniq",
+    "unset",
+    "uptime",
+    "wait",
+    "wc",
+    "}",
+}
+_STARTS_PROCESS = re.compile(r"subprocess|\bos\.|\bpty\b|\bexec|\beval|import_module|runpy")
+_ONE_LINE_ROWS = {"--oneline", "--stat", "--shortstat", "--name-only", "--name-status", "--quiet"}
+_QUIET_GIT = {
+    "add",
+    "apply",
+    "branch",
+    "checkout",
+    "commit",
+    "fetch",
+    "ls-files",
+    "merge",
+    "mv",
+    "pull",
+    "push",
+    "rebase",
+    "restore",
+    "rev-parse",
+    "rm",
+    "status",
+    "switch",
+}
 
 
 def git_verb(segment: Segment) -> str:
@@ -194,13 +271,40 @@ def lists_subjects(segment: Segment) -> bool:
 
 def logs_default_branch(segment: Segment) -> bool:
     """Whether the segment is a ``git log`` of the remote default branch and of nothing else."""
-    words = segment.argv[1:]
-    if git_verb(segment) != "log" or not all(map(_ONE_REF_FLAG.fullmatch, flags(segment))):
+    if git_verb(segment) != "log":
         return False
-    after_verb = words[words.index("log") + 1 :]
-    named = after_verb[: after_verb.index("--")] if "--" in after_verb else after_verb
-    refs = [word for word in named if not word.startswith("-") and not word.isdecimal()]
-    return len(refs) == 1 and refs[0].rsplit("..", 1)[-1] in _DEFAULT_BRANCH
+    words = segment.argv[segment.argv.index("log") + 1 :]
+    words = words[: words.index("--")] if "--" in words else words
+    options = [word for word in words if word.startswith("-")]
+    pairs = zip(["", *words], words, strict=False)
+    refs = [word for before, word in pairs if not word.startswith("-") and before != "-n"]
+    known = all(map(_ONE_REF_FLAG.fullmatch, options))
+    return known and len(refs) == 1 and refs[0].rsplit("..", 1)[-1] in _DEFAULT_BRANCH
+
+
+def has_pattern_flag(segment: Segment) -> bool:
+    """Whether a flag gives the pattern, so that the first plain word is a file."""
+    return any(map(_PATTERN_FLAG.fullmatch, segment.argv[1:]))
+
+
+def shows_no_result(segment: Segment) -> bool:
+    """Whether the segment prints no result line, or only one from its input or its files."""
+    verb = git_verb(segment)
+    listed = verb in {"diff", "log"} and bool(flags(segment) & _ONE_LINE_ROWS)
+    if not segment.argv or listed or verb in _QUIET_GIT:
+        return True
+    return segment.program in _QUIET | SHOWS_FILES or _only_computes(segment)
+
+
+def _only_computes(segment: Segment) -> bool:
+    """Whether this is Python code in the command itself that starts no other process.
+
+    ``speech`` reads such code for print calls, so its own output is known.
+    """
+    argv = segment.argv
+    code = segment.heredoc or (argv[2] if argv[1:2] == ["-c"] and len(argv) > 2 else "")
+    python = segment.program.startswith("python")
+    return python and bool(code) and _STARTS_PROCESS.search(code) is None
 
 
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:

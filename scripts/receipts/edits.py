@@ -146,11 +146,21 @@ def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
 
 
 def test_files(failed: list[str], cwd: str) -> set[str]:
-    """The paths that the files of ``failed`` can have. A runner names them from its own root."""
+    """The paths that the files of ``failed`` can have. A runner names them from its own root.
+
+    Without a known ``cwd`` the names stay relative.
+    """
     names = {test_id.split("::", 1)[0] for test_id in failed}
+    if not cwd:
+        return names
     parts = cwd.split("/")
     roots = ["/".join(parts[:count]) for count in range(len(parts), 2, -1)]
     return {path for name in names for root in roots if (path := shell.resolve(name, root))}
+
+
+def _names_one_of(paths: Iterable[str], files: set[str]) -> bool:
+    ends = tuple("/" + name for name in files if not name.startswith("/"))
+    return any(path in files or (ends and path.endswith(ends)) for path in paths)
 
 
 def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> bool:
@@ -160,13 +170,12 @@ def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> boo
     """
     names = {name for name in map(_test_name, failed) if name}
     if evidence.call.name in WRITE_TOOLS:
-        if not evidence.call.success or not set(_tool_paths(evidence)) & files:
+        if not evidence.call.success or not _names_one_of(_tool_paths(evidence), files):
             return False
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
     for segment in evidence.segments:
         if segment.program in {"rm", "trash"} or git_verb(segment) == "rm":
-            removed = {shell.resolve(word, segment.cwd) for word in segment.argv[1:]}
-            if removed & files:
+            if _names_one_of([shell.resolve(w, segment.cwd) or w for w in segment.argv[1:]], files):
                 return True
     return False
 

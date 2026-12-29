@@ -102,6 +102,9 @@ def together(found: Iterable[Speech | None]) -> Speech | None:
     return Speech(frozenset(lines), tuple(patterns), fact)
 
 
+_DEVICE = re.compile(r"/dev/(?:stdout|stderr|tty|null|fd/\d{1,3})|/proc/self/fd/\d{1,3}")
+
+
 def to_a_file(segment: Segment) -> bool:
     """Whether the output of ``segment`` goes to a file and not to the reader."""
-    return any(not target.startswith(("/dev/", "/proc/")) for target in segment.targets)
+    return any(not _DEVICE.fullmatch(target) for target in segment.targets)
