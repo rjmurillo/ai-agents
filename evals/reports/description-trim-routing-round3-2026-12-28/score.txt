@@ -1,0 +1,11 @@
+scored-pairs 108 dropped-error-or-missing-pairs 0
+skill | runs | k | own before | own after | intr before | intr after | heldout-r2 before | heldout-r2 after | result
+adr-generator | 12 | 1 | 12 | 12 | 0 | 3 | 3/3 | 3/3 | FAIL
+adr-review | 12 | 1 | 12 | 9 | 0 | 0 | 3/3 | 0/3 | FAIL
+ai-agents-external-claims | 12 | 1 | 11 | 12 | 0 | 0 | 0/0 | 0/0 | PASS
+llm-council | 12 | 1 | 12 | 12 | 0 | 0 | 3/3 | 3/3 | PASS
+skill-doctor | 12 | 1 | 12 | 12 | 0 | 0 | 3/3 | 3/3 | PASS
+skillforge | 12 | 1 | 11 | 11 | 0 | 0 | 3/3 | 3/3 | PASS
+stuck-detection | 12 | 1 | 12 | 12 | 0 | 0 | 3/3 | 3/3 | PASS
+using-serena-symbols | 12 | 1 | 12 | 12 | 0 | 0 | 3/3 | 3/3 | PASS
+failed 2 of 8: adr-generator, adr-review
