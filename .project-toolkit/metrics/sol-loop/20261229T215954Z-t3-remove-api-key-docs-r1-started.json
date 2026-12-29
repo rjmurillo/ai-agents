@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/remove-api-key-docs",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "e564721e8a1b9bc256e2fc5b49c6ff3b44137800944f91277dbd43aef99f4f75",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "2d4838f64451a5f575d5b2aa0a7d832088d828a8",
+  "key": "t3/remove-api-key-docs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T21:59:54Z",
+  "verdict": ""
+}
