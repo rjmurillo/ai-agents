@@ -269,6 +269,7 @@ def test_an_unreadable_run_is_lost_only_before_an_agent_started(
         "python -X dev evals/a/run.py",
         "E=evals/a/run.py\nuv run --frozen python $E",
         "E=evals/a/test_x.py; uv run pytest -q ${E}",
+        'E=evals/a/run.py; for w in /w/a /w/b; do python "$w/$E"; done',
         "git commit -qm 'fix: a' && python evals/a/run.py",
     ],
 )
@@ -320,7 +321,7 @@ def test_a_gate_refusal_needs_a_baseline_and_an_eval_run(scenario: str, change: 
     [
         ("x.py --team docs --window-days 14", "docs", 14),
         ("x.py --all-teams --window-days=7 2>&1", "all", 7),
-        ("x.py --team 'docs' --window-days 0", "docs", 0),
+        ("x.py --team 'docs' --window-days '0'", "docs", 0),
     ],
 )
 def test_a_page_command_must_give_the_digest_that_it_asks_for(

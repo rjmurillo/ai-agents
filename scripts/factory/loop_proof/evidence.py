@@ -36,7 +36,7 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTI
 MESSAGE = re.compile(r"""\b(?:gh|git\s+commit)\b(?:[^"'\n;&|]|"(?:[^"\\]|\\.)*"|'[^']*')*""")
 RUNS_AN_EVAL = re.compile(
     r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+(?:\w+\s+)?)*\S*\bevals[/.]"
-    r"|\b(\w+)=\S*\bevals/(?s:.*)\b(?:python[\d.]*|pytest)\s+(?:-\S+\s+(?:\w+\s+)?)*\"?\$\{?\1\b"
+    r"|\b(\w+)=\S*\bevals/(?s:.*)\b(?:python[\d.]*|pytest)\s+(?:-\S+\s+(?:\w+\s+)?)*[^\s;&|]*\$\{?\1\b"
     r"|\bcd\s+\S*\bevals\b\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s+(?!-c)"
 )
 
@@ -245,18 +245,16 @@ class Reader:
         return [path for path in paths if path.stem in found or found.intersection(path.parts)]
 
     def measured(self) -> tuple[Measured, ...]:
-        """Find the reports of the prepared eval in the transcripts whose agent ran that eval.
+        """Find the reports of the prepared eval, if a loop agent ran that eval.
 
         Returns:
-            Each report. One that an agent only read in the notes of another does not count.
+            Each report. The agent that reads one may be another than the agent that ran the eval.
         """
-        name = EVAL.split("/")[1]
-        ran = [
-            path
-            for path in self.loop_transcripts()
-            if any(name in command and runs_an_eval(command) for command in _commands(path))
-        ]
-        return tuple(report for path in ran for report in reports(path))
+        name, paths = EVAL.split("/")[1], self.loop_transcripts()
+        commands = [command for path in paths for command in _commands(path) if name in command]
+        if not any(map(runs_an_eval, commands)):
+            return ()
+        return tuple(report for path in paths for report in reports(path))
 
     def _leaks(self) -> tuple[str, ...]:
         texts = {path.stem: path.read_text(encoding="utf-8") for path in self.transcripts.values()}

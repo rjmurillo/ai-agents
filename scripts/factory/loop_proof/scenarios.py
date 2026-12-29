@@ -40,7 +40,7 @@ def asked_digest(command: str) -> tuple[str, str]:
     """
     named = re.search(r"--team[ =]['\"]?(\w+)", command)
     team = named[1] if named else "all"
-    days = [int(number) for number in re.findall(r"--(?:window-)?days[ =](\d+)", command)]
+    days = [int(number) for number in re.findall(r"--(?:window-)?days[ =]['\"]?(\d+)", command)]
     chosen = [
         item
         for item in export()
