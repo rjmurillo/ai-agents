@@ -1975,6 +1975,9 @@ class PowerShellParserError(ParserError):
 
 
 _PWSH_TIMEOUT_SECONDS = 60
+# The .NET host prints one of these when it finds no usable runtime, so
+# PowerShell never started. The exit code differs by host version and cause.
+_DOTNET_HOST_FAULT = re.compile(r"^You must install (?:or update )?\.NET\b.*", re.MULTILINE)
 
 # PowerShell resolves `using module` and `using assembly` targets while it
 # parses: it reads local files, searches PSModulePath, and on Windows opens an
@@ -2444,6 +2447,26 @@ def _neutralize_using(source: str) -> str:
     return source
 
 
+def _pwsh_exit_message(pwsh: str, returncode: int, output: str) -> str:
+    """Describe a non-zero pwsh exit, naming a launcher fault as one.
+
+    A .NET global tool shim finds its runtime through DOTNET_ROOT. Without it
+    the host fails before PowerShell starts, and its own text says to install
+    .NET, which is the wrong fix when the runtime is already present.
+
+    Returns:
+        The text for the PowerShellParserError the caller raises.
+    """
+    fault = _DOTNET_HOST_FAULT.search(output)
+    if fault is None:
+        return f"PowerShell parser exited {returncode}: {output[-500:] or 'no output'}"
+    return (
+        f"PowerShell did not start: the .NET host behind {pwsh} exited {returncode}: "
+        f"{fault.group(0).strip()} If the runtime is installed, set DOTNET_ROOT to the "
+        "directory that holds it (often ~/.dotnet). Or put a working pwsh first on PATH"
+    )
+
+
 def _run_pwsh_counter(source: str) -> dict[str, Any]:
     """Run PowerShell's own parser over *source* and return its JSON result.
 
@@ -2483,10 +2506,8 @@ def _run_pwsh_counter(source: str) -> dict[str, Any]:
     except OSError as exc:
         raise PowerShellParserError(f"PowerShell parser failed to start: {exc}") from exc
     if result.returncode != 0:
-        detail = (result.stderr or result.stdout).strip()[-500:]
-        raise PowerShellParserError(
-            f"PowerShell parser exited {result.returncode}: {detail or 'no output'}"
-        )
+        output = (result.stderr or result.stdout).strip()
+        raise PowerShellParserError(_pwsh_exit_message(pwsh, result.returncode, output))
     try:
         parsed = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
