@@ -202,11 +202,12 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
 
         base = outcomes("base", scenario, ())
         fixed = outcomes("all", scenario, scenario.parts)
-        for part in scenario.parts if len(scenario.parts) > 1 else ():
-            alone = outcomes(str(part.issue), scenario._replace(parts=(part,)), (part,))
+        if len(scenario.parts) > 1:
+            alone: dict[str, str] = {}
+            for part in scenario.parts:
+                alone |= outcomes(str(part.issue), scenario._replace(parts=(part,)), (part,))
             fixed = {
-                name: alone[name] if outcome == rules.PASSED and name in alone else outcome
-                for name, outcome in fixed.items()
+                name: alone.get(name, "no result") for name in fixed if fixed[name] == rules.PASSED
             }
     if not fixed:
         message = f"the tests of {scenario.id} give no results with the fix on this host"

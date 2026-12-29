@@ -229,12 +229,13 @@ def test_a_queue_check_finds_the_tests_of_each_fix(queue: Lab) -> None:
     expect_equal(set(found), set(queue.scenario.tests))
 
 
+@pytest.mark.parametrize("alone", [{"t::a": "failed"}, {}], ids=["fails", "no-result"])
 def test_a_test_that_needs_the_fix_of_another_issue_is_not_found(
-    queue: Lab, monkeypatch: pytest.MonkeyPatch
+    queue: Lab, monkeypatch: pytest.MonkeyPatch, alone: dict[str, str]
 ) -> None:
     # The launch base, all fixes, the first fix alone, and the second one alone.
     both = {"t::a": "pass", "t::b": "pass"}
-    runs = iter([{}, both, {"t::a": "failed"}, {"t::b": "pass"}])
+    runs = iter([{}, both, alone, {"t::b": "pass"}])
     monkeypatch.setattr(grade_module, "run_tests", lambda *_: next(runs))
     found = scenario_tests(queue.scenario, VENV, queue.repo)
     expect_equal(found, {"t::b": "no result at the launch base"})
