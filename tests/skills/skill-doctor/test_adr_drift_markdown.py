@@ -42,8 +42,9 @@ def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
         ("a <!-- x --> b <!-- y --> c", "a  b  c"),
         ("Write `<!--` then `-->` here", "Write `<!--` then `-->` here"),
         ("An unclosed <!-- stays text", "An unclosed <!-- stays text"),
+        ("a <!-- [old](ADR-009-a.md) ` --> `b", "a  `b"),
     ],
-    ids=["one", "two", "code-span", "unclosed"],
+    ids=["one", "two", "code-span", "unclosed", "backtick-inside"],
 )
 def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, live):
     expect_equal(_live(line, "after"), [live, "after"])
@@ -106,6 +107,8 @@ def test_a_flow_list_over_several_lines_keeps_the_frontmatter():
         (["Status: Accepted", "", "## Status codes", "", "Deprecated ones: 410."], "accepted"),
         (["Status: Proposed", "", "## Status: ##", "", "Accepted"], "accepted"),
         (["## Status and date", "", "Accepted"], "accepted"),
+        (["Status: Draft", "## Status codes", "410", "## Status", "Accepted"], "accepted"),
+        (["Status: Draft", "## Status", "## Status codes", "Rejected ones: 410"], "draft"),
     ],
     ids=[
         "section-wins",
@@ -116,6 +119,8 @@ def test_a_flow_list_over_several_lines_keeps_the_frontmatter():
         "other-topic",
         "closed-heading",
         "longer-heading-only",
+        "other-topic-first",
+        "other-topic-after-empty-section",
     ],
 )
 def test_a_status_section_wins_over_an_inline_status(lines, status):

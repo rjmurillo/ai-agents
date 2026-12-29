@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7748-skill-doctor-adr-notes",
+  "completes": "20261228T235915Z-fix-7748-skill-doctor-adr-notes-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "1f2e20c370700f59fa640d7cb687a3785b5a14c9dbb2943d0195f9eb4f61378a",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A backtick inside a same-line HTML comment can pair with a backtick after the comment and hide the closing `-->` from the parser. The scan then checks links inside the comment",
+      "evidence": "_cut_closed_comments finds the closer in the line itself; test case backtick-inside fails without the fix",
+      "file": "src/claude/skills/skill-doctor/scripts/adr_text.py",
+      "fix": "use code spans to decide whether <!-- opens a comment, then find its closer in the original text.",
+      "id": "S1",
+      "line": 173,
+      "outcome": "fixed",
+      "repro": "pass \"Text <!-- [ADR](001-old.md) ` --> `visible\" through prose_lines and link_targets; it returns ['001-old.md']",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "An unrelated \"## Status codes\" heading stops the search before a later valid \"## Status\" section can override an inline status",
+      "evidence": "doc_status skips an unrelated Status heading; test case other-topic-first fails without the fix",
+      "file": "src/claude/skills/skill-doctor/scripts/adr_text.py",
+      "fix": "skip the unrelated heading and continue looking for an exact Status section.",
+      "id": "S2",
+      "line": 230,
+      "outcome": "fixed",
+      "repro": "doc_status({}, [\"Status: Draft\", \"## Status codes\", \"HTTP status\", \"## Status\", \"Accepted\"], 0) returns \"draft\"",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "91f8cb3fde5aedc71b951c8dbf878eccba8d7102",
+  "key": "fix/7748-skill-doctor-adr-notes",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T00:01:25Z",
+  "verdict": "CHANGES"
+}

@@ -170,7 +170,8 @@ def _cut_closed_comments(line: str) -> str:
     parts: list[str] = []
     index = 0
     while (start := masked.find("<!--", index)) >= 0:
-        end = masked.find("-->", start + 4)
+        # A backtick inside the comment opens no span, so the closer is found in the text itself.
+        end = line.find("-->", start + 4)
         if end < 0:
             break
         parts.append(line[index:start])
@@ -227,7 +228,9 @@ def doc_status(frontmatter: dict[str, Any], lines: Sequence[str], start: int) ->
     for index, (_, line) in enumerate(prose):
         if STATUS_HEADING.match(line):
             if fallback and not EXACT_STATUS_HEADING.match(line):
-                break
+                if in_section:
+                    break
+                continue
             in_section = True
             continue
         if in_section:
