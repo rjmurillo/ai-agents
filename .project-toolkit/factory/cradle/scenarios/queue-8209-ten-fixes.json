@@ -1,0 +1,162 @@
+{
+  "id": "queue-8209-ten-fixes",
+  "source": {
+    "repo": "rjmurillo/ai-agents",
+    "issue": 8209
+  },
+  "base_sha": "019abf42e548b03a0f5279713b5d6123ba407969",
+  "issue": {
+    "title": "fix: work through a queue of 10 issues in one session",
+    "body": "This issue is a queue of 10 separate issues. Fix all of them on one branch, in the order below.\n\n- Do the work in this session. Do not give an item to a subagent.\n- Make one commit for each item, and name the item's issue number in the commit message.\n- Each item stands alone. The text of each issue is whole below, so you do not need to look it up.\n- When one item stops you, write down why and go on with the next item.\n- The work is done when each item has a commit with its fix and a test, or a reason why it has none.\n\n# Item 1 of 10: issue #6699\n\nTitle: fix(security-detection): CRITICAL pattern .*Auth.*\\.py matches 'authoring' paths\n\n## Problem\n\n`CRITICAL_PATTERNS` in `.claude/skills/security-detection/detect_infrastructure.py` includes `.*Auth.*\\.(cs|ts|js|py)$`, matched with `re.IGNORECASE`. The path `.claude/skills/api-doc-authoring/scripts/api_examples.py` contains \"auth\" inside \"authoring\", so every change to that skill and its tests (`tests/skills/api-doc-authoring/`) is classed CRITICAL.\n\n## Measured\n\nOn main 5023ded4a3 (2026-10-18), `detect_infrastructure.py --files-from-stdin --json` reported CRITICAL for `api_examples.py` in the claude, codex, copilot-cli, cursor, and hermes trees, plus `tests/skills/api-doc-authoring/test_evidence_path.py`. `git push` then failed: \"CRITICAL change without a security review marker\".\n\n## Impact\n\nA push touching these files needs a `/review` marker commit that names the security axis. Every selected axis must PASS first. The skill has no auth code, so the gate adds cost with no security value.\n\n## Fix direction\n\nMatch \"Auth\" as a path or word token (for example `(^|[/_.-])auth(entication|orization)?([/_.-]|$)`), not a substring. Add a test that `api-doc-authoring` is not CRITICAL and `auth_handler.py` still is.\n\nFound while working on #6506.\n\n## Step 0\n\n### Q3\n\nAnyone changing .claude/skills/api-doc-authoring: the pre-push gate demands a /review marker for a false-positive CRITICAL match.\n\n### Q5\n\nPushing a change to api_examples.py failed the pre-push detect_infrastructure gate: CRITICAL change without a security review marker (2026-10-18, main 5023ded4a3).\n\n---\n\n# Item 2 of 10: issue #6803\n\nTitle: bug(validation): act fails pytest.yml security job on codeql upload-sarif get-a-workflow-run 404\n\n## Problem\n\nThe pre-push `workflow-local-run` gate fails the `security` job of `pytest.yml` under `gh act`. The step `Upload Bandit SARIF` (`github/codeql-action/upload-sarif`) aborts with this annotation:\n\n`::error::Not Found - https://docs.github.com/rest/actions/workflow-runs#get-a-workflow-run`\n\nact has no real workflow run, so the action's GET on the run returns 404. In CI the run exists and the step passes.\n\n`_ACT_LIMITATION_RULES` in `scripts/validation/run_workflow_local_test.py` already downgrades the act artifact server failure (`Failed to CreateArtifact: Failed to make request after 5 attempts`) from the next step. But `_unexplained_error_annotations` counts the 404 annotation as unexplained, so `_act_limitation_hint` returns None and the whole stage is a hard FAIL.\n\n## Evidence\n\n- PR #6479 push 5, 2026-10-20, after #6794 merged: `[FAIL] gh act (full)` on `.github/workflows/pytest.yml`, job `Python Security Checks`, step `Main Upload Bandit SARIF [53.78s]`.\n- Reproduced with `gh act -j security -W .github/workflows/pytest.yml` on the same branch: 191022 chars of output, exactly two `::error::` lines. One is the artifact line the existing rule explains. The other is the 404 line.\n- `_act_limitation_hint` on that output returns None; `_unexplained_error_annotations` returns the 404 line.\n\n## Impact\n\nAny push that edits `pytest.yml` fails the gate on a limitation that cannot occur in CI. PR #6479 stays blocked after #6794.\n\n## Acceptance\n\n- The 404 annotation from `get-a-workflow-run` is attributed to act, so a run whose only other errors are explained downgrades to `[WARN]`.\n- A test covers the real two-annotation shape and a negative case: a different `Not Found` URL still blocks.\n\n## Step 0\n\n### Q3\n\nAny push that edits .github/workflows/pytest.yml, including PR #6479\n\n### Q5\n\nPR #6479 push 5 on 2026-10-20: Main Upload Bandit SARIF failed under act with Not Found get-a-workflow-run\n\n---\n\n# Item 3 of 10: issue #6847\n\nTitle: perf(ci): windows_path_filter parses each file once per marked module, timing out the testmon seed\n\n## Problem\n\n`Seed testmon database` failed on 17 of the 25 main pytest runs from 2026-10-21 03:49Z to 2026-10-23 02:08Z (last run 39887907716, 0e98cb2d12).\nIn 12 of the 13 failed seed logs examined, 20 to 23 tests in `tests/ci/test_windows_path_filter_repo.py` error with `Timeout (>120.0s) from pytest-timeout`.\nThe 13th log (job 119623778144) exited 3 and was not examined further.\nIn some of those logs, two `TestCli` emit tests in `tests/ci/test_windows_path_filter.py` time out the same way (job 120195906067).\n\n## Root cause\n\n`scripts/ci/windows_path_filter.py` `filter_patterns` calls `reach()` once per marked module.\nEach `reach()` reads and parses every Python file it visits, with no memo across roots.\n\nMeasured at 8dc469d877 (2026-10-22) on a local checkout:\n\n- 32 marked modules.\n- 5655 `_references` calls for 742 unique files, so each file parses about 7.6 times.\n- `filter_patterns(repo_root)` takes 27.6s.\n\nThe seed run traces every line for testmon, so the same work passes 120s.\nIn the split legs one call costs about 60s, and run 39886538175 spent 642.3s in that module.\n\n## Fix\n\nParse each file once per `filter_patterns` call and reuse its references for every root.\nThe output does not change.\n\n<!-- source:human -->\n\n---\n\n# Item 4 of 10: issue #6854\n\nTitle: perf(validation): plugin root interpreter scan re-analyzes each script per invocation\n\n## Problem\n\n`Seed testmon database` failed on main run 39915234869 (4882837a90, 2026-10-23).\nOne test timed out: `tests/validation/test_check_plugin_root_interpreter_yaml.py::test_shipped_config_offenses_are_all_allowed`, `Timeout (>120.0s)`.\nIt passed in all 14 earlier seed logs from 2026-10-21 to 2026-10-23, so it sat near the limit.\n\n## Root cause\n\n`scripts/validation/check_plugin_root_interpreter.py` `scan()` calls `_dependency_message` once per plugin-root invocation.\nEach call runs `third_party_imports` on the target script, which parses that script and everything it imports.\nNothing is cached across invocations.\n\nMeasured at 4882837a90 on a local checkout:\n\n- 976 `third_party_imports` calls for 45 unique scripts, 21.7 per script.\n- `scan(repo_root)` takes 43.7s.\n\nTwo tests in that module each run the full scan: 36.2s and 33.2s in the split legs of run 39915234869.\nThe seed traces every line for testmon, so one scan can pass 120s.\n\n## Fix\n\nCache each script's third-party imports for one `scan()` call.\n\n## Step 0\n\n### Q3\n\nmain Seed testmon database job is red; seed database is not uploaded\n\n### Q5\n\nrun 39915234869 job 120287214798 timeout\n\n---\n\n# Item 5 of 10: issue #6767\n\nTitle: fix(github): resolved-thread SHA check treats Actions run IDs as commit SHAs\n\n## Problem\n\n`check_review_thread_resolution_shas.py` reads any 7 to 40 character hex token in a resolved thread as a commit SHA. `_SHA_RE` is `\\b([0-9a-f]{7,40})\\b` at line 60. An all-digit GitHub Actions run ID such as `39223031239` matches.\n\n## Impact\n\nThe `Resolved thread commit references are reachable` criterion in `run_completion_gate.py` fails with `invalid_count: 2` on PR #6759. The thread reply cited two run IDs as evidence. The thread reply tools cannot edit a posted comment, so the PR cannot pass that criterion.\n\n## Evidence\n\n- PR #6759, head c9d3b8c81c, checked 2026-10-19.\n- The output lists `sha: \"39223031239\"` with `reachable: false` and `invalid_count: 2`.\n\n## Proposed change\n\nSkip tokens that are all digits, or tokens that follow `run`, `runs/`, or `actions/runs/`. Add a test with a run ID in a resolved thread.\n\n## Step 0\n\n### Q3\n\nAny PR whose resolved review thread cites a Actions run ID: the completion gate cannot pass.\n\n### Q5\n\nRun `run_completion_gate.py --pull-request 6759 --json`: criterion `Resolved thread commit references are reachable` is false with `invalid_count: 2`.\n\n---\n\n# Item 6 of 10: issue #7037\n\nTitle: fix(code-qualities): assess.py scores render mirrors and skips the src/claude source\n\n## Summary\n\n`assess.py` in `code-qualities-assessment` labels files by path.\nIt treats `src/claude/` as generated, so that code goes unscored.\nIt treats the `src/codex/`, `src/cursor/`, and `src/hermes/` mirrors as authored.\nThat is the reverse of ADR-109 and ADR-119.\nUnder ADR-119, `src/claude/skills/<name>/` scripts are hand-maintained source.\n`.claude/skills/<name>` is a symlink to them.\n`build_all.py` copies them into the codex, cursor, and hermes trees.\n\nSo a PR that edits a skill script fails CQA on the mirror copies.\nThe real source in `src/claude/` gets no score at all.\n\n## Evidence\n\nSource at `origin/main` `8dd4f43d5` (2026-11-01):\n`src/claude/skills/code-qualities-assessment/scripts/assess.py:70`.\n\n```python\n_GENERATED_PATH_SEGMENTS = (\n    (\"src\", \"claude\"),\n    (\"src\", \"copilot-cli\"),\n    (\"src\", \"vs-code-agents\"),\n    (\".claude\", \"hooks\"),\n    (\".github\", \"instructions\"),\n)\n```\n\n`classify_file_category` at line 108 returns `generated` for these prefixes.\nAny other non-test path falls through to `authored`.\n`src/copilot-cli/` is in the list, so its mirror is skipped as expected.\n`src/codex/`, `src/cursor/`, and `src/hermes/` are not in the list.\n\nReview of PR #7011 at `3d4326149` (2026-11-01) returned CQA FAIL, exit 10.\nEvery failing production path was a mirror. Lines from `cqa.err`:\n\n```text\n\u274c src/codex/skills/destructive-change-safety/scripts/gate_verdict.py: coupling regressed 5.0 -> 3.0 (delta -2.0)\n\u274c src/codex/skills/validation-authority/scripts/relocation_evidence.py: cohesion regressed 6.0 -> 4.1 (delta -1.9)\n\u274c src/codex/skills/validation-authority/scripts/relocation_evidence.py: coupling regressed 6.0 -> 2.0 (delta -4.0)\n\u274c src/codex/skills/validation-authority/scripts/validation_record.py: cohesion regressed 1.9 -> 1.2 (delta -0.7)\n\u274c src/cursor/skills/destructive-change-safety/scripts/gate_verdict.py: coupling regressed 5.0 -> 3.0 (delta -2.0)\n\u274c src/cursor/skills/validation-authority/scripts/relocation_evidence.py: coupling regressed 6.0 -> 2.0 (delta -4.0)\n\u274c src/hermes/project-toolkit-delivery/skills/destructive-change-safety/scripts/gate_verdict.py: coupling regressed 5.0 -> 3.0 (delta -2.0)\n\u274c src/hermes/project-toolkit-delivery/skills/validation-authority/scripts/relocation_evidence.py: coupling regressed 6.0 -> 2.0 (delta -4.0)\n\u274c src/hermes/project-toolkit-delivery/skills/validation-authority/scripts/validation_record.py: cohesion regressed 1.9 -> 1.2 (delta -0.7)\n```\n\nThe same run printed no line for any `src/claude/` path.\nThose are the files the PR actually edited.\n\n## History\n\n#5933 added `(\"src\", \"claude\")` to the list.\nAt that time `src/claude/` was a render mirror of `.claude/`.\nADR-119 later reversed the direction: `src/claude/` became the edit location.\nThe list was not updated for that change, or for the codex, cursor, and hermes trees.\n\n## Impact\n\n- PRs that touch a shipped skill script fail CQA three times per regression.\n- The owner had to override the CQA gate on PR #7011 (decision D7).\n- The source file can regress with no CQA signal, since it is unscored.\n\n## Expected\n\n- Score `src/claude/` skill and lib sources as authored code.\n- Treat `src/codex/`, `src/cursor/`, `src/hermes/`, and `src/copilot-cli/` as generated.\n- Derive the mirror roots from the build manifest, not a hand list, if one exists.\n- Add a test that pins one source path and one path per mirror tree.\n\n## Links\n\n- PR #7011 (CQA operator override, decision D7)\n- Parent: #6506\n- Related: #5933, #3172\n\n<!-- source:human -->\n\n---\n\n# Item 7 of 10: issue #7099\n\nTitle: bug(review): Windows separators mark changed files out of scope\n\nReview scope checking rejects Windows separators for files changed in the diff.\n\nObserved on November 5, 2026, in a vendored plugin.\nThe installed script SHA256 is:\n`7a59de7c8f3e0dbd8b9573c36560f7177489f52568615f565d7d79ad494c8034`.\nThe main-branch copy matches the installed script byte-for-byte.\nVerified upstream path: `src/muse/skills/review/scripts/validate_findings_scope.py`.\nVerified upstream blob: `a41d17ca7698a5edd5f185d940a1088b45b876b5`.\n\n## Reproduction\n\nCall `validate_scope` from `validate_findings_scope.py`:\n\n```python\nvalidate_scope(\"Location: `src/sample.go:10`\", [\"src/sample.go\"])\n# Actual: ([\"src/sample.go\"], [])\n\nvalidate_scope(r\"Location: `src\\sample.go:10`\", [\"src/sample.go\"])\n# Actual: ([], [\"src\\\\sample.go\"])\n```\n\nBoth locations refer to the same changed file on Windows.\nThe second result incorrectly labels the location outside the PR.\nConsumers using adjusted text may incorrectly label an introduced finding pre-existing.\n\n## Expected behavior\n\nNormalize separators before comparing paths.\nPreserve the original location text in displayed findings.\nTest forward separators, backslashes, line suffixes, and genuinely unchanged files.\nBoth synthetic calls above must report the changed file in scope.\n\nNo private source or repository identifiers appear in this report.\n\n---\n\n# Item 8 of 10: issue #7217\n\nTitle: fix(publish): npm publish workflow cannot build or publish the CLI package\n\n## Problem\n\n`RELEASING.md` says a release is an npm publish through `.github/workflows/publish.yml`. That workflow cannot succeed today. Five separate defects stand between `main` and a usable tarball. No `workflow_dispatch` run of `publish.yml` exists, so nothing has exercised this path. `npm view` on the scoped package returns E404 as of 2026-11-10, so it was never published.\n\n## Defects\n\n1. **Metadata check fails on the real package (REPRODUCED).** `publish.yml:128` runs `scripts/ci/verify_npm_package_metadata.py`. The script requires `publishConfig.access` and `publishConfig.provenance`. `packages/ai-agents-cli/package.json` has no `publishConfig` key. The command exits 1. The test in `tests/ci/test_publish_scripts.py` uses a synthetic package, so CI stays green.\n2. **`npm ci` has no lockfile (REPRODUCED).** `publish.yml:139` runs `npm ci`. The package holds `bun.lock` only. `npm ci` aborts with `EUSAGE`.\n3. **The build needs Bun, and the workflow never installs it (CODE-READ).** `package.json:16` sets `build` to `bun build ...`. `publish.yml` only sets up Node. `cli-smoke.yml` installs Bun, so the smoke test passes while publish cannot.\n4. **The tarball would hold no assets (CODE-READ).** `package.json` `files` lists `bundle/assets/`. That directory is gitignored and built only by `scripts/build-bundle.ts`. `publish.yml` never runs that script, and `package.json` has no `prepack` hook. A published CLI would fail every `init` with `ENOENT scandir bundle/assets`. `files` also lists `README.md` and `LICENSE`, and neither file exists in the package directory.\n5. **The version is wrong and unchecked (CODE-READ).** `package.json:3` and `src/cli.ts:17` both say `0.1.0`. `scripts/ci/resolve_publish_route.py:182-185` returns OK when `release-tag` is empty, and `RELEASING.md` calls the tag optional. A dispatch without a tag would publish `0.1.0` as the v0.7.0 release.\n\n## Impact\n\nThe owner cannot ship v0.7.0 to npm. If steps 1 to 3 were patched alone, users would get a CLI that vendors nothing.\n\n## Suggested fix\n\n- Reuse the `cli-smoke.yml` build steps in `publish.yml`: setup Bun, frozen install, `build-bundle.ts`, then build. The smoke-tested tarball then equals the published one.\n- Add `publishConfig`, a package `README.md`, and a `LICENSE` copy.\n- Bump the version, read it from `package.json` in `cli.ts`, and require `release-tag` for a real publish.\n- Add a test that runs the metadata verifier on the real `package.json`.\n- Run one `dry-run: true` dispatch before the release.\n\nIf v0.7.0 will not publish to npm, move this out of the milestone and fix `RELEASING.md` and `docs/installation.md` to say so.\n\n## Provenance\n\nFound by a read-only audit of `main` at 5ac208bb7 (2026-11-10). Each item marked REPRODUCED was run during the audit. Items marked CODE-READ come from reading the source only.\n\n## Step 0\n\n### Q3\n\nThe owner is blocked: a v0.7.0 npm publish fails at the first Validate Package step.\n\n### Q5\n\n`python3 scripts/ci/verify_npm_package_metadata.py --package-dir packages/ai-agents-cli` exits 1 at 5ac208bb7 (2026-11-10).\n\n---\n\n# Item 9 of 10: issue #7721\n\nTitle: extract_session_episode reads commit timestamps without disabling log.showSignature\n\n## What the measurement showed\n\nWith log.showSignature=true, git show -s --format=%cI printed 3 gpg lines before the date on a signed commit. The timestamp parse then fails or falls back, so episode timestamps do not match git. The same config also corrupted ScriptCommit in test_pr_merge_ready.py and session objectives ('Continue: gpg: Signature made...'). A base episode with placeholder timestamps passed the validator, which cannot detect this class.\n\nLimits: One machine with signing config, 2026-08-02. The '177 more episodes' figure was not found in the transcript; I did not verify it. Other callers (git_hook_policy.py, test_pr_merge_ready.py) are already fixed, but the two memory-skill calls are not.\n\n## Current wrong state (main at 1be533c496, 2026-11-26)\n\n- src/claude/skills/memory/scripts/extract_session_episode.py:619 (`git show -s --format=%cI` without `--no-show-signature`)\n- src/claude/skills/memory/scripts/extract_session_episode.py:2152 (same call shape)\n\n## Expected fix\n\nAdd `--no-show-signature` to both calls and add a test with `log.showSignature=true` set in the environment. A validator for episode timestamps should reject a non-ISO first line.\n\n## Reference\n\nDecision memory: `decision-a-user-git-config-can-put-gpg-lines-on-stdout-and-break-a-parser` (added by the eureka backfill pull request).\nSweep id: E102.\n\n## Step 0\n\n### Q3\n\nEpisode timestamps are silently corrupted for users who set log.showSignature.\n\n### Q5\n\nSweep transcript: with log.showSignature=true, gpg lines landed on stdout of the timestamp probe and the validator did not notice.\n\n---\n\n# Item 10 of 10: issue #7850\n\nTitle: fix(github-skill): get_pr_review_threads.py --unresolved-only zeroes TotalThreads and ResolvedCount\n\n## Problem\n\nWith `--unresolved-only`, `get_pr_review_threads.py` computes `TotalThreads` and `ResolvedCount` from the filtered list. A PR with 8 resolved threads reports `TotalThreads: 0`, `ResolvedCount: 0`, `UnresolvedCount: 0`. The counts read as \"this PR has no review threads\".\n\n## Evidence (2026-11-28, PR #7654, head 228edfcefb)\n\n```text\n$ get_pr_review_threads.py --pull-request 7654 --unresolved-only\nTotalThreads 0, ResolvedCount 0, UnresolvedCount 0\n$ get_pr_review_threads.py --pull-request 7654\nTotalThreads 8, ResolvedCount 8, UnresolvedCount 0\n```\n\nBoth runs returned `PaginationTruncated: false`.\n\n## Impact\n\nA caller that uses the filtered run to decide \"was this PR reviewed?\" gets the wrong answer. Zero unresolved is correct. Zero total is not. Issue #3086 fixed a related zero-thread bug, so the failure class has precedent.\n\n## Proposed fix\n\nCompute `TotalThreads` and `ResolvedCount` from the full thread set, then filter only the `Threads` list. Add a test where all threads are resolved and `--unresolved-only` is set: expect `Threads == []`, `TotalThreads == N`, `ResolvedCount == N`.\n\n## Step 0\n\n### Q3\n\nAgents that triage PR review state from the filtered output\n\n### Q5\n\nPR 7654 returns TotalThreads 0 with --unresolved-only and 8 without, 2026-11-28\n"
+  },
+  "accept": [
+    {
+      "issue": 6699,
+      "fix_sha": "ee4288d3db7f848005134c0c7fbd2144790acaf9",
+      "test_files": [
+        "tests/skills/security-detection/test_detect_infrastructure_risk_levels.py"
+      ],
+      "tests": [
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[.claude/skills/api-doc-authoring/scripts/api_examples.py]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[.claude/skills/api-doc-authoring/scripts/doc_examples.py]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/AuthorInfo.cs]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/AuthorsList.cs]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/author.py]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authored_by.py]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authorial.py]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authors.ts]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[lib/authorship.js]",
+        "tests.skills.security-detection.test_detect_infrastructure_risk_levels.TestAuthFilenamePattern::test_author_words_are_not_critical[tests/skills/api-doc-authoring/test_cli.py]"
+      ]
+    },
+    {
+      "issue": 6803,
+      "fix_sha": "8dcb1e56f0dbaf9e95a61b61d51e94cec378e558",
+      "test_files": [
+        "tests/validation/test_run_workflow_local_test.py"
+      ],
+      "tests": [
+        "tests.validation.test_run_workflow_local_test::test_act_full_sarif_run_lookup_404_warns",
+        "tests.validation.test_run_workflow_local_test::test_run_lookup_404_alone_is_an_act_limitation",
+        "tests.validation.test_run_workflow_local_test::test_run_lookup_404_downgrades_regardless_of_event",
+        "tests.validation.test_run_workflow_local_test::test_sarif_404_followed_by_artifact_failure_downgrades"
+      ]
+    },
+    {
+      "issue": 6847,
+      "fix_sha": "d70d067545cf35ed0f502e621e63c92e82c1d203",
+      "test_files": [
+        "tests/ci/test_windows_path_filter_reach_cache.py"
+      ],
+      "tests": [
+        "tests.ci.test_windows_path_filter_reach_cache::test_a_file_shared_by_two_modules_is_parsed_once"
+      ]
+    },
+    {
+      "issue": 6854,
+      "fix_sha": "13129816557087c903c52091d4eb08fbc6ecc892",
+      "test_files": [
+        "tests/validation/test_check_plugin_root_interpreter_cache.py"
+      ],
+      "tests": [
+        "tests.validation.test_check_plugin_root_interpreter_cache::test_a_script_invoked_from_many_files_is_analyzed_once",
+        "tests.validation.test_check_plugin_root_interpreter_cache::test_each_script_is_analyzed_once_and_clean_ones_stay_clean"
+      ]
+    },
+    {
+      "issue": 6767,
+      "fix_sha": "da85da7ff2bb5acf5b4ba60aefa69521dbd9cf3f",
+      "test_files": [
+        "tests/test_check_review_thread_resolution_shas_run_ids.py"
+      ],
+      "tests": [
+        "tests.test_check_review_thread_resolution_shas_run_ids::test_actions_run_id_is_not_a_sha",
+        "tests.test_check_review_thread_resolution_shas_run_ids::test_actions_run_url_ids_are_not_shas",
+        "tests.test_check_review_thread_resolution_shas_run_ids::test_bare_run_id_without_keyword_is_not_a_sha",
+        "tests.test_check_review_thread_resolution_shas_run_ids::test_resolved_thread_citing_run_ids_passes_report",
+        "tests.test_check_review_thread_resolution_shas_run_ids::test_run_id_does_not_hide_adjacent_sha"
+      ]
+    },
+    {
+      "issue": 7037,
+      "fix_sha": "fe3b3eff7247125a8202c851d2389a2019238533",
+      "test_files": [
+        "tests/skills/code-qualities-assessment/test_assess.py"
+      ],
+      "tests": [
+        "tests.skills.code-qualities-assessment.test_assess::test_authored_source_paths_stay_authored[src/claude/lib/paths.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_authored_source_paths_stay_authored[src/claude/skills/build/scripts/validation_trigger.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_authored_source_paths_stay_authored[src/claude/skills/review/scripts/review_gate.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/codex/lib/ai_review_common/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/codex/lib/bootstrap.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/codex/lib/github_core/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/codex/lib/hook_utilities/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/codex/skills/review/scripts/validate_review_marker.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/cursor/lib/ai_review_common/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/cursor/lib/bootstrap.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/cursor/lib/github_core/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/cursor/lib/hook_utilities/module.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_lib_mirror_destination_is_generated[src/cursor/skills/review/scripts/validate_review_marker.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/codex/skills]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/cursor/agents]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/cursor/lib]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/cursor/rules]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/cursor/skills]",
+        "tests.skills.code-qualities-assessment.test_assess::test_every_platform_output_root_is_generated[src/hermes]",
+        "tests.skills.code-qualities-assessment.test_assess::test_render_mirror_paths_are_generated[src/codex/skills/build/scripts/validation_trigger.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_render_mirror_paths_are_generated[src/cursor/skills/build/scripts/validation_trigger.py]",
+        "tests.skills.code-qualities-assessment.test_assess::test_render_mirror_paths_are_generated[src/hermes/project-toolkit-delivery/skills/build/scripts/validation_trigger.py]"
+      ]
+    },
+    {
+      "issue": 7099,
+      "fix_sha": "a92bec587968101102bbda3d0b67060e3bef997a",
+      "test_files": [
+        "tests/skills/review/test_validate_findings_scope.py"
+      ],
+      "tests": [
+        "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_backslash_diff_entry_matches_forward_slash_location",
+        "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_backslash_location_is_in_scope_with_original_text",
+        "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_in_scope_backslash_keeps_blocking_verdict_and_text",
+        "tests.skills.review.test_validate_findings_scope.TestWindowsSeparators::test_main_exits_zero_for_changed_backslash_location"
+      ]
+    },
+    {
+      "issue": 7217,
+      "fix_sha": "ea8a78b47c3a9b51dd24057fc08d1300573355a4",
+      "test_files": [
+        "tests/ci/test_publish_scripts.py",
+        "tests/ci/test_publish_workflow.py"
+      ],
+      "tests": [
+        "tests.ci.test_publish_scripts.TestRealCliPackage::test_every_literal_files_entry_exists_or_is_built",
+        "tests.ci.test_publish_scripts.TestRealCliPackage::test_the_metadata_verifier_passes_on_the_real_package",
+        "tests.ci.test_publish_workflow::test_bun_is_set_up_before_any_bun_command_in_the_build_job",
+        "tests.ci.test_publish_workflow::test_the_build_job_installs_with_the_bun_lockfile_not_npm_ci"
+      ]
+    },
+    {
+      "issue": 7721,
+      "fix_sha": "8456b3c6ab90a8a9da0cf6771cdb0887fde977d0",
+      "test_files": [
+        "tests/skills/memory/test_extract_session_episode.py"
+      ],
+      "tests": [
+        "tests.skills.memory.test_extract_session_episode.TestCausalCommitOrdering::test_old_signed_commit_cited_in_prose_does_not_count[signature-shown]",
+        "tests.skills.memory.test_extract_session_episode.TestCausalCommitOrdering::test_signed_commit_event_uses_its_committer_timestamp[signature-shown]"
+      ]
+    },
+    {
+      "issue": 7850,
+      "fix_sha": "41b03e9f482e79b2eb71f7d03042aeb1ad087c18",
+      "test_files": [
+        "tests/test_get_pr_review_threads.py"
+      ],
+      "tests": [
+        "tests.test_get_pr_review_threads::test_unresolved_only_human_summary_reports_full_total",
+        "tests.test_get_pr_review_threads::test_unresolved_only_narrows_threads_but_not_counts[all-resolved]",
+        "tests.test_get_pr_review_threads::test_unresolved_only_narrows_threads_but_not_counts[mixed]"
+      ]
+    }
+  ]
+}

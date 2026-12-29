@@ -163,8 +163,8 @@ A record does not hold the dollar limit, the time limit, or the call limit of it
 Use the same `--budget`, `--timeout`, and `--max-requests` in all arms. A scenario with
 one issue is short: a default run of the first two made 16 and 24 requests and never
 compacted (2026-12-28). It shows that a setting works and what it costs on a small task.
-To compare settings for a long session, use a queue: `queue-8209-six-fixes` gives one
-session six issues. It needs higher limits than the defaults of 3600 seconds and 400
+To compare settings for a long session, use a queue: `queue-8209-ten-fixes` gives one
+session ten issues. It needs higher limits than the defaults of 3600 seconds and 400
 calls. A run that reaches a limit does not count as complete, so none of its issues does.
 
 ## What a worker copy can reach
