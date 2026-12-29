@@ -103,6 +103,15 @@ class CallFacts:
         return found - {"", "/dev/null"}
 
     @cached_property
+    def appends(self) -> bool:
+        """Whether a file that this call wrote to can also hold older text."""
+        added = {"-a", "--append"}
+        return any(
+            segment.appends or (segment.program == "tee" and added & commands.flags(segment))
+            for segment in self.segments
+        )
+
+    @cached_property
     def copied_files(self) -> set[str]:
         """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text."""
         copies = [_operands(s) for s in self.segments if s.program in {"cp", "mv"}]
@@ -122,6 +131,8 @@ class CallFacts:
         A command that is not known to be quiet can show an older result, so it counts as a
         second source.
         """
+        if any(map(commands.hides_failures, self.segments)):
+            return False
         if self.reads_text:
             return len(self._shown_files) <= 1
         return self._shows_only([*self.test_segments, *self.build_segments])
@@ -136,7 +147,8 @@ class CallFacts:
     def _shows_only(self, runs: list[shell.Segment]) -> bool:
         named = {target for segment in self.segments for target in _targets(segment)}
         quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
-        return quiet and self._shown_files <= self.written_files | named
+        mixed = self.appends and bool(self._shown_files)
+        return quiet and not mixed and self._shown_files <= self.written_files | named
 
     @cached_property
     def named_pull(self) -> int:

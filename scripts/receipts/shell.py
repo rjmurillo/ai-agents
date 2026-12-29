@@ -68,15 +68,17 @@ class Segment:
     """One simple command between shell operators.
 
     ``targets`` are the files after ``>``, and ``sources`` the files after ``<``.
+    ``appends`` says that a target keeps its older text.
     """
 
-    __slots__ = ("after", "before", "cwd", "heredoc", "sources", "targets", "words")
+    __slots__ = ("after", "appends", "before", "cwd", "heredoc", "sources", "targets", "words")
 
     def __init__(self, before: str = "") -> None:
         self.words: list[str] = []
         self.targets: list[str] = []
         self.sources: list[str] = []
         self.heredoc = ""
+        self.appends = False
         self.before = before
         self.after = ""
         self.cwd = ""
@@ -217,6 +219,7 @@ class _Lexer:
         self.pos = match.end()
         if not match.group().endswith(tuple("0123456789-")):
             self.sink = "targets"
+            self.current.appends |= ">>" in match.group()
         return True
 
     def _digit_in_word(self) -> bool:

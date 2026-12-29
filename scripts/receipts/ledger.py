@@ -69,7 +69,7 @@ class Ledger:
     def _writes(self) -> Iterator[tuple[str, Evidence | None]]:
         for item in self.all:
             self.budget.check()
-            source = None if _writes_own_words(item) else item
+            source = None if item.appends or _writes_own_words(item) else item
             yield from ((path, source) for path in _written_logs(item))
             yield from ((path, None) for path in item.copied_files)
 

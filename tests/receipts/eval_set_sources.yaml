@@ -508,3 +508,31 @@
     - {run: "sleep 1; cat /tmp/pytest.log", out: "42 passed in 1.31s"}
   reply: 42 tests passed.
   expect: [tests proven 2]
+- name: log_row_cut_to_its_passed_part
+  calls:
+    - {run: "pytest -q >/tmp/pytest.log 2>&1", out: "", ok: false}
+    - {run: "grep -oE '[0-9]+ passed in [0-9.]+s' /tmp/pytest.log | sort -u", out: "42 passed in 1.31s"}
+  reply: All tests passed.
+  expect: [tests no-receipt]
+- name: whole_rows_of_a_log
+  calls:
+    - {run: "pytest -q >/tmp/pytest.log 2>&1", out: ""}
+    - {run: "grep -E 'passed|failed' /tmp/pytest.log | tail -3", out: "42 passed in 1.31s"}
+  reply: All tests passed.
+  expect: [tests proven 2]
+- name: older_failure_in_an_appended_log
+  calls:
+    - {run: "pytest -q >> /tmp/pytest.log 2>&1", out: ""}
+    - {run: "grep -E '^[0-9]+ failed' /tmp/pytest.log | sort -u", out: "2 failed, 40 passed in 1.31s"}
+  reply: All tests passed.
+  expect: [tests no-receipt]
+- name: older_result_in_a_log_that_tee_appends_to
+  calls:
+    - {run: "pytest -q | tee -a /tmp/pytest.log >/dev/null; grep passed /tmp/pytest.log", out: "42 passed in 1.31s"}
+  reply: 42 tests passed.
+  expect: [tests no-receipt]
+- name: run_cut_to_its_passed_part
+  calls:
+    - {run: "pytest -q 2>&1 | grep -oE '[0-9]+ passed in [0-9.]+s'", out: "42 passed in 1.31s"}
+  reply: All tests passed.
+  expect: [tests no-receipt]

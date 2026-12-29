@@ -137,6 +137,7 @@ SILENT_PROGRAMS = {
     "true",
 }
 
+_ONLY_MATCH = re.compile(r"-[A-Za-z]{0,9}o[A-Za-z]{0,9}|--only-matching")
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
 SHOWS_FILES = TAKES_PATTERN | {
     "cat",
@@ -400,6 +401,12 @@ def lists_checks(segment: Segment) -> bool:
 # Whether the segment passes on only a part of its input rows.
 def cuts_rows(segment: Segment) -> bool:
     return segment.program in {"head", "tail", "grep", "rg", "sed"}
+
+
+# Whether the segment prints only the matched part of a row, and no failure can match.
+def hides_failures(segment: Segment) -> bool:
+    only = any(map(_ONLY_MATCH.fullmatch, flags(segment)))
+    return only and "fail" not in " ".join(segment.argv).lower()
 
 
 # Whether every flag of a check list is known to hide no row.
