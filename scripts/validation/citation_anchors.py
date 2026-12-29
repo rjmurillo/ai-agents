@@ -17,6 +17,7 @@ that short is checked for existence and range, not content.
 
 from __future__ import annotations
 
+import functools
 import re
 
 from citation_continuations import (
@@ -92,6 +93,34 @@ def _span_anchor(span: str, citation_text: str) -> str | None:
     return candidate
 
 
+@functools.lru_cache(maxsize=64)
+def _line_harvest(line: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Harvest the anchor text of one line, before any per-citation filter.
+
+    Cached because a neighbor line is context for every citation beside it
+    (issue #7904).
+
+    Returns:
+        The raw quoted spans, then the bare identifiers.
+    """
+    masked = _URL.sub(" ", line)
+    # Triple-quote delimiters would otherwise pair with the opening
+    # quote of a real anchor and swallow it.
+    masked = masked.replace('"""', " ").replace("'''", " ")
+    backtick_masked = _mask_escaped_backticks(masked)
+    spans = [match.group(2) for match in _BACKTICK_SPAN.finditer(backtick_masked)]
+    spans += _DQUOTE_SPAN.findall(masked)
+    # Mask spans and citations before harvesting bare identifiers so a
+    # path segment such as model_pin_manifest never reads as an anchor.
+    masked = _BACKTICK_SPAN.sub(" ", backtick_masked)
+    masked = _DQUOTE_SPAN.sub(" ", masked)
+    masked = _CITATION.sub(" ", masked)
+    masked = _PATHLIKE_INLINE.sub(" ", masked)
+    masked = _BARE_FILENAME.sub(" ", masked)
+    identifiers = [name for name in _IDENTIFIER.findall(masked) if len(name) >= 5]
+    return tuple(spans), tuple(identifiers)
+
+
 def _anchor_candidates(context_lines: list[str], citation_text: str) -> list[str]:
     """Extract anchor strings the citing text names near a citation.
 
@@ -103,26 +132,12 @@ def _anchor_candidates(context_lines: list[str], citation_text: str) -> list[str
     """
     anchors: list[str] = []
     for line in context_lines:
-        masked = _URL.sub(" ", line)
-        # Triple-quote delimiters would otherwise pair with the opening
-        # quote of a real anchor and swallow it.
-        masked = masked.replace('"""', " ").replace("'''", " ")
-        backtick_masked = _mask_escaped_backticks(masked)
-        backtick_spans = [match.group(2) for match in _BACKTICK_SPAN.finditer(backtick_masked)]
-        for span in backtick_spans + _DQUOTE_SPAN.findall(masked):
+        spans, identifiers = _line_harvest(line)
+        for span in spans:
             candidate = _span_anchor(span, citation_text)
             if candidate is not None:
                 anchors.append(candidate)
-        # Mask spans and citations before harvesting bare identifiers so a
-        # path segment such as model_pin_manifest never reads as an anchor.
-        masked = _BACKTICK_SPAN.sub(" ", backtick_masked)
-        masked = _DQUOTE_SPAN.sub(" ", masked)
-        masked = _CITATION.sub(" ", masked)
-        masked = _PATHLIKE_INLINE.sub(" ", masked)
-        masked = _BARE_FILENAME.sub(" ", masked)
-        for identifier in _IDENTIFIER.findall(masked):
-            if len(identifier) >= 5:
-                anchors.append(identifier)
+        anchors.extend(identifiers)
     seen: set[str] = set()
     unique: list[str] = []
     for anchor in anchors:
@@ -355,7 +370,29 @@ def _snap_out_of_backtick_prefix(line: str, point: int) -> int:
     return point
 
 
-def _snap_out_of_tokens(text: str, point: int, low: int, high: int) -> int:
+@functools.lru_cache(maxsize=8)
+def _split_tokens(line: str) -> tuple[tuple[int, int], ...]:
+    """Find the bounds of each token a split must not bisect, in snap priority.
+
+    Backtick spans come first, then double-quoted phrases, then identifiers.
+    Escaped backticks are blanked first so they do not shift the pairing.
+    Cached because every citation on a line asks for the same tokens, and one
+    ``_BACKTICK_SPAN`` pass is already superlinear in the line (issue #7904).
+
+    Returns:
+        One ``(start, end)`` pair for each token.
+    """
+    text = _mask_escaped_backticks(line)
+    return tuple(
+        match.span()
+        for pattern in (_BACKTICK_SPAN, _DQUOTE_SPAN, _IDENTIFIER)
+        for match in pattern.finditer(text)
+    )
+
+
+def _snap_out_of_tokens(
+    tokens: tuple[tuple[int, int], ...], point: int, low: int, high: int
+) -> int:
     """Move a split point out of any span, quote, or identifier it bisects.
 
     A token that extends beyond both ends of the gap ``[low, high]`` wraps
@@ -363,14 +400,11 @@ def _snap_out_of_tokens(text: str, point: int, low: int, high: int) -> int:
     skipped. A token bounded by the citations is gap text, and a token that
     wraps only one citation still counts: the split must not cut either one.
     """
-    for pattern in (_BACKTICK_SPAN, _DQUOTE_SPAN, _IDENTIFIER):
-        for match in pattern.finditer(text):
-            if match.start() < low and match.end() > high:
-                continue
-            if match.start() < point < match.end():
-                left = point - match.start()
-                right = match.end() - point
-                return match.start() if left <= right else match.end()
+    for start, end in tokens:
+        if start < low and end > high:
+            continue
+        if start < point < end:
+            return start if point - start <= end - point else end
     return point
 
 
@@ -380,16 +414,15 @@ def _gap_split(line: str, prev_end: int, next_start: int) -> int:
     Tokens are paired on the whole line, not the gap alone. The gap starts
     with the closing backtick of the first citation's span, so pairing inside
     the gap is off by one and the snap would bisect a span (issue #7656).
-    Escaped backticks are blanked first so they do not shift that pairing.
     A token that extends beyond both ends of the gap is skipped: a quote
     that wraps both citations would otherwise push every gap anchor to one
     side. The result is clamped to the gap so a segment never loses its own
     citation.
     """
-    text = _mask_escaped_backticks(line)
+    tokens = _split_tokens(line)
     point = prev_end + (next_start - prev_end) // 2
     for _ in range(3):
-        snapped = _snap_out_of_tokens(text, point, prev_end, next_start)
+        snapped = _snap_out_of_tokens(tokens, point, prev_end, next_start)
         snapped = _snap_out_of_backtick_prefix(line, snapped)
         if snapped == point:
             break
