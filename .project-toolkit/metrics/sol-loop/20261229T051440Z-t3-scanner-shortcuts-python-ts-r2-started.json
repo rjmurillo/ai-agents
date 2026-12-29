@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/scanner-shortcuts-python-ts",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "8f7d0d6e80eed6b1f6c04f1e4156f0675c49b68c85ee430086af32beeb058704",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "4689fd1ccd88f602f60c18c460883907152aa6f0",
+  "key": "t3/scanner-shortcuts-python-ts",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T05:14:40Z",
+  "verdict": ""
+}
