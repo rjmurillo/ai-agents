@@ -1,0 +1,159 @@
+"""What one tool call is, read from its name and its arguments."""
+
+from __future__ import annotations
+
+import posixpath
+from functools import cached_property
+from itertools import pairwise
+
+from . import commands, shell
+from .commands import git_verb
+from .model import Receipt, ToolCall, whole_number
+
+SHELL_TOOLS = {"Bash", "bash", "shell", "powershell", "PowerShell"}
+READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebFetch", "web_fetch"}
+WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
+_PULL_DIGITS = 7
+AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
+
+
+class CallFacts:
+    """Lazy facts about the command of one call. None of them proves a claim."""
+
+    def __init__(self, call: ToolCall) -> None:
+        self.call = call
+
+    @property
+    def index(self) -> int:
+        """The call's place in the session order."""
+        return self.call.number
+
+    @property
+    def receipt(self) -> Receipt:
+        """The citation that a stamp carries."""
+        return Receipt(self.call.number, self.call.name)
+
+    @cached_property
+    def segments(self) -> list[shell.Segment]:
+        """The simple commands of a shell call."""
+        if self.call.name not in SHELL_TOOLS and not self.call.name.endswith("ctx_execute"):
+            return []
+        return shell.parse(self.call.command, self.call.cwd)
+
+    @cached_property
+    def test_segments(self) -> list[shell.Segment]:
+        """The commands that start a test runner."""
+        return [segment for segment in self.segments if commands.is_test(segment)]
+
+    @cached_property
+    def build_segments(self) -> list[shell.Segment]:
+        """The commands that start a build."""
+        return [segment for segment in self.segments if commands.is_build(segment)]
+
+    @cached_property
+    def lists_objects(self) -> bool:
+        """Whether a git command in this call can print IDs that are no commits."""
+        return any(commands.lists_objects(segment) for segment in self.segments)
+
+    @cached_property
+    def lists_commits(self) -> bool:
+        """Whether a line of this call's output starts with a commit, not with a blob or a hash."""
+        listed = any(commands.lists_commits(segment) for segment in self.segments)
+        return self.call.name not in SHELL_TOOLS or (listed and not self.lists_objects)
+
+    @cached_property
+    def check_segments(self) -> list[shell.Segment]:
+        """The commands that list check runs."""
+        return [segment for segment in self.segments if commands.lists_checks(segment)]
+
+    @cached_property
+    def deploys(self) -> bool:
+        """Whether a command in this call deploys or publishes."""
+        return any(commands.is_deploy(segment) for segment in self.segments)
+
+    # Whether this call runs ``git <verb>``. A dry run does not count.
+    def runs_git(self, verb: str) -> bool:
+        return any(
+            git_verb(segment) == verb and not commands.is_dry_run(segment)
+            for segment in self.segments
+        )
+
+    @cached_property
+    def reads_text(self) -> bool:
+        """Whether the call only shows text that some other source wrote."""
+        programs = {segment.program for segment in self.segments}
+        return bool(programs) and programs <= commands.TEXT_PROGRAMS
+
+    @cached_property
+    def written_files(self) -> set[str]:
+        """The files that this shell call sent output to."""
+        found = {self.call.log_path} if self.call.log_path else set()
+        for segment in self.segments:
+            found.update(shell.resolve(target, segment.cwd) for target in _targets(segment))
+        return found - {"", "/dev/null"}
+
+    @cached_property
+    def _shown_files(self) -> set[str]:
+        return {path for segment in self.segments for path in _shown_by(segment)}
+
+    @property
+    def one_source(self) -> bool:
+        """Whether the runs of this call, or one file, are the only source of a result line.
+
+        A command that is not known to be quiet can show an older result, so it counts as a
+        second source.
+        """
+        if self.reads_text:
+            return len(self._shown_files) <= 1
+        named = {target for segment in self.segments for target in _targets(segment)}
+        runs = [*self.test_segments, *self.build_segments]
+        quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
+        return quiet and self._shown_files <= self.written_files | named
+
+    @cached_property
+    def named_pull(self) -> int:
+        """The PR number in the arguments. It only labels a state the output shows."""
+        keys = ("pull_number", "pullNumber", "number", "pull_request")
+        values = filter(None, (whole_number(self.call.args.get(key)) for key in keys))
+        words = {number for segment in self.segments for number in _pull_words(segment.argv)}
+        return next(values, words.pop() if len(words) == 1 else 0)
+
+
+def _pull_words(argv: list[str]) -> list[int]:
+    flags = {"--pull-request", "--pr", "--number", "-PullRequest"}
+    words = [value for flag, value in pairwise(argv) if flag in flags]
+    words += argv[3:4] if argv[1:2] == ["pr"] else []
+    return [int(word) for word in words if word.isdecimal() and len(word) <= _PULL_DIGITS]
+
+
+# The file paths that a segment reads as text, made absolute.
+def log_paths(segment: shell.Segment) -> set[str]:
+    if segment.program not in commands.TEXT_PROGRAMS:
+        return set()
+    words = [*_operands(segment), *segment.sources]
+    return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}
+
+
+def _operands(segment: shell.Segment) -> list[str]:
+    return [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
+
+
+# The files that a segment sends output to, as the command names them.
+def _targets(segment: shell.Segment) -> list[str]:
+    tee = segment.argv[1:] if segment.program == "tee" else []
+    return [*segment.targets, *(word for word in tee if not word.startswith("-"))]
+
+
+# The files whose text the segment prints. An unknown path stays as written.
+def _shown_by(segment: shell.Segment) -> set[str]:
+    words = _operands(segment) if segment.program in commands.SHOWS_FILES else []
+    if segment.program in commands.TAKES_PATTERN and not commands.has_pattern_flag(segment):
+        words = words[1:]
+    if segment.program != "wc":
+        words += [word for word in segment.sources if word != "/dev/null"]
+    return {shell.resolve(word, segment.cwd) or word for word in words}
+
+
+# The last part of a path in either separator style.
+def basename(path: str) -> str:
+    return posixpath.basename(path.replace("\\", "/"))

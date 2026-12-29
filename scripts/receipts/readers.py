@@ -12,12 +12,13 @@ import json
 import os
 import re
 import stat
-from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, BinaryIO, NamedTuple
 
-from .budget import Budget, BudgetExceededError
-from .model import Session, ToolCall, Turn
+from .budget import SIZE, Budget, BudgetExceededError
+from .model import JsonObject, JsonValue, Session, ToolCall, Turn
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 MAX_BYTES = 64 * 1024 * 1024
 MAX_LINES = 400_000
@@ -29,7 +30,11 @@ _CLAUDE_MARKS = (b'"type":"user"', b'"type":"assistant"', b'"type": "user"', b'"
 
 
 class TranscriptError(Exception):
-    """The transcript cannot be read. The message is a fixed reason, never a path."""
+    """The transcript cannot be read. The reason is a fixed text, never a path."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 def open_transcript(path: str, max_bytes: int = MAX_BYTES) -> BinaryIO:
@@ -37,35 +42,55 @@ def open_transcript(path: str, max_bytes: int = MAX_BYTES) -> BinaryIO:
 
     ``O_NONBLOCK`` keeps a named pipe from hanging the caller. ``O_NOFOLLOW`` is
     used where the platform has it.
+
+    Returns:
+        A binary handle. The caller closes it.
+
+    Raises:
+        TranscriptError: The file is missing, unreadable, too large, or no regular file.
     """
+    reason = "no transcript path"
     if not path:
-        raise TranscriptError("no transcript path")
+        raise TranscriptError(reason)
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     flags |= getattr(os, "O_BINARY", 0)
     try:
         descriptor = os.open(path, flags)
     except (OSError, ValueError) as error:
-        raise TranscriptError("transcript missing or unreadable") from error
+        reason = "transcript missing or unreadable"
+        raise TranscriptError(reason) from error
     status = os.fstat(descriptor)
     if not stat.S_ISREG(status.st_mode) or status.st_size > max_bytes:
         os.close(descriptor)
         regular = stat.S_ISREG(status.st_mode)
-        raise TranscriptError("transcript over the byte cap" if regular else "not a regular file")
+        reason = "transcript over the byte cap" if regular else "not a regular file"
+        raise TranscriptError(reason)
     return os.fdopen(descriptor, "rb")
 
 
-@dataclass(slots=True)
+class _Facts(NamedTuple):
+    """What a completion record says about its call."""
+
+    success: bool = True
+    exit_code: int | None = None
+    changed: tuple[str, ...] = ()
+    created: tuple[str, ...] = ()
+    log_path: str = ""
+
+
 class _Builder:
     """Collects turns in reading order."""
 
-    turns: list[Turn] = field(default_factory=list)
-    calls: dict[str, ToolCall] = field(default_factory=dict)
-    done: dict[str, ToolCall] = field(default_factory=dict)
-    text: list[str] = field(default_factory=list)
-    directories: dict[str, None] = field(default_factory=dict)
-    started: bool = False
-    count: int = 0
-    cwd: str = ""
+    def __init__(self) -> None:
+        self.turns: list[Turn] = []
+        self.calls: dict[str, ToolCall] = {}
+        self.done: dict[str, ToolCall] = {}
+        self.text: list[str] = []
+        self.directories: dict[str, None] = {}
+        self.started = False
+        self.count = 0
+        self.size = 0
+        self.cwd = ""
 
     def open_turn(self) -> None:
         self.close_turn()
@@ -74,7 +99,7 @@ class _Builder:
     def close_turn(self) -> None:
         if not self.started:
             return
-        done = tuple(sorted(self.done.values(), key=lambda call: call.index))
+        done = tuple(sorted(self.done.values(), key=lambda call: call.number))
         reply = "\n\n".join(self.text)
         self.turns.append(Turn(len(self.turns) + 1, done, reply, len(self.done) < len(self.calls)))
         self.calls, self.done, self.text = {}, {}, []
@@ -83,129 +108,119 @@ class _Builder:
         if self.started and text.strip():
             self.text.append(text)
 
-    def start_call(self, call_id: str, name: str, args: object) -> None:
+    def start_call(self, call_id: str, name: str, args: JsonValue) -> None:
         if not self.started or not call_id or call_id in self.calls:
             return
         self.count += 1
         self.text = []
+        turn = len(self.turns) + 1
         self.calls[call_id] = ToolCall(
-            call_id,
-            name,
-            args if isinstance(args, dict) else {},
-            "",
-            index=self.count,
-            turn=len(self.turns) + 1,
-            cwd=self.cwd,
+            call_id, name, _object(args), "", number=self.count, turn=turn, cwd=self.cwd
         )
 
-    def finish_call(self, call_id: str, output: str, facts: dict[str, Any]) -> None:
-        call = self.calls.get(call_id)
-        if call is None:
+    def finish_call(self, call_id: str, output: str, facts: _Facts) -> None:
+        if call_id not in self.calls:
             return
         cut = len(output) > MAX_OUTPUT_CHARS
         if cut:
             half = MAX_OUTPUT_CHARS // 2
             output = f"{output[:half]}\n{output[-half:]}"
-        self.done[call_id] = replace(call, output=output, truncated=cut, **facts)
+        self.done[call_id] = self.calls[call_id]._replace(
+            output=output,
+            truncated=cut,
+            success=facts.success,
+            exit_code=facts.exit_code,
+            changed=facts.changed,
+            created=facts.created,
+            log_path=facts.log_path,
+        )
 
-    def move(self, cwd: object) -> None:
+    def move(self, cwd: JsonValue) -> None:
         if isinstance(cwd, str) and cwd:
             self.cwd = cwd
             self.directories[cwd] = None
 
 
-def _text(content: object) -> str:
-    """The text of a message body: a string, or the text parts of a list."""
-    if isinstance(content, str):
-        return content
-    if not isinstance(content, list):
-        return ""
-    parts = [
-        part["text"]
-        for part in content
-        if isinstance(part, dict) and isinstance(part.get("text"), str)
-    ]
-    return "\n".join(parts)
+def _object(value: JsonValue) -> JsonObject:
+    return value if isinstance(value, dict) else {}
 
 
-def _strings(value: object) -> tuple[str, ...]:
-    if not isinstance(value, list):
-        return ()
-    return tuple(item for item in value if isinstance(item, str))
+def _items(value: JsonValue) -> list[JsonValue]:
+    return value if isinstance(value, list) else []
 
 
-def _claude_facts(part: dict[str, Any], result: object, output: str) -> dict[str, Any]:
-    failed = part.get("is_error") is True
-    code = _EXIT_CODE.match(output)
-    facts: dict[str, Any] = {
-        "success": not failed,
-        "exit_code": int(code.group(1)) if failed and code else None if failed else 0,
-    }
-    if not isinstance(result, dict):
-        return facts
-    diff = result.get("bashEditDiff")
-    if isinstance(diff, dict):
-        facts["changed"] = _strings(diff.get("changedFiles"))
-        facts["created"] = _strings(diff.get("createdFiles"))
-    path = result.get("filePath")
-    if isinstance(path, str) and not failed:
-        facts["changed"] = (path,)
-        facts["created"] = (path,) if result.get("type") == "create" else ()
-    log = result.get("backgroundOutputPath")
-    facts["log_path"] = log if isinstance(log, str) else ""
-    return facts
+def _strings(value: JsonValue) -> tuple[str, ...]:
+    return tuple(item for item in _items(value) if isinstance(item, str))
 
 
-def _claude_user(record: dict[str, Any], content: object, builder: _Builder) -> None:
-    parts = content if isinstance(content, list) else []
-    results = [p for p in parts if isinstance(p, dict) and p.get("type") == "tool_result"]
+# The text of a message body: a string, or the text parts of a list.
+def _text(content: JsonValue) -> str:
+    parts = [_object(part).get("text") for part in _items(content)]
+    return content if isinstance(content, str) else "\n".join(_strings(parts))
+
+
+def _claude_facts(part: JsonObject, result: JsonObject, output: str) -> _Facts:
+    failed = bool(part.get("is_error"))
+    code = _EXIT_CODE.match(output) if failed else None
+    diff = _object(result.get("bashEditDiff"))
+    written = () if failed else _strings([result.get("filePath")])
+    made = written if result.get("type") == "create" else ()
+    return _Facts(
+        success=not failed,
+        exit_code=int(code.group(1)) if code else None if failed else 0,
+        changed=written or _strings(diff.get("changedFiles")),
+        created=made if written else _strings(diff.get("createdFiles")),
+        log_path="".join(_strings([result.get("backgroundOutputPath")])),
+    )
+
+
+def _claude_user(record: JsonObject, content: JsonValue, builder: _Builder) -> None:
+    parts = map(_object, _items(content))
+    results = [part for part in parts if part.get("type") == "tool_result"]
     for part in results:
         output = _text(part.get("content"))
-        facts = _claude_facts(part, record.get("toolUseResult"), output)
+        facts = _claude_facts(part, _object(record.get("toolUseResult")), output)
         builder.finish_call(str(part.get("tool_use_id", "")), output, facts)
     if not results and not record.get("isMeta") and not record.get("isCompactSummary"):
         builder.open_turn()
 
 
-def _claude_record(record: dict[str, Any], builder: _Builder) -> None:
-    message = record.get("message")
-    if record.get("isSidechain") or not isinstance(message, dict):
+def _claude_record(record: JsonObject, builder: _Builder) -> None:
+    message = _object(record.get("message"))
+    if record.get("isSidechain") or not message:
         return
     builder.move(record.get("cwd"))
     content = message.get("content")
     if record.get("type") == "user":
         _claude_user(record, content, builder)
-    elif record.get("type") == "assistant" and not record.get("isApiErrorMessage"):
-        if isinstance(content, str):
-            builder.say(content)
-        for part in content if isinstance(content, list) else []:
-            if not isinstance(part, dict):
-                continue
-            if part.get("type") == "text":
-                builder.say(str(part.get("text", "")))
-            elif part.get("type") == "tool_use":
-                builder.start_call(str(part.get("id")), str(part.get("name")), part.get("input"))
+    elif not record.get("isApiErrorMessage"):
+        _claude_reply(content, builder)
 
 
-def _copilot_facts(data: dict[str, Any], result: object) -> dict[str, Any]:
-    success = data.get("success") is True
-    shell = result.get("shellExecution") if isinstance(result, dict) else None
-    shell = shell if isinstance(shell, dict) else data.get("shellExecution")
-    code = shell.get("exitCode") if isinstance(shell, dict) else None
-    code = code if isinstance(code, int) else None
-    return {"success": success and code in (None, 0), "exit_code": code}
+def _claude_reply(content: JsonValue, builder: _Builder) -> None:
+    if isinstance(content, str):
+        builder.say(content)
+    for part in map(_object, _items(content)):
+        if part.get("type") == "text":
+            builder.say(str(part.get("text", "")))
+        elif part.get("type") == "tool_use":
+            builder.start_call(str(part.get("id")), str(part.get("name")), part.get("input"))
 
 
-def _copilot_record(record: dict[str, Any], builder: _Builder) -> None:
-    data = record.get("data")
-    if not isinstance(data, dict) or record.get("agentId"):
-        return
-    if data.get("parentToolCallId") or data.get("parentAgentTaskId"):
+def _copilot_facts(data: JsonObject, result: JsonObject) -> _Facts:
+    shell = _object(result.get("shellExecution")) or _object(data.get("shellExecution"))
+    code = shell.get("exitCode")
+    exit_code = code if isinstance(code, int) else None
+    return _Facts(success=bool(data.get("success")) and not exit_code, exit_code=exit_code)
+
+
+def _copilot_record(record: JsonObject, builder: _Builder) -> None:
+    data = _object(record.get("data"))
+    if record.get("agentId") or data.get("parentToolCallId") or data.get("parentAgentTaskId"):
         return
     kind = record.get("type")
     if kind == "session.start":
-        context = data.get("context")
-        builder.move(context.get("cwd") if isinstance(context, dict) else None)
+        builder.move(_object(data.get("context")).get("cwd"))
     elif kind == "user.message":
         builder.open_turn()
     elif kind == "assistant.message":
@@ -214,14 +229,13 @@ def _copilot_record(record: dict[str, Any], builder: _Builder) -> None:
         name = str(data.get("toolName"))
         builder.start_call(str(data.get("toolCallId")), name, data.get("arguments"))
     elif kind == "tool.execution_complete":
-        result = data.get("result")
-        output = _text(result.get("content")) if isinstance(result, dict) else ""
+        result = _object(data.get("result"))
         call_id = str(data.get("toolCallId"))
-        builder.finish_call(call_id, output, _copilot_facts(data, result))
+        builder.finish_call(call_id, _text(result.get("content")), _copilot_facts(data, result))
 
 
+# A long line that is no message record of either format. Saves the parse.
 def _skippable(raw: bytes) -> bool:
-    """A long line that is no message record of either format. Saves the parse."""
     if len(raw) < _SKIP_LENGTH or b'"data"' in raw[:200]:
         return False
     return not any(mark in raw for mark in _CLAUDE_MARKS)
@@ -229,14 +243,12 @@ def _skippable(raw: bytes) -> bool:
 
 def _feed(raw: bytes, builder: _Builder) -> None:
     try:
-        record = json.loads(raw)
+        record = _object(json.loads(raw))
     except (ValueError, RecursionError):
-        return
-    if not isinstance(record, dict):
         return
     if isinstance(record.get("data"), dict):
         _copilot_record(record, builder)
-    elif record.get("type") in ("user", "assistant"):
+    elif record.get("type") in {"user", "assistant"}:
         _claude_record(record, builder)
 
 
@@ -252,14 +264,19 @@ def read_session(
     ``last_message`` is the final reply that the Stop payload carries. Claude
     Code writes the transcript asynchronously, so the file can lack it. When
     given, it replaces the reply of the last turn.
+
+    Returns:
+        The finished turns and the directories of the session.
+
+    Raises:
+        BudgetExceededError: The transcript is over the byte, line, or time limit.
     """
     budget = budget or Budget()
     builder = _Builder()
-    size = 0
     for number, raw in enumerate(handle):
-        size += len(raw)
-        if size > max_bytes or number >= MAX_LINES:
-            raise BudgetExceededError("size")
+        builder.size += len(raw)
+        if builder.size > max_bytes or number >= MAX_LINES:
+            raise BudgetExceededError(SIZE)
         if number % _CHECK_EVERY == 0 or len(raw) > MAX_OUTPUT_CHARS:
             budget.check()
         if raw.strip() and not _skippable(raw):
@@ -267,5 +284,5 @@ def read_session(
     builder.close_turn()
     turns = builder.turns
     if last_message.strip() and turns:
-        turns[-1] = replace(turns[-1], reply=last_message)
+        turns[-1] = turns[-1]._replace(reply=last_message)
     return Session(tuple(turns), tuple(builder.directories))

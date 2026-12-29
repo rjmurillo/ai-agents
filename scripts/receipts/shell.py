@@ -8,16 +8,19 @@ from __future__ import annotations
 
 import posixpath
 import re
-from dataclasses import dataclass, field
 
 MAX_COMMAND_CHARS = 20_000
 _MAX_DEPTH = 3
+_NO_WORDS = ("", "", "")
 _OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,80}=")
 _HEREDOC_OPEN = re.compile(r"<<-?[ \t]{0,8}(['\"]?)([A-Za-z_][A-Za-z0-9_]{0,60})\1")
 _REDIRECT = re.compile(r"(?:&|\d)?>{1,2}\|?(?:&\d|&-)?")
 _DURATION = re.compile(r"\d{1,9}(?:\.\d{1,3})?[smhd]?")
 _INTERPRETER = re.compile(r"(?:python|pypy)(?:\d(?:\.\d{1,2})?)?")
+# Shell words that a command can follow in the same segment. ``!`` turns the exit status
+# around, so it stays: a command behind it is not known.
+_KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{"}
 _WRAPPERS = {
     "timeout": 1,
     "flock": 1,
@@ -61,16 +64,22 @@ _HOME = re.compile(r"/(?:home|Users)/[^/]{1,64}(?=/|$)|/root(?=/|$)")
 _HOME_WORD = re.compile(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)")
 
 
-@dataclass(slots=True)
 class Segment:
-    """One simple command between shell operators."""
+    """One simple command between shell operators.
 
-    words: list[str] = field(default_factory=list)
-    targets: list[str] = field(default_factory=list)
-    heredoc: str = ""
-    before: str = ""
-    after: str = ""
-    cwd: str = ""
+    ``targets`` are the files after ``>``, and ``sources`` the files after ``<``.
+    """
+
+    __slots__ = ("after", "before", "cwd", "heredoc", "sources", "targets", "words")
+
+    def __init__(self, before: str = "") -> None:
+        self.words: list[str] = []
+        self.targets: list[str] = []
+        self.sources: list[str] = []
+        self.heredoc = ""
+        self.before = before
+        self.after = ""
+        self.cwd = ""
 
     @property
     def argv(self) -> list[str]:
@@ -83,6 +92,14 @@ class Segment:
         argv = self.argv
         return posixpath.basename(argv[0]) if argv else ""
 
+    @property
+    def script(self) -> str:
+        """The program text in the command itself: after ``-c`` or in a here-document."""
+        match self.argv:
+            case [_, "-c" | "-e" | "-p", code, *_]:
+                return code or self.heredoc
+        return self.heredoc
+
 
 class _Lexer:
     def __init__(self, text: str, depth: int) -> None:
@@ -93,7 +110,7 @@ class _Lexer:
         self.current = Segment()
         self.word: list[str] = []
         self.in_word = False
-        self.redirect = False
+        self.sink = "words"
         self.heredocs: list[tuple[str, Segment]] = []
         self.nested: list[Segment] = []
 
@@ -112,13 +129,13 @@ class _Lexer:
             self._substitution(char)
         elif char == "#" and not self.in_word:
             self._comment()
-        elif char == "<" and self._heredoc():
-            pass
+        elif char == "<":
+            self._input()
         elif char in ">&0123456789" and self._redirection():
             pass
         elif char in "\n;|&":
             self._operator()
-        elif char in " \t\r()<":
+        elif char in " \t\r()":
             self._end_word()
             self.pos += 1
         else:
@@ -173,29 +190,30 @@ class _Lexer:
         end = self.text.find("\n", self.pos)
         self.pos = len(self.text) if end < 0 else end
 
-    def _heredoc(self) -> bool:
-        if self.text.startswith("<<<", self.pos):
-            self._end_word()
-            self.pos += 3
-            return True
-        match = _HEREDOC_OPEN.match(self.text, self.pos)
-        if match is None:
-            return False
+    def _input(self) -> None:
         self._end_word()
-        self.heredocs.append((match.group(2), self.current))
-        self.pos = match.end()
-        return True
+        match = _HEREDOC_OPEN.match(self.text, self.pos)
+        if self.text.startswith("<<<", self.pos):
+            self.pos += 3
+        elif match is not None:
+            self.heredocs.append((match.group(2), self.current))
+            self.pos = match.end()
+        else:
+            self.pos += 1
+            if self.text[self.pos : self.pos + 1] != "(":
+                self.sink = "sources"
 
     def _redirection(self) -> bool:
-        if self.in_word and self.text[self.pos] != ">":
-            if self.text[self.pos] != "&" or not self.text.startswith("&>", self.pos):
-                return self._digit_in_word()
+        starts = self.text.startswith((">", "&>"), self.pos)
+        if self.in_word and not starts:
+            return self._digit_in_word()
         match = _REDIRECT.match(self.text, self.pos)
         if match is None:
             return False
         self._end_word()
         self.pos = match.end()
-        self.redirect = not match.group().endswith(tuple("0123456789-"))
+        if not match.group().endswith(tuple("0123456789-")):
+            self.sink = "targets"
         return True
 
     def _digit_in_word(self) -> bool:
@@ -226,23 +244,22 @@ class _Lexer:
 
     def _end_word(self) -> None:
         if self.in_word:
-            word = "".join(self.word)
-            (self.current.targets if self.redirect else self.current.words).append(word)
-            self.redirect = False
+            getattr(self.current, self.sink).append("".join(self.word))
+            self.sink = "words"
         self.word = []
         self.in_word = False
 
     def _end_segment(self, operator: str) -> None:
         self._end_word()
-        self.redirect = False
-        if self.current.words or self.current.targets:
+        self.sink = "words"
+        if self.current.words or self.current.targets or self.current.sources:
             self.current.after = operator
             self.segments.append(self.current)
             self.current = Segment(before=operator)
 
 
+# Split ``command`` into segments and follow each ``cd`` from ``cwd``.
 def parse(command: str, cwd: str = "") -> list[Segment]:
-    """Split ``command`` into segments and follow each ``cd`` from ``cwd``."""
     segments = _Lexer(command[:MAX_COMMAND_CHARS], 0).run()
     result: list[Segment] = []
     for segment in segments:
@@ -254,22 +271,21 @@ def parse(command: str, cwd: str = "") -> list[Segment]:
     return result
 
 
+# The segments of ``bash -c "..."``, so a wrapped command stays readable.
 def _inner_shell(segment: Segment) -> list[Segment]:
-    """The segments of ``bash -c "..."``, so a wrapped command stays readable."""
-    argv = segment.argv
-    if segment.program not in {"bash", "sh", "zsh"} or len(argv) < 3:
+    _, flag, body, *_ = [*segment.argv, *_NO_WORDS]
+    shell = segment.program in {"bash", "sh", "zsh"} and flag.startswith("-")
+    if not shell or not flag.endswith("c"):
         return []
-    if not argv[1].startswith("-") or not argv[1].endswith("c"):
-        return []
-    inner = _Lexer(argv[2], 1).run()
+    inner = _Lexer(body, 1).run()
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
     return inner
 
 
+# Join ``path`` to ``cwd`` as text. An unknown expansion gives an empty path.
 def resolve(path: str, cwd: str) -> str:
-    """Join ``path`` to ``cwd`` as text. An unknown expansion gives an empty path."""
     home = _HOME.match(cwd)
     if home:
         path = _HOME_WORD.sub(home.group(), path, count=1)
@@ -278,6 +294,13 @@ def resolve(path: str, cwd: str) -> str:
     if path.startswith("/"):
         return posixpath.normpath(path)
     return posixpath.normpath(posixpath.join(cwd, path)) if cwd else ""
+
+
+# The files that ``rm``, ``trash`` or ``git rm`` names, made absolute when possible.
+def removed_paths(segment: Segment, verb: str) -> list[str]:
+    if segment.program not in {"rm", "trash"} and verb != "rm":
+        return []
+    return [resolve(word, segment.cwd) or word for word in segment.argv[1:]]
 
 
 def _unwrap(words: list[str]) -> list[str]:
@@ -294,9 +317,11 @@ def _unwrap(words: list[str]) -> list[str]:
     return words[index:]
 
 
+# The index after one wrapper, or ``None`` when no wrapper starts here.
 def _after_wrapper(words: list[str], index: int) -> int | None:
-    """The index after one wrapper, or ``None`` when no wrapper starts here."""
     name = posixpath.basename(words[index])
+    if words[index] in _KEYWORDS:
+        return index + 1
     following = words[index + 1] if index + 1 < len(words) else ""
     if name in _RUNNERS and following == "run":
         return _skip_flags(words, index + 2)
@@ -314,10 +339,9 @@ def _after_interpreter(words: list[str], index: int) -> int | None:
     position = index + 1
     while position < len(words) and words[position].startswith("-"):
         flag = words[position]
-        if flag == "-m":
-            return position + 1 if position + 1 < len(words) else None
-        if flag in {"-c", "-"}:
-            return None
+        if flag in {"-m", "-c", "-"}:
+            module = flag == "-m" and position + 1 < len(words)
+            return position + 1 if module else None
         position += 2 if flag in {"-W", "-X"} else 1
     return position if position < len(words) else None
 

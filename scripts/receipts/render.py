@@ -21,7 +21,7 @@ def _receipt_text(receipt: Receipt | None) -> str:
     if receipt is None:
         return "no call"
     tool = receipt.tool if _TOOL_NAME.fullmatch(receipt.tool) else "tool"
-    return f"call {receipt.index} ({tool})"
+    return f"call {receipt.number} ({tool})"
 
 
 def _line(stamp: Stamp) -> str:
@@ -32,12 +32,20 @@ def _line(stamp: Stamp) -> str:
 
 
 def stamp_lines(stamps: list[Stamp]) -> list[str]:
-    """One line for each stamp, in reading order."""
+    """Write each stamp as text.
+
+    Returns:
+        One line for each stamp, in reading order.
+    """
     return [_line(stamp) for stamp in stamps]
 
 
 def advisory_message(stamps: list[Stamp]) -> str:
-    """The message for the user, or an empty string when no call settles a claim."""
+    """Write the message for the user.
+
+    Returns:
+        A title and the settled stamps, or an empty string when no call settles a claim.
+    """
     settled = [stamp for stamp in stamps if stamp.verdict is not Verdict.NO_RECEIPT]
     if not settled:
         return ""

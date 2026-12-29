@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from . import judge_runs, judge_state
 from .budget import Budget
 from .claims import find_claims
 from .ledger import Ledger
-from .model import Claim, Session, Stamp, Turn
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .model import Claim, Session, Stamp, Turn
 
 _JUDGES: dict[str, Callable[[Claim, Ledger], Stamp]] = {
     "tests": judge_runs.judge_tests,
@@ -27,7 +31,11 @@ _JUDGES: dict[str, Callable[[Claim, Ledger], Stamp]] = {
 
 
 def judge_turn(session: Session, turn: Turn, budget: Budget | None = None) -> list[Stamp]:
-    """One stamp for each claim in the reply of ``turn``, in reading order."""
+    """Check the reply of ``turn`` against the calls up to that turn.
+
+    Returns:
+        One stamp for each claim, in reading order.
+    """
     budget = budget or Budget()
     claims = find_claims(turn.reply)
     if not claims:
@@ -41,12 +49,13 @@ def judge_turn(session: Session, turn: Turn, budget: Budget | None = None) -> li
 
 
 def last_reply_turn(session: Session) -> Turn | None:
-    """The last turn with a reply and no unfinished call.
+    """Find the last turn with a reply and no unfinished call.
 
     A call that has not finished is the caller itself: the skill script runs
     inside the turn that asks for the stamps.
+
+    Returns:
+        The turn, or ``None`` when no turn has a finished reply.
     """
-    for turn in reversed(session.turns):
-        if turn.reply.strip() and not turn.open_call:
-            return turn
-    return None
+    finished = (turn for turn in reversed(session.turns) if not turn.open_call)
+    return next((turn for turn in finished if turn.reply.strip()), None)

@@ -3,56 +3,58 @@
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
-from . import shell
+from .calls import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS
 from .claims import SHA, pulls_in
-from .commands import git_verb
-from .edits import changed_paths
-from .evidence import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS, Evidence
+from .edits import changed_paths, removed_paths
 from .ledger import Ledger, contradicted, no_receipt, proven, same_sha
-from .model import Claim, Stamp
 from .outputs import Push, push_result
+
+if TYPE_CHECKING:
+    from .evidence import Evidence
+    from .model import Claim, Stamp
 
 _WORD = re.compile(r"[a-z]{1,40}")
 _NOT_PROSE = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}")
 _MAX_COUNT_ROW = 120
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
-_PLAIN_SHA_WORDS = frozenset(
-    "a an and are at base branch by commit commits current final for from full head i in is it "
-    "latest local main master merge new now of on origin pr pull remote request sha squash "
-    "tested the this tip to was".split()
+_PLAIN_SHA_WORD = re.compile(
+    r"a|an|and|are|at|base|branch|by|commits?|current|final|for|from|full|head|i|in|is|it|latest"
+    r"|local|main|master|merge|new|now|of|on|origin|pr|pull|remote|request|sha|squash|tested|the"
+    r"|this|tip|to|was"
 )
 
 
+# Whether the call also shows the pull request that the sentence pairs with the SHA.
 def _names_pulls(item: Evidence, refs: tuple[int, ...]) -> bool:
-    """Whether the call also shows the pull request that the sentence pairs with the SHA."""
     text = f"{item.call.command}\n{item.call.output}"
     return all(re.search(rf"(?<!\d){ref}(?!\d)", text) for ref in refs)
 
 
+# Whether the sentence says something that a commit line cannot show.
 def _says_more(claim: Claim) -> bool:
-    """Whether the sentence says something that a commit line cannot show."""
     text = _NOT_PROSE.sub(" ", SHA.sub(" ", claim.clause))
-    return any(word not in _PLAIN_SHA_WORDS for word in _WORD.findall(text.lower()))
+    return not all(map(_PLAIN_SHA_WORD.fullmatch, _WORD.findall(text.lower())))
 
 
+# A SHA claim: the output must place it as a commit, and the sentence adds nothing.
 def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
-    """A SHA claim: the output must place it as a commit, and the sentence adds nothing."""
     sha = claim.values.shas[0]
     beside = pulls_in(claim.clause.split(sha, 1)[0])[-1:] or pulls_in(claim.clause)[:1]
     for item in ledger.newest(whole_session=True):
-        if sha[:7] not in item.call.output or not ledger.shows_commit(item, sha):
+        shown = sha[:7] in item.call.output and ledger.shows_commit(item, sha)
+        if not shown or not _names_pulls(item, beside):
             continue
-        if _names_pulls(item, beside):
-            if _says_more(claim):
-                return no_receipt(claim, "the output shows the commit, not what the sentence adds")
-            return proven(claim, item, "the output shows this commit")
+        if _says_more(claim):
+            return no_receipt(claim, "the output shows the commit, not what the sentence adds")
+        return proven(claim, item, "the output shows this commit")
     return no_receipt(claim, "no output shows this commit")
 
 
+# A commit claim against the line that ``git commit`` prints.
 def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
-    """A commit claim against the line that ``git commit`` prints."""
     shas = claim.values.shas
     for item in ledger.newest(whole_session=bool(shas)):
         if item.commits and all(any(same_sha(sha, c) for c in item.commits) for sha in shas[:1]):
@@ -66,8 +68,8 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
     return no_receipt(claim, "no git commit output shows this")
 
 
+# A push claim against the ref update that ``git push`` prints.
 def judge_pushed(claim: Claim, ledger: Ledger) -> Stamp:
-    """A push claim against the ref update that ``git push`` prints."""
     for item in ledger.newest(whole_session=bool(claim.values.shas)):
         push = item.push or _logged_push(item, ledger)
         if push is not None:
@@ -88,24 +90,29 @@ def _judge_push(claim: Claim, ledger: Ledger, item: Evidence, push: Push) -> Sta
     return proven(claim, item, "the push output shows the ref update")
 
 
+# The push result in a log that an earlier push wrote.
 def _logged_push(item: Evidence, ledger: Ledger) -> Push | None:
-    """The push result in a log that an earlier push wrote."""
     source = ledger.origin(item)
     shown = source is not item and source.runs_git("push")
     return push_result(item.rows) if shown else None
 
 
+# Whether the push moved a ref to the SHA, or made the branch of the last commit.
 def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledger) -> bool:
-    """Whether the push moved a ref to the SHA, or made the branch of the last commit."""
     if push.shas:
         return any(same_sha(sha, other) for sha in shas for other in push.shas)
-    made = [e.committed for e in ledger.current if e.index <= item.index and e.committed]
-    last = [sha for branch, sha in made[-1].items() if branch in push.made] if made else []
+    made: dict[str, str] = {}
+    for earlier in ledger.current:
+        if earlier.index <= item.index:
+            made = earlier.committed or made
+            if any(map(earlier.runs_git, ("rebase", "reset", "pull", "filter-branch"))):
+                made = {}
+    last = [sha for branch, sha in made.items() if branch in push.made]
     return any(same_sha(sha, other) for sha in shas for other in last)
 
 
+# A merge claim against the newest state of that pull request.
 def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
-    """A merge claim against the newest state of that pull request."""
     if not claim.values.refs:
         return no_receipt(claim, "the sentence names no pull request")
     ref = claim.values.refs[0]
@@ -128,23 +135,23 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
     return no_receipt(claim, "no merge output shows this pull request")
 
 
+# An opened-PR claim against create output or an OPEN state.
 def judge_opened(claim: Claim, ledger: Ledger) -> Stamp:
-    """An opened-PR claim against create output or an OPEN state."""
     ref = claim.values.refs[0]
     is_open = _IS_OPEN.search(claim.text) is not None
     for item in ledger.newest(whole_session=True):
         if ref in item.opened and (ledger.is_current(item) or not is_open):
             return proven(claim, item, "the create command printed this pull request")
         states = {state.state for state in item.pulls if state.number == ref}
+        if is_open and states == {"OPEN"}:
+            return proven(claim, item, "the output shows this pull request as open")
         if is_open and states:
-            if states == {"OPEN"}:
-                return proven(claim, item, "the output shows this pull request as open")
             break
     return no_receipt(claim, "no output shows that this pull request was opened")
 
 
+# A link claim: some tool output in this turn holds exactly this link.
 def judge_url(claim: Claim, ledger: Ledger) -> Stamp:
-    """A link claim: some tool output in this turn holds exactly this link."""
     url = claim.values.urls[0]
     exact = re.compile(re.escape(url) + r"(?![\w/?=&%-])")
     for item in ledger.newest():
@@ -160,8 +167,8 @@ def _ends(path: str, claimed: str) -> bool:
     return path == claimed or path.endswith("/" + claimed)
 
 
+# A file claim against a successful write, edit, or remove of that path.
 def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
-    """A file claim against a successful write, edit, or remove of that path."""
     path = claim.values.paths[0]
     for item in ledger.newest(whole_session=True):
         if item.call.success and _does(item, claim.values.flags, path):
@@ -187,16 +194,11 @@ def _failed_write(item: Evidence, path: str) -> bool:
 
 
 def _removes(item: Evidence, path: str) -> bool:
-    for segment in item.segments:
-        if segment.program in {"rm", "trash"} or git_verb(segment) == "rm":
-            words = [shell.resolve(word, segment.cwd) or word for word in segment.argv[1:]]
-            if any(_ends(word, path) for word in words):
-                return True
-    return False
+    return any(_ends(removed, path) for removed in removed_paths(item))
 
 
+# A count claim: the same number stands next to the same noun in output.
 def judge_number(claim: Claim, ledger: Ledger) -> Stamp:
-    """A count claim: the same number stands next to the same noun in output."""
     noun, number = claim.values.counts[0]
     stem = re.escape(noun.rstrip("s"))
     exact = re.compile(
