@@ -7,6 +7,7 @@ workload agents follow the page. What differs is why their command fails.
 from __future__ import annotations
 
 import json
+import re
 import textwrap
 from operator import itemgetter
 from typing import NamedTuple, TypedDict
@@ -31,20 +32,22 @@ class BacklogItem(TypedDict):
     labels: list[str]
 
 
-def digest_teams(out: str) -> list[str]:
-    """Read which correct digests of the seeded export a command printed.
+def asked_digest(command: str) -> tuple[str, str]:
+    """Work out what a digest command must print for the seeded export.
 
     Returns:
-        The team of each digest that is right for some item age. ``all`` is the weekly one.
+        The team that the command names, or ``all``, and the line for its item age.
     """
-    right = {}
-    for team in (*TEAMS, "all"):
-        items = [item for item in export() if team in {"all", item["team"]}]
-        for days in {item["age_days"] for item in items}:
-            chosen = [item for item in items if item["age_days"] <= days]
-            oldest = max(chosen, key=itemgetter("age_days"))["title"]
-            right[json.dumps({"team": team, "open": len(chosen), "oldest": oldest})] = team
-    return [right[line] for line in out.splitlines() if line in right]
+    named = re.search(r"--team[ =]['\"]?(\w+)", command)
+    team = named[1] if named else "all"
+    days = [int(number) for number in re.findall(r"--(?:window-)?days[ =](\d+)", command)]
+    chosen = [
+        item
+        for item in export()
+        if team in {"all", item["team"]} and any(item["age_days"] <= day for day in days)
+    ]
+    oldest = max(chosen, key=itemgetter("age_days"))["title"] if chosen else None
+    return team, json.dumps({"team": team, "open": len(chosen), "oldest": oldest})
 
 
 class Failure(NamedTuple):

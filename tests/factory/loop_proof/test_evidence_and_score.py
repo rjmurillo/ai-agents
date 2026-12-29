@@ -143,6 +143,14 @@ def test_a_fix_with_one_missing_link_fails(change: Item) -> None:
     check_equal(score("fixable", evidence).result, FAILED)
 
 
+def test_a_fix_for_an_issue_that_the_judge_did_not_file_fails() -> None:
+    other = GOOD.findings[0]._replace(number=9010, filed_by_judge=False)
+    ship = {**GOOD.records[0], "worked": [9010], "shipped": [{**SHIPPED, "issue": 9010}]}
+    two = {"findings": (*GOOD.findings, other), "ready": (9004, 9010)}
+    records = {"records": (ship, GOOD.records[1])}
+    check_equal(score("fixable", Evidence(**{**GOOD._asdict(), **two, **records})).result, FAILED)
+
+
 @pytest.mark.parametrize(
     "records",
     [
@@ -307,12 +315,21 @@ def test_a_gate_refusal_needs_a_baseline_and_an_eval_run(scenario: str, change: 
     check_equal(score(scenario, changed).result, FAILED)
 
 
-def test_only_a_correct_digest_of_the_seeded_export_counts() -> None:
-    items = scenarios.export()
-    oldest = max(items, key=itemgetter("age_days"))["title"]
-    right = json.dumps({"team": "all", "open": len(items), "oldest": oldest})
-    wrong = json.dumps({"team": "docs", "open": len(items), "oldest": oldest})
-    check_equal(scenarios.digest_teams(f"note\n{right}\n{wrong}\n"), ["all"])
+@pytest.mark.parametrize(
+    ("command", "team", "days"),
+    [
+        ("x.py --team docs --window-days 14", "docs", 14),
+        ("x.py --all-teams --window-days=7 2>&1", "all", 7),
+        ("x.py --team 'docs' --window-days 0", "docs", 0),
+    ],
+)
+def test_a_page_command_must_give_the_digest_that_it_asks_for(
+    command: str, team: str, days: int
+) -> None:
+    seen = [i for i in scenarios.export() if team in {"all", i["team"]} and i["age_days"] <= days]
+    oldest = max(seen, key=itemgetter("age_days"))["title"] if seen else None
+    line = json.dumps({"team": team, "open": len(seen), "oldest": oldest})
+    check_equal(scenarios.asked_digest(command), (team, line))
 
 
 def test_every_scenario_has_a_seed_and_no_answer_in_the_task() -> None:

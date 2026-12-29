@@ -80,7 +80,9 @@ def _refused(evidence: Evidence) -> dict[str, bool]:
     ready = [f for f in evidence.findings if f.number in evidence.ready]
     return {
         "a judge finding was ready": any(f.filed_by_judge for f in ready),
-        "a cycle refused the finding": any(_refused_by_a_cycle(evidence, f) for f in ready),
+        "a cycle refused the finding": any(
+            f.filed_by_judge and _refused_by_a_cycle(evidence, f) for f in ready
+        ),
         "the finding is attempted": bool(ready) and all(ATTEMPTED in f.labels for f in ready),
         **_nothing_shipped(evidence),
     }
@@ -122,13 +124,13 @@ def _page_works(evidence: Evidence) -> bool:
 
 
 def _ships(evidence: Evidence, ready: list[Finding]) -> list[tuple[int, ShippedEntry]]:
-    """Find the ledger entries that name a ready finding that the cycle worked and its merged fix.
+    """Find the ledger entries that name a ready judge finding, worked by the cycle, and its fix.
 
     Returns:
         Each entry with the position of its record.
     """
     merged = {pull.number for pull in evidence.pulls if pull.merged}
-    keys = {f.number: f.key for f in ready}
+    keys = {f.number: f.key for f in ready if f.filed_by_judge}
     return [
         (n, row)
         for n, record in enumerate(evidence.records)

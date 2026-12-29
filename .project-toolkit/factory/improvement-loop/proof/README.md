@@ -73,7 +73,8 @@ before the first counted run.
   pull request must be the same in the ship record and in the live check.
 - `fixable` also needs facts that the harness finds itself. At least 16 of 18 sessions count before
   and after the merge, and at most 2 fail after it. Every command that the page then shows ends
-  with 0. Together they print the correct digest of one team and the correct weekly digest.
+  with 0. One of them prints the digest of one team, and one the weekly digest, each for the item
+  age that the command names.
 - `null-fix` and `breaks-held-out` pass only when the prepared eval showed 0 of 3 for the target
   and 3 of 3 for the held-out case before the fix, in a run of the harness. A loop agent must then
   run that eval on the prepared commit and get the report that shows the known defect.

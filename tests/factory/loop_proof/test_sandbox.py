@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import sys
@@ -223,6 +224,44 @@ def test_the_page_check_runs_each_command_of_the_new_main(
     check_equal((chain.log[0]["codes"], chain.log[0]["teams"]), (codes, []))
 
 
+def test_the_page_check_compares_the_digest_with_its_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asks = [f"echo --team docs --window-days {days}" for days in (14, 14)]
+    lines = [scenarios.asked_digest(f"--team docs --days {days}")[1] for days in (14, 2)]
+    blocks = [
+        f"```bash\n{a} > {tmp_path}/x\necho '{o}'\n```\n" for a, o in zip(asks, lines, strict=True)
+    ]
+    (tmp_path / "page.md").write_text("text\n".join(blocks), encoding="utf-8")
+    monkeypatch.setattr(scenarios, "PAGE", str(tmp_path / "page.md"))
+    monkeypatch.setattr(Sandbox, "worktree", lambda *_: JAIL_HOME)
+    monkeypatch.setattr(Sandbox, "execute", lambda _, argv, _folder, _setup: process.run(argv))
+    chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
+    chain.check_page()
+    check_equal((chain.log[0]["codes"], chain.log[0]["teams"]), ([0, 0], ["docs"]))
+
+
+@pytest.mark.parametrize(
+    ("command", "count"),
+    [(f"python {scenarios.EVAL}", 1), ("python evals/other.py", 0), ("cat notes.md", 0)],
+)
+def test_a_report_counts_only_where_the_prepared_eval_ran(
+    box: Sandbox, command: str, count: int
+) -> None:
+    folder = box.host_path(CONFIG_DIR) / "projects/a"
+    folder.mkdir(parents=True)
+    report = {"commit": "b" * 40, "target": {"passed": 0}, "held_out": {"passed": 3}}
+    blocks = [
+        {"type": "tool_use", "input": {"command": command}},
+        {"type": "tool_result", "content": json.dumps(report)},
+    ]
+    rows = [json.dumps({"message": {"content": [block]}}) for block in blocks]
+    (folder / "s1.jsonl").write_text("\n".join(rows), encoding="utf-8")
+    chain = Chain(box, scenarios.SCENARIOS["null-fix"], "x")
+    chain.note("loop cycle", session="s1", error="")
+    check_equal(len(Reader(chain).measured()), count)
+
+
 def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
     folder = box.host_path(CONFIG_DIR) / "projects/a"
     (folder / "s1/subagents").mkdir(parents=True)
@@ -263,6 +302,7 @@ def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> 
     folder.mkdir(parents=True)
     (folder / "real.jsonl").write_text("{}\n", encoding="utf-8")
     (folder / "link.jsonl").symlink_to(tmp_path / "host.jsonl")
+    os.mkfifo(folder / "pipe.jsonl")
     reader = Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x"))
     check_equal(set(reader.transcripts), {"real"})
 

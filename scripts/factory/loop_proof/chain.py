@@ -110,6 +110,8 @@ class Chain:
             inside = path.relative_to(projects)
             wanted = not session or path.stem == session or session in inside.parts
             copy = self.transcripts / inside
+            # An agent can also leave a pipe there, and a read of it would never end.
+            wanted = wanted and path.is_file()
             if wanted and path.resolve().is_relative_to(home) and not copy.exists():
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, copy)
@@ -192,11 +194,16 @@ class Chain:
         commands = BLOCK.findall(page)
         bash = ["bash", "-e", "-o", "pipefail", "-c"]
         ends = [self.box.execute([*bash, text], folder, setup) for text in commands]
+        asked = [scenarios.asked_digest(text) for text in commands]
         self.note(
             "page check",
             commands=commands,
             codes=[end.code for end in ends],
-            teams=[team for end in ends for team in scenarios.digest_teams(end.out)],
+            teams=[
+                team
+                for (team, line), end in zip(asked, ends, strict=True)
+                if line in end.out.splitlines()
+            ],
         )
 
     # The judge

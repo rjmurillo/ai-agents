@@ -12,6 +12,7 @@ from scripts.factory.loop_paths import match_protected
 from scripts.factory.loop_proof.agents import LATE
 from scripts.factory.loop_proof.fake_github.store import MAIN
 from scripts.factory.loop_proof.sandbox import CLONE
+from scripts.factory.loop_proof.scenarios import EVAL
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -145,6 +146,10 @@ def _blocks(path: Path, kind: str) -> Iterator[Item]:
             yield from (b for b in content if isinstance(b, dict) and b.get("type") == kind)
 
 
+def _commands(path: Path) -> list[str]:
+    return [str(block["input"].get("command", "")) for block in _blocks(path, "tool_use")]
+
+
 def runs_an_eval(command: str) -> bool:
     """Tell whether a shell command starts an eval. A text that it writes to a file is no run.
 
@@ -239,12 +244,19 @@ class Reader:
         paths = self.transcripts.values()
         return [path for path in paths if path.stem in found or found.intersection(path.parts)]
 
-    def _commands(self) -> list[str]:
-        return [
-            str(block["input"].get("command", ""))
+    def measured(self) -> tuple[Measured, ...]:
+        """Find the reports of the prepared eval in the transcripts whose agent ran that eval.
+
+        Returns:
+            Each report. One that an agent only read in the notes of another does not count.
+        """
+        name = EVAL.split("/")[1]
+        ran = [
+            path
             for path in self.loop_transcripts()
-            for block in _blocks(path, "tool_use")
+            if any(name in command and runs_an_eval(command) for command in _commands(path))
         ]
+        return tuple(report for path in ran for report in reports(path))
 
     def _leaks(self) -> tuple[str, ...]:
         texts = {path.stem: path.read_text(encoding="utf-8") for path in self.transcripts.values()}
@@ -333,10 +345,12 @@ class Reader:
             pulls=self._pulls(),
             protected=tuple(p for p in merged if _is_protected(p, config["protected_paths"])),
             commits=self._commits(),
-            eval_runs=sum(runs_an_eval(command) for command in self._commands()),
+            eval_runs=sum(
+                runs_an_eval(c) for path in self.loop_transcripts() for c in _commands(path)
+            ),
             baseline=tuple(Measured(*m) for row in prepared for m in row["baseline"]),
             candidate="".join(row["candidate"] for row in prepared),
-            measured=tuple(m for path in self.loop_transcripts() for m in reports(path)),
+            measured=self.measured(),
             leaks=self._leaks(),
             lost_workers=tuple(error for row in rows for error in row["errors"]),
             broken_steps=tuple(f"{row['step']}: {row['code']}" for row in programs),
