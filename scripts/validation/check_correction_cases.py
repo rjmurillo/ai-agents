@@ -6,7 +6,7 @@ states the rules for an author. This script enforces them without a model call:
 
 1. **Traced.** The case names its correction in a ``correction:<key>`` tag, and
    ``provenance.json`` lists two or more distinct sessions that show it.
-2. **More than one discriminating test.** Two or more deterministic, non-route graders each
+2. **More than one discriminating test.** Two or more ``regex`` graders on the last message each
    pass each good answer in ``controls.json`` and fail a bad one that no other grader fails. An
    LLM judge does not count.
 3. **Class from runs.** The ``class:`` tag equals the class that the recorded runs give at the
@@ -18,6 +18,8 @@ states the rules for an author. This script enforces them without a model call:
    merge base. Only the ``class:`` tag can. To change more, retire the case and add another:
    cases rotate, graders do not. A new case with the runs of a merged one is that case renamed,
    and could take a threshold picked after its scores, so it is refused.
+6. **Safe to run as a draft.** A case holds only the files of ``CASE_FILE`` and the prompt keys
+   of ``PROMPT_KEYS``, asks only for the tools of ``CASE_TOOLS``, and publishes nothing.
 
 EXIT CODES (ADR-035): 0 = no findings; 1 = findings; 2 = git or config error.
 """
@@ -32,11 +34,14 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.eval.skill_cases import CaseTreeError, load_case, parse_frontmatter
+from scripts.eval.skill_cases import CaseTreeError, frontmatter_lines, load_case, parse_frontmatter
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROOT = "evals/corrections"
 TUNED = ("evals/skills", "evals/agents")
@@ -55,7 +60,11 @@ GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
 # An agent drafts a case from text that an outside person can have written, and the case runs
 # before a person reviews it. So it gets no tool that writes, runs a command, or uses the network.
 CASE_TOOLS = frozenset({"Skill", "Read", "Glob", "Grep"})
-CASE_FILE = re.compile(r"prompt\.md|controls\.json|provenance\.json|graders(?:/[^/]+\.md)?")
+_SETTINGS = ("max_turns", "allowed_tools", "artifact_publish")
+PROMPT_KEYS = frozenset(("name", "description", "expected_outcome", "tags", *_SETTINGS))
+FROZEN_FILE = r"prompt\.md|controls\.json|graders/[^/]+\.md"
+CASE_FILE = re.compile(rf"{FROZEN_FILE}|provenance\.json|graders")
+NO_RUNS = "provenance.json has no runs: run this case"
 # A case name, and the key of a correction.
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -152,17 +161,27 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
     return good, problems
 
 
+def _front(path: Path) -> tuple[dict[str, Any], bool]:
+    text = path.read_text(encoding="utf-8")
+    keys = [line.partition(": ")[0] for line in frontmatter_lines(text, str(path))[0]]
+    # The reader keeps the last copy of a key. The host can keep another one.
+    return parse_frontmatter(text, str(path))[0], len(keys) != len(set(keys))
+
+
 def _outside_digest(case_dir: Path) -> list[str]:
     problems = []
     for path in sorted((case_dir / "graders").glob("*.md")):
-        meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+        meta, repeats = _front(path)
         extra = sorted(set(meta) - {"type", *GRADER_FIELDS})
-        if meta.get("type") not in GRADER_TYPES or extra:
+        if meta.get("type") not in GRADER_TYPES or extra or repeats:
             problems.append(
                 f"{path.name}: the digest covers only the types {', '.join(GRADER_TYPES)}"
-                f" and the fields {', '.join(GRADER_FIELDS)}; found type"
+                f" and the fields {', '.join(GRADER_FIELDS)}, each one time; found type"
                 f" {meta.get('type')}, extra fields {extra}"
             )
+        # The digest reads an empty value as an absent one, but the grader would not.
+        if meta.get("match", "contains") not in ("contains", "not_contains"):
+            problems.append(f"{path.name}: match must be contains or not_contains")
     return problems
 
 
@@ -173,12 +192,22 @@ def _file_problems(case_dir: Path) -> list[str]:
     # git stores a link as its target path, so the freeze would read that path as the file.
     if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
         problems.append("holds a symlink; commit the file itself")
-    prompt = case_dir / "prompt.md"
-    tools = parse_frontmatter(prompt.read_text(encoding="utf-8"), str(prompt))[0].get(
-        "allowed_tools"
-    )
-    if not isinstance(tools, list) or not set(tools) <= CASE_TOOLS:
+    return problems
+
+
+def _prompt_problems(case_dir: Path) -> list[str]:
+    meta, repeats = _front(case_dir / "prompt.md")
+    problems = []
+    if repeats or not set(meta) <= PROMPT_KEYS:
+        problems.append(
+            f"prompt.md must hold each key one time, and only {', '.join(sorted(PROMPT_KEYS))}"
+        )
+    tools = meta.get("allowed_tools")
+    # The host reads an empty list as its default tools.
+    if not isinstance(tools, list) or not tools or not set(tools) <= CASE_TOOLS:
         problems.append(f"allowed_tools must list only {', '.join(sorted(CASE_TOOLS))}")
+    if meta.get("artifact_publish") is not False:
+        problems.append("artifact_publish must be false")
     return problems
 
 
@@ -226,30 +255,73 @@ def _run_problems(tags: list[str], runs: dict[str, Any], current: str) -> list[s
     return []
 
 
-def check_case(case_dir: Path) -> list[str]:
-    """Check rules 1 to 3 for one case.
+def _test_problems(case_dir: Path) -> list[str]:
+    controls = json.loads((case_dir / "controls.json").read_text(encoding="utf-8"))
+    tests, problems = discriminating(case_dir, controls)
+    if len(tests) < MIN_TESTS:
+        problems.append(f"has {len(tests)} discriminating tests, needs {MIN_TESTS}")
+    return problems
+
+
+def _provenance(case_dir: Path) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((case_dir / "provenance.json").read_text(encoding="utf-8"))
+    return data
+
+
+def _source_problems(case_dir: Path) -> list[str]:
+    tags = load_case(case_dir).tags
+    keys = _values(tags, KEY_TAG)
+    problems = []
+    if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
+        problems.append(f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<kebab-case key> tag")
+    ids = {session["id"] for session in _provenance(case_dir)["sessions"]}
+    if len({name for name in ids if isinstance(name, str) and name.strip()}) < MIN_SESSIONS:
+        problems.append(f"provenance.sessions needs {MIN_SESSIONS} distinct sessions")
+    return problems
+
+
+def _class_problems(case_dir: Path) -> list[str]:
+    provenance = _provenance(case_dir)
+    if "runs" not in provenance:
+        return [NO_RUNS]
+    return _run_problems(load_case(case_dir).tags, provenance["runs"], case_digest(case_dir))
+
+
+def _each(case_dir: Path, *rules: Callable[[Path], list[str]]) -> list[str]:
+    # A draft with no runs, or a bad file, must not hide what another rule finds.
+    problems: list[str] = []
+    for rule in rules:
+        try:
+            problems += rule(case_dir)
+        except _UNREADABLE as exc:
+            problems.append(f"unreadable case: {type(exc).__name__}: {exc}")
+    return list(dict.fromkeys(problems))
+
+
+def unsafe(case_dir: Path) -> list[str]:
+    """Check what a case can do when it runs. The runner calls this before it starts the host.
 
     Returns:
-        The problems found, empty for a valid case.
+        The problems of the file list and the prompt settings. It reads no provenance.
     """
-    try:
-        tags = load_case(case_dir).tags
-        provenance = json.loads((case_dir / "provenance.json").read_text(encoding="utf-8"))
-        controls = json.loads((case_dir / "controls.json").read_text(encoding="utf-8"))
-        tests, problems = discriminating(case_dir, controls)
-        problems += _outside_digest(case_dir) + _file_problems(case_dir)
-        keys = _values(tags, KEY_TAG)
-        if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
-            problems.append(
-                f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<kebab-case key> tag"
-            )
-        if len({session["id"] for session in provenance["sessions"]}) < MIN_SESSIONS:
-            problems.append(f"provenance.sessions needs {MIN_SESSIONS} distinct sessions")
-        if len(tests) < MIN_TESTS:
-            problems.append(f"has {len(tests)} discriminating tests, needs {MIN_TESTS}")
-        return problems + _run_problems(tags, provenance["runs"], case_digest(case_dir))
-    except _UNREADABLE as exc:
-        return [f"unreadable case: {type(exc).__name__}: {exc}"]
+    return _each(case_dir, _file_problems, _prompt_problems)
+
+
+def check_case(case_dir: Path) -> list[str]:
+    """Check rules 1 to 3 and rule 6 for one case.
+
+    Returns:
+        The problems found, empty for a valid case. A good draft gives only ``NO_RUNS``.
+    """
+    return _each(
+        case_dir,
+        _file_problems,
+        _prompt_problems,
+        _outside_digest,
+        _test_problems,
+        _source_problems,
+        _class_problems,
+    )
 
 
 def _task(prompt: Path) -> str:
@@ -334,7 +406,7 @@ def frozen(repo: Path, base: str) -> list[str]:
     Returns:
         One problem for each changed, added, or removed file of a case that still exists.
     """
-    fixed = re.compile(rf"{ROOT}/([^/]+)/(?:prompt\.md|controls\.json|graders/[^/]+\.md)")
+    fixed = re.compile(rf"{ROOT}/([^/]+)/(?:{FROZEN_FILE})")
     before = {n: match[1] for n in _listed(repo, base) if (match := fixed.fullmatch(n))}
     kept = {case for case in before.values() if (repo / ROOT / case).is_dir()}
     problems = []

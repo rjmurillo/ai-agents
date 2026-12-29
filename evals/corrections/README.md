@@ -8,15 +8,16 @@ finds those corrections each week and writes the cases. The gate
 ## Why this tree is separate
 
 Optimizers read `evals/skills/` and `evals/agents/`. No optimizer reads this tree, so no
-hill-climb run sees these cases. The gate fails when a case or a split in those two trees uses
-one. That is a path boundary, not isolation: the repository is public, and an agent with a
-checkout can open the files. Do not point an optimizer at this tree, and do not copy a case out of it.
+hill-climb run sees these cases. The gate fails when a case in those two trees has the corpus tag
+or the same task text, or a split there lists the name of one. It cannot see a reworded copy.
+That is a path boundary, not isolation: the repository is public, and an agent with a checkout
+can open the files. Do not point an optimizer at this tree, and do not copy a case out of it.
 
 ## A case
 
 | File | Content |
 |---|---|
-| `prompt.md` | The task. `expected_outcome` states the rule. `allowed_tools`: only `Skill`, `Read`, `Glob`, `Grep`. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
+| `prompt.md` | The task. `expected_outcome` states the rule. `allowed_tools`: one or more of `Skill`, `Read`, `Glob`, `Grep`. `artifact_publish`: `false`. Other keys: only `name`, `description`, and `max_turns`. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
 | `graders/*.md` | Two or more discriminating tests, and an optional LLM judge |
 | `controls.json` | `good`: a list of answers that keep the rule in different words. `bad`: a list of answers that each repeat the mistake in one way |
 | `provenance.json` | `sessions`: the id and date of each source session. `runs`: the output of the `runs` command |
@@ -45,7 +46,9 @@ A case holds no other file: the freeze and the digest read only these.
 
 ## Add a case
 
-1. Write `prompt.md`, the graders, and `controls.json`. Give the class tag any value for now.
+1. Write `prompt.md`, the graders, `controls.json`, and `provenance.json` with only `sessions`.
+   Give the class tag any value for now. Run the gate of step 4. The one finding left must be
+   `provenance.json has no runs`.
 2. Run it ten or more times in each arm. Keep `--keep-temp`: the token counts are in the traces.
    Three runs are too few: the first case read 3/3 against 1/3, then 6/13 against 6/13.
 

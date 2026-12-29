@@ -6,7 +6,8 @@
         --model claude-sonnet-5-6 --runs 10 --ablation with-without -j 4 --keep-temp
 
 It takes that runner's options and writes to its cost ledger. Only the case tree differs. The
-runner copies no `.json` file, so the agent under test cannot read `controls.json`.
+runner copies no `.json` file, so the agent under test cannot read `controls.json`. It stops with
+exit 2 before the host starts when a case asks for more than the gate allows.
 """
 
 from __future__ import annotations
@@ -30,9 +31,17 @@ def _runner() -> Any:
 
 
 def main(argv: list[str], cases: Path = CASES) -> int:
+    sys.path.insert(0, str(CASES.parents[1]))
+    from scripts.validation.check_correction_cases import unsafe
+
     runner = _runner()
 
     def build(repo: Path, work: Path, only: list[str] | None = None) -> Path:
+        # A draft runs before a person reviews it, and the host trusts the whole plugin root.
+        found = [p.name for p in sorted(cases.iterdir()) if p.is_dir() and p.name != "__pycache__"]
+        problems = [f"{name}: {why}" for name in only or found for why in unsafe(cases / name)]
+        if problems:
+            raise ValueError("; ".join(problems))
         root: Path = runner.build_root(repo, work, cases=cases, only=only)
         return root
 

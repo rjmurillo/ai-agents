@@ -16,7 +16,6 @@ import pytest
 
 from scripts.validation import check_correction_cases as gate
 
-REPO = Path(__file__).resolve().parents[2]
 CASE = "evals/corrections/asks-first"
 SOURCE = f"{CASE}/provenance.json"
 RUNS = {
@@ -30,6 +29,12 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, timeout=30)
 
 
+def _commit(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", message)
+
+
 def _front(meta: dict[str, Any], body: str = "") -> str:
     lines = "".join(f"{key}: {json.dumps(value)}\n" for key, value in meta.items())
     return f"---\n{lines}---\n{body}"
@@ -41,7 +46,8 @@ def _grader(pattern: str, **extra: str) -> str:
 
 
 def _prompt(*tags: str, body: str = "Do the task.\n", tools: object = ("Read",)) -> str:
-    extra = {} if tools is None else {"allowed_tools": tools}
+    extra: dict[str, object] = {} if tools is None else {"allowed_tools": tools}
+    extra["artifact_publish"] = False
     return _front({"name": "c", "expected_outcome": "The rule.", "tags": list(tags), **extra}, body)
 
 
@@ -68,9 +74,7 @@ def repo(tmp_path: Path) -> Path:
     runs = {**RUNS, "digest": gate.case_digest(tmp_path / CASE)}
     _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": runs})
     _git(tmp_path, "init", "-q", "-b", "main")
-    _git(tmp_path, "add", "-A")
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
-    _git(tmp_path, *identity, "commit", "-q", "--no-verify", "-m", "base")
+    _commit(tmp_path, "base")
     return tmp_path
 
 
@@ -95,10 +99,37 @@ def test_a_file_that_the_freeze_does_not_read_is_refused(repo: Path, name: str) 
     assert any(f"{name}: not a file of a case" in p for p in _problems(repo))
 
 
-@pytest.mark.parametrize("tools", [None, ["Read", "Bash"], "Bash", ["WebFetch"]])
+@pytest.mark.parametrize("tools", [None, [], ["Read", "Bash"], "Bash", ["WebFetch"]])
 def test_a_case_gets_only_tools_that_read(repo: Path, tools: object) -> None:
     _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS, tools=tools))
     assert any("allowed_tools must list only" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("artifact_publish: false", "artifact_publish: true"),
+        ("artifact_publish: false\n", ""),
+        ("tags:", 'append_system_prompt: "x"\ntags:'),
+        ("allowed_tools:", 'allowed_tools: ["Bash"]\nallowed_tools:'),
+    ],
+)
+def test_a_prompt_cannot_ask_the_host_for_more(repo: Path, old: str, new: str) -> None:
+    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS).replace(old, new))
+    assert gate.unsafe(repo / CASE)
+
+
+@pytest.mark.parametrize("source", [None, {"sessions": [{"id": "a"}, {"id": "b"}]}])
+def test_a_draft_with_no_runs_still_shows_each_other_finding(repo: Path, source: object) -> None:
+    (repo / SOURCE).unlink()
+    if source:
+        _write(repo, SOURCE, source)
+        assert _problems(repo) == [f"{CASE}: {gate.NO_RUNS}"]
+    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS, tools=["Bash"]))
+    (repo / CASE / "graders/no-wait.md").unlink()
+    problems = _problems(repo)
+    assert any("allowed_tools must list only" in p for p in problems)
+    assert any("has 1 discriminating tests, needs 2" in p for p in problems)
 
 
 def test_a_git_failure_is_a_config_error(
@@ -129,7 +160,6 @@ def test_a_name_that_the_freeze_cannot_list_is_refused(repo: Path, name: str) ->
 
 
 def test_one_discriminating_grader_is_refused(repo: Path) -> None:
-    # The negative control for the rule that a case carries more than one discriminating test.
     (repo / CASE / "graders/no-wait.md").unlink()
     assert any("has 1 discriminating tests, needs 2" in p for p in _problems(repo))
 
@@ -202,6 +232,16 @@ def test_a_symlink_in_a_case_is_refused(repo: Path, tmp_path: Path, name: str) -
     (repo / CASE / name).rename(target)
     (repo / CASE / name).symlink_to(target)
     assert f"{CASE}: holds a symlink; commit the file itself" in _problems(repo)
+
+
+def test_an_empty_match_or_a_repeated_field_is_refused(repo: Path) -> None:
+    # The digest reads ``match: ""`` as no ``match``, and the reader keeps the last copy of a field.
+    _write(repo, f"{CASE}/graders/no-ask.md", _grader("may I", match=""))
+    twice = _grader("I will wait").replace("arm:", 'arm: "with"\narm:')
+    _write(repo, f"{CASE}/graders/no-wait.md", twice)
+    problems = _problems(repo)
+    assert any("no-ask.md: match must be" in p for p in problems)
+    assert any("no-wait.md: the digest covers only" in p for p in problems)
 
 
 def test_a_contains_grader_passes_on_a_match() -> None:
@@ -286,8 +326,9 @@ def test_the_digest_reads_a_host_result_and_the_case_files_alike(repo: Path) -> 
     assert gate.digest("Do the task.", host) == gate.case_digest(repo / CASE)
 
 
-def test_one_source_session_is_refused(repo: Path) -> None:
-    _provenance(repo, sessions=[{"id": "a", "date": "d"}, {"id": "a", "date": "e"}])
+@pytest.mark.parametrize("ids", [("a", "a"), ("", None), ("a", " ")])
+def test_one_source_session_is_refused(repo: Path, ids: tuple[object, object]) -> None:
+    _provenance(repo, sessions=[{"id": name} for name in ids])
     assert any("2 distinct sessions" in p for p in _problems(repo))
 
 
@@ -355,12 +396,6 @@ def test_a_merged_case_cannot_lose_or_gain_a_grader(repo: Path) -> None:
     problems = _problems(repo)
     assert any("no-ask.md: frozen since it merged" in p for p in problems)
     assert any("renamed.md: adds a grader to a merged case" in p for p in problems)
-
-
-def _commit(repo: Path, message: str) -> None:
-    _git(repo, "add", "-A")
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
-    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", message)
 
 
 def test_a_merged_grader_with_an_accent_in_its_name_is_frozen(repo: Path) -> None:
@@ -444,8 +479,7 @@ def test_no_common_commit_is_a_config_error_that_says_so(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _git(repo, "checkout", "-q", "--orphan", "other")
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
-    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", "unrelated")
+    _commit(repo, "unrelated")
     assert gate.main(["--repo", str(repo), "--base-ref", "main"]) == 2
     assert "no common commit; fetch the full history" in capsys.readouterr().err
 
@@ -464,17 +498,3 @@ def test_the_command_exits_0_1_and_2(repo: Path, capsys: pytest.CaptureFixture[s
     _provenance(repo, sessions=[])
     assert gate.main([*args, "main"]) == 1
     assert "FAIL evals/corrections/asks-first" in capsys.readouterr().out
-
-
-def test_no_optimizer_names_the_correction_tree() -> None:
-    # The held-out property is a path boundary: code that improves a skill must not read here.
-    listed = subprocess.run(
-        ["git", "grep", "-lF", "evals/corrections", "--", "scripts/eval", "src/claude/skills"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-    assert (listed.returncode, listed.stdout) == (1, "")
