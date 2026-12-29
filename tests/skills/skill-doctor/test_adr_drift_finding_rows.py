@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from adr_render_helpers import adr_only, finding, run, scan_file
 
@@ -17,8 +17,7 @@ if TYPE_CHECKING:
 def test_a_non_object_finding_exits_2_instead_of_reporting_none(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    findings: list[Any] = [None]
-    scan_file(tmp_path, findings)
+    scan_file(tmp_path, [None])
 
     code, html, err = run(tmp_path, adr_only(), capsys)
 

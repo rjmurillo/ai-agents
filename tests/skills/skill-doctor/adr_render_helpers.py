@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from render_report import main
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     import pytest
@@ -45,9 +46,9 @@ def write(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
-def scan_file(root: Path, findings: list[dict[str, Any]], **extra: Any) -> None:
+def scan_file(root: Path, findings: Sequence[dict[str, Any] | None], **extra: Any) -> None:
     scan = {"repo": "/r", "head": "abc", "examined": 300, "truncated": False, **extra}
-    write(root / SCAN, {**scan, "findings": findings})
+    write(root / SCAN, {**scan, "findings": list(findings)})
 
 
 def section(**entry: Any) -> dict[str, Any]:
