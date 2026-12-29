@@ -35,6 +35,12 @@ ROOT_TESTS = "tests/"
 #: No test run shows whether a change to one of these is right.
 FROZEN = (
     "evals/*/graders/*",
+    "evals/*/fixtures/*",
+    "evals/*/scenarios/*",
+    "evals/*corpus*",
+    "evals/*cases.json",
+    "evals/*protocol.json",
+    "evals/*baseline*.json",
     "evals/post-merge-recheck/*definitions.json",
     ".project-toolkit/factory/cradle/scenarios/*",
     ".project-toolkit/factory/cradle/fixtures/*",
@@ -245,13 +251,15 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
 def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:
     """Keep out a new file that the base tests cannot need, whatever Python would do with it.
 
-    A new entry in the root can stand in for pytest, and one in a test folder for a helper.
+    A new entry in the root can stand in for pytest, and one in a test folder for a helper. A
+    new frozen asset next to old ones changes an eval that exists.
     """
     folder = path[: path.rfind("/") + 1]
+    joins = is_in(path, FROZEN) and any(name.startswith(folder) for name in base)
     steering = steers(path) and any(is_test(name) and name.startswith(folder) for name in base)
     if steering:
         plan.reasons[path].append("it is new and steers existing tests")
-    if steering or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
+    if steering or joins or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
         plan.left_out.append(path)
 
 

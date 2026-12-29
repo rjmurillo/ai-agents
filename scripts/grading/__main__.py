@@ -72,7 +72,7 @@ def grade_pair(repo: Path, pair: Pair, pull_request: int | None) -> Record:
         merge=pair.merge,
         pull_request=pull_request,
         verdict="fail" if waiting else "pass",
-        restored=plan.restore,
+        restored=plan.restore if results["runs"] else [],
         left_out=plan.left_out,
         needs_ruling={path: plan.reasons[path] for path in waiting},
         accepted={path: plan.reasons[path] for path in digests if path not in waiting},

@@ -211,13 +211,10 @@ def run_at(
         The results, and the facts of the run for the record.
     """
     with own_clone(repo, pair) as tree:
-        if not merged:
-            # The base has its own lock file, and a test can fail with the packages of the head.
-            check_out(tree, pair.base)
-        python = set_up(tree)
         commit = graded_commit(tree, pair, plan.restore, plan.left_out) if merged else pair.base
+        # Before the install: each run has its own lock file, and settings that can be read.
         check_out(tree, commit)
-        return run_tests(python, tree, plan.run, only)
+        return run_tests(set_up(tree), tree, plan.run, only)
 
 
 def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Results]:

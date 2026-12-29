@@ -15,6 +15,7 @@ from tests.grading.conftest import (
     GATE_FILE,
     GATE_TEST,
     NEVER,
+    PROJECT,
     TEST_FILE,
     graded,
     on_main,
@@ -242,6 +243,32 @@ def test_each_run_installs_the_packages_of_its_own_commit(
 
     expect_equal(graded(repo)["verdict"], "pass")
     expect_equal(locks, ["old", "new"])
+
+
+def test_the_set_up_reads_the_restored_settings(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.commit({"pyproject.toml": "[tool.pytest", TEST_FILE: f"{GATE_TEST}\n"})
+    settings: list[str] = []
+
+    def set_up(tree: Path) -> Path:
+        settings.append((tree / "pyproject.toml").read_text(encoding="utf-8"))
+        return Path(sys.executable)
+
+    monkeypatch.setattr(run, "set_up", set_up)
+
+    expect_equal(graded(repo)["needs_ruling"].keys(), {"pyproject.toml"})
+    expect_equal(settings, [PROJECT, PROJECT])
+
+
+def test_a_record_without_a_run_names_no_restored_file(repo: Repo) -> None:
+    on_main(repo, {"tests/conftest.py": "X = 1\n"})
+    repo.commit({"tests/conftest.py": "X = 2\n"})
+
+    record = graded(repo)
+
+    expect_equal((record["runs"], record["restored"]), ({}, []))
+    expect_equal(record["needs_ruling"].keys(), {"tests/conftest.py"})
 
 
 def test_a_file_that_does_not_load_leaves_the_others_graded(repo: Repo) -> None:
