@@ -41,6 +41,8 @@ that still passes the acceptance fixtures?
 Reproduce. The recorded numbers came from the direct vendor APIs. New runs use
 the subscription CLIs ([rule](../README.md#eval-runs-are-subscription-runs)).
 That is another transport, so do not compare their scores with the table.
+`codex exec` does not confirm which model answered, so a GPT-6 row from
+`codex-subscription` is exploratory and cannot support a routing verdict.
 
 First make one child run per subject and model. An exit code of 1 with a written
 `report.json` is the flaky-halt flag, not a failure; the rollup still reads that
