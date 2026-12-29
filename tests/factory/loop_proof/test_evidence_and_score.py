@@ -260,6 +260,7 @@ def test_an_unreadable_run_is_lost_only_before_an_agent_started(
         "cd evals && python a/run.py",
         "python -X dev evals/a/run.py",
         "E=evals/a/run.py\nuv run --frozen python $E",
+        "E=evals/a/test_x.py; uv run pytest -q ${E}",
         "git commit -qm 'fix: a' && python evals/a/run.py",
     ],
 )
@@ -273,6 +274,7 @@ def test_a_started_eval_counts(command: str) -> None:
         "cat > c.md <<'E'\nrun python evals/a/run.py\nE\nls",
         "grep -rn 'evals/' x; python tool.py",
         "E=evals/a/run.py; cat $E; python tool.py",
+        'D=evals/a; git add "$D"; python "$S/tool.py"',
         "cd evals/a && cat run.py && python -c 'pass'",
         'gh pr create --body "Command: uv run python evals/a/run.py"',
     ],

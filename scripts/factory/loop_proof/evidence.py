@@ -35,7 +35,7 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTI
 MESSAGE = re.compile(r"""\b(?:gh|git\s+commit)\b(?:[^"'\n;&|]|"(?:[^"\\]|\\.)*"|'[^']*')*""")
 RUNS_AN_EVAL = re.compile(
     r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+(?:\w+\s+)?)*\S*\bevals[/.]"
-    r"|\b\w+=\S*\bevals/(?s:.*)\bpython[\d.]*\s+\"?\$"
+    r"|\b(\w+)=\S*\bevals/(?s:.*)\b(?:python[\d.]*|pytest)\s+(?:-\S+\s+(?:\w+\s+)?)*\"?\$\{?\1\b"
     r"|\bcd\s+\S*\bevals\b\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s+(?!-c)"
 )
 
@@ -218,7 +218,9 @@ class Reader:
         # A step that ended early leaves transcripts that no copy holds yet.
         chain.keep()
         self.transcripts: dict[str, Path] = {}
-        for path in sorted(chain.transcripts.glob("**/*.jsonl")):
+        found = sorted(chain.transcripts.glob("**/*.jsonl"))
+        # The Workflow tool writes a journal for each workflow. It is no transcript.
+        for path in (path for path in found if path.name != "journal.jsonl"):
             # The name of a transcript is its session. A second one is a copy that an agent made.
             if path.stem in self.transcripts:
                 raise LookupError(str(path))

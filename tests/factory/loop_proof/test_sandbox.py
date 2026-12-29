@@ -247,6 +247,10 @@ def test_a_later_agent_cannot_change_the_transcript_of_an_ended_session(box: San
         (folder / f"{name}.jsonl").write_text('{"changed": 1}\n', encoding="utf-8")
     kept = {name: path.read_text("utf-8") for name, path in Reader(chain).transcripts.items()}
     check_equal(kept, {"s1": "{}\n", "s2": '{"changed": 1}\n'})
+    for name in ("wf_1", "wf_2"):
+        (folder / name).mkdir()
+        (folder / name / "journal.jsonl").write_text("{}\n", encoding="utf-8")
+    check_equal(set(Reader(chain).transcripts), {"s1", "s2"})
     (folder / "x").mkdir()
     (folder / "x/s1.jsonl").write_text("{}\n", encoding="utf-8")
     with pytest.raises(LookupError, match="s1"):
