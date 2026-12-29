@@ -74,7 +74,8 @@ def verdict_labels(config: Config) -> set[str]:
 
     Returns:
         The ``attempted`` and ``unmeasured`` labels. The two intake labels are not here:
-        ``intake-sync`` sets them from the body, whoever set them last.
+        ``intake-sync`` sets them from the body, whoever set them last. When a bot already
+        set the correct one, the issue gets no comment that explains it.
     """
     labels = config["state_labels"]
     return {labels["attempted"], labels["unmeasured"]}

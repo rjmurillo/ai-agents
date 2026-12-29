@@ -15,7 +15,7 @@ A GitHub App with issue write access sets labels too, and it guesses them from t
 ## Evidence
 
 - On 2026-12-29, `coderabbitai[bot]` was the actor of the `friction:attempted` event on 16 of the 24 open issues that carried it, 8 to 88 seconds after each was filed. No loop cycle ever read those 16.
-- The same bot set `friction:below-threshold` 16 times and `friction:needs-format` 4 times. `intake-sync` corrects these two from the body, so they did no harm.
+- The same bot set `friction:below-threshold` 16 times and `friction:needs-format` 4 times. `intake-sync` sets these two from the body, so the queue state stays correct. One small harm stays: when the bot guessed right, the issue gets no comment that explains the state (8 of the 44 open `below-threshold` issues on 2026-12-29).
 - GitHub records no new event when a label is already present. A later `mark-attempted` would have kept the bot as the last setter.
 - Limit: the cause in the bot is an inherited organization setting, inferred from `.coderabbit.config.ts` (`inheritance: true`). Nobody read that setting.
 

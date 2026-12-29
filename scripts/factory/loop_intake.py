@@ -95,11 +95,13 @@ def _comment_for(state: str, item: JsonObject, config: Config) -> str:
     return below_threshold_comment(item, config)
 
 
+def _removal(number: int, label: str) -> JsonObject:
+    return {"issue": number, "action": "remove", "label": label, "comment": None}
+
+
 def _bot_label_removals(bot_labels: Mapping[int, set[str]]) -> list[JsonObject]:
     return [
-        {"issue": number, "action": "remove", "label": label, "comment": None}
-        for number, labels in bot_labels.items()
-        for label in sorted(labels)
+        _removal(number, label) for number, labels in bot_labels.items() for label in sorted(labels)
     ]
 
 
@@ -155,25 +157,27 @@ def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:
     }
 
 
-def _remove_if_present(repo: RepoInfo, number: int, label: str) -> None:
-    if label in label_names(github.fetch_issue(repo.owner, repo.repo, number)):
-        github.remove_label(repo.owner, repo.repo, number, label)
+def _has_bot_label(repo: RepoInfo, number: int, label: str) -> bool:
+    if label not in github.bot_set_labels(repo.owner, repo.repo, number):
+        return False
+    return label in label_names(github.fetch_issue(repo.owner, repo.repo, number))
 
 
 def cmd_mark_attempted(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     repo = github.current_repo()
     label = config["state_labels"]["attempted"]
-    if not args.dry_run:
-        # GitHub records no event for a label that is already there. A bot's label must go
-        # first, or the queue would keep ignoring it.
-        if label in github.bot_set_labels(repo.owner, repo.repo, args.issue):
-            _remove_if_present(repo, args.issue, label)
+    applied = not args.dry_run
+    names: list[str] = ["add"]
+    # GitHub records no event for a label that is already there. A bot's label must go
+    # first, or the queue would keep ignoring it.
+    if _has_bot_label(repo, args.issue, label):
+        names.insert(0, "remove")
+        if applied:
+            github.remove_label(repo.owner, repo.repo, args.issue, label)
+    if applied:
         github.add_labels(repo.owner, repo.repo, args.issue, [label])
-    action: Json = {
-        "issue": args.issue,
-        "action": "add",
-        "label": label,
-        "applied": not args.dry_run,
-    }
-    return EXIT_OK, {"dry_run": args.dry_run, "actions": [action]}
+    actions: list[Json] = [
+        {"issue": args.issue, "action": name, "label": label, "applied": applied} for name in names
+    ]
+    return EXIT_OK, {"dry_run": args.dry_run, "actions": actions}

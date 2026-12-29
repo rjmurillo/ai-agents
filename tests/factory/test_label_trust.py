@@ -129,6 +129,26 @@ def test_intake_sync_removes_only_the_label_that_the_bot_set(
     check_equal(world.log, [("remove", 1, ATTEMPTED_LABEL)], "writes")
 
 
+def test_a_pull_request_with_a_bot_label_is_left_alone(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.add(7, [_event(BOT)], ATTEMPTED_LABEL)
+    world.issues[0]["pull_request"] = {}
+    check_equal(_run(["intake-sync"], capsys)["actions"], [], "actions")
+    check_equal((world.reads, world.log), ([], []), "reads and writes")
+
+
+def test_mark_attempted_reports_both_writes_and_a_dry_run_makes_none(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.add(1, [_event(BOT)], ATTEMPTED_LABEL)
+    for flags, writes in ((["--dry-run"], 0), ([], 2)):
+        actions = _run(["mark-attempted", "--issue", "1", *flags], capsys)["actions"]
+        names = [action["action"] for action in cast("list[JsonObject]", actions)]
+        check_equal(names, ["remove", "add"], "actions")
+        check_equal(len(world.log), writes, "writes")
+
+
 def test_mark_attempted_replaces_a_label_that_the_bot_set(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
