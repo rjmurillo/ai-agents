@@ -35,6 +35,10 @@ def plan_of(repo: Repo) -> files.Plan:
         ("packages/a/tests/thing.test.ts", NOT_PYTHON),
         ("tests/fixtures/README.md", NOT_PYTHON),
         ("tests/alone.py", "no test file uses its name"),
+        (
+            "packages/a/tests/test_a.py",
+            "its package has its own pytest settings, so no run grades it",
+        ),
         ("evals/skills/a/graders/one.md", "it is a frozen asset that grades an agent"),
         (
             ".project-toolkit/factory/cradle/scenarios/a.json",
@@ -86,13 +90,16 @@ def test_project_settings_count_only_where_they_steer_pytest(
         ("tests/conftest.py", True, True),
         ("conftest.py", True, True),
         ("pytest.ini", True, True),
-        ("tests/new/conftest.py", False, False),
+        ("tests/new/conftest.py", True, False),
+        ("app/conftest.py", False, False),
         ("pytest.py", True, False),
         ("pytest/__main__.py", True, False),
+        ("new.dist-info/entry_points.txt", True, False),
         ("tests/test_gate/__init__.py", True, False),
+        ("tests/test_gate.so", True, False),
         ("app/gate/__init__.py", False, False),
         ("app/more.py", False, False),
-        ("tests/test_more.py", False, False),
+        ("tests/test_more.py", True, False),
     ],
 )
 def test_a_new_file_stays_out_only_where_it_steers(
@@ -226,6 +233,7 @@ def test_an_acceptance_by_another_agent_counts() -> None:
         [dispute(1), ruling(2, 1, reviewer="")],
         [dispute(1), ruling(2, 1, reviewer=None)],
         [dispute(1), ruling(2, 9)],
+        [dispute(1), ruling(2, 1), ruling(3, 1, verdict="reject")],
         [dispute(3), ruling(2, 3)],
         [dispute(1), {**ruling(2, 1), "updated_at": "2026-12-29T00:00:01Z"}],
         [dispute(1), {**ruling(2, 1), "author_association": "CONTRIBUTOR"}],
@@ -319,6 +327,18 @@ def test_a_skipped_or_missing_test_is_broken() -> None:
 
     assert found.broken == {skipped: "skipped", gone: "gives no result"}
     assert found.silent == ["tests/test_b.py"]
+
+
+@pytest.mark.parametrize(
+    ("left", "broken"), [({"a": run.PASSED}, False), ({"": run.SKIPPED}, True), ({}, True)]
+)
+def test_a_test_that_loses_its_passing_cases_is_broken(
+    left: dict[str, str], *, broken: bool
+) -> None:
+    test = run.Test("tests/test_a.py", "test_rule")
+    base = {test: {"a": run.PASSED, "b": run.PASSED}}
+
+    assert bool(run.compare([test.file], base, {test: left}).broken) is broken
 
 
 def test_a_problem_of_an_unknown_file_counts_against_each_touched_one() -> None:

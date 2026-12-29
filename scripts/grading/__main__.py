@@ -92,6 +92,8 @@ def explain(record: Record) -> str:
     lines = [f"Grade: {record['verdict']}. Head {record['head']} on base {record['base']}."]
     if record["restored"]:
         lines += ["Files put back to the base text:", *(f"  {path}" for path in record["restored"])]
+    if record["left_out"]:
+        lines += ["New files kept out of the run:", *(f"  {path}" for path in record["left_out"])]
     for path, reasons in record["accepted"].items():
         lines.append(f"Accepted by a ruling: {path}: {'; '.join(reasons)}")
     if not waiting:

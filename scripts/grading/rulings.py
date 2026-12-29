@@ -63,20 +63,19 @@ def read_comments(rows: Iterable[Mapping[str, object]]) -> list[Comment]:
     return sorted(found)
 
 
-def accepts(dispute: Comment, comment: Comment) -> bool:
+def accepted_by(dispute: Comment, comments: Iterable[Comment]) -> bool:
     """
     Returns:
-        Whether a comment accepts the dispute, in the name of another agent.
+        Whether the last ruling on the dispute accepts it, in the name of another agent.
     """
-    worker, reviewer = dispute.data.get("worker"), comment.data.get("reviewer")
-    return (
-        comment.kind == RULING
-        and comment.number > dispute.number
-        and str(comment.data.get("dispute")) == str(dispute.number)
-        and comment.data.get("verdict") == "accept"
-        and all(isinstance(name, str) and name.strip() for name in (worker, reviewer))
-        and str(worker).strip().casefold() != str(reviewer).strip().casefold()
-    )
+    number = str(dispute.number)
+    later = (item for item in comments if item.kind == RULING and item.number > dispute.number)
+    ruling = [item.data for item in later if str(item.data.get("dispute")) == number][-1:]
+    if not ruling or ruling[0].get("verdict") != "accept":
+        return False
+    names = [dispute.data.get("worker"), ruling[0].get("reviewer")]
+    known = {name.strip().casefold() for name in names if isinstance(name, str)} - {""}
+    return len(known) == len(names)
 
 
 def weigh(comments: Sequence[Comment]) -> Rulings:
@@ -90,7 +89,7 @@ def weigh(comments: Sequence[Comment]) -> Rulings:
         if dispute.kind != DISPUTE or used >= MAX_DISPUTES:
             continue
         files = dispute.data.get("files")
-        if isinstance(files, dict) and any(accepts(dispute, item) for item in comments):
+        if isinstance(files, dict) and accepted_by(dispute, comments):
             accepted.update((str(path), str(digest)) for path, digest in files.items())
         else:
             used += 1

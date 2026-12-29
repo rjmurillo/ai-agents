@@ -62,7 +62,7 @@ class Comparison(NamedTuple):
     """How the merge does on the base tests, next to how the base does on them."""
 
     broken: dict[Test, str]
-    #: Cases that pass on the base and are not there on the merge, when others of the test are.
+    #: Cases that pass on the base and are not there on the merge, in a test that passes there.
     vanished: list[str]
     #: Tests with a case that fails or is skipped on the base. The run cannot speak for it.
     not_passed: list[str]
@@ -163,11 +163,29 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
         if not now:
             broken[test] = "gives no result"
             continue
-        worst = max((now.get(case, PASSED) for case in passed), key=ORDER.index)
+        # With no case left of those that pass on the base, what is there instead must pass.
+        kept = [now[case] for case in passed if case in now] or now.values()
+        worst = max(kept, key=ORDER.index)
         if worst != PASSED:
             broken[test] = worst
+            continue
         vanished += [f"{'::'.join(test)}[{case}" for case in passed if case not in now]
     return Comparison(broken, vanished, not_passed, sorted(set(files) - speaking))
+
+
+def run_at(
+    repo: Path, pair: Pair, plan: Plan, *, merged: bool, only: Collection[Test] = ()
+) -> tuple[Outcomes, RunFacts]:
+    """Run the plan on the merge or on the base. Each run gets a clone that no run used before.
+
+    Returns:
+        The results, and the facts of the run for the record.
+    """
+    with own_clone(repo, pair) as tree:
+        python = set_up(tree)
+        commit = graded_commit(tree, pair, plan.restore, plan.left_out) if merged else pair.base
+        check_out(tree, commit)
+        return run_tests(python, tree, plan.run, only)
 
 
 def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Results]:
@@ -181,23 +199,16 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     if not plan.run:
         nothing = Results(runs=runs, broken={}, vanished=[], not_passed_on_base=[], not_graded=[])
         return plan, nothing
-    with own_clone(repo, pair) as tree:
-        python = set_up(tree)
-        commit = graded_commit(tree, pair, plan.restore, plan.left_out)
-        # The base runs first, before any code of the pull request.
-        check_out(tree, pair.base)
-        base, runs["base"] = run_tests(python, tree, plan.run)
-        check_out(tree, commit)
-        merge, runs["merge"] = run_tests(python, tree, plan.run)
-        found = compare(plan.run, base, merge)
-        failed = {test for test, how in found.broken.items() if how == FAILED}
-        if failed:
-            # A test that fails only sometimes is not evidence against the change. No git command
-            # runs here: the code under test could change the settings of this clone.
-            again, runs["again"] = run_tests(python, tree, plan.run, failed)
-            passes = failed - compare(plan.run, base, again).broken.keys()
-            broken = {test: how for test, how in found.broken.items() if test not in passes}
-            found = found._replace(broken=broken)
+    base, runs["base"] = run_at(repo, pair, plan, merged=False)
+    merge, runs["merge"] = run_at(repo, pair, plan, merged=True)
+    found = compare(plan.run, base, merge)
+    failed = {test for test, how in found.broken.items() if how == FAILED}
+    if failed:
+        # A test that fails only sometimes is not evidence against the change.
+        again, runs["again"] = run_at(repo, pair, plan, merged=True, only=failed)
+        passes = failed - compare(plan.run, base, again).broken.keys()
+        broken = {test: how for test, how in found.broken.items() if test not in passes}
+        found = found._replace(broken=broken)
     blame(plan, found)
     return plan, Results(
         runs=runs,

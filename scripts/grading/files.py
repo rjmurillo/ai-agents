@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import tomllib
 
-from scripts.cradle.grade import displaces
 from scripts.grading.tree import clean_env
 from scripts.oneshot_cases.grade import HARNESS_FILES
 from scripts.recheck.tools import OutsideError, git, run_process, tail
@@ -30,6 +29,8 @@ if TYPE_CHECKING:
 #: A run does not grade a file that more test files than this read.
 MAX_READERS = 40
 TEST_FOLDERS = ("tests/*", "packages/*/tests/*")
+#: The tests that the settings of the root are for.
+ROOT_TESTS = "tests/"
 #: No test run shows whether a change to one of these is right.
 FROZEN = (
     "evals/*/graders/*",
@@ -92,6 +93,14 @@ def show(repo: Path, commit: str, path: str) -> str:
     return git(repo, "show", f"{commit}:{path}")
 
 
+def is_in(path: str, patterns: Collection[str]) -> bool:
+    """
+    Returns:
+        Whether one of the patterns fits the path.
+    """
+    return any(fnmatchcase(path, pattern) for pattern in patterns)
+
+
 def in_tests(path: str) -> bool:
     """
     Returns:
@@ -100,7 +109,7 @@ def in_tests(path: str) -> bool:
     parts = PurePosixPath(path).parts
     if parts[-1] in GUIDANCE and "fixtures" not in parts:
         return False
-    return any(fnmatchcase(path, folder) for folder in TEST_FOLDERS)
+    return is_in(path, TEST_FOLDERS)
 
 
 def is_test(path: str) -> bool:
@@ -139,14 +148,13 @@ def steering_changed(repo: Path, pair: Pair) -> bool:
 def matches(repo: Path, commit: str, pattern: str) -> list[str]:
     """
     Returns:
-        The Python files in the test folders that have a line with the pattern.
+        The Python files in the tests that have a line with the pattern.
 
     Raises:
         OutsideError: git did not answer.
     """
-    folders = [f":(glob){folder[:-1]}**/*.py" for folder in TEST_FOLDERS]
     command = ["git", "-C", str(repo), "grep", "-l", "-z", "-E", "-e", pattern, commit, "--"]
-    done = run_process([*command, *folders], env=clean_env())
+    done = run_process([*command, f":(glob){ROOT_TESTS}**/*.py"], env=clean_env())
     if done.code > 1:
         message = f"git grep failed: {tail(done.stderr)}"
         raise OutsideError(message)
@@ -190,6 +198,9 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
         # A test can find it by its folder, so a search for its name proves nothing.
         plan.reasons[path].append("it is not Python, so no run shows which tests it feeds")
         return
+    if not path.startswith(ROOT_TESTS):
+        plan.reasons[path].append("its package has its own pytest settings, so no run grades it")
+        return
     if is_test(path):
         plan.run[path].add(path)
         now = set(TEST_NAME.findall(show(repo, pair.merge, path)))
@@ -208,26 +219,16 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
             plan.run[user].add(path)
 
 
-def takes_over(path: str, base: Collection[str]) -> bool:
-    """
-    Returns:
-        Whether Python would import a new file in the place of something that is not new. A
-        package wins over a module of the same name, and the root of the tree over pytest.
-    """
-    top = path.partition("/")[0]
-    if path.endswith(".py") and not any(name.startswith(f"{top}/") for name in base):
-        return True
-    modules = (f"{folder}.py" for folder in PurePosixPath(path).parents)
-    return any(in_tests(name) and name in base for name in modules)
+def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:
+    """Keep out a new file that the base tests cannot need, whatever Python would do with it.
 
-
-def plan_added(path: str, base: Collection[str], plan: Plan) -> None:
-    """Keep out a new file that steers the restored tests or stands in their place."""
+    A new entry in the root can stand in for pytest, and one in a test folder for a helper.
+    """
     folder = path[: path.rfind("/") + 1]
-    if steers(path) and any(is_test(name) and name.startswith(folder) for name in base):
-        plan.left_out.append(path)
+    steering = steers(path) and any(is_test(name) and name.startswith(folder) for name in base)
+    if steering:
         plan.reasons[path].append("it is new and steers existing tests")
-    elif displaces(path, plan.restore) or takes_over(path, base):
+    if steering or path.partition("/")[0] not in tops or is_in(path, TEST_FOLDERS):
         plan.left_out.append(path)
 
 
@@ -241,15 +242,16 @@ def make_plan(repo: Path, pair: Pair, edits: Collection[Change]) -> Plan:
         path = change.path
         if change.status == "A":
             continue
-        frozen = any(fnmatchcase(path, pattern) for pattern in FROZEN)
+        frozen = is_in(path, FROZEN)
         settings = path == SETTINGS and steering_changed(repo, pair)
         if in_tests(path) or frozen or settings or (steers(path) and path != SETTINGS):
             plan.restore.append(path)
     names = git(repo, "ls-tree", "-r", "-z", "--name-only", pair.base)
-    base = set(names.rstrip("\0").split("\0"))
+    base = names.rstrip("\0").split("\0")
+    tops = {name.partition("/")[0] for name in base}
     for change in edits:
         if change.status == "A":
-            plan_added(change.path, base, plan)
+            plan_added(change.path, base, tops, plan)
     for path in plan.restore:
         plan_restored(repo, pair, path, plan)
     return plan

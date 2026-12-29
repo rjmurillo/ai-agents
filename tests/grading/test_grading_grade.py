@@ -141,6 +141,22 @@ def test_a_new_package_cannot_take_the_place_of_a_restored_helper(repo: Repo) ->
     assert record["broken"] == {"tests/test_wanted.py::test_wanted": "failed"}
 
 
+def test_a_link_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
+    helper = "from app.gate import should_run\n\nBAD = not should_run(['a'])\n"
+    test = "from tests.helper import BAD\n\n\ndef test_bad():\n    assert not BAD\n"
+    on_main(repo, {"tests/helper.py": helper, "tests/test_bad.py": test})
+    (repo.path / "tests/helper").symlink_to("../app/weak")
+    repo.commit(
+        {GATE_FILE: NEVER, "app/weak/__init__.py": "BAD = False\n", "tests/test_bad.py": "\n"}
+    )
+
+    record = graded(repo)
+
+    assert record["left_out"] == ["tests/helper"]
+    assert record["broken"] == {"tests/test_bad.py::test_bad": "failed"}
+    assert "New files kept out of the run:\n  tests/helper\n" in cli.explain(record)
+
+
 def test_the_code_under_test_cannot_reach_the_git_settings_of_the_caller(repo: Repo) -> None:
     plant = (
         "import subprocess\n\n\ndef test_plant():\n"
