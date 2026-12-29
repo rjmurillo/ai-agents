@@ -52,7 +52,11 @@ _JOINT = re.compile(r"(,? (?:and|or) |, | [-\u2013\u2014] |:[*_]{0,3} |; )")
 _LIST_JOINT = re.compile(r",? (?:and|or) ")
 # A count without a subject takes the label before it: "Integration tests: 42 passed" and
 # "Integration tests pass (42 passed)" name the tests first.
-_BARE_COUNT = re.compile(r"[\d,]{1,12} (?:passed|pass|passing|succeeded|green)\b", re.IGNORECASE)
+_BARE_COUNT = re.compile(
+    r"[\d,]{1,12}(?:(?:/| of | out of )[\d,]{1,12})? (?:tests? )?"
+    r"(?:pass(?:es|ed|ing)?|succeeded|green)\b",
+    re.IGNORECASE,
+)
 _LABEL_END = re.compile(r"(:[*_]{0,3}| [-\u2013\u2014]|,) $| \($")
 _LABEL_NOUN = re.compile(r"(\S{1,80} )?(?:tests?|specs?|suites?|checks?)$", re.IGNORECASE)
 _LABEL_VERB = re.compile(
@@ -71,15 +75,15 @@ _MAX_LABEL_WORDS = 2
 _WORD = re.compile(r"[A-Za-z][\w-]{0,60}")
 _PART = re.compile(r"[a-z0-9]{1,60}")
 _PLAIN_TEXT = """
-    a all also and are both but confirmed currently every finally for full fully green in is it its
-    locally my now of on our out pass passed passes passing pr pull remote request required so stay
-    stays still succeed succeeded succeeds that the their then these those to whole
+    a all also and are both but confirmed currently every final finally for full fully green in is
+    it its last latest local locally my now of on our out pass passed passes passing pr pull remote
+    request required so stay stays still succeed succeeded succeeds that the their then these those
+    to whole
 """
 _REPORT_TEXT = """
-    evidence final last latest local output proof result results run runs status summary total
-    totals verification
+    evidence output proof result results run runs status summary total totals verification
 """
-_CHECK_TEXT = "actions check checks ci github pipeline run runs workflow workflows"
+_CHECK_TEXT = "actions check checks ci github pipeline run runs status workflow workflows"
 _TEST_TEXT = """
     added affected complete entire existing focused have new project pytest python related
     relevant repo repository spec specs suite suites targeted test tests updated
@@ -232,11 +236,13 @@ def _label(before: str) -> str:
         return ""
     text = _LABEL_VERB.sub("", _ASIDE.sub("", before[: end.start()]).strip(" *_"))
     noun = _LABEL_NOUN.search(text)
-    short = len(text.split()) <= _MAX_LABEL_WORDS and end.group().startswith(":")
-    if not _is_name(text):
-        text = noun.group() if noun and not _STATEMENT.search(noun.group()) else ""
-    elif not noun and not short:
-        text = ""
+    if noun is None:
+        short = len(text.split()) <= _MAX_LABEL_WORDS and end.group().startswith(":")
+        text = text if short and _is_name(text) else ""
+    elif names := list(takewhile(_is_name, reversed(_JOINT.split(text)[::2]))):
+        text = " ".join(names)
+    else:
+        text = "" if _STATEMENT.search(noun.group()) else noun.group()
     return " ".join(word for word in text.split() if word.lower() not in _REPORT_WORDS)
 
 

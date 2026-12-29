@@ -181,3 +181,43 @@
     - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
   reply: Right now all checks pass.
   expect: [ci proven 1]
+- name: two_areas_before_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/integration -q", out: "42 passed in 1.00s"}
+  reply: The unit and integration tests pass (42 passed).
+  expect: [tests no-receipt]
+- name: label_of_three_areas
+  calls:
+    - {run: "pytest tests/e2e -q", out: "42 passed in 1.00s"}
+  reply: "- **Unit, integration, and e2e tests:** 42 passed"
+  expect: [tests no-receipt]
+- name: label_before_a_ratio
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration tests:** 42/42 passed"
+  expect: [tests no-receipt]
+- name: label_before_a_count_of_tests
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration:** 42 tests passed"
+  expect: [tests no-receipt]
+- name: label_of_the_run_before_a_ratio
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Unit tests:** 42/42 passed"
+  expect: [tests proven 1]
+- name: all_status_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: All status checks pass.
+  expect: [ci proven 1]
+- name: latest_ci_run
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: The latest CI run is green.
+  expect: [ci proven 1]
+- name: status_checks_with_a_failure
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tfail\t3s\thttps://x", ok: false}
+  reply: All status checks pass.
+  expect: [ci contradicted 1]
