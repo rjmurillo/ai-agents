@@ -467,7 +467,8 @@ def test_a_refused_durable_report_does_not_print_the_token(
     export_gateway(monkeypatch)
 
     def refuse(_records: list) -> None:
-        raise durable_cli.DurableOutcomeError(f"different configurations: {GATEWAY_TOKEN}")
+        message = f"different configurations: {GATEWAY_TOKEN}"
+        raise durable_cli.DurableOutcomeError(message)
 
     monkeypatch.setattr(durable_cli, "build_report", refuse)
 
