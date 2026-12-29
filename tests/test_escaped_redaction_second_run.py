@@ -192,6 +192,14 @@ def test_the_sink_keeps_the_text_after_a_masked_header(before: str, after: str) 
     expect(redact_secrets.redact_ci_sink(f"{header}{VALUE}{after}").text, f"{header}***{after}")
 
 
-@pytest.mark.parametrize("name", ["Authorization: ", "password="])
-def test_the_sink_masks_the_rest_of_a_value_after_a_mask(name: str) -> None:
-    expect_masked(redact_secrets.redact_ci_sink(rf"C:\x \"{name}Bearer ***${VALUE}\" next").text)
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"Bearer ***${VALUE}",
+        rf"Basic CORP\tom:{VALUE}",
+        rf"Basic AAAA\n{VALUE}",
+        rf"Basic AAAA\\r\\n{VALUE}",
+    ],
+)
+def test_the_sink_masks_the_rest_of_a_header_after_a_mask(value: str) -> None:
+    expect_masked(redact_secrets.redact_ci_sink(rf"C:\x \"Authorization: {value}\" next").text)
