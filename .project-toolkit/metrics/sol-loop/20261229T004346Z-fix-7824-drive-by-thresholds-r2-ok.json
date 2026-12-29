@@ -1,0 +1,26 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7824-drive-by-thresholds",
+  "completes": "20261229T004250Z-fix-7824-drive-by-thresholds-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "9bb81041ec9e0ae8193db10dc0f81fd9cdf8d323d94a07bf215c1809d5261fa1",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "a96e480edd8c97bc1ce3722fea0a92df91014909",
+  "key": "fix/7824-drive-by-thresholds",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T00:43:46Z",
+  "verdict": "APPROVE"
+}
