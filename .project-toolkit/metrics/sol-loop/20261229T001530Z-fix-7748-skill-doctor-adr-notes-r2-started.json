@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7748-skill-doctor-adr-notes",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "d175f132d02cb4034af1390276a55b9ec6cf20653edd1efbec23333ef8dfacbe",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "4ef91381815e1ec08ce82fc42b6949475dd2ea91",
+  "key": "fix/7748-skill-doctor-adr-notes",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T00:15:30Z",
+  "verdict": ""
+}
