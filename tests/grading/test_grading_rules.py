@@ -32,6 +32,7 @@ def plan_of(repo: Repo) -> files.Plan:
     [
         ("tests/conftest.py", "it steers pytest"),
         ("pytest.ini", "it steers pytest"),
+        ("packages/a/tox.ini", "it steers pytest"),
         ("packages/a/tests/thing.test.ts", NOT_PYTHON),
         ("tests/fixtures/README.md", NOT_PYTHON),
         ("tests/alone.py", "no test file uses its name"),
@@ -74,14 +75,16 @@ def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
         ("not toml", ["pyproject.toml"]),
     ],
 )
+@pytest.mark.parametrize("folder", ["", "packages/a/"])
 def test_project_settings_count_only_where_they_steer_pytest(
-    repo: Repo, text: str, restored: list[str]
+    repo: Repo, folder: str, text: str, restored: list[str]
 ) -> None:
-    repo.commit({"pyproject.toml": text})
+    on_main(repo, {f"{folder}pyproject.toml": PROJECT, "app/more.py": ""})
+    repo.commit({f"{folder}pyproject.toml": text})
 
     plan = plan_of(repo)
 
-    assert (plan.restore, list(plan.reasons)) == (restored, restored)
+    assert plan.restore == list(plan.reasons) == [f"{folder}{name}" for name in restored]
 
 
 @pytest.mark.parametrize(

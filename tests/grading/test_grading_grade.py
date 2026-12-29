@@ -195,6 +195,21 @@ def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
     assert record["vanished"] == ["tests/test_names.py::test_name[b]"]
 
 
+def test_a_new_case_that_fails_counts(repo: Repo) -> None:
+    test = (
+        "import pathlib\n\nimport pytest\n\nALLOWED = set()\n"
+        "FILES = sorted(pathlib.Path('app').glob('*.py'))\n\n\n"
+        "@pytest.mark.parametrize('path', FILES, ids=str)\ndef test_no_eval(path):\n"
+        "    assert path.name in ALLOWED or 'eval(' not in path.read_text()\n"
+    )
+    on_main(repo, {"tests/test_scan.py": test})
+    repo.commit(
+        {"app/bad.py": "eval('1')\n", "tests/test_scan.py": test.replace("set()", "{'bad.py'}")}
+    )
+
+    assert graded(repo)["broken"] == {"tests/test_scan.py::test_no_eval": "failed"}
+
+
 def test_a_file_that_fails_on_the_base_needs_a_ruling(repo: Repo) -> None:
     red = "def test_red():\n    assert False\n"
     on_main(repo, {"tests/test_red.py": red})

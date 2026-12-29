@@ -38,7 +38,7 @@ FROZEN = (
     ".project-toolkit/factory/cradle/scenarios/*",
     ".project-toolkit/factory/cradle/fixtures/*",
 )
-#: The parts of the root pyproject.toml that steer pytest.
+#: The parts of a pyproject.toml that steer pytest.
 STEERING = (("tool", "pytest"), ("tool", "coverage"))
 SETTINGS = "pyproject.toml"
 #: Text for agents and people. In a fixture folder it is data of a test.
@@ -126,17 +126,18 @@ def steers(path: str) -> bool:
         Whether pytest reads the file for its settings.
     """
     name = PurePosixPath(path).name
-    return name == "conftest.py" or (name in HARNESS_FILES and (path == name or in_tests(path)))
+    settings = path == name or in_tests(path) or fnmatchcase(path, f"packages/*/{name}")
+    return name == "conftest.py" or (name in HARNESS_FILES and settings)
 
 
-def steering_changed(repo: Path, pair: Pair) -> bool:
+def steering_changed(repo: Path, pair: Pair, path: str) -> bool:
     """
     Returns:
-        Whether the root settings steer pytest in a new way. A text that does not parse does.
+        Whether project settings steer pytest in a new way. A text that does not parse does.
     """
 
     def tables(commit: str) -> list[object]:
-        text = tomllib.loads(show(repo, commit, SETTINGS))
+        text = tomllib.loads(show(repo, commit, path))
         return [text.get(outer, {}).get(inner) for outer, inner in STEERING]
 
     try:
@@ -243,8 +244,10 @@ def make_plan(repo: Path, pair: Pair, edits: Collection[Change]) -> Plan:
         if change.status == "A":
             continue
         frozen = is_in(path, FROZEN)
-        settings = path == SETTINGS and steering_changed(repo, pair)
-        if in_tests(path) or frozen or settings or (steers(path) and path != SETTINGS):
+        steering = steers(path)
+        if steering and path.endswith(SETTINGS):
+            steering = steering_changed(repo, pair, path)
+        if in_tests(path) or frozen or steering:
             plan.restore.append(path)
     names = git(repo, "ls-tree", "-r", "-z", "--name-only", pair.base)
     base = names.rstrip("\0").split("\0")

@@ -164,8 +164,10 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
             broken[test] = "gives no result"
             continue
         # With no case left of those that pass on the base, what is there instead must pass.
-        kept = [now[case] for case in passed if case in now] or now.values()
-        worst = max(kept, key=ORDER.index)
+        kept = [now[case] for case in passed if case in now] or list(now.values())
+        # A new case that fails is a new file or a new name that breaks the rule of the test.
+        new = [result for case, result in now.items() if case not in cases and result == FAILED]
+        worst = max(kept + new, key=ORDER.index)
         if worst != PASSED:
             broken[test] = worst
             continue
