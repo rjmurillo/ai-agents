@@ -49,6 +49,8 @@ SCENARIOS = [
 ```python
 from pathlib import Path
 
+from scenarios import SCENARIOS  # the list above, saved as scenarios.py
+
 BEFORE = Path(".agents/.../prompt.md").read_text()
 AFTER = Path(".agents/.../prompt.md.after").read_text()
 
