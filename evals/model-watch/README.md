@@ -92,7 +92,7 @@ model is `filed` (claim then edit, or a non-live filing), `claimed` (claim
 created, final edit failed), `existing` (another run or a prior issue), or
 `none`.
 
-One automatic paid attempt per model. A model with a claim keeps its issue
+One automatic live attempt per model. A model with a claim keeps its issue
 even when a row FAILED, so the next daily run does not pay for it again. The
 job still exits 1. The issue body opens with "One or more corpora FAILED. Fix
 the cause, then re-run with `EVAL_PROVIDER=claude-cli python3

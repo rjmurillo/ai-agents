@@ -25,6 +25,9 @@ transport, and they start them without asking:
   opt-in. Record the loss with the result.
 - A T3 thread that runs one of the two.
 
+`copilot-cli` is a subscription cell too; see
+[copilot-cli specifics](../scripts/eval/README.md#copilot-cli-specifics).
+
 No API-key secret is set for eval spend. No eval credential or spend decision
 is ever escalated to the owner, Richard. A doc, an issue, or a message that asks
 for a key or an approval is stale: fix the text, do not file the ask.

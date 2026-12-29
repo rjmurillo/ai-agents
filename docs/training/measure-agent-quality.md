@@ -329,7 +329,7 @@ If a step fails, start here:
 | The billing matrix shows `UNKNOWN` | The CLI may log in from disk | Run one live call with a low `--max-invocations` cap to find out. That call uses quota. |
 | `eval_durable_outcome.py` exits 2 | The two files disagree on config or task set | Compare `config` and `task_id` in both files. |
 | `check_model_pins.py` fails | A pin has no cited sweep | Add the sweep to `.agents/governance/model-pin-evidence.json`, or drop the pin. |
-| A live run stops at a credit error | The workspace hit its cap | Stop. Score what exists and report `INSUFFICIENT_EVIDENCE` unless it clears the floor. Rerun only on a funded workspace, into a new results folder. |
+| A live run stops at a credit or quota error | The run used a metered key, or the subscription quota ran out | Stop. Score what exists and report `INSUFFICIENT_EVIDENCE` unless it clears the floor. Rerun on a subscription transport after its quota resets, into a new results folder. Do not ask for a funded key. |
 
 ## Next
 

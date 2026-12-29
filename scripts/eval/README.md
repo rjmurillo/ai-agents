@@ -852,9 +852,9 @@ semantic authority: a response can reopen an interaction without using any of
 those exact strings, and using one of them inside a genuine blocking question
 is not itself a defect; the `semantic` assertion is what actually grades
 whether a response reopens the interaction. Running the corpus live needs a
-CLI that can authenticate inside the isolated profile (`ANTHROPIC_API_KEY` or
-`CLAUDE_CODE_OAUTH_TOKEN` for `claude`; `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or
-`GITHUB_TOKEN` for `copilot`), and the grader credential:
+CLI that can authenticate inside the isolated profile (`claude` uses its stored
+login; `copilot` needs `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`),
+and the grader credential:
 pass `--grader-provider claude-subscription`, which uses the `claude` login. The
 default `anthropic` grader reads `ANTHROPIC_API_KEY`, which this repository does
 not set. The provider matrix above lists the other credentials. `--dry-run`
@@ -1785,9 +1785,12 @@ packages, concurrency, correction budget, reviewer, fresh-context boundary, and
 handoff artifact. Any difference makes the pair `UNMATCHED` with the field
 named. Nothing is normalized away.
 
-`--live` is the only way to spend. It needs a credential in the environment for
-every planned harness, taken from `HARNESS_AUTH_ENV` in `_runtime_harness.py`.
-Without one the run exits 4 before a process starts. It then reads
+`--live` is the only way to spend. Pass `--real-home` with it: `claude` requires
+that flag, and `claude` and `codex` then use their stored subscription logins.
+The runner removes `ANTHROPIC_API_KEY` from the `claude` environment. Any other
+planned harness needs a credential from `HARNESS_AUTH_ENV` in
+`_runtime_harness.py`. When a harness has no credential, the run exits 4 before a
+process starts. It then reads
 `<cli> --version` for every planned harness and exits 2 unless each equals the
 capability matrix pin, because every result row stamps that pin as its harness
 version. It reads the version again before every row: a CLI that auto-updates

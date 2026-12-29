@@ -443,8 +443,10 @@ number are not. The shapes recur either way.
   working directory entirely and need `--no-custom-instructions`. Runs archived
   before 2026-07-29 predate that flag; see Step 1 for what that means for them.
 - **Set `EVAL_PROVIDER` for every eval entry point.** With a subscription
-  provider, no entry point needs `ANTHROPIC_API_KEY` (issue #3924, fixed). With
-  none set, the runners use the metered API and stop without that key.
+  provider, the runners need no `ANTHROPIC_API_KEY` (issue #3924, fixed). One
+  exception: the grader in `eval_runtime_parity.py` ignores the variable, so pass
+  `--grader-provider claude-subscription`. With no provider set, the runners use
+  the metered API and stop without that key.
 - **The archive nests dicts where a walker expects lists.** `rules` is a dict
   keyed by rule name, and each scenario's `mechanisms` is a dict keyed by
   `baseline`/`description`/`full`. Only `scenarios` is a list. A walker that
