@@ -205,12 +205,23 @@ def test_an_escaped_space_can_follow_the_scheme(
         "a\nAuthorization: Bearer\npassword: {secret}",
         'Authorization: token \nmy_token="{secret}"',
         "Authorization: Basic\tpassword : {secret}",
+        "a\nAuthorization: Bearer\nmy_client_secret = {secret}",
+        "a\nAuthorization: Basic\t Bearer {secret}",
     ],
 )
 def test_a_header_does_not_hide_the_name_after_it(
     redactor: Callable[[str], str], line: str
 ) -> None:
     _expect_masked(redactor(_escape(line.format(secret=SECRET), 1)))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_an_escaped_value_of_punctuation_is_masked(redactor: Callable[[str], str]) -> None:
+    _expect("&|;<>" in redactor(r"{\"my_client_secret\": \"&|;<>\"}"), False)
+
+
+def test_a_private_use_character_in_plain_text_stays() -> None:
+    _expect(redact_text("icon \ue000 next"), "icon \ue000 next")
 
 
 def test_a_header_inside_a_url_is_masked_to_its_end() -> None:
@@ -305,6 +316,7 @@ def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
         r"\nAuthorization: Basic a",
         r"\npassword=a",
         r"\npassword=a\"b",
+        r"\npassword=[redacted: ",
     ],
 )
 @pytest.mark.parametrize("prefix", ["", "password=", "password=["])

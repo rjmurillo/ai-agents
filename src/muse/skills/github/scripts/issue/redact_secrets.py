@@ -463,7 +463,7 @@ def redact_ci_sink(
         if (
             not stripped
             or _AUTHORIZATION_PLACEHOLDER.fullmatch(placeholder)
-            or re.fullmatch(r"\[redacted: [^\]]+\]", stripped)
+            or re.fullmatch(r"\[redacted: [^\]\\]+\]", stripped)
         ):
             return None
         leading_length = len(value) - len(value.lstrip())

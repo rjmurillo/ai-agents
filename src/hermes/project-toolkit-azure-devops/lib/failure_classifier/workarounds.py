@@ -142,10 +142,9 @@ _ESCAPED_TEXT_RULES: tuple[_EscapedTextRule, ...] = (
         rf"(?i){_KEY_NAME}[\w.-]{{0,24}}\\*[\"']?{_ESCAPED_SPACE}*[:=]", stops="&|;<>)"
     ),
 )
-# A hidden character is not a word character, a quote, or a separator. The rules that run
-# after it thus find the same words as before.
+# The quotes, spaces, and backslashes stay, so the rules that run after it find the same words.
 _HIDDEN = "\ue000"
-_HIDEABLE = re.compile(r"[^\s\"'\\&|;<>)]")
+_HIDEABLE = re.compile(r"[^\s\"'\\]")
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
@@ -277,7 +276,7 @@ def _escaped_value_spans(text: str, rule: _EscapedTextRule) -> Iterator[tuple[in
 
 
 def _hide_escaped_values(text: str) -> str:
-    """Replace each character of a credential value with ``_HIDDEN``, except separators.
+    """Replace each character of a credential value with ``_HIDDEN``.
 
     Returns:
         Text of the same length.
@@ -310,11 +309,12 @@ def redact_text(text: str) -> str:
         words = head.rsplit(None, 1)
         bounded = words[0] if words else ""
     bounded = _PRIVATE_KEY.sub(_REDACTED, bounded)
-    if "\\" in bounded:
+    escaped = "\\" in bounded
+    if escaped:
         bounded = _hide_escaped_values(bounded)
     for pattern, replacement in _SECRET_RULES:
         bounded = pattern.sub(replacement, bounded)
-    return re.sub(rf"{_HIDDEN}+", _REDACTED, bounded)
+    return re.sub(rf"{_HIDDEN}+", _REDACTED, bounded) if escaped else bounded
 
 
 def _clip(text: str, limit: int) -> str:
