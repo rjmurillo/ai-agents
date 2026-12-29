@@ -21,7 +21,7 @@ ownership. Carry the legacy launch and merge authority through recovery.
 
 Each cycle:
 
-1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons.
+1. Read the state file. It records active workers (issue number, thread id, launch time, PR number when known), finished attempts (merged, abandoned, with evidence links), and skipped issues with reasons. Then [pin the config version](README.md#config-version) of this cycle, and read each definition at the pinned commit.
 2. Check active workers first. Read each active thread with `t3_thread_read`.
    Verify any merge at its recorded head before moving it to finished. A worker
    that ended with a valid, open handoff awaits the train and remains active.
@@ -51,7 +51,8 @@ Each cycle:
    `clientRequestId` before launch. If the response is lost, replay the same
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
-   and fetch that object on the checkout host before retrying.
+   and fetch that object on the checkout host before retrying. For each runner, copy the cycle's
+   [config version](README.md#config-version) to the reservation as `config_version`.
 6. Write the updated state file. Report to the main chat only when a PR merged, an attempt was abandoned, a worker meets the protocol's [lights-out escalation test](../protocol.md#lights-out-escalation), or the queue holds a valid blocked:human issue. Read every open blocked:human issue in every milestone each cycle (`list_issues.py --owner rjmurillo --repo ai-agents --label blocked:human --state open --limit 1000 --output-format json`), even while an earlier milestone has work. Report a valid one to June, with the named step or decision, when it has no `blocked_human_reports` entry or its `last_reported_at` is 24 hours old. Before reporting, read the dispatcher task thread for a completed final message that carries that issue's line and is newer than `last_reported_at` (any age when there is no entry). If one exists, take its time and report nothing new. Otherwise report it. Set `last_reported_at`, and `first_reported_at` on the first report, from the confirmed message in the next ledger write. Never skip one silently. Include the proof in the escalation report to June. One line per event: repo, issue title, outcome, and the PR or evidence link. Quota outage and recovery reports follow the protocol below.
 7. Abort conditions: if no milestone in the order has eligible issues and no active workers remain, end silently, unless step 6 owes June a blocked:human report. If the T3 relay is unreachable, record the failure and its time in the state file, launch nothing, and end silently. If gh fails, same handling.
 

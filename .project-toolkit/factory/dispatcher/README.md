@@ -75,6 +75,8 @@ launch to June. Preserve the launch selection in `pending_launch` before
 calling T3 and keep it unchanged during retries of that request. See
 [Quota forecasts and route selection](../router/QUOTA.md).
 
+The state also names the [config version](#config-version) of the cycle.
+
 Every write replaces the whole record in one atomic step. A file store uses a
 temporary file and atomic rename. See each runner's binding below.
 
@@ -291,6 +293,8 @@ Record shape (`factory-dispatcher-state/v1`):
   "last_cycle": {"run": null, "owner_thread_id": null, "owner_run_id": null, "started_at": null, "finished_at": null, "milestone": null},
   "cutover": null,
   "director_trial": null,
+  "config": null,
+  "config_changes": [],
   "pending_launch": null,
   "quota_outage": null,
   "dispatch_cycles": [],
@@ -328,6 +332,69 @@ Record shape (`factory-dispatcher-state/v1`):
 - `would_launch` is the standalone dispatcher's proposed-pick field. Director
   observations report proposed picks in the task thread.
 - `cutover` records who lifted observe-only and when.
+- `config` and `config_changes` hold the [config version](#config-version). An
+  older record without them has no pin yet.
+
+## Config version
+
+The dispatcher config is the set of checked-in files that a cycle reads as its
+rules: the [charter](../director.md), the [protocol](../protocol.md), the
+[standing rulings](../threads.md), this folder, `router/router.yaml` and
+[`router/QUOTA.md`](../router/QUOTA.md). Its version is the last commit on the
+first-parent line of `main` that changed one of them. A `*.schema.json` file is
+not a rule. A change on `main` takes effect at the next cycle, never inside a
+running one.
+
+Pin the version in the working copy of the state, before the write that claims
+the cycle, so one write stores both:
+
+```bash
+git fetch origin main
+uv run python scripts/factory/dispatcher_state.py pin --state-file "$STATE_FILE" --cycle "$CYCLE_ID"
+git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatcher.md"
+```
+
+- `STATE_FILE` is the state JSON, or a file with the whole ledger comment body.
+  The command keeps the text around the `json` block.
+- `CYCLE_ID` is the new `last_cycle.run` for the T3 runner and the `cycle`
+  number for June's local job. The same ID keeps its pin, so an interrupted
+  cycle that resumes ends under the version it started with. A new ID takes the
+  current version.
+- Read every definition at the `commit` in the output, also when you read an
+  older copy to get here.
+- When the version differs from the last pinned one, the command adds a
+  `config_changes` row: `cycle`, `at`, `from`, `to`, and the `issues` with an
+  active worker or a pending launch.
+- An observe-only run writes no ledger. Add `--dry-run`, and put the commit and
+  the version in the task receipt.
+- If the command fails, record the failure, keep to one fetched commit, and
+  continue. Leave `config_version` out of new reservations in that cycle.
+
+Copy `config.version` to `config_version` in each new `pending_launch`, then to
+the worker entry, then to the finished entry. The finished entry also keeps the
+worker's `thread_id` and `launch_base_sha`. The version says which rules
+launched a worker. It does not freeze them: each cycle applies its own pinned
+rules, while [saved routes](dispatcher.md#saved-routes) and saved request
+arguments stay as they are.
+
+### Check the state record
+
+```bash
+uv run python scripts/factory/dispatcher_state.py check --state-file "$STATE_FILE"
+uv run python scripts/factory/dispatcher_state.py upgrade --state-file "$STATE_FILE"
+```
+
+`check` compares a record with [`state.schema.json`](state.schema.json), which
+holds the record shape above. It exits 1 when a section is missing or has the
+wrong type, and names the fix. A field that the contract does not define is a
+warning, because no rule keeps it current. Run it after an upgrade of these
+files and when June audits a runner. A failed check does not stop a cycle.
+
+`upgrade` adds each missing section with its empty value, keeps a backup, and
+prints the command that restores it. It refuses to add `merge_train`,
+`tier_b_incidents` or `tier_a_promotions` until you look for
+[their history](dispatcher.md#merge-train-state) and add `--history-checked`.
+Stop the runner first, or run it on the working copy inside a cycle.
 
 ## T3 runner bindings
 

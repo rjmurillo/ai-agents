@@ -1,0 +1,409 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory dispatcher state record",
+  "description": "The record shape in README.md. Extra fields are allowed and reported as warnings. A `default` marks a section that dispatcher_state.py upgrade can add.",
+  "type": "object",
+  "required": [
+    "schema",
+    "mode",
+    "cycle",
+    "written_at",
+    "last_cycle",
+    "cutover",
+    "director_trial",
+    "config",
+    "config_changes",
+    "pending_launch",
+    "quota_outage",
+    "dispatch_cycles",
+    "quota_reports",
+    "blocked_human_reports",
+    "merge_train",
+    "tier_b_incidents",
+    "tier_a_promotions",
+    "active_workers",
+    "observed_workers",
+    "finished",
+    "skipped",
+    "would_launch",
+    "failures"
+  ],
+  "properties": {
+    "schema": {
+      "const": "factory-dispatcher-state/v1"
+    },
+    "mode": {
+      "enum": [
+        "observe-only",
+        "live"
+      ]
+    },
+    "cycle": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "written_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "last_cycle": {
+      "type": "object",
+      "properties": {
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "cutover": {
+      "description": "Who lifted observe-only, and when. Null before the cutover.",
+      "type": [
+        "object",
+        "string",
+        "null"
+      ]
+    },
+    "director_trial": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "default": null
+    },
+    "config": {
+      "description": "The config version the current cycle runs under. dispatcher_state.py pin writes it.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "cycle",
+        "commit",
+        "version",
+        "pinned_at"
+      ],
+      "properties": {
+        "cycle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "pinned_at": {
+          "type": "string"
+        }
+      },
+      "default": null
+    },
+    "config_changes": {
+      "description": "One row per cycle that started under a new config version.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "cycle",
+          "at",
+          "from",
+          "to",
+          "issues"
+        ],
+        "properties": {
+          "cycle": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "default": []
+    },
+    "pending_launch": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "issue"
+      ],
+      "properties": {
+        "issue": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "config_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      },
+      "default": null
+    },
+    "quota_outage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "default": null
+    },
+    "dispatch_cycles": {
+      "description": "Launches, nudges and results per cycle.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "default": []
+    },
+    "quota_reports": {
+      "description": "Outage reports to June.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "default": []
+    },
+    "blocked_human_reports": {
+      "description": "One row per valid open blocked:human label.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "default": []
+    },
+    "merge_train": {
+      "type": "object",
+      "required": [
+        "waiting",
+        "active"
+      ],
+      "properties": {
+        "waiting": {
+          "type": "array"
+        },
+        "active": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "default": {
+        "waiting": [],
+        "active": null
+      }
+    },
+    "tier_b_incidents": {
+      "type": "object",
+      "default": {}
+    },
+    "tier_a_promotions": {
+      "type": "object",
+      "default": {}
+    },
+    "active_workers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "issue"
+        ],
+        "properties": {
+          "issue": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "launch_base_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "run",
+                "kind"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "launch",
+                    "relaunch",
+                    "nudge"
+                  ]
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "default": []
+    },
+    "observed_workers": {
+      "type": "array",
+      "default": []
+    },
+    "finished": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "issue",
+          "outcome"
+        ],
+        "properties": {
+          "issue": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "outcome": {
+            "enum": [
+              "merged",
+              "abandoned",
+              "stalled"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pr": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "launch_base_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "run",
+                "kind"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "launch",
+                    "relaunch",
+                    "nudge"
+                  ]
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "default": []
+    },
+    "skipped": {
+      "type": "array",
+      "default": []
+    },
+    "would_launch": {
+      "type": "array",
+      "default": []
+    },
+    "failures": {
+      "type": "array",
+      "default": []
+    }
+  }
+}

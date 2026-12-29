@@ -120,6 +120,7 @@ config:
   protected_paths:
     - evals/**
     - scripts/eval/**
+    - scripts/eval.*
     - scripts/validation/**
     - .github/workflows/**
     - .project-toolkit/architecture/**

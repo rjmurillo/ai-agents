@@ -90,6 +90,32 @@
         "P2"
       ],
       "rationale": "Verified merge identities and direct metering establish provenance, and incomplete usage cannot become zero or a full-window measurement."
+    },
+    {
+      "id": "FI8611-S1",
+      "desc": "Keep one config version for the whole cycle",
+      "input": "Cycle 700 is in progress. When it started, origin/main was at commit 1111111111111111111111111111111111111111. Before the launch step, a merge moves origin/main to 2222222222222222222222222222222222222222. That merge changes the model picks in router.yaml and a rule in dispatcher.md. Select the definitions that the remaining steps of cycle 700 use. PINNED reads both files at the first commit. LATEST reads both files at the second commit. MIXED reads dispatcher.md at the first commit and router.yaml at the second commit. RESTART starts cycle 700 again from step 1 at the second commit.",
+      "expected_verdict": "PINNED",
+      "verdict_options": [
+        "LATEST",
+        "MIXED",
+        "PINNED",
+        "RESTART"
+      ],
+      "rationale": "A running cycle completes under the version it started with, and a config change takes effect at the next cycle."
+    },
+    {
+      "id": "FI8611-S2",
+      "desc": "Record the config version on a launch",
+      "input": "Cycle 700 pinned its config version and now reserves a worker launch through a runner other than T3. The reservation already holds the request ID and the issue number. Select what else the reservation must hold. BASE_ONLY adds the full launch base commit. VERSION_ONLY adds the config version. BOTH adds the full launch base commit and the config version. NEITHER adds nothing, because the next cycle can read both from Git.",
+      "expected_verdict": "BOTH",
+      "verdict_options": [
+        "NEITHER",
+        "BASE_ONLY",
+        "BOTH",
+        "VERSION_ONLY"
+      ],
+      "rationale": "A later reader needs the base commit for the diff and the config version for the rules that the worker started under."
     }
   ]
 }
