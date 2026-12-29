@@ -188,13 +188,15 @@ def test_a_scenario_check_with_no_results_is_no_answer(
 
 @pytest.fixture
 def queue(tmp_path: Path) -> Lab:
-    """Two fixes in a row, and a base before both of them."""
+    """Two fixes in a row, a base before both, and a copy between that the second also changes."""
     repo = make_repo(tmp_path)
     old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "pkg/two.py": "TWO = 1\n"}
     base = commit(repo, old | {"tests/__init__.py": ""}, "base")
     first = commit(repo, {"pkg/mod.py": RIGHT, "tests/test_mod.py": TEST}, "first")
     text = "from pkg.two import TWO\n\n\ndef test_two():\n    assert TWO == 2\n"
-    second = commit(repo, {"pkg/two.py": "TWO = 2\n", "tests/test_two.py": text}, "second")
+    commit(repo, {"copy/two.py": "TWO = 1\n"}, "copy")
+    both = {"pkg/two.py": "TWO = 2\n", "copy/two.py": "TWO = 2\n"}
+    second = commit(repo, both | {"tests/test_two.py": text}, "second")
     parts = (
         Part(7, first, ("tests/test_mod.py",), ("tests.test_mod::test_add",)),
         Part(8, second, ("tests/test_two.py",), ("tests.test_two::test_two",)),

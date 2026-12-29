@@ -9,6 +9,7 @@ record in the format can be graded, on any host with the repository's history.
 from __future__ import annotations
 
 import base64
+import os
 import tempfile
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -154,7 +155,9 @@ def grade_record(record: Record, scenario: Scenario, venv: Path, repo: Path = RE
 def _with_fixes(repo: Path, scenario: Scenario, parts: Sequence[Part], tree: Path) -> Path:
     """Build the launch base with the real fixes of some parts, without their test files.
 
-    A queue has one base and several fixes, so no commit holds this tree.
+    A queue has one base and several fixes, so no commit holds this tree. A fix can also
+    change a file that is younger than the base, such as a copy for a new host. That part
+    has nothing to change here, so it is left out.
 
     Returns:
         The tree.
@@ -164,8 +167,11 @@ def _with_fixes(repo: Path, scenario: Scenario, parts: Sequence[Part], tree: Pat
     # The borrowed index holds no file times yet, and apply takes that for a change.
     own_git(tree, "update-index", "--refresh")
     for part in parts:
-        skip = [f":(exclude,literal){path}" for path in part.test_files]
         span = (f"{part.fix_sha}^", part.fix_sha)
+        listing = ("diff", "-z", "--name-only", "--no-renames", "--diff-filter=MD", *span)
+        old = [name for name in os.fsdecode(own_git(repo, *listing)).split("\0") if name]
+        younger = [name for name in old if not os.path.lexists(tree / name)]
+        skip = [f":(exclude,literal){path}" for path in (*part.test_files, *younger)]
         patch = tree.with_name(f"{tree.name}-{part.issue}.patch")
         change = own_git(repo, "diff", "--binary", "--full-index", *span, "--", ".", *skip)
         patch.write_bytes(change)
