@@ -33,11 +33,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import NoReturn
 
-# A token rule can also hit a part of a variable name, such as `highs_x_client_secret`. The
-# assignment rule then no longer sees the name and leaves its value readable. So inside a
-# word, which is also where a token after an escaped newline is, no assignment may follow.
-_NO_ASSIGNMENT_AFTER = r"(?![A-Za-z0-9_]|\\*[\"']?\s*[:=])"
-
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
 _RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -49,22 +44,8 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
             re.DOTALL,
         ),
     ),
-    (
-        "github-token",
-        re.compile(
-            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
-            r"|\bgh[oprsu]_[A-Za-z0-9]{36,}\b"
-            r"|gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
-        ),
-    ),
-    (
-        "github-pat",
-        re.compile(
-            r"\bgithub_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
-            r"|github_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
-        ),
-    ),
+    ("github-token", re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}\b")),
+    ("github-pat", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")),
     ("stripe-key", re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b")),
     ("aws-access-key-id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
@@ -80,6 +61,22 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     # A 32+ hex run anywhere, even immediately after a word char like `_`; the
     # lookarounds bound the run by hex chars rather than \b word boundaries.
     ("hex-secret", re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])")),
+]
+
+# The new App token, and a token inside a word, which is also where a token after an escaped
+# newline is. These rules can also hit a part of a variable name, such as
+# `highs_x_client_secret`. So they run after the assignment step, which needs the name to
+# mask its value.
+_EMBEDDED_RULES: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "github-token",
+        re.compile(
+            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
+            r"|gh[oprsu]_[A-Za-z0-9]{36}[A-Za-z0-9_]*"
+        ),
+    ),
+    ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 ]
 
 _PLACEHOLDER = "[redacted: {reason}]"
@@ -155,24 +152,27 @@ class RedactionResult:
         return bool(self.reasons)
 
 
+def _apply_rules(text: str, rules: Iterable[tuple[str, re.Pattern[str]]]) -> RedactionResult:
+    """Replace each match of ``rules``, in their order, with its placeholder."""
+    reasons: list[str] = []
+    out = text
+    for reason, pattern in rules:
+        out, count = pattern.subn(_PLACEHOLDER.format(reason=reason), out)
+        reasons.extend([reason] * count)
+    return RedactionResult(text=out, reasons=tuple(reasons))
+
+
+def _shape_rules(*, include_hex: bool) -> list[tuple[str, re.Pattern[str]]]:
+    return [rule for rule in _RULES if include_hex or rule[0] != "hex-secret"]
+
+
 def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     """Return ``text`` with secret/PII token shapes replaced by placeholders.
 
     ``include_hex=False`` skips the broad ``hex-secret`` rule, for fields whose
     contract is a git SHA or other legitimate long-hex value.
     """
-    reasons: list[str] = []
-    out = text
-    for reason, pattern in _RULES:
-        if reason == "hex-secret" and not include_hex:
-            continue
-
-        def _sub(match: re.Match[str], _reason: str = reason) -> str:
-            reasons.append(_reason)
-            return _PLACEHOLDER.format(reason=_reason)
-
-        out = pattern.sub(_sub, out)
-    return RedactionResult(text=out, reasons=tuple(reasons))
+    return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
 
 
 def redact_ci_sink(
@@ -203,7 +203,7 @@ def redact_ci_sink(
         out,
     )
     reasons.extend(["url-credential"] * url_count)
-    shaped = redact(out, include_hex=False)
+    shaped = _apply_rules(out, _shape_rules(include_hex=False))
     out = shaped.text
     reasons.extend(shaped.reasons)
 
@@ -420,9 +420,10 @@ def redact_ci_sink(
         out = "".join(redacted_parts)
         reasons.extend(["credential-assignment"] * assignment_count)
 
+    embedded = _apply_rules(out, _EMBEDDED_RULES)
     return RedactionResult(
-        text=out,
-        reasons=tuple(reasons),
+        text=embedded.text,
+        reasons=(*reasons, *embedded.reasons),
     )
 
 

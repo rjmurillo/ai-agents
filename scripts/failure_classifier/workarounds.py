@@ -84,10 +84,6 @@ _SHELL_WORD = (
     r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
     r"|\\[\s\S]|[^\s\"'\\%s])+"
 )
-# A token rule can also hit a part of a variable name, such as `highs_x_client_secret`. The
-# assignment rule then no longer sees the name and leaves its value readable. So inside a
-# word, which is also where a token after an escaped newline is, no assignment may follow.
-_NO_ASSIGNMENT_AFTER = r"(?![A-Za-z0-9_]|\\*[\"']?\s*[:=])"
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -105,22 +101,8 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         r"\1" + _REDACTED,
     ),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + _REDACTED),
-    (
-        re.compile(
-            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
-            r"|\bgh[oprsu]_[A-Za-z0-9]{20,}\b"
-            r"|gh[oprsu]_[A-Za-z0-9]{20}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
-        ),
-        _REDACTED,
-    ),
-    (
-        re.compile(
-            r"\bgithub_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
-            r"|github_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
-        ),
-        _REDACTED,
-    ),
+    (re.compile(r"\b(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{20,}\b"), _REDACTED),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), _REDACTED),
     (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), _REDACTED),
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), _REDACTED),
@@ -144,6 +126,19 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
             re.MULTILINE,
         ),
         r"\1" + _REDACTED,
+    ),
+    # The new App token, and a token inside a word, which is also where a token after an
+    # escaped newline is. This can also hit a part of a variable name, such as
+    # `highs_x_client_secret`. So it runs after the assignment rule, which needs the name to
+    # mask its value.
+    (
+        re.compile(
+            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
+            r"|gh[oprsu]_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
+            r"|github_pat_[A-Za-z0-9_]{20,}"
+        ),
+        _REDACTED,
     ),
     (
         re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@[\w\-]+(?:\.[A-Za-z][\w\-]*)+", re.UNICODE),

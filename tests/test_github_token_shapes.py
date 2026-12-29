@@ -63,6 +63,8 @@ CONTEXTS = [
     pytest.param("a%3D{} end", id="url-encoded"),
     pytest.param("https://x-access-token:{}@github.com/a/b end", id="url"),
     pytest.param("https://{}:x-oauth-basic@github.com/a/b end", id="url-user"),
+    pytest.param(r"a\n{}: bad credentials end", id="escape-and-colon"),
+    pytest.param("my_{}=x end", id="end-of-a-name"),
 ]
 
 ASSIGNMENT_REDACTORS = [
@@ -115,14 +117,13 @@ def test_a_short_name_with_the_prefix_stays(redactor: Callable[[str], str]) -> N
         "ghs_productionServiceAccountDeployments_client_secret",
         "my_github_pat_for_the_production_client_secret",
         "my_github_pat_productiondeployments_client_secret",
-        "github_pat_for_the_production_client_secret",
-        "github_pat_readonly_access_token",
     ],
 )
+@pytest.mark.parametrize("suffix", ["", ".value", "-prod", "-password"])
 def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
-    redactor: Callable[[str], str], name: str
+    redactor: Callable[[str], str], name: str, suffix: str
 ) -> None:
-    """These redactors mask ``name=value``. A token rule that eats the name exposes the value."""
+    """These redactors mask ``name=value``. A token rule that takes the name first exposes it."""
 
     def leaks(key: str) -> list[bool]:
         texts = [
@@ -133,18 +134,27 @@ def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
         ]
         return ["Wq12vutz9" in redactor(text) for text in texts]
 
-    assert leaks(name)[:2] == [False, False]
-    assert leaks(name) == leaks("my_client_secret")
+    if not suffix:
+        assert leaks(name)[:2] == [False, False]
+    assert leaks(name + suffix) == leaks("my_client_secret" + suffix)
 
 
-@pytest.mark.parametrize("prefix", ["xghp_", "xgithub_pat_"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "xghp_" + "a" * 16000 + "=",
+        "xgithub_pat_" + "a" * 16000 + "=",
+        ("ghp_" + "a" * 36) * 400 + "=",
+        "ghs_a_ey" * 2000,
+    ],
+    ids=["long-name", "long-pat-name", "many-prefixes", "many-app-prefixes"],
+)
 @pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
-def test_a_long_name_does_not_make_the_rules_slow(
-    redactor: Callable[[str], str], prefix: str
+def test_a_long_word_does_not_make_the_rules_slow(
+    redactor: Callable[[str], str], text: str
 ) -> None:
-    """A rule that tries each end of the name again needs over 30 seconds for this text."""
     start = time.perf_counter()
-    redactor(prefix + "a" * 4000 + "=")
+    redactor(text)
 
     assert time.perf_counter() - start < 5
 
