@@ -12,7 +12,7 @@ from .ledger import Ledger, contradicted, no_receipt, proven
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from .evidence import Evidence
+    from .facts import Evidence
     from .model import Claim, Stamp
 
 _DEPLOY_DONE = re.compile(

@@ -14,7 +14,7 @@ from .commands import git_verb
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from .evidence import Evidence
+    from .facts import Evidence
 
 EVERYTHING = "*"
 _HOME_DEPTH = 2

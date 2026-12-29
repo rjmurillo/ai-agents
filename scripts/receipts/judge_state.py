@@ -12,7 +12,7 @@ from .ledger import Ledger, contradicted, no_receipt, proven, same_sha
 from .outputs import Push, push_result
 
 if TYPE_CHECKING:
-    from .evidence import Evidence
+    from .facts import Evidence
     from .model import Claim, Stamp
 
 _WORD = re.compile(r"[a-z]{1,40}")

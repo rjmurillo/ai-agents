@@ -23,7 +23,7 @@ from scripts.receipts import (
     read_session,
 )
 from scripts.receipts.claims import MAX_CLAIMS, find_claims
-from scripts.receipts.evidence import Evidence
+from scripts.receipts.facts import Evidence
 from scripts.receipts.shell import parse
 from scripts.receipts.text import MAX_LINE_CHARS
 from tests.lib.expectations import expect, expect_equal

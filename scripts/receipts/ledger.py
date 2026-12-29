@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from . import speech
 from .calls import WRITE_TOOLS, log_paths
 from .edits import edits_tree, edits_tree_after, tree_root
-from .evidence import Evidence
+from .facts import Evidence
 from .model import Claim, Session, Stamp, Turn, Verdict
 
 if TYPE_CHECKING:

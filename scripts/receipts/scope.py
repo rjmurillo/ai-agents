@@ -17,7 +17,7 @@ from .ledger import Ledger, no_receipt
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from .evidence import Evidence
+    from .facts import Evidence
     from .model import Claim, Stamp
     from .outputs import CheckRow
     from .shell import Segment
