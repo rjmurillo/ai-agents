@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.failure_classifier import (
     SHELL_TOOLS,
@@ -23,10 +23,10 @@ from scripts.failure_classifier import (
     redact_text,
 )
 from scripts.failure_classifier.failure_noise import is_self_inflicted
-from scripts.friction_judge.findings import Cost, Finding
+from scripts.friction_judge.findings import TOOL_FAILURE_PREFIX, Cost, Finding
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
     from datetime import datetime
 
     from scripts.failure_classifier.classifier import FailureEvent
@@ -38,6 +38,7 @@ _EXIT_LINE = re.compile(r"^\s*exit code \d+\s*$", re.IGNORECASE)
 _SANDBOX_EXIT_LINE = re.compile(r"^\s*exit \d+ \u00b7 [\d.]+ ?[KMG]?B\s*$", re.IGNORECASE)
 _CAUSE_LINE = re.compile(r"^\s*(?:STOP|ERROR|FATAL)\s*:", re.IGNORECASE)
 _THREAD_RE = re.compile(r"-t3-([0-9a-f]{8})-")
+_CAUSE_TEXT = re.compile(r"^The normalized failure `(.+)` recurs in \d+ sessions", re.MULTILINE)
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 # Fresh tokens, the same measure as the hub spend finding: cache reads do not count.
 _TOKEN_FIELDS = (
@@ -253,12 +254,17 @@ def _add_session(
         cluster.last = max(cluster.last, *stamps)
 
 
+def finding_key(fingerprint: str) -> str:
+    return TOOL_FAILURE_PREFIX + hashlib.sha256(fingerprint.encode()).hexdigest()[:12]
+
+
 def _cluster_finding(key: str, cluster: _Cluster, total_sessions: int) -> Finding:
     tool, _, line = key.partition("|")
     line = redact_text(line)
-    denial = cluster.denials * 2 >= cluster.occurrences
-    digest = hashlib.sha256(key.encode()).hexdigest()[:12]
-    if denial:
+    denial = bool(cluster.occurrences) and cluster.denials * 2 >= cluster.occurrences
+    if not cluster.occurrences:
+        advice = "No session in the count window shows it."
+    elif denial:
         advice = (
             "Most hits are permission or policy denials: "
             "agents keep trying an action a rule blocks, "
@@ -271,7 +277,7 @@ def _cluster_finding(key: str, cluster: _Cluster, total_sessions: int) -> Findin
             "carries the fix forward."
         )
     return Finding(
-        key=f"transcripts:tool-failure:{digest}",
+        key=finding_key(key),
         friction_class="agent-requirements" if denial else "agent-tool",
         title=f"{tool} fails with `{line[:90]}` across {len(cluster.sessions)} sessions",
         source="transcripts",
@@ -295,6 +301,11 @@ def _cluster_finding(key: str, cluster: _Cluster, total_sessions: int) -> Findin
         ids=sorted(f"thread:{t}" for t in cluster.threads)[:10] + sorted(cluster.sessions)[:10],
         search_terms=[line[:60]],
     )
+
+
+def _paired(everything: list[JsonObject], start: str, end: str) -> list[JsonObject]:
+    # Every assistant record feeds the pairing. Only a result in the window can be a failure.
+    return [r for r in everything if r.get("type") == "assistant" or _own_in_window(r, start, end)]
 
 
 def tool_failure_findings(
@@ -325,12 +336,7 @@ def tool_failure_findings(
         records = [r for r in everything if _own_in_window(r, start, end)]
         if records:
             sessions_read += 1
-            paired = [
-                r
-                for r in everything
-                if r.get("type") == "assistant" or _own_in_window(r, start, end)
-            ]
-            _add_session(clusters, path, records, paired)
+            _add_session(clusters, path, records, _paired(everything, start, end))
     findings = [
         _cluster_finding(key, cluster, sessions_read)
         for key, cluster in clusters.items()
@@ -338,6 +344,64 @@ def tool_failure_findings(
     ]
     findings.sort(key=lambda f: f.cost.value, reverse=True)
     return findings, sessions_read
+
+
+def quiet_finding(
+    key: str, body: str, total_sessions: int, window: tuple[str, str]
+) -> Finding | None:
+    """Build the finding of an open issue whose failure no session shows any more.
+
+    The issue ``body`` names the failure, without the home directories that its key hashes.
+
+    Returns:
+        The finding with zero failures, or None when ``body`` does not name the failure.
+    """
+    named = _CAUSE_TEXT.search(body)
+    if named is None:
+        return None
+    cluster = _Cluster()
+    cluster.first, cluster.last = window
+    finding = _cluster_finding(named[1], cluster, total_sessions)
+    finding.key = key
+    return finding
+
+
+class SessionRun(NamedTuple):
+    """One session with records of its own in a period."""
+
+    session_id: str
+    first_seen: str
+    failed: bool
+
+
+def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[SessionRun]:
+    """List the sessions of a period and mark those that show the failure ``key``.
+
+    ``start`` and ``end`` are ISO timestamps, and the counting rules are those of
+    ``tool_failure_findings``.
+
+    Returns:
+        One row for each session, oldest first.
+    """
+    runs = []
+    for path in files:
+        everything = list(iter_records(path))
+        records = [r for r in everything if _own_in_window(r, start, end)]
+        if records:
+            clusters: dict[str, _Cluster] = {}
+            _add_session(clusters, path, records, _paired(everything, start, end))
+            failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
+            runs.append(SessionRun(path.stem, min(str(r["timestamp"]) for r in records), failed))
+    return sorted(runs, key=lambda run: (run.first_seen, run.session_id))
+
+
+def started_before(path: Path, moment: str) -> bool:
+    """Whether a session has a record of its own from before ``moment``.
+
+    Returns:
+        True when the session was already open at that time.
+    """
+    return any(_own_in_window(record, "", moment) for record in iter_records(path))
 
 
 def scan_transcript(

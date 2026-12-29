@@ -8,7 +8,7 @@ from itertools import groupby
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.friction_judge.findings import Cost, Finding, slug
+from scripts.friction_judge.findings import RED_WORKFLOW_PREFIX, Cost, Finding, slug
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -124,6 +124,23 @@ def _workflow_key(run: RunRow) -> str:
     return run["name"]
 
 
+def finding_key(path: str) -> str:
+    return RED_WORKFLOW_PREFIX + slug(path, 80)
+
+
+def rated_runs(runs: list[RunRow], start: datetime, end: datetime) -> list[RunRow]:
+    """The runs that completed in the period with a result that enters the failure rate.
+
+    Returns:
+        The runs in their given order.
+    """
+    return [
+        run
+        for run in runs
+        if start <= completed_at(run) < end and run.get("conclusion") in RATED_CONCLUSIONS
+    ]
+
+
 def red_workflow_findings(
     runs: list[RunRow],
     start: datetime,
@@ -141,55 +158,44 @@ def red_workflow_findings(
     Returns:
         One finding per workflow over both thresholds, ordered by workflow path.
     """
-    rated = sorted(
-        (
-            run
-            for run in runs
-            if start <= completed_at(run) < end and run.get("conclusion") in RATED_CONCLUSIONS
-        ),
-        key=_workflow_key,
-    )
+    rated = sorted(rated_runs(runs, start, end), key=_workflow_key)
     by_workflow = {path: list(group) for path, group in groupby(rated, key=_workflow_key)}
     findings = []
     for path, members in sorted(by_workflow.items()):
-        failed = [r for r in members if r["conclusion"] != "success"]
-        rate = len(failed) / len(members)
-        if len(failed) < min_failures or rate < min_failure_rate:
-            continue
-        minutes = (
-            sum(
-                (
-                    datetime.fromisoformat(r["updated_at"])
-                    - datetime.fromisoformat(r["created_at"])
-                ).total_seconds()
-                for r in failed
-            )
-            / 60
-        )
-        passed = [r for r in members if r["conclusion"] == "success"]
-        last_green = max((r["created_at"] for r in passed), default="none in window")
-        name = failed[0].get("workflow") or failed[0]["name"]
-        events = sorted({r.get("event", "") for r in failed})
-        findings.append(
-            Finding(
-                key=f"actions:red:{slug(path, 80)}",
-                friction_class="agent-tool",
-                title=f"{name} fails on {len(failed)} of {len(members)} default-branch runs",
-                source="actions",
-                cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
-                fix_detail=path,
-                root_cause=(
-                    f"Workflow `{path}` failed {len(failed)} times on the default branch "
-                    f"(events: {', '.join(events)}). Last green run in the window: {last_green}. "
-                    "A red default branch makes every agent PR triage a failure it did not cause."
-                ),
-                counts={"failed_runs": len(failed), "total_runs": len(members)},
-                first_seen=min(r["created_at"] for r in failed),
-                last_seen=max(r["created_at"] for r in failed),
-                ids=[
-                    str(r["id"]) for r in sorted(failed, key=itemgetter("created_at"), reverse=True)
-                ],
-                search_terms=[name],
-            )
-        )
+        failed = sum(r["conclusion"] != "success" for r in members)
+        if failed >= min_failures and failed / len(members) >= min_failure_rate:
+            findings.append(workflow_finding(path, members))
     return findings
+
+
+def workflow_finding(path: str, members: list[RunRow]) -> Finding:
+    """Describe the failed runs among ``members``, the rated runs of the workflow at ``path``.
+
+    Returns:
+        The finding. Its failure count is 0 when every run passed.
+    """
+    failed = [r for r in members if r["conclusion"] != "success"]
+    minutes = sum((completed_at(r) - _created(r)).total_seconds() for r in failed) / 60
+    passed = [r["created_at"] for r in members if r["conclusion"] == "success"]
+    shown = failed or members
+    name = shown[0].get("workflow") or shown[0]["name"]
+    events = sorted({r.get("event", "") for r in failed}) or ["none"]
+    return Finding(
+        key=finding_key(path),
+        friction_class="agent-tool",
+        title=f"{name} fails on {len(failed)} of {len(members)} default-branch runs",
+        source="actions",
+        cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
+        fix_detail=path,
+        root_cause=(
+            f"Workflow `{path}` failed {len(failed)} times on the default branch "
+            f"(events: {', '.join(events)}). Last green run in the window: "
+            f"{max(passed, default='none in window')}. "
+            "A red default branch makes every agent PR triage a failure it did not cause."
+        ),
+        counts={"failed_runs": len(failed), "total_runs": len(members)},
+        first_seen=min(r["created_at"] for r in shown),
+        last_seen=max(r["created_at"] for r in shown),
+        ids=[str(r["id"]) for r in sorted(failed, key=itemgetter("created_at"), reverse=True)],
+        search_terms=[name],
+    )
