@@ -52,6 +52,10 @@ _NO_END = "9999-12-31T00:00:00Z"
 class SourceError(RuntimeError):
     """The source of a key cannot give a complete count."""
 
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
 
 class Recount(NamedTuple):
     """The new counts by key, and why each other key has none."""
@@ -119,10 +123,10 @@ def _recount_tool_failures(
         files = sources.session_files(host.config, host.env, datetime.fromisoformat(start))
         found, sessions = transcripts.tool_failure_findings(files, start[:-1], end[:-1], 1, 1)
     except (transcripts.TranscriptsUnavailableError, OSError) as exc:
-        result.left.update(dict.fromkeys(bodies, f"transcripts unavailable: {exc}"))
+        result.left.update((key, f"transcripts unavailable: {exc}") for key in bodies)
         return
     if not sessions:
-        result.left.update(dict.fromkeys(bodies, "no session in the count window on this host"))
+        result.left.update((key, "no session in the count window on this host") for key in bodies)
         return
     failing = {f.key: f for f in found}
     for key, body in bodies.items():
@@ -169,11 +173,8 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
     before and after a merge share no run.
 
     Returns:
-        Both counts, with every run id, oldest first.
-
-    Raises:
-        ValueError: The judge does not count ``key``, or the number of runs is below 1.
-        SourceError: The source of ``key`` cannot give a complete count.
+        Both counts, with every run id, oldest first. A key that the judge does not count
+        is a ``ValueError``, and a source without a complete count is a ``SourceError``.
     """
     return _report(host, now, key, period, for_merge=False)
 
