@@ -254,6 +254,7 @@ def test_a_correction_repeats_only_across_sessions(cases: Path) -> None:
     [
         ({"id": "c1", "correction": "yes"}, "must be true or false"),
         (_label(1, key="Not Kebab"), "kebab-case key"),
+        (_label(1, key="k" * 61), "at most 60 characters"),
         (_label(1, rule=" "), "needs a rule"),
         (_label(1, rule="Always run the whole test suite before you push."), "quotes the message"),
         (_label(1, rule="Ask. " * 80), "one sentence of at most 300 characters"),

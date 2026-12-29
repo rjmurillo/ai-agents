@@ -1,8 +1,8 @@
 """Turn repeated owner corrections into eval cases (issue #8207).
 
-A cue list cannot find corrections: it matched 0 of the 22 messages the owner typed from
-2026-12-26 to 2026-12-29. So the split is: this module finds the typed messages and counts,
-and the judge agent labels each one.
+The skillopt cue list matched 0 of the 22 messages the owner typed from 2026-12-26 to
+2026-12-29, and a judge agent labeled 4 as corrections. So the split is: this module finds the
+typed messages and counts, and the judge agent labels each one.
 
     uv run --frozen python -m scripts.friction_judge.corrections collect --run-dir DIR
     uv run --frozen python -m scripts.friction_judge.corrections report --run-dir DIR
