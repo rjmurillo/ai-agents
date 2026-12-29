@@ -87,6 +87,11 @@ def test_a_repository_with_no_cases_passes(repo: Path) -> None:
     assert gate.check(repo, "main") == (0, [])
 
 
+def test_a_python_cache_directory_is_not_a_case(repo: Path) -> None:
+    (repo / "evals/corrections/__pycache__").mkdir()
+    assert gate.check(repo, "main") == (1, [])
+
+
 def test_one_discriminating_grader_is_refused(repo: Path) -> None:
     # The negative control for the rule that a case carries more than one discriminating test.
     (repo / CASE / "graders/no-wait.md").unlink()

@@ -215,7 +215,8 @@ def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
     Returns:
         The number of cases read and the problems found.
     """
-    cases = sorted(p for p in (repo / ROOT).glob("*") if p.is_dir())
+    # Python writes __pycache__ beside the runner in this tree.
+    cases = sorted(p for p in (repo / ROOT).glob("[!_.]*") if p.is_dir())
     problems = [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
     problems += held_out(repo, {case.name for case in cases})
     return len(cases), problems + frozen(repo, base_ref)
