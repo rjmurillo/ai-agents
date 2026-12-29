@@ -4,7 +4,8 @@
 Usage: python3 run_arm.py {new,old,new-loaded,old-loaded} <run.py arguments>
 
 Name each case with `--only`, or the run stops before it spends money. The loaded
-runs used `--only avoiding-manufactured-work/D3 --only avoiding-manufactured-work/D4`.
+runs used `--only avoiding-manufactured-work/D3 --only avoiding-manufactured-work/D4`,
+then the same with D1 and D8.
 
 The `new` arm is the plugin of this checkout. The `old` arm replaces the
 `avoiding-manufactured-work` folder of the scratch copy with the `SKILL.md` that

@@ -47,3 +47,12 @@ The loaded arms add one line to each prompt: "Load the avoiding-manufactured-wor
 - This part has a limit of 1.60 USD per arm.
 
 The loaded arms explain the D3 and D4 question. They do not change a threshold, a judge or a class. The class follows from the planned runs, because those show what a user gets.
+
+## Second addendum: loaded runs for D1 and D8
+
+Added on 2026-12-29, before these runs. The limit for the issue went from 10 USD to 12.50 USD, and 10.25 USD is spent.
+
+- D1 and D8 with the loaded prompt line: 4 runs per arm, 16 runs. Both arms, the model, the judge and the threshold of 0.75 stay the same.
+- Each arm has a limit of 1.00 USD on the host's own count.
+- A case passes in an arm at 3 of 4 runs or more. If the new skill fails a case when the model reads it, the skill text needs a change. The report then says so, and the threshold and the judge stay.
+- The `class` tags still follow from the planned runs.

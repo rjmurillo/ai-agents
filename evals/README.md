@@ -203,6 +203,7 @@ A case that compares an old and a new version of a skill carries two tags, so a 
 - `class:discriminator`: the new version passes and the old version fails.
 - `class:regression-guard`: both versions pass. A later fail shows a regression.
 - `class:both-fail`: both versions fail. The case keeps its threshold and proves nothing about the new version yet.
+- `loaded-class:<class>`: optional. The class from runs whose prompt tells the model to load the skill. Use it when the host did not load the skill in the normal runs.
 
 A case that only the old version passes shows a regression. It gets no class: fix the skill first.
 
