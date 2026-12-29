@@ -2,73 +2,21 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 import report_adr
 from adr_drift_helpers import symlink_or_skip
+from adr_render_helpers import SCAN
+from adr_render_helpers import adr_only as _adr_only
+from adr_render_helpers import finding as _finding
+from adr_render_helpers import resolved as _resolved
+from adr_render_helpers import run as _run
+from adr_render_helpers import scan_file as _scan_file
+from adr_render_helpers import section as _section
+from adr_render_helpers import write as _write
 from render_report import esc, main, render_page
-
-from tests.lib.expectations import expect, expect_equal
-
-SCAN = "adr_drift/my-repo.json"
-
-
-def _finding(**overrides: Any) -> dict[str, Any]:
-    base = {
-        "id": "abc123def456",
-        "kind": "adr-duplicate-number",
-        "group": "Numbering",
-        "severity": "high",
-        "confidence": "deterministic",
-        "evidence": {"path": "docs/adr/ADR-001-b.md", "line": 3},
-        "suggested_fix": "Rename the later file to 124.",
-    }
-    return {**base, **overrides}
-
-
-def _resolved(findings: list[dict[str, Any]], **repo_extra: Any) -> dict[str, Any]:
-    repo = {
-        "repo": "my-repo",
-        "head": "abc",
-        "examined": 300,
-        "commit_limit_reached": False,
-        "findings": findings,
-        **repo_extra,
-    }
-    return {"repos": [repo]}
-
-
-def _write(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data), encoding="utf-8")
-
-
-def _scan_file(root: Path, findings: list[dict[str, Any]], **extra: Any) -> None:
-    scan = {"repo": "/r", "head": "abc", "examined": 300, "truncated": False, **extra}
-    _write(root / SCAN, {**scan, "findings": findings})
-
-
-def _section(**entry: Any) -> dict[str, Any]:
-    return {"repos": [{"repo": "my-repo", "scan": SCAN, **entry}]}
-
-
-def _run(root: Path, report: dict[str, Any], capsys) -> tuple[int, str, str]:
-    _write(root / "report.json", report)
-    code = 0
-    try:
-        main([str(root / "report.json")])
-    except SystemExit as exc:
-        code = int(exc.code or 0)
-    err = capsys.readouterr().err
-    html = root / "report.html"
-    return code, html.read_text(encoding="utf-8") if html.is_file() else "", err
-
-
-def _adr_only(**section: Any) -> dict[str, Any]:
-    return {"mode": "adr_only", "adr_drift": section or _section()}
 
 
 def test_section_renders_counts_findings_and_the_fix_from_the_scan_file(tmp_path, capsys):
@@ -441,32 +389,6 @@ def test_a_history_finding_renders_its_commit_and_subject(tmp_path, capsys):
 
     assert code == 0
     assert "c" * 10 + " refactor: drop &lt;old&gt; path" in html and "c" * 11 not in html
-
-
-def test_a_non_object_finding_exits_2_instead_of_reporting_none(tmp_path, capsys):
-    _scan_file(tmp_path, [None])
-
-    code, html, err = _run(tmp_path, _adr_only(), capsys)
-
-    expect_equal((code, html), (2, ""))
-    expect("non-object finding" in err, err)
-
-
-def test_history_findings_for_two_folders_name_their_own_record(tmp_path, capsys):
-    findings = [
-        _finding(
-            group="History",
-            evidence={"sha": "c" * 40, "subject": "drop ADR-1", "adr": adr},
-        )
-        for adr in ("docs/adr/ADR-001-a.md", "other/adr/ADR-001-b.md")
-    ]
-    _scan_file(tmp_path, findings)
-
-    code, html, _ = _run(tmp_path, _adr_only(), capsys)
-
-    expect_equal(code, 0)
-    for path in ("docs/adr/ADR-001-a.md", "other/adr/ADR-001-b.md"):
-        expect(path in html, f"the report names {path}")
 
 
 def test_a_decision_log_candidate_shows_its_source_file(tmp_path, capsys):
