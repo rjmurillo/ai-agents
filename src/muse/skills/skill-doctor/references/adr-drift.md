@@ -169,11 +169,12 @@ Details that decide what fires:
   target must be a regular file. Code
   fences, inline code, and HTML comments are skipped. On a line that opens a
   comment or sits inside one, the text outside the comments is still read. A
-  comment opened mid-line is not tracked.
+  comment opened mid-line is skipped only when it closes on the same line.
 - Cited paths: backticked repo-relative paths whose first directory exists in
   the repository, anywhere in the prose, not only the Decision section. Only
   records whose status is accepted, proposed, draft, approved, or empty are
-  checked. Every other status is skipped.
+  checked. Every other status is skipped. A path that a permission or I/O error
+  hides is listed in `read_errors`, not reported as missing.
 - Supersession edges come from frontmatter (`supersedes`, `superseded-by`, and a
   MADR `status: superseded by ADR-N`), from `Supersedes:`, `Superseded by:`, and
   `Status:` lines, and from the adr-tools link form
@@ -193,16 +194,20 @@ Details that decide what fires:
   when it resolves from its own folder to the citing record. For an explicit
   path, the fix suggests a return link if a bare number would select the wrong
   record. An existing frontmatter list takes the new reference as a list item.
+  An edge to a file listed in `read_errors` is not checked.
 - Status: frontmatter `status`, then a Status section, then a `Status: x` line or
-  a two-cell `| Status | x |` row. A wider row is a table header and names no
+  a two-cell `| Status | x |` row. A `Status:` line or row wins over a later
+  section when the heading holds more than "Status", or when the section's first
+  line starts with no status word. A wider row is a table header and names no
   status. So is a two-cell row above a `|---|` row, unless its second cell is a
   status word, as in a key and value table.
 - `adr-superseded-by-commit`: a commit message that pairs `ADR-N` with
   supersede, replace, revert, deprecate, or drop, where ADR-N is still accepted
-  and the commit did not touch it. "Superseded by ADR-M" and "deprecated in
-  favor of ADR-M" name the successor, so ADR-M does not count, also with words
-  between, as in "superseded by the new ADR-M". Neither does ADR-M when another
-  ADR follows the verb with no "by" or "in favor of" between, as in "ADR-M
+  and the commit did not touch it. "Superseded by ADR-M", "replaced with
+  ADR-M" and "deprecated in favor of ADR-M" name the successor, so ADR-M does
+  not count, also with words between, as in "superseded by the new ADR-M".
+  Neither does ADR-M when another ADR follows the verb with no "by", "in favor
+  of", or (after "replaced" or "superseded") "with" between, as in "ADR-M
   supersedes ADR-N" or "ADR-M replaced ADR-N". The passive "ADR-N is
   superseded by ADR-M" still counts ADR-N. Every folder that holds ADR-N gets
   its own candidate.
