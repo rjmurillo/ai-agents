@@ -182,6 +182,8 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
     counted = [tokens[thread] for group in measured for thread in group.threads]
     totals = [sum(column) for column in zip(*counted, strict=True)] or [0] * len(BUCKETS)
     reasons = sorted({unmeasured[t] for g in groups for t in g.threads if t in unmeasured})
+    billed = {thread for group in measured for thread in group.threads}
+    failed = sum(rows[i][8] for i, span in enumerate(spans) if span["run_id"] in billed)
     ratio = round(sum(totals) / covered) if covered else None
     return cast(
         "JsonObject",
@@ -192,6 +194,7 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
             "measured_prs": covered,
             "tokens": sum(totals),
             **dict(zip(BUCKETS, totals, strict=True)),
+            "failed_requests": failed,
             "tokens_per_merged_pr": ratio if covered == merges else None,
             "tokens_per_measured_pr": ratio,
             "unmeasured": reasons,

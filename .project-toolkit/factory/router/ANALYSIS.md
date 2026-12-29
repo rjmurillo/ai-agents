@@ -83,6 +83,9 @@ python3 -m scripts.factory.merge_tokens report "$capture" "$merge_usage"
   zero. This includes a session that two threads used, and a PR that a thread
   of another task class also links. Its PRs leave `measured_prs`, and `tokens_per_merged_pr` is then null.
   `tokens_per_measured_pr` covers the measured merges only.
+- **Requests with no usage.** Such a request adds zero tokens to the total. From
+  2026-12-26 14:00 to 2026-12-29 20:00 UTC, the whole hub held 5 of them in 29,895
+  requests, and 3 of the 5 failed. `failed_requests` counts the failed requests.
 - **Not in the total.** Worker threads with no merged PR, nested agents with
   their own native session, review threads on another provider, work before the
   first or after the last attempt, and the dispatcher cycles. Report those costs separately.
@@ -95,7 +98,7 @@ The launch-base pin and the merge train landed on 2026-12-23 (`9fb0063d7`,
 | Before: worker rows of `dataset.jsonl` with a thread PR, 2026-12-18 to 2026-12-19 | 7 | 382,043,988 | 54,577,713 | 77 of 81 runs, no work between runs: the true total is higher |
 | After: `merge_tokens.py`, 2026-12-26 14:00 UTC up to 2026-12-29 20:00 UTC | 24 | 1,239,006,786 | 51,625,283 | all 24 PRs, each on `main` |
 
-The T3 database of the second measure starts on 2026-12-26 at 14:08 UTC, so no
+The second measure holds 1 failed request of 7,869. Its T3 database starts on 2026-12-26 at 14:08 UTC, so no
 earlier run is missing. In that measure, 1,142,618,777 of the tokens (92%) are cache reads.
 
 **The two measures do not prove a saving.** The difference is 5%. The first

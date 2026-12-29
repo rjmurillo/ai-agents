@@ -267,12 +267,12 @@ def attempt_windows(
 
     Returns:
         The selected runs' attempts, with a flag for a potentially ambiguous overlap
-        and a flag for a provider session that another thread also used.
+        and a flag for a provider session that another thread also used before the cutoff.
     """
     rows = list(connection.execute(ATTEMPTS))
     users: dict[str, set[str | None]] = {}
     for row in rows:
-        if row["session"]:
+        if row["session"] and row["started"] and row["started"] < before:
             users.setdefault(row["session"], set()).add(row["thread_id"])
     attempts = [
         cast(

@@ -64,10 +64,12 @@ def test_a_full_window_divides_every_token_by_every_merge() -> None:
         [_run("a", 1, 2), _run("b", 3), _run("idle"), _run("judge", 9, task_class="judge")],
         [_attempt("a"), _attempt("b"), _attempt("idle"), _attempt("judge")],
     )
-    result = report(capture, [_row(0), _row(1)])
+    failed: HubRow = (1, 2, 2, 100, 50, 3000, 200, 40, 1, ["example"], ["high"])
+    result = report(capture, [_row(0), failed])
     assert (result["merged_prs"], result["measured_prs"]) == (3, 3)
     assert result["tokens"] == 6700, "reasoning tokens are part of the output tokens"
     assert result["cache_read_tokens"] == 6000
+    assert result["failed_requests"] == 1
     assert result["tokens_per_merged_pr"] == result["tokens_per_measured_pr"] == 2233
     assert result["unmeasured"] == []
 
@@ -237,10 +239,12 @@ def test_the_capture_flags_a_session_that_two_threads_used() -> None:
             ("c2", "c", "own", 5),
             ("d1", "d", None, 1),
             ("e1", "e", None, 1),
+            ("f1", "f", "own", 1000),
         ]
         for run, thread, session, hour in rows:
-            payload = {"nativeThreadId": session, "startedAt": f"2026-12-23T{hour:02}:00:00.000Z"}
-            payload["completedAt"] = f"2026-12-23T{hour + 1:02}:00:00.000Z"
+            start = BEFORE if hour > 23 else f"2026-12-23T{hour:02}:00:00.000Z"
+            payload = {"nativeThreadId": session, "startedAt": start}
+            payload["completedAt"] = None if hour > 23 else f"2026-12-23T{hour + 1:02}:00:00.000Z"
             database.execute(
                 "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?)", (run, thread)
             )
