@@ -328,6 +328,7 @@ def test_each_missing_section_is_a_problem_with_a_fix(name: str) -> None:
     del state[name]
     problems, _ = ds.check(state)
     assert [row["path"] for row in problems] == [name]
+    assert ("last good record" in problems[0]["fix"]) == (name in ds.LIVE_LISTS)
     assert problems[0]["fix"]
 
 

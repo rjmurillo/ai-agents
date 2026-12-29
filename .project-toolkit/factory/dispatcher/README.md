@@ -319,7 +319,8 @@ Record shape (`factory-dispatcher-state/v1`):
 - The seed record has no owner. Once a cycle claims the ledger, its T3 run
   owns it until T3 confirms the run has ended. `finished_at` records the
   final ledger write for verification.
-- Older records with no `pending_launch` have no outstanding reservation.
+- Older records with no `pending_launch` have no outstanding reservation, after
+  the history check in [Check the state record](#check-the-state-record).
 - Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
   `blocked_human_reports` start with no outage, history, or pending report.
 - `written_at` is the runner's own write time. The lost-update check uses the

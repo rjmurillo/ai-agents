@@ -65,6 +65,8 @@ CONFIG_PATHS = (
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"
 # An empty value here says "nothing happened", so a person looks for lost history first.
 HISTORY_SECTIONS = ("pending_launch", "merge_train", "tier_b_incidents", "tier_a_promotions")
+# Every record had these from the start, so a missing one is lost data.
+LIVE_LISTS = ("active_workers", "finished")
 MAX_CHANGES = 20
 _FENCE = re.compile(r"^```json[ \t]*\r?\n(?P<body>.*?)^```", re.MULTILINE | re.DOTALL)
 SCRIPT = "uv run python scripts/factory/dispatcher_state.py"
@@ -245,6 +247,8 @@ def check(state: JsonObject) -> tuple[list[JsonObject], list[JsonObject]]:
         fix = f"{SCRIPT} upgrade --state-file <file>"
         if "default" not in cast("JsonObject", fields[name]):
             fix = "Set it by hand, as the README record shape shows."
+        if name in LIVE_LISTS:
+            fix = "Restore it from the last good record. An empty list hides lost data."
         problems.append({"path": name, "problem": "the section is missing", "fix": fix})
     for line in schema_errors({**schema, "required": []}, state):
         path, _, problem = line.partition(": ")
