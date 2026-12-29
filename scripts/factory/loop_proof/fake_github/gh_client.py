@@ -41,13 +41,20 @@ async def _branch() -> str:
     return (await git.communicate())[0].decode().strip()
 
 
-def _send(call: dict[str, Value]) -> dict[str, str]:
+async def _filtered(text: str, jq: str) -> tuple[int, str]:
+    pipe = asyncio.subprocess.PIPE
+    program = await asyncio.create_subprocess_exec("jq", "-rc", jq, stdin=pipe, stdout=pipe)
+    out = (await program.communicate(text.encode()))[0].decode()
+    return int(program.returncode or 0), out
+
+
+def _send(call: dict[str, Value]) -> dict[str, Value]:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
         link.connect(SOCKET)
         link.sendall(json.dumps(call).encode() + b"\n")
         link.shutdown(socket.SHUT_WR)
         with link.makefile("rb") as reply:
-            answer: dict[str, str] = json.load(reply)
+            answer: dict[str, Value] = json.load(reply)
     return answer
 
 
@@ -59,9 +66,12 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 1
     answer = _send({"args": args, "files": files, "branch": asyncio.run(_branch())})
-    sys.stdout.write(answer["stdout"])
+    code, out = int(answer["code"]), str(answer["stdout"])
+    if answer["jq"] is not None:
+        code, out = asyncio.run(_filtered(out, answer["jq"]))
+    sys.stdout.write(out)
     sys.stderr.write(answer["stderr"])
-    return int(answer["code"])
+    return min(code, 1)
 
 
 if __name__ == "__main__":

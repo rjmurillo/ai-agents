@@ -6,7 +6,6 @@ import json
 from collections import defaultdict
 from typing import NamedTuple
 
-from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.fake_github import views
 from scripts.factory.loop_proof.fake_github.graphql import GraphQL
 from scripts.factory.loop_proof.fake_github.rest import Rest
@@ -50,6 +49,14 @@ class Options:
                 self.flags[name] = ["1"]
             else:
                 self.flags[name].append(inline if equals else next(rest, ""))
+
+    @classmethod
+    def jq(cls, args: list[str]) -> str | None:
+        """
+        Returns:
+            The filter that the caller must apply. It never runs outside the sandbox.
+        """
+        return cls(args, api=args[:1] == ["api"]).one("--jq")
 
     def one(self, name: str, default: str | None = None) -> str | None:
         return self.flags[name][-1] if name in self.flags else default
@@ -103,7 +110,7 @@ class Gh:
         if answer is None or "--silent" in options.flags:
             return 0, "", ""
         pages = [answer] if "--slurp" in options.flags else answer
-        return 0, _printed(pages, options.one("--jq")), ""
+        return 0, _printed(pages), ""
 
     def _answer(self, call: Call, options: Options) -> Value:
         fields = self._fields(call, options)
@@ -159,7 +166,7 @@ class Gh:
         node = self._node(item)
         names = options.many("--json")
         if names:
-            return _printed(_plain(node, names), options.one("--jq"))
+            return _printed(_plain(node, names))
         labels = ", ".join(item["labels"])
         lines = [f"title:\t{item['title']}", f"state:\t{node['state']}", f"labels:\t{labels}"]
         comments = [
@@ -187,7 +194,7 @@ class Gh:
         names = options.many("--json")
         if names:
             rows = [_plain(self._node(item), names) for item in found]
-            return _printed(rows, options.one("--jq"))
+            return _printed(rows)
         return "\n".join(f"{i['number']}\t{i['state'].upper()}\t{i['title']}" for i in found)
 
     def _edit(self, item: Item, options: Options, call: Call) -> str:
@@ -304,15 +311,11 @@ class Gh:
             "isPrivate": False,
         }
         names = options.many("--json")
-        return _printed(_plain(node, names), options.one("--jq")) if names else SLUG
+        return _printed(_plain(node, names)) if names else SLUG
 
     def _label_list(self, options: Options, _: Call) -> str:
         rows = self.rest.labels()
-        return (
-            _printed(rows, options.one("--jq"))
-            if options.many("--json")
-            else "\n".join(row["name"] for row in rows)
-        )
+        return _printed(rows) if options.many("--json") else "\n".join(row["name"] for row in rows)
 
     @staticmethod
     def _run_list(options: Options, _: Call) -> str:
@@ -339,11 +342,5 @@ def _plain(node: Item, names: list[str]) -> Item:
     return shown
 
 
-def _printed(value: Value, jq: str | None) -> str:
-    text = json.dumps(value, default=list)
-    if jq is None:
-        return text + "\n"
-    done = process.run(["jq", "-rc", jq], process.Setup(text=text))
-    if done.code != 0:
-        raise ServiceError(422, f"jq failed: {done.err.strip()}")
-    return done.out
+def _printed(value: Value) -> str:
+    return json.dumps(value, default=list) + "\n"

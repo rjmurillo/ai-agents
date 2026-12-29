@@ -1,6 +1,6 @@
 {
   "repeats": {
-    "fixable": 3,
+    "fixable": 5,
     "null-fix": 3,
     "breaks-held-out": 3,
     "rare-noise": 3,

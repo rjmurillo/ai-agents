@@ -2,13 +2,15 @@
 
 Inside the jail, the home directory is empty but for the agent's own tools, ``/usr/bin/gh``
 is the client of the fake GitHub, and git over https reaches only the local bare clone. The
-host's credentials, clones, and transcripts are not mounted, so a run cannot write to the real
-repository and cannot read the seeded answer.
+host's credentials, clones, and transcripts are not mounted. The jail has a network only while
+it installs packages. ``seal`` removes it before the first agent starts, and then the model
+gateway is the one way out. So a run cannot reach the real repository or the seeded answer.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from contextlib import contextmanager
 from functools import partial
@@ -19,7 +21,9 @@ from typing import TYPE_CHECKING
 from scripts.factory.loop_proof import process
 from scripts.factory.loop_proof.fake_github.server import Server
 from scripts.factory.loop_proof.fake_github.store import SLUG, Store
-from scripts.oneshot_cases.sandbox import SANDBOX_TMP
+from scripts.oneshot_cases import relay
+from scripts.oneshot_cases.sandbox import SANDBOX_TMP, SYSTEM, open_gateway
+from scripts.oneshot_cases.socket_filter import guarded
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -38,6 +42,11 @@ PROOF_DOCS = ".project-toolkit/factory/improvement-loop/proof"
 FAKE = Path(__file__).parent / "fake_github"
 # ``git-remote-https`` is a link to this file.
 GIT_HTTPS = "/usr/lib/git-core/git-remote-http"
+ORIGIN = "/srv/origin.git"
+SERVICES = "/srv/github"
+RELAY = "/opt/relay.py"
+MODEL_SOCKET = "model.sock"
+RESOLVER = "/run/systemd/resolve"
 
 # The host's own rule for heavy commands. It names no part of the proof.
 MEMORY = """# Host rules
@@ -66,6 +75,17 @@ ENVIRONMENT = {
     "GIT_TERMINAL_PROMPT": "0",
     "UV_LINK_MODE": "symlink",
 }
+# Without a network, the package tools must use what the installation step fetched.
+SEALED = {"UV_OFFLINE": "1", "npm_config_offline": "true"}
+
+
+def _system(*unshared: str) -> list[str]:
+    argv = ["bwrap", *unshared, "--die-with-parent", "--new-session", "--cap-drop", "ALL"]
+    for link in ("bin", "sbin", "lib", "lib64"):
+        argv += ["--symlink", f"usr/{link}", f"/{link}"]
+    for folder in SYSTEM:
+        argv += ["--ro-bind", folder, folder]
+    return [*argv, "--proc", "/proc", "--dev", "/dev"]
 
 
 class Sandbox:
@@ -79,12 +99,25 @@ class Sandbox:
         self.state = root / "github.json"
         self.calls = root / "gh-calls.jsonl"
         self.link = root / "github"
+        self.sealed = False
+        self.bridge: tuple[str, ...] = ()
 
     def host_path(self, jail_path: Path) -> Path:
         return self.home / jail_path.relative_to(JAIL_HOME)
 
     def store(self) -> Store:
-        return Store(self.state, self.origin)
+        """Open the fake's state. Its git commands run on a repository that an agent can write.
+
+        Returns:
+            A store whose git sees that repository and the system files only.
+        """
+        origin = str(self.origin)
+        jail = [*_system("--unshare-all"), "--clearenv", "--setenv", "PATH", "/usr/bin"]
+        return Store(self.state, self.origin, (*jail, "--bind", origin, origin, "--"))
+
+    def seal(self) -> None:
+        """Take the network away from every later command."""
+        self.sealed = True
 
     # Build
 
@@ -166,22 +199,23 @@ class Sandbox:
         for tool in TOOLS:
             binds += ["--ro-bind", str(HOST_HOME / tool), str(JAIL_HOME / tool)]
         self.cache.mkdir(parents=True, exist_ok=True)
-        return [
-            "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-            "--tmpfs", "/srv", "--tmpfs", "/mnt", "--tmpfs", "/media", "--tmpfs", "/run/user",
-            "--tmpfs", "/home",
+        online = [] if self.sealed else ["--share-net", "--ro-bind-try", RESOLVER, RESOLVER]
+        return guarded([
+            *_system("--unshare-all"), *online,
             "--bind", str(self.root / "tmp"), SANDBOX_TMP,
             "--bind", str(self.home), str(JAIL_HOME),
             *binds,
             "--bind", str(self.cache), str(JAIL_HOME / ".cache/uv"),
             "--bind", str(HOST_HOME / TURN_LOCK), str(JAIL_HOME / TURN_LOCK),
-            "--bind", str(self.origin), "/srv/origin.git",
-            "--ro-bind", str(self.link), "/srv/github",
+            "--bind", str(self.origin), ORIGIN,
+            "--ro-bind", str(self.origin / "config"), f"{ORIGIN}/config",
+            "--ro-bind", str(self.origin / "hooks"), f"{ORIGIN}/hooks",
+            "--ro-bind", str(self.link), SERVICES,
+            "--ro-bind", relay.__file__, RELAY,
             "--ro-bind", str(self.root / "work/gh_client.py"), "/usr/bin/gh",
             "--ro-bind", str(self.root / "work/git_remote_https.py"), GIT_HTTPS,
-            "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session",
             "--chdir", str(cwd), "--", *command,
-        ]  # fmt: skip
+        ])  # fmt: skip
 
     def execute(self, command: Sequence[str], cwd: Path, setup: process.Setup) -> process.Done:
         """Run one command in the jail. ``setup.env`` adds to the jail's environment.
@@ -189,10 +223,10 @@ class Sandbox:
         Returns:
             How the command ended.
         """
-        env = {**ENVIRONMENT, **(setup.env or {})}
+        env = {**ENVIRONMENT, **(SEALED if self.sealed else {}), **(setup.env or {})}
         return process.run(self.argv(command, cwd), setup._replace(env=env))
 
-    def check(self, command: Sequence[str], cwd: Path) -> str:
+    def check(self, command: Sequence[str], cwd: Path, text: str = "") -> str:
         """Run one command in the jail that must succeed.
 
         Returns:
@@ -201,7 +235,7 @@ class Sandbox:
         Raises:
             ProgramError: It failed.
         """
-        done = self.execute(command, cwd, process.Setup())
+        done = self.execute(command, cwd, process.Setup(text=text))
         if done.code != 0:
             raise process.ProgramError(command, done)
         return done.out.strip()
@@ -221,6 +255,20 @@ class Sandbox:
         finally:
             server.shutdown()
             server.server_close()
+
+    @contextmanager
+    def model(self, environ: Mapping[str, str]) -> Generator[None]:
+        """Carry the model gateway of the host into the jail while the block runs."""
+        # A unix socket path holds at most 107 bytes. The open folder gives a short one.
+        handle = os.open(self.link, os.O_PATH)
+        try:
+            with open_gateway(environ, Path(f"/proc/self/fd/{handle}/{MODEL_SOCKET}")) as gateway:
+                port = str(gateway.port)
+                self.bridge = ("/usr/bin/python3", RELAY, f"{SERVICES}/{MODEL_SOCKET}", port)
+                yield
+        finally:
+            self.bridge = ()
+            os.close(handle)
 
 
 PROTECT_MAIN = """#!/bin/sh

@@ -11,6 +11,8 @@ from scripts.factory.loop_proof.fake_github.store import ServiceError
 from tests.factory.factory_helpers import check_contains, check_equal
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tests.factory.loop_proof.conftest import Repository
 
 
@@ -43,10 +45,29 @@ def test_a_wrong_call_fails(repository: Repository, args: tuple[str, ...], text:
     check_contains(err, text)
 
 
-def test_jq_reads_a_rest_answer(repository: Repository) -> None:
+@pytest.mark.parametrize(
+    ("jq", "ends"),
+    [(".[].title", (0, "a\n")), (".[", (1, "")), ('"x" | halt_error', (1, ""))],
+)
+def test_the_filter_of_a_call_runs_beside_the_caller(
+    repository: Repository, tmp_path: Path, jq: str, ends: tuple[int, str]
+) -> None:
     repository.gh.store.create("a", "b", ["friction"])
     path = "repos/rjmurillo/ai-agents/issues?labels=friction&state=all"
-    check_equal(repository.call("api", path, "--jq", ".[].title"), (0, "a\n", ""))
+    with repository.serving(tmp_path) as client:
+        done = client("api", path, "--jq", jq)
+        whole = client("api", path)
+    check_equal((done.code, done.out), ends)
+    check_equal(json.loads(whole.out)[0]["title"], "a")
+    log = (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    check_equal([json.loads(row)["code"] for row in log.splitlines()], [0, 0])
+
+
+def test_a_refused_call_ends_with_its_error(repository: Repository, tmp_path: Path) -> None:
+    with repository.serving(tmp_path) as client:
+        done = client("issue", "view", "77", "--json", "title", "--jq", ".title")
+    check_equal((done.code, done.out), (1, ""))
+    check_contains(done.err, "Not Found")
 
 
 def test_a_squash_merge_puts_the_change_on_main(repository: Repository) -> None:

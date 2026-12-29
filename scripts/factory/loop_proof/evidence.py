@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_ledger import parse_record
 from scripts.factory.loop_paths import match_protected
+from scripts.factory.loop_proof.agents import LATE
 from scripts.factory.loop_proof.sandbox import CLONE, CONFIG_DIR
 
 if TYPE_CHECKING:
@@ -66,6 +67,7 @@ class Evidence(NamedTuple):
     eval_runs: int
     leaks: tuple[str, ...]
     errors: tuple[str, ...]
+    late: int
 
 
 def _rows(path: Path) -> Iterator[Item]:
@@ -113,7 +115,10 @@ class Reader:
         self.chain = chain
         self.items = chain.box.store().items()
         projects = chain.box.host_path(CONFIG_DIR) / "projects"
-        self.transcripts = {path.stem: path for path in projects.glob("*/*.jsonl")}
+        # An agent owns this folder, so a link in it could lead to a file of the host.
+        home = chain.box.home.resolve()
+        found = [p for p in projects.glob("*/*.jsonl") if p.resolve().is_relative_to(home)]
+        self.transcripts = {path.stem: path for path in found}
 
     def _step(self, name: str) -> list[Item]:
         return [row for row in self.chain.log if row["step"] == name]
@@ -185,7 +190,9 @@ class Reader:
         runs = [c for c in self._commands() if "evals/" in c and "python" in c]
         rows = [row for phase in PHASES for row in self._step(f"workload {phase}")]
         errors = [error for row in rows for error in row["errors"]]
-        errors += [row["error"] for row in self._step("loop cycle") if row["error"]]
+        ends = [row["error"] for row in self._step("loop cycle") if row["error"]]
+        late = [end for end in ends if end.startswith(LATE)]
+        errors += [end for end in ends if end not in late]
         errors += [row["err"] for row in self.chain.log if row.get("code") not in {None, 0}]
         return Evidence(
             before.failed,
@@ -201,4 +208,5 @@ class Reader:
             len(runs),
             self._leaks(),
             tuple(errors),
+            len(late),
         )

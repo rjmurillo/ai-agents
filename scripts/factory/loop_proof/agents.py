@@ -12,6 +12,7 @@ from scripts.factory.loop_proof.process import Setup
 if TYPE_CHECKING:
     from scripts.factory.loop_proof.sandbox import Sandbox
 
+LATE = "stopped after"
 GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 EXPORT = "BACKLOG_EXPORT"
 HUB_SETTINGS = Path.home() / ".claude-hub/settings.json"
@@ -34,7 +35,7 @@ class Answer(NamedTuple):
     tokens: dict[str, dict[str, float]]
 
 
-LOOP = Agent("claude-opus-5-6", "high", 3 * 3600)
+LOOP = Agent("claude-opus-5-6", "high", 5 * 3600)
 WORKER = Agent("claude-haiku-5-5", "medium", 900)
 
 
@@ -56,12 +57,12 @@ def ask(box: Sandbox, agent: Agent, task: tuple[str, Path], extra: dict[str, str
     """
     prompt, folder = task
     command = [
-        "claude", "--print", "--output-format", "json", "--strict-mcp-config",
+        *box.bridge, "claude", "--print", "--output-format", "json", "--strict-mcp-config",
         "--dangerously-skip-permissions", "--model", agent.model, "--effort", agent.effort,
     ]  # fmt: skip
     done = box.execute(command, folder, Setup(None, {**gateway(), **extra}, prompt, agent.seconds))
     if done.code is None:
-        return Answer("", "", f"stopped after {agent.seconds:.0f} seconds", {})
+        return Answer("", "", f"{LATE} {agent.seconds:.0f} seconds", {})
     try:
         shown = json.loads(done.out)
     except json.JSONDecodeError:

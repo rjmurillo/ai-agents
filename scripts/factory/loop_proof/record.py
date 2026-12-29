@@ -51,8 +51,8 @@ def usage(chain: Chain) -> dict[str, dict[str, float]]:
 def _steps(chain: Chain) -> list[Item]:
     rows = []
     for row in chain.log:
-        cut = {name: row[name][-KEPT:] for name in ("out", "err") if name in row}
-        rows.append({name: value for name, value in {**row, **cut}.items() if name != "tokens"})
+        cut: Item = {name: row[name][-KEPT:] for name in ("out", "err") if name in row}
+        rows.append({name: value for name, value in (row | cut).items() if name != "tokens"})
     return rows
 
 

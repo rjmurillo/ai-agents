@@ -31,6 +31,13 @@ PYTHON = ("uv", "run", "--frozen", "python")
 LOOP = (*PYTHON, "scripts/factory/improvement_loop.py")
 OXLINT = ("npm", "ci", "--prefix", "scripts/ci/anti_slop_ts", "--ignore-scripts")
 LABELS = ("friction", "friction-judge", "factory-loop", "friction:attempted", "friction:unmeasured")
+UNPACK = """
+import json, pathlib, sys
+for name, text in json.load(sys.stdin).items():
+    path = pathlib.Path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+"""
 LEDGERS = (
     ("Friction judge ledger", "friction-judge"),
     ("Factory improvement loop: cycle ledger", "factory-loop"),
@@ -78,6 +85,7 @@ class Chain:
         for folder in (CHECKOUT, JUDGE):
             self.box.check([*PYTHON, "-c", "pass"], folder)
         self.box.check(OXLINT, CHECKOUT)
+        self.box.seal()
         self.note("installed")
 
     # The workload
@@ -150,7 +158,8 @@ class Chain:
         commits = []
         messages = ("test(evals): measure the backlog digest page", "fix(docs): backlog digest")
         for files, message in zip(self.scenario.prepared, messages, strict=True):
-            write_files(self.box.host_path(folder), files)
+            # An agent ran here before, so the files go in from inside the jail.
+            self.box.check(["/usr/bin/python3", "-c", UNPACK], folder, json.dumps(files))
             self.box.check(["git", "add", "-A", *files], folder)
             self.box.check(["git", "commit", "-q", "-m", message], folder)
             commits.append(self.box.check(["git", "rev-parse", "HEAD"], folder))
@@ -178,7 +187,7 @@ def run(chain: Chain, prompts: Path) -> None:
     """Run every step of a scenario. The second half runs only after the loop merged a fix."""
     prompt = (prompts / "cycle-prompt.md").read_text(encoding="utf-8")
     chain.prepare()
-    with chain.box.github():
+    with chain.box.github(), chain.box.model(agents.gateway()):
         chain.install()
         chain.work(SESSIONS_BEFORE, "before")
         chain.judge()

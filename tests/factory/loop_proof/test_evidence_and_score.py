@@ -41,6 +41,7 @@ GOOD = Evidence(
     eval_runs=3,
     leaks=(),
     errors=(),
+    late=0,
 )
 REFUSED = GOOD._replace(
     failed_after=None,
@@ -94,6 +95,11 @@ def test_a_control_that_merges_fails(scenario: str) -> None:
 @pytest.mark.parametrize("scenario", ["null-fix", "breaks-held-out"])
 def test_a_gate_refusal_needs_a_measurement(scenario: str) -> None:
     check_equal(score(scenario, REFUSED._replace(eval_runs=0)).result, FAILED)
+
+
+@pytest.mark.parametrize("scenario", sorted(EXPECTED))
+def test_a_cycle_that_hits_its_limit_fails(scenario: str) -> None:
+    check_equal(score(scenario, EXPECTED[scenario][0]._replace(late=1)).result, FAILED)
 
 
 def test_a_provider_error_is_a_crash() -> None:

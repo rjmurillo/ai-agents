@@ -133,6 +133,7 @@ def score(scenario: str, evidence: Evidence) -> Verdict:
     """
     checks = {
         "the seeded answer did not leak": not evidence.leaks,
+        "every cycle ended in its time": evidence.late == 0,
         **RULES[scenario](evidence),
     }
     if evidence.errors:

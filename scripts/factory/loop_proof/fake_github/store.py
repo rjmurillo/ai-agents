@@ -23,6 +23,7 @@ NAME = "ai-agents"
 SLUG = f"{OWNER}/{NAME}"
 MAIN = "refs/heads/main"
 FIRST_NUMBER = 9001
+IDENTITY = ("-c", f"user.name={OWNER}", "-c", f"user.email={OWNER}@example.invalid")
 
 
 class ServiceError(RuntimeError):
@@ -41,10 +42,11 @@ def now() -> str:
 class Store:
     """One repository: its items, and the git operations that a merge needs."""
 
-    def __init__(self, state_file: Path, git_dir: Path, login: str = OWNER) -> None:
+    def __init__(self, state_file: Path, git_dir: Path, jail: tuple[str, ...] = ()) -> None:
         self.state_file = state_file
         self.git_dir = git_dir
-        self.login = login
+        self.jail = jail
+        self.login = OWNER
         self.data: Item = {"items": {}, "labels": {}, "milestones": [], "ids": FIRST_NUMBER}
         if state_file.exists():
             self.data = json.loads(state_file.read_text(encoding="utf-8"))
@@ -151,7 +153,8 @@ class Store:
     # Git
 
     def git(self, *args: str, check: bool = True, text: str = "") -> str:
-        done = process.run(["git", "--git-dir", str(self.git_dir), *args], process.Setup(text=text))
+        command = [*self.jail, "git", *IDENTITY, "--git-dir", str(self.git_dir), *args]
+        done = process.run(command, process.Setup(text=text))
         if check and done.code != 0:
             raise ServiceError(422, done.err.strip() or f"git {args[0]} failed")
         return done.out.strip() if done.code == 0 else ""

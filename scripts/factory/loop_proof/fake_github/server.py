@@ -9,7 +9,7 @@ import threading
 import traceback
 from typing import TYPE_CHECKING, override
 
-from scripts.factory.loop_proof.fake_github.cli import Call, Gh
+from scripts.factory.loop_proof.fake_github.cli import Call, Gh, Options
 from scripts.factory.loop_proof.fake_github.store import Store, Value, now
 
 if TYPE_CHECKING:
@@ -58,4 +58,5 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
             row = {"at": now(), "args": given["args"], "files": given["files"], "code": code}
             with self.log.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps({**row, "stderr": err, "stdout": out[:2000]}) + "\n")
-        return json.dumps({"code": code, "stdout": out, "stderr": err}).encode()
+        jq = Options.jq(given["args"]) if code == 0 and out else None
+        return json.dumps({"code": code, "stdout": out, "stderr": err, "jq": jq}).encode()
