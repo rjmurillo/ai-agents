@@ -62,3 +62,13 @@ def write_legacy_file(skill: str, target: Path) -> Path:
     """Write the legacy-shape file for *skill* so a runner that takes `--scenarios` can read it."""
     target.write_text(json.dumps(legacy_file(skill)), encoding="utf-8")
     return target
+
+
+# Set for the session by `_scenario_folder` in `conftest.py`, so read it inside a test.
+scenario_folder: Path | None = None
+
+
+def scenario_file(skill: str) -> Path:
+    """A legacy-shape `<skill>.json` in pytest's folder, for `--scenarios`."""
+    assert scenario_folder is not None, "call scenario_file() inside a test, not at import"
+    return write_legacy_file(skill, scenario_folder / f"{skill}.json")

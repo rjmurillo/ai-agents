@@ -78,25 +78,21 @@ class TestScenarioSet:
         for option in scenario["decision"]["options"]:
             assert option in text, f"{scenario['id']} prompt omits option {option}"
 
-    def test_file_loads_through_the_runner_against_the_skillforge_skill(
-        self, tmp_path: Path
-    ) -> None:
-        scenario_file = support.write_legacy_file("skillforge", tmp_path / "skillforge.json")
-        loaded = runner._load_scenarios_file(str(scenario_file))
+    def test_file_loads_through_the_runner_against_the_skillforge_skill(self) -> None:
+        loaded = runner._load_scenarios_file(str(support.scenario_file("skillforge")))
         assert not isinstance(loaded, int), f"runner refused the file with exit {loaded}"
         data, (primary, reference) = loaded
         assert primary.parent.name == "skillforge"
         assert reference is None
         assert data["skill_id"] == "skillforge"
 
-    def test_dry_run_exits_zero_and_reports_unmeasured(self, tmp_path: Path) -> None:
-        scenario_file = support.write_legacy_file("skillforge", tmp_path / "skillforge.json")
+    def test_dry_run_exits_zero_and_reports_unmeasured(self) -> None:
         proc = subprocess.run(
             [
                 sys.executable,
                 str(EVAL_DIR / "eval-rule-activation.py"),
                 "--scenarios",
-                str(scenario_file),
+                str(support.scenario_file("skillforge")),
                 "--dry-run",
             ],
             capture_output=True,

@@ -319,11 +319,16 @@ def test_render_lists_unreachable_routes(monkeypatch: pytest.MonkeyPatch) -> Non
     assert any(line.startswith("unreachable R1:") for line in ev.render_model(model))
 
 
-def test_runner_accepts_the_scenario_file_without_a_model(tmp_path: Path) -> None:
+def test_runner_accepts_the_scenario_file_without_a_model() -> None:
     """The unchanged runner validates the file; --dry-run makes no API call."""
-    scenario_json = support.write_legacy_file("autoplan", tmp_path / "autoplan.json")
     proc = subprocess.run(
-        [sys.executable, str(RUNNER), "--scenarios", str(scenario_json), "--dry-run"],
+        [
+            sys.executable,
+            str(RUNNER),
+            "--scenarios",
+            str(support.scenario_file("autoplan")),
+            "--dry-run",
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",

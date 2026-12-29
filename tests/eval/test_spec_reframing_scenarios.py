@@ -22,16 +22,7 @@ from tests.eval import _skill_case_tree_test_support as support
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
-SCENARIO_FILE: Path
 SPEC_TEMPLATE = REPO_ROOT / "templates" / "skills" / "spec.SKILL.md.tmpl"
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _scenario_file(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Write the file under pytest's folder, which pytest deletes even after a killed run."""
-    global SCENARIO_FILE
-    target = tmp_path_factory.mktemp("spec-scenarios") / "spec.json"
-    SCENARIO_FILE = support.write_legacy_file("spec", target)
 
 
 _path_added = str(EVAL_DIR) not in sys.path
@@ -92,7 +83,7 @@ class TestScenarioSet:
         assert "no commentary" in text
 
     def test_file_loads_through_the_runner_against_the_spec_skill(self) -> None:
-        loaded = runner._load_scenarios_file(str(SCENARIO_FILE))
+        loaded = runner._load_scenarios_file(str(support.scenario_file("spec")))
         assert not isinstance(loaded, int), f"runner refused the file with exit {loaded}"
         data, (primary, reference) = loaded
         assert primary.parent.name == "spec"
@@ -106,7 +97,7 @@ class TestScenarioSet:
                 sys.executable,
                 str(EVAL_DIR / "eval-rule-activation.py"),
                 "--scenarios",
-                str(SCENARIO_FILE),
+                str(support.scenario_file("spec")),
                 "--dry-run",
             ],
             capture_output=True,
@@ -284,7 +275,7 @@ class TestOptionFreeVariant:
         assert len(ids) == len(set(ids))
 
     def test_loader_accepts_the_file_with_both_pools(self) -> None:
-        loaded = runner._load_scenarios_file(str(SCENARIO_FILE))
+        loaded = runner._load_scenarios_file(str(support.scenario_file("spec")))
         assert not isinstance(loaded, int), f"runner refused the file with exit {loaded}"
         gates = [runner._is_negative_gate(s["expected_gate"]) for s in loaded[0]["scenarios"]]
         assert any(gates)

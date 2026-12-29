@@ -19,6 +19,14 @@ import pytest
 EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _scenario_folder(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Give `scenario_file` a folder that pytest deletes, also after a killed run."""
+    from tests.eval import _skill_case_tree_test_support as support
+
+    support.scenario_folder = tmp_path_factory.mktemp("skill-case-tree")
+
+
 @pytest.fixture(autouse=True)
 def _skip_model_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVAL_SKIP_MODEL_PREFLIGHT", "1")
