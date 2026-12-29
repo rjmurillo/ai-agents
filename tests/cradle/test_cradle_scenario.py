@@ -24,7 +24,7 @@ COMMITTED = sorted(path.stem for path in SCENARIOS.glob("*.json"))
 ISSUE = {"number": 7, "title": "T", "body": "B", "state": "OPEN"}
 
 
-def make_file(folder: Path, **changes: str | Record) -> Path:
+def make_file(folder: Path, **changes: object) -> Path:
     data = {
         "id": "one",
         "source": {"repo": "owner/name", "issue": 7},
