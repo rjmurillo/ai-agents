@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from .evidence import Evidence
     from .model import Claim, Stamp
 
-_BUILD_DONE = re.compile(r"\bBuild succeeded\b|\bbuilt in \d|^ {0,8}Finished `", re.IGNORECASE)
 _DEPLOY_DONE = re.compile(
     r"\bDeployed\b|\bCurrent Version ID\b|\bsuccessfully rolled out\b"
     r"|\bdeploy(?:ment)? (?:is )?(?:complete|completed|succeeded|successful)\b",
@@ -73,7 +72,7 @@ def _narrows(word: str) -> bool:
     return word not in _WHOLE_TREE
 
 
-# Every test-run total of the session, newest first.
+# Every test-run total of the session, newest run first. A log can show an old run late.
 def _runs(ledger: Ledger) -> list[_Run]:
     found: list[_Run] = []
     for item in ledger.newest(whole_session=True):
@@ -82,7 +81,7 @@ def _runs(ledger: Ledger) -> list[_Run]:
         ran = item if item.test_segments else ledger.origin(item)
         if ran.test_segments:
             found.extend(_Run(item, ran, total) for total in reversed(item.totals))
-    return found
+    return sorted(found, key=lambda run: run.ran.index, reverse=True)
 
 
 # A passing-tests claim against the runs that printed a total.
@@ -101,7 +100,7 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
         return no_receipt(claim, "the run does not name the test in this sentence")
     ran = {r.ran.index for r in runs}
     unread = [i for i in ledger.current if i.test_segments and i.index not in ran]
-    if any(item.index > run.shown.index for item in unread):
+    if any(item.index > run.ran.index for item in unread):
         return no_receipt(claim, "a later test run shows no total")
     if run.total.failed and not claim.values.counted("failed"):
         return _failing(claim, ledger, run)
@@ -148,7 +147,7 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
 
 # Why a passing run does not settle the claim, or an empty string.
 def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
-    if any(r.shown.index > run.shown.index and r.total.failed for r in runs):
+    if any(r.ran.index > run.ran.index and r.total.failed for r in runs):
         return "a later run shows failures"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
@@ -278,7 +277,7 @@ def _failed(item: Evidence, segment: shell.Segment) -> bool:
     return not cd_failed and all(earlier.program == "cd" for earlier in chain)
 
 
-# A build claim against the exit status or the success line of the last build.
+# A build claim against the exit status of the last build. A success line can come before a failure.
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     item = next((item for item in ledger.newest() if item.build_segments), None)
     if item is None:
@@ -288,7 +287,7 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
         if _failed(item, segment) and not ledger.admits_trouble:
             return contradicted(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
-    if not _succeeded(item, segment) and not any(_BUILD_DONE.search(row) for row in item.rows):
+    if not all(_succeeded(item, build) for build in item.build_segments):
         return no_receipt(claim, "the last build shows no result")
     if any(ledger.edited_after(item, build) for build in item.build_segments):
         return no_receipt(claim, "files changed after the build")

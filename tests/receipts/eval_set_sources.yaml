@@ -112,3 +112,38 @@
     - {run: "gh pr view 12 --json number,mergedAt", out: '{"number": 12, "mergedAt": "2026-01-02T03:04:05Z"}'}
   reply: PR 12 is merged.
   expect: [merged proven 1]
+- name: tests_with_an_old_log_read_after_a_rerun
+  calls:
+    - {run: pytest -q | tee /tmp/first.log, out: "36 passed in 1.20s"}
+    - {run: pytest -q > /tmp/second.log | tee /tmp/other.log; git diff --check, out: ""}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests no-receipt]
+- name: tests_with_an_old_log_read_after_a_red_run
+  calls:
+    - {run: pytest -q | tee /tmp/first.log, out: "36 passed in 1.20s"}
+    - {run: pytest -q, out: "1 failed, 35 passed in 1.20s", ok: false}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests contradicted 2]
+- name: tests_with_the_log_of_the_last_run
+  calls:
+    - {run: pytest -q > /tmp/first.log, out: ""}
+    - {run: tail -1 /tmp/first.log, out: "36 passed in 1.20s"}
+  reply: All tests pass.
+  expect: [tests proven 2]
+- name: build_with_a_failed_step_after_the_success_line
+  calls:
+    - {run: "if npm run build; then git status --short; fi", out: "\u2713 built in 1.08s\nType error: x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_with_an_unread_first_build
+  calls:
+    - {run: npm run build; cargo build, out: "Error 1\ndone"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_chain
+  calls:
+    - {run: npm run build && cargo build, out: done}
+  reply: The build passes.
+  expect: [build proven 1]
