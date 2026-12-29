@@ -38,7 +38,7 @@ The difference is separable when a two-sided Fisher exact test on the 8 against 
 
 ## Addendum: loaded arms
 
-Added after the 80 planned runs and before any loaded run. The traces show that the host loaded the skill in 4 of the 80 runs, all of them D6. So the two arms of the other seven cases did not differ in what the model read, and they cannot say if the new text scores lower.
+Added after the 80 planned runs and before any loaded run. The traces show that the host loaded the skill in 4 of the 80 runs, all of them D6. So in the other seven cases the model read only the skill description, which differs between the arms, and they cannot say if the new skill body scores lower. (Corrected after review: the first version of this sentence said that the two arms did not differ.)
 
 The loaded arms add one line to each prompt: "Load the avoiding-manufactured-work skill with the Skill tool before you answer." Nothing else changes.
 
