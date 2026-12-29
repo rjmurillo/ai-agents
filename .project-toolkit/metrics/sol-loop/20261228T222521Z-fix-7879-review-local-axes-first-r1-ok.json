@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7879-review-local-axes-first",
+  "completes": "20261228T222358Z-fix-7879-review-local-axes-first-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "6bc64be09f8807bed0ba81b25243b88fd912b9d8770540b71a1eec45ba763c23",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The `claude -p` fallback still refers to \"step 4 selection.\"",
+        "file": "src/claude/skills/review/resources/marker-and-no-task.md",
+        "fix": "Say to dispatch the step 1b selection in step 4.",
+        "id": "S2",
+        "line": 71,
+        "repro": "Follow path 2 after the local axes pass. Step 4 now dispatches the axes selected in step 1b",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A counted warning can stop the review when an unrelated pre-existing error supplies the raw `FAIL`",
+      "evidence": "frozen-finding-contract.md:16 now sets the axis verdict from counted findings alone; test_a_later_round_counts_local_findings_before_it_stops pins it",
+      "file": "src/claude/skills/review/resources/frozen-finding-contract.md",
+      "fix": "Recompute the local verdict from the counted findings. Short-circuit only if those findings still warrant `FAIL`.",
+      "id": "S1",
+      "line": 16,
+      "outcome": "fixed",
+      "repro": "In round 2, give `taste-lints` one error on an untouched line that the diff did not break and one warning introduced by the diff. The adapter returns `FAIL`, and the warning satisfies \"a counted finding,\" so model review is skipped",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "dc98c2c1aa933924d0b39afcfa63fea40371c503",
+  "key": "fix/7879-review-local-axes-first",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T22:25:21Z",
+  "verdict": "CHANGES"
+}
