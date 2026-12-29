@@ -37,7 +37,8 @@ Set the provider every time. With none set, the runners use the metered
 `claude-api` cell, which reads `ANTHROPIC_API_KEY` and stops without it. CI makes
 no live runs either: #8388, which asked for a CI credential, was closed as not
 planned on 2026-12-29. Source: owner decisions of 2026-12-25 (#8518), and of
-2026-12-28 and 2026-12-29, given directly to the agents. The cells and their credentials are in
+2026-12-28 and 2026-12-29, quoted in the pull request that added this section.
+The cells and their credentials are in
 [`scripts/eval/README.md`](../scripts/eval/README.md#providers-the-harness-x-billing-matrix).
 
 ### No price limit on eval runs
