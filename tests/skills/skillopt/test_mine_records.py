@@ -332,7 +332,8 @@ class TestHarnessTurnsAreNotCorrections:
         assert ms.aggregate(recs)["a"]["corrections"] == 1
 
     def test_human_text_about_t3_code_still_counts(self) -> None:
-        recs = [skill_use("a"), user("T3 Code: the agent in T3 thread x is wrong")]
+        said = 'the log says [T3 Code: the agent in T3 thread "x" sent this], which is wrong'
+        recs = [skill_use("a"), user(said)]
         assert ms.aggregate(recs)["a"]["corrections"] == 1
 
     def test_human_turns_still_age_the_window(self) -> None:

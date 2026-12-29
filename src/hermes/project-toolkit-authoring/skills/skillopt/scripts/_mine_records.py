@@ -229,12 +229,11 @@ def aggregate(records: Iterable[dict[str, Any]], window: int = 2) -> dict[str, d
     """Per-skill {invocations, corrections}. A correction within `window` user
     turns of a skill invocation is attributed to that skill.
 
-    Window tuning (measured on one corpus of 306 skill invocations): window=1
-    attributes 0 corrections (users rarely correct in the literal next turn);
-    window=2 attributes 77 across 28 skills (discriminating); larger windows add
-    noise. Default 2. Corrections are a WEAK ranking signal, not a gate label:
-    the cues matched 0 of 22 messages a person typed on 2026-12-26 to 2026-12-29,
-    and a judge found corrections among them. A zero here is not proof of none.
+    The default of 2 comes from one corpus of 306 skill invocations, measured when a
+    tool result still counted as a turn: window=1 attributed 0 corrections and window=2
+    attributed 77 across 28 skills. No one has measured it again since then.
+    Corrections are a WEAK ranking signal, not a gate label. The cues miss corrections
+    that use other words, so a zero here is not proof of none.
     """
     stats: dict[str, dict[str, int]] = {}
     # [name, age_in_user_turns, credited] for skills still in window. Each
@@ -249,8 +248,8 @@ def aggregate(records: Iterable[dict[str, Any]], window: int = 2) -> dict[str, d
             stats[name]["invocations"] += 1
             recent.append([name, 0, False])
         text = user_text(record)
-        # A record that holds only tool results has no text. It is not a human turn, so it
-        # must not use up the window.
+        # A record with no text, such as one that holds only tool results, gives no words to
+        # match. It must not use up the window.
         if text and text.strip() and not is_harness_turn(record, text):
             recent = _advance_window(stats, recent, text, window)
     return stats
