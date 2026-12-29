@@ -78,15 +78,12 @@ class TestBlockingPatterns:
 
     @pytest.mark.parametrize("prefix", ["ghs", "gho", "ghu", "ghr"])
     def test_every_github_token_family_is_blocked_after_an_underscore(self, prefix: str) -> None:
-        """Plan M1-T9: `\\b` fails after `_`, so TOKEN_ghp_... slipped past the base rule."""
+        """Plan M1-T9: TOKEN_ghp_... slipped past the base rule until it lost its left `\\b`."""
         assert "github-token-embedded" in _reasons(f"GITHUB_TOKEN_{prefix}_{_ALNUM36}")
 
-    def test_underscore_prefixed_token_is_missed_by_the_base_redactor(self) -> None:
-        """Plan M1-T9: documents why the embedded pattern exists, so removing it is visible."""
-        text = f"MY_TOKEN_ghp_{_ALNUM36}"
-
-        assert "github-token" not in redact(text).reasons
-        assert "github-token-embedded" in _reasons(text)
+    def test_token_with_a_suffix_is_blocked(self) -> None:
+        """Plan M1-T9: the embedded pattern has no boundary on the right side."""
+        assert "github-token-embedded" in _reasons(f"ghp_{_ALNUM36}_x")
 
     @pytest.mark.parametrize(
         "prose",
