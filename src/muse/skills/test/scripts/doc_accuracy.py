@@ -1972,7 +1972,8 @@ _DECLARATION_RES: dict[str, re.Pattern[str]] = {
 }
 
 _CSHARP_RECORD_PARAMS_RE = re.compile(r"\brecord\s+[A-Z]\w*\s*\(([^)]*)\)")
-_CSHARP_RECORD_PROP_RE = re.compile(r"\b[\w<>\[\],.?]+\s+([A-Z]\w*)")
+# The name ends its parameter, so a type such as ``MissingType Items`` stays checked.
+_CSHARP_RECORD_PROP_RE = re.compile(r"(?<=[\w>\]?])\s+([A-Z]\w*)\s*(?=[,=]|$)")
 
 _JS_BUILTIN_TYPES = frozenset(
     {
@@ -2059,6 +2060,7 @@ _CSHARP_FRAMEWORK_TYPES_EXTRA = frozenset(
         "InvalidCastException",
         "InvalidOperationException",
         "IOException",
+        "IReadOnlyList",
         "KeyValuePair",
         "Lazy",
         "LinkedList",
