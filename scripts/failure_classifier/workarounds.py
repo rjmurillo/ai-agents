@@ -191,16 +191,17 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 def _escaped_quote_end(text: str, quote: re.Match[str]) -> int:
     """Find the end of the value that ``quote`` opens.
 
-    It runs to the same quote with the same number of backslashes. An open one, as in a cut
-    log, runs to the end of its line.
+    It runs to the same quote with the same number of backslashes, also over real line
+    breaks. An open one, as in a cut log, runs to the end of its line.
 
     Returns:
         The position after the closing quote, or the end of the line.
     """
+    closing = re.compile(rf"(?<!\\){re.escape(quote[0])}").search(text, quote.end())
+    if closing:
+        return closing.end()
     line_end = text.find("\n", quote.end())
-    line_end = len(text) if line_end < 0 else line_end
-    closing = re.compile(rf"(?<!\\){re.escape(quote[0])}").search(text, quote.end(), line_end)
-    return closing.end() if closing else line_end
+    return len(text) if line_end < 0 else line_end
 
 
 def _escaped_value_spans(

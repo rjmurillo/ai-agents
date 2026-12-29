@@ -156,6 +156,25 @@ def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
     _expect_masked(redact_ci_sink(text).text)
 
 
+@pytest.mark.parametrize("scheme", ["Basic", "token"])
+@pytest.mark.parametrize("escape", [r"\n", r"\\n", r"\t", r"\u000a"])
+def test_the_sink_masks_an_escaped_header_with_no_assignment_scan(escape: str, scheme: str) -> None:
+    text = f"a{escape}Authorization: {scheme} {SECRET}"
+
+    _expect_masked(redact_ci_sink(text, redact_assignments=False).text)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("before", ["dir\\", r"a\f", r"a\b"])
+def test_a_name_after_any_backslash_is_found(redactor: Callable[[str], str], before: str) -> None:
+    _expect_masked(redactor(f"{before}password={SECRET}"))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_an_escaped_quote_can_hold_a_real_line_break(redactor: Callable[[str], str]) -> None:
+    _expect_masked(redactor(f'{{\\"password\\": \\"{OTHER}\n{SECRET}\\"}}'))
+
+
 def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
     text = _escape(f'password="{OTHER}"\nx token:{{"k" : {SECRET}}}', 1)
 
