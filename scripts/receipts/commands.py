@@ -119,6 +119,24 @@ TEXT_PROGRAMS = {
     "find",
 }
 
+# These print nothing, so they do not make a text read into a fresh result.
+SILENT_PROGRAMS = {
+    ":",
+    "[",
+    "chmod",
+    "cp",
+    "exit",
+    "export",
+    "mkdir",
+    "mv",
+    "rm",
+    "set",
+    "sleep",
+    "test",
+    "touch",
+    "true",
+}
+
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
 SHOWS_FILES = TAKES_PATTERN | {
     "cat",

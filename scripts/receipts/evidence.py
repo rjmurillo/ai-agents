@@ -102,8 +102,10 @@ class Evidence(CallFacts):
 
     # Whether an output that proves no state still speaks against "``ref`` is ``state``".
     def doubts(self, ref: int, state: str) -> bool:
-        states = [] if self.reads_pulls else outputs.pull_states(self.nodes)
-        return any(s.number in {0, ref} and s.state != state for s in states)
+        named = self.named_pull if self.reads_pulls else 0
+        states = outputs.pull_states(self.nodes)
+        agrees = {state, "ENDED"} if state == "MERGED" else {state}
+        return any((s.number or named) in {0, ref} and s.state not in agrees for s in states)
 
     @cached_property
     def opened(self) -> list[int]:
