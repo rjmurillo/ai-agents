@@ -75,7 +75,7 @@ python3 -m scripts.factory.merge_tokens report "$capture" "$merge_usage"
   thread records its merge inside the window. The merge time comes from the T3
   snapshot of the PR, so check each merged head on GitHub before you call the
   merge verified. A PR counts once, also when two threads link it.
-- **Tokens.** One window for each thread and provider session goes from the
+- **Tokens.** One window for each thread, hub provider and session goes from the
   first attempt start to the last attempt end. It holds the work that the same
   native session did between two runs. The total adds input, output, cache-read and
   cache-write tokens. Reasoning tokens are already in the output tokens.
@@ -84,8 +84,8 @@ python3 -m scripts.factory.merge_tokens report "$capture" "$merge_usage"
   of another task class also links. Its PRs leave `measured_prs`, and `tokens_per_merged_pr` is then null.
   `tokens_per_measured_pr` covers the measured merges only.
 - **Not in the total.** Worker threads with no merged PR, nested agents with
-  their own native session, review threads on another provider, work after the
-  last attempt and the dispatcher cycles. Report those costs separately.
+  their own native session, review threads on another provider, work before the
+  first or after the last attempt, and the dispatcher cycles. Report those costs separately.
 
 The launch-base pin and the merge train landed on 2026-12-23 (`9fb0063d7`,
 2026-12-23). The two measures below stand on each side of that merge.

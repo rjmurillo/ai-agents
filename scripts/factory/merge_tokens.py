@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.factory.router_capture import ROUTES
 from scripts.factory.router_hub import hub_queries
 from scripts.factory.router_report import LIVE_SINCE, TOKEN_FIELDS, hub_window
 
@@ -103,7 +104,7 @@ def incomplete_threads(capture: Capture, groups: list[Delivery]) -> dict[str, st
 
 
 def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
-    """Join the attempts of each thread and provider session into one window.
+    """Join the attempts of each thread, hub provider and session into one window.
 
     The window stops at the cutoff, also when the work went on.
 
@@ -121,9 +122,10 @@ def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
         if thread not in threads or thread is None or start is None or start >= before:
             continue
         end = min(attempt["ended"] or before, before)
+        # Two T3 providers can use one hub provider, and the hub query joins on that one.
+        hub = ROUTES.get(attempt["provider"], attempt["provider"])
         span = spans.setdefault(
-            (thread, attempt["provider"], attempt["session"]),
-            {**attempt, "run_id": thread, "ended": end},
+            (thread, hub, attempt["session"]), {**attempt, "run_id": thread, "ended": end}
         )
         span["started"] = min(cast("str", span["started"]), start)
         span["ended"] = max(cast("str", span["ended"]), end)

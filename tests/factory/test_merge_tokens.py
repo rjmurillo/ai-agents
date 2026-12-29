@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from scripts.factory.merge_tokens import main, report
+from scripts.factory.merge_tokens import main, merged_spans, report
 from scripts.factory.router_capture import attempt_windows
 from scripts.factory.router_hub import QUERY
 
@@ -170,6 +170,33 @@ def test_a_window_ends_at_the_cutoff_when_the_work_went_on(
     path.write_text(json.dumps(capture), encoding="utf-8")
     assert main(["calls", str(path)]) == 0
     assert json.loads(capsys.readouterr().out)["params"]["ends"] == [BEFORE]
+    result = report(capture, [_row(0)])
+    assert (result["measured_prs"], result["unmeasured"]) == (1, [])
+
+
+def test_one_window_per_hub_provider() -> None:
+    first = _attempt("a", 1, 2)
+    same = _attempt("a", 5, 6, provider="claudeAgent_2")
+    other = _attempt("a", 5, 6, provider="codex")
+    assert len(merged_spans(_capture([_run("a", 1)], [first, same]))) == 1
+    assert len(merged_spans(_capture([_run("a", 1)], [first, other]))) == 2
+
+
+def test_a_shared_pr_needs_every_thread_and_every_attempt() -> None:
+    runs = [_run("a", 1), _run("b", 1, ordinal=2)]
+    result = report(_capture(runs, [_attempt("a"), _attempt("b")]), [_row(0), _row(1)])
+    assert (result["merged_prs"], result["measured_prs"]) == (1, 0)
+    attempts = [_attempt("a", 1, 2, overlaps=True), _attempt("a", 5, 6)]
+    result = report(_capture([_run("a", 1)], attempts), [])
+    assert (result["measured_prs"], result["unmeasured"]) == (0, [NO_WINDOW])
+
+
+def test_a_later_run_and_an_agent_link_are_part_of_a_delivery() -> None:
+    first, later = _run("a", 1), _run("a", run_id="run-a2", ordinal=2)
+    first["links"][0]["source"] = "agent"
+    attempts = [_attempt("a", 1, 2), _attempt("a", 5, 6, run_id="run-a2")]
+    result = report(_capture([first, later], attempts), [_row(0)])
+    assert (result["merged_prs"], result["measured_prs"]) == (1, 1)
 
 
 def test_report_prints_no_private_id(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
