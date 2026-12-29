@@ -15,11 +15,12 @@
   "findings": [
     {
       "claim": "The record parameter regex treats the right operand of `??` as a declared property",
+      "evidence": "d397b161d: default values are cut before the name match; test row covers ??, > and >>",
       "file": "src/claude/skills/test/scripts/doc_accuracy.py",
       "fix": "reject `??` before a candidate name while preserving a single `?` for nullable types, and add this repro to the binding tests.",
       "id": "S3",
       "line": 1976,
-      "outcome": "open",
+      "outcome": "fixed",
       "repro": "`record Options(string Value = null ?? MissingDefault);` reports `MissingDefault` with the base pattern and returns no findings at b0fe0eea9",
       "severity": "should",
       "sol_only": false
