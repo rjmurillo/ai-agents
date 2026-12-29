@@ -336,6 +336,7 @@ jobs:
           uv run --frozen python3 scripts/validation/check_skill_rewrite_evidence.py --base-ref FETCH_HEAD --head-ref "${HEAD_SHA:-HEAD}"
       # Issue #8207: held-out cases from repeated corrections. The step above fetched the base.
       - name: Check correction eval cases
+        env: {GH_TOKEN: ""}
         run: uv run --frozen python3 scripts/validation/check_correction_cases.py --base-ref FETCH_HEAD
       # Issue #4313: 425 atomic memories are unreachable through the retrieval
       # path AGENTS.md points at. The pre-push ratchet stops the count rising,

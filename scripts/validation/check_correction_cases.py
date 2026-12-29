@@ -71,6 +71,7 @@ def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps([prompt.strip(), rows]).encode()).hexdigest()
 
 
+_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError)
 
 
@@ -333,8 +334,15 @@ def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
         The number of cases read and the problems found.
     """
     # Python writes __pycache__ beside the runner in this tree.
-    cases = sorted(p for p in (repo / ROOT).glob("[!_.]*") if p.is_dir())
+    found = (p for p in (repo / ROOT).glob("*") if p.is_dir() and p.name != "__pycache__")
+    cases = sorted(found)
     problems = [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
+    # git quotes other names in its listing, so the freeze would not see them.
+    problems += [
+        f"{ROOT}/{case.name}: the name must be kebab-case"
+        for case in cases
+        if not _NAME.fullmatch(case.name)
+    ]
     problems += held_out(repo, cases)
     base = merge_base(repo, base_ref)
     return len(cases), problems + frozen(repo, base) + renamed(repo, base, cases)

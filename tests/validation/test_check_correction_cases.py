@@ -96,6 +96,12 @@ def test_a_python_cache_directory_is_not_a_case(repo: Path) -> None:
     assert gate.check(repo, "main") == (1, [])
 
 
+@pytest.mark.parametrize("name", ["_asks", ".asks", "asks-\u00e9", "Asks First"])
+def test_a_name_that_the_freeze_cannot_list_is_refused(repo: Path, name: str) -> None:
+    (repo / CASE).rename(repo / "evals/corrections" / name)
+    assert f"evals/corrections/{name}: the name must be kebab-case" in _problems(repo)
+
+
 def test_one_discriminating_grader_is_refused(repo: Path) -> None:
     # The negative control for the rule that a case carries more than one discriminating test.
     (repo / CASE / "graders/no-wait.md").unlink()
