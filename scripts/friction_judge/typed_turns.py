@@ -167,12 +167,15 @@ def claude_turns(root: Path, config: dict[str, Any], since: datetime, until: str
         The typed messages, by file and then by time.
 
     Raises:
-        CorrectionsError: ``root`` holds no transcripts of the project.
+        CorrectionsError: ``root`` holds no transcript of the project that changed in the window.
     """
     try:
         files = transcript_files(root, config["slug_contains"], since)
     except TranscriptsUnavailableError as exc:
         raise CorrectionsError(exc.reason, 3) from exc
+    # No file is not the same as no message. The root is probably wrong.
+    if not files:
+        raise CorrectionsError(f"no transcript changed in the window under {root}", 3)
     prefixes, patterns = config["exclude_branch_prefixes"], config["exclude_cwd_patterns"]
     return [
         turn

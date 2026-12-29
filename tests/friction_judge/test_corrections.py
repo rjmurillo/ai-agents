@@ -7,6 +7,7 @@ the host results are real files. Nothing is mocked except the case tree and the 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import stat
 from datetime import UTC, datetime
@@ -178,6 +179,15 @@ def test_a_transcript_that_cannot_be_read_does_not_lose_the_other_source(tmp_pat
     result = corrections.collect(tmp_path, store, tmp_path, NOW, 30)
     assert result["turns"] == 1
     assert result["sources"]["claude"]["state"].startswith("unavailable: ")
+
+
+@pytest.mark.usefixtures("cases")
+def test_a_root_with_no_recent_transcript_is_not_a_zero(tmp_path: Path) -> None:
+    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
+    old = _transcript(tmp_path, [_typed("x")])
+    os.utime(old, (0, 0))
+    result = corrections.collect(tmp_path, store, tmp_path, NOW, 30)
+    assert "no transcript changed in the window" in result["sources"]["claude"]["state"]
 
 
 @pytest.mark.parametrize("marker", ["directory", "file"])

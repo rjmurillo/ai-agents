@@ -55,20 +55,27 @@ from scripts.friction_judge.filing import private_file
 from scripts.friction_judge.sources import iso_z
 from scripts.friction_judge.transcripts import iter_records, run_tokens
 from scripts.friction_judge.typed_turns import CorrectionsError, Turn, claude_turns, t3_turns
-from scripts.validation.check_correction_cases import KEY_TAG, NAME_RE, digest
+from scripts.validation.check_correction_cases import (
+    KEY_TAG,
+    MIN_SESSIONS,
+    NAME_RE,
+    ROOT,
+    digest,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CASES_ROOT = REPO_ROOT / "evals" / "corrections"
+CASES_ROOT = REPO_ROOT / ROOT
 CONFIG = REPO_ROOT / ".project-toolkit" / "operations" / "friction-judge" / "config.json"
 T3_STORE = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
-REPEAT_SESSIONS = 2
 WINDOW_DAYS = 30
 # A rule that shares this many words in a row with the message is a quote of it.
 QUOTE_WORDS = 6
 MAX_RULE = 300
+# A key becomes a branch name and a public tag.
+MAX_KEY = 60
 
 
 def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) -> dict[str, Any]:
@@ -157,8 +164,8 @@ def _label_problem(label: dict[str, Any], turn: dict[str, Any]) -> str | None:
     if not label["correction"]:
         return None
     key, rule = label.get("key"), label.get("rule")
-    if not isinstance(key, str) or not NAME_RE.fullmatch(key):
-        return "a correction needs a kebab-case key"
+    if not isinstance(key, str) or len(key) > MAX_KEY or not NAME_RE.fullmatch(key):
+        return f"a correction needs a kebab-case key of at most {MAX_KEY} characters"
     if not isinstance(rule, str) or not rule.strip():
         return "a correction needs a rule"
     if len(rule) > MAX_RULE or redact_text(rule) != rule:
@@ -200,7 +207,7 @@ def repeated(
     turns: list[dict[str, Any]],
     covered: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Corrections that occur in ``REPEAT_SESSIONS`` or more distinct sessions.
+    """Corrections that occur in ``MIN_SESSIONS`` or more distinct sessions.
 
     Returns:
         One row per repeated key, most sessions first, with its cases.
@@ -218,7 +225,7 @@ def repeated(
     found = [
         {"key": key, **row, "cases": covered.get(key, {}).get("cases", [])}
         for key, row in rows.items()
-        if len(row["sessions"]) >= REPEAT_SESSIONS
+        if len(row["sessions"]) >= MIN_SESSIONS
     ]
     return sorted(found, key=lambda row: (-len(row["sessions"]), row["key"]))
 
