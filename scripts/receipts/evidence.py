@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -100,10 +101,11 @@ class Evidence(CallFacts):
             found.extend(outputs.logged_merges(self.rows))
         return [item for item in found if item.number]
 
-    # Whether an output that proves no state still speaks against "``ref`` is open".
-    def doubts_open(self, ref: int) -> bool:
+    # Whether an output that proves no state still speaks against "``ref`` is ``state``".
+    def doubts(self, ref: int, state: str) -> bool:
         states = [] if self.reads_pulls else outputs.pull_states(self.nodes)
-        return any(s.number in {0, ref} and s.state != "OPEN" for s in states)
+        named = re.search(rf"(?<!\d){ref}(?!\d)", self.call.command) is not None
+        return any(s.state != state and (s.number or ref * named) == ref for s in states)
 
     @cached_property
     def opened(self) -> list[int]:

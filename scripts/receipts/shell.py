@@ -284,6 +284,8 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
+        if "e" in flag and item.after in {";", "\n"}:
+            item.after = "&&"  # ``bash -e`` stops at the first failure.
     for first in inner[:1]:
         first.before = segment.before
     for last in inner[-1:]:

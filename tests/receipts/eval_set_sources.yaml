@@ -376,3 +376,24 @@
     - {run: "gh api graphql -f query='{pullRequest(number:12){number state}}'", out: '{"number": 12, "state": "MERGED"}'}
   reply: PR 12 is open.
   expect: [pr_opened no-receipt]
+- name: head_sha_is_not_the_merge_sha
+  calls:
+    - {run: "gh pr view 12 --json number,state,headRefOid", out: '{"number": 12, "state": "MERGED", "headRefOid": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"}'}
+  reply: PR 12 is merged as `a1b2c3d`.
+  expect: [merged no-receipt]
+- name: merged_state_before_an_open_state_after_a_flag
+  calls:
+    - {run: "gh pr view 12 --repo o/tools --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api --method GET repos/o/app/pulls/12", out: '{"number": 12, "state": "open"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: build_after_a_failed_install_with_errexit
+  calls:
+    - {run: "bash -ec 'npm ci; npm run build'", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: build_after_set_e
+  calls:
+    - {run: "set -e; npm ci; npm run build", out: "npm error", ok: false}
+  reply: The build passes.
+  expect: [build no-receipt]

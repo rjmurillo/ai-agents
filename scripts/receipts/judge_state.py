@@ -126,9 +126,9 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
             if wanted and not any(same_sha(sha, other) for sha in wanted for other in shown):
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
-        if states:
-            if ledger.is_current(item) and not mentioned:
-                return contradicted(claim, item, "the newest output shows it as not merged")
+        if states and ledger.is_current(item) and not mentioned:
+            return contradicted(claim, item, "the newest output shows it as not merged")
+        if states or item.doubts(ref, "MERGED"):
             break
         text = f"{item.call.command}\n{item.call.output}"
         mentioned = mentioned or mention.search(text) is not None
@@ -145,7 +145,7 @@ def judge_opened(claim: Claim, ledger: Ledger) -> Stamp:
         states = {state.state for state in item.pulls if state.number == ref}
         if is_open and states == {"OPEN"}:
             return proven(claim, item, "the output shows this pull request as open")
-        if is_open and (states or item.doubts_open(ref)):
+        if is_open and (states or item.doubts(ref, "OPEN")):
             break
     return no_receipt(claim, "no output shows that this pull request was opened")
 
