@@ -99,6 +99,8 @@ def test_text_keeps_the_lines_after_a_quote_with_no_partner(line: str) -> None:
         f'x\\npassword=\\"a\\"b\n{VALUE}\\"\n',
         f"x\\npassword=[a,\\npassword=[{OTHER}\n{VALUE}]\n",
         f'x\\npassword="{OTHER} token=y {VALUE}"',
+        f'x\\npassword="{OTHER}\n{VALUE}"\nmsg "q" ok',
+        "x\\npassword=[ \n" * 8 + f"x\\npassword: |\n  {VALUE}\n",
     ],
 )
 def test_the_sink_masks_a_value_that_closes_on_a_later_line(text: str) -> None:
@@ -196,6 +198,27 @@ def test_the_time_grows_with_the_text(
     )
 
     _expect_linear(small, large)
+
+
+@pytest.mark.parametrize("unit", ["\\", r"\""])
+def test_the_time_grows_with_a_run_before_a_value(unit: str) -> None:
+    small, large = (
+        _seconds(redact_text, unit * (chars // len(unit)) + " password=x")
+        for chars in (4_900, 4_900 * GROWTH)
+    )
+
+    _expect_linear(small, large)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (r'x\n"token=\n[b]', r'x\n"token=***'),
+        (r'x\npassword="a "b" c d', r'x\npassword="***" c d'),
+    ],
+)
+def test_the_sink_masks_a_value_on_one_line_once(text: str, expected: str) -> None:
+    expect(sink_text(text), expected)
 
 
 @pytest.mark.parametrize("end", [" ", "\n"])

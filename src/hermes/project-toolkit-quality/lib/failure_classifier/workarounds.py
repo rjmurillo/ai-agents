@@ -161,9 +161,11 @@ _BEARER = re.compile(r"(?i)bearer\s+")
 # The quotes, spaces, and backslashes around a value stay.
 _VALUE_EDGE = " \t\r\n\f\v\"'\\"
 
-_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|[.:!?](?=\s|\Z)|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _ESCAPED_QUOTE = re.compile(r"\\+[\"']")
-_MASKED_VALUE = re.compile(rf"(?P<quote>\\+[\"']|){re.escape(_REDACTED)}(?P=quote)")
+_QUOTE_AFTER = re.compile(r"\\*[\"']")
+_MASK = re.compile(rf"(?i){re.escape(_REDACTED)}(?=\s|\Z|\\*{_ESCAPED_BREAK})")
+_QUOTED_MASK = re.compile(rf"(?P<quote>\\+[\"']){re.escape(_REDACTED)}(?P=quote)")
 _QUOTES_BEFORE = re.compile(r"(?<!\\)(?<!\\[\"'])(?:\\+[\"'])+\Z")
 _OPENING_QUOTE = re.compile(r"(?<!\w)\\*[\"'](?=\w)")
 
@@ -254,13 +256,11 @@ def _ends_value(text: str, quote: str, position: int) -> bool:
 
     Returns:
         True before a space, a separator, or an escaped line break of the depth of the quote.
-        Without a quote, the depth can be any.
     """
     stop = _VALUE_STOP.match(text, position)
     if stop is None:
         return False
-    slashes = stop["slashes"]
-    return slashes is None or not quote or len(slashes) + 1 == len(quote) // 2
+    return stop["slashes"] is None or len(stop["slashes"]) + 1 == len(quote) // 2
 
 
 def _is_masked(text: str, start: int) -> bool:
@@ -270,9 +270,12 @@ def _is_masked(text: str, start: int) -> bool:
     would mask the text there.
 
     Returns:
-        True for a mask, also between two same escaped quotes, that ends the value.
+        True for a mask that ends the value. A mask with no quotes ends it only before a space or
+        a line break, because a value goes on after a separator such as a comma.
     """
-    masked = _MASKED_VALUE.match(text, start)
+    if _MASK.match(text, start):
+        return True
+    masked = _QUOTED_MASK.match(text, start)
     return masked is not None and _ends_value(text, masked["quote"], masked.end())
 
 
@@ -295,6 +298,10 @@ def _quoted_parts_end(
             break
         if opening in known:
             end = known[opening]
+            break
+        if opening > part.start() and _ends_value(text, part["quote"], end):
+            # The quote closes the text around the value, as in `\"token=x\", \"user\"`.
+            end = opening
             break
         opened.append(opening)
         end = _escaped_quote_end(text, part["quote"], end)
@@ -425,8 +432,9 @@ def _redact_escaped_text(text: str) -> str:
     """Mask each part that the rules for plain text or for escaped text find.
 
     The mask is the union of both, so it covers each character of a value that the plain rules
-    mask. The escaped quotes around a mask both stay, or both go. A second run reads one alone
-    as the start of a value. Two masks with only quotes between them are one mask.
+    mask, except after a value that an earlier run masked. An escaped quote before a mask stays
+    only if the same quote is after it. A second run reads one alone as the start of a value.
+    Two masks with only quotes between them are one mask.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
@@ -451,10 +459,16 @@ def _redact_escaped_text(text: str) -> str:
     for start, end in masks:
         kept = text[cursor:start]
         before = _QUOTES_BEFORE.search(kept)
-        after = _ESCAPED_QUOTE.match(text, end)
-        paired = before and after and before[0] == after[0]
-        parts += [kept[: before.start()] if before and not paired else kept, _REDACTED]
-        cursor = after.end() if after and not paired else end
+        after = _QUOTE_AFTER.match(text, end)
+        cursor = end
+        if after and not before:
+            # The quote stays if it closes the text around the value, not a masked quote.
+            inside = _ESCAPED_QUOTE.findall(text, start, end).count(after[0])
+            cursor = after.end() if inside % 2 else end
+        elif before and not (after and before[0] == after[0]):
+            kept = kept[: before.start()]
+            cursor = after.end() if after else end
+        parts += [kept, _REDACTED]
     return "".join([*parts, text[cursor:]])
 
 

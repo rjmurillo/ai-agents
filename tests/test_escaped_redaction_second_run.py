@@ -65,6 +65,8 @@ def test_a_second_run_keeps_the_text_after_the_quotes(before: str, value: str, a
             r"API_KEY=[redacted]\nstep \"two\" ok",
         ),
         (r"password: \"\",path:\"x,y\" \"b\" ok", r"password: [redacted] \"b\" ok"),
+        (rf'token=\"{VALUE}\",token="{VALUE}" \"b\" ok', r"token=[redacted] \"b\" ok"),
+        (rf"API_KEY={VALUE},token=\"a b\"\nstep \"b\" ok", r"API_KEY=[redacted]\nstep \"b\" ok"),
         (rf"password=\"a b\"{VALUE} \"c d\" ok", r"password=[redacted] \"c d\" ok"),
         (
             rf"--password:\"x,y\",Authorization=\"a\\{VALUE}\",my_token=\"k\" \"b\" ok",
@@ -79,8 +81,49 @@ def test_a_second_run_keeps_the_text_after_a_joined_mask(text: str, expected: st
     expect(redact_text(cleaned), cleaned)
 
 
-def test_a_value_that_goes_on_after_a_mask_is_masked() -> None:
-    expect_masked(redact_text(rf"password=\"[redacted]\"{VALUE} ok"))
+PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\na\n-----END PRIVATE KEY-----"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        rf"password=\"[redacted]\"{VALUE} ok",
+        rf"C:\x tokens=[redacted],{VALUE} ok",
+        rf"C:\x tokens={PRIVATE_KEY},{VALUE} ok",
+        rf"C:\x --password=[redacted]}}{VALUE} ok",
+        rf"C:\x authorization: [redacted],{VALUE} ok",
+        rf"C:\x https://u:[redacted],{VALUE}@h ok",
+    ],
+)
+def test_a_value_that_goes_on_after_a_mask_is_masked(text: str) -> None:
+    cleaned = redact_text(text)
+
+    expect_masked(cleaned)
+    expect(cleaned[-3:], " ok")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (rf"echo \"token={VALUE}\" done \"b\" ok", r"echo \"token=[redacted] done \"b\" ok"),
+        (rf"run \"--token {VALUE}\". Then \"b\" ok", r"run \"--token [redacted] Then \"b\" ok"),
+        (
+            rf"{{\"log\": \"password={VALUE}\", \"ok\": 1}}",
+            r"{\"log\": \"password=[redacted] \"ok\": 1}",
+        ),
+        (
+            rf"{{\"log\": \"password={VALUE}\"}}\nstep 2 failed\nExit code 1",
+            r"{\"log\": \"password=[redacted] 2 failed\nExit code 1",
+        ),
+        (r"{\"e\":\"mail a@b.com\",\"x\":1}", r"{\"e\":\"mail [redacted]\",\"x\":1}"),
+        (rf"{{\"h\":\"Bearer {VALUE}\",\"x\":1}}", r"{\"h\":\"Bearer [redacted]\",\"x\":1}"),
+    ],
+)
+def test_a_quote_that_closes_the_text_around_a_value_ends_it(text: str, expected: str) -> None:
+    cleaned = redact_text(text)
+
+    expect(cleaned, expected)
+    expect(redact_text(cleaned), cleaned)
 
 
 def test_an_open_quote_does_not_close_at_a_word_on_a_later_line() -> None:
