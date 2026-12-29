@@ -56,22 +56,35 @@ def _bootstrap_arg(node: ast.expr) -> ast.expr | None:
     return None
 
 
-def sys_path_inserts(tree: Path, path: Path, parsed: ast.Module) -> list[tuple[int, Path]]:
-    """Return ``(statement index, directory)`` for modeled top-level path inserts.
-
-    Only the explicit idiom ``sys.path.insert(0, os.path.dirname(...`` chain
-    over ``os.path.abspath(__file__)`` (or ``sys.path.append`` of it) is
-    modeled. Anything else keeps its imports unresolved.
-    """
+def sys_path_inserts(
+    tree: Path, path: Path, depths: tuple[tuple[int, int], ...]
+) -> list[tuple[int, Path]]:
+    """Return :func:`bootstrap_depths` as directories inside ``tree`` for the copy at ``path``."""
     inserts: list[tuple[int, Path]] = []
-    for index, stmt in enumerate(parsed.body):
-        arg = _bootstrap_arg(stmt.value) if isinstance(stmt, ast.Expr) else None
-        depth = _dirname_depth(arg) if arg is not None else None
-        if not depth:
-            continue
+    for index, depth in depths:
         directory = path.parent
         for _ in range(depth - 1):
             directory = directory.parent
         if directory.is_relative_to(tree):
             inserts.append((index, directory))
     return inserts
+
+
+def bootstrap_depths(parsed: ast.Module) -> tuple[tuple[int, int], ...]:
+    """Read the modeled top-level path inserts from the source text alone.
+
+    Only the explicit idiom ``sys.path.insert(0, os.path.dirname(...`` chain
+    over ``os.path.abspath(__file__)`` (or ``sys.path.append`` of it) is
+    modeled. Anything else keeps its imports unresolved. No path is involved,
+    so identical copies share the answer.
+
+    Returns:
+        ``(statement index, dirname depth)`` pairs in source order.
+    """
+    depths: list[tuple[int, int]] = []
+    for index, stmt in enumerate(parsed.body):
+        arg = _bootstrap_arg(stmt.value) if isinstance(stmt, ast.Expr) else None
+        depth = _dirname_depth(arg) if arg is not None else None
+        if depth:
+            depths.append((index, depth))
+    return tuple(depths)

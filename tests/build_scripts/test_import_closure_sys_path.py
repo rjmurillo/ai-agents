@@ -14,7 +14,9 @@ modules still fail.
 
 from __future__ import annotations
 
+import ast
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -194,3 +196,46 @@ def test_insert_covers_only_modules_actually_in_the_inserted_directory(tmp_path:
     )
 
     assert _modules(tmp_path) == ["ghost_module"]
+
+
+# --- identical copies: one parse, separate resolution -------------------------
+
+
+def test_identical_copies_parse_once_and_resolve_per_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Six harness trees ship the same scripts, so a parse per copy is waste.
+
+    The shared scan must not share its answer: the insert walks up from each
+    copy's own path, and only the first copy finds the module there.
+    """
+    body = (
+        "import os\nimport sys\n"
+        f"sys.path.insert(0, {SCRIPT_DIR})\n"
+        "from skill_bootstrap import only_in_this_test\n"
+        # Scans outlive a test, so a text unique to this run is never cached yet.
+        f"# {uuid.uuid4()}\n"
+    )
+    _bootstrap(tmp_path)
+    _script(tmp_path, body)
+    _script(tmp_path, body, "src/codex/skills/other/scripts/issue/tool.py")
+    _script(tmp_path, body, "src/muse/skills/demo/scripts/issue/tool.py")
+    parsed: list[str] = []
+    real_parse = ast.parse
+
+    def parse(source: str) -> ast.Module:
+        parsed.append(source)
+        return real_parse(source)
+
+    # pytest parses source to report a failure, so the patch covers the scan alone.
+    with monkeypatch.context() as patch:
+        patch.setattr(import_closure.ast, "parse", parse)
+        unresolved = [f.path for f in import_closure.check_import_closure(tmp_path)]
+
+    assert (parsed.count(body), unresolved) == (
+        1,
+        [
+            "src/codex/skills/other/scripts/issue/tool.py:4",
+            "src/muse/skills/demo/scripts/issue/tool.py:4",
+        ],
+    )
