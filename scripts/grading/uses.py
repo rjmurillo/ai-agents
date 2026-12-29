@@ -159,30 +159,13 @@ def code_of(source: str, test: str) -> list[str]:
     return reach(source, test.split("::"))[0]
 
 
-def taken(source: str, test: str, module: str) -> set[str] | None:
-    """Find what a test takes from another module. It can also be a test of a shared class.
-
-    Returns:
-        The names in that module, or None when the file of the test does not import it. Then the
-        test can reach it only through a third file.
+def helper_acts(source: str, test: str, old: str, new: str) -> bool:
     """
-    own = test.split("::")
-    known = reach(source, own)[1]
-    tree = ast.walk(ast.parse(source.removeprefix("\ufeff")))
-    imports = [item for item in tree if isinstance(item, ast.Import | ast.ImportFrom)]
-    parts = [part for item in imports for part in item.names]
-    inside = [
-        part.name
-        for item in imports
-        if isinstance(item, ast.ImportFrom) and _last(item.module) == module
-        for part in item.names
-    ]
-    names = {*own, *inside} & known
-    if "*" in inside or any(_last(part.name) == module for part in parts):
-        # What another import brings in does not come from this module.
-        return names | known - {part.asname or part.name for part in parts}
-    return names if inside else None
-
-
-def _last(name: str | None) -> str:
-    return (name or "").rpartition(".")[2]
+    Returns:
+        Whether the edit of a helper can act on a test in another file. A name counts wherever
+        the test has it from. A new line that the file of the test has too, such as the same
+        import, changes nothing for it.
+    """
+    code, names = reach(source, test.split("::"))
+    before, after = reach(old, names)[0], reach(new, names)[0]
+    return before != [item for item in after if item in before or item not in code]

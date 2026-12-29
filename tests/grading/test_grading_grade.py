@@ -326,6 +326,17 @@ def test_a_run_that_does_not_end_never_passes(repo: Repo, monkeypatch: pytest.Mo
     expect_equal(set(record["needs_ruling"]), {TEST_FILE})
 
 
+def test_a_run_that_pytest_breaks_off_never_passes(repo: Repo) -> None:
+    hook = "def pytest_runtest_logreport(report):\n    assert 'does_not_run' not in report.nodeid\n"
+    on_main(repo, {"tests/conftest.py": hook})
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+
+    record = graded(repo)
+
+    expect_equal(record["runs"]["base"]["code"], 3)
+    expect_equal(record["needs_ruling"].keys(), {TEST_FILE})
+
+
 def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -> None:
     flag = tmp_path / "seen"
     once = (

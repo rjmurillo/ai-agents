@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.grading.uses import code_of, taken
+from scripts.grading.uses import code_of, helper_acts
 from tests.lib.expectations import expect, expect_equal
 
 SOURCE = """\
@@ -192,18 +192,39 @@ def test_each_edit_of_a_text_that_does_not_parse_counts() -> None:
     expect(code_of("def test_(", "test_") != code_of("def test_(a", "test_"), "not seen")
 
 
+HELPER = """\
+import pytest
+from app import low
+
+
+@pytest.fixture(name="given")
+def _given():
+    return 1
+
+
+class Tool:
+    def test_drive(self):
+        return low.LOW
+"""
+
+
 @pytest.mark.parametrize(
-    ("line", "names"),
+    ("old", "new", "acts"),
     [
-        ("from tests.helpers import want as given, more", {"test_a", "want"}),
-        ("from .helpers import want as given", {"test_a", "want"}),
-        ("from tests.helpers import more", {"test_a"}),
-        ("from tests import helpers as given", {"test_a", "helpers", "deep", "part"}),
-        ("from tests.helpers import *", {"test_a", "*", "given", "deep", "part"}),
-        ("from tests.others import given", None),
+        ("return 1", "return 2", True),
+        ("low.LOW", "1", True),
+        ("from app import low", "from tests import low", True),
+        ("import pytest", "import json\nimport pytest", False),
+        ("import pytest", "import pytest\nfrom tests import json", True),
+        ("class", "def more():\n    pass\n\n\nclass", False),
     ],
 )
-def test_a_test_takes_only_what_it_uses_from_a_module(line: str, names: set[str] | None) -> None:
-    source = f"import json\n{line}\n\n\ndef test_a():\n    assert given.deep(json).part\n"
+def test_an_edit_of_a_helper_counts_when_the_test_can_reach_it(
+    old: str, new: str, *, acts: bool
+) -> None:
+    source = (
+        "import json\nfrom tests.helpers import Tool, _given\n\n\n"
+        "def test_a(given):\n    assert Tool().test_drive() == json.dumps(given)\n"
+    )
 
-    expect_equal(taken(source, "test_a", "helpers"), names)
+    expect_equal(helper_acts(source, "test_a", HELPER, HELPER.replace(old, new)), acts)

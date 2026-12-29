@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, module_name, show
 from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
-from scripts.grading.uses import reach, taken
+from scripts.grading.uses import code_of, helper_acts
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
@@ -117,7 +117,7 @@ def run_tests(
 ) -> tuple[Outcomes, RunFacts]:
     """Run all tests of the files, or only the given ones, with the settings of the project.
 
-    A timeout gives no result.
+    A run that does not finish gives no result, because its report is not complete.
 
     Returns:
         The results, and the facts of the run for the record.
@@ -145,11 +145,10 @@ def run_tests(
         command = [str(python), "-m", "pytest", "-q", *options, "--", *names]
         done = run_process(command, env=env, cwd=tree, timeout=RUN_SECONDS)
     except OSError as exc:
-        # The report of a stopped run is not complete.
-        report.unlink(missing_ok=True)
         done = Done(-1, "", f"pytest stopped: {exc}")
     facts: RunFacts = {"code": done.code, "seconds": round(time.monotonic() - started)}
     if done.code not in FINISHED:
+        report.unlink(missing_ok=True)
         facts["output"] = tail(done.stderr or done.stdout, SHOWN_CHARS)
     return read_results(report, files), facts
 
@@ -282,12 +281,15 @@ def blame_unseen(repo: Path, pair: Pair, plan: Plan, found: Comparison) -> None:
         base = show(repo, pair.base, file)
         for path in plan.run[file]:
             old, new = (show(repo, commit, path) for commit in (pair.base, pair.merge))
-            changed = []
-            for name in unseen[file]:
-                own = path == file
-                names = set(name.split("::")) if own else taken(base, name, module_name(path))
-                if names is None or reach(old, names)[0] != reach(new, names)[0]:
-                    changed += [name]
+            if path == file:
+                changed = [
+                    name for name in unseen[file] if code_of(old, name) != code_of(new, name)
+                ]
+            elif re.search(rf"\b{re.escape(module_name(path))}\b", base):
+                changed = [name for name in unseen[file] if helper_acts(base, name, old, new)]
+            else:
+                # The tests reach it through a third file, so its names say nothing.
+                changed = unseen[file]
             if changed:
                 where = "" if path == file else f"{file}: "
                 what = f"{where}these tests do not pass on the base, and their code changed"
