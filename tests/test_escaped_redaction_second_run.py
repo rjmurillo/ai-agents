@@ -5,6 +5,7 @@ Both redactors read an escaped line break the same way.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -283,3 +284,14 @@ def test_a_known_token_does_not_uncover_the_value_after_it(text: str, token: str
     expect_masked(masked)
     expect(masked.count(token), 0)
     expect(masked[-len(" next") :], " next")
+
+
+@pytest.mark.parametrize("shape", ["bob@example.com", "ghp_" + "a1" * 12])
+@pytest.mark.parametrize("depth", [1, 2])
+def test_a_shape_at_the_start_of_a_string_keeps_both_quotes(shape: str, depth: int) -> None:
+    text = expected = "[redacted] (owner)"
+    for _ in range(depth + 1):
+        text, expected = (json.dumps({"msg": part, "user": "b"}) for part in (text, expected))
+
+    expect(redact_text(text.replace("[redacted]", shape)), expected)
+    expect(redact_text(expected), expected)

@@ -486,7 +486,7 @@ def _without_edges(text: str, start: int, end: int) -> tuple[int, int]:
     return end - len(value.lstrip(_VALUE_EDGE)), start + len(value.rstrip(_VALUE_EDGE))
 
 
-def _escaped_text_masks(text: str) -> list[tuple[int, int]]:
+def _escaped_text_masks(text: str) -> tuple[list[tuple[int, int]], set[int]]:
     """Find each part of ``text`` to mask, with the rules for plain text and for escaped text.
 
     The masks are the union of both, so they cover each character of a value that the plain
@@ -494,7 +494,8 @@ def _escaped_text_masks(text: str) -> list[tuple[int, int]]:
     them are one mask.
 
     Returns:
-        The start and end of each mask, in order. Masks do not overlap.
+        The start and end of each mask, in order, and the start of each value of a name.
+        Masks do not overlap.
     """
     spans = [
         _without_edges(text, start, end) if _ESCAPED_QUOTE.match(text, start) else (start, end)
@@ -502,9 +503,11 @@ def _escaped_text_masks(text: str) -> list[tuple[int, int]]:
     ]
     spans += [token.span() for token in _ESCAPED_TOKEN.finditer(text)]
     closing = _closing_quotes(text)
+    values: set[int] = set()
     for rule in _ESCAPED_TEXT_RULES:
-        found = _escaped_value_spans(text, rule, closing)
-        spans += [_without_edges(text, *span) for span in found]
+        found = [_without_edges(text, *span) for span in _escaped_value_spans(text, rule, closing)]
+        spans += found
+        values.update(start for start, _ in found)
     masks: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         masked_to = masks[-1][1] if masks else -1
@@ -514,22 +517,24 @@ def _escaped_text_masks(text: str) -> list[tuple[int, int]]:
             masks.append((start, end))
         else:
             masks[-1] = (masks[-1][0], end)
-    return masks
+    return masks, values
 
 
 def _redact_escaped_text(text: str) -> str:
-    """Write each mask, and keep the quotes around it only as a pair.
+    """Write each mask, and keep the quotes around the value of a name only as a pair.
 
     A second run reads an escaped quote alone before a mask as the start of a value. So it stays
     only if the same quote is after the mask. A quote after a mask goes with the quote before it,
-    or if its partner is inside the mask.
+    or if its partner is inside the mask. A shape with no name, such as an email address, is not
+    the start of a value, so the quote before it stays.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
     """
     parts: list[str] = []
     cursor = 0
-    for start, end in _escaped_text_masks(text):
+    masks, values = _escaped_text_masks(text)
+    for start, end in masks:
         kept = text[cursor:start]
         before = _QUOTES_BEFORE.search(kept)
         after = _QUOTE_AFTER.match(text, end)
@@ -538,7 +543,7 @@ def _redact_escaped_text(text: str) -> str:
             # The quote stays if it closes the text around the value, not a masked quote.
             inside = _ESCAPED_QUOTE.findall(text, start, end).count(after[0])
             cursor = after.end() if inside % 2 else end
-        elif before and not (after and before[0] == after[0]):
+        elif before and start in values and not (after and before[0] == after[0]):
             kept = kept[: before.start()]
             cursor = after.end() if after else end
         parts += [kept, _REDACTED]
