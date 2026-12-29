@@ -38,6 +38,13 @@ addopts = "--import-mode=importlib"
 """
 
 
+def on_main(repo: Repo, files: dict[str, str]) -> None:
+    """Add a commit to ``main``, and start ``work`` again from there."""
+    repo.git("checkout", "-q", "main")
+    repo.commit(files)
+    repo.git("checkout", "-q", "-B", "work")
+
+
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     """The checkout is on the branch ``work``, at the tip of ``main``."""

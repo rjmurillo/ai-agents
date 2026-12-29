@@ -1,15 +1,15 @@
-"""The commits and the worktree that a grade runs on (issue #8614)."""
+"""The commits and the clone that a grade runs on (issue #8614)."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import tempfile
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from scripts.recheck.tools import Done, OutsideError, RecheckError, git, run_process, tail
+from scripts.recheck.tools import Done, OutsideError, RecheckError, call, git, run_process, tail
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -79,7 +79,9 @@ def merge_from_ci(repo: Path, merge: str) -> Pair:
 
 
 def clean_env(**more: str) -> dict[str, str]:
-    """
+    """The process that starts the tests keeps its login, and code of the same user can read it
+    there. So the login of a CI job that grades must only read public data.
+
     Returns:
         This environment without a login and without the files that steer a job.
     """
@@ -99,22 +101,33 @@ def work_root(repo: Path) -> Path:
 
 
 @contextmanager
-def worktree(repo: Path, commit: str) -> Generator[Path]:
-    """Yield a new worktree at a commit. Its parent folder is free for other files."""
+def own_clone(repo: Path, pair: Pair) -> Generator[Path]:
+    """Yield a checkout of the merge that shares only the objects of the repository.
+
+    The code under test can change the git settings and hooks of the tree it runs in. So the
+    tree has its own, and nothing it does there reaches the repository of the caller. The
+    parent folder is free for other files.
+    """
     root = work_root(repo)
     root.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="grading-", dir=root))
+    tree = scratch / "tree"
     try:
-        git(repo, "worktree", "add", "--quiet", "--detach", str(scratch / "tree"), commit)
-        yield scratch / "tree"
+        objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+        call("git", "init", "--quiet", str(tree))
+        (tree / ".git/objects/info/alternates").write_text(objects, encoding="utf-8")
+        # Some tests compare with the main branch.
+        git(tree, "update-ref", "refs/remotes/origin/main", pair.base)
+        check_out(tree, pair.merge)
+        yield tree
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-        with suppress(OutsideError):
-            git(repo, "worktree", "prune")
 
 
 def set_up(tree: Path) -> Path:
-    """Install what the lock files of the checked-out commit name.
+    """Install what the lock files of the checked-out commit name, the way CI does it.
+
+    The project itself is not installed, so that no build code of the pull request runs.
 
     Returns:
         The Python of the new environment.
@@ -122,7 +135,7 @@ def set_up(tree: Path) -> Path:
     Raises:
         OutsideError: An install failed, so nothing can be graded.
     """
-    commands = [["uv", "sync", "--frozen", "--extra", "dev", "--quiet"]]
+    commands = [["uv", "sync", "--frozen", "--no-install-project", "--extra", "dev", "--quiet"]]
     if shutil.which("npm"):
         commands += [
             ["npm", "ci", "--ignore-scripts", "--silent", "--prefix", folder]
@@ -141,7 +154,7 @@ def set_up(tree: Path) -> Path:
 
 
 def check_out(tree: Path, commit: str) -> None:
-    """Put the worktree at a commit. The installed packages stay."""
+    """Put the tree at a commit. The installed packages stay."""
     git(tree, "checkout", "--quiet", "--force", "--detach", commit)
     git(tree, "clean", "-ffdq")
 

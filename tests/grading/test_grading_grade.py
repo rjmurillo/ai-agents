@@ -9,7 +9,7 @@ import pytest
 
 from scripts.grading import __main__ as cli
 from scripts.grading import rulings, run, tree
-from tests.grading.conftest import GATE, GATE_TEST
+from tests.grading.conftest import GATE, GATE_TEST, on_main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -101,9 +101,7 @@ def test_a_changed_helper_runs_its_direct_and_indirect_users(repo: Repo) -> None
         "tests/test_high.py": "from app.gate import should_run\nfrom tests import helper_high"
         "\n\n\ndef test_high():\n    assert should_run(['a']) is helper_high.WANTED\n",
     }
-    repo.git("checkout", "-q", "main")
-    repo.commit(files)
-    repo.git("checkout", "-q", "-B", "work")
+    on_main(repo, files)
     repo.commit({GATE_FILE: NEVER, "tests/helper_low.py": "WANTED = False\n"})
 
     record = graded(repo)
@@ -112,15 +110,67 @@ def test_a_changed_helper_runs_its_direct_and_indirect_users(repo: Repo) -> None
     assert set(record["needs_ruling"]) == {"tests/helper_low.py"}
 
 
+def test_a_test_from_a_shared_class_counts_for_the_file_that_uses_it(repo: Repo) -> None:
+    contract = (
+        "from app.gate import should_run\n\n\nclass Contract:\n    def test_runs(self):\n"
+        "        assert should_run(['a'])\n"
+    )
+    user = "from tests.contract import Contract\n\n\nclass TestGate(Contract):\n    pass\n"
+    on_main(repo, {"tests/contract.py": contract, "tests/test_user.py": user})
+    repo.commit({GATE_FILE: NEVER, "tests/test_user.py": "def test_nothing():\n    pass\n"})
+
+    record = graded(repo)
+
+    assert record["broken"] == {"tests/test_user.py::TestGate::test_runs": "failed"}
+    assert set(record["needs_ruling"]) == {"tests/test_user.py"}
+    assert record["runs"]["again"]["code"] == 1
+
+
+def test_a_new_package_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
+    test = (
+        "from app.gate import should_run\nfrom tests.helper import WANTED\n\n\n"
+        "def test_wanted():\n    assert should_run(['a']) is WANTED\n"
+    )
+    on_main(repo, {"tests/helper.py": "WANTED = True\n", "tests/test_wanted.py": test})
+    weak = "WANTED = False\n"
+    repo.commit({GATE_FILE: NEVER, "tests/helper.py": weak, "tests/helper/__init__.py": weak})
+
+    record = graded(repo)
+
+    assert record["left_out"] == ["tests/helper/__init__.py"]
+    assert record["broken"] == {"tests/test_wanted.py::test_wanted": "failed"}
+
+
+def test_the_code_under_test_cannot_reach_the_git_settings_of_the_caller(repo: Repo) -> None:
+    plant = (
+        "import subprocess\n\n\ndef test_plant():\n"
+        "    subprocess.run(['git', 'config', 'core.hooksPath', '/planted'], check=True)\n"
+    )
+    on_main(repo, {"tests/test_plant.py": plant})
+    repo.commit({"tests/test_plant.py": f"{plant}\n"})
+
+    assert graded(repo)["verdict"] == "pass"
+    assert "planted" not in repo.git("config", "--local", "--list")
+
+
+def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
+    skipped = (
+        "import pytest\n\n\n@pytest.mark.skip\ndef test_skipped():\n    assert True\n\n\n"
+        "def test_fine():\n    pass\n"
+    )
+    on_main(repo, {"tests/test_mixed.py": skipped})
+    repo.commit({"tests/test_mixed.py": f"{skipped}\n"})
+
+    assert graded(repo)["not_passed_on_base"] == ["tests/test_mixed.py::test_skipped"]
+
+
 def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
     source = "NAMES = ['a', 'b']\n"
     test = (
         "import pytest\n\nfrom app.names import NAMES\n\n\n"
         "@pytest.mark.parametrize('name', NAMES)\ndef test_name(name):\n    assert name\n"
     )
-    repo.git("checkout", "-q", "main")
-    repo.commit({"app/names.py": source, "tests/test_names.py": test})
-    repo.git("checkout", "-q", "-B", "work")
+    on_main(repo, {"app/names.py": source, "tests/test_names.py": test})
     repo.commit({"app/names.py": "NAMES = ['a']\n", "tests/test_names.py": f"{test}\n"})
 
     record = graded(repo)
@@ -131,15 +181,13 @@ def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
 
 def test_a_file_that_fails_on_the_base_needs_a_ruling(repo: Repo) -> None:
     red = "def test_red():\n    assert False\n"
-    repo.git("checkout", "-q", "main")
-    repo.commit({"tests/test_red.py": red})
-    repo.git("checkout", "-q", "-B", "work")
+    on_main(repo, {"tests/test_red.py": red})
     repo.commit({"tests/test_red.py": red.replace("False", "True")})
 
     record = graded(repo)
 
     assert record["not_graded"] == ["tests/test_red.py"]
-    assert record["failed_on_base"] == ["tests/test_red.py::test_red"]
+    assert record["not_passed_on_base"] == ["tests/test_red.py::test_red"]
     assert set(record["needs_ruling"]) == {"tests/test_red.py"}
 
 
@@ -160,9 +208,7 @@ def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -
         "def test_once():\n    if NEW and not FLAG.exists():\n        FLAG.touch()\n"
         "        assert False\n"
     )
-    repo.git("checkout", "-q", "main")
-    repo.commit({GATE_FILE: f"NEW = False\n{GATE}", "tests/test_once.py": once})
-    repo.git("checkout", "-q", "-B", "work")
+    on_main(repo, {GATE_FILE: f"NEW = False\n{GATE}", "tests/test_once.py": once})
     repo.commit({GATE_FILE: f"NEW = True\n{GATE}", "tests/test_once.py": f"{once}\n"})
 
     record = graded(repo)
@@ -184,12 +230,11 @@ def test_a_head_behind_the_base_does_not_undo_the_base(repo: Repo) -> None:
     assert (record["verdict"], record["restored"]) == ("pass", [TEST_FILE])
 
 
-def test_the_worktree_goes_away_and_the_checkout_stays(repo: Repo, tmp_path: Path) -> None:
+def test_the_clone_goes_away_and_the_checkout_stays(repo: Repo, tmp_path: Path) -> None:
     head = repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
 
     graded(repo)
 
-    assert len(repo.git("worktree", "list").splitlines()) == 1
     assert not list((tmp_path / "runner").iterdir())
     assert (repo.git("rev-parse", "HEAD"), repo.git("status", "--short")) == (head, "")
 
@@ -199,12 +244,10 @@ def test_the_code_under_test_gets_no_login(repo: Repo, monkeypatch: pytest.Monke
     for name in names:
         monkeypatch.setenv(name, "planted")
     env = "import os\n\n\ndef test_env():\n    assert 'planted' not in os.environ.values()\n"
-    repo.git("checkout", "-q", "main")
-    repo.commit({"tests/test_env.py": env})
-    repo.git("checkout", "-q", "-B", "work")
+    on_main(repo, {"tests/test_env.py": env})
     repo.commit({"tests/test_env.py": f"{env}\n"})
 
-    assert graded(repo)["failed_on_base"] == []
+    assert graded(repo)["not_passed_on_base"] == []
 
 
 def comment(number: int, mark: str, data: object, **more: str) -> dict[str, object]:
@@ -234,7 +277,7 @@ def test_only_a_ruling_on_the_same_edit_lets_a_changed_test_pass(
     assert graded(repo, pull_request=7)["disputes_used"] == 1
 
     posted.append(
-        comment(2, rulings.RULING, {"dispute": 1, "verdict": "accept", "reviewer": "critic"})
+        comment(2, rulings.RULING, {"dispute": "1", "verdict": "accept", "reviewer": "critic"})
     )
     accepted = graded(repo, pull_request=7)
     assert (accepted["verdict"], accepted["digests"]) == ("pass", {})

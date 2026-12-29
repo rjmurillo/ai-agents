@@ -38,7 +38,7 @@ FROZEN = (
     ".project-toolkit/factory/cradle/fixtures/*",
 )
 #: The parts of the root pyproject.toml that steer pytest.
-STEERING = (("tool", "pytest"), ("tool", "coverage"), ("project", "entry-points"))
+STEERING = (("tool", "pytest"), ("tool", "coverage"))
 SETTINGS = "pyproject.toml"
 #: Text for agents and people. In a fixture folder it is data of a test.
 GUIDANCE = frozenset({"AGENTS.md", "CLAUDE.md", "README.md"})
@@ -46,12 +46,16 @@ TEST_NAME = re.compile(r"^\s*(?:async\s+)?def (test_\w+)", re.MULTILINE)
 
 
 class Change(NamedTuple):
-    """One path that the pull request changes. ``mode`` and ``blob`` are the new ones."""
+    """One path that the pull request changes. ``edit`` names the old and the new content."""
 
     status: str
     path: str
-    mode: str
-    blob: str
+    edit: str
+
+    @property
+    def digest(self) -> str:
+        """The name of this edit in a dispute. A change on either side gives a new one."""
+        return hashlib.sha256(f"{self.path}\0{self.edit}".encode()).hexdigest()
 
 
 class Plan:
@@ -74,30 +78,8 @@ def changes(repo: Path, pair: Pair) -> list[Change]:
     """
     raw = git(repo, "diff-tree", "-r", "-z", "--no-renames", "--no-abbrev", pair.base, pair.merge)
     parts = raw.split("\0")
-    rows = []
-    for facts, path in zip(parts[::2], parts[1::2], strict=False):
-        _, mode, _, blob, status = facts.split()
-        rows.append(Change(status[0], path, mode, blob))
-    return rows
-
-
-def digest(repo: Path, pair: Pair, change: Change) -> str:
-    """Name an edit by its own lines, so that a ruling lasts until the edit changes.
-
-    A new base moves the lines but does not change them.
-
-    Returns:
-        The digest that a dispute quotes.
-    """
-    # Each flag stops a git setting of one machine from changing the lines.
-    flags = ["-U0", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv"]
-    flags += ["--diff-algorithm=myers", "--no-indent-heuristic", "--inter-hunk-context=0"]
-    paths = (pair.base, pair.merge, "--", change.path)
-    text = git(repo, "--literal-pathspecs", "diff", *flags, *paths)
-    hunks = re.split(r"^@@.*$", text, flags=re.MULTILINE)[1:]
-    # A byte that is not text reads as the same character as any other such byte.
-    edit = change.blob if not hunks or "\ufffd" in text else "".join(hunks)
-    return hashlib.sha256(f"{change.path}\0{change.mode}\0{edit}".encode()).hexdigest()
+    rows = zip(parts[::2], parts[1::2], strict=False)
+    return [Change(facts.split()[-1], path, facts) for facts, path in rows]
 
 
 def show(repo: Path, commit: str, path: str) -> str:
@@ -181,9 +163,7 @@ def readers(repo: Path, commit: str, path: str) -> set[str]:
     seen, waiting = {path}, [path]
     while waiting:
         current = PurePosixPath(waiting.pop())
-        name = current.name
-        if current.suffix == ".py":
-            name = current.parent.name if name == "__init__.py" else current.stem
+        name = current.parent.name if current.name == "__init__.py" else current.stem
         word = rf"\b{re.escape(name)}\b"
         # The name of a test file stands in lists and comments. Only an import uses its code.
         pattern = rf"(from|import) .*{word}" if is_test(current.as_posix()) else word
@@ -206,8 +186,9 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
     if not in_tests(path):
         plan.reasons[path].append("it is a frozen asset that grades an agent")
         return
-    if path.endswith((".ts", ".js", ".mjs")):
-        plan.reasons[path].append("this grader does not run its tests")
+    if not path.endswith(".py"):
+        # A test can find it by its folder, so a search for its name proves nothing.
+        plan.reasons[path].append("it is not Python, so no run shows which tests it feeds")
         return
     if is_test(path):
         plan.run[path].add(path)
@@ -221,22 +202,32 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
     elif len(users) > MAX_READERS:
         plan.reasons[path].append(f"{len(users)} test files use it")
     elif not users and not is_test(path):
-        plan.reasons[path].append("no test file names it")
+        plan.reasons[path].append("no test file uses its name")
     else:
         for user in users:
             plan.run[user].add(path)
 
 
+def takes_over(path: str, base: Collection[str]) -> bool:
+    """
+    Returns:
+        Whether Python would import a new file in the place of something that is not new. A
+        package wins over a module of the same name, and the root of the tree over pytest.
+    """
+    top = path.partition("/")[0]
+    if path.endswith(".py") and not any(name.startswith(f"{top}/") for name in base):
+        return True
+    modules = (f"{folder}.py" for folder in PurePosixPath(path).parents)
+    return any(in_tests(name) and name in base for name in modules)
+
+
 def plan_added(path: str, base: Collection[str], plan: Plan) -> None:
     """Keep out a new file that steers the restored tests or stands in their place."""
-    folder = "" if "/" not in path else f"{path.rpartition('/')[0]}/"
+    folder = path[: path.rfind("/") + 1]
     if steers(path) and any(is_test(name) and name.startswith(folder) for name in base):
         plan.left_out.append(path)
         plan.reasons[path].append("it is new and steers existing tests")
-    elif displaces(path, plan.restore):
-        plan.left_out.append(path)
-    elif path.endswith(".py") and "/" not in path:
-        # The run starts in the root, so this name can stand in for pytest itself.
+    elif displaces(path, plan.restore) or takes_over(path, base):
         plan.left_out.append(path)
 
 
@@ -254,7 +245,8 @@ def make_plan(repo: Path, pair: Pair, edits: Collection[Change]) -> Plan:
         settings = path == SETTINGS and steering_changed(repo, pair)
         if in_tests(path) or frozen or settings or (steers(path) and path != SETTINGS):
             plan.restore.append(path)
-    base = git(repo, "ls-tree", "-r", "-z", "--name-only", pair.base).rstrip("\0").split("\0")
+    names = git(repo, "ls-tree", "-r", "-z", "--name-only", pair.base)
+    base = set(names.rstrip("\0").split("\0"))
     for change in edits:
         if change.status == "A":
             plan_added(change.path, base, plan)

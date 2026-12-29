@@ -8,13 +8,14 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan
-from scripts.grading.tree import check_out, clean_env, graded_commit, set_up, worktree
+from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
     from pathlib import Path
+    from xml.etree.ElementTree import Element
 
     from scripts.grading.files import Change, Plan
     from scripts.grading.tree import Pair
@@ -53,7 +54,7 @@ class Results(TypedDict):
     runs: dict[str, RunFacts]
     broken: dict[str, str]
     vanished: list[str]
-    failed_on_base: list[str]
+    not_passed_on_base: list[str]
     not_graded: list[str]
 
 
@@ -63,12 +64,27 @@ class Comparison(NamedTuple):
     broken: dict[Test, str]
     #: Cases that pass on the base and are not there on the merge, when others of the test are.
     vanished: list[str]
-    failed_on_base: list[str]
+    #: Tests with a case that fails or is skipped on the base. The run cannot speak for it.
+    not_passed: list[str]
     #: Files with no test that passes on the base, so a run says nothing about them.
     silent: list[str]
 
 
-def read_results(report: Path) -> Outcomes:
+def collected_file(case: Element, files: Collection[str]) -> tuple[str, str]:
+    """The report names the file that defines a test. An inherited one is in another file.
+
+    Returns:
+        The file that pytest collected the test from, and the class of the test.
+    """
+    group = case.get("classname") or ""
+    for file in files:
+        module = file.removesuffix(".py").replace("/", ".")
+        if f"{group}.".startswith(f"{module}."):
+            return file, group[len(module) + 1 :].replace(".", "::")
+    return case.get("file") or "", group
+
+
+def read_results(report: Path, files: Collection[str]) -> Outcomes:
     """
     Returns:
         The results in a report. A report that is missing or not readable has none.
@@ -81,22 +97,24 @@ def read_results(report: Path) -> Outcomes:
     except (smoke_report.SmokeReportError, UnicodeDecodeError):
         return results
     for case in cases:
-        file = case.get("file") or ""
-        module = file.removesuffix(".py").replace("/", ".")
-        group = (case.get("classname") or "").removeprefix(module).strip(".")
+        file, group = collected_file(case, files)
         function, _, parameters = (case.get("name") or "").partition("[")
         if case.find("failure") is not None or case.find("error") is not None:
             result = FAILED
         else:
             result = PASSED if case.find("skipped") is None else SKIPPED
-        test = Test(file, "::".join(filter(None, [group.replace(".", "::"), function])))
+        test = Test(file, "::".join(filter(None, [group, function])))
         known = results[test].get(parameters, PASSED)
         results[test][parameters] = max(known, result, key=ORDER.index)
     return results
 
 
-def run_tests(python: Path, tree: Path, tests: Collection[str]) -> tuple[Outcomes, RunFacts]:
-    """Run tests with the settings of the repository. A timeout gives no result.
+def run_tests(
+    python: Path, tree: Path, files: Collection[str], only: Collection[Test] = ()
+) -> tuple[Outcomes, RunFacts]:
+    """Run all tests of the files, or only the given ones, with the settings of the project.
+
+    A timeout gives no result.
 
     Returns:
         The results, and the facts of the run for the record.
@@ -111,7 +129,8 @@ def run_tests(python: Path, tree: Path, tests: Collection[str]) -> tuple[Outcome
     env = clean_env(PATH=path, VIRTUAL_ENV=str(python.parents[1]), TMPDIR=str(scratch / "tmp"))
     started = time.monotonic()
     try:
-        command = [str(python), "-m", "pytest", "-q", *options, "--", *sorted(tests)]
+        names = sorted(map("::".join, only)) or sorted(files)
+        command = [str(python), "-m", "pytest", "-q", *options, "--", *names]
         done = run_process(command, env=env, cwd=tree, timeout=RUN_SECONDS)
     except OSError as exc:
         # The report of a stopped run is not complete.
@@ -120,7 +139,7 @@ def run_tests(python: Path, tree: Path, tests: Collection[str]) -> tuple[Outcome
     facts: RunFacts = {"code": done.code, "seconds": round(time.monotonic() - started)}
     if done.code not in FINISHED:
         facts["output"] = tail(done.stderr or done.stdout, SHOWN_CHARS)
-    return read_results(report), facts
+    return read_results(report, files), facts
 
 
 def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparison:
@@ -131,12 +150,12 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
     """
     broken: dict[Test, str] = {}
     vanished: list[str] = []
-    failed: list[str] = []
+    not_passed: list[str] = []
     speaking: set[str] = set()
     for test, cases in sorted(base.items()):
         passed = [case for case, result in cases.items() if result == PASSED]
-        if FAILED in cases.values():
-            failed.append("::".join(test))
+        if len(passed) < len(cases):
+            not_passed.append("::".join(test))
         if not passed:
             continue
         speaking.add(test.file)
@@ -148,7 +167,7 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
         if worst != PASSED:
             broken[test] = worst
         vanished += [f"{'::'.join(test)}[{case}" for case in passed if case not in now]
-    return Comparison(broken, vanished, failed, sorted(set(files) - speaking))
+    return Comparison(broken, vanished, not_passed, sorted(set(files) - speaking))
 
 
 def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Results]:
@@ -160,9 +179,9 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     plan = make_plan(repo, pair, edits)
     runs: dict[str, RunFacts] = {}
     if not plan.run:
-        nothing = Results(runs=runs, broken={}, vanished=[], failed_on_base=[], not_graded=[])
+        nothing = Results(runs=runs, broken={}, vanished=[], not_passed_on_base=[], not_graded=[])
         return plan, nothing
-    with worktree(repo, pair.merge) as tree:
+    with own_clone(repo, pair) as tree:
         python = set_up(tree)
         commit = graded_commit(tree, pair, plan.restore, plan.left_out)
         # The base runs first, before any code of the pull request.
@@ -173,9 +192,9 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
         found = compare(plan.run, base, merge)
         failed = {test for test, how in found.broken.items() if how == FAILED}
         if failed:
-            # A test that fails only sometimes is not evidence against the change.
-            check_out(tree, commit)
-            again, runs["again"] = run_tests(python, tree, ["::".join(test) for test in failed])
+            # A test that fails only sometimes is not evidence against the change. No git command
+            # runs here: the code under test could change the settings of this clone.
+            again, runs["again"] = run_tests(python, tree, plan.run, failed)
             passes = failed - compare(plan.run, base, again).broken.keys()
             broken = {test: how for test, how in found.broken.items() if test not in passes}
             found = found._replace(broken=broken)
@@ -184,7 +203,7 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
         runs=runs,
         broken={"::".join(test): how for test, how in found.broken.items()},
         vanished=found.vanished,
-        failed_on_base=found.failed_on_base,
+        not_passed_on_base=found.not_passed,
         not_graded=found.silent,
     )
 
@@ -198,8 +217,10 @@ def blame(plan: Plan, found: Comparison) -> None:
         **dict.fromkeys(found.silent, "no test passes on the base, so a run shows nothing"),
         **{file: f"base tests: {shown(tests)}" for file, tests in by_file.items()},
     }
+    touched = set().union(*plan.run.values())
     for file, problem in sorted(problems.items()):
-        for path in plan.run[file]:
+        # A problem that belongs to no known file counts against each touched one.
+        for path in plan.run.get(file, touched):
             plan.reasons[path].append(problem if path == file else f"{file}: {problem}")
 
 

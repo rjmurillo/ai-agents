@@ -5,12 +5,13 @@ Usage:
         [--record FILE]
     python -m scripts.grading --ci [--record FILE]
 
-The grade merges the head into the base in a worktree of its own. It puts the base text back
+The grade merges the head into the base in a clone of its own. It puts the base text back
 in every existing test, test helper, pytest setting, and frozen eval asset that the pull
 request touched. Then it runs those tests on the base and on the merge.
 
 A pull request that must change a grading file needs a ruling: a dispute comment from the
-worker, and an accepting comment from another agent. An edit after the ruling needs a new one.
+worker, and an accepting comment from another agent. After a new edit, or a change of the
+same file on the base, the ruling no longer counts.
 
 Exit codes: 0 pass, 1 a touched grading file needs a ruling, 2 bad input or a merge conflict,
 3 git, GitHub, or an install did not answer, 4 gh has no login.
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.grading import rulings
-from scripts.grading.files import changes, digest
+from scripts.grading.files import changes
 from scripts.grading.run import Results, grade
 from scripts.grading.tree import merge_from_ci, merge_of
 from scripts.recheck.tools import LoginError, OutsideError, RecheckError, no_orders, redacted
@@ -61,7 +62,7 @@ def grade_pair(repo: Path, pair: Pair, pull_request: int | None) -> Record:
     """
     edits = {change.path: change for change in changes(repo, pair)}
     plan, results = grade(repo, pair, edits.values())
-    digests = {path: digest(repo, pair, edits[path]) for path in sorted(plan.reasons)}
+    digests = {path: edits[path].digest for path in sorted(plan.reasons)}
     # Read after the tests ran, so that a ruling from the meantime counts.
     known = rulings.fetch(pull_request) if pull_request and digests else rulings.weigh([])
     waiting = {path: name for path, name in digests.items() if (path, name) not in known.accepted}

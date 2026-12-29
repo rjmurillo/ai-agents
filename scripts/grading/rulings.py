@@ -8,6 +8,7 @@ comment text is data: it can only name files, digests, and a verdict.
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -71,7 +72,7 @@ def accepts(dispute: Comment, comment: Comment) -> bool:
     return (
         comment.kind == RULING
         and comment.number > dispute.number
-        and comment.data.get("dispute") == dispute.number
+        and str(comment.data.get("dispute")) == str(dispute.number)
         and comment.data.get("verdict") == "accept"
         and all(isinstance(name, str) and name.strip() for name in (worker, reviewer))
         and str(worker).strip().casefold() != str(reviewer).strip().casefold()
@@ -101,7 +102,9 @@ def fetch(pull_request: int) -> Rulings:
     Returns:
         The rulings on a pull request, as they are now.
     """
-    path = f"repos/{{owner}}/{{repo}}/issues/{pull_request}/comments?per_page=100"
+    # In CI the name does not come from git settings, which the code under test can reach.
+    project = os.environ.get("GITHUB_REPOSITORY") or "{owner}/{repo}"
+    path = f"repos/{project}/issues/{pull_request}/comments?per_page=100"
     lines = gh("api", "--paginate", path, "--jq", f".[] | {FIELDS} | @json").splitlines()
     return weigh(read_comments(json.loads(line) for line in lines if line))
 

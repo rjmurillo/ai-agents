@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.grading import files, rulings, run, tree
+from scripts.recheck import tools
 from scripts.recheck.tools import Done, OutsideError
-from tests.grading.conftest import GATE_TEST, PROJECT
+from tests.grading.conftest import GATE_TEST, PROJECT, on_main
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 
 TEST_FILE = "tests/test_gate.py"
 FILES = {TEST_FILE: "digest"}
+NOT_PYTHON = "it is not Python, so no run shows which tests it feeds"
 
 
 def plan_of(repo: Repo) -> files.Plan:
@@ -25,19 +27,14 @@ def plan_of(repo: Repo) -> files.Plan:
     return files.make_plan(repo.path, pair, files.changes(repo.path, pair))
 
 
-def on_main(repo: Repo, more: dict[str, str]) -> None:
-    repo.git("checkout", "-q", "main")
-    repo.commit(more)
-    repo.git("checkout", "-q", "-B", "work")
-
-
 @pytest.mark.parametrize(
     ("path", "reason"),
     [
         ("tests/conftest.py", "it steers pytest"),
         ("pytest.ini", "it steers pytest"),
-        ("packages/a/tests/thing.test.ts", "this grader does not run its tests"),
-        ("tests/fixtures/README.md", "no test file names it"),
+        ("packages/a/tests/thing.test.ts", NOT_PYTHON),
+        ("tests/fixtures/README.md", NOT_PYTHON),
+        ("tests/alone.py", "no test file uses its name"),
         ("evals/skills/a/graders/one.md", "it is a frozen asset that grades an agent"),
         (
             ".project-toolkit/factory/cradle/scenarios/a.json",
@@ -69,7 +66,7 @@ def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
     [
         (PROJECT.replace('"small"', '"small"\ndependencies = ["x"]'), []),
         (PROJECT.replace("importlib", "append"), ["pyproject.toml"]),
-        (f'{PROJECT}\n[project.entry-points.pytest11]\na = "app.gate"\n', ["pyproject.toml"]),
+        (f"{PROJECT}\n[tool.coverage.run]\nbranch = true\n", ["pyproject.toml"]),
         ("not toml", ["pyproject.toml"]),
     ],
 )
@@ -91,6 +88,9 @@ def test_project_settings_count_only_where_they_steer_pytest(
         ("pytest.ini", True, True),
         ("tests/new/conftest.py", False, False),
         ("pytest.py", True, False),
+        ("pytest/__main__.py", True, False),
+        ("tests/test_gate/__init__.py", True, False),
+        ("app/gate/__init__.py", False, False),
         ("app/more.py", False, False),
         ("tests/test_more.py", False, False),
     ],
@@ -152,40 +152,38 @@ def test_a_restored_link_stays_a_link(repo: Repo) -> None:
     repo.commit({"tests/link.txt": "text"})
     pair = tree.merge_of(repo.path, "main", "HEAD")
 
-    with tree.worktree(repo.path, pair.merge) as folder:
+    with tree.own_clone(repo.path, pair) as folder:
         commit = tree.graded_commit(folder, pair, ["tests/link.txt"], [])
         tree.check_out(folder, commit)
         assert (folder / "tests/link.txt").is_symlink()
-        assert repo.git("rev-parse", f"{commit}^") == pair.base
+        assert (
+            tools.git(folder, "rev-parse", f"{commit}^", "origin/main").split() == [pair.base] * 2
+        )
 
 
 def digest_of(repo: Repo, path: str) -> str:
     pair = tree.merge_of(repo.path, "main", "HEAD")
-    edit = next(change for change in files.changes(repo.path, pair) if change.path == path)
-    return files.digest(repo.path, pair, edit)
+    return next(change.digest for change in files.changes(repo.path, pair) if change.path == path)
 
 
-def test_a_digest_lasts_until_the_edit_changes(repo: Repo) -> None:
-    repo.commit({TEST_FILE: f"{GATE_TEST}\n# end\n"})
+def test_a_digest_lasts_until_the_file_changes_on_either_side(repo: Repo) -> None:
+    text = f"{GATE_TEST}\n# end\n"
+    repo.commit({TEST_FILE: text})
     first = digest_of(repo, TEST_FILE)
+
+    repo.git("checkout", "-q", "main")
+    repo.commit({"app/other.py": "x = 1\n"})
+    repo.git("checkout", "-q", "work")
+    assert digest_of(repo, TEST_FILE) == first
+
+    (repo.path / TEST_FILE).chmod(0o755)
+    repo.commit({})
+    executable = digest_of(repo, TEST_FILE)
 
     repo.git("checkout", "-q", "main")
     repo.commit({TEST_FILE: f"# start\n{GATE_TEST}"})
     repo.git("checkout", "-q", "work")
-    assert digest_of(repo, TEST_FILE) == first
-
-    repo.commit({TEST_FILE: f"{GATE_TEST}\n# other end\n"})
-    assert digest_of(repo, TEST_FILE) != first
-
-
-def test_a_digest_tells_files_that_are_not_text_apart(repo: Repo) -> None:
-    seen = set()
-    for data in (b"\xff\n", b"\xfe\n", b"\0\xff", b"\0\xfe"):
-        (repo.path / "tests/data.bin").write_bytes(data)
-        repo.commit({})
-        seen.add(digest_of(repo, "tests/data.bin"))
-
-    assert len(seen) == 4
+    assert len({first, executable, digest_of(repo, TEST_FILE)}) == 3
 
 
 def row(number: int, mark: str, data: object, **more: str) -> dict[str, object]:
@@ -259,14 +257,28 @@ def test_the_third_dispute_is_refused() -> None:
     assert weigh(*rows[1:]).accepted == frozenset(FILES.items())
 
 
-def test_the_comments_that_the_grader_prints_are_the_ones_it_reads() -> None:
-    bodies = [rulings.dispute_text(FILES), rulings.ruling_text()]
-    rows = [{**dispute(number), "body": body} for number, body in enumerate(bodies)]
+def test_the_printed_comments_count_when_somebody_fills_them_in() -> None:
+    disputed = rulings.dispute_text(FILES).replace("<your agent name>", "lane-b")
+    ruled = rulings.ruling_text().replace("<comment id, a number>", "1")
+    ruled = ruled.replace("accept or reject", "accept")
 
-    found = rulings.read_comments(rows)
+    found = weigh({**dispute(1), "body": disputed}, {**dispute(2), "body": ruled})
 
-    assert [item.kind for item in found] == [rulings.DISPUTE, rulings.RULING]
-    assert found[0].data["files"] == FILES
+    assert found == (frozenset(FILES.items()), 0)
+
+
+def test_the_comments_come_from_the_project_that_ci_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, ...]] = []
+
+    def answer(*args: str) -> str:
+        seen.append(args)
+        return f"{json.dumps(dispute(1))}\n\n{json.dumps(ruling(2, 1))}\n"
+
+    monkeypatch.setattr(rulings, "gh", answer)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/project")
+
+    assert rulings.fetch(7).accepted == frozenset(FILES.items())
+    assert "repos/owner/project/issues/7/comments?per_page=100" in seen[0]
 
 
 def case(name: str, inner: str = "", group: str = "tests.test_a") -> str:
@@ -283,7 +295,7 @@ def test_a_report_keeps_the_worst_result_of_a_case(tmp_path: Path) -> None:
     ]
     report.write_text(f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>")
 
-    assert run.read_results(report) == {
+    assert run.read_results(report, ["tests/test_a.py"]) == {
         ("tests/test_a.py", "test_one"): {"": "failed"},
         ("tests/test_a.py", "TestB::test_two"): {"a]": "skipped", "b]": "passed"},
     }
@@ -295,7 +307,7 @@ def test_a_report_that_is_not_readable_has_no_results(tmp_path: Path, text: str 
     if text is not None:
         report.write_text(text)
 
-    assert run.read_results(report) == {}
+    assert run.read_results(report, []) == {}
 
 
 def test_a_skipped_or_missing_test_is_broken() -> None:
@@ -307,6 +319,17 @@ def test_a_skipped_or_missing_test_is_broken() -> None:
 
     assert found.broken == {skipped: "skipped", gone: "gives no result"}
     assert found.silent == ["tests/test_b.py"]
+
+
+def test_a_problem_of_an_unknown_file_counts_against_each_touched_one() -> None:
+    plan = files.Plan()
+    plan.run["tests/test_a.py"].add("tests/test_a.py")
+    plan.run["tests/test_b.py"].add("tests/helper.py")
+    broken = {run.Test("tests/unknown.py", "test_x"): "failed"}
+
+    run.blame(plan, run.Comparison(broken, [], [], []))
+
+    assert set(plan.reasons) == {"tests/test_a.py", "tests/helper.py"}
 
 
 @pytest.mark.parametrize("npm", [None, "/bin/npm"])
