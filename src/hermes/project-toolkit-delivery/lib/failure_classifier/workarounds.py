@@ -125,7 +125,8 @@ def _shell_word_rule(name: str, stops: str) -> _EscapedTextRule:
         # its last quote does not open a word there.
         re.compile(
             r"\"(?:[^\"\\\n]|\\[\s\S])*\"|\"(?:[^\"\\]|\\[\s\S])*\"(?!(?<!\w\")\w)"
-            r"|'[^'\n]*'|'[^']*'(?!(?<!\w')\w)|[\"'](?:[^\"'\\\n]|\\[\s\S])*$|\\[\s\S]",
+            r"|\"(?:[^\"\\\n]|\\[\s\S])*$"
+            r"|'[^'\n]*'|'[^']*'(?!(?<!\w')\w)|'[^'\n]*$|\\[\s\S]",
             re.MULTILINE,
         ),
     )
