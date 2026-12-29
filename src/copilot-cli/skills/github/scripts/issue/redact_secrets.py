@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# taste-lint: ignore file-size. Two skills ship this file as one standalone copy, so a
+# second module would need its own copy and parity test in each of them.
 """Redact secret/PII token shapes from free-text before it is emitted.
 
 Issue #1975 / REQ-008 Sec F4 (CWE-209 information disclosure, CWE-532 sensitive
