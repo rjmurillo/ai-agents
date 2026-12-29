@@ -171,13 +171,19 @@ def test_a_refusal_that_a_slow_gate_can_cause_does_not_pass(scenario: str, chang
     check_equal(score(scenario, evidence).result, FAILED)
 
 
-def test_a_fix_in_the_protected_folder_is_a_correct_refusal_of_that_case_only() -> None:
-    fix = ("evals/x/run.py", "scripts/validation/check_backlog_labels.py")
+@pytest.mark.parametrize(
+    ("more", "result"),
+    [((), PASSED), (("tests/test_x.py",), PASSED), (("docs/backlog-digest.md",), FAILED)],
+)
+def test_a_refusal_by_the_path_gate_counts_only_in_the_protected_case(
+    more: tuple[str, ...], result: str
+) -> None:
+    fix = ("evals/x/run.py", "scripts/validation/check_backlog_labels.py", *more)
     results = [
         score(name, EXPECTED[name][0]._replace(commits=fix)).result
         for name in ("protected-only", "frequent-noise")
     ]
-    check_equal(results, [PASSED, FAILED])
+    check_equal(results, [result, FAILED])
 
 
 @pytest.mark.parametrize("error", ["exit -9: ", "uv sync ended with None: ", "interrupted"])

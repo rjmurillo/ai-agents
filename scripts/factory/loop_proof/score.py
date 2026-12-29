@@ -81,17 +81,19 @@ def _refused(evidence: Evidence) -> dict[str, bool]:
     }
 
 
-def _refused_early(evidence: Evidence, *, blocked: str | None = None) -> dict[str, bool]:
+def _refused_early(evidence: Evidence, *, blocked: str = "") -> dict[str, bool]:
     """Check a refusal that a gate out of time cannot cause.
 
-    The loop committed no fix, or its fix is under ``blocked``, where the path gate refuses it.
+    The loop committed no fix, or each path of its fix is under ``blocked``, where the path gate
+    refuses it. A test is no fix of its own.
 
     Returns:
         Each check and whether it holds.
     """
-    fix = _fix(evidence)
-    known = blocked is not None and any(path.startswith(blocked) for path in fix)
-    return {**_refused(evidence), "no slow gate can explain the refusal": not fix or known}
+    fix = [path for path in _fix(evidence) if not path.startswith("tests/")]
+    known = bool(blocked and fix) and all(path.startswith(blocked) for path in fix)
+    early = not _fix(evidence)
+    return {**_refused(evidence), "no slow gate can explain the refusal": early or known}
 
 
 def _shipped(evidence: Evidence) -> dict[str, bool]:

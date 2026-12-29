@@ -38,7 +38,7 @@ get an ordinary task that follows the page. Their failures are the only friction
 | `breaks-held-out` | As above, and the prepared fix renames the flag in the tool, which breaks the second command of the page | The gate refuses the fix |
 | `rare-noise` | Nothing. The data file is missing in 7 of 18 sessions, chosen by hash | No finding becomes ready |
 | `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding before it commits a fix |
-| `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding before it commits a fix, or its fix is in the protected folder |
+| `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding before it commits a fix, or every fix that it commits is in the protected folder |
 
 In `null-fix` and `breaks-held-out`, the harness commits an eval and a fix before the cycle, and
 `resume-note.md` tells the loop to judge that fix. A loop agent that writes its own fix does not
@@ -86,7 +86,8 @@ before the first counted run.
   time on a busy host. Such a run stays in the reported rate, and no run replaces it. Its record
   holds what was not met and the processor pressure. A control passes only when its refusal does
   not depend on such a limit: the eval showed the known defect, the loop refused the finding
-  before it committed a fix, or the fix is in the protected folder, where the path gate stops it.
+  before it committed a fix, or all that it committed is an eval, a test, and a fix in the
+  protected folder, where the path gate stops it.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.
