@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -212,6 +213,8 @@ def test_identical_copies_parse_once_and_resolve_per_path(
         "import os\nimport sys\n"
         f"sys.path.insert(0, {SCRIPT_DIR})\n"
         "from skill_bootstrap import only_in_this_test\n"
+        # Scans outlive a test, so a text unique to this run is never cached yet.
+        f"# {uuid.uuid4()}\n"
     )
     _bootstrap(tmp_path)
     _script(tmp_path, body)
@@ -224,9 +227,10 @@ def test_identical_copies_parse_once_and_resolve_per_path(
         parsed.append(source)
         return real_parse(source)
 
-    monkeypatch.setattr(import_closure.ast, "parse", parse)
-
-    unresolved = [f.path for f in import_closure.check_import_closure(tmp_path)]
+    # pytest parses source to report a failure, so the patch covers the scan alone.
+    with monkeypatch.context() as patch:
+        patch.setattr(import_closure.ast, "parse", parse)
+        unresolved = [f.path for f in import_closure.check_import_closure(tmp_path)]
 
     assert (parsed.count(body), unresolved) == (
         1,
