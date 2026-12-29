@@ -207,7 +207,7 @@ _QUIET = {
     "wc",
     "}",
 }
-_PULL_COMMAND = re.compile(r"^pr |^api .{0,400}(?:/pulls\b|graphql)|^search prs\b")
+_PULL_COMMAND = re.compile(r"^pr |^api .{0,400}/pulls\b|^search prs\b")
 _PULL_SCRIPT = re.compile(r"(?:^|_)prs?_.{0,80}\.py$|_prs?\.py$")
 _ANY_GIT = {"--no-pager", "-C", "-c"}
 _FILE_ROWS = {"--name-only", "--name-status", "--numstat", "--quiet", "--shortstat", "--stat"}
@@ -323,8 +323,10 @@ def has_pattern_flag(segment: Segment) -> bool:
 
 # Whether the segment asks GitHub about pull requests, or changes one.
 def reads_pulls(segment: Segment) -> bool:
-    words = " ".join(segment.argv[1:4])
+    words = " ".join(segment.argv[1:])
     known = segment.program == "gh" and _PULL_COMMAND.search(words) is not None
+    if segment.argv[1:3] == ["api", "graphql"]:
+        known = "pullRequest" in words and "issue" not in words
     return known or _PULL_SCRIPT.search(segment.program) is not None
 
 

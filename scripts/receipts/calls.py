@@ -115,8 +115,17 @@ class CallFacts:
         """
         if self.reads_text:
             return len(self._shown_files) <= 1
-        named = {target for segment in self.segments for target in _targets(segment)}
+        return self._shows_only([*self.test_segments, *self.build_segments])
+
+    @property
+    def shows_deploy(self) -> bool:
+        """Whether a deploy line can only come from the runs of this call."""
         runs = [*self.test_segments, *self.build_segments, *self.deploy_segments]
+        return not self.reads_text and self._shows_only(runs)
+
+    # Whether no command except ``runs`` can print a result line.
+    def _shows_only(self, runs: list[shell.Segment]) -> bool:
+        named = {target for segment in self.segments for target in _targets(segment)}
         quiet = all(commands.shows_no_result(s) for s in self.segments if s not in runs)
         return quiet and self._shown_files <= self.written_files | named
 

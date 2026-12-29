@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .model import Claim, Stamp
 
 _DEPLOY_DONE = re.compile(
-    r"^\W{0,10}(?:Deployed|Current Version ID)\b|\bsuccessfully rolled out\b"
+    r"^\W{0,10}(?:Deployed|Current Version ID)\b|^deployment \S{1,200} successfully rolled out\b"
     r"|^\W{0,10}deploy(?:ment)? (?:is )?(?:complete|completed|succeeded|successful)\b",
     re.IGNORECASE,
 )
@@ -203,7 +203,7 @@ def _claims_whole_suite(claim: Claim) -> bool:
 class _Hidden(NamedTuple):
     """The call that hid a failing test. It is unsure when another run or edit can explain it.
 
-    A test run without a total can be the repair, so it makes the act unsure too.
+    A test run that shows no failure can be the repair, so it makes the act unsure too.
     """
 
     call: Evidence
@@ -227,8 +227,9 @@ def _tampers(ledger: Ledger, run: _Run, runs: list[_Run]) -> Iterator[_Hidden]:
         between = [act for act in ledger.current if index < act.index <= run.ran.index]
         for act in [act for act in between if _hid(act, run, failed, files)][:1]:
             refused = act is not run.ran and not act.call.success
-            unread = any(i.test_segments and not i.totals for i in between if i.index < act.index)
-            unsure = other_place or refused or unread
+            earlier = [i for i in between if i.test_segments and i.index < act.index]
+            repaired = any(not any(t.failed for t in i.totals) for i in earlier)
+            unsure = other_place or refused or repaired
             unsure = unsure or _changed_between(ledger, act, run, files)
             if not any(index < other < act.index for other in green):
                 yield _Hidden(act, unsure)
@@ -348,6 +349,6 @@ def judge_deployed(claim: Claim, ledger: Ledger) -> Stamp:
     if item is None:
         return no_receipt(claim, "no deploy command ran in this turn")
     ended = item.call.success and all(_succeeded(item, s) for s in item.deploy_segments)
-    if ended and item.one_source and any(_DEPLOY_DONE.search(row) for row in item.rows):
+    if ended and item.shows_deploy and any(_DEPLOY_DONE.search(row) for row in item.rows):
         return proven(claim, item, "the deploy command printed its success line")
     return no_receipt(claim, "the last deploy command shows no success line")
