@@ -376,7 +376,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(plan_report(scenarios, texts, args), indent=2))
         return EXIT_OK
     if not args.use_stored_login:
-        message = f"--live needs --use-stored-login (bills to the stored {args.harness} login)"
+        payer = f"stored {args.harness} login"
+        if args.harness == "claude":
+            payer += ", or the gateway when its base URL and auth token are both exported"
+        message = f"--live needs --use-stored-login (bills to the {payer})"
         print(f"error: {message}", file=sys.stderr)
         return EXIT_AUTH
     if shutil.which(args.harness) is None:
@@ -387,8 +390,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except GatewayUnusableError:
         # The gateway check already printed the cause.
         return EXIT_HARNESS_FAILURE
-    except LiveRunError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (DurableOutcomeError, LiveRunError) as exc:
+        # The text can name a model or a tool that the agent's stream reported.
+        print(f"error: {redaction.redact_gateway_secrets(str(exc))}", file=sys.stderr)
         return EXIT_HARNESS_FAILURE
 
 

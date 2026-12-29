@@ -12,8 +12,9 @@ gateway, never an API key. `claude_routing_env` starts from
 Bedrock, Vertex, and Foundry switches. It forwards `ANTHROPIC_BASE_URL` and
 `ANTHROPIC_AUTH_TOKEN` only as a pair, and each row's `transport` block then
 names the gateway. The stream is the second check: the `system/init` event
-carries `apiKeySource`, which read `none` on every subscription run and on a
-gateway run (2026-12-28). Any other value, or a stream with no init event, is a harness
+carries `apiKeySource`, which read `none` on every subscription run. It also read
+`none` on a gateway run of claude 2.1.358 (2026-12-28); no gateway run of the pinned
+2.1.309 is recorded. Any other value, or a stream with no init event, is a harness
 failure, so an API-billed run is never scored as a pass. The login lives under
 `HOME`, so `HOME` stays in the environment. Nothing here reads, copies, or links
 a credential file.
@@ -232,7 +233,7 @@ def _failure(init: Mapping[str, Any] | None, result: Mapping[str, Any] | None, s
     if source != SUBSCRIPTION_KEY_SOURCE:
         return (
             f"billing guard: init apiKeySource is {source!r}, expected "
-            f"{SUBSCRIPTION_KEY_SOURCE!r} (subscription login)"
+            f"{SUBSCRIPTION_KEY_SOURCE!r} (subscription login or gateway)"
         )
     if IGNORED_EFFORT_WARNING in stderr:
         return f"effort not applied: {clean_detail(stderr)}"

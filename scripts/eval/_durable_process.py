@@ -127,7 +127,8 @@ def claude_env() -> dict[str, str]:
 def claude_child_env() -> dict[str, str]:
     """`claude_env`, plus the gateway pair when the operator exported both halves.
 
-    With the pair, the gateway decides who pays, as in the `claude-cli` cell. A
+    With the pair, the gateway decides who pays, as in the `claude-cli` cell. The
+    child then also gets an exported `ANTHROPIC_CUSTOM_HEADERS`. A
     base URL or an auth token alone stays stripped: the login must not go to
     that host. The rest of the allowlist does not change, so the child gets no
     proxy. The step and the setting names are kept for `transport_record`.

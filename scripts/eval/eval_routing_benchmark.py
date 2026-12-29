@@ -188,9 +188,9 @@ def _run_live(
     as `NOT_RUN` with the reason. A usage-limit or credit-exhaustion failure stops
     the run the same way: spending ends, every remaining row is `NOT_RUN` with the
     limit as the reason, and the exit is nonzero. A Claude gateway that is down
-    stops it too. Nothing is substituted for a row
-    that did not run. A version stop's exit code (2 drift, 3 probe failure) wins
-    over a limit stop and a row failure.
+    at the first check stops it too; the check runs once per process. Nothing is
+    substituted for a row that did not run. A version stop's exit code (2 drift, 3
+    probe failure) wins over a limit stop and a row failure.
     """
     failed = False
     stop: str | None = None

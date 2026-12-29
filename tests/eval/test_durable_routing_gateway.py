@@ -119,7 +119,12 @@ def test_the_check_is_direct_because_the_child_has_no_proxy(
 
 
 def _durable_run(
-    monkeypatch: pytest.MonkeyPatch, out: Path, *, leak: bool = False, subtype: str = "success"
+    monkeypatch: pytest.MonkeyPatch,
+    out: Path,
+    *,
+    leak: bool = False,
+    subtype: str = "success",
+    harness: str = "claude",
 ) -> tuple[int, list[dict[str, str]]]:
     """Run the CLI over one task.
 
@@ -148,10 +153,12 @@ def _durable_run(
         return done
 
     real = durable_cli.run_experiment
-    monkeypatch.setattr(durable_cli.shutil, "which", lambda _name: "/fake/claude")
+    monkeypatch.setattr(durable_cli.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(durable_cli, "_codex_version", lambda: "1")
     monkeypatch.setattr(durable_cli, "load_corpus", lambda _root: [scenario])
     monkeypatch.setattr(durable_cli, "run_experiment", lambda *a, **k: real(*a, runner=runner, **k))
-    return durable_cli.main(["--live", "--use-stored-login", "--output-dir", str(out)]), envs
+    argv = ["--live", "--use-stored-login", "--harness", harness, "--output-dir", str(out)]
+    return durable_cli.main(argv), envs
 
 
 def test_a_durable_run_records_its_gateway(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -381,6 +388,8 @@ def _with_headers(headers: str) -> dict[str, str]:
         ({"ANTHROPIC_AUTH_TOKEN": "tok/en\U0001f511&key"}, r"tok%2Fen\ud83d\udd11\u0026key"),
         ({"ANTHROPIC_AUTH_TOKEN": r"new\token\key"}, r"new\token\key new\\token\\key"),
         ({"ANTHROPIC_AUTH_TOKEN": r"new%41token\key"}, r"new%41token\\key"),
+        ({"ANTHROPIC_AUTH_TOKEN": r"C:\new-token-value"}, r"C:\new-token-value"),
+        ({"ANTHROPIC_AUTH_TOKEN": "100%abcdef-token-1"}, "100%abcdef-token-1"),
     ],
 )
 def test_each_form_of_a_gateway_secret_is_removed(env: dict[str, str], leaked: str) -> None:
@@ -425,6 +434,9 @@ def test_text_without_a_secret_is_kept() -> None:
 
     expect_equal(redaction.redact_gateway_secrets(text, env), text)
     expect_equal(redaction.redact_gateway_secrets(text, {}), text)
+    # A token that looks percent-encoded is a literal, so its decoded form stays.
+    literal = {"ANTHROPIC_AUTH_TOKEN": "%41%42%43"}
+    expect_equal(redaction.redact_gateway_secrets("xx ABC yy", literal), "xx ABC yy")
 
 
 def test_a_hub_error_in_a_durable_summary_loses_the_token(
@@ -435,5 +447,37 @@ def test_a_hub_error_in_a_durable_summary_loses_the_token(
     _durable_run(monkeypatch, tmp_path, leak=True, subtype=f"error_{GATEWAY_TOKEN}")
 
     printed = capsys.readouterr().out
-    expect("error_[redacted]" in printed, '"error_[redacted]" is missing from printed')
-    expect(GATEWAY_TOKEN not in printed, "GATEWAY_TOKEN is in printed")
+    saved = (tmp_path / "run-summary.json").read_text(encoding="utf-8")
+    for text in (printed, saved):
+        expect("error_[redacted]" in text, '"error_[redacted]" is missing from the summary')
+        expect(GATEWAY_TOKEN not in text, "GATEWAY_TOKEN is in the summary")
+
+
+def test_a_refused_durable_report_does_not_print_the_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export_gateway(monkeypatch)
+
+    def refuse(_records: list) -> None:
+        raise durable_cli.DurableOutcomeError(f"different configurations: {GATEWAY_TOKEN}")
+
+    monkeypatch.setattr(durable_cli, "build_report", refuse)
+
+    code, _ = _durable_run(monkeypatch, tmp_path)
+
+    expect_equal(code, durable_cli.EXIT_HARNESS_FAILURE)
+    printed = capsys.readouterr().err
+    expect("different configurations: [redacted]" in printed, "the cause is missing from stderr")
+    expect(GATEWAY_TOKEN not in printed, "GATEWAY_TOKEN is in stderr")
+
+
+def test_a_codex_durable_run_writes_no_transport(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    export_gateway(monkeypatch)
+
+    _durable_run(monkeypatch, tmp_path, harness="codex")
+
+    summary = json.loads((tmp_path / "run-summary.json").read_text(encoding="utf-8"))
+    expect_equal(summary["harness"], "codex")
+    expect("transport" not in summary, "a Codex run wrote a transport block")

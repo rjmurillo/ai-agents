@@ -64,8 +64,8 @@ def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
         url = urlsplit(raw)
     except ValueError:
         return [*parts, raw]
-    # A path can hold a key. A short segment can be a plain word, so take the
-    # whole path and each long segment.
+    # A path can hold a key. A short segment can be a plain word, so take each
+    # long segment, and the whole path when it is long enough to be a secret.
     hidden = [url.path.rstrip("/"), url.username or "", url.password or "", url.query]
     hidden += [part for part in url.path.split("/") if len(part) >= _KEY_SEGMENT_LENGTH]
     hidden += [part.partition("=")[2] if "=" in part else part for part in url.query.split("&")]

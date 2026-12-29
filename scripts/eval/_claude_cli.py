@@ -55,7 +55,7 @@ injected next to it. The gateway decides which account pays, so a `gateway`
 run is not a direct subscription run: `endpoint_host` names the host it
 reached, and a runner that writes a `transport` block records it through
 `eval_transport.record`. Neither the token nor the URL path is recorded.
-`_claude_gateway` owns the pair. `gateway_check` stops the run in seconds when
+`_claude_gateway` owns the pair. `gateway_check` fails each call in seconds when
 the gateway does not answer.
 
 The base URL and the auth token reach the child only as a pair. A base URL

@@ -92,8 +92,8 @@ _SANDBOX_LABEL = {
     "claude": routing_claude.CLAUDE_SANDBOX_LABEL,
 }
 #: Harnesses that run on the operator's own stored login, so the operator must opt in
-#: with `real_home`. Claude has no other mode: its billing guard needs the subscription
-#: login, and an API key in the environment is removed, never used.
+#: with `real_home`. Claude has no other mode: it bills the subscription login, or the
+#: gateway when its pair is exported. An API key in the environment is removed, never used.
 _STORED_LOGIN_HARNESSES = frozenset({"codex", "claude"})
 
 VERSION_PROBE_TIMEOUT_SECONDS = 15.0
@@ -322,7 +322,7 @@ class LiveBackend:
     ) -> None:
         credential_names(harness)
         if harness == "claude" and not real_home:
-            raise LiveGateError("claude runs on the stored subscription login: pass real_home")
+            raise LiveGateError("claude runs on the stored login or the gateway: pass real_home")
         self._real_home = real_home and harness in _STORED_LOGIN_HARNESSES
         self._budget = budget
         self._harness = harness
