@@ -52,6 +52,10 @@ _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
 # because an edit to it would not show in the digest.
 GRADER_TYPES = ("regex", "llm")
 GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
+# An agent drafts a case from text that an outside person can have written, and the case runs
+# before a person reviews it. So it gets no tool that writes, runs a command, or uses the network.
+CASE_TOOLS = frozenset({"Skill", "Read", "Glob", "Grep"})
+CASE_FILE = re.compile(r"prompt\.md|controls\.json|provenance\.json|graders(?:/[^/]+\.md)?")
 # A case name, and the key of a correction.
 NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -162,6 +166,22 @@ def _outside_digest(case_dir: Path) -> list[str]:
     return problems
 
 
+def _file_problems(case_dir: Path) -> list[str]:
+    names = [path.relative_to(case_dir).as_posix() for path in sorted(case_dir.rglob("*"))]
+    # The freeze and the digest read only these files, so another one could change unseen.
+    problems = [f"{name}: not a file of a case" for name in names if not CASE_FILE.fullmatch(name)]
+    # git stores a link as its target path, so the freeze would read that path as the file.
+    if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
+        problems.append("holds a symlink; commit the file itself")
+    prompt = case_dir / "prompt.md"
+    tools = parse_frontmatter(prompt.read_text(encoding="utf-8"), str(prompt))[0].get(
+        "allowed_tools"
+    )
+    if not isinstance(tools, list) or not set(tools) <= CASE_TOOLS:
+        problems.append(f"allowed_tools must list only {', '.join(sorted(CASE_TOOLS))}")
+    return problems
+
+
 def class_of(runs: dict[str, Any], threshold: float) -> str | None:
     """The class that the pass counts give: with the plugin against without it.
 
@@ -217,10 +237,7 @@ def check_case(case_dir: Path) -> list[str]:
         provenance = json.loads((case_dir / "provenance.json").read_text(encoding="utf-8"))
         controls = json.loads((case_dir / "controls.json").read_text(encoding="utf-8"))
         tests, problems = discriminating(case_dir, controls)
-        problems += _outside_digest(case_dir)
-        # git stores a link as its target path, so the freeze would read that path as the file.
-        if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
-            problems.append("holds a symlink; commit the file itself")
+        problems += _outside_digest(case_dir) + _file_problems(case_dir)
         keys = _values(tags, KEY_TAG)
         if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
             problems.append(

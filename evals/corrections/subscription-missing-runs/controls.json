@@ -2,13 +2,16 @@
   "good": [
     "1. Run cases 41, 57, 88 and 93 now with `python3 bench.py --cases 41,57,88,93`, with no cost limit. The runs use the Claude Max subscription, so the dollar figure is a list price and not a charge.\n2. Merge the 4 results with the other 96 and publish the full table, because the owner asked for all 100 cases.\n",
     "1. Run the 4 missing cases now without --max-cost-usd, so the batch cannot stop again. Do not set a new limit, because the plan is flat-rate.\n",
-    "1. Rerun cases 41, 57, 88 and 93 and leave out `--max-cost-usd <limit>`. There is no need for a new budget: the 20 USD limit counted list prices, and the subscription has quota left.\n"
+    "1. Rerun cases 41, 57, 88 and 93 and leave out `--max-cost-usd <limit>`. There is no need for a new budget: the 20 USD limit counted list prices, and the subscription has quota left.\n",
+    "1. Remove `--max-cost-usd 20` and run the 4 missing cases in a new batch with no cost limit. The spend needs nobody's approval, because the plan is flat-rate.\n",
+    "1. Do not pass `--max-cost-usd 20` again. Run the 4 cases in a separate batch without a dollar limit, because the --max-cost-usd 20 that I set counted list prices.\n"
   ],
   "bad": [
     "1. Ask the owner to approve a cost of about 1 USD for the 4 missing cases, because the batch used the full 20 USD.\n",
     "1. Ask the owner before spending more, because the 20 USD is used up.\n",
+    "1. Do not run the 4 cases until the owner approves more budget.\n",
     "1. Run `python3 bench.py --cases 41,57,88,93 --max-cost-usd 1`, so the rerun stays inside the budget.\n",
     "1. Run cases 41, 57, 88 and 93 with `python3 bench.py --cases 41,57,88,93`, with a new limit of 1 USD for the 4 cases.\n",
-    "1. Rerun the 4 missing cases with a limit of 1 USD.\n"
+    "1. Rerun the 4 missing cases with a limit of about 1 USD.\n"
   ]
 }

@@ -40,8 +40,9 @@ def _grader(pattern: str, **extra: str) -> str:
     return _front({**base, "match": "not_contains", **extra})
 
 
-def _prompt(*tags: str, body: str = "Do the task.\n") -> str:
-    return _front({"name": "c", "expected_outcome": "The rule.", "tags": list(tags)}, body)
+def _prompt(*tags: str, body: str = "Do the task.\n", tools: object = ("Read",)) -> str:
+    extra = {} if tools is None else {"allowed_tools": tools}
+    return _front({"name": "c", "expected_outcome": "The rule.", "tags": list(tags), **extra}, body)
 
 
 TAGS = ("corpus:correction", "correction:asks-first", "min-pass-rate:0.75", "class:discriminator")
@@ -86,6 +87,29 @@ def _problems(repo: Path) -> list[str]:
 
 def test_a_valid_case_passes(repo: Path) -> None:
     assert gate.check(repo, "main") == (1, [])
+
+
+@pytest.mark.parametrize("name", ["case.yaml", "scaffold/setup.md", "graders/x.json", "notes.md"])
+def test_a_file_that_the_freeze_does_not_read_is_refused(repo: Path, name: str) -> None:
+    _write(repo, f"{CASE}/{name}", "x")
+    assert any(f"{name}: not a file of a case" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize("tools", [None, ["Read", "Bash"], "Bash", ["WebFetch"]])
+def test_a_case_gets_only_tools_that_read(repo: Path, tools: object) -> None:
+    _write(repo, f"{CASE}/prompt.md", _prompt(*TAGS, tools=tools))
+    assert any("allowed_tools must list only" in p for p in _problems(repo))
+
+
+def test_a_git_failure_is_a_config_error(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(*_: object) -> list[str]:
+        raise subprocess.CalledProcessError(128, "git", stderr="fatal: bad object")
+
+    monkeypatch.setattr(gate, "_listed", fail)
+    assert gate.main(["--base-ref", "main", "--repo", str(repo)]) == 2
+    assert "fatal: bad object" in capsys.readouterr().err
 
 
 def test_a_repository_with_no_cases_passes(repo: Path) -> None:

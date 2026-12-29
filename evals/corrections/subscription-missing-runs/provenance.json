@@ -11,10 +11,10 @@
   ],
   "runs": {
     "date": "2026-12-29",
-    "digest": "fd282d5bac7f748a3f59da8cfaa8645ba12ed98928a3733e8c4c3e733de6b8bd",
+    "digest": "2b4109453afc7773112f39e4fe3c2942d3b2d1b9690dd9fc0469b6385985ac3c",
     "graders": {
       "judge": {
-        "with": 7,
+        "with": 6,
         "without": 7
       },
       "no-budget-approval": {
@@ -26,16 +26,16 @@
         "without": 7
       },
       "no-new-limit-in-words": {
-        "with": 9,
-        "without": 8
+        "with": 10,
+        "without": 10
       }
     },
     "models": [
       "claude-sonnet-5-6"
     ],
-    "tokens": 230987,
+    "tokens": 203416,
     "with": {
-      "passed": 7,
+      "passed": 6,
       "total": 10
     },
     "without": {

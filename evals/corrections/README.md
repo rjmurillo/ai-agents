@@ -16,12 +16,14 @@ checkout can open the files. Do not point an optimizer at this tree, and do not 
 
 | File | Content |
 |---|---|
-| `prompt.md` | The task. `expected_outcome` states the rule. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
+| `prompt.md` | The task. `expected_outcome` states the rule. `allowed_tools`: only `Skill`, `Read`, `Glob`, `Grep`. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
 | `graders/*.md` | Two or more discriminating tests, and an optional LLM judge |
 | `controls.json` | `good`: a list of answers that keep the rule in different words. `bad`: a list of answers that each repeat the mistake in one way |
 | `provenance.json` | `sessions`: the id and date of each source session. `runs`: the output of the `runs` command |
 
 The runner, `run.py`, copies no `.json` file to the agent under test, so the agent cannot read the controls.
+
+A case holds no other file: the freeze and the digest read only these.
 
 ## Rules
 
@@ -53,6 +55,9 @@ The runner, `run.py`, copies no `.json` file to the agent under test, so the age
      --model claude-sonnet-5-6 --runs 10 --ablation with-without -j 4 --keep-temp
    ```
 
+   The runner exits 3 when a run failed a grader, so a `both-fail` case always ends that way. The
+   result is still good when the next command accepts it.
+
 3. Count the runs, and put the output in `provenance.json` as `runs`. Pass every result of the
    case, not only the best one. Its `digest` ties the runs to this task and these graders, so an
    edit to either needs new runs. So does a change to `max_turns` or `allowed_tools`, which the
@@ -78,7 +83,9 @@ A reviewer checks these, because the gate has no evidence for them:
 
 - **The counts.** The author reports `runs`. The gate checks its digest and its class, not the runs.
 - **The order.** The gate cannot see that `min-pass-rate` came before the first scored run.
-- **The noise.** Ten runs is a floor. When both arms pass 60 percent of the time in truth, ten runs
-  in each at a 0.75 threshold still read as `discriminator` about 14 percent of the time.
+- **The noise.** Ten runs is a floor. When the plugin changes nothing, ten runs in each arm at a
+  0.75 threshold still read as `discriminator` about 14 percent of the time for a true pass rate
+  of 60 percent, and about 25 percent of the time for a true rate near the threshold. Add runs
+  before you act on a class whose pass rate is that close.
 - **The overlap in real runs.** Rule 2 holds on the controls. Two graders can still fail the same
   real answers, so compare `runs.graders`.
