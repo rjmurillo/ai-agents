@@ -53,4 +53,4 @@ The lower D3 and D4 means in PR #7775 came from 3 runs per arm on a 5-point scal
 
 ## Cost
 
-10.25 USD at list price, from the 8 run rows in `evals/skills/ledger.jsonl`: 7.03 USD for the probe and the planned runs, 3.22 USD for the loaded runs. That is 0.25 USD over the limit of 10 USD in the plan. The host checks its limit against its own count, which leaves out the judge calls: 1.59 and 1.37 USD for the loaded arms, limit 1.60. The ledger adds the judge calls and has 1.70 and 1.52 USD.
+10.25 USD at list price, from the issue 7824 rows of 2026-12-28 in `evals/skills/ledger.jsonl`: 7.03 USD for the probe and the planned runs, 3.22 USD for the loaded runs. That is 0.25 USD over the limit of 10 USD in the plan. The host checks its limit against its own count, which leaves out the judge calls: 1.59 and 1.37 USD for the loaded arms, limit 1.60. The ledger adds the judge calls and has 1.70 and 1.52 USD.

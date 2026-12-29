@@ -36,7 +36,7 @@ LOAD_LINE = f"\nLoad the {SKILL} skill with the Skill tool before you answer.\n"
 def build_arm(repo: Path, work: Path, only: list[str] | None = None) -> Path:
     if not only or any(not case.startswith(f"{SKILL}/") for case in only):
         sys.exit(f"name each case: --only {SKILL}/<id>")
-    root = run.build_root(repo, work, only=only)
+    root: Path = run.build_root(repo, work, only=only)
     if ARM.startswith("old"):
         old = Path(os.environ["OLD_SKILL_FILE"]).read_bytes()
         folder = root / "skills" / SKILL
