@@ -247,8 +247,29 @@ def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -
     record = graded(repo)
 
     assert flag.exists()
-    assert "again" in record["runs"]
+    assert record["passed_on_rerun"] == ["tests/test_once.py::test_once"]
     assert (record["verdict"], record["broken"]) == ("pass", {})
+
+
+def test_a_rerun_without_results_clears_nothing(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
+    new, other = run.Test(TEST_FILE, "test_new"), run.Test(TEST_FILE, "test_other")
+    seen: list[run.Outcomes] = [
+        {new: {"NOTSET]": "skipped"}, other: {"": "passed"}},
+        {new: {"bad]": "failed"}, other: {"": "passed"}},
+        {},
+    ]
+    monkeypatch.setattr(run, "run_at", lambda *_, **__: (seen.pop(0), {"code": 0}))
+
+    record = graded(repo)
+
+    assert (record["broken"], record["passed_on_rerun"]) == (
+        {f"{TEST_FILE}::test_new": "failed"},
+        [],
+    )
+    assert set(record["needs_ruling"]) == {TEST_FILE}
 
 
 def test_a_head_behind_the_base_does_not_undo_the_base(repo: Repo) -> None:

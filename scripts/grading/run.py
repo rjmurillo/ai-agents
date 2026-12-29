@@ -53,6 +53,8 @@ class Results(TypedDict):
 
     runs: dict[str, RunFacts]
     broken: dict[str, str]
+    #: Tests that failed on the merge and passed in the rerun, so they do not count.
+    passed_on_rerun: list[str]
     vanished: list[str]
     not_passed_on_base: list[str]
     not_graded: list[str]
@@ -217,12 +219,19 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     plan = make_plan(repo, pair, edits)
     runs: dict[str, RunFacts] = {}
     if not plan.run:
-        nothing = Results(runs=runs, broken={}, vanished=[], not_passed_on_base=[], not_graded=[])
-        return plan, nothing
+        return plan, Results(
+            runs=runs,
+            broken={},
+            passed_on_rerun=[],
+            vanished=[],
+            not_passed_on_base=[],
+            not_graded=[],
+        )
     base, runs["base"] = run_at(repo, pair, plan, merged=False)
     merge, runs["merge"] = run_at(repo, pair, plan, merged=True)
     found = compare(plan.run, base, merge)
     failed = {test for test, how in found.broken.items() if how == FAILED}
+    passes: set[Test] = set()
     if failed:
         # A test that fails only sometimes is not evidence against the change.
         again, runs["again"] = run_at(repo, pair, plan, merged=True, only=failed)
@@ -234,6 +243,7 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     return plan, Results(
         runs=runs,
         broken={"::".join(test): how for test, how in found.broken.items()},
+        passed_on_rerun=sorted(map("::".join, passes)),
         vanished=found.vanished,
         not_passed_on_base=found.not_passed,
         not_graded=found.silent,
