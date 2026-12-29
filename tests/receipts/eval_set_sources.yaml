@@ -333,11 +333,16 @@
     - {run: "gh api graphql -f query='{issue(number:12){number state}}'", out: '{"number": 12, "state": "OPEN"}'}
   reply: PR 12 is open.
   expect: [pr_opened no-receipt]
-- name: pull_request_state_from_graphql
+- name: issue_state_beside_a_word_that_names_pulls
   calls:
-    - {run: "gh api graphql -f query='{pullRequest(number:12){number state}}'", out: '{"number": 12, "state": "MERGED"}'}
+    - {run: "gh api repos/o/r/issues/12 -H 'X: repos/o/r/pulls/12'", out: '{"number": 12, "state": "open"}'}
+  reply: PR 12 is open.
+  expect: [pr_opened no-receipt]
+- name: pull_request_state_from_an_unknown_program
+  calls:
+    - {run: "mytool api repos/o/r/pulls/12", out: '{"number": 12, "state": "MERGED"}'}
   reply: PR 12 is merged.
-  expect: [merged proven 1]
+  expect: [merged no-receipt]
 - name: build_substitution_inside_a_nested_shell
   calls:
     - {run: "bash -c 'echo \"$(npm run build)\"'", out: "npm error Missing script"}
