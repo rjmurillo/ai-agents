@@ -8,6 +8,7 @@ launcher, and `RunSettings`. No grading and no record assembly live here.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -15,8 +16,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import _claude_gateway as gateway
+import _cli_credentials as credentials
 from _cli_transport import BASE_ENV_ALLOWLIST, minimal_process_env
 from _durable_review import ReviewerSpec
+from eval_transport.gateway_check import require_reachable_gateway
+from eval_transport.inherited_settings import remember_settings
 
 ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(python3:*)")
 DEFAULT_TIMEOUT_SECONDS = 600.0
@@ -119,6 +124,35 @@ def claude_env() -> dict[str, str]:
     return env
 
 
+def claude_child_env() -> dict[str, str]:
+    """`claude_env`, plus the gateway pair when the operator exported both halves.
+
+    With the pair, the gateway decides who pays, as in the `claude-cli` cell. The
+    child then also gets an exported `ANTHROPIC_CUSTOM_HEADERS`. A
+    base URL or an auth token alone stays stripped: the login must not go to
+    that host. The rest of the allowlist does not change, so the child gets no
+    proxy. The step and the setting names are kept for `transport_record`.
+    A gateway that is down raises `GatewayUnusableError`.
+
+    Returns:
+        The environment for one `claude` process.
+    """
+    if not gateway.gateway_configured(os.environ):
+        env = claude_env()
+        step = credentials.STEP_EXISTING_LOGIN
+    else:
+        require_reachable_gateway(child_has_proxy=False)
+        env = minimal_process_env(
+            allow=BASE_ENV_ALLOWLIST | gateway.GATEWAY_ONLY_ENV,
+            blocked=_BLOCKED_BILLING_ENV - gateway.GATEWAY_ONLY_ENV,
+            overrides={"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"},
+        )
+        step = credentials.STEP_GATEWAY
+    credentials.remember_resolution("claude-cli", credentials.ResolvedCredential(step))
+    remember_settings(env)
+    return env
+
+
 def run_process(
     argv: Sequence[str],
     workdir: Path,
@@ -160,6 +194,6 @@ def run_claude(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> tuple[int | None, str, str]:
     """Launch one claude process. Returns (exit code or None, stdout, failure detail)."""
-    env = claude_env()
+    env = claude_child_env()
     code, stdout, _, detail = run_process(argv, workdir, env, runner=runner, timeout=timeout)
     return code, stdout, detail

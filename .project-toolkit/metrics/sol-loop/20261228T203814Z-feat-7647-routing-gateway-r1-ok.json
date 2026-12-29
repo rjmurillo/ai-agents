@@ -1,0 +1,64 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/7647-routing-gateway",
+  "completes": "20261228T203158Z-feat-7647-routing-gateway-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "c713a4e8d08f0236e327a2d0308edec3fe8b6021dcd3bda7a1a184388cdc5b5a",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The new allowlist also forwards `ANTHROPIC_CUSTOM_HEADERS`",
+        "file": "scripts/eval/_durable_process.py",
+        "fix": "Limit these two runners' allowlist addition to the requested pair.",
+        "id": "S3",
+        "line": 144,
+        "repro": "Export the gateway pair and an `X-Test` custom header, then inspect `claude_child_env()`",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A percent-encoded credential in the gateway URL query can reach routing JSONL and stderr",
+      "evidence": "4cdc39747; tests/eval/test_durable_routing_gateway.py (89 focused tests pass)",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "Collect raw and decoded query values for redaction before error details are truncated.",
+      "id": "S1",
+      "line": 128,
+      "outcome": "fixed",
+      "repro": "Set the base URL to `https://gateway.invalid/?key=fixture%2Fquery%2Bvalue` and mock a usage-limit response that echoes only the encoded value. Both outputs retain it",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Redacting fixed JSON keys can make benchmark results unreadable",
+      "evidence": "4cdc39747; tests/eval/test_durable_routing_gateway.py (89 focused tests pass)",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "Preserve schema keys and redact only free text and keys derived from child output.",
+      "id": "S2",
+      "line": 160,
+      "outcome": "fixed",
+      "repro": "Run a mocked Claude row with `ANTHROPIC_CUSTOM_HEADERS` set to `X-Eval-Field: scenario_id`. The writer renames `scenario_id` to `[redacted]`, and the routing verdict reader rejects the row",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "03633d2bf1efde604d98cb143d9b1be32a383d53",
+  "key": "feat/7647-routing-gateway",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T20:38:14Z",
+  "verdict": "CHANGES"
+}

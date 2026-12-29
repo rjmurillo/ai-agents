@@ -28,7 +28,7 @@ from urllib.request import (
     proxy_bypass,
 )
 
-from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host
+from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host, gateway_configured
 
 from eval_transport.endpoint_hosts import UNPARSEABLE_HOST
 
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "GatewayUnusableError",
+    "base_url_problem",
     "print_cause_once",
     "require_reachable_gateway",
     "usable_base_url",
@@ -50,6 +51,12 @@ PROBE_TIMEOUT_SECONDS = 5.0
 
 #: What a proxy sends when it refuses the call or the host behind it is silent.
 _PROXY_GOT_NO_ANSWER = frozenset({407, 502, 503, 504})
+
+#: What the operator reads when the base URL itself is wrong.
+_UNUSABLE_URL = (
+    f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
+    "https:// and name a host. Write a non-ASCII host in its xn-- form."
+)
 
 #: What stopped each base URL in this process, directly or through the proxy,
 #: with None for one that answered. A run asks each one once, so a hung hub
@@ -106,6 +113,20 @@ def usable_base_url(environ: Mapping[str, str]) -> bool:
     # `urlsplit` drops a tab or a newline without a word, so look at the raw text.
     # Node reads a backslash as a slash, so it would name another host.
     return parts.scheme in {"http", "https"} and re.search(r"[\s\\\x00-\x1f\x7f]", raw) is None
+
+
+def base_url_problem(environ: Mapping[str, str]) -> str | None:
+    """Find a gateway setting that no run can use, without a call to the gateway.
+
+    A runner asks this before its first call, so that it can exit 2 (config). A
+    gateway that does not answer is an external failure, exit 3.
+
+    Returns:
+        The message for the operator, or None when the URL is usable or the pair is not set.
+    """
+    if not gateway_configured(environ) or usable_base_url(environ):
+        return None
+    return _UNUSABLE_URL
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -235,10 +256,7 @@ def _gateway_problem(timeout: float, *, child_has_proxy: bool) -> str | None:
         The message for the operator, or None when the gateway can take a call.
     """
     if not usable_base_url(os.environ):
-        return (
-            f"{BASE_URL_ENV} is not a usable URL. It must start with http:// or "
-            "https:// and name a host. Write a non-ASCII host in its xn-- form."
-        )
+        return _UNUSABLE_URL
     shown = endpoint_host(os.environ)
     scheme = urlsplit(os.environ[BASE_URL_ENV].strip()).scheme
     proxies = getproxies_environment() if child_has_proxy else {}
