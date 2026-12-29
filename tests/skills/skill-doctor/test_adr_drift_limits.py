@@ -12,10 +12,12 @@ from types import SimpleNamespace
 import adr_checks
 import adr_drift
 import adr_history
+import adr_supersession
 import adr_text
 import pytest
 from adr_drift_helpers import kinds, run_cli, scan, seeded_repo, symlink_or_skip
 
+from tests.lib.expectations import expect
 from tests.step_meter import steps_in
 
 # About 40x the slowest measured case (0.26 s), so a loaded CI runner does not fail a
@@ -282,8 +284,8 @@ def test_the_link_step_bound_fails_when_each_path_run_rescans_the_line(unit):
 
 @pytest.mark.parametrize(
     "line",
-    ["[" * 200_000, "a" * 200_000, "[x](a" * 40_000, '[x](a "' * 30_000],
-    ids=["brackets", "path-run", "open-links", "open-titles"],
+    ["[" * 200_000, "a" * 200_000, "[x](a" * 40_000, '[x](a "' * 30_000, "[x](<a " * 30_000],
+    ids=["brackets", "path-run", "open-links", "open-titles", "open-angles"],
 )
 def test_link_and_path_parsing_is_linear_on_a_hostile_line(line):
     # Clock kept: a line of brackets, a path-like run and unclosed links stay linear. No count
@@ -348,7 +350,7 @@ def test_a_folder_whose_adrs_all_resolve_outside_it_suppresses_the_create_fix(tm
     ("pattern", "line"),
     [
         (adr_text.ADR_REF, "ADR-" + "0" * 200_000 + "x"),
-        (adr_checks.SUPERSEDED_BY_TEXT, "supersed" * 25_000),
+        (adr_supersession.SUPERSEDED_BY_TEXT, "supersed" * 25_000),
         (adr_history.VERB_THEN_ADR, "drop" * 12_500),
         (adr_history.ADR_THEN_VERB, "ADR-" + "0" * 200_000 + "x"),
     ],
@@ -473,3 +475,13 @@ def test_a_huge_bare_number_in_frontmatter_is_ignored_not_fatal(tmp_path, capsys
 
     assert code == 0, err
     assert out.is_file()
+
+
+def test_a_long_blank_run_in_a_status_heading_is_linear():
+    # Clock kept: the cost is inside one regex call. `\s*:?[\s#]*$` took 70 s on 40,000 blanks.
+    lines = ["Status: Accepted", "## status" + " " * 200_000 + "x", "Rejected"]
+    started = time.process_time()
+    status = adr_text.doc_status({}, lines, 0)
+
+    expect(status == "accepted", status)
+    expect(time.process_time() - started < LINEAR_SECONDS, "the heading scan is not linear")
