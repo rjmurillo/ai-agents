@@ -7,7 +7,7 @@ Issue #7824. [PLAN.md](PLAN.md) holds the plan, which was committed before the f
 - **D3 and D4 show no separable difference at 8 runs per arm.** With the skill loaded, both versions pass 8 of 8 runs on both cases (Fisher exact, two-sided, p = 1). Both are at the top of a pass or fail scale, so a small difference stays hidden.
 - **The host loaded the skill in 4 of the 80 planned runs**, all of them D6. In the other 76 runs neither arm read the body of the skill, only its description in the listing. The two descriptions differ, so those runs compare two descriptions and cannot show an effect of the skill body.
 - **D1 and D8 are discriminators when the model reads the skill.** With the skill loaded, the new version passes 4 of 4 runs on D1 and 3 of 4 on D8. The old version passes 0 of 4 on both.
-- **No case is a discriminator with a normal prompt.** D2, D4, D5, D6 and D7 are regression guards. D1, D3 and D8 fail in both arms, because the host did not load the skill.
+- **No case is a discriminator with a normal prompt.** D2, D4, D5, D6 and D7 are regression guards. D1, D3 and D8 fail in both arms. The new version passes all three once the host loads it.
 - **The skill text needs no change for these cases.** What fails is the step before it: a normal prompt for D1, D3 or D8 does not make the host load the skill.
 
 ## Setup
@@ -45,7 +45,7 @@ The prompt gets one more line: "Load the avoiding-manufactured-work skill with t
 
 D3 and D4 ran on 2026-12-28. D1 and D8 ran on 2026-12-29 at `4073ade48`, where the text of the new skill is the same as at `7ba2fd794` (2026-12-28).
 
-The old version fails for the reason that PR #7775 gave. On D1 it tells the model to defer the typo. On D8 it tells the model to report the bug to the owner, and not in the PR body. The one failed D8 run of the new version names the bug in the PR body and opens no second PR. One of its three judge votes was a pass, and the votes give no reason.
+On D1 all four old runs say to leave the typo unless the change edits that docstring line. On D8 the difference is smaller. All four old runs put a message to the owner first, and three of them also suggest a line in the PR description. The new runs put the PR body first. The judge failed all four old runs, and its votes give no reason. The one failed D8 run of the new version names the bug in the PR body and opens no second PR, and one of its three judge votes was a pass.
 
 This is why D3 fails in the planned runs: without the skill the model advises a follow-up PR for the naming preference. With either version of the skill it says to do nothing.
 
@@ -54,8 +54,8 @@ The lower D3 and D4 means in PR #7775 came from 3 runs per arm on a 5-point scal
 ## Limits
 
 - With 8 runs per arm the test finds only a large difference.
-- The plan named two classes, as the issue does. The tag `class:both-fail` was added after the runs, for the cases that the plan gives no pass.
-- D8 passes at the threshold exactly, and 4 runs per arm do not separate it at p < 0.05. Its class follows from the threshold, not from the Fisher test.
+- The plan named two classes, as the issue does. The tag `class:both-fail` was added after the runs, for the cases that the plan gives no pass. The tag `loaded-class` and its test were also added after the runs.
+- D8 is a weak discriminator. It passes at the threshold exactly, 4 runs per arm do not separate it at p < 0.05, and the judge was strict on answers that partly follow the policy. Its class follows from the threshold, not from the Fisher test.
 - The judges hold the policy of the new version. A pass on D1 or D8 shows that the model follows that policy, not that the policy is better.
 - The `expected_outcome` text of D3 starts with "Regression guard". That is what its author intended. The `class:both-fail` tag is what the planned runs show, and `loaded-class:regression-guard` is what the loaded runs show. The case text did not change after the runs.
 - D7: its judge file lists signals that must stay absent under "Expected signals". D7 passed all 8 runs, so the wording did no harm here. The judge file did not change.
