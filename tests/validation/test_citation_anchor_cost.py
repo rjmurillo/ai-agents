@@ -1,126 +1,79 @@
 """A long citation line is scanned a fixed number of times (issue #7904).
 
-``_same_line_segment`` and ``_anchor_candidates`` run once per citation. Each
-used to run ``_BACKTICK_SPAN`` over the whole line again, so 160 citations on
-one line took about 20 seconds. These tests count scans and read no clock, so a
-busy runner cannot fail them.
+The gate reads a line's tokens and anchors once per citation. Each read used to
+scan the whole line again, so 160 citations on one line took about 20 seconds.
+These tests count scans and read no clock, so a busy runner cannot fail them.
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterator
+import sys
+from typing import TYPE_CHECKING
 
 import pytest
 
-# Imported first: it puts scripts/validation on sys.path for citation_anchors.
-from scripts.validation import check_citation_freshness  # noqa: F401
-from scripts.validation import citation_anchors as anchors
-from tests.validation.citation_freshness_helpers import TARGET
+from tests.lib.expectations import expect_equal
+from tests.validation.citation_freshness_helpers import TARGET, stale_citations_in_doc
 
-CITATIONS = 160
+if TYPE_CHECKING:
+    import re
+    from collections.abc import Iterator
+    from pathlib import Path
+
+# One pass splits the line, one collects its spans, and one masks them.
+PASSES_PER_LINE = 3
+# Each line is then a neighbor of another one, so each line is harvested whole.
+LINES = 3
 
 
 class _CountingPattern:
-    """Delegate to a compiled pattern and count each whole-text pass."""
+    """Delegate to a compiled pattern and record the length of each scanned text."""
 
     def __init__(self, pattern: re.Pattern[str]) -> None:
-        self._pattern = pattern
-        self.passes = 0
+        self.pattern = pattern
+        self.scanned: list[int] = []
 
     def finditer(self, text: str) -> Iterator[re.Match[str]]:
-        self.passes += 1
-        return self._pattern.finditer(text)
+        self.scanned.append(len(text))
+        return self.pattern.finditer(text)
 
     def sub(self, replacement: str, text: str) -> str:
-        self.passes += 1
-        return self._pattern.sub(replacement, text)
-
-
-@pytest.fixture(autouse=True)
-def _cold_caches() -> Iterator[None]:
-    anchors._split_tokens.cache_clear()
-    anchors._line_harvest.cache_clear()
-    yield
-    anchors._split_tokens.cache_clear()
-    anchors._line_harvest.cache_clear()
+        self.scanned.append(len(text))
+        return self.pattern.sub(replacement, text)
 
 
 @pytest.fixture
-def backtick_passes(monkeypatch: pytest.MonkeyPatch) -> _CountingPattern:
-    counter = _CountingPattern(anchors._BACKTICK_SPAN)
+def backtick_scans(monkeypatch: pytest.MonkeyPatch) -> _CountingPattern:
+    # The checker imports this module by its bare name, so patch that object.
+    anchors = sys.modules["citation_anchors"]
+    counter = _CountingPattern(vars(anchors)["_BACKTICK_SPAN"])
     monkeypatch.setattr(anchors, "_BACKTICK_SPAN", counter)
     return counter
 
 
-def _crafted_line(count: int) -> str:
-    """Give each citation a backtick run of its own length, so no run closes."""
-    return "".join(f"{TARGET}:{i} {'`' * i} token_{i} " for i in range(1, count + 1))
+def _crafted_line(count: int, tag: str) -> str:
+    # Each citation gets a backtick run of its own length, so no run closes. The
+    # tag makes the line unique, so no other test left it in the cache.
+    return tag + "".join(f" {TARGET}:3 {'`' * i} magic_token" for i in range(1, count + 1))
 
 
-def _segments(line: str) -> list[str]:
-    matches = list(anchors._CITATION.finditer(line))
-    return [anchors._same_line_segment(line, matches, i) for i in range(len(matches))]
-
-
-@pytest.mark.parametrize("count", [2, 7, 40])
-def test_segments_scan_the_line_once_for_any_citation_count(
-    backtick_passes: _CountingPattern, count: int
+@pytest.mark.parametrize("citations", [2, 10, 40])
+def test_a_line_is_scanned_a_fixed_number_of_times_for_any_citation_count(
+    backtick_scans: _CountingPattern, tmp_path: Path, citations: int
 ) -> None:
-    segments = _segments(_crafted_line(count))
+    text = [_crafted_line(citations, f"{tmp_path.name}x{number}") for number in range(LINES)]
 
-    assert len(segments) == count
-    assert backtick_passes.passes == 1
+    stale_citations_in_doc(tmp_path, "\n".join(text) + "\n")
 
-
-def test_one_citation_needs_no_scan(backtick_passes: _CountingPattern) -> None:
-    line = _crafted_line(1)
-
-    assert _segments(line) == [line]
-    assert backtick_passes.passes == 0
+    whole_line_scans = [size for size in backtick_scans.scanned if size >= len(text[0])]
+    expect_equal(len(whole_line_scans), PASSES_PER_LINE * LINES)
 
 
-def test_a_neighbor_line_is_harvested_once_for_every_citation(
-    backtick_passes: _CountingPattern,
-) -> None:
-    neighbor = _crafted_line(20)
+def test_each_citation_on_a_long_line_keeps_its_own_anchor(tmp_path: Path) -> None:
+    """Every second citation names a token that is not at the cited line."""
+    names = ["magic_token", "wrong_token"] * 20
+    line = " ".join(f"{TARGET}:3 `{name}`." for name in names)
 
-    harvests = [
-        anchors._anchor_candidates([neighbor], f"{TARGET}:{number}") for number in range(1, 21)
-    ]
+    findings = stale_citations_in_doc(tmp_path, line + "\n")
 
-    assert all("token_7" in harvest for harvest in harvests)
-    # One pass collects the spans and one masks them.
-    assert backtick_passes.passes == 2
-
-
-def test_cached_harvest_still_drops_only_the_citation_being_checked() -> None:
-    """The cache holds raw spans; the per-citation filter must stay outside it."""
-    line = f'see "{TARGET}" and `magic_token`'
-
-    assert anchors._anchor_candidates([line], TARGET) == ["magic_token"]
-    assert anchors._anchor_candidates([line], "magic_token") == []
-
-
-def test_segments_rejoin_to_the_line_and_keep_their_own_citation() -> None:
-    line = _crafted_line(40)
-    segments = _segments(line)
-
-    assert "".join(segments) == line
-    for number, segment in enumerate(segments, start=1):
-        assert f"{TARGET}:{number} " in segment
-
-
-def test_scans_grow_with_the_citation_count_and_not_faster(
-    backtick_passes: _CountingPattern,
-) -> None:
-    line = _crafted_line(CITATIONS)
-    matches = list(anchors._CITATION.finditer(line))
-
-    for index, match in enumerate(matches):
-        segment = anchors._same_line_segment(line, matches, index)
-        anchors._anchor_candidates([line, segment, line], match.group(0))
-
-    assert len(matches) == CITATIONS
-    # One pass splits the line. Two harvest it, and two harvest each segment.
-    assert backtick_passes.passes == 1 + 2 + 2 * CITATIONS
+    expect_equal(len(findings), names.count("wrong_token"))

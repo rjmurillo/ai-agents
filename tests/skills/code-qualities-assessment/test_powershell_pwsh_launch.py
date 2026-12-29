@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect
 from tests.pwsh_launcher_probe import require_working_pwsh
 
 from .test_powershell_coupling import FAKE_PWSH, _fake_pwsh, _mod, assess_content
@@ -74,11 +75,11 @@ def test_dotnet_host_fault_names_dotnet_root_not_the_parser(
         assess_content(Path("Script.ps1"), "Import-Module A\n")
 
     message = str(excinfo.value)
-    assert "PowerShell did not start" in message
-    assert f"exited {returncode}: {first_line}" in message
-    assert "DOTNET_ROOT" in message
-    assert FAKE_PWSH in message
-    assert "parser exited" not in message
+    expect("PowerShell did not start" in message, message)
+    expect(f"exited {returncode}: {first_line}" in message, message)
+    expect("DOTNET_ROOT" in message, message)
+    expect(FAKE_PWSH in message, message)
+    expect("parser exited" not in message, message)
 
 
 def test_exit_150_without_the_host_message_stays_a_parser_failure(
@@ -90,7 +91,8 @@ def test_exit_150_without_the_host_message_stays_a_parser_failure(
     with pytest.raises(_mod.PowerShellParserError, match="parser exited 150") as excinfo:
         assess_content(Path("Script.ps1"), "Import-Module A\n")
 
-    assert "DOTNET_ROOT" not in str(excinfo.value)
+    message = str(excinfo.value)
+    expect("DOTNET_ROOT" not in message, message)
 
 
 def test_source_travels_on_stdin_from_an_empty_directory(

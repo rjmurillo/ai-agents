@@ -2453,6 +2453,9 @@ def _pwsh_exit_message(pwsh: str, returncode: int, output: str) -> str:
     A .NET global tool shim finds its runtime through DOTNET_ROOT. Without it
     the host fails before PowerShell starts, and its own text says to install
     .NET, which is the wrong fix when the runtime is already present.
+
+    Returns:
+        The text for the PowerShellParserError the caller raises.
     """
     fault = _DOTNET_HOST_FAULT.search(output)
     if fault is None:

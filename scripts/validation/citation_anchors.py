@@ -95,10 +95,13 @@ def _span_anchor(span: str, citation_text: str) -> str | None:
 
 @functools.lru_cache(maxsize=64)
 def _line_harvest(line: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Return a line's raw quoted spans and its bare identifiers.
+    """Harvest the anchor text of one line, before any per-citation filter.
 
-    Neither depends on the citation being checked. Cached because a neighbor
-    line is context for every citation beside it (issue #7904).
+    Cached because a neighbor line is context for every citation beside it
+    (issue #7904).
+
+    Returns:
+        The raw quoted spans, then the bare identifiers.
     """
     masked = _URL.sub(" ", line)
     # Triple-quote delimiters would otherwise pair with the opening
@@ -369,12 +372,15 @@ def _snap_out_of_backtick_prefix(line: str, point: int) -> int:
 
 @functools.lru_cache(maxsize=8)
 def _split_tokens(line: str) -> tuple[tuple[int, int], ...]:
-    """Return the bounds of each token a split must not bisect, in snap priority.
+    """Find the bounds of each token a split must not bisect, in snap priority.
 
     Backtick spans come first, then double-quoted phrases, then identifiers.
     Escaped backticks are blanked first so they do not shift the pairing.
     Cached because every citation on a line asks for the same tokens, and one
     ``_BACKTICK_SPAN`` pass is already superlinear in the line (issue #7904).
+
+    Returns:
+        One ``(start, end)`` pair for each token.
     """
     text = _mask_escaped_backticks(line)
     return tuple(

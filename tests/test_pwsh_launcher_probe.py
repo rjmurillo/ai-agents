@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests import pwsh_launcher_probe as probe
+from tests.lib.expectations import expect, expect_equal
 
 
 def _stub_pwsh(directory: Path, body: str) -> None:
@@ -54,12 +55,11 @@ def test_dotnet_shim_without_a_runtime_skips_and_names_dotnet_root(
 ) -> None:
     _stub_pwsh(path_with, f"echo '{message}' >&2; exit {exit_code}")
 
-    reason = probe.pwsh_skip_reason()
+    reason = probe.pwsh_skip_reason() or ""
 
-    assert reason is not None
-    assert message in reason
-    assert "DOTNET_ROOT" in reason
-    assert "issue #7812" in reason
+    expect(message in reason, reason)
+    expect("DOTNET_ROOT" in reason, reason)
+    expect("issue #7812" in reason, reason)
 
 
 def test_dotnet_skip_reason_quotes_the_host_line_and_not_earlier_output(path_with: Path) -> None:
@@ -69,11 +69,10 @@ def test_dotnet_skip_reason_quotes_the_host_line_and_not_earlier_output(path_wit
         "echo 'You must install or update .NET to run this application.' >&2; exit 150",
     )
 
-    reason = probe.pwsh_skip_reason()
+    reason = probe.pwsh_skip_reason() or ""
 
-    assert reason is not None
-    assert "You must install or update .NET to run this application." in reason
-    assert "preparing environment" not in reason
+    expect("You must install or update .NET to run this application." in reason, reason)
+    expect("preparing environment" not in reason, reason)
 
 
 @pytest.mark.parametrize(
@@ -87,7 +86,7 @@ def test_dotnet_skip_reason_quotes_the_host_line_and_not_earlier_output(path_wit
 def test_the_dotnet_text_without_a_host_fault_runs_the_test(path_with: Path, body: str) -> None:
     _stub_pwsh(path_with, body)
 
-    assert probe.pwsh_skip_reason() is None
+    expect_equal(probe.pwsh_skip_reason(), None)
 
 
 def test_ci_never_skips_the_dotnet_shim_fault(
@@ -96,13 +95,13 @@ def test_ci_never_skips_the_dotnet_shim_fault(
     monkeypatch.setattr(probe, "_ON_CI", True)
     _stub_pwsh(path_with, "echo 'You must install or update .NET' >&2; exit 150")
 
-    assert probe.pwsh_skip_reason() is None
+    expect_equal(probe.pwsh_skip_reason(), None)
 
 
 def test_exit_150_without_the_host_message_runs_the_test(path_with: Path) -> None:
     _stub_pwsh(path_with, "echo 'some other failure' >&2; exit 150")
 
-    assert probe.pwsh_skip_reason() is None
+    expect_equal(probe.pwsh_skip_reason(), None)
 
 
 def test_launcher_that_starts_runs_the_test(path_with: Path) -> None:
