@@ -30,7 +30,7 @@ from urllib.request import (
 
 from _claude_gateway import AUTH_TOKEN_ENV, BASE_URL_ENV, endpoint_host
 
-from .endpoint_hosts import UNPARSEABLE_HOST
+from eval_transport.endpoint_hosts import UNPARSEABLE_HOST
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

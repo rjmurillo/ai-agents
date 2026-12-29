@@ -16,9 +16,9 @@ import _billing_matrix as billing
 import _claude_gateway as gateway
 import _cli_credentials as credentials
 
-from . import inherited_settings as settings
-from .endpoint_hosts import direct_host
-from .schema import TransportRecord
+from eval_transport import inherited_settings as settings
+from eval_transport.endpoint_hosts import direct_host
+from eval_transport.schema import TransportRecord
 
 __all__ = ["TransportRecord", "reported_transport", "transport_line", "transport_record"]
 
