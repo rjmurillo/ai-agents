@@ -15,8 +15,8 @@ the Forge baseline describes?
   sessions.
 - The schedule is [2026-12-29-fidelity-opus.json](2026-12-29-fidelity-opus.json). Python's
   `random.Random(8209)` made the order. The runs start in that order.
-- One arm, `baseline`, with no setting. Harness 2.1.358. The runner, the scenarios, and the
-  brief are those of commit `87980c89cdd98d81960506fb7fbc0f5b88be6803` (2026-12-29).
+- One arm, `baseline`, with no setting. Harness 2.1.358, from one private copy. The runner, the scenarios, and the
+  brief are those of commit `c7350e287436c8a4811d4087ee3d7c25b1002a62` (2026-12-29).
 - Each run has the same limits: 40 USD, 14400 seconds, 1500 calls. They are far above the
   use of the two timing pilots (3.84 USD, 39 minutes, 32 calls at most, 2026-12-29).
 - No pilot and no run of issue #8209's queue counts here.
@@ -35,7 +35,7 @@ servers that a copy does not have, and the 10 completed runs before this file us
 ## Runs that do not complete
 
 - A replacement is allowed only when the host or the gateway broke the run: no record, a
-  lost sandbox, a full disk, or a gateway that gave no answer. The replacement runs the same
+  lost sandbox, a full disk, a gateway that gave no answer, or a usage limit that ended the run. The replacement runs the same
   task at the end of the schedule with the next attempt number.
 - The first record stays, and the report names it and the reason.
 - A run that the worker ended badly is not replaced. A run in which a second model answered

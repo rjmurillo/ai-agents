@@ -1,5 +1,5 @@
 {
- "commit": "87980c89cdd98d81960506fb7fbc0f5b88be6803",
+ "commit": "c7350e287436c8a4811d4087ee3d7c25b1002a62",
  "harness": "2.1.358",
  "runs": [
   {"name": "01-issue-6683-claude-cli-a1", "scenario": "issue-6683-claude-cli-baseline-arm", "arm": "baseline", "settings": [], "attempt": 1, "budget": 40, "timeout": 14400, "max_requests": 1500},
