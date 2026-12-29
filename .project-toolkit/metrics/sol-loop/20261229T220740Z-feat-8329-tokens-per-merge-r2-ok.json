@@ -1,0 +1,65 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/8329-tokens-per-merge",
+  "completes": "20261229T214039Z-feat-8329-tokens-per-merge-r2-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "4d6c7bb9edee074cec831bbccc13d5e68754818b3f30081dd1c14f853380224c",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The capture still detects sharing and overlap by native ID alone",
+        "file": "scripts/factory/router_capture.py",
+        "fix": "Key both ambiguity checks by hub provider and native session. Test through capture and query generation.",
+        "id": "S3",
+        "line": 276,
+        "repro": "Give one worker simultaneous Claude and Codex attempts with the same native ID. `merged_spans` returns two windows, but `calls` queries neither because the capture flags both as overlapping",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "A thread that reuses a session at or after the cutoff can suppress an otherwise measurable merge",
+      "evidence": "a50457115 builds the shared flag from attempts that started before the cutoff; the report test has a reuse after the cutoff",
+      "file": "scripts/factory/router_capture.py",
+      "fix": "Build the shared-session flag from attempts that started before the cutoff.",
+      "id": "S1",
+      "line": 275,
+      "outcome": "fixed",
+      "repro": "Capture a merged worker whose Claude session ended at 19:00 with a 20:00 cutoff. Add another thread that starts the same session at 20:00. The query count falls from one to zero",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A metered request can hide another request with missing usage in the same window",
+      "evidence": "The whole hub held 5 requests with no usage in 29,895 in the measured period (hub query, 2026-12-29), and 3 of them failed. To drop a merge for one such request would lose far more tokens than it corrects. a50457115 adds failed_requests to the report and states the rule and these numbers on the page",
+      "file": "scripts/factory/merge_tokens.py",
+      "fix": "Count all-zero requests in the hub query and mark the window unmeasured if any are present.",
+      "id": "S2",
+      "line": 174,
+      "outcome": "disagree",
+      "repro": "Aggregate two distinct request files, one with 120 tokens and one error with no usage. The row `(0, 2, 2, 100, 20, 0, 0, 0, 1, [], [])` reports one measured PR at 120 tokens. The hub contained three Claude sessions with both positive and all-zero rows during the documented dates. Membership in the 24-PR cohort was unverified",
+      "severity": "blocker",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "a50457115923881776acebb910d8b96ac3a39113",
+  "head_sha": "0a998662fccff3a9395a58a13e8fb0623d673dcf",
+  "key": "feat/8329-tokens-per-merge",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T22:07:40Z",
+  "verdict": "CHANGES"
+}
