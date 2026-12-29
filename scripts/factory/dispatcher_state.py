@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import sys
 from datetime import UTC, datetime
 from functools import partial
@@ -186,7 +185,7 @@ def issues_in_flight(state: JsonObject) -> list[int]:
     Raises:
         LoopError: Exit 1 when a worker or the pending launch names no issue.
     """
-    workers = state.get("active_workers") or []
+    workers = state.get("active_workers")
     pending = state.get("pending_launch")
     rows = [*workers, *([pending] if pending else [])] if isinstance(workers, list) else [workers]
     numbers = [row.get("issue") if isinstance(row, dict) else None for row in rows]
@@ -211,12 +210,16 @@ def pin(
         LoopError: Exit 1 when the saved pin or change list has the wrong type.
     """
     saved = state.get("config")
-    changes = state.setdefault("config_changes", [])
-    if not isinstance(saved, dict | None) or not isinstance(changes, list):
-        message = "`config` or `config_changes` has the wrong type. Run the check command"
+    rule = cast("JsonObject", load_schema()["properties"])["config"]
+    if schema_errors(cast("JsonObject", rule), saved) or not isinstance(saved, dict | None):
+        message = "the saved `config` breaks its contract. Run the check command"
         raise LoopError(EXIT_LOGIC, message)
     if saved and saved.get("cycle") == cycle:
         return {**saved, "resumed": True, "changed": False}
+    changes = state.setdefault("config_changes", [])
+    if not isinstance(changes, list):
+        message = "`config_changes` is not a list. Run the check command"
+        raise LoopError(EXIT_LOGIC, message)
     commit, version = resolve()
     previous = saved.get("version") if saved else None
     changed = previous is not None and previous != version
@@ -331,7 +334,8 @@ def cmd_upgrade(args: argparse.Namespace) -> tuple[int, JsonObject]:
     if json.dumps(state.data) != before and not args.dry_run:
         stamp = utc_now().replace(":", "")
         backup = state.path.with_name(f"{state.path.name}.bak-{stamp}")
-        shutil.copy2(state.path, backup)
+        with backup.open("xb") as copy:
+            copy.write(state.path.read_bytes())
         save_state(state)
     restore = f"mv {backup} {state.path}" if backup else None
     payload = {"added": added, "set_by_hand": left, "restore": restore}

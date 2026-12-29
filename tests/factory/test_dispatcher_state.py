@@ -190,7 +190,9 @@ def test_a_new_cycle_after_a_crash_records_the_change_once() -> None:
     assert state["config"]["cycle"] == "3"
 
 
-@pytest.mark.parametrize("workers", [[{"thread_id": "t"}], ["x"], {"7": {}}, [{"issue": True}]])
+@pytest.mark.parametrize(
+    "workers", [[{"thread_id": "t"}], ["x"], {"7": {}}, [{"issue": True}], None]
+)
 def test_a_change_with_an_unnamed_issue_is_refused(workers: object) -> None:
     state = {**readme_example(), "config": pinned(A), "active_workers": workers}
     with pytest.raises(LoopError, match="names no issue number") as error:
@@ -218,10 +220,18 @@ def test_a_blank_cycle_is_refused(
     assert state_file.read_bytes() == before
 
 
-@pytest.mark.parametrize("bad", [{"config": "x"}, {"config_changes": {}}])
+@pytest.mark.parametrize(
+    "bad", [{"config": "x"}, {"config": {**pinned(A), "commit": "main"}}, {"config_changes": {}}]
+)
 def test_a_broken_pin_field_is_refused(bad: dict) -> None:
-    with pytest.raises(LoopError, match="wrong type"):
-        ds.pin({**readme_example(), **bad}, "2", lambda: (B, B), NOW)
+    for cycle in ("1", "2") if "config" in bad else ("2",):
+        with pytest.raises(LoopError, match="Run the check command"):
+            ds.pin({**readme_example(), **bad}, cycle, lambda: (B, B), NOW)
+
+
+def test_a_broken_change_list_does_not_unpin_a_resumed_cycle() -> None:
+    state = {**readme_example(), "config": pinned(A), "config_changes": None}
+    assert ds.pin(state, "1", lambda: (B, B), NOW)["commit"] == A
 
 
 def test_pin_command_writes_the_file_and_keeps_the_rest(
@@ -337,6 +347,11 @@ def test_a_wrong_type_and_a_bad_outcome_are_problems() -> None:
     assert [row["path"] for row in ds.check(state)[0]] == ["cycle", "finished.0.outcome"]
 
 
+def test_a_train_entry_must_be_an_object() -> None:
+    state = {**readme_example(), "merge_train": {"waiting": [None], "active": None}}
+    assert [row["path"] for row in ds.check(state)[0]] == ["merge_train.waiting.0"]
+
+
 def test_unknown_fields_and_old_workers_are_warnings() -> None:
     workers = [{"issue": 7597}, {"issue": 1, "config_version": A}]
     state = {**readme_example(), "notes": "cycle 214", "active_workers": workers}
@@ -394,6 +409,20 @@ def test_upgrade_adds_sections_once_and_keeps_a_backup(
     assert str(backups[0]) in out["restore"]
     assert run(capsys, *command)[1] == {"added": [], "set_by_hand": [], "restore": None}
     assert list(state_file.parent.glob("state.json.bak-*")) == backups
+
+
+def test_a_second_upgrade_never_replaces_a_backup(
+    state_file: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ds, "utc_now", lambda: NOW)
+    command = ("upgrade", "--state-file", state_file, "--history-checked")
+    state_file.write_text('{"cycle": 1}', encoding="utf-8")
+    assert run(capsys, *command)[0] == 0
+    state_file.write_text('{"cycle": 2}', encoding="utf-8")
+    assert run(capsys, *command)[0] == 2
+    backup = next(state_file.parent.glob("state.json.bak-*"))
+    assert backup.read_text(encoding="utf-8") == '{"cycle": 1}'
+    assert state_file.read_text(encoding="utf-8") == '{"cycle": 2}'
 
 
 @pytest.mark.parametrize("name", ds.HISTORY_SECTIONS)

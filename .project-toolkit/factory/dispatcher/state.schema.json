@@ -212,7 +212,10 @@
       ],
       "properties": {
         "waiting": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         },
         "active": {
           "type": [
