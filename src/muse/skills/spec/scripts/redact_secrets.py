@@ -31,9 +31,12 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections import defaultdict
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
 
 # Ordered: multi-line and specific token shapes first, broad shapes last, so a
 # specific match is not pre-empted by the generic hex rule.
@@ -242,20 +245,18 @@ def _escaped_line_values(text: str, value_end: Callable[[int], int]) -> Iterator
     """
     # A later value of the same kind that starts inside an earlier one ends where that one
     # ends. The scan thus stays linear when many values run to the same end.
-    ends: dict[str, int] = {}
+    ends: defaultdict[str, int] = defaultdict(int)
     for line in _ESCAPED_LINE.finditer(text):
         for name in _ESCAPED_LINE_NAME.finditer(text, line.start(), line.end()):
-            value = _ESCAPED_LINE_VALUE.match(text, name.end())
-            if value is None:
-                continue
-            kind = value["kind"]
-            if ends.get(kind, 0) <= value.end():
-                ends[kind] = (
-                    _escaped_quoted_end(text, kind, value.end())
-                    if kind.endswith(("'", '"'))
-                    else value_end(value.start("kind"))
-                )
-            yield value.start("value"), ends[kind]
+            if value := _ESCAPED_LINE_VALUE.match(text, name.end()):
+                kind = value["kind"]
+                if ends[kind] <= value.end():
+                    ends[kind] = (
+                        _escaped_quoted_end(text, kind, value.end())
+                        if kind.endswith(("'", '"'))
+                        else value_end(value.start("kind"))
+                    )
+                yield value.start("value"), ends[kind]
 
 
 def _merge_spans(
@@ -526,8 +527,7 @@ def redact_ci_sink(
         for start, end in _merge_spans(
             values, lambda start, end: _redacted_value(out[start:end]) is not None
         ):
-            replacement = _redacted_value(out[start:end])
-            redacted_parts += [out[cursor:start], "***" if replacement is None else replacement]
+            redacted_parts += [out[cursor:start], _redacted_value(out[start:end]) or "***"]
             assignment_count += 1
             cursor = end
         out = "".join([*redacted_parts, out[cursor:]])

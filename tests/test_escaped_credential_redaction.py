@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
-SECRET = "Xk9vvTail"
+VALUE = "Xk9vvTail"
 OTHER = "Qa1zzHead"
 NAMES = ["my_client_secret", "db_password", "API_KEY", "token"]
 REDACTORS = [
@@ -33,6 +33,7 @@ GROWTH = 4
 # Linear work grows by GROWTH, quadratic work by its square. The limit is between them.
 MAX_GROWTH = 10
 NOISE_FLOOR_SECONDS = 0.05
+MAX_SECONDS = 2
 
 
 def _expect(actual: T, expected: T) -> None:
@@ -41,7 +42,7 @@ def _expect(actual: T, expected: T) -> None:
 
 
 def _expect_masked(cleaned: str) -> None:
-    _expect([part for part in (SECRET, OTHER) if part in cleaned], [])
+    _expect([part for part in (VALUE, OTHER) if part in cleaned], [])
 
 
 def _escape(text: str, times: int) -> str:
@@ -77,7 +78,7 @@ def _escape(text: str, times: int) -> str:
 def test_an_escaped_line_does_not_show_the_value(
     redactor: Callable[[str], str], name: str, times: int, line: str
 ) -> None:
-    text = _escape(line.format(name=name, secret=SECRET), times)
+    text = _escape(line.format(name=name, secret=VALUE), times)
 
     _expect_masked(redactor(text))
 
@@ -91,7 +92,7 @@ def test_an_escaped_line_does_not_show_the_value(
 def test_an_escaped_authorization_header_is_masked(
     redactor: Callable[[str], str], times: int, scheme: str, line: str
 ) -> None:
-    text = _escape(line.format(scheme=scheme, secret=SECRET), times)
+    text = _escape(line.format(scheme=scheme, secret=VALUE), times)
 
     _expect_masked(redactor(text))
 
@@ -125,7 +126,7 @@ def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
     redactor: Callable[[str], str], times: int, lines: str
 ) -> None:
     """A value that takes the next name with it leaves the next value with no name."""
-    text = _escape(lines.format(other=OTHER, secret=SECRET), times)
+    text = _escape(lines.format(other=OTHER, secret=VALUE), times)
 
     _expect_masked(redactor(text))
 
@@ -134,16 +135,16 @@ def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
 @pytest.mark.parametrize(
     "text",
     [
-        rf"password=ab\n{SECRET}",
-        rf"password=ab\nsecret{SECRET}",
-        rf"password=ab\{SECRET}",
-        rf"password=ab\n{SECRET}\nmy_token=b",
-        rf"password=ab\n{SECRET} token=b",
-        rf"password=ab\n{SECRET}token=b",
-        rf"password=\"ab\"\\new{SECRET}",
-        rf"password=ab\n{SECRET};token=b",
-        rf"password=ab\n{SECRET}&token=b",
-        rf'{{"Proxy-Authorization":"Basic{SECRET}"}}',
+        rf"password=ab\n{VALUE}",
+        rf"password=ab\nsecret{VALUE}",
+        rf"password=ab\{VALUE}",
+        rf"password=ab\n{VALUE}\nmy_token=b",
+        rf"password=ab\n{VALUE} token=b",
+        rf"password=ab\n{VALUE}token=b",
+        rf"password=\"ab\"\\new{VALUE}",
+        rf"password=ab\n{VALUE};token=b",
+        rf"password=ab\n{VALUE}&token=b",
+        rf'{{"Proxy-Authorization":"Basic{VALUE}"}}',
     ],
 )
 def test_a_backslash_in_a_value_does_not_end_it(redactor: Callable[[str], str], text: str) -> None:
@@ -151,7 +152,7 @@ def test_a_backslash_in_a_value_does_not_end_it(redactor: Callable[[str], str], 
 
 
 def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
-    text = f'{{"Proxy-Authorization":"Basic user:{SECRET}"}}'
+    text = f'{{"Proxy-Authorization":"Basic user:{VALUE}"}}'
 
     _expect_masked(redact_ci_sink(text).text)
 
@@ -159,7 +160,7 @@ def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
 @pytest.mark.parametrize("scheme", ["Basic", "token"])
 @pytest.mark.parametrize("escape", [r"\n", r"\\n", r"\t", r"\u000a"])
 def test_the_sink_masks_an_escaped_header_with_no_assignment_scan(escape: str, scheme: str) -> None:
-    text = f"a{escape}Authorization: {scheme} {SECRET}"
+    text = f"a{escape}Authorization: {scheme} {VALUE}"
 
     _expect_masked(redact_ci_sink(text, redact_assignments=False).text)
 
@@ -167,20 +168,20 @@ def test_the_sink_masks_an_escaped_header_with_no_assignment_scan(escape: str, s
 @pytest.mark.parametrize("redactor", REDACTORS)
 @pytest.mark.parametrize("before", ["dir\\", r"a\f", r"a\b"])
 def test_a_name_after_any_backslash_is_found(redactor: Callable[[str], str], before: str) -> None:
-    _expect_masked(redactor(f"{before}password={SECRET}"))
+    _expect_masked(redactor(f"{before}password={VALUE}"))
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_an_escaped_quote_can_hold_a_real_line_break(redactor: Callable[[str], str]) -> None:
-    _expect_masked(redactor(f'{{\\"password\\": \\"{OTHER}\n{SECRET}\\"}}'))
+    _expect_masked(redactor(f'{{\\"password\\": \\"{OTHER}\n{VALUE}\\"}}'))
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        rf"password=prefix\"two {SECRET}\"",
-        rf"a\npassword=prefix\"two {OTHER}\"and\"two {SECRET}\"",
-        rf"password={OTHER}\\\"two {SECRET}\\\"",
+        rf"password=prefix\"two {VALUE}\"",
+        rf"a\npassword=prefix\"two {OTHER}\"and\"two {VALUE}\"",
+        rf"password={OTHER}\\\"two {VALUE}\\\"",
     ],
 )
 def test_an_escaped_quote_can_open_inside_a_value(text: str) -> None:
@@ -193,9 +194,9 @@ def test_an_escaped_quote_can_open_inside_a_value(text: str) -> None:
 def test_an_escaped_space_can_follow_the_scheme(
     redactor: Callable[[str], str], gap: str, scheme: str
 ) -> None:
-    _expect_masked(redactor(rf"a\nAuthorization: {scheme}{gap}{SECRET}"))
-    _expect_masked(redactor(rf"a\nmy_token: {scheme}{gap}{SECRET}"))
-    _expect_masked(redactor(rf"a Authorization: {scheme}{gap}{SECRET} b"))
+    _expect_masked(redactor(rf"a\nAuthorization: {scheme}{gap}{VALUE}"))
+    _expect_masked(redactor(rf"a\nmy_token: {scheme}{gap}{VALUE}"))
+    _expect_masked(redactor(rf"a Authorization: {scheme}{gap}{VALUE} b"))
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
@@ -212,12 +213,14 @@ def test_an_escaped_space_can_follow_the_scheme(
 def test_a_header_does_not_hide_the_name_after_it(
     redactor: Callable[[str], str], line: str
 ) -> None:
-    _expect_masked(redactor(_escape(line.format(secret=SECRET), 1)))
+    _expect_masked(redactor(_escape(line.format(secret=VALUE), 1)))
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_an_escaped_value_of_punctuation_is_masked(redactor: Callable[[str], str]) -> None:
-    _expect("&|;<>" in redactor(r"{\"my_client_secret\": \"&|;<>\"}"), False)
+    cleaned = redactor(r"{\"my_client_secret\": \"&|;<>\"}")
+
+    _expect(cleaned.count("&|;<>"), 0)
 
 
 def test_a_private_use_character_in_plain_text_stays() -> None:
@@ -225,44 +228,45 @@ def test_a_private_use_character_in_plain_text_stays() -> None:
 
 
 def test_a_header_inside_a_url_is_masked_to_its_end() -> None:
-    _expect_masked(redact_text(f"https://u:Authorization={OTHER}@host/?session={SECRET}"))
+    _expect_masked(redact_text(f"https://u:Authorization={OTHER}@host/?session={VALUE}"))
 
 
 @pytest.mark.parametrize("times", [1, 2, 3])
 @pytest.mark.parametrize("quote", ['"', "'"])
 def test_the_sink_keeps_the_lines_after_an_escaped_quoted_value(quote: str, times: int) -> None:
-    text = _escape(f"a\npassword={quote}two {SECRET}{quote}\nINFO start\nINFO end", times)
+    text = _escape(f"a\npassword={quote}two {VALUE}{quote}\nINFO start\nINFO end", times)
     cleaned = redact_ci_sink(text).text
 
     _expect_masked(cleaned)
-    _expect(cleaned.endswith(_escape("\nINFO start\nINFO end", times)), True)
+    last_lines = _escape("\nINFO start\nINFO end", times)
+    _expect(cleaned[-len(last_lines) :], last_lines)
 
 
 def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
-    text = _escape(f'password="{OTHER}"\nx token:{{"k" : {SECRET}}}', 1)
+    text = _escape(f'password="{OTHER}"\nx token:{{"k" : {VALUE}}}', 1)
 
     _expect_masked(redact_ci_sink(text).text)
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_cut_escaped_value_is_masked_to_the_end(redactor: Callable[[str], str]) -> None:
-    _expect_masked(redactor(rf"{{\"password\": \"{OTHER} and {SECRET}"))
+    _expect_masked(redactor(rf"{{\"password\": \"{OTHER} and {VALUE}"))
 
 
 def test_a_flag_on_an_escaped_line_is_masked() -> None:
     texts = [
-        rf"a\n--password {SECRET}",
-        rf"a\n--password = \"two {SECRET}\"",
-        rf"run --password \"two {SECRET}\"",
-        rf"a\n--password \t-{SECRET}",
+        rf"a\n--password {VALUE}",
+        rf"a\n--password = \"two {VALUE}\"",
+        rf"run --password \"two {VALUE}\"",
+        rf"a\n--password \t-{VALUE}",
     ]
 
-    _expect([text for text in texts if SECRET in redact_text(text)], [])
+    _expect([text for text in texts if VALUE in redact_text(text)], [])
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_text_around_an_escaped_value_stays(redactor: Callable[[str], str]) -> None:
-    cleaned = redactor(rf"first\npassword={SECRET}\nmy_token={OTHER} last")
+    cleaned = redactor(rf"first\npassword={VALUE}\nmy_token={OTHER} last")
 
     _expect_masked(cleaned)
     _expect((cleaned.startswith(r"first\npassword="), cleaned[-5:]), (True, " last"))
@@ -284,8 +288,8 @@ def test_escaped_text_without_a_credential_stays(redactor: Callable[[str], str],
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_key_block_and_a_url_password_stay_masked(redactor: Callable[[str], str]) -> None:
-    key = f"-----BEGIN RSA PRIVATE KEY-----\n{SECRET}\n-----END RSA PRIVATE KEY-----"
-    url = f"https://user:a&{SECRET}@host/"
+    key = f"-----BEGIN RSA PRIVATE KEY-----\n{VALUE}\n-----END RSA PRIVATE KEY-----"
+    url = f"https://user:a&{VALUE}@host/"
 
     _expect_masked(redactor(rf"a\nprivate_key={key}"))
     _expect_masked(redactor(rf"a\ntoken={url}"))
@@ -293,7 +297,7 @@ def test_a_key_block_and_a_url_password_stay_masked(redactor: Callable[[str], st
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
-    cleaned = redactor(rf"a\npassword={SECRET}\n{{\"my_token\": \"two {OTHER}\"}}")
+    cleaned = redactor(rf"a\npassword={VALUE}\n{{\"my_token\": \"two {OTHER}\"}}")
 
     _expect(redactor(cleaned), cleaned)
 
@@ -348,7 +352,7 @@ def test_many_quote_depths_stay_fast(redactor: Callable[[str], str]) -> None:
     redactor(text)
     seconds = time.perf_counter() - start
 
-    if seconds > 2:
+    if seconds > MAX_SECONDS:
         pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
 
 
@@ -360,12 +364,12 @@ def test_the_sink_reads_a_long_run_of_backslashes_once(before: str) -> None:
     redact_ci_sink(text)
     seconds = time.perf_counter() - start
 
-    if seconds > 2:
+    if seconds > MAX_SECONDS:
         pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_plain_text_keeps_the_output_it_had(redactor: Callable[[str], str]) -> None:
-    text = f"user=a password={SECRET} host=b\nname: c\n"
+    text = f"user=a password={VALUE} host=b\nname: c\n"
 
     _expect(redactor(text).replace("[redacted]", "***"), "user=a password=*** host=b\nname: c\n")

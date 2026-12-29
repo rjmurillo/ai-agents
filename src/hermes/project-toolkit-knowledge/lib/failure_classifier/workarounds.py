@@ -30,8 +30,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections.abc import Iterable, Iterator
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from .classifier import (
     _DIGIT_RUN,
@@ -46,6 +45,9 @@ from .classifier import (
 )
 from .command_shape import action_heads, strip_cd_prefix
 from .failure_noise import _ANSI, is_workaround_noise, names_a_blocker
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -247,7 +249,7 @@ def _quoted_parts_end(
             break
         opened.append(opening)
         part = rule.part.match(text, _escaped_quote_end(text, part["quote"], end))
-    known.update(dict.fromkeys(opened, end))
+    known.update((opening, end) for opening in opened)
     return end
 
 
