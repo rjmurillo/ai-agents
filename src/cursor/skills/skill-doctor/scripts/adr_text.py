@@ -18,6 +18,8 @@ EXACT_STATUS_HEADING = re.compile(r"^#{2,3}\s+status[\s:#]*$", re.IGNORECASE)
 # A tag around a status, such as `<span>`. Its body holds no `<`, so the scan stays linear.
 HTML_TAG = re.compile(r"<[^<>]*>")
 BACKTICK = re.compile(r"`([^`\n]+)`")
+BACKTICK_RUN = re.compile(r"`+")
+SPAN_OR_COMMENT = re.compile(r"`+|<!--")
 PATHLIKE = re.compile(r"^[A-Za-z0-9_.@+-][A-Za-z0-9_.@+/-]*$")
 PLACEHOLDER = re.compile(r"YYYY|MM-DD|NNN|XXX|path/to", re.IGNORECASE)
 FILE_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
@@ -164,19 +166,27 @@ def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str
 def _cut_closed_comments(line: str) -> str:
     # Cuts each mid-line `<!-- ... -->` that closes on its line and sits outside code spans.
     # A mid-line `<!--` with no closer stays text, so a stray one cannot hide the file.
+    # One pass from the left: the span or comment that opens first hides the other. A run of
+    # backticks closes at the next run of the same length, and one with no such run is text.
     if "<!--" not in line:
         return line
-    masked = CODE_SPAN.sub(lambda match: " " * len(match[0]), line)
+    last_run = {len(run[0]): run.start() for run in BACKTICK_RUN.finditer(line)}
     parts: list[str] = []
-    index = 0
-    while (start := masked.find("<!--", index)) >= 0:
-        # A backtick inside the comment opens no span, so the closer is found in the text itself.
-        end = line.find("-->", start + 4)
-        if end < 0:
-            break
-        parts.append(line[index:start])
-        index = end + 3
-    parts.append(line[index:])
+    copied = index = 0
+    while token := SPAN_OR_COMMENT.search(line, index):
+        start, index = token.span()
+        if token[0] == "<!--":
+            end = line.find("-->", index)
+            if end < 0:
+                break
+            parts.append(line[copied:start])
+            copied = index = end + 3
+        elif last_run[index - start] > start:
+            closer = next(
+                run for run in BACKTICK_RUN.finditer(line, index) if len(run[0]) == index - start
+            )
+            index = closer.end()
+    parts.append(line[copied:])
     return "".join(parts)
 
 

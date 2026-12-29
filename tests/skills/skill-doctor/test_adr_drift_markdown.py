@@ -43,8 +43,22 @@ def test_a_fence_marker_inside_a_comment_does_not_open_a_fence(fence):
         ("Write `<!--` then `-->` here", "Write `<!--` then `-->` here"),
         ("An unclosed <!-- stays text", "An unclosed <!-- stays text"),
         ("a <!-- [old](ADR-009-a.md) ` --> `b", "a  `b"),
+        ("a <!-- ` --> b <!-- [old](ADR-009-a.md) --> `c`", "a  b  `c`"),
+        ("Write `` <!-- `` then `-->` here", "Write `` <!-- `` then `-->` here"),
+        ("Write `` ` <!-- `` then --> here", "Write `` ` <!-- `` then --> here"),
+        ("a `` b <!-- x --> ` c", "a `` b  ` c"),
     ],
-    ids=["one", "two", "code-span", "unclosed", "backtick-inside"],
+    ids=[
+        "one",
+        "two",
+        "code-span",
+        "unclosed",
+        "backtick-inside",
+        "backtick-inside-the-first",
+        "double-backtick",
+        "backtick-in-a-double-span",
+        "unpaired-runs",
+    ],
 )
 def test_a_comment_after_visible_text_is_cut_when_it_closes_on_that_line(line, live):
     expect_equal(_live(line, "after"), [live, "after"])
