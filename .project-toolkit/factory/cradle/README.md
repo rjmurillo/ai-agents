@@ -163,8 +163,8 @@ A record does not hold the dollar limit, the time limit, or the call limit of it
 Use the same `--budget`, `--timeout`, and `--max-requests` in all arms. A scenario with
 one issue is short: a default run of the first two made 16 and 24 requests and never
 compacted (2026-12-28). It shows that a setting works and what it costs on a small task.
-To compare settings for a long session, use a queue: `queue-8209-ten-fixes` gives one
-session ten issues. It needs higher limits than the defaults of 3600 seconds and 400
+To compare settings for a long session, use a queue: `queue-8209-eight-fixes` gives one
+session eight issues. It needs higher limits than the defaults of 3600 seconds and 400
 calls. A run that reaches a limit does not count as complete, so none of its issues does.
 
 ## What a worker copy can reach
@@ -208,6 +208,9 @@ The `issue-*` scenarios are one task each: a closed issue at the parent of its f
 list only tests that a reader of the issue text and the old code can meet. When a test
 wants a name or an exact text that the issue does not give, the body states it in a last
 section, `Names and texts that the tests read`.
+
+Leave out a test that replaces a private function to count its calls. A correct fix can
+move or rename that function, and the test then rejects it.
 
 A queue gives one session more than one issue. Its `accept` is a list with one object
 for each issue: the `issue` number beside the same three fields. All fixes must come
