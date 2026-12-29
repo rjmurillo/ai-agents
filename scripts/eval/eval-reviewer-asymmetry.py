@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
+from eval_transport.record import reported_transport
 
 DEFAULT_TRIALS = 5
 ALPHA = 0.05
@@ -640,6 +641,7 @@ def main() -> int:
     if result is None:
         return 3
 
+    result["transport"] = reported_transport()
     output = json.dumps(result, indent=2)
     if args.output:
         Path(args.output).write_text(output, encoding="utf-8")

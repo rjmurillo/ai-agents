@@ -29,7 +29,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO, cast
+
+if TYPE_CHECKING:
+    from eval_transport import record as transports
 
 # Must exist before the first scripts.* import below, so it cannot come from actionability_io.
 _BOOTSTRAP_ROOT = Path(__file__).resolve().parents[2]
@@ -145,11 +148,15 @@ def _load_eval_module(name: str) -> ModuleType:
     eval_dir = str(Path(__file__).resolve().parent)
     if eval_dir not in sys.path:
         sys.path.insert(0, eval_dir)
-    if name == "_anthropic_api":
-        return importlib.import_module("_anthropic_api")
-    if name == "_providers":
-        return importlib.import_module("_providers")
-    raise ValueError(f"not a loadable eval module: {name!r}")
+    match name:
+        case "_anthropic_api":
+            return importlib.import_module("_anthropic_api")
+        case "_providers":
+            return importlib.import_module("_providers")
+        case "eval_transport.record":
+            return importlib.import_module("eval_transport.record")
+        case _:
+            raise ValueError(f"not a loadable eval module: {name!r}")
 
 
 def _load_call_api() -> Callable[..., str]:
@@ -289,9 +296,16 @@ def _predict_config_error(args: argparse.Namespace, has_api_key: bool) -> str | 
     return None
 
 
-def _make_sink(handle: TextIO) -> Sink:
+def _make_sink(handle: TextIO, transport: Callable[[], transports.TransportRecord]) -> Sink:
+    """Write one line per record, with the transport that answered it.
+
+    Returns:
+        The sink a run calls with each record.
+    """
+
     def sink(record: dict[str, Any]) -> None:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        line = {**record, "transport": transport()}
+        handle.write(json.dumps(line, ensure_ascii=False) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
 
@@ -351,6 +365,8 @@ def _run_pending(
         return []
     system, _ = load_prompt()
     call_api = _load_call_api()
+    transport = _load_eval_module("eval_transport.record")
+    provider = run["provider"]
 
     def complete(user_message: str) -> str:
         return call_api(
@@ -368,14 +384,16 @@ def _run_pending(
     # name the provider and model, and a shared umask must not widen who can read them.
     fd = os.open(args.output, os.O_WRONLY | os.O_APPEND | os.O_CREAT, OUTPUT_FILE_MODE)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        return predict_rows(
+        records = predict_rows(
             pending,
             complete=complete,
             provider=run["provider"],
             model=run["model"],
             prompt_sha256=run["prompt_sha256"],
-            sink=_make_sink(handle),
+            sink=_make_sink(handle, lambda: transport.transport_record(provider=provider)),
         )
+    transport.reported_transport(provider=provider, calls=len(records))
+    return records
 
 
 def cmd_predict(args: argparse.Namespace) -> int:

@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.lib.expectations import expect
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EVAL_DIR = _REPO_ROOT / "scripts" / "eval"
 _ORIGINAL_SYS_PATH = sys.path.copy()
@@ -307,6 +309,12 @@ def test_provider_help_text_states_the_credential_per_billing() -> None:
 
     assert "claude-api reads ANTHROPIC_API_KEY" in help_text
     assert "A subscription cell needs that harness CLI logged in and no API key" in help_text
+
+
+def test_provider_help_text_keeps_payers_apart() -> None:
+    help_text = _billing_matrix.provider_help_text()
+
+    expect("Payers are not comparable" in help_text, "the help text compares payers")
 
 
 def test_provider_help_text_has_no_bare_percent() -> None:

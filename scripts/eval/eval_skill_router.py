@@ -70,6 +70,7 @@ from typing import Any, cast
 
 from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
 from _eval_common import MalformedProviderMetadataError
+from eval_transport.record import reported_transport
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -592,6 +593,7 @@ def main() -> int:
         print(f"ERROR: eval failed: {exc}", file=sys.stderr)
         return 3
 
+    summary["transport"] = reported_transport()
     print(json.dumps(summary, indent=2))
     return 0
 

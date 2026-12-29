@@ -95,6 +95,9 @@ _TOOLS = sandbox.ACTING_TOOLS | {"Read", "Glob", "Grep"}
 #: Levels `claude --effort` takes. The CLI only warns on another value, so it is refused here.
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
+#: The eval cell a harness run bills, for its `transport` record.
+PROVIDER = _ClaudeCLIProvider.name
+
 _EMPTY_MCP_CONFIG = '{"mcpServers":{}}'
 
 

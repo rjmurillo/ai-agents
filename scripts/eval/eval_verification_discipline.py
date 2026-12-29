@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
 harness = import_module("_claude_skill_harness")
+gateway_check = import_module("eval_transport.gateway_check")
+positive = import_module("_eval_common").positive
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | None"
 
@@ -401,6 +403,9 @@ def run_case(case: Case, options: Options) -> Attempt:
             )
         except RuntimeError as exc:
             error = str(exc)[:200]
+            print(f"verification-discipline: {case.id} failed: {error}", file=sys.stderr)
+            if isinstance(exc, gateway_check.GatewayUnusableError):
+                break
             continue
         reads = [read.path for read in reply.file_reads if read.returned and read.path]
         used = [n for n in (reply.input_tokens_total, reply.output_tokens) if n is not None]
@@ -413,14 +418,6 @@ def run_case(case: Case, options: Options) -> Attempt:
     return Attempt(case=case.id, grade=None, error=error)
 
 
-def _positive(text: str) -> int:
-    value = int(text)
-    if value < 1:
-        message = "must be 1 or more"
-        raise argparse.ArgumentTypeError(message)
-    return value
-
-
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--cases", type=Path, default=CASES, help="Folder of case files.")
@@ -431,8 +428,8 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--hint", action="store_true", help="Name the live files in the prompt (passability arm)."
     )
-    parser.add_argument("--runs", type=_positive, default=3, help="Runs per case.")
-    parser.add_argument("--workers", type=_positive, default=8, help="Parallel runs.")
+    parser.add_argument("--runs", type=positive, default=3, help="Runs per case.")
+    parser.add_argument("--workers", type=positive, default=8, help="Parallel runs.")
     parser.add_argument("--output", type=Path, help="Write the full JSON result here.")
     parser.add_argument("--dry-run", action="store_true", help="Check the corpus; call no model.")
     return parser.parse_args(argv)
@@ -486,7 +483,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     with ThreadPoolExecutor(args.workers) as pool:
         jobs = [case for case in cases for _ in range(args.runs)]
         attempts = list(pool.map(lambda case: run_case(case, options), jobs))
-    result = head | report(cases, attempts)
+    transport = harness.run_transport()
+    result = head | {"transport": transport} | report(cases, attempts)
     if args.output:
         rows = [attempt.row() for attempt in attempts]
         args.output.write_text(json.dumps({**result, "attempts": rows}, indent=1) + "\n", "utf-8")
