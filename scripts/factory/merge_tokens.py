@@ -105,6 +105,8 @@ def incomplete_threads(capture: Capture, groups: list[Delivery]) -> dict[str, st
 def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
     """Join the attempts of each thread and provider session into one window.
 
+    The window stops at the cutoff, also when the work went on.
+
     Work of the same session between two runs is inside the window. The hub knows no
     threads, so a session that two threads used counts as an overlap.
 
@@ -112,14 +114,15 @@ def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
         One attempt per thread and session, with the thread ID in place of the run ID.
     """
     thread_of = {run["run_id"]: run["thread_id"] for run in capture["runs"]}
-    spans: dict[tuple[str, str | None], Attempt] = {}
+    before = capture["before"]
+    spans: dict[tuple[str, str, str | None], Attempt] = {}
     for attempt in capture["attempts"]:
         thread, start = thread_of.get(attempt["run_id"]), attempt["started"]
-        if thread not in threads or thread is None or start is None:
+        if thread not in threads or thread is None or start is None or start >= before:
             continue
-        end = attempt["ended"] or capture["before"]
+        end = min(attempt["ended"] or before, before)
         span = spans.setdefault(
-            (thread, attempt["session"]),
+            (thread, attempt["provider"], attempt["session"]),
             {**attempt, "run_id": thread, "ended": end},
         )
         span["started"] = min(cast("str", span["started"]), start)
@@ -166,8 +169,9 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
             unmeasured[span["run_id"]] = "the hub has no request for a session"
         elif row[1] != row[2]:
             unmeasured[span["run_id"]] = "the hub holds a request twice"
+        elif not any(buckets := [cast("int", row[3 + TOKEN_FIELDS.index(n)]) for n in BUCKETS]):
+            unmeasured[span["run_id"]] = "the hub holds no tokens for a session"
         else:
-            buckets = [cast("int", row[3 + TOKEN_FIELDS.index(name)]) for name in BUCKETS]
             old = tokens.get(span["run_id"], [0] * len(BUCKETS))
             tokens[span["run_id"]] = [a + b for a, b in zip(old, buckets, strict=True)]
     measured = [group for group in groups if group.threads <= tokens.keys() - unmeasured.keys()]

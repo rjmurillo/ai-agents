@@ -56,6 +56,9 @@ def _row(index: int, *, files: int = 2) -> HubRow:
     return (index, 2, files, 100, 50, 3000, 200, 40, 0, ["example"], ["high"])
 
 
+NO_TOKENS: HubRow = (1, 2, 2, 0, 0, 0, 0, 0, 0, ["example"], ["high"])
+
+
 def test_a_full_window_divides_every_token_by_every_merge() -> None:
     capture = _capture(
         [_run("a", 1, 2), _run("b", 3), _run("idle"), _run("judge", 9, task_class="judge")],
@@ -83,6 +86,7 @@ def test_a_pr_that_two_threads_share_counts_once() -> None:
     [
         ({}, {}, [_row(0)], "the hub has no request for a session"),
         ({}, {}, [_row(0), _row(1, files=1)], "the hub holds a request twice"),
+        ({}, {}, [_row(0), NO_TOKENS], "the hub holds no tokens for a session"),
         ({"ordinal": 2}, {}, [_row(0), _row(1)], "a thread has runs before the window"),
         ({}, {"overlaps": True}, [_row(0)], NO_WINDOW),
         ({}, {"shared": True}, [_row(0)], NO_WINDOW),
@@ -156,11 +160,13 @@ def test_calls_ask_for_one_window_per_thread_and_session(
     assert call["params"]["ends"] == ["2026-12-23T06:00:00.000Z"]
 
 
-def test_an_open_attempt_ends_at_the_cutoff(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("ended", [None, "2026-12-29T01:00:00.000Z"])
+def test_a_window_ends_at_the_cutoff_when_the_work_went_on(
+    ended: str | None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "capture.json"
-    capture = _capture([_run("a", 1)], [_attempt("a", ended=None)])
+    late = _attempt("a", session="late", started=BEFORE, ended=None)
+    capture = _capture([_run("a", 1)], [_attempt("a", ended=ended), late])
     path.write_text(json.dumps(capture), encoding="utf-8")
     assert main(["calls", str(path)]) == 0
     assert json.loads(capsys.readouterr().out)["params"]["ends"] == [BEFORE]
