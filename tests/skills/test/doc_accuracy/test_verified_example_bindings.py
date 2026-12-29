@@ -109,6 +109,10 @@ from example_scope_helpers import run_cli, unresolved
             " IReadOnlyCollection<int> All);",
             set(),
         ),
+        (
+            "record Options(bool Flag = 1 > MissingA, int Bits = 8 >> MissingB, int Next = 0);",
+            {"MissingA", "MissingB"},
+        ),
         ("record Pair((int First, int Second) both);", set()),
         ("record Empty();", set()),
     ],
