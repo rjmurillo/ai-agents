@@ -184,6 +184,12 @@ A socket filter closes the ways that a network namespace leaves open, such as
 `tests/cradle/test_cradle_isolation.py` attacks this wall from inside, and the
 `Cradle Sandbox` workflow runs those attacks where a skip is a failure.
 
+## Register a measurement
+
+Write the question, the runs, the limits, and the pass rule in
+[`registrations/`](registrations/) and push that commit before the first counted run. A
+result then cannot shape its own rule. Do not change a registration after a counted run.
+
 ## Add a scenario
 
 Add one JSON file to [`scenarios/`](scenarios/). The runner needs no change.
