@@ -22,13 +22,16 @@ ANCHOR = "protocol.md#lights-out-escalation"
 
 ROUTE_PHRASES = (
     "June is the agent Muse, and the Beads assignee is `muse`.",
+    "Pass your agent name as `actor` on every Beads write below.",
     "the PR URL, the full head SHA, the check state",
     "`beads_create` takes no assignee",
     '`expected_assignee: ""` and `assignee: muse`',
     "Read the item back with `beads_show` and check that the assignee is `muse`.",
     "`include_comments: true`",
     "A ruling covers only the head SHA in the item.",
-    "Only the assignee can close it, so first call `beads_reassign`",
+    "Only the assignee can close it, so first call `beads_reassign` with "
+    "`expected_assignee: muse` and your agent name as `assignee`.",
+    "call `beads_close` with the outcome in a `reason` of at most 255 characters.",
     "Do not ask Richard instead.",
 )
 

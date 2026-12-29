@@ -56,13 +56,14 @@ by a stale bot review. Keep required checks, current review, and exact-head
 verification in force. If the forge or harness enforces a human approval,
 route it to June for disposition. Keep merge-approval requests away from Richard.
 
-Send June a merge ruling request through Beads, the agent issue tracker on the
-MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.
+When a merge ruling goes to June, send it through Beads, the agent issue tracker
+on the MCP gateway. June is the agent Muse, and the Beads assignee is `muse`.
+Pass your agent name as `actor` on every Beads write below.
 
-1. Call `beads_create` with your agent name as `actor`, `issue_type: task`, and
-   the title `Merge ruling needed: <repo> PR <number>`. In the description, give
-   the PR URL, the full head SHA, the check state (required checks passed,
-   pending, and failed, open review threads, and the time you read them), your
+1. Call `beads_create` with `issue_type: task` and the title
+   `Merge ruling needed: <repo> PR <number>`. In the description, give the PR
+   URL, the full head SHA, the check state (required checks passed, pending, and
+   failed, open review threads, and the time you read them), your
    recommendation, and your thread link. Ask for MERGE or HOLD as a comment on
    the item.
 2. `beads_create` takes no assignee, so the new item is in nobody's queue. Call
