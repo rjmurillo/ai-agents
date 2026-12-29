@@ -86,9 +86,10 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
         "t3": lambda: t3_turns(store, config["repo"]["name"], iso_z(since), until),
         "claude": lambda: claude_turns(root, config["sources"]["transcripts"], since, until),
     }
-    private = run_dir.resolve()
-    if any((folder / ".git").exists() for folder in (private, *private.parents)):
-        raise CorrectionsError(f"{run_dir} is in a Git checkout; use a directory outside it", 2)
+    # The write follows a symlink, so check where the file itself ends up.
+    output = (run_dir / "corrections.json").resolve()
+    if any((folder / ".git").exists() for folder in output.parents):
+        raise CorrectionsError(f"{output} is in a Git checkout; use a directory outside it", 2)
     turns: list[Turn] = []
     sources: dict[str, dict[str, Any]] = {}
     for name, read in readers.items():
@@ -109,9 +110,7 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
         "known": [{"key": k, "rule": v["rule"]} for k, v in sorted(cases_by_key().items())],
     }
     rows = [{"id": f"c{n}", **asdict(turn)} for n, turn in enumerate(turns, 1)]
-    private_file(
-        run_dir / "corrections.json", json.dumps({**summary, "turns": rows}, indent=2) + "\n"
-    )
+    private_file(output, json.dumps({**summary, "turns": rows}, indent=2) + "\n")
     return {**summary, "turns": len(rows)}
 
 

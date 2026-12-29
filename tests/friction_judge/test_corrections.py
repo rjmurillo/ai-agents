@@ -180,8 +180,11 @@ def test_collect_refuses_a_directory_that_git_can_stage(
         (checkout / ".git").mkdir()
     link = tmp_path / "link"
     link.symlink_to(inside)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "corrections.json").symlink_to(inside / "leak.json")
     store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
-    for run_dir in (inside, link):
+    for run_dir in (inside, link, outside):
         argv = ["collect", "--run-dir", str(run_dir), "--t3-store", str(store)]
         assert corrections.main([*argv, "--transcripts", str(tmp_path / "none")]) == 2
         assert "is in a Git checkout" in capsys.readouterr().err
