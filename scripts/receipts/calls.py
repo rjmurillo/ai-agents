@@ -33,10 +33,14 @@ class CallFacts:
         """The citation that a stamp carries."""
         return Receipt(self.call.number, self.call.name)
 
+    @property
+    def _is_shell(self) -> bool:
+        return self.call.name in SHELL_TOOLS or self.call.name.endswith("ctx_execute")
+
     @cached_property
     def segments(self) -> list[shell.Segment]:
         """The simple commands of a shell call."""
-        if self.call.name not in SHELL_TOOLS and not self.call.name.endswith("ctx_execute"):
+        if not self._is_shell:
             return []
         return shell.parse(self.call.command, self.call.cwd)
 
@@ -59,7 +63,7 @@ class CallFacts:
     def lists_commits(self) -> bool:
         """Whether a line of this call's output starts with a commit, not with a blob or a hash."""
         listed = any(commands.lists_commits(segment) for segment in self.segments)
-        return self.call.name not in SHELL_TOOLS or (listed and not self.lists_objects)
+        return not self._is_shell or (listed and not self.lists_objects)
 
     @cached_property
     def check_segments(self) -> list[shell.Segment]:

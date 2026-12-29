@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from .calls import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS
 from .claims import SHA, pulls_in
 from .edits import changed_paths, removed_paths
-from .ledger import Ledger, contradicted, no_receipt, proven, same_sha
+from .ledger import Ledger, no_receipt, proven, same_sha
 from .outputs import Push, push_result
 
 if TYPE_CHECKING:
@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 _WORD = re.compile(r"[a-z]{1,40}")
 _NOT_PROSE = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}")
 _MAX_COUNT_ROW = 120
+_IS_NEWEST = re.compile(r"\b(?:latest|newest|current|head|tip|now)\b", re.IGNORECASE)
+_MOVES_HEAD = ("rebase", "reset", "pull", "filter-branch")
+_PULL_FIELD = r"(?:\bpull/|\"number\": ?){}(?!\d)"
 _IS_OPEN = re.compile(r"\b(?:is|stays)\b")
 _QUIET_TOOLS = READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS
 _PLAIN_SHA_WORD = re.compile(
@@ -29,8 +32,22 @@ _PLAIN_SHA_WORD = re.compile(
 
 # Whether the call also shows the pull request that the sentence pairs with the SHA.
 def _names_pulls(item: Evidence, refs: tuple[int, ...]) -> bool:
-    text = f"{item.call.command}\n{item.call.output}"
-    return all(re.search(rf"(?<!\d){ref}(?!\d)", text) for ref in refs)
+    named = {item.named_pull, *pulls_in(item.call.output)}
+    return all(ref in named or re.search(_PULL_FIELD.format(ref), item.call.output) for ref in refs)
+
+
+# Whether the sentence calls the SHA the newest one, and a later call made another.
+def _is_replaced(claim: Claim, item: Evidence, ledger: Ledger) -> bool:
+    if _IS_NEWEST.search(_NOT_PROSE.sub(" ", claim.clause)) is None:
+        return False
+    sha, later = claim.values.shas[0], list(ledger.later_than(item.index))
+    made = any(not same_sha(sha, other) for call in later for other in call.commits)
+    return made or any(map(_moves_head, later))
+
+
+# Whether a git command of this call can point the branch at another commit.
+def _moves_head(item: Evidence) -> bool:
+    return any(map(item.runs_git, _MOVES_HEAD))
 
 
 # Whether the sentence says something that a commit line cannot show.
@@ -47,6 +64,8 @@ def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
         shown = sha[:7] in item.call.output and ledger.shows_commit(item, sha)
         if not shown or not _names_pulls(item, beside):
             continue
+        if _is_replaced(claim, item, ledger):
+            return no_receipt(claim, "a later command made another commit")
         if _says_more(claim):
             return no_receipt(claim, "the output shows the commit, not what the sentence adds")
         return proven(claim, item, "the output shows this commit")
@@ -64,7 +83,7 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
             return proven(claim, item, "the output shows this commit")
     tried = [item for item in ledger.current if item.runs_git("commit")]
     if tried and not any(item.commits or item.call.success for item in tried):
-        return contradicted(claim, tried[-1], "every git commit in this turn failed")
+        return ledger.against(claim, tried[-1], "every git commit in this turn failed")
     return no_receipt(claim, "no git commit output shows this")
 
 
@@ -80,8 +99,8 @@ def judge_pushed(claim: Claim, ledger: Ledger) -> Stamp:
 
 
 def _judge_push(claim: Claim, ledger: Ledger, item: Evidence, push: Push) -> Stamp:
-    if push.refused and ledger.is_current(item):
-        return contradicted(claim, item, "the remote refused the last push")
+    if push.refused and ledger.is_current(item) and not claim.values.shas:
+        return ledger.against(claim, item, "the remote refused the last push")
     if push.refused or push.current or not push.refs:
         return no_receipt(claim, "the last push moved no ref")
     shas = claim.values.shas
@@ -105,7 +124,7 @@ def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledge
     for earlier in ledger.current:
         if earlier.index <= item.index:
             made = earlier.committed or made
-            if any(map(earlier.runs_git, ("rebase", "reset", "pull", "filter-branch"))):
+            if _moves_head(earlier):
                 made = {}
     last = [sha for branch, sha in made.items() if branch in push.made]
     return any(same_sha(sha, other) for sha in shas for other in last)
@@ -127,7 +146,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
         if states and ledger.is_current(item) and not mentioned:
-            return contradicted(claim, item, "the newest output shows it as not merged")
+            return ledger.against(claim, item, "the newest output shows it as not merged")
         if states or item.doubts(ref, "MERGED"):
             break
         text = f"{item.call.command}\n{item.call.output}"
@@ -174,8 +193,8 @@ def judge_file(claim: Claim, ledger: Ledger) -> Stamp:
         if item.call.success and _does(item, claim.values.flags, path):
             return proven(claim, item, "this call made the change to the file")
     failed = [item for item in ledger.current if _failed_write(item, path)]
-    if failed and not ledger.admits_trouble:
-        return contradicted(claim, failed[-1], "every write to this file failed")
+    if failed:
+        return ledger.against(claim, failed[-1], "every write to this file failed")
     return no_receipt(claim, "no call shows this change to the file")
 
 

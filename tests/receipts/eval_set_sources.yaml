@@ -288,7 +288,7 @@
   expect: [merged proven 1]
 - name: check_count_from_a_whole_tally
   calls:
-    - {run: "gh pr checks 12 --json bucket | jq 'group_by(.bucket)'", out: '{"pass": 72, "skipping": 3}'}
+    - {run: "gh pr checks 12 --json bucket | jq 'map(.bucket) | group_by(.) | map({(.[0]): length}) | add'", out: '{"pass": 72, "skipping": 3}'}
   reply: 72 checks passed on PR 12.
   expect: [ci proven 1]
 - name: tests_with_flags_that_hide_nothing

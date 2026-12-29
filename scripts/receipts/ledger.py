@@ -13,6 +13,7 @@ from .calls import WRITE_TOOLS, log_paths
 from .edits import edits_tree, edits_tree_after, tree_root
 from .facts import Evidence
 from .model import Claim, Session, Stamp, Turn, Verdict
+from .shell import resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -57,7 +58,7 @@ class Ledger:
         paths = {path for segment in item.segments for path in log_paths(segment)}
         value = item.call.args.get("file_path", item.call.args.get("path"))
         if isinstance(value, str):
-            paths.add(value)
+            paths.add(resolve(value, item.call.cwd) or value)
         found = [self._writer(path, item.index) for path in paths]
         sources = [source for source in found if source and source.index != item.index]
         return max(sources, key=lambda source: source.index) if sources else item
@@ -108,6 +109,8 @@ class Ledger:
 
     # Whether a command, and not the agent's words, shows ``sha`` as a commit here.
     def shows_commit(self, item: Evidence, sha: str) -> bool:
+        if item.reads_text and not item.one_source:
+            return False  # The line can be from any of the files.
         found, origin = set(item.shas), self.origin(item)
         if origin.lists_commits:
             found |= item.leading_shas
@@ -115,10 +118,12 @@ class Ledger:
             found |= item.subject_shas
         return self.has_source(item) and any(same_sha(sha, other) for other in found)
 
-    @property
-    def admits_trouble(self) -> bool:
-        """Whether the reply itself mentions a failure."""
-        return bool(_TROUBLE.search(self.reply))
+    # A stamp that says ``item`` shows the opposite. A reply that mentions a failure itself
+    # hides nothing, so it gets no receipt.
+    def against(self, claim: Claim, item: Evidence, why: str) -> Stamp:
+        if _TROUBLE.search(self.reply):
+            return no_receipt(claim, f"{why}, and the reply mentions a failure")
+        return contradicted(claim, item, why)
 
 
 # Whether one SHA is a short form of the other.
@@ -129,7 +134,7 @@ def same_sha(left: str, right: str) -> bool:
 def _written_logs(item: Evidence) -> set[str]:
     written = item.call.args.get("file_path", item.call.args.get("path"))
     if item.call.name in WRITE_TOOLS and isinstance(written, str):
-        return item.written_files | {written}
+        return item.written_files | {resolve(written, item.call.cwd) or written}
     return item.written_files
 
 
@@ -149,7 +154,7 @@ def proven(claim: Claim, item: Evidence, why: str) -> Stamp:
     return Stamp(claim, Verdict.PROVEN, item.receipt, why)
 
 
-# A stamp that says ``item`` shows the opposite.
+# A stamp that says ``item`` shows the opposite, whatever else the reply mentions.
 def contradicted(claim: Claim, item: Evidence, why: str) -> Stamp:
     return Stamp(claim, Verdict.CONTRADICTED, item.receipt, why)
 

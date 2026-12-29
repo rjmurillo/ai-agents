@@ -9,16 +9,23 @@ from __future__ import annotations
 import posixpath
 import re
 from itertools import pairwise
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 MAX_COMMAND_CHARS = 20_000
 _MAX_DEPTH = 3
-_NO_WORDS = ("", "", "")
 _OPERATORS = ("&&", "||", ";;", "|&", ";", "|", "&", "\n")
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,80}=")
 _HEREDOC_OPEN = re.compile(r"<<-?[ \t]{0,8}(['\"]?)([A-Za-z_][A-Za-z0-9_]{0,60})\1")
 _REDIRECT = re.compile(r"(?:&|\d)?>{1,2}\|?(?:&\d|&-)?")
 _DURATION = re.compile(r"\d{1,9}(?:\.\d{1,3})?[smhd]?")
 _INTERPRETER = re.compile(r"(?:python|pypy)(?:\d(?:\.\d{1,2})?)?")
+# Flags whose next word is program text, such as ``python -c`` and ``perl -ne``.
+_CODE_FLAG = re.compile(r"-[A-Za-z]{0,8}[ceEp]|--eval|--print")
+# Flags whose next word is a value: ``bash -euo pipefail``, ``python -W ignore``.
+_TAKES_WORD = re.compile(r"-[a-z]{0,8}o|-[WX]")
 # Shell words that a command can follow in the same segment. ``!`` turns the exit status
 # around, so it stays: a command behind it is not known.
 _KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{"}
@@ -71,15 +78,27 @@ class Segment:
     """One simple command between shell operators.
 
     ``targets`` are the files after ``>``, and ``sources`` the files after ``<``.
-    ``appends`` says that a target keeps its older text.
+    ``appends`` says that a target keeps its older text. ``nested`` holds the commands of
+    ``$(...)``, which run before this one.
     """
 
-    __slots__ = ("after", "appends", "before", "cwd", "heredoc", "sources", "targets", "words")
+    __slots__ = (
+        "after",
+        "appends",
+        "before",
+        "cwd",
+        "heredoc",
+        "nested",
+        "sources",
+        "targets",
+        "words",
+    )
 
     def __init__(self, before: str = "") -> None:
         self.words: list[str] = []
         self.targets: list[str] = []
         self.sources: list[str] = []
+        self.nested: list[Segment] = []
         self.heredoc = ""
         self.appends = False
         self.before = before
@@ -100,8 +119,8 @@ class Segment:
     @property
     def script(self) -> str:
         """The program text in the command itself: after ``-c`` or in a here-document."""
-        match self.argv:
-            case [_, "-c" | "-e" | "-p", code, *_]:
+        for flag, code in _leading_flags(self.argv):
+            if _CODE_FLAG.fullmatch(flag) and not code.startswith("-"):
                 return code or self.heredoc
         return self.heredoc
 
@@ -117,13 +136,12 @@ class _Lexer:
         self.in_word = False
         self.sink = "words"
         self.heredocs: list[tuple[str, Segment]] = []
-        self.nested: list[Segment] = []
 
     def run(self) -> list[Segment]:
         while self.pos < len(self.text):
             self._step(self.text[self.pos])
         self._end_segment("")
-        return self.segments + self.nested
+        return self.segments
 
     def _step(self, char: str) -> None:
         if char == "\\":
@@ -192,7 +210,7 @@ class _Lexer:
             nested = _Lexer(body, self.depth + 1).run()
             for item in nested:
                 item.after = "|"  # Its output and its exit status go to the outer command.
-            self.nested.extend(nested)
+            self.current.nested.extend(nested)
 
     def _comment(self) -> None:
         end = self.text.find("\n", self.pos)
@@ -273,27 +291,55 @@ def parse(command: str, cwd: str = "") -> list[Segment]:
     return [item for segment in segments for item in _inner_shell(segment) or [segment]]
 
 
-# The same segments, each with the folder that the ``cd`` commands before it lead to.
+# The segments in the order that they run, each with the folder that it runs in. A ``cd``
+# inside ``$(...)`` does not move the commands outside.
 def _placed(segments: list[Segment], cwd: str) -> list[Segment]:
+    placed = []
     for segment in segments:
+        placed.extend(_placed(segment.nested, cwd))
         segment.cwd = cwd
-        argv = segment.argv
-        if argv[:1] == ["cd"] and len(argv) > 1:
-            cwd = resolve(argv[1], cwd)
-        for flag, folder in pairwise(segment.words):
+        cwd = _next_folder(segment.argv, cwd)
+        words = [part for word in segment.words for part in _split_folder(word)]
+        for flag, folder in pairwise(words):
             if flag in _FOLDER_FLAGS:
                 segment.cwd = resolve(folder, segment.cwd)
-    return segments
+        placed.append(segment)
+    return placed
+
+
+# ``--directory=x`` as two words.
+def _split_folder(word: str) -> list[str]:
+    flag, _, folder = word.partition("=")
+    return [flag, folder] if flag in _FOLDER_FLAGS and folder else [word]
+
+
+# The folder after this command. ``cd``, ``cd -`` and ``popd`` lead to an unknown one.
+def _next_folder(argv: list[str], cwd: str) -> str:
+    if argv[:1] not in (["cd"], ["pushd"], ["popd"]):
+        return cwd
+    folders = [word for word in argv[1:] if word == "-" or not word.startswith("-")]
+    return resolve(folders[0], cwd) if len(folders) == 1 and folders != ["-"] else ""
+
+
+# Each flag before the first operand, with the word after it.
+def _leading_flags(argv: list[str]) -> Iterator[tuple[str, str]]:
+    pairs = pairwise(argv[1:])
+    for flag, following in pairs:
+        if not flag.startswith("-"):
+            return
+        yield flag, following
+        if _TAKES_WORD.fullmatch(flag):
+            next(pairs, None)
 
 
 # The segments of ``bash -c "..."``, so a wrapped command stays readable.
 def _inner_shell(segment: Segment) -> list[Segment]:
-    _, flag, body, *_ = [*segment.argv, *_NO_WORDS]
-    shell = segment.program in {"bash", "sh", "zsh"} and flag.startswith("-")
-    if not shell or not flag.endswith("c"):
+    if segment.program not in {"bash", "sh", "zsh"}:
         return []
-    lexer = _Lexer(f"set -e\n{body}" if "e" in flag else body, 1)
-    inner = _placed(lexer.run(), segment.cwd)
+    short = [pair for pair in _leading_flags(segment.argv) if not pair[0].startswith("--")]
+    body = next((following for flag, following in short if flag.endswith("c")), "")
+    stops = any("e" in flag for flag, _ in short)
+    inner = _Lexer(f"set -e\n{body}" if body and stops else body, 1).run()
     for item in inner:
         item.targets.extend(segment.targets)
         item.appends |= segment.appends
@@ -301,7 +347,7 @@ def _inner_shell(segment: Segment) -> list[Segment]:
         first.before = segment.before
     for last in inner[-1:]:
         last.after = last.after if last.after in {"|", "&"} else segment.after
-    return inner
+    return _placed(inner, segment.cwd)
 
 
 # Join ``path`` to ``cwd`` as text. An unknown expansion gives an empty path.

@@ -37,6 +37,7 @@ _WHERE = re.compile(
     r"[ \t*_)]{0,4}(?:on|for|in|at|against)[ \t]{1,3}(?:(?:the|its|our|my|this) )?[`*_\[]{0,3}"
     r"([\w#][\w./:@#-]{0,300})"
 )
+_PLAIN_PATH = re.compile(r"(?<![\w./:-])[\w-]{1,80}(?:/[\w-]{1,80}){1,5}(?![\w/])")
 _PART_END = re.compile(r",[ \t]| and | then |; |\. ")
 _PLACE_TEXT = """
     branch ci commit full github head it new pipeline pr project pull python remote repo
@@ -48,8 +49,10 @@ _MAIN = {"main", "master"}
 
 _NOT_WORDS = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}|#\d{1,7}")
 _NEAR = re.compile(
-    r"((?:[`\w][\w`./-]{0,60}(?:, (?:and |or )?| and | or )){0,4}[`\w][\w`./-]{0,60})[ \t]$"
+    r"((?:[`\w][\w`./-]{0,60}(?:, (?:and |or )?| and | or )(?:the )?){0,4}"
+    r"[`\w][\w`./-]{0,60})[ \t]$"
 )
+_JOINED = re.compile(r"([`\w][\w`./-]{0,60}) (?:and|or) $")
 _WORD = re.compile(r"[A-Za-z][\w-]{0,60}")
 _PART = re.compile(r"[a-z0-9]{1,60}")
 _PLAIN_TEXT = """
@@ -64,8 +67,7 @@ _TEST_TEXT = """
 """
 _PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_CHECK_TEXT.split()}
 _PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_TEST_TEXT.split()}
-# An exact total of this size tells which run the claim means, whatever it calls the tests.
-_TELLING_COUNT = 20
+_ARTICLES = {"all", "every", "our", "the", "these", "those"}
 _SCOPE_FLAGS = {"-k", "-m", "-t", "--deselect", "--ignore", "--ignore-glob", "--filter"}
 
 
@@ -134,6 +136,8 @@ def _same_target(claim: Claim, item: Evidence) -> bool:
     part = _PART_END.split(before)[-1] + claim.text + _PART_END.split(after)[0]
     names = [name.rstrip(".*_") for name in _TARGET.findall(part)[:1]]
     names += code_tokens(part)
+    if claim.kind != "committed":
+        names += _PLAIN_PATH.findall(_NOT_WORDS.sub(" ", part))
     return all(_shows_target(claim.kind, name, item) for name in names if _is_place(name))
 
 
@@ -164,10 +168,20 @@ def _names_remote(argv: list[str]) -> bool:
 
 # What the claim says about which tests or checks it means: plain words and backticked names.
 def _qualifiers(claim: Claim, plain: set[str]) -> tuple[set[str], set[str]]:
-    near = _NEAR.search(claim.clause.partition(claim.text)[0])
-    text = f"{near.group(1) if near else ''} {claim.text}"
-    words = {word.lower() for word in _WORD.findall(_NOT_WORDS.sub(" ", text))}
-    return words - plain, code_tokens(text)
+    before = claim.clause.partition(claim.text)[0]
+    own = _words(claim.text) - plain
+    generic = _WORD.findall(claim.text)[0].lower() in _ARTICLES
+    near = (_JOINED if generic else _NEAR).search(before)
+    if generic and not own and not code_tokens(claim.text):
+        near = None
+    listed = near.group(1) if near else ""
+    if listed.rsplit(" ", 1)[-1].lower() in _ARTICLES:
+        listed = ""  # "`unit` and all checks" is about all checks.
+    return own | (_words(listed) - plain), code_tokens(f"{listed} {claim.text}")
+
+
+def _words(text: str) -> set[str]:
+    return {word.lower() for word in _WORD.findall(_NOT_WORDS.sub(" ", text))}
 
 
 # Where the claim says that the tests or checks ran, or an empty string.
@@ -187,7 +201,9 @@ def claimed_rows(claim: Claim, rows: list[CheckRow]) -> list[CheckRow]:
     if words or not beside <= known or _where(claim) not in {"", *known}:
         return []
     chosen = named | ({_where(claim)} & known)
-    return [row for row in rows if row.name in chosen] if chosen else rows
+    if not chosen:
+        return rows
+    return [row for row in rows if row.name in chosen] if beside <= chosen else []
 
 
 # Whether a run covers every test, file or area that the claim names.
@@ -196,8 +212,7 @@ def covers_tests(claim: Claim, segments: Iterable[Segment], *, whole: bool) -> b
     words, named = _qualifiers(claim, _PLAIN_TESTS)
     tokens = {token for token in code_tokens(claim.clause) if _names_test(token)}
     tokens |= {token for token in named if _is_place(token)}
-    told = (claim.values.counted("passed") or 0) >= _TELLING_COUNT
-    areas = (set() if told else words) | ({_where(claim)} - {""} - tokens)
+    areas = words | ({_where(claim)} - {""} - tokens)
     return all(any(_selects(argv, token) for argv in argvs) for token in tokens) and (
         whole or all(any(_runs_area(argv, area) for argv in argvs) for area in areas)
     )
@@ -225,10 +240,12 @@ def _selects(argv: list[str], name: str) -> bool:
     return exact or (shown and not _picks(argv)) or (name.isalnum() and _runs_area(argv, name))
 
 
-# Whether a path of the run has the area as one full part of a name: ``hook`` in ``tests/hooks``.
+# Whether a path of the run ends in the area, as one full part of a name: ``hook`` in
+# ``tests/hooks``. A path below it, or one test of a file, is only a part of the area.
 def _runs_area(argv: list[str], area: str) -> bool:
-    paths = [word.lower() for word in argv[1:] if not word.startswith("-")]
-    parts = {part.rstrip("s") for path in paths for part in _PART.findall(path)}
+    paths = [word.lower().rstrip("/") for word in argv[1:] if word[:1] != "-" and "::" not in word]
+    ends = [path.rpartition("/")[2] for path in paths]
+    parts = {part.rstrip("s") for end in ends for part in _PART.findall(end)}
     asked = {part.rstrip("s") for part in _PART.findall(area.lower())}
     return asked <= parts and not _picks(argv)
 

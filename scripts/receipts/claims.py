@@ -66,6 +66,7 @@ _COUNT_AFTER = re.compile(
     rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
 )
 _COUNT_BEFORE = re.compile(rf"(?<![\w.,#/:-])({_NUMBER}) (?:[\w-]{{1,40}} ){{0,2}}tests?\b")
+_PLACE_PHRASE = re.compile(r"(?:in|of|from|across|under)(?: (?!and |so |then |now )\S{1,80}){0,6}")
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
     r"(?:now |all |still |also ){0,2}"
@@ -220,13 +221,22 @@ def _count_kind(words: str, context: str) -> str:
     return "" if other else "tests"
 
 
+# The count of the tests that pass: "36 tests in the full suite passed". A count of other
+# tests, as in "I added 3 tests and the suite passes", is none.
+def _subject_count(text: str, span: tuple[int, int]) -> re.Match[str] | None:
+    start, end = span
+    count = _COUNT_BEFORE.search(text, 0, end)
+    between = text[count.end() : start].strip() if count else ""
+    return count if not between or _PLACE_PHRASE.fullmatch(between) else None
+
+
 def _plain_test_claims(clause: Clause) -> Iterator[Claim]:
     if _COUNT_PASS.search(clause.text) or _CI_WORD.search(clause.text):
         return
     match = _TESTS_PASS.search(clause.text)
     if match:
         count = _COUNT_AFTER.search(clause.text, match.end())
-        count = count or _COUNT_BEFORE.search(clause.text, 0, match.end())
+        count = count or _subject_count(clause.text, match.span())
         numbers = zip(("passed", "total"), count.groups() if count else (), strict=False)
         counts = tuple((name, _int(value)) for name, value in numbers if value)
         values = Values(counts=counts, flags=_flags(match.group()))
@@ -351,7 +361,7 @@ _FINDERS: tuple[_Finder, ...] = (
 def _asserts(clause: Clause) -> bool:
     if _HEDGE.search(URL.sub(" ", clause.text)) or _CONDITION.match(clause.sentence):
         return False
-    return not clause.sentence.rstrip("*_`) ").endswith("?")
+    return not clause.sentence.rstrip("*_`) \"'\u201d\u2019").endswith("?")
 
 
 # Every claim in ``reply``, in reading order, up to ``MAX_CLAIMS``.

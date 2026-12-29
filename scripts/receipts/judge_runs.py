@@ -87,6 +87,8 @@ class _Run(NamedTuple):
 def _whole_suite(segment: shell.Segment) -> bool:
     words = iter(segment.argv[1:])
     for word in words:
+        if word == "-p" and segment.program == "cargo":
+            return False  # It selects a package. For pytest it names a plugin.
         if word in _VALUE_FLAGS:
             next(words, None)
         elif _narrows(word):
@@ -148,9 +150,9 @@ def _count_fits(claim: Claim, total: outputs.RunTotal) -> bool:
 
 def _failing(claim: Claim, ledger: Ledger, run: _Run) -> Stamp:
     mixed = any(not total.failed for total in run.shown.totals)
-    if mixed or ledger.admits_trouble or not ledger.is_current(run.shown):
+    if mixed or not ledger.is_current(run.shown):
         return no_receipt(claim, "the matching run also shows failures")
-    return contradicted(claim, run.shown, "this run shows failed tests")
+    return ledger.against(claim, run.shown, "this run shows failed tests")
 
 
 def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp:
@@ -281,9 +283,7 @@ def _judge_rows(claim: Claim, ledger: Ledger, listing: Evidence, states: list[st
     if counted:
         return _judge_check_count(claim, ledger, listing, states)
     if "fail" in states:
-        if ledger.admits_trouble:
-            return no_receipt(claim, "the list shows a failed check, and the reply mentions one")
-        return contradicted(claim, listing, "the list shows a failed check")
+        return ledger.against(claim, listing, "the list shows a failed check")
     if "pending" in states or "pass" not in states or scope.misses_checks(claim, listing):
         return no_receipt(claim, "the list shows checks without a result")
     return proven(claim, listing, "the check list shows this result")
@@ -294,8 +294,8 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
     wrong = count > passed + states.count("skip")
     wrong = wrong or ("all" in claim.values.flags and "fail" in states)
     settled = listing.checks_complete and "pending" not in states
-    if wrong and settled and not ledger.admits_trouble:
-        return contradicted(claim, listing, "the list shows fewer passed checks")
+    if wrong and settled:
+        return ledger.against(claim, listing, "the list shows fewer passed checks")
     same_total = claim.values.counted("total") in {None, len(states)}
     whole = "all" in claim.values.flags or claim.values.counted("total") is not None
     short = whole and scope.misses_checks(claim, listing)
@@ -308,6 +308,7 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
 def _succeeded(item: Evidence, segment: shell.Segment) -> bool:
     place = item.segments.index(segment)
     certain = all(s.before != "||" for s in item.segments[: place + 1])
+    certain = certain and all(s.program != "exit" for s in item.segments[:place])
     chained = all(s.after == "&&" for s in item.segments[place:-1])
     lost = {segment.after, item.segments[-1].after} & {"|", "&"}
     return certain and chained and not lost and not item.call.log_path
@@ -331,8 +332,8 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
         return no_receipt(claim, "no build ran in this turn")
     segment = item.build_segments[-1]
     if not item.call.success:
-        if _failed(item, segment) and not ledger.admits_trouble:
-            return contradicted(claim, item, "the last build failed")
+        if _failed(item, segment):
+            return ledger.against(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
     if not all(_succeeded(item, build) for build in item.build_segments):
         return no_receipt(claim, "the last build shows no result")

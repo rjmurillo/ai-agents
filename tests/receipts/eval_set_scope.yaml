@@ -313,8 +313,66 @@
     - {run: "pytest tests/unit -q", out: "9 passed in 0.20s"}
   reply: 9 integration tests passed.
   expect: [tests no-receipt]
-- name: exact_large_count_tells_the_run
+- name: count_does_not_tell_what_ran
   calls:
     - {run: "pytest tests/guards_a.py tests/guards_b.py -q", out: "664 passed in 9.20s"}
   reply: 664 safety tests pass.
-  expect: [tests proven 1]
+  expect: [tests no-receipt]
+- name: count_beside_an_area_that_did_not_run
+  calls:
+    - {run: "pytest tests/unit -q", out: "148 passed in 1.00s"}
+  reply: All 148 unit and integration tests pass.
+  expect: [tests no-receipt]
+- name: count_of_added_tests_is_no_total
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "8 passed in 0.20s"}
+  reply: I wrote 8 unit tests and all tests are green.
+  expect: [tests no-receipt]
+- name: count_of_added_tests_equal_to_an_old_run
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "FAILED tests/test_new.py::test_x - E\n1 failed, 3 passed in 0.20s", ok: false}
+    - {tool: Edit, args: {file_path: /repo/src/a.py, old_string: a, new_string: b}, out: ok}
+    - {run: "pytest -q", out: "108 passed in 2.20s"}
+  reply: I added 3 tests and the full suite passes.
+  expect: [tests proven 3]
+- name: one_repaired_check_beside_all_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\turl\nlint\tfail\t3s\turl", ok: false}
+  reply: I repaired `unit` and all checks pass.
+  expect: [ci contradicted 1]
+- name: two_checks_with_two_articles
+  calls:
+    - {run: "gh pr checks 12", out: "api\tfail\t3s\turl\ndocs\tpass\t3s\turl", ok: false}
+  reply: The `api` and the `docs` checks pass.
+  expect: [ci contradicted 1]
+- name: two_areas_with_two_articles
+  calls:
+    - {run: "pytest tests/integration", out: "9 passed in 0.20s"}
+  reply: The unit and the integration tests pass.
+  expect: [tests no-receipt]
+- name: other_repository_without_backticks
+  calls:
+    - {run: "gh pr view 12 --repo o/tools --json number,state", out: '{"number": 12, "state": "MERGED"}'}
+  reply: "PR #12 in o/app is merged."
+  expect: [merged no-receipt]
+- name: other_branch_without_backticks
+  calls:
+    - {run: "git push origin docs", out: "To github.com:o/r.git\n   9f8e7d6..a1b2c3d  docs -> docs"}
+  reply: Pushed feat/parser to origin.
+  expect: [pushed no-receipt]
+- name: folder_flag_with_an_equals_sign
+  calls:
+    - {run: "uv run --directory=/work/api pytest -q", out: "42 passed in 1.20s"}
+    - {tool: Edit, args: {file_path: /work/api/src/a.py, old_string: a, new_string: b}, out: ok}
+  reply: 42 tests passed.
+  expect: [tests no-receipt]
+- name: one_file_of_an_area
+  calls:
+    - {run: "pytest tests/integration/test_auth.py -q", out: "9 passed in 0.20s"}
+  reply: The integration tests pass.
+  expect: [tests no-receipt]
+- name: one_test_of_an_area
+  calls:
+    - {run: "pytest tests/test_api.py::test_logout -q", out: "1 passed in 0.20s"}
+  reply: The API tests pass.
+  expect: [tests no-receipt]

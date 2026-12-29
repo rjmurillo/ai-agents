@@ -57,7 +57,7 @@ def _tool_paths(evidence: Evidence) -> list[str]:
 
 def _segment_paths(segment: shell.Segment) -> list[str]:
     argv, verb = segment.argv, git_verb(segment)
-    if verb in _TREE_VERBS or (verb in {"checkout", "switch"} and not _new_branch(argv)):
+    if verb in _TREE_VERBS or (verb in {"checkout", "switch"} and not _names_branch(argv, verb)):
         return [_git_root(segment)]
     words = [word for word in argv[1:] if not word.startswith("-")]
     if segment.program in _COPY_PROGRAMS or verb in {"mv", "rm"}:
@@ -70,8 +70,11 @@ def _segment_paths(segment: shell.Segment) -> list[str]:
     return []
 
 
-def _new_branch(argv: list[str]) -> bool:
-    return any(word in {"-b", "-B", "-c", "-C"} for word in argv[2:4])
+# Whether the command makes a branch where the tree is. A start point can change the tree.
+def _names_branch(argv: list[str], verb: str) -> bool:
+    words = argv[argv.index(verb) + 1 :]
+    names = [word for word in words if not word.startswith("-")]
+    return len(names) == 1 and bool({"-b", "-B", "-c", "-C", "--create"} & set(words))
 
 
 def _git_root(segment: shell.Segment) -> str:

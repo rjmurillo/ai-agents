@@ -226,6 +226,7 @@ _QUIET = {
     "wc",
     "}",
 }
+_AWK_ALL_ROWS = re.compile(r"\s{0,8}\{(?:(?!\b(?:if|next|exit)\b)[^?]){0,400}")
 _PULL_COMMAND = re.compile(
     r"^pr |^search prs$|^api /?repos/[^/ ]{1,100}/[^/ ]{1,100}/pulls(?:/\d{1,9})?(?:\?|$)"
 )
@@ -398,9 +399,12 @@ def lists_checks(segment: Segment) -> bool:
     return (listed or segment.program == "get_pr_checks.py") and "--watch" not in flags(segment)
 
 
-# Whether the segment passes on only a part of its input rows.
+# Whether the segment passes on only a part of its input rows. An ``awk`` program that acts
+# on every row keeps them all.
 def cuts_rows(segment: Segment) -> bool:
-    return segment.program in {"head", "tail", "grep", "rg", "sed"}
+    if segment.program.endswith("awk"):
+        return not any(map(_AWK_ALL_ROWS.fullmatch, segment.argv[1:]))
+    return segment.program in {"head", "tail", "grep", "rg", "sed", "perl"}
 
 
 # Whether the segment prints only the matched part of a row. The rest can name a failure.

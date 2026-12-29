@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
 from .model import whole_number
@@ -159,7 +160,7 @@ def _mocha_total(rows: list[str]) -> RunTotal | None:
     return RunTotal(int(passing[-1].group(1)), int(failing[-1].group(1)) if failing else 0)
 
 
-def _unittest_totals(rows: list[str]) -> Iterator[RunTotal]:
+def _unittest_totals(rows: list[str]) -> Iterator[tuple[int, RunTotal]]:
     starts = [(place, match) for place, match in enumerate(map(_UNITTEST.match, rows)) if match]
     for position, match in starts:
         for end in rows[position + 1 : position + 4]:
@@ -167,16 +168,18 @@ def _unittest_totals(rows: list[str]) -> Iterator[RunTotal]:
                 counts = {word: int(number) for word, number in _UNITTEST_COUNT.findall(end)}
                 skipped = counts.pop("skipped", 0)
                 failed = max(sum(counts.values()), 0 if end.startswith("OK") else 1)
-                yield RunTotal(max(int(match.group(1)) - failed - skipped, 0), failed, skipped)
+                passed = max(int(match.group(1)) - failed - skipped, 0)
+                yield position, RunTotal(passed, failed, skipped)
 
 
 # Every test-run total in the output, in output order.
 def run_totals(rows: list[str]) -> list[RunTotal]:
-    totals = [total for total in map(_line_total, rows) if total is not None]
-    whole = (_cargo_total(rows), _node_total(rows), _mocha_total(rows))
-    totals.extend(total for total in whole if total is not None)
-    totals.extend(_unittest_totals(rows))
-    return totals
+    found = [*enumerate(map(_line_total, rows)), *_unittest_totals(rows)]
+    for pattern, read in ((_CARGO, _cargo_total), (_NODE, _node_total), (_MOCHA, _mocha_total)):
+        places = [place for place, row in enumerate(rows) if pattern.match(row)]
+        found.extend((place, read(rows)) for place in places[-1:])
+    found.sort(key=itemgetter(0))
+    return [total for _, total in found if total is not None]
 
 
 # The ids that pytest names on its FAILED and ERROR lines.
