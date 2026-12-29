@@ -224,11 +224,13 @@ def _overlap(case: Case) -> dict:
     return case.result()
 
 
-def _adr_catch_rate(case: Case) -> dict:
+def adr_catch_rate(case: Case, *extra: str) -> dict:
     module = load("eval_adr_review_catch_rate.py")
-    entry = module.core.load_corpus(REPO_ROOT / module.DEFAULT_CORPUS).entries[0].id
-    argv = ["--entries", entry, "--arms", "unassisted", "--output", str(case.out)]
-    case.main("eval_adr_review_catch_rate.py", *argv)
+    entry = module.core.load_corpus(REPO_ROOT / module.DEFAULT_CORPUS).entries[0]
+    # A shallow clone does not have the commits of the corpus.
+    text = "\n".join([entry.anchor, *(item.find for item in entry.evidence)])
+    argv = ["--entries", entry.id, "--arms", "unassisted", "--output", str(case.out), *extra]
+    case.main("eval_adr_review_catch_rate.py", *argv, git_show=lambda *_: text)
     return case.result("meta")
 
 
@@ -375,7 +377,7 @@ RUNNERS = [
     _oneshot,
     _asymmetry,
     _overlap,
-    _adr_catch_rate,
+    adr_catch_rate,
     _code_review_catch_rate,
     _skill_router,
     _third_party_gap,
