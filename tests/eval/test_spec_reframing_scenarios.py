@@ -22,8 +22,17 @@ from tests.eval import _skill_case_tree_test_support as support
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
-SCENARIO_FILE = support.scenario_file("spec")
+SCENARIO_FILE: Path
 SPEC_TEMPLATE = REPO_ROOT / "templates" / "skills" / "spec.SKILL.md.tmpl"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _scenario_file(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Write the file under pytest's folder, which pytest deletes even after a killed run."""
+    global SCENARIO_FILE
+    target = tmp_path_factory.mktemp("spec-scenarios") / "spec.json"
+    SCENARIO_FILE = support.write_legacy_file("spec", target)
+
 
 _path_added = str(EVAL_DIR) not in sys.path
 if _path_added:

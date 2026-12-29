@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
     from evals.workflow_value.wv_types import Doc, Json
 
+pytestmark = pytest.mark.usefixtures("launch_folders_in_tmp_path")
+
 CFG: Doc = {
     "timeout_s": 600,
     "probe_timeout_s": 1800,

@@ -233,6 +233,7 @@ def test_each_export_holds_only_the_labels_of_its_own_mode(
         verify_equal(len(lines), len(labels))
 
 
+@pytest.mark.usefixtures("launch_folders_in_tmp_path")
 def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

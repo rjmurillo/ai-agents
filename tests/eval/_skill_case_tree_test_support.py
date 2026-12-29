@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -63,11 +62,3 @@ def write_legacy_file(skill: str, target: Path) -> Path:
     """Write the legacy-shape file for *skill* so a runner that takes `--scenarios` can read it."""
     target.write_text(json.dumps(legacy_file(skill)), encoding="utf-8")
     return target
-
-
-_MATERIALIZED = tempfile.TemporaryDirectory(prefix="skill-case-tree-")
-
-
-def scenario_file(skill: str) -> Path:
-    """A legacy-shape `<skill>.json` in a process-lifetime temp directory, for `--scenarios`."""
-    return write_legacy_file(skill, Path(_MATERIALIZED.name) / f"{skill}.json")

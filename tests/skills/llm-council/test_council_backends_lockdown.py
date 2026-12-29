@@ -30,6 +30,8 @@ def _no_cli_on_path(monkeypatch, tmp_path):
     """Hide every vendor CLI and the real Copilot MCP config."""
     monkeypatch.setattr(backends.shutil, "which", lambda name: None)
     monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "copilot-home"))
+    # Some tests make the cleanup fail, so pytest has to own the folders that stay.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
 
 class Completed:

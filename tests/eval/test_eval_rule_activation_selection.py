@@ -21,12 +21,20 @@ from tests.eval.test_eval_rule_activation import eval_mod
 from tests.lib.expectations import expect, expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SPEC_SCENARIOS = support.scenario_file("spec")
+SPEC_SCENARIOS: Path
 HARNESS = sys.modules["_claude_skill_harness"]
 run_selected, harness_target = eval_mod._process_selected_scenario, eval_mod._harness_target
 
 
 Calls = list[dict[str, Any]]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _spec_scenarios(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Write the file under pytest's folder, which pytest deletes even after a killed run."""
+    global SPEC_SCENARIOS
+    target = tmp_path_factory.mktemp("spec-scenarios") / "spec.json"
+    SPEC_SCENARIOS = support.write_legacy_file("spec", target)
 
 
 def _args(**overrides: Any) -> argparse.Namespace:
