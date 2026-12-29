@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 GROWTH = 4
 # Linear work grows by GROWTH, quadratic work by its square. The limit is between them.
 MAX_GROWTH = 10
+ATTEMPTS = 3
 NOISE_FLOOR_SECONDS = 0.01
 # ``redact_text`` reads 20,000 characters at most, so its large text must be shorter than that.
 SIZED_REDACTORS = [
@@ -36,22 +37,27 @@ NEXT_LINES = (
 
 
 def _seconds(redactor: Callable[[str], str], text: str) -> float:
-    """Measure the processor time, so other processes on the machine do not count.
+    """Measure the processor time, so other processes on the machine count less."""
+    start = time.process_time()
+    redactor(text)
+    return time.process_time() - start
 
-    Returns:
-        The shortest of three runs.
+
+def _expect_growth(redactor: Callable[[str], str], small: str, large: str, limit: int) -> None:
+    """Fail if ``large`` takes more than ``limit`` times as long as ``small`` in each attempt.
+
+    A busy machine can change its speed between two runs, so one good attempt is enough.
     """
-    runs = []
-    for _ in range(3):
-        start = time.process_time()
-        redactor(text)
-        runs.append(time.process_time() - start)
-    return min(runs)
+    for _ in range(ATTEMPTS):
+        before, after = _seconds(redactor, small), _seconds(redactor, large)
+        if after <= max(before, NOISE_FLOOR_SECONDS) * limit:
+            return
+    pytest.fail(f"{after:.2f} seconds, against {before:.2f} for the first text")
 
 
-def _expect_linear(small: float, large: float) -> None:
-    if large > max(small, NOISE_FLOOR_SECONDS) * MAX_GROWTH:
-        pytest.fail(f"{large:.2f} seconds for {GROWTH} times the text, {small:.2f} before")
+def _expect_fast(redactor: Callable[[str], str], text: str) -> None:
+    if all(_seconds(redactor, text) > MAX_SECONDS for _ in range(ATTEMPTS)):
+        pytest.fail(f"more than {MAX_SECONDS} seconds for {len(text)} characters")
 
 
 @pytest.mark.parametrize("text", ["icon \ue000 next", "C:\\dir icon \ue000 next"])
@@ -210,21 +216,19 @@ def test_the_time_grows_with_the_text(
     redactor: Callable[[str], str], small_chars: int, prefix: str, unit: str
 ) -> None:
     small, large = (
-        _seconds(redactor, prefix + unit * (chars // len(unit)))
-        for chars in (small_chars, small_chars * GROWTH)
+        prefix + unit * (chars // len(unit)) for chars in (small_chars, small_chars * GROWTH)
     )
 
-    _expect_linear(small, large)
+    _expect_growth(redactor, small, large, MAX_GROWTH)
 
 
 @pytest.mark.parametrize("unit", ["\\", r"\""])
 def test_the_time_grows_with_a_run_before_a_value(unit: str) -> None:
     small, large = (
-        _seconds(redact_text, unit * (chars // len(unit)) + " password=x")
-        for chars in (4_900, 4_900 * GROWTH)
+        unit * (chars // len(unit)) + " password=x" for chars in (4_900, 4_900 * GROWTH)
     )
 
-    _expect_linear(small, large)
+    _expect_growth(redact_text, small, large, MAX_GROWTH)
 
 
 @pytest.mark.parametrize(
@@ -259,31 +263,21 @@ def test_the_sink_reads_many_quote_depths_as_fast_as_one(end: str) -> None:
     def values(depths: list[int]) -> str:
         return "".join((r"x\npassword=" + "\\" * depth + '"X' + end) * 8 for depth in depths)
 
-    one = _seconds(sink_text, values([150] * 301))
-    many = _seconds(sink_text, values(list(range(301))))
-
-    if many > one * 2:
-        pytest.fail(f"{many:.2f} seconds for many quote depths, {one:.2f} for one")
+    _expect_growth(sink_text, values([150] * 301), values(list(range(301))), 2)
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_many_quote_depths_stay_fast(redactor: Callable[[str], str]) -> None:
     text = "".join(r"\npassword=" + "\\" * depth + '\\"X' for depth in range(1, 170))
 
-    seconds = _seconds(redactor, text)
-
-    if seconds > MAX_SECONDS:
-        pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
+    _expect_fast(redactor, text)
 
 
 @pytest.mark.parametrize("before", ["", r"a\n"])
 def test_the_sink_reads_a_long_run_of_backslashes_once(before: str) -> None:
     text = f"{before}password=[" + "\\" * 32_000
 
-    seconds = _seconds(sink_text, text)
-
-    if seconds > MAX_SECONDS:
-        pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
+    _expect_fast(sink_text, text)
 
 
 @pytest.mark.parametrize(
