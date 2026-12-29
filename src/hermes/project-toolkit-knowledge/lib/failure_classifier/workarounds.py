@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
 from .classifier import (
@@ -76,31 +76,54 @@ _REDACTED = "[redacted]"
 # back to the last whitespace before redaction, so no secret is split in half.
 _REDACT_INPUT_MAX_CHARS = 20_000
 
+_KEY_NAME = r"(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential|private[_-]?key)"
 # One shell word: quoted parts (an escaped quote stays inside), escaped characters,
 # and plain characters, joined. A closed quote may span lines, so a multiline
 # secret is masked whole. An open quote runs to the end of its line. ``%s``
 # takes extra characters that end a plain part.
-#
-# In escaped text, a word stops before an escaped quote or line break that starts the next
-# credential name. Else it takes that name with it, and the value of that name stays readable.
-_KEY_NAME = r"(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential|private[_-]?key)"
-_KEY_END = r"[\w.-]{0,24}\\*[\"']?\s*[:=]"
-_NO_NEXT_KEY = (
-    r"(?!(?<!\\)\\+(?:[nrt](?:\\*[\"'])?|[\"'])"
-    rf"[^\s\"'\\]{{0,80}}?(?:{_KEY_NAME}|authorization){_KEY_END})"
-)
 _SHELL_WORD = (
     r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
-    rf"|{_NO_NEXT_KEY}\\[\s\S]|[^\s\"'\\%s])+"
+    r"|\\[\s\S]|[^\s\"'\\%s])+"
 )
-# A value in escaped quotes runs to the same quote with the same number of backslashes. An open
-# one, as in a cut log, runs to the end of its line.
-_ESCAPED_QUOTED = (
-    r"(?P<quote>\\+[\"'])"
-    r"(?:(?:(?!(?<!\\)(?P=quote))[\s\S])*(?<!\\)(?P=quote)|[^\n]*)"
+# In escaped text, such as a JSON string in a log, a line break is a backslash and a letter,
+# and a quote has backslashes before it. The rules below then read the next name as a part of
+# a value, or miss it. `_hide_escaped_values` runs before them and hides the value of each
+# name, also of a name inside another value.
+_ESCAPED_GAP = r"(?:\s|\\+[nrt])*"
+_ESCAPED_VALUE_START = re.compile(rf"(?i){_ESCAPED_GAP}(?:(?:bearer|basic|token)\s+)?")
+_ESCAPED_QUOTE = re.compile(r"\\+[\"']")
+# The part of a value before its first quote.
+_UNQUOTED = r"(?P<unquoted>(?:\\[\s\S]|[^\s\"'\\%s])*)"
+_ESCAPED_TEXT_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (
+        re.compile(r"(?i)\bbearer(?=\s)"),
+        re.compile(r"(?P<unquoted>[A-Za-z0-9._~+/=-]{8,})"),
+    ),
+    (
+        re.compile(rf"(?i)authorization\\*[\"']?{_ESCAPED_GAP}[:=]"),
+        re.compile(r"(?i)(?:\\*[\"'])?(?:(?:bearer|basic|token)\s+)?" + _UNQUOTED % "&|;"),
+    ),
+    (
+        re.compile(
+            r"(?i)(?:(?<!\w)|(?<=\\[nrt]))"
+            r"--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
+            r"(?=[ \t=\"'\\])(?![ \t=]*-)[ \t=]*"
+        ),
+        re.compile(_UNQUOTED % "" + f"(?:{_SHELL_WORD % ''})?", re.MULTILINE),
+    ),
+    (
+        re.compile(rf"(?i){_KEY_NAME}[\w.-]{{0,24}}\\*[\"']?{_ESCAPED_GAP}[:=]"),
+        re.compile(_UNQUOTED % "&|;<>)" + f"(?:{_SHELL_WORD % '&|;<>)'})?", re.MULTILINE),
+    ),
 )
-_SECRET_VALUE = rf"(?:{_ESCAPED_QUOTED}(?:{_SHELL_WORD})?|{_SHELL_WORD})"
-_SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+# A hidden character is not a word character, a quote, or a separator. The rules that run
+# after it thus find the same words as before.
+_HIDDEN = "\ue000"
+_HIDEABLE = re.compile(r"[^\s\"'\\&|;<>)]")
+
+# These shapes can hold spaces or separators. They run before `_hide_escaped_values`, which
+# would hide a part of the shape and leave the rest readable.
+_FIRST_SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
@@ -109,10 +132,13 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         _REDACTED,
     ),
+    (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
+)
+_SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"(?i)(?:\b|(?<=\\[nrt]))(authorization\\*[\"']?\s*[:=]\s*\\*[\"']?)"
-            rf"(?:(?:bearer|basic|token)\s+)?(?:{_NO_NEXT_KEY}\\.|[^\s\"'&|;\\])+"
+            r"(?i)\b(authorization[\"']?\s*[:=]\s*[\"']?)"
+            r"(?:(?:bearer|basic|token)\s+)?(?:\\.|[^\s\"'&|;\\])+"
         ),
         r"\1" + _REDACTED,
     ),
@@ -127,18 +153,16 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
         _REDACTED,
     ),
-    (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
     (
         re.compile(
-            r"(?im)((?:(?<!\w)|(?<=\\[nrt]))"
-            r"--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
-            r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SECRET_VALUE.replace("%s", "")
+            r"(?im)((?<!\w)--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
+            r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SHELL_WORD % ""
         ),
         r"\1" + _REDACTED,
     ),
     (
         re.compile(
-            rf"(?i)({_KEY_NAME}{_KEY_END}\s*)" + _SECRET_VALUE.replace("%s", "&|;<>)"),
+            rf"(?i)({_KEY_NAME}[\w.-]{{0,24}}[\"']?\s*[:=]\s*)" + _SHELL_WORD % "&|;<>)",
             re.MULTILINE,
         ),
         r"\1" + _REDACTED,
@@ -164,6 +188,64 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _escaped_quote_end(text: str, quote: re.Match[str]) -> int:
+    """Find the end of the value that ``quote`` opens.
+
+    It runs to the same quote with the same number of backslashes. An open one, as in a cut
+    log, runs to the end of its line.
+
+    Returns:
+        The position after the closing quote, or the end of the line.
+    """
+    line_end = text.find("\n", quote.end())
+    line_end = len(text) if line_end < 0 else line_end
+    closing = re.compile(rf"(?<!\\){re.escape(quote[0])}").search(text, quote.end(), line_end)
+    return closing.end() if closing else line_end
+
+
+def _escaped_value_spans(
+    text: str, name_pattern: re.Pattern[str], value_pattern: re.Pattern[str]
+) -> Iterator[tuple[int, int]]:
+    """Find the value of each name in ``text``.
+
+    Yields:
+        The start and end of each value. Values can overlap.
+    """
+    # A value that starts inside an earlier one of the same kind ends where that one ends.
+    # The scan thus stays fast when many values run to the same end.
+    unquoted_end = 0
+    quote_ends: dict[str, int] = {}
+    for name in name_pattern.finditer(text):
+        gap = _ESCAPED_VALUE_START.match(text, name.end())
+        start = gap.end() if gap else name.end()
+        quote = _ESCAPED_QUOTE.match(text, start)
+        if quote:
+            if quote_ends.get(quote[0], 0) <= quote.end():
+                quote_ends[quote[0]] = _escaped_quote_end(text, quote)
+            yield start, quote_ends[quote[0]]
+        value = value_pattern.match(text, start) if start >= unquoted_end else None
+        if value:
+            unquoted_end = value.end("unquoted")
+            yield start, value.end()
+
+
+def _hide_escaped_values(text: str) -> str:
+    """Replace each character of a credential value with ``_HIDDEN``, except separators.
+
+    Returns:
+        Text of the same length.
+    """
+    spans = [span for rule in _ESCAPED_TEXT_RULES for span in _escaped_value_spans(text, *rule)]
+    parts: list[str] = []
+    cursor = 0
+    for start, end in sorted(spans):
+        if end > cursor:
+            begin = max(start, cursor)
+            parts += [text[cursor:begin], _HIDEABLE.sub(_HIDDEN, text[begin:end])]
+            cursor = end
+    return "".join([*parts, text[cursor:]])
+
+
 def redact_text(text: str) -> str:
     """Replace secret and PII shapes in ``text`` with ``[redacted]``.
 
@@ -180,9 +262,13 @@ def redact_text(text: str) -> str:
         head = bounded[:_REDACT_INPUT_MAX_CHARS]
         words = head.rsplit(None, 1)
         bounded = words[0] if words else ""
+    for pattern, replacement in _FIRST_SECRET_RULES:
+        bounded = pattern.sub(replacement, bounded)
+    if "\\" in bounded:
+        bounded = _hide_escaped_values(bounded)
     for pattern, replacement in _SECRET_RULES:
         bounded = pattern.sub(replacement, bounded)
-    return bounded
+    return re.sub(rf"{_HIDDEN}+", _REDACTED, bounded)
 
 
 def _clip(text: str, limit: int) -> str:

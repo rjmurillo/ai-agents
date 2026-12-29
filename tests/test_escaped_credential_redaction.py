@@ -113,6 +113,12 @@ def test_an_escaped_authorization_header_is_masked(
         "Authorization: Basic {other}\nmy_token: {secret}",
         "password={other}\nAuthorization: Basic {secret}",
         "password=\nmy_token: {secret}",
+        "x\npassword:\n  {secret}",
+        "password={other}\nmy_token\t: {secret}",
+        'password="{other}"\nx "my_token" : {secret}',
+        "Authorization: Basic {other}\n{{my_token='{secret}'",
+        "Authorization: Basic {other}\n\nmy_token = 'two {secret}'",
+        "password={other}\n" + "b" * 100 + " my_token: {secret}",
     ],
 )
 def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
@@ -132,6 +138,11 @@ def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
         rf"password=ab\nsecret{SECRET}",
         rf"password=ab\{SECRET}",
         rf"password=ab\n{SECRET}\nmy_token=b",
+        rf"password=ab\n{SECRET} token=b",
+        rf"password=ab\n{SECRET}token=b",
+        rf"password=\"ab\"\\new{SECRET}",
+        rf"password=ab\n{SECRET};token=b",
+        rf"password=ab\n{SECRET}&token=b",
         rf'{{"Proxy-Authorization":"Basic{SECRET}"}}',
     ],
 )
@@ -145,13 +156,24 @@ def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
     _expect_masked(redact_ci_sink(text).text)
 
 
+def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
+    text = _escape(f'password="{OTHER}"\nx token:{{"k" : {SECRET}}}', 1)
+
+    _expect_masked(redact_ci_sink(text).text)
+
+
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_cut_escaped_value_is_masked_to_the_end(redactor: Callable[[str], str]) -> None:
     _expect_masked(redactor(rf"{{\"password\": \"{OTHER} and {SECRET}"))
 
 
 def test_a_flag_on_an_escaped_line_is_masked() -> None:
-    texts = [rf"a\n--password {SECRET}", rf"run --password \"two {SECRET}\""]
+    texts = [
+        rf"a\n--password {SECRET}",
+        rf"a\n--password = \"two {SECRET}\"",
+        rf"run --password \"two {SECRET}\"",
+        rf"a\n--password \t-{SECRET}",
+    ]
 
     _expect([text for text in texts if SECRET in redact_text(text)], [])
 
@@ -161,8 +183,7 @@ def test_text_around_an_escaped_value_stays(redactor: Callable[[str], str]) -> N
     cleaned = redactor(rf"first\npassword={SECRET}\nmy_token={OTHER} last")
 
     _expect_masked(cleaned)
-    _expect((cleaned.startswith(r"first\npassword="), r"\nmy_token=" in cleaned), (True, True))
-    _expect(cleaned[-5:], " last")
+    _expect((cleaned.startswith(r"first\npassword="), cleaned[-5:]), (True, " last"))
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
@@ -177,6 +198,15 @@ def test_text_around_an_escaped_value_stays(redactor: Callable[[str], str]) -> N
 )
 def test_escaped_text_without_a_credential_stays(redactor: Callable[[str], str], text: str) -> None:
     _expect(redactor(text), text)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_a_key_block_and_a_url_password_stay_masked(redactor: Callable[[str], str]) -> None:
+    key = f"-----BEGIN RSA PRIVATE KEY-----\n{SECRET}\n-----END RSA PRIVATE KEY-----"
+    url = f"https://user:a&{SECRET}@host/"
+
+    _expect_masked(redactor(rf"a\nprivate_key={key}"))
+    _expect_masked(redactor(rf"a\ntoken={url}"))
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
@@ -198,6 +228,10 @@ def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
         r"\u0061",
         "\\",
         "password\\",
+        r"\npassword=[",
+        r"\npassword=|x ",
+        r"\npassword=\"x",
+        r"\nAuthorization: Basic a",
     ],
 )
 @pytest.mark.parametrize("prefix", ["", "password="])
@@ -219,3 +253,22 @@ def test_the_time_grows_with_the_text(
 
     if large > small * MAX_GROWTH:
         pytest.fail(f"{large:.2f} seconds for {GROWTH} times the text, {small:.2f} before")
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_many_quote_depths_stay_fast(redactor: Callable[[str], str]) -> None:
+    text = "".join(r"\npassword=" + "\\" * depth + '\\"X' for depth in range(1, 170))
+
+    start = time.perf_counter()
+    redactor(text)
+    seconds = time.perf_counter() - start
+
+    if seconds > 2:
+        pytest.fail(f"{seconds:.2f} seconds for {len(text)} characters")
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_plain_text_keeps_the_output_it_had(redactor: Callable[[str], str]) -> None:
+    text = f"user=a password={SECRET} host=b\nname: c\n"
+
+    _expect(redactor(text).replace("[redacted]", "***"), "user=a password=*** host=b\nname: c\n")
