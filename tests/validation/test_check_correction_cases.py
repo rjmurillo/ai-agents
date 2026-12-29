@@ -296,6 +296,38 @@ def test_a_renamed_case_cannot_take_a_threshold_picked_after_its_scores(repo: Pa
     ]
 
 
+def test_two_new_cases_cannot_share_a_task_and_graders(repo: Path) -> None:
+    first, second = (repo / f"evals/corrections/asks-{n}" for n in ("new-a", "new-b"))
+    shutil.copytree(repo / CASE, first)
+    _write(first, "graders/no-wait.md", _grader("will wait"))
+    provenance = json.loads((first / "provenance.json").read_text("utf-8"))
+    provenance["runs"]["digest"] = gate.case_digest(first)
+    _write(first, "provenance.json", provenance)
+    shutil.copytree(first, second)
+    assert _problems(repo) == [
+        "evals/corrections/asks-new-b: has the task and graders of evals/corrections/asks-new-a"
+    ]
+
+
+def test_a_merged_case_is_not_a_copy_of_a_merged_twin(repo: Path) -> None:
+    shutil.copytree(repo / CASE, repo / "evals/corrections/asks-twin")
+    _git(repo, "add", "-A")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", "twin")
+    assert gate.check(repo, "main") == (2, [])
+
+
+@pytest.mark.parametrize("front", ["pattern: x", "type: 2026-12-29"])
+def test_a_new_case_with_a_bad_grader_does_not_hide_other_findings(repo: Path, front: str) -> None:
+    second = repo / "evals/corrections/asks-second"
+    shutil.copytree(repo / CASE, second)
+    _write(second, "graders/no-ask.md", f"---\n{front}\n---\n")
+    (repo / CASE / "graders/no-wait.md").unlink()
+    problems = _problems(repo)
+    assert any("asks-second: unreadable case" in p for p in problems)
+    assert any("no-wait.md: frozen since it merged" in p for p in problems)
+
+
 def test_no_common_commit_is_a_config_error_that_says_so(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

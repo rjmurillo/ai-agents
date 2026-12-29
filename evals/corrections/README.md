@@ -36,7 +36,8 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
    [evals/README.md](../README.md). A `both-fail` case stays: it is an open gap.
 5. **Graders are frozen, cases rotate.** After a case merges, its prompt, graders, and controls do
    not change. Only the `class:` tag can, when new runs give another class. To fix a case, remove
-   it and add another under a new name, with a changed task or graders and new runs.
+   it and add another under a new name, with a changed task or graders and new runs. The gate sees
+   only the cases on `main`, so do not add a removed case again in a later pull request.
 
 ## Add a case
 

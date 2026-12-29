@@ -30,7 +30,7 @@ cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
    LABELER=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" \
      -path '*/subagents/agent-AGENT_ID.jsonl')
    uv run --frozen python -m scripts.friction_judge.corrections report --run-dir "$CORR" \
-     --labels "$CORR/labels.json" ${LABELER:+--transcript "$LABELER"}
+     --labels "$CORR/labels.json" ${LABELER:+--transcript} ${LABELER:+"$LABELER"}
    ```
 
    When `label_tokens` is `null`, write `unmeasured` for T.

@@ -70,6 +70,9 @@ def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps([prompt.strip(), rows]).encode()).hexdigest()
 
 
+_UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError)
+
+
 def case_digest(case_dir: Path) -> str:
     """The digest of the committed files of a case.
 
@@ -186,7 +189,7 @@ def check_case(case_dir: Path) -> list[str]:
         if len(tests) < MIN_TESTS:
             problems.append(f"has {len(tests)} discriminating tests, needs {MIN_TESTS}")
         return problems + _run_problems(tags, provenance["runs"], case_digest(case_dir))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError) as exc:
+    except _UNREADABLE as exc:
         return [f"unreadable case: {type(exc).__name__}: {exc}"]
 
 
@@ -282,23 +285,30 @@ def frozen(repo: Path, base: str) -> list[str]:
 
 
 def renamed(repo: Path, base: str, cases: list[Path]) -> list[str]:
-    """Find a merged case that came back under another name, for rule 5.
+    """Find a case that has the task and graders of another one, for rule 5.
 
     Returns:
-        One problem for each new case with the digest of a case at ``base``.
+        One problem for each new case with the digest of a case at ``base`` or of
+        another new case.
     """
     listed = _git(repo, "ls-tree", "-r", "--name-only", base, "--", ROOT).splitlines()
-    merged = {}
-    for name in listed:
-        if name.endswith("/provenance.json"):
-            merged[json.loads(_git(repo, "show", f"{base}:{name}"))["runs"]["digest"]] = name
-    names = {Path(name).parent.name for name in merged.values()}
+    sources = [name for name in listed if name.endswith("/provenance.json")]
+    owners = {
+        json.loads(_git(repo, "show", f"{base}:{name}"))["runs"]["digest"]: name for name in sources
+    }
+    merged = {Path(name).parent.name for name in sources}
     problems = []
     for case in cases:
-        if case.name in names or not (case / "prompt.md").is_file():
+        if case.name in merged:
             continue
-        if source := merged.get(case_digest(case)):
-            problems.append(f"{ROOT}/{case.name}: has the task and graders of {source}")
+        try:
+            key = case_digest(case)
+        except _UNREADABLE:  # check_case reports it.
+            continue
+        name = f"{ROOT}/{case.name}"
+        if key in owners:
+            problems.append(f"{name}: has the task and graders of {owners[key]}")
+        owners.setdefault(key, name)
     return problems
 
 
