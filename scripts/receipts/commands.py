@@ -399,8 +399,8 @@ def is_build(segment: Segment) -> bool:
         return False
     if segment.program == "cmake":
         return "--build" in segment.argv
-    named = segment.program in _BUILD_PROGRAMS or segment.argv[-1:] == ["make"]
-    return named or _verb_match(segment, _BUILD_VERBS)
+    bare_make = segment.program == "make" and len(segment.argv) == 1
+    return bare_make or segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
 
 
 # Whether the segment starts a deploy.
