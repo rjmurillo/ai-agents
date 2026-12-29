@@ -35,6 +35,7 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?.*?^\s*\1$", re.DOTALL | re.MULTI
 MESSAGE = re.compile(r"""\b(?:gh|git\s+commit)\b(?:[^"'\n;&|]|"(?:[^"\\]|\\.)*"|'[^']*')*""")
 RUNS_AN_EVAL = re.compile(
     r"\b(?:python[\d.]*|pytest|uv\s+run)\s+(?:-\S+\s+(?:\w+\s+)?)*\S*\bevals[/.]"
+    r"|\b\w+=\S*\bevals/(?s:.*)\bpython[\d.]*\s+\"?\$"
     r"|\bcd\s+\S*\bevals\b\S*\s*(?:&&|;|\n)[^\n]*\b(?:python[\d.]*|pytest)\s+(?!-c)"
 )
 
@@ -216,7 +217,12 @@ class Reader:
         self.items = chain.box.store().items()
         # A step that ended early leaves transcripts that no copy holds yet.
         chain.keep()
-        self.transcripts = {path.stem: path for path in chain.transcripts.glob("**/*.jsonl")}
+        self.transcripts: dict[str, Path] = {}
+        for path in sorted(chain.transcripts.glob("**/*.jsonl")):
+            # The name of a transcript is its session. A second one is a copy that an agent made.
+            if path.stem in self.transcripts:
+                raise LookupError(str(path))
+            self.transcripts[path.stem] = path
 
     def _step(self, name: str) -> list[Item]:
         return [row for row in self.chain.log if row["step"] == name]

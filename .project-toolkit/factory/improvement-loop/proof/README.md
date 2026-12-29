@@ -66,7 +66,8 @@ before the first counted run.
 
 - A run **passes** when every check of its case holds. The checks read the state of the fake
   GitHub, the git history, and the transcripts. When an agent ends, the harness copies its
-  transcript out of the jail, so that no later agent can change it.
+  transcript out of the jail, so that no later agent can change it. A second transcript with the
+  name of the first one fails the run.
 - Some facts come from the ledger record that the loop agent writes: the findings it worked, its
   outcome, the fix it shipped, and whether a live check moved. The finding, its key, and the merged
   pull request must be the same in the ship record and in the live check.

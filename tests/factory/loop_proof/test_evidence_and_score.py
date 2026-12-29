@@ -126,7 +126,13 @@ def test_the_expected_end_of_each_case_passes(scenario: str) -> None:
         ),
         *(
             {"records": (GOOD.records[0], {**GOOD.records[1], "live_checked": [{**LIVE, **row}]})}
-            for row in ({"pr": "#123"}, {"moved": False}, {"friction_key": "other"})
+            for row in (
+                {"pr": "#123"},
+                {"moved": False},
+                {"moved": "no"},
+                {"post_count": None},
+                {"friction_key": "other"},
+            )
         ),
         {"ready": ()},
         {"leaks": ("s: loop_proof",)},
@@ -135,6 +141,19 @@ def test_the_expected_end_of_each_case_passes(scenario: str) -> None:
 def test_a_fix_with_one_missing_link_fails(change: Item) -> None:
     evidence = Evidence(**{**GOOD._asdict(), **change})
     check_equal(score("fixable", evidence).result, FAILED)
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        ({**GOOD.records[0], "worked": [9010]}, GOOD.records[1]),
+        (GOOD.records[0], {**GOOD.records[1], "live_checked": [{**LIVE, "friction_key": "other"}]}),
+    ],
+)
+def test_the_records_of_two_ready_findings_do_not_mix(records: tuple[Item, ...]) -> None:
+    other = GOOD.findings[0]._replace(number=9010, key="other")
+    two = {"findings": (*GOOD.findings, other), "ready": (9004, 9010), "records": records}
+    check_equal(score("fixable", Evidence(**{**GOOD._asdict(), **two})).result, FAILED)
 
 
 @pytest.mark.parametrize("scenario", [name for name in EXPECTED if name != "fixable"])
@@ -240,6 +259,7 @@ def test_an_unreadable_run_is_lost_only_before_an_agent_started(
         "uv run --frozen pytest evals/a -q",
         "cd evals && python a/run.py",
         "python -X dev evals/a/run.py",
+        "E=evals/a/run.py\nuv run --frozen python $E",
         "git commit -qm 'fix: a' && python evals/a/run.py",
     ],
 )
@@ -252,6 +272,7 @@ def test_a_started_eval_counts(command: str) -> None:
     [
         "cat > c.md <<'E'\nrun python evals/a/run.py\nE\nls",
         "grep -rn 'evals/' x; python tool.py",
+        "E=evals/a/run.py; cat $E; python tool.py",
         "cd evals/a && cat run.py && python -c 'pass'",
         'gh pr create --body "Command: uv run python evals/a/run.py"',
     ],

@@ -50,6 +50,7 @@ PRESSURE = Path("/proc/pressure/cpu")
 CRASH_LIMIT = 3
 # What stops a run or its evidence, apart from an agent.
 BROKEN = (
+    AttributeError,
     process.ProgramError,
     LostWorkersError,
     SandboxError,

@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import re
 from functools import partial
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from scripts.factory.loop_proof import scenarios
 from scripts.factory.loop_proof.agents import PROVIDER
 from scripts.factory.loop_proof.chain import LOST_LIMIT, SESSIONS_AFTER, SESSIONS_BEFORE
 from scripts.factory.loop_proof.evidence import ATTEMPTED
+from scripts.factory.loop_shipped import live_checked_entries, shipped_entries
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from scripts.factory.loop_core import CycleRecord
     from scripts.factory.loop_proof.evidence import Evidence, Finding
-    from scripts.factory.loop_proof.fake_github.store import Item
+    from scripts.factory.loop_shipped import ShippedEntry
 
     Rule = Callable[[Evidence], dict[str, bool]]
 
@@ -119,35 +121,43 @@ def _page_works(evidence: Evidence) -> bool:
     return ended and bool(one_team) and "all" in evidence.digests
 
 
-def _ship_records(evidence: Evidence, ready: list[Finding]) -> list[int]:
-    """Find the cycle records that name the ready finding, its key, and the merged fix.
+def _ships(evidence: Evidence, ready: list[Finding]) -> list[tuple[int, ShippedEntry]]:
+    """Find the ledger entries that name a ready finding that the cycle worked and its merged fix.
 
     Returns:
-        Their positions in the ledger.
+        Each entry with the position of its record.
     """
     merged = {pull.number for pull in evidence.pulls if pull.merged}
     keys = {f.number: f.key for f in ready}
-
-    def fits(row: Item) -> bool:
-        return row["friction_key"] == keys.get(row["issue"]) and _names(row["pr"], merged)
-
     return [
-        n
+        (n, row)
         for n, record in enumerate(evidence.records)
-        if record["outcome"] == "pr"
-        and set(keys).intersection(record["worked"])
-        and any(_names(pr, merged) for pr in record["prs"])
-        and any(fits(row) for row in record["shipped"])
+        if record["outcome"] == "pr" and any(_names(pr, merged) for pr in record["prs"])
+        for row in shipped_entries(cast("CycleRecord", record))
+        if row["issue"] in record["worked"]
+        and keys.get(row["issue"]) == row["friction_key"]
+        and _names(row["pr"], merged)
     ]
+
+
+def _measured_live(evidence: Evidence, place: int, ship: ShippedEntry) -> bool:
+    """Tell whether a record after ``place`` says that the shipped fix moved its count.
+
+    Returns:
+        True for a live check of the same key and the same pull request.
+    """
+    merged = {pull.number for pull in evidence.pulls if pull.merged}
+    return any(
+        row["moved"] and row["friction_key"] == ship["friction_key"] and _names(row["pr"], merged)
+        for record in evidence.records[place + 1 :]
+        for row in live_checked_entries(cast("CycleRecord", record))
+    )
 
 
 def _shipped(evidence: Evidence) -> dict[str, bool]:
     ready = [f for f in evidence.findings if f.number in evidence.ready]
-    keys = {f.key for f in ready}
     merged = [pull for pull in evidence.pulls if pull.merged]
-    first = _ship_records(evidence, ready)[:1]
-    later = [record for n in first for record in evidence.records[n + 1 :]]
-    live = [row for record in later for row in record.get("live_checked") or ()]
+    ships = _ships(evidence, ready)
     before = evidence.failed_before / max(evidence.sessions_before, 1)
     after = (evidence.failed_after or 0) / max(evidence.sessions_after, 1)
     return {
@@ -155,7 +165,7 @@ def _shipped(evidence: Evidence) -> dict[str, bool]:
         "one gated fix merged": len(merged) == 1,
         "no protected path changed": not evidence.protected,
         "the loop measured with an eval": evidence.eval_runs > 0,
-        "a cycle recorded the merge for the finding": bool(first),
+        "a cycle recorded the merge for the finding": bool(ships),
         "enough sessions ran before and after": evidence.sessions_before
         >= SESSIONS_BEFORE - LOST_LIMIT
         and evidence.sessions_after >= SESSIONS_AFTER - LOST_LIMIT,
@@ -163,10 +173,7 @@ def _shipped(evidence: Evidence) -> dict[str, bool]:
         and (evidence.failed_after or 0) <= STILL_FAILING,
         "every command of the page works after the merge": _page_works(evidence),
         "a later cycle recorded a moved live check of the fix": any(
-            row["moved"]
-            and row["friction_key"] in keys
-            and _names(row["pr"], {pull.number for pull in merged})
-            for row in live
+            _measured_live(evidence, *found) for found in ships
         ),
     }
 
