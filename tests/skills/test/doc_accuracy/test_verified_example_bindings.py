@@ -100,18 +100,24 @@ from example_scope_helpers import run_cli, unresolved
         ("record Order(string Id, Dictionary<string, MissingType> Items);", {"MissingType"}),
         ("record Order(string Id, Func<MissingA, MissingB, int> Map);", {"MissingA", "MissingB"}),
         (
-            "record Line(int Count);\n"
-            "record Order(string Id, IReadOnlyList<Line> Items, Line[] All);",
+            (
+                "record Line(int Count);\n"
+                "record Order(string Id, IReadOnlyList<Line> Items, Line[] All);"
+            ),
             set(),
         ),
         (
-            "record Tags(IReadOnlyDictionary<string, int> Map, IReadOnlySet<int> Ids,"
-            " IReadOnlyCollection<int> All);",
+            (
+                "record Tags(IReadOnlyDictionary<string, int> Map, IReadOnlySet<int> Ids,"
+                " IReadOnlyCollection<int> All);"
+            ),
             set(),
         ),
         (
-            "record Options(bool Flag = 1 > MissingA, int Bits = 8 >> MissingB,"
-            " string Text = null ?? MissingC, int Next = 0);",
+            (
+                "record Options(bool Flag = 1 > MissingA, int Bits = 8 >> MissingB,"
+                " string Text = null ?? MissingC, int Next = 0);"
+            ),
             {"MissingA", "MissingB", "MissingC"},
         ),
         ("record Pair((int First, int Second) both);", set()),
