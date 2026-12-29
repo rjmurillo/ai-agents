@@ -13,12 +13,20 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 STATUS_HEADING = re.compile(r"^#{2,3}\s+status\b", re.IGNORECASE)
+# The heading names nothing but the status, so "## Status codes" is not one.
+EXACT_STATUS_HEADING = re.compile(r"^#{2,3}\s+status[\s:#]*$", re.IGNORECASE)
+# A tag around a status, such as `<span>`. Its body holds no `<`, so the scan stays linear.
+HTML_TAG = re.compile(r"<[^<>]*>")
 BACKTICK = re.compile(r"`([^`\n]+)`")
+BACKTICK_RUN = re.compile(r"`+")
+SPAN_OR_COMMENT = re.compile(r"`+|<!--")
 PATHLIKE = re.compile(r"^[A-Za-z0-9_.@+-][A-Za-z0-9_.@+/-]*$")
 PLACEHOLDER = re.compile(r"YYYY|MM-DD|NNN|XXX|path/to", re.IGNORECASE)
 FILE_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 # Matched against a line with its leading blanks stripped, so one blank run stays linear.
 TABLE_SEPARATOR = re.compile(r"\|?\s*:?-{3,}")
+# A backtick fence takes no backtick after it, so ```` ```a``` ```` is a code span.
+FENCE_OPEN = re.compile(r"`{3,}(?=[^`]*$)|~{3,}")
 STATUS_WORDS = frozenset(
     {"accepted", "proposed", "draft", "approved", "superseded", "deprecated", "rejected"}
 )
@@ -52,18 +60,40 @@ def _field_value(value: str, key: str) -> str:
     return value if key in EDGE_FIELDS else value.strip("'\"")
 
 
-def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
-    """Drop a YAML comment: a `#` after whitespace. A linear scan, since `\\s+#` is quadratic."""
+def _comment_start(value: str) -> int:
+    # A comment starts at a `#` after a blank, outside a quoted value. A quote opens a quoted
+    # value only at the start, or at an item of a `[...]` list, so an apostrophe inside plain
+    # text opens nothing. One pass, since `\s+#` is quadratic.
+    flow = value.startswith("[")
+    quote = value[0] if value.startswith(("'", '"')) else ""
+    opens, escaped = flow, False
     for index in range(1, len(value)):
-        if value[index] == "#" and value[index - 1].isspace():
-            value = value[:index]
-            break
-    value = value.strip()
+        char = value[index]
+        if escaped:
+            escaped = False
+        elif quote:
+            if (quote == '"' and char == "\\") or (quote == "'" and value.startswith("''", index)):
+                escaped = True
+            elif char == quote:
+                quote = ""
+        elif value[index] == "#" and value[index - 1].isspace():
+            return index
+        elif opens and char in "'\"":
+            quote, opens = char, False
+        elif not char.isspace():
+            opens = flow and char in "[,"
+    return len(value)
+
+
+def _strip_comment(value: str, *, keep_quotes: bool = False) -> str:
+    # Drops a YAML comment and the blanks around the value.
+    value = value[: _comment_start(value)].strip()
     return value if keep_quotes else value.strip("'\"")
 
 
 def _scalar(raw: str, key: str) -> Any:
-    value = _strip_comment(raw, keep_quotes=True)
+    # `raw` follows the blanks after the colon, so a leading `#` is all comment.
+    value = "" if raw.startswith("#") else _strip_comment(raw, keep_quotes=True)
     if value.startswith("[") and value.endswith("]"):
         return [
             _field_value(match[1], key) for match in FLOW_ITEM.finditer(value[1:-1]) if match[1]
@@ -71,14 +101,22 @@ def _scalar(raw: str, key: str) -> Any:
     return _field_value(value, key)
 
 
+def _is_paragraph(line: str) -> bool:
+    # Unindented words with no colon: YAML reads no key, comment, or list item there.
+    return line[:1].isalpha() and " " in line.strip() and ":" not in line
+
+
 def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, int], int]:
-    """Parse simple top-level YAML keys: (keys, 1-based line of each key, first body line index)."""
+    """Parse simple top-level YAML keys: (keys, 1-based line of each key, first body line index).
+
+    A paragraph between the two `---` lines means the first one is a rule, not frontmatter.
+    """
     if not lines or lines[0].strip() != "---":
         return {}, {}, 0
     keys: dict[str, Any] = {}
     key_lines: dict[str, int] = {}
     current: str | None = None
-    for index in range(1, min(len(lines), 80)):
+    for index in range(1, len(lines)):
         line = lines[index]
         if line.strip() == "---":
             return keys, key_lines, index + 1
@@ -94,29 +132,62 @@ def parse_frontmatter(lines: Sequence[str]) -> tuple[dict[str, Any], dict[str, i
             values = existing if isinstance(existing, list) else []
             values.append(_field_value(_strip_comment(item.group(1), keep_quotes=True), current))
             keys[current] = values
+        elif _is_paragraph(line):
+            break
     return {}, {}, 0
 
 
 def prose_lines(lines: Sequence[str], start: int = 0) -> Iterator[tuple[int, str]]:
     """Yield (1-based line number, text), skipping fenced code and HTML comments."""
-    fenced = False
+    fence = ""  # the opening run of the fence that is still open
     commented = False
     for index in range(start, len(lines)):
         line = lines[index]
         stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            fenced = not fenced
-            continue
-        if fenced:
+        if fence:
+            # Only the same character, at least as long, with nothing after it, closes.
+            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
+                fence = ""
             continue
         if commented or stripped.startswith("<!--"):
             # On a line inside a comment or opening one, every comment is cut out and the
-            # text between them stays live. A comment opened mid-line is not tracked.
+            # text between them stays live. A comment opened mid-line never spans lines.
             live, commented = _cut_comments(line, commented)
             if live.strip():
                 yield index + 1, live
             continue
-        yield index + 1, line
+        opener = FENCE_OPEN.match(stripped)
+        if opener:
+            fence = opener.group()
+            continue
+        yield index + 1, _cut_closed_comments(line)
+
+
+def _cut_closed_comments(line: str) -> str:
+    # Cuts each mid-line `<!-- ... -->` that closes on its line and sits outside code spans.
+    # A mid-line `<!--` with no closer stays text, so a stray one cannot hide the file.
+    # One pass from the left: the span or comment that opens first hides the other. A run of
+    # backticks closes at the next run of the same length, and one with no such run is text.
+    if "<!--" not in line:
+        return line
+    last_run = {len(run[0]): run.start() for run in BACKTICK_RUN.finditer(line)}
+    parts: list[str] = []
+    copied = index = 0
+    while token := SPAN_OR_COMMENT.search(line, index):
+        start, index = token.span()
+        if token[0] == "<!--":
+            end = line.find("-->", index)
+            if end < 0:
+                break
+            parts.append(line[copied:start])
+            copied = index = end + 3
+        elif last_run[index - start] > start:
+            closer = next(
+                run for run in BACKTICK_RUN.finditer(line, index) if len(run[0]) == index - start
+            )
+            index = closer.end()
+    parts.append(line[copied:])
+    return "".join(parts)
 
 
 def _cut_comments(line: str, commented: bool) -> tuple[str, bool]:
@@ -153,49 +224,57 @@ def h1_form(text: str) -> str | None:
 
 
 def doc_status(frontmatter: dict[str, Any], lines: Sequence[str], start: int) -> str:
-    """Lowercase status text: frontmatter first, then a Status section or line."""
+    """Return lowercase status text: frontmatter, then a Status section, then a Status line.
+
+    An earlier Status line wins over a longer heading, such as "Status codes", and over a
+    section whose first line starts with no status word.
+    """
     value = frontmatter.get("status")
     if isinstance(value, str) and value:
         return value.lower()
     prose = list(prose_lines(lines, start))
     in_section = False
+    fallback = ""
     for index, (_, line) in enumerate(prose):
         if STATUS_HEADING.match(line):
+            if fallback and not EXACT_STATUS_HEADING.match(line):
+                if in_section:
+                    break
+                continue
             in_section = True
             continue
         if in_section:
             if line.startswith("#"):
-                return ""
+                break
             if line.strip():
-                return line.strip().lower()
+                value = line.strip().lower()
+                return value if not fallback or status_word(value) in STATUS_WORDS else fallback
             continue
-        following = prose[index + 1][1] if index + 1 < len(prose) else ""
-        inline = _inline_status(line, following)
-        if inline is not None:
-            return inline
-    return ""
+        if not fallback:
+            following = prose[index + 1][1] if index + 1 < len(prose) else ""
+            fallback = _inline_status(line, following)
+    return fallback
 
 
-def _inline_status(line: str, following: str) -> str | None:
-    """`Status: x`, a `- Status: x` bullet, or a two-cell `| Status | x |` row.
-
-    A row with more cells is a table header, so `| Status | Deciders | Date |` names
-    columns, not a status. A two-cell row above a `|---|` separator is a header too,
-    unless its second cell is a status word, as in a key and value table.
-    """
+def _inline_status(line: str, following: str) -> str:
+    # `Status: x`, a `- Status: x` bullet, or a two-cell `| Status | x |` row, else "".
+    # A row with more cells is a table header, so `| Status | Deciders | Date |` names
+    # columns, not a status. A two-cell row above a `|---|` separator is a header too,
+    # unless its second cell is a status word, as in a key and value table.
     if line.lstrip().startswith("|"):
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if len(cells) != 2 or cells[0].strip("*").lower() != "status":
-            return None
+            return ""
         value = cells[1].strip("*").strip().lower()
         header = TABLE_SEPARATOR.match(following.lstrip()) is not None
-        return None if header and status_word(value) not in STATUS_WORDS else value
+        return "" if header and status_word(value) not in STATUS_WORDS else value
     match = re.match(r"^\s*(?:[-*]\s+)?\**status\**\s*:\s*\**\s*(.+)$", line, re.IGNORECASE)
-    return match.group(1).strip().lower() if match else None
+    return match.group(1).strip().lower() if match else ""
 
 
 def status_word(status: str) -> str:
-    match = re.match(r"[a-z]+", status.strip("*_ ").lower())
+    """Return the first word, past any leading marks, tags or emoji, or `""` for none."""
+    match = re.search(r"[a-z]+", HTML_TAG.sub(" ", status.lower()))
     return match.group(0) if match else ""
 
 
@@ -232,8 +311,12 @@ DATE_PREFIX = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?!\d)")
 UNREAD_NAME = re.compile(r"(?:ADR-)?\d{1,6}[-_].+\.(?:mdx|adoc)\Z", re.IGNORECASE | re.ASCII)
 # Link text and target never span a `[`, and a title is at most 300 characters, so each
 # match attempt stops near the next `[`. That keeps a long line of brackets linear.
-INLINE_LINK = re.compile(r"\[[^\[\]\n]*\]\(\s*<?([^()\[\]\s<>]+)>?(?:\s+\"[^\"\n]{0,300}\")?\s*\)")
-REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)")
+# Group 1 is an `<...>` destination, which may hold spaces; group 2 is a bare one.
+INLINE_LINK = re.compile(
+    r"\[[^\[\]\n]*\]\(\s*(?:<([^<>\[\]\n]+)>|<?([^()\[\]\s<>]+)>?)"
+    r"(?:\s+\"[^\"\n]{0,300}\")?\s*\)"
+)
+REF_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^<>\n]+)>|<?(\S+?)>?(?:\s|$))")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 PATH_RUN = re.compile(r"[\w.%/+~\\-]+")
 # Bounded like ADR_NUMBER, so a hostile frontmatter value cannot overflow int().
@@ -260,8 +343,12 @@ def _links(line: str) -> Iterator[re.Match[str]]:
     yield from INLINE_LINK.finditer(masked, ref.end() if ref else 0)
 
 
+def _destination(match: re.Match[str]) -> str:
+    return match[1] or match[2]
+
+
 def link_targets(line: str) -> list[str]:
-    return [match.group(1) for match in _links(line)]
+    return [_destination(match) for match in _links(line)]
 
 
 def _decoded_target(raw: str) -> str:
@@ -301,7 +388,7 @@ def adr_refs(text: str, include_paths: bool) -> list[tuple[int, str | None]]:
     remaining = []
     start = 0
     for match in _links(text):
-        raw = match.group(1)
+        raw = _destination(match)
         if parsed := adr_link_target(raw):
             target, number = parsed
             refs.add((number, target))
