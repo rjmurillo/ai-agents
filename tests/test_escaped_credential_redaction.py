@@ -221,6 +221,24 @@ def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
     expect_masked(redact_ci_sink(text).text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        rf'password=authorization=Bearer abcdefgh"{OTHER} two {VALUE}" C:\dir',
+        rf'a\b password="x --token "y z" {VALUE}"',
+        rf'a\b password="https://u:p"w@host {VALUE}"',
+        rf'a\b password="Bearer {chr(10)}abcdefgh\n{VALUE}',
+    ],
+)
+def test_a_backslash_in_the_text_does_not_uncover_a_nested_value(text: str) -> None:
+    expect_masked(redact_text(text))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_an_escaped_line_break_code_can_come_before_a_value(redactor: Callable[[str], str]) -> None:
+    expect_masked(redactor(rf"{{\"Authorization\":\u000a\"Basic {VALUE}\"}}"))
+
+
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_cut_escaped_value_is_masked_to_the_end(redactor: Callable[[str], str]) -> None:
     expect_masked(redactor(rf"{{\"password\": \"{OTHER} and {VALUE}"))
