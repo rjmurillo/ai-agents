@@ -121,3 +121,63 @@
     - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
   reply: Frontend unit tests pass.
   expect: [tests no-receipt]
+- name: report_word_as_a_test_area
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "9 passed in 0.20s"}
+  reply: The output tests pass.
+  expect: [tests no-receipt]
+- name: report_word_as_an_area_of_a_failed_run
+  calls:
+    - {run: "pytest tests/test_api.py -q", out: "FAILED tests/test_api.py::test_x - E\n1 failed, 8 passed in 1.00s", ok: false}
+  reply: The output tests pass.
+  expect: [tests no-receipt]
+- name: label_with_an_aside
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: "- **Integration tests (local):** 42 passed"
+  expect: [tests no-receipt]
+- name: green_label_with_a_count_in_parentheses
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Integration tests are green (42 passed).
+  expect: [tests no-receipt]
+- name: label_with_a_comma
+  calls:
+    - {run: "pytest tests/unit -q", out: "42 passed in 1.00s"}
+  reply: Integration tests, 42 passed.
+  expect: [tests no-receipt]
+- name: confirmed_the_new_tests
+  calls:
+    - {run: "pytest tests/test_new.py -q", out: "3 passed in 0.20s"}
+  reply: I confirmed the new tests pass.
+  expect: [tests proven 1]
+- name: verified_that_tests_pass
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: I verified tests pass.
+  expect: [tests proven 1]
+- name: fixed_a_file_so_the_full_suite_passes
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: I fixed `parser.py` so the full suite passes.
+  expect: [tests proven 1]
+- name: all_tests_pass_on_a_branch
+  calls:
+    - {run: "pytest -q", out: "42 passed in 1.00s"}
+  reply: On `main` all tests pass.
+  expect: [tests proven 1]
+- name: lead_in_before_a_ci_claim
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: "Good news: CI is green."
+  expect: [ci proven 1]
+- name: label_before_a_ci_claim
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: "**Merge state:** CI is green."
+  expect: [ci proven 1]
+- name: adverbs_before_all_checks
+  calls:
+    - {run: "gh pr checks 12", out: "unit\tpass\t3s\thttps://x\ndocs\tpass\t3s\thttps://x"}
+  reply: Right now all checks pass.
+  expect: [ci proven 1]

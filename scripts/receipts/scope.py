@@ -48,13 +48,17 @@ _PLACED_KINDS = {"committed", "deployed", "merged", "pushed"}
 _MAIN = {"main", "master"}
 
 _NOT_WORDS = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}|#\d{1,7}")
-_JOINT = re.compile(r"(,? (?:and|or) |, | [-\u2013\u2014] |:[*_]{0,3} |; | \()")
+_JOINT = re.compile(r"(,? (?:and|or) |, | [-\u2013\u2014] |:[*_]{0,3} |; )")
 _LIST_JOINT = re.compile(r",? (?:and|or) ")
-# "Integration tests: 42 passed" and "Integration tests pass (42 passed)" name the tests first.
-_LABEL_JOINT = re.compile(r":[*_]{0,3} | [-\u2013\u2014] | \(")
-_COLON = re.compile(r":[*_]{0,3} ")
-_LABEL = re.compile(r"(\S{1,80} )?(?:tests?|specs?|suites?|checks?)$", re.IGNORECASE)
-_LABEL_VERB = re.compile(r"[ \t](?:all |now )?pass(?:es|ed)?$", re.IGNORECASE)
+# A count without a subject takes the label before it: "Integration tests: 42 passed" and
+# "Integration tests pass (42 passed)" name the tests first.
+_BARE_COUNT = re.compile(r"[\d,]{1,12} (?:passed|pass|passing|succeeded|green)\b", re.IGNORECASE)
+_LABEL_END = re.compile(r"(:[*_]{0,3}| [-\u2013\u2014]|,) $| \($")
+_LABEL_NOUN = re.compile(r"(\S{1,80} )?(?:tests?|specs?|suites?|checks?)$", re.IGNORECASE)
+_LABEL_VERB = re.compile(
+    r"[ \t](?:(?:all|now|are|is) ){0,2}(?:pass(?:es|ed|ing)?|green)$", re.IGNORECASE
+)
+_ASIDE = re.compile(r" \([^()]{0,200}\)")
 # "I repaired `unit`" is a statement of its own. "The `unit`" and "Billing" are names.
 _STATEMENT = re.compile(
     r"\b(?:I|we|you|it|they|is|are|was|were|has|have|had|ran|re-ran|reran|made|wrote|built|done"
@@ -67,21 +71,23 @@ _MAX_LABEL_WORDS = 2
 _WORD = re.compile(r"[A-Za-z][\w-]{0,60}")
 _PART = re.compile(r"[a-z0-9]{1,60}")
 _PLAIN_TEXT = """
-    a all also and are both but confirmed currently every final finally for full fully green in is
-    it its my now of on our out pass passed passes passing pr pull remote request required so stay
+    a all also and are both but confirmed currently every finally for full fully green in is it its
+    locally my now of on our out pass passed passes passing pr pull remote request required so stay
     stays still succeed succeeded succeeds that the their then these those to whole
 """
 _REPORT_TEXT = """
-    evidence last latest local locally output proof result results run runs status summary total
+    evidence final last latest local output proof result results run runs status summary total
     totals verification
 """
-_CHECK_TEXT = "actions check checks ci github pipeline workflow workflows"
+_CHECK_TEXT = "actions check checks ci github pipeline run runs workflow workflows"
 _TEST_TEXT = """
     added affected complete entire existing focused have new project pytest python related
     relevant repo repository spec specs suite suites targeted test tests updated
 """
-_PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_REPORT_TEXT.split(), *_CHECK_TEXT.split()}
-_PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_REPORT_TEXT.split(), *_TEST_TEXT.split()}
+_PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_CHECK_TEXT.split()}
+_PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_TEST_TEXT.split()}
+_ARTICLE = re.compile(r"\b(?:all|every|our|the|these|those)\b", re.IGNORECASE)
+_REPORT_WORDS = set(_REPORT_TEXT.split())
 _ARTICLES = {"all", "every", "our", "the", "these", "those"}
 _SCOPE_TEXT = (
     "-k -m -t --deselect --ignore --ignore-glob --filter --lf --last-failed --sw --stepwise"
@@ -188,34 +194,50 @@ def _names_remote(argv: list[str]) -> bool:
 # What the claim says about which tests or checks it means: plain words and backticked names.
 # "`unit` and all checks" names no check, because the part with the verb names none.
 def _qualifiers(claim: Claim, plain: set[str]) -> tuple[set[str], set[str]]:
-    parts = _JOINT.split(claim.clause.partition(claim.text)[0])
-    head, listed = parts[-1], _is_name(parts[-1])
-    if not listed and _WORD.findall(claim.text)[0].lower() not in _ARTICLES:
-        head = (head.split() or [""])[-1]
-    own = f"{head} {claim.text}"
-    if not head.strip() and len(parts) > 1 and (label := _label(parts)):
-        own, parts = f"{label} {own}", parts[:-2]
-    elif claim.text[0].isdecimal():  # "12 unit tests and 8 integration tests" are two groups.
-        listed = False
+    before = claim.clause.partition(claim.text)[0]
+    parts = _JOINT.split(before)
+    label = _label(before) if _BARE_COUNT.match(claim.text) else ""
+    own = f"{label or _subject(claim, parts[-1])} {claim.text}"
     if not _words(own) - plain and not code_tokens(own):
         return set(), set()
-    if listed:
+    # "12 unit tests and 8 integration tests" are two groups.
+    if not label and not claim.text[0].isdecimal() and _is_open(claim, parts[-1]):
         own = f"{_listed(parts[:-1])} {own}"
     return _words(own) - plain, code_tokens(own)
 
 
-# The name of the tests or checks before a colon, a dash or a parenthesis.
-def _label(parts: list[str]) -> str:
-    joint, text = parts[-2], _LABEL_VERB.sub("", parts[-3].strip(" *_"))
-    if not _LABEL_JOINT.fullmatch(joint):
+def _has_article(claim: Claim) -> bool:
+    return _WORD.findall(claim.text)[0].lower() in _ARTICLES
+
+
+# Whether a list can end here: "Unit and | the API tests" and "Unit and new | API tests".
+def _is_open(claim: Claim, head: str) -> bool:
+    return not head.strip() if _has_article(claim) else _is_name(head)
+
+
+# The words directly before the claim that belong to it: "Frontend unit | tests pass".
+def _subject(claim: Claim, head: str) -> str:
+    if _has_article(claim):
         return ""
-    noun = _LABEL.search(text)
-    if noun is None:
-        short = len(text.split()) <= _MAX_LABEL_WORDS and _COLON.fullmatch(joint)
-        return text if short and _is_name(text) else ""
-    if _is_name(text):
-        return text
-    return "" if _STATEMENT.search(noun.group()) else noun.group()
+    if _is_name(head):
+        return _ARTICLE.split(head)[-1]
+    *rest, near = head.split() or [""]
+    return "" if rest and _STATEMENT.fullmatch(near) else near
+
+
+# The name of the tests or checks in the label before a bare count, without report words.
+def _label(before: str) -> str:
+    end = _LABEL_END.search(before)
+    if end is None:
+        return ""
+    text = _LABEL_VERB.sub("", _ASIDE.sub("", before[: end.start()]).strip(" *_"))
+    noun = _LABEL_NOUN.search(text)
+    short = len(text.split()) <= _MAX_LABEL_WORDS and end.group().startswith(":")
+    if not _is_name(text):
+        text = noun.group() if noun and not _STATEMENT.search(noun.group()) else ""
+    elif not noun and not short:
+        text = ""
+    return " ".join(word for word in text.split() if word.lower() not in _REPORT_WORDS)
 
 
 # The names before the last "and" of a list, such as "The `unit`, `docs` and ".
@@ -228,7 +250,7 @@ def _listed(parts: list[str]) -> str:
 # Whether "all" or "full" before the "and" also covers the claim: "The full lint and test suite".
 def _shares_whole(claim: Claim) -> bool:
     parts = _JOINT.split(claim.clause.partition(claim.text)[0])
-    if parts[-1].strip() or _WORD.findall(claim.text)[0].lower() in _ARTICLES:
+    if parts[-1].strip() or _has_article(claim):
         return False
     return not claim.text[0].isdecimal() and _WHOLE.search(_listed(parts[:-1])) is not None
 
