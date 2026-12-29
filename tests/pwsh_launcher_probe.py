@@ -3,7 +3,8 @@
 A snap-packaged ``pwsh`` can sit on PATH and still refuse to run, printing
 ``snap-confine is packaged without necessary permissions``. ``shutil.which``
 reports it present, so a bare presence check lets the test run and fail on a
-machine fault, not on the code under test (issue #7215).
+machine fault, not on the code under test (issue #7215). The .NET global tool
+shim fails the same way when ``DOTNET_ROOT`` is unset (issue #7812).
 
 ``require_working_pwsh`` runs the launcher once with a trivial command. It
 skips only when that probe cannot start. A launcher that starts and then fails
@@ -32,6 +33,11 @@ _LAUNCH_FAULTS = (
     "cannot execute binary file",
     "permission denied",
 )
+# The .NET host prints one of these when it finds no usable runtime.
+_DOTNET_HOST_FAULTS = (
+    "you must install or update .net",
+    "you must install .net",
+)
 _PROBE_TIMEOUT_SECONDS = 60
 
 
@@ -59,7 +65,13 @@ def pwsh_skip_reason() -> str | None:
     if probe.returncode == 0 and _MARKER in probe.stdout:
         return None
     output = (probe.stderr or probe.stdout).strip()
-    if not any(fault in output.lower() for fault in _LAUNCH_FAULTS):
+    lowered = output.lower()
+    if any(fault in lowered for fault in _DOTNET_HOST_FAULTS):
+        return (
+            f"pwsh is installed but its .NET host cannot start: {output.splitlines()[0]} "
+            "Set DOTNET_ROOT to the directory that holds the runtime (issue #7812)"
+        )
+    if not any(fault in lowered for fault in _LAUNCH_FAULTS):
         # pwsh started and rejected the probe. Let the test decide.
         return None
     detail = output.splitlines()

@@ -58,6 +58,7 @@ On Windows it looks only for `pwsh.exe`, so a `pwsh.cmd` shim never runs.
 These stop the scan with exit 1 and no report:
 
 - `pwsh` is not on an absolute PATH entry, or it cannot start.
+  A .NET global tool shim needs `DOTNET_ROOT` to find its runtime. Without it the message names `DOTNET_ROOT`.
 - `pwsh` is older than PowerShell 7.
 - `pwsh` times out, exits non-zero, or returns output the scanner cannot read.
 - A `using` statement PowerShell rejects: no kind or name, an unknown kind, a variable name, extra words,

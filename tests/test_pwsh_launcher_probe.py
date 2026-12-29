@@ -1,4 +1,4 @@
-"""The pwsh probe skips a launcher that cannot start and nothing else (issue #7215)."""
+"""The pwsh probe skips a launcher that cannot start and nothing else (issues #7215, #7812)."""
 
 from __future__ import annotations
 
@@ -40,6 +40,41 @@ def test_launcher_that_cannot_start_skips_with_its_own_message(path_with: Path) 
     assert reason is not None
     assert "snap-confine is packaged without necessary permissions" in reason
     assert "issue #7215" in reason
+
+
+@pytest.mark.parametrize(
+    ("message", "exit_code"),
+    [
+        ("You must install or update .NET to run this application.", 150),
+        ("You must install .NET to run this application.", 131),
+    ],
+)
+def test_dotnet_shim_without_a_runtime_skips_and_names_dotnet_root(
+    path_with: Path, message: str, exit_code: int
+) -> None:
+    _stub_pwsh(path_with, f"echo '{message}' >&2; exit {exit_code}")
+
+    reason = probe.pwsh_skip_reason()
+
+    assert reason is not None
+    assert message in reason
+    assert "DOTNET_ROOT" in reason
+    assert "issue #7812" in reason
+
+
+def test_ci_never_skips_the_dotnet_shim_fault(
+    path_with: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(probe, "_ON_CI", True)
+    _stub_pwsh(path_with, "echo 'You must install or update .NET' >&2; exit 150")
+
+    assert probe.pwsh_skip_reason() is None
+
+
+def test_exit_150_without_the_host_message_runs_the_test(path_with: Path) -> None:
+    _stub_pwsh(path_with, "echo 'some other failure' >&2; exit 150")
+
+    assert probe.pwsh_skip_reason() is None
 
 
 def test_launcher_that_starts_runs_the_test(path_with: Path) -> None:
