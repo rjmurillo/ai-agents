@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import tempfile
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.cradle.record import REPO_ROOT, Record
@@ -21,11 +22,12 @@ from scripts.oneshot_cases.grade import is_solution, run_tests
 from scripts.oneshot_cases.sandbox import borrow_history
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Mapping, Sequence
 
-    from scripts.cradle.scenario import Scenario
+    from scripts.cradle.scenario import Part, Scenario
 
 MISSING = "no result"
+NO_ISSUES: Mapping[int, bool] = MappingProxyType({})
 
 
 class Grade(NamedTuple):
@@ -34,6 +36,8 @@ class Grade(NamedTuple):
     accepted: bool | None
     reason: str
     outcomes: Mapping[str, str]
+    #: For each real issue of the scenario, whether all its tests passed.
+    issues: Mapping[int, bool] = NO_ISSUES
 
 
 def displaces(path: str, kept: Collection[str]) -> bool:
@@ -67,9 +71,10 @@ def _graded_tree(
         for path, held in after.items():
             if is_solution(path, before) and not displaces(path, kept):
                 put_entry(held, tree, path)
-    for number, path in enumerate(scenario.test_files):
+    shipped = [(part.fix_sha, path) for part in scenario.parts for path in part.test_files]
+    for number, (fix, path) in enumerate(shipped):
         held = scratch / f"test-{number}"
-        held.write_bytes(own_git(repo, "cat-file", "blob", f"{scenario.fix_sha}:{path}"))
+        held.write_bytes(own_git(repo, "cat-file", "blob", f"{fix}:{path}"))
         put_entry(held, tree, path)
     return tree, objects
 
@@ -140,13 +145,39 @@ def grade_record(record: Record, scenario: Scenario, venv: Path, repo: Path = RE
         if not found and not run_accept_tests(scenario, None, venv, control, repo):
             return Grade(None, "the tests give no results on this host", {})
     outcomes = {name: found.get(name, MISSING) for name in scenario.tests}
-    failed = [name for name, outcome in outcomes.items() if outcome != rules.PASSED]
+    failed = {name for name, outcome in outcomes.items() if outcome != rules.PASSED}
     reason = f"{len(failed)} of {len(outcomes)} tests failed" if failed else "all tests passed"
-    return Grade(not failed, reason, outcomes)
+    issues = {part.issue: failed.isdisjoint(part.tests) for part in scenario.parts}
+    return Grade(not failed, reason, outcomes, issues)
+
+
+def _with_fixes(repo: Path, scenario: Scenario, parts: Sequence[Part], tree: Path) -> Path:
+    """Build the launch base with the real fixes of some parts, without their test files.
+
+    A queue has one base and several fixes, so no commit holds this tree.
+
+    Returns:
+        The tree.
+    """
+    export_files(repo, scenario.base_sha, tree)
+    borrow_history(repo, scenario.base_sha, tree)
+    # The borrowed index holds no file times yet, and apply takes that for a change.
+    own_git(tree, "update-index", "--refresh")
+    for part in parts:
+        skip = [f":(exclude,literal){path}" for path in part.test_files]
+        span = (f"{part.fix_sha}^", part.fix_sha)
+        patch = tree.with_name(f"{tree.name}-{part.issue}.patch")
+        change = own_git(repo, "diff", "--binary", "--full-index", *span, "--", ".", *skip)
+        patch.write_bytes(change)
+        own_git(tree, "apply", "--3way", "--whitespace=nowarn", str(patch))
+    return tree
 
 
 def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> dict[str, str]:
     """Find the tests that pass with the real fix and do not pass at the launch base.
+
+    A test of a queue must pass with the fix of its own issue alone, and with all fixes
+    together. So no grade of one issue depends on the work for another one.
 
     Returns:
         What each one did at the launch base. A scenario may list only these.
@@ -156,12 +187,21 @@ def scenario_tests(scenario: Scenario, venv: Path, repo: Path = REPO_ROOT) -> di
     """
     with tempfile.TemporaryDirectory(prefix="cradle-check-") as folder:
         scratch = Path(folder)
-        (scratch / "base").mkdir()
-        (scratch / "fixed").mkdir()
-        fix = scratch / "fix"
-        export_files(repo, scenario.fix_sha, fix)
-        base = run_accept_tests(scenario, None, venv, scratch / "base", repo)
-        fixed = run_accept_tests(scenario, fix, venv, scratch / "fixed", repo)
+
+        def outcomes(name: str, chosen: Scenario, fixes: Sequence[Part]) -> dict[str, str]:
+            place = scratch / name
+            place.mkdir()
+            tree = _with_fixes(repo, scenario, fixes, scratch / f"fix-{name}") if fixes else None
+            return run_accept_tests(chosen, tree, venv, place, repo)
+
+        base = outcomes("base", scenario, ())
+        fixed = outcomes("all", scenario, scenario.parts)
+        for part in scenario.parts if len(scenario.parts) > 1 else ():
+            alone = outcomes(str(part.issue), scenario._replace(parts=(part,)), (part,))
+            fixed = {
+                name: alone[name] if outcome == rules.PASSED and name in alone else outcome
+                for name, outcome in fixed.items()
+            }
     if not fixed:
         message = f"the tests of {scenario.id} give no results with the fix on this host"
         raise CradleError(message)

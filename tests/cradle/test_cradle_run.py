@@ -23,7 +23,7 @@ from scripts.cradle.run import (
     worker_argv,
 )
 from scripts.cradle.sandbox import CradleError
-from scripts.cradle.scenario import Scenario
+from scripts.cradle.scenario import Part, Scenario
 from scripts.cradle.stream import Transcript, read_transcript
 from scripts.cradle.tree import Finished, Limit, collect_result, copied_to, launch, own_git, prepare
 from scripts.oneshot_cases.sandbox import SandboxError, git
@@ -62,7 +62,7 @@ class Bench:
         self.work = self.scratch / "work"
         names = ("t.py",), ("t::a",)
         issue = ("one", "owner/name", 7, "Title", "Body")
-        self.scenario = Scenario(*issue, self.base, self.base, *names)
+        self.scenario = Scenario(*issue, self.base, (Part(7, self.base, *names),))
         prepare(self.repo, self.scenario, self.work)
 
     def collect(self) -> Record:
@@ -179,7 +179,7 @@ def test_the_result_is_the_tree_that_the_worker_left(
     work, scratch = tmp_path / "work", tmp_path / "scratch"
     scratch.mkdir()
     issue = ("one", "owner/name", 7, "Title", "Body")
-    prepare(repo, Scenario(*issue, base, base, ("t.py",), ("t::a",)), work)
+    prepare(repo, Scenario(*issue, base, (Part(7, base, ("t.py",), ("t::a",)),)), work)
     expect_equal(launch(["sh", "-c", f"cd {work}; {change}"], "", scratch, Limit(10)).code, 0)
     result = collect_result(repo, base, work, scratch)
     found = listed(scratch / "result", result["tree_sha"])

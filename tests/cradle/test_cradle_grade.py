@@ -13,7 +13,7 @@ from scripts.cradle import grade as grade_module
 from scripts.cradle.grade import displaces, grade_record, scenario_tests
 from scripts.cradle.record import STORE, load
 from scripts.cradle.sandbox import CradleError
-from scripts.cradle.scenario import Scenario, find_scenario
+from scripts.cradle.scenario import Part, Scenario, find_scenario
 from scripts.cradle.tree import Limit, collect_result, launch, prepare
 from tests.ci.publish_wiki_helpers import symlink_or_skip
 from tests.cradle.cradle_helpers import make_record, needs_sandbox
@@ -88,7 +88,7 @@ def lab(tmp_path: Path) -> Lab:
     names = ("tests/test_mod.py",), ("tests.test_mod::test_add",)
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    return Lab(repo, Scenario(*issue, base, fix, *names), scratch)
+    return Lab(repo, Scenario(*issue, base, (Part(7, fix, *names),)), scratch)
 
 
 @needs_sandbox
@@ -184,6 +184,58 @@ def test_a_scenario_check_with_no_results_is_no_answer(
     monkeypatch.setattr(grade_module, "run_tests", lambda *_: {})
     with pytest.raises(CradleError, match="give no results with the fix"):
         scenario_tests(lab.scenario, VENV, lab.repo)
+
+
+@pytest.fixture
+def queue(tmp_path: Path) -> Lab:
+    """Two fixes in a row, and a base before both of them."""
+    repo = make_repo(tmp_path)
+    old = {"pkg/__init__.py": "", "pkg/mod.py": WRONG, "pkg/two.py": "TWO = 1\n"}
+    base = commit(repo, old | {"tests/__init__.py": ""}, "base")
+    first = commit(repo, {"pkg/mod.py": RIGHT, "tests/test_mod.py": TEST}, "first")
+    text = "from pkg.two import TWO\n\n\ndef test_two():\n    assert TWO == 2\n"
+    second = commit(repo, {"pkg/two.py": "TWO = 2\n", "tests/test_two.py": text}, "second")
+    parts = (
+        Part(7, first, ("tests/test_mod.py",), ("tests.test_mod::test_add",)),
+        Part(8, second, ("tests/test_two.py",), ("tests.test_two::test_two",)),
+    )
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    return Lab(repo, Scenario("one", "owner/name", 7, "Title", "Body", base, parts), scratch)
+
+
+@needs_sandbox
+@pytest.mark.parametrize(
+    ("files", "issues"),
+    [
+        ({"pkg/mod.py": RIGHT, "pkg/two.py": "TWO = 2\n"}, {7: True, 8: True}),
+        ({"pkg/two.py": "TWO = 2\n"}, {7: False, 8: True}),
+        ({}, {7: False, 8: False}),
+    ],
+    ids=["both", "second", "none"],
+)
+def test_each_issue_of_a_queue_gets_its_own_grade(
+    queue: Lab, files: dict[str, str | None], issues: dict[int, bool]
+) -> None:
+    grade = grade_record(queue.record(files), queue.scenario, VENV, queue.repo)
+    expect_equal((grade.issues, grade.accepted), (issues, all(issues.values())))
+
+
+@needs_sandbox
+def test_a_queue_check_finds_the_tests_of_each_fix(queue: Lab) -> None:
+    found = scenario_tests(queue.scenario, VENV, queue.repo)
+    expect_equal(set(found), set(queue.scenario.tests))
+
+
+def test_a_test_that_needs_the_fix_of_another_issue_is_not_found(
+    queue: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The launch base, all fixes, the first fix alone, and the second one alone.
+    both = {"t::a": "pass", "t::b": "pass"}
+    runs = iter([{}, both, {"t::a": "failed"}, {"t::b": "pass"}])
+    monkeypatch.setattr(grade_module, "run_tests", lambda *_: next(runs))
+    found = scenario_tests(queue.scenario, VENV, queue.repo)
+    expect_equal(found, {"t::b": "no result at the launch base"})
 
 
 def test_an_infrastructure_error_gets_no_verdict(lab: Lab) -> None:
