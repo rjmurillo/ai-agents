@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Factory dispatcher state record",
-  "description": "The record shape in README.md. Extra fields are allowed and reported as warnings. A `default` marks a section that dispatcher_state.py upgrade can add.",
+  "description": "The record shape in state-record.md. Extra fields are allowed and reported as warnings. A `default` marks a section that dispatcher_state.py upgrade can add.",
   "type": "object",
   "required": [
     "schema",

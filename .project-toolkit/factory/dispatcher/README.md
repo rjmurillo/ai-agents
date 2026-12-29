@@ -75,8 +75,6 @@ launch to June. Preserve the launch selection in `pending_launch` before
 calling T3 and keep it unchanged during retries of that request. See
 [Quota forecasts and route selection](../router/QUOTA.md).
 
-The state also names the [config version](#config-version) of the cycle.
-
 Every write replaces the whole record in one atomic step. A file store uses a
 temporary file and atomic rename. See each runner's binding below.
 
@@ -282,133 +280,16 @@ gh api graphql -f query='query { repository(owner: "rjmurillo", name: "ai-agents
   issue(number: 1234) { lastEditedAt } } }' --jq .data.repository.issue.lastEditedAt
 ```
 
-Record shape (`factory-dispatcher-state/v1`):
-
-```json
-{
-  "schema": "factory-dispatcher-state/v1",
-  "mode": "observe-only",
-  "cycle": 0,
-  "written_at": "2026-12-19T02:15:00Z",
-  "last_cycle": {"run": null, "owner_thread_id": null, "owner_run_id": null, "started_at": null, "finished_at": null, "milestone": null},
-  "cutover": null,
-  "director_trial": null,
-  "config": null,
-  "config_changes": [],
-  "pending_launch": null,
-  "quota_outage": null,
-  "dispatch_cycles": [],
-  "quota_reports": [],
-  "blocked_human_reports": [],
-  "merge_train": {"waiting": [], "active": null},
-  "tier_b_incidents": {},
-  "tier_a_promotions": {},
-  "active_workers": [],
-  "observed_workers": [],
-  "finished": [],
-  "skipped": [],
-  "would_launch": [],
-  "failures": []
-}
-```
-
-- `mode` is `observe-only` or `live`.
-- `director_trial` carries June's optional, single-use grant and its results
-  as described in the [director charter](../director.md). An older record
-  without this field has no trial grant.
-- The seed record has no owner. Once a cycle claims the ledger, its T3 run
-  owns it until T3 confirms the run has ended. `finished_at` records the
-  final ledger write for verification.
-- Older records with no `pending_launch` have no outstanding reservation, after
-  the history check in [Check the state record](#check-the-state-record).
-- Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
-  `blocked_human_reports` start with no outage, history, or pending report.
-- `written_at` is the runner's own write time. The lost-update check uses the
-  confirmed comment body and `updatedAt` from GitHub.
-- `observed_workers` lists live T3 threads whose title starts with
-  `Factory: issue ` that this runner did not launch in standalone dispatcher
-  observation records. For director observations, count these workers against
-  the 6-worker cap and skip their issues in the receipt without writing the
-  ledger.
-- `would_launch` is the standalone dispatcher's proposed-pick field. Director
-  observations report proposed picks in the task thread.
-- `cutover` records who lifted observe-only and when.
-- `config` and `config_changes` hold the [config version](#config-version). An
-  older record without them has no pin yet.
-
-## Config version
-
-The dispatcher config is the set of checked-in files that a cycle reads as its
-rules: the [charter](../director.md), the [protocol](../protocol.md), the
-[standing rulings](../threads.md), this folder, and `router.yaml`,
-[`QUOTA.md`](../router/QUOTA.md) and [`ANALYSIS.md`](../router/ANALYSIS.md) in
-`router/`. Its version is the last commit on the
-first-parent line of `main` that changed one of them. A `*.schema.json` file is
-not a rule. A change on `main` takes effect at the next cycle, never inside a
-running one.
-
-Pin the version in the working copy of the state, before the write that claims
-the cycle, so one write stores both. Run it from a checkout of the fetched
-`origin/main`. If the script is missing, update the checkout first:
-
-```bash
-git fetch origin main
-uv run python scripts/factory/dispatcher_state.py pin --state-file "$STATE_FILE" --cycle "$CYCLE_ID"
-git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatcher.md"
-```
-
-- `STATE_FILE` is the state JSON, or a file with the whole ledger comment body.
-  The command keeps the text around the `json` block.
-- `CYCLE_ID` is the new `last_cycle.run` for the T3 runner and the `cycle`
-  number for June's local job. The same ID keeps its pin, so an interrupted
-  cycle that resumes ends under the version it started with. A new ID takes the
-  current version.
-- Read every definition at the `commit` in the output, also when you read an
-  older copy to get here.
-- When the version differs from the last pinned one, the command adds a
-  `config_changes` row: `cycle`, `at`, `from`, `to`, and the `issues` with an
-  active worker or a pending launch. It keeps the 20 newest rows.
-- An observe-only run writes no ledger. Add `--dry-run`, and put the commit and
-  the version in the task receipt.
-- If the command fails, do not launch, steer or merge anything. Without a saved
-  pin, a cycle that resumes can change version. Correct the record as the
-  message says, and pin again. If it still fails, record the failure and end
-  the cycle. On the T3 runner, an invalid record follows the trust check: stop,
-  and report it in the task receipt.
-
-Copy `config.version` to `config_version` in each new `pending_launch`, then to
-the worker entry, then to the finished entry. The finished entry also keeps the
-worker's `thread_id` and `launch_base_sha`. The version says which rules
-launched a worker. It does not freeze them: each cycle applies its own pinned
-rules, while [saved routes](dispatcher.md#saved-routes) and saved request
-arguments stay as they are.
-
-### Check the state record
-
-```bash
-uv run python scripts/factory/dispatcher_state.py check --state-file "$STATE_FILE"
-uv run python scripts/factory/dispatcher_state.py upgrade --state-file "$STATE_FILE"
-```
-
-`check` compares a record with [`state.schema.json`](state.schema.json), which
-holds the record shape above. It exits 1 when a section is missing or has the
-wrong type, and names the fix. A field that the contract does not define is a
-warning, because no rule keeps it current. Run it after an upgrade of these
-files and when June audits a runner. A failed check does not stop a cycle.
-
-`upgrade` adds each missing section with its empty value, keeps a backup, and
-prints the command that restores it. It never adds `active_workers` or
-`finished`, because their absence means lost data: restore them from the last
-good record. It refuses to add `pending_launch`, `merge_train`,
-`tier_b_incidents` or `tier_a_promotions` until you look for
-[their history](dispatcher.md#merge-train-state) and add `--history-checked`.
-Stop the runner first, or run it on the working copy inside a cycle.
+The [state record](state-record.md) file holds the record shape
+(`factory-dispatcher-state/v1`), the [config version](state-record.md#config-version)
+of a cycle, and the [record check](state-record.md#check-the-state-record). It is
+part of this contract.
 
 ## T3 runner bindings
 
 The [factory director](../director.md) invokes this dispatch policy. Its T3
-task reads [the factory protocol](../protocol.md), `dispatcher.md`, and this
-whole README from `origin/main` at the start of every cycle.
+task reads [the factory protocol](../protocol.md), `dispatcher.md`, this whole
+README, and `state-record.md` from `origin/main` at the start of every cycle.
 Use the T3 bindings below for reads in every director cycle, including the
 first observation and the live trial. This includes native T3 tools, the
 paginated queue read, and the GitHub ledger and archives. The director charter

@@ -3,8 +3,8 @@
 Each command works on one file: June's state file, or the ledger comment body that the T3
 runner holds in a temporary file. The text around the ``json`` block of a comment body stays
 as it is. The runner still writes its own store. The contract is
-``.project-toolkit/factory/dispatcher/README.md``, sections "State contract" and
-"Config version". Every command prints JSON.
+``state-record.md`` in ``.project-toolkit/factory/dispatcher/``, with the "State contract"
+section of ``README.md`` there. Every command prints JSON.
 
 Usage:
     uv run python scripts/factory/dispatcher_state.py pin --state-file F --cycle ID
@@ -253,13 +253,13 @@ def check(state: JsonObject) -> tuple[list[JsonObject], list[JsonObject]]:
     for name in missing_sections(state, schema):
         fix = f"{SCRIPT} upgrade --state-file <file>"
         if "default" not in cast("JsonObject", fields[name]):
-            fix = "Set it by hand, as the README record shape shows."
+            fix = "Set it by hand, as state-record.md shows."
         if name in LIVE_LISTS:
             fix = RESTORE
         problems.append({"path": name, "problem": "the section is missing", "fix": fix})
     for line in schema_errors({**schema, "required": []}, state):
         path, _, problem = line.partition(": ")
-        fix = "Correct the value, as the README record shape shows."
+        fix = "Correct the value, as state-record.md shows."
         if path in LIVE_LISTS:
             fix = RESTORE
         problems.append({"path": path, "problem": problem, "fix": fix})
