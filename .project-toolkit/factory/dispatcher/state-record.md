@@ -98,8 +98,8 @@ git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatche
 - If the command fails, do not launch, steer or merge anything. Without a saved
   pin, a cycle that resumes can change version. Correct the record as the
   message says, and pin again. If it still fails, record the failure and end
-  the cycle. On the T3 runner, an invalid record follows the trust check: stop,
-  and report it in the task receipt.
+  the cycle. On the T3 runner, an invalid record follows the
+  [trust check](README.md#state): stop, and report it in the task receipt.
 
 Copy `config.version` to `config_version` in each new `pending_launch`, then to
 the worker entry, then to the finished entry. The finished entry also keeps the
