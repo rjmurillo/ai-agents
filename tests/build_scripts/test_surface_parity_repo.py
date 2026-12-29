@@ -41,11 +41,15 @@ HAND_MAINTAINED = {
 ROW_DELETION_CANNOT_GO_RED = {"lib-claude-dispatch-copies"}
 
 
-@pytest.fixture(scope="module")
-def manifest() -> sm.Manifest:
+def load_live_manifest() -> sm.Manifest:
     loaded = sm.load_manifest(REPO_ROOT)
     assert loaded is not None, f"{sm.MANIFEST_REL} is missing"
     return loaded
+
+
+@pytest.fixture(scope="module")
+def manifest() -> sm.Manifest:
+    return load_live_manifest()
 
 
 @pytest.fixture(scope="module")
@@ -117,9 +121,7 @@ def test_every_checked_surface_names_its_validation_owner(manifest: sm.Manifest)
 
 
 def non_independent_ids() -> list[str]:
-    loaded = sm.load_manifest(REPO_ROOT)
-    assert loaded is not None
-    return [s.id for s in loaded.surfaces if s.relation != "independent"]
+    return [s.id for s in load_live_manifest().surfaces if s.relation != "independent"]
 
 
 @pytest.mark.parametrize(

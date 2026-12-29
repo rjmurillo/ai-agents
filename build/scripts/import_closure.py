@@ -48,7 +48,6 @@ import functools
 import re
 import sys
 from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
 
 import tomllib
@@ -201,22 +200,22 @@ def _visit(node: ast.AST, deferred: bool) -> Iterator[tuple[ast.Import | ast.Imp
             yield from _visit(child, deferred)
 
 
-@dataclass(frozen=True, slots=True)
-class _Scan:
-    """What one source text imports, before any path decides what resolves."""
-
-    path_depths: tuple[tuple[int, int], ...]
-    # ``(top-level statement index, import, deferred)`` in source order.
-    imports: tuple[tuple[int, ast.Import | ast.ImportFrom, bool], ...]
+# ``(top-level statement index, import, deferred)``.
+_ScannedImport = tuple[int, ast.Import | ast.ImportFrom, bool]
 
 
 @functools.cache
-def _scan_source(source: str) -> _Scan | None:
-    """Parse ``source`` once; ``None`` when it does not parse.
+def _scan_source(
+    source: str,
+) -> tuple[tuple[tuple[int, int], ...], tuple[_ScannedImport, ...]] | None:
+    """Parse ``source`` once for every file that holds the same text.
 
     The harness trees ship copies of the same scripts, so most files repeat a
     text already scanned. The key is the whole text and the result holds no
     path, so a copy can reuse the scan but never another copy's resolution.
+
+    Returns:
+        ``(bootstrap depths, imports in source order)``, or None on a syntax error.
     """
     try:
         parsed = ast.parse(source)
@@ -227,7 +226,7 @@ def _scan_source(source: str) -> _Scan | None:
         for index, stmt in enumerate(parsed.body)
         for node, deferred in _unguarded_imports(stmt)
     )
-    return _Scan(bootstrap_depths(parsed), imports)
+    return bootstrap_depths(parsed), imports
 
 
 def _relative_target(path: Path, node: ast.ImportFrom) -> str | None:
@@ -252,9 +251,10 @@ def _module_findings(
         return []
     rel = path.relative_to(repo_root).as_posix()
     tree_rel = tree.relative_to(repo_root).as_posix()
-    inserts = sys_path_inserts(tree, path, scan.path_depths)
+    depths, imports = scan
+    inserts = sys_path_inserts(tree, path, depths)
     findings: list[Finding] = []
-    for index, node, deferred in scan.imports:
+    for index, node, deferred in imports:
         extra_dirs = tuple(d for i, d in inserts if deferred or i < index)
         missing: list[str] = []
         if isinstance(node, ast.Import):

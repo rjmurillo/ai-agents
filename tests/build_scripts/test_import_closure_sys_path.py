@@ -226,10 +226,12 @@ def test_identical_copies_parse_once_and_resolve_per_path(
 
     monkeypatch.setattr(import_closure.ast, "parse", parse)
 
-    findings = import_closure.check_import_closure(tmp_path)
+    unresolved = [f.path for f in import_closure.check_import_closure(tmp_path)]
 
-    assert [f.path for f in findings] == [
-        "src/codex/skills/other/scripts/issue/tool.py:4",
-        "src/muse/skills/demo/scripts/issue/tool.py:4",
-    ]
-    assert parsed.count(body) == 1
+    assert (parsed.count(body), unresolved) == (
+        1,
+        [
+            "src/codex/skills/other/scripts/issue/tool.py:4",
+            "src/muse/skills/demo/scripts/issue/tool.py:4",
+        ],
+    )

@@ -59,7 +59,7 @@ def _bootstrap_arg(node: ast.expr) -> ast.expr | None:
 def sys_path_inserts(
     tree: Path, path: Path, depths: tuple[tuple[int, int], ...]
 ) -> list[tuple[int, Path]]:
-    """Resolve :func:`bootstrap_depths` for the copy at ``path``, inside ``tree`` only."""
+    """Return :func:`bootstrap_depths` as directories inside ``tree`` for the copy at ``path``."""
     inserts: list[tuple[int, Path]] = []
     for index, depth in depths:
         directory = path.parent
@@ -71,12 +71,15 @@ def sys_path_inserts(
 
 
 def bootstrap_depths(parsed: ast.Module) -> tuple[tuple[int, int], ...]:
-    """Return ``(statement index, dirname depth)`` for modeled top-level path inserts.
+    """Read the modeled top-level path inserts from the source text alone.
 
     Only the explicit idiom ``sys.path.insert(0, os.path.dirname(...`` chain
     over ``os.path.abspath(__file__)`` (or ``sys.path.append`` of it) is
-    modeled. Anything else keeps its imports unresolved. The answer depends on
-    the source text alone, so identical copies share it.
+    modeled. Anything else keeps its imports unresolved. No path is involved,
+    so identical copies share the answer.
+
+    Returns:
+        ``(statement index, dirname depth)`` pairs in source order.
     """
     depths: list[tuple[int, int]] = []
     for index, stmt in enumerate(parsed.body):
