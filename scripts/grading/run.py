@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, show
 from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
-from scripts.grading.uses import test_code
+from scripts.grading.uses import code_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
@@ -279,11 +279,11 @@ def blame_unseen(repo: Path, pair: Pair, plan: Plan, found: Comparison) -> None:
     for file, _, name in (label.partition("::") for label in found.not_passed):
         unseen[file] += [name]
     for file in set(plan.restore) & unseen.keys() - set(found.silent):
-        old, new = (test_code(show(repo, commit, file)) for commit in (pair.base, pair.merge))
-        # A test that the text does not show, such as one of a base class, counts as changed.
-        same = {name for name, code in old.items() if new.get(name) == code}
-        if names := [name for name in unseen[file] if name not in same]:
-            reason = f"these tests do not pass on the base, and their code changed: {shown(names)}"
+        old, new = (show(repo, commit, file) for commit in (pair.base, pair.merge))
+        changed = [name for name in unseen[file] if code_of(old, name) != code_of(new, name)]
+        if changed:
+            what = shown(changed)
+            reason = f"these tests do not pass on the base, and their code changed: {what}"
             plan.reasons[file].append(reason)
 
 
