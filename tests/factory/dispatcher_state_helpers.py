@@ -18,7 +18,9 @@ NOW = "2026-12-29T12:00:00Z"
 
 def record_example() -> dict:
     text = (DISPATCHER / "state-record.md").read_text(encoding="utf-8")
-    return json.loads(re.search(r"```json\n(.*?)```", text, re.DOTALL)[1])
+    block = re.search(r"```json\n(.*?)```", text, re.DOTALL)
+    assert block, "state-record.md holds no json block"
+    return json.loads(block[1])
 
 
 def pinned(version: str) -> dict:

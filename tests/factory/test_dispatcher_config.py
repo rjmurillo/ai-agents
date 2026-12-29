@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -159,8 +160,7 @@ def test_a_change_with_an_unnamed_issue_is_refused(workers: object) -> None:
 def test_only_the_newest_changes_stay() -> None:
     state = {**record_example(), "config": pinned(A)}
     for number in range(2, 25):
-        version = (A, B)[number % 2]
-        ds.pin(state, str(number), lambda version=version: (version, version), NOW)
+        ds.pin(state, str(number), partial(lambda v: (v, v), (A, B)[number % 2]), NOW)
     cycles = [row["cycle"] for row in state["config_changes"]]
     assert cycles == [str(number) for number in range(5, 25)]
 

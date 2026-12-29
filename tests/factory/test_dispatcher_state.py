@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -53,19 +54,19 @@ def test_a_body_with_two_blocks_is_refused(state_file: Path) -> None:
 def test_the_record_example_meets_the_schema_in_full() -> None:
     example = record_example()
     assert ds.check(example) == ([], [])
-    schema = ds.load_schema()
+    schema: Any = ds.load_schema()
     assert list(example) == schema["required"] == list(schema["properties"])
 
 
 def test_each_schema_default_is_the_record_shape_value() -> None:
     example = record_example()
-    fields = ds.load_schema()["properties"]
+    fields: Any = ds.load_schema()["properties"]
     defaults = {name: rule["default"] for name, rule in fields.items() if "default" in rule}
     assert defaults == {name: example[name] for name in defaults}
 
 
 def test_the_schema_agrees_with_the_attempts_reader() -> None:
-    fields = ds.load_schema()["properties"]
+    fields: Any = ds.load_schema()["properties"]
     finished = fields["finished"]["items"]["properties"]
     assert fields["schema"]["const"] == attempts.SCHEMA
     assert set(finished["outcome"]["enum"]) == set(attempts.OUTCOMES)
@@ -78,7 +79,7 @@ def test_the_schema_agrees_with_the_attempts_reader() -> None:
     "rows", [None, [], [{"run": "r", "kind": "launch"}], [{"run": "", "kind": "launch"}], "x"]
 )
 def test_the_schema_and_the_attempts_reader_accept_the_same_rows(rows: object) -> None:
-    entry = {"issue": 1, "outcome": "merged", "attempts": rows}
+    entry: dict[str, Any] = {"issue": 1, "outcome": "merged", "attempts": rows}
     try:
         attempts._runs(entry)
         readable = True
@@ -94,7 +95,7 @@ def test_each_missing_section_is_a_problem_with_a_fix(name: str) -> None:
     del state[name]
     problems, _ = ds.check(state)
     assert [row["path"] for row in problems] == [name]
-    assert ("last good record" in problems[0]["fix"]) == (name in ds.LIVE_LISTS)
+    assert ("last good record" in str(problems[0]["fix"])) == (name in ds.LIVE_LISTS)
     assert problems[0]["fix"]
 
 
