@@ -9,7 +9,6 @@ explicit top-level bootstrap idiom counts:
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -57,7 +56,21 @@ def _bootstrap_arg(node: ast.expr) -> ast.expr | None:
     return None
 
 
-def bootstrap_depths(parsed: ast.Module) -> list[tuple[int, int]]:
+def sys_path_inserts(
+    tree: Path, path: Path, depths: tuple[tuple[int, int], ...]
+) -> list[tuple[int, Path]]:
+    """Resolve :func:`bootstrap_depths` for the copy at ``path``, inside ``tree`` only."""
+    inserts: list[tuple[int, Path]] = []
+    for index, depth in depths:
+        directory = path.parent
+        for _ in range(depth - 1):
+            directory = directory.parent
+        if directory.is_relative_to(tree):
+            inserts.append((index, directory))
+    return inserts
+
+
+def bootstrap_depths(parsed: ast.Module) -> tuple[tuple[int, int], ...]:
     """Return ``(statement index, dirname depth)`` for modeled top-level path inserts.
 
     Only the explicit idiom ``sys.path.insert(0, os.path.dirname(...`` chain
@@ -71,18 +84,4 @@ def bootstrap_depths(parsed: ast.Module) -> list[tuple[int, int]]:
         depth = _dirname_depth(arg) if arg is not None else None
         if depth:
             depths.append((index, depth))
-    return depths
-
-
-def sys_path_inserts(
-    tree: Path, path: Path, depths: Iterable[tuple[int, int]]
-) -> list[tuple[int, Path]]:
-    """Resolve :func:`bootstrap_depths` for the copy at ``path``, inside ``tree`` only."""
-    inserts: list[tuple[int, Path]] = []
-    for index, depth in depths:
-        directory = path.parent
-        for _ in range(depth - 1):
-            directory = directory.parent
-        if directory.is_relative_to(tree):
-            inserts.append((index, directory))
-    return inserts
+    return tuple(depths)

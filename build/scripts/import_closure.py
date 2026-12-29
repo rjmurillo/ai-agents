@@ -227,7 +227,7 @@ def _scan_source(source: str) -> _Scan | None:
         for index, stmt in enumerate(parsed.body)
         for node, deferred in _unguarded_imports(stmt)
     )
-    return _Scan(tuple(bootstrap_depths(parsed)), imports)
+    return _Scan(bootstrap_depths(parsed), imports)
 
 
 def _relative_target(path: Path, node: ast.ImportFrom) -> str | None:
