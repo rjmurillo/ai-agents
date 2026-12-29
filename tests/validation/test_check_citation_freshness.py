@@ -84,6 +84,21 @@ def test_sol_loop_run_logs_are_point_in_time_records(path: str, exempt: bool) ->
 @pytest.mark.parametrize(
     ("path", "exempt"),
     (
+        (".project-toolkit/factory/cradle/scenarios/issue-7037-example.json", True),
+        (".project-toolkit/factory/cradle/scenarios/nested/issue.json", False),
+        (".project-toolkit/factory/cradle/scenarios/README.md", False),
+        (".project-toolkit/factory/cradle/README.md", False),
+        (".project-toolkit/factory/cradle/registrations/run.json", False),
+    ),
+)
+def test_cradle_scenarios_quote_an_issue_at_an_old_base(path: str, exempt: bool) -> None:
+    """A scenario holds the issue text of its own base commit, so HEAD lines do not apply."""
+    assert _is_exempt_citing_file(path) is exempt
+
+
+@pytest.mark.parametrize(
+    ("path", "exempt"),
+    (
         ("src/hermes/project-toolkit-delivery/skills/github/fix-ci.md", True),
         ("src/hermes/project-toolkit-delivery/lib/github_core/output.py", True),
         ("src/hermes/README.md", True),
