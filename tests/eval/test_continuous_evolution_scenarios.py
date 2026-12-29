@@ -67,7 +67,9 @@ def test_frozen_examples_grade_the_way_their_label_says(scenario: Scenario) -> N
     spec = scenario["decision"]
     for keys, expected in ((PASSING, {True}), (FAILING, {False})):
         texts = chain.from_iterable(spec[key] for key in keys)
-        grades = {eval_mod.grade_decision(spec, text).to_dict()["passed"] for text in texts}
+        grades = {
+            eval_mod.decision_grade.grade_decision(spec, text).to_dict()["passed"] for text in texts
+        }
         expect_equal(grades, expected)
 
 

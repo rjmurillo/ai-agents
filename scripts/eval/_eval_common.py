@@ -6,6 +6,7 @@ duplication of score aggregation logic.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -391,3 +392,19 @@ def aggregate_multi_run_scores(
     if len(run_scores) > 1:
         aggregated["per_run_detail"] = run_scores
     return aggregated
+
+
+def positive(text: str) -> int:
+    """Read a command-line count.
+
+    Returns:
+        A whole number of 1 or more.
+
+    Raises:
+        argparse.ArgumentTypeError: The value is below 1.
+    """
+    value = int(text)
+    if value < 1:
+        message = "must be 1 or more"
+        raise argparse.ArgumentTypeError(message)
+    return value

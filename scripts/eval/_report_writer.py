@@ -20,6 +20,7 @@ import actionability_io
 from _cli_credentials import step_label
 from _eval_agent_types import REPORT_SCHEMA_VERSION
 from _report_aggregator import AggregateResult, FormFactorComparison
+from eval_transport import record as transports
 
 if TYPE_CHECKING:
     from _plan_runner import SpendCeilingReport
@@ -57,6 +58,7 @@ def _build_report_json(
     seed: int | None = None,
     form_factor: FormFactorComparison | None = None,
     credential_steps: list[str] | None = None,
+    transport: transports.TransportRecord | None = None,
     spend_ceiling: SpendCeilingReport | None = None,
 ) -> dict[str, object]:
     """Serialize the AggregateResult into the report.json shape.
@@ -102,6 +104,7 @@ def _build_report_json(
         "pricing_rate_as_of": aggregate.pricing_rate_as_of,
         "system_fingerprints": system_fingerprints or [],
         "credential_steps": credential_steps or [],
+        "transport": transport,
         "seed": seed,
         "recommendation": recommendation,
     }
@@ -354,6 +357,7 @@ def _render_markdown(
     seed: int | None = None,
     form_factor: FormFactorComparison | None = None,
     credential_steps: list[str] | None = None,
+    transport: transports.TransportRecord | None = None,
     spend_ceiling: SpendCeilingReport | None = None,
 ) -> str:
     """Compose REPORT.md in stepdown order: header → summary → details."""
@@ -371,6 +375,8 @@ def _render_markdown(
     if credential_steps:
         rendered = ", ".join(step_label(step) for step in credential_steps)
         header += f"- Credential step: {rendered}\n"
+    if transport is not None:
+        header += f"- Transport: {transports.transport_line(transport)}\n"
     if seed is not None:
         header += f"- Seed: `{seed}`\n"
     if spend_ceiling is not None:
@@ -425,6 +431,7 @@ class ReportWriter:
         seed: int | None = None,
         form_factor: FormFactorComparison | None = None,
         credential_steps: list[str] | None = None,
+        transport: transports.TransportRecord | None = None,
         spend_ceiling: SpendCeilingReport | None = None,
     ) -> tuple[Path, Path]:
         """Render both files. Returns (json_path, markdown_path)."""
@@ -444,6 +451,7 @@ class ReportWriter:
             seed=seed,
             form_factor=form_factor,
             credential_steps=credential_steps,
+            transport=transport,
             spend_ceiling=spend_ceiling,
         )
         report_md = _render_markdown(
@@ -460,6 +468,7 @@ class ReportWriter:
             seed=seed,
             form_factor=form_factor,
             credential_steps=credential_steps,
+            transport=transport,
             spend_ceiling=spend_ceiling,
         )
         json_path = run_reports_dir / "report.json"

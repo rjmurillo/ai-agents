@@ -178,7 +178,8 @@ MCP, tools (`--tools ""`), and slash commands are off. The skill harness
 (`_claude_skill_harness/`) is the exception: its child loads the skill under
 test with slash commands on, so it gets the allowlist, plus the gateway pair and
 `ANTHROPIC_CUSTOM_HEADERS` on the `gateway` step, and never inherits other
-parent secrets. Proxy variables such as `HTTPS_PROXY` do not reach it.
+parent secrets. `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS` do not reach it either,
+so behind a proxy a harness run can fail while the eval cell works.
 `report.json` records which steps ran
 as `credential_steps` (`gateway`, `env`, `dotenv`, `disk`, `disk-gh-fallback`, `existing-login`, `prompt`)
 and `REPORT.md` prints a `Credential step` line. `existing-login` reads
@@ -193,7 +194,10 @@ checks.
 ### Running an eval through a local hub
 
 A machine that reaches Claude through a gateway, such as a local CLIProxy hub,
-needs no key. A session on that machine already exports the pair:
+needs no key. A session on that machine already exports the pair.
+`ANTHROPIC_BASE_URL` must start with `http://` or `https://`. When a proxy is
+also exported, set `NO_PROXY=127.0.0.1,localhost` for a loopback hub. Without
+it the traffic goes to the proxy, which looks like a hub outage.
 
 ```bash
 # ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN: already exported by the hub session
@@ -205,29 +209,72 @@ uv run python scripts/eval/eval-prompt-change.py \
 Before and after both run on this one cell, and the judge does too (ADR-058).
 Leave `CLAUDE_CLI_BIN` unset and `EVAL_RUNTIME_REAL_HOME` off: the plain
 `claude` binary under the isolated profile is the measured transport. The
-default model is `claude-sonnet-5-5`. The hub rejects some ids with
-`400 unknown provider for model` (for example `claude-sonnet-5`).
+default model is `claude-sonnet-5-5`. A hub rejects an id it has no account for
+with a 400. Measured 2026-12-28 on one hub: `claude-sonnet-4-5` gave `unknown
+provider for model`, and `claude-sonnet-5` gave `credit balance is too low`.
+
+Before the first call the runner checks that the hub answers, without sending
+the token. A stopped hub, a hung hub, or a URL with no scheme fails each call in
+about 5 seconds or less, and no retry repeats it. The cause goes to stderr once,
+as an `ERROR:` line. For a hub that gives no answer, the line starts with
+`ERROR: Claude gateway network error` and names the host and the kind of fault.
+A runner that prints its failed rows can repeat the cause there. The check goes through an exported `HTTP_PROXY` or `HTTPS_PROXY`,
+as the CLI does. Behind a SOCKS or TLS proxy, or `ALL_PROXY` alone, only the URL
+is checked. The check asks for a reply, not for a working model: a hub that
+sends HTTP 502, 503, or 504 passes, and so does one with a certificate that this
+process does not trust or that has expired. The CLI then reports the fault.
+Through an HTTP proxy to an `http://` hub those three statuses fail the check,
+because they can come from the proxy itself.
 
 A gateway run is not a direct subscription run: the gateway decides which
-account pays. `result.json` says so in its `transport` block, for example
-`{"provider": "claude-cli", "payer": "gateway", "credential_steps": ["gateway"],
-"endpoint_host": "127.0.0.1:8319"}`, and stderr prints a `Transport:` line.
-The host is recorded without the token, the userinfo, or the URL path. Do not
-compare a gateway score with a direct OAuth score from another run.
+account pays. The JSON report (stdout, or the `--output` file) says so in its
+`transport` block, and stderr prints a `Transport:` line:
+
+```json
+{"provider": "claude-cli", "harness": "claude", "payer": "gateway",
+ "credential_steps": ["gateway"], "endpoint_host": "127.0.0.1:8319",
+ "inherited_settings": ["HTTPS_PROXY", "NO_PROXY"]}
+```
+
+The host is recorded without the token, the userinfo, or the URL path.
+`inherited_settings` names the exported settings that can change a Claude run:
+model and thinking overrides, custom headers, proxy and CA settings, the API
+timeout, `NODE_OPTIONS`, and `NODE_TLS_REJECT_UNAUTHORIZED`. It never carries a
+value. Payers are not
+comparable: do not compare a gateway score with a direct OAuth score.
+
+Every runner in this folder that calls a model through a billing cell writes the
+block with `eval_transport/record.py`. A runner whose result is a JSONL file writes
+it on each row. The
+checkpoints of the catch-rate and gap-replay runners carry none. The
+scripts that only start other runners write no block of their own: read the
+block in the result of the runner that they start. These are `eval-suite.py`,
+`eval-model-panel.py`, `eval-model-sweep.py`, and `model_watch*.py`.
+`eval_runtime_parity.py` writes the block as `grader_transport`, for its judge
+only. `eval_billing_matrix.py` names the gateway host before a run. An
+`anthropic-sdk` run records no host, because the SDK reads `ANTHROPIC_BASE_URL`
+itself. Its payer reads `api`, even when that variable names a hub.
+
+A run that plans no call, such as a rescore, writes `null`, because this shell
+did not produce the stored rows. On a resume the block covers the new calls only,
+and `resumed_rows` or `resumed_records` counts the stored ones. When every call fails, the result depends on
+what the runner counts. `eval_code_review_catch_rate.py` counts completed calls,
+so it writes `null`. `eval_third_party_gap_replay.py` writes no report, and
+`null` on a resume that has stored rows. A runner that counts planned calls
+names the transport that it was set to use.
 
 The base URL and the auth token reach the child only as a pair. A base URL
 exported without the token is stripped, so the OAuth token on any other step
 only ever goes to api.anthropic.com.
 `ANTHROPIC_CUSTOM_HEADERS` follows the auth token: it reaches only a gateway
-run, because a header can carry another credential. Only `eval-prompt-change.py`
-writes the `transport` block today (`_transport_record.py`). Other runners on
-the `claude-cli` cell still label the run by cell alone.
+run, because a header can carry another credential.
 
-The isolated runners (`eval_runtime_parity.py`, `eval_control_ablation.py`)
-build their own child environment and inject one token, so they skip the
-gateway step and use the stored login as before. The `claude-api` cell does
-not reach a gateway either. It posts to `https://api.anthropic.com` with
-`x-api-key` (`_anthropic_api.py`), so a hub token there gets HTTP 401.
+The isolated runners (`eval_runtime_parity.py`, `eval_control_ablation.py`,
+`eval_handoff_strategy.py`) build their own child environment and inject one
+token, so they skip the gateway step and use the stored login as before. The
+`claude-api` cell does not reach a gateway either. It posts to
+`https://api.anthropic.com` with `x-api-key` (`_anthropic_api.py`), so a hub
+token there gets HTTP 401.
 
 ### Do not compare across cells
 

@@ -27,6 +27,7 @@ so absolute scores are directional; trust relative deltas that clear the
 run-to-run noise band. The report header restates this.
 """
 
+# ruff: noqa: E402
 from __future__ import annotations
 
 import argparse
@@ -41,21 +42,14 @@ _EVAL_DIR = Path(__file__).resolve().parent
 if str(_EVAL_DIR) not in sys.path:
     sys.path.insert(0, str(_EVAL_DIR))
 
-from _anthropic_api import (  # noqa: E402
+import _e2e_delivery_core as core
+from _anthropic_api import (
     DEFAULT_MODEL,
     call_api,
     load_api_key_for_selected_provider,
     verify_model_available,
 )
-from _e2e_delivery_core import (  # noqa: E402
-    MAX_SCORE,
-    aggregate,
-    build_agent_user_message,
-    build_judge_system,
-    build_judge_user_message,
-    load_fixtures,
-    parse_judge_response,
-)
+from eval_transport.record import reported_transport
 
 _REPO_ROOT = _EVAL_DIR.parents[1]
 
@@ -117,7 +111,7 @@ def _run_cell(
     """One (fixture, agent) run: emit a plan, then judge it."""
     plan = call_api(
         api_key,
-        [{"role": "user", "content": build_agent_user_message(fixture["prompt"])}],
+        [{"role": "user", "content": core.build_agent_user_message(fixture["prompt"])}],
         system=agent_prompt,
         model=model,
         max_tokens=2048,
@@ -128,15 +122,15 @@ def _run_cell(
         [
             {
                 "role": "user",
-                "content": build_judge_user_message(fixture, plan),
+                "content": core.build_judge_user_message(fixture, plan),
             }
         ],
-        system=build_judge_system(),
+        system=core.build_judge_system(),
         model=model,
         max_tokens=1024,
         provider=provider,
     )
-    scored = parse_judge_response(verdict)
+    scored = core.parse_judge_response(verdict)
     scored["plan_chars"] = len(plan)
     return scored
 
@@ -175,7 +169,7 @@ _CAVEAT = (
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     agent_names = [a.strip() for a in args.agents.split(",") if a.strip()]
-    fixtures = load_fixtures(Path(args.fixtures).read_text(encoding="utf-8"))
+    fixtures = core.load_fixtures(Path(args.fixtures).read_text(encoding="utf-8"))
     if args.limit is not None:
         fixtures = fixtures[: args.limit]
     agent_prompts = _resolve_agents(agent_names, args.ref)
@@ -186,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "dry_run": True,
                     "caveat": _CAVEAT,
-                    "max_score": MAX_SCORE,
+                    "max_score": core.MAX_SCORE,
                     "fixtures": [f["id"] for f in fixtures],
                     "agents": agent_names,
                     "runs_per_cell": args.runs,
@@ -229,10 +223,11 @@ def main(argv: list[str] | None = None) -> int:
                     }
                 )
 
-    report = aggregate(records)
+    report = core.aggregate(records)
     report["caveat"] = _CAVEAT
     report["model"] = args.model
     report["runs_per_cell"] = args.runs
+    report["transport"] = reported_transport(calls=len(records))
     payload = {"report": report, "records": records}
     text = json.dumps(payload, indent=2)
     if args.output:

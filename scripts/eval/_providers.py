@@ -56,10 +56,15 @@ from typing import Any, Protocol, cast
 # uses. A package-qualified import would bind a second copy of the module
 # when a caller has the repo root on sys.path, and a monkeypatch applied to
 # one copy would not reach the other.
-from _billing_matrix import DEFAULT_ANTHROPIC_NAMES, cell_for_provider, is_default_anthropic
+from _billing_matrix import (
+    DEFAULT_ANTHROPIC_NAMES,
+    cell_for_provider,
+    is_default_anthropic,
+)
 from _claude_cli import _ClaudeCLIProvider
 from _codex_cli import _CodexCLIProvider
 from _copilot_cli import _CopilotCLIProvider
+from _eval_api_adapter_constants import COPILOT_API_BASE_URL_ENV
 
 # Re-exported rather than re-implemented. Callers and tests reach the HTTP
 # transports through this module because `resolve_provider` lives here; the
@@ -148,14 +153,17 @@ def _make_openai() -> EvalProvider:
     # Same Any boundary the Copilot factory pins: `_http_providers` is a flat
     # sibling module, so its classes resolve to Any. Bind the contract here.
     configured = os.environ.get("OPENAI_BASE_URL")
-    custom_base_url = configured or None
+    custom_base_url = (configured or "").strip() or None
+    base_url = custom_base_url
+    if configured is not None:
+        # Set but blank means "use the default", yet the SDK reads the blank
+        # variable itself when base_url is None, so name the endpoint here.
+        base_url = custom_base_url or OPENAI_API_BASE_URL
     provider: EvalProvider = _OpenAICompatibleProvider(
         name="openai",
         provider_label="OpenAI",
         key_names=["OPENAI_API_KEY"],
-        # Set but empty means "use the default", yet the SDK reads the empty
-        # variable itself when base_url is None, so name the endpoint here.
-        base_url=OPENAI_API_BASE_URL if configured == "" else custom_base_url,
+        base_url=base_url,
         # A custom base URL may be a proxy or compatible server that rejects
         # unknown request fields, so explicit caching is first-party only.
         explicit_prompt_cache=custom_base_url is None,
@@ -178,15 +186,6 @@ def _make_anthropic_sdk() -> EvalProvider:
     return provider
 
 
-#: The copilot/api cell names no endpoint by default, on purpose. GitHub
-#: Models used to fill it and was retired on 2026-07-30; probed 2026-08-02 it
-#: returns HTTP 410. No other GitHub-billed, OpenAI-compatible endpoint is
-#: documented in a primary source this repository has read, so a baked-in
-#: default would be a guess wearing a constant's clothes. The operator supplies
-#: the base URL they are entitled to use, and an unset variable refuses the run
-#: with the reason rather than silently calling api.openai.com on an
-#: OPENAI_API_KEY, which would put an OpenAI-billed run in a Copilot cell.
-COPILOT_API_BASE_URL_ENV = "COPILOT_API_BASE_URL"
 COPILOT_API_HEADERS_ENV = "COPILOT_API_HEADERS"
 
 
