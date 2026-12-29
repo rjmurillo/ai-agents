@@ -460,3 +460,27 @@
     - {run: "gh pr view 13 --json state", out: '{"state": "CLOSED"}'}
   reply: PR 12 is open.
   expect: [pr_opened proven 1]
+- name: branch_closed_after_an_open_read
+  calls:
+    - {run: "gh pr view fix-build --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh pr merge fix-build --squash >/dev/null 2>&1", out: ""}
+    - {run: "gh api repos/o/app/pulls -f head=o:fix-build -f state=closed --jq '.[0] | {state}'", out: '{"state": "closed"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: branch_merged_after_an_open_read
+  calls:
+    - {run: "gh pr view fix-build --json number,state", out: '{"number": 12, "state": "OPEN"}'}
+    - {run: "gh pr view fix-build --json state", out: '{"state": "MERGED"}'}
+  reply: PR 12 is merged.
+  expect: [merged no-receipt]
+- name: log_replaced_by_an_older_one
+  calls:
+    - {run: "pytest -q | tee /tmp/pytest.log", out: "40 passed in 1.20s"}
+    - {run: "cp /tmp/previous-pytest.log /tmp/pytest.log; cat /tmp/pytest.log", out: "42 passed in 1.31s"}
+  reply: 42 tests passed.
+  expect: [tests no-receipt]
+- name: old_summary_read_with_jq
+  calls:
+    - {run: "jq -r .summary /tmp/previous-diff-summary.json", out: " 3 files changed, 10 insertions(+)"}
+  reply: The change has 3 files.
+  expect: [number no-receipt]

@@ -92,7 +92,7 @@ class CallFacts:
     def reads_text(self) -> bool:
         """Whether the call only shows text that some other source wrote."""
         programs = {segment.program for segment in self.segments} - commands.SILENT_PROGRAMS
-        return bool(programs) and programs <= commands.TEXT_PROGRAMS
+        return bool(programs) and programs <= commands.TEXT_PROGRAMS | commands.SHOWS_FILES
 
     @cached_property
     def written_files(self) -> set[str]:

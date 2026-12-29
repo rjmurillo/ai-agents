@@ -131,7 +131,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
         if states or item.doubts(ref, "MERGED"):
             break
         text = f"{item.call.command}\n{item.call.output}"
-        mentioned = mentioned or mention.search(text) is not None
+        mentioned = mentioned or mention.search(text) is not None or item.doubts(ref, "OPEN")
     return no_receipt(claim, "no merge output shows this pull request")
 
 
