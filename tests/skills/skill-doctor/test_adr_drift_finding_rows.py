@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pytest
 from adr_render_helpers import adr_only, finding, run, scan_file
 
 from tests.lib.expectations import expect, expect_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 
 def test_a_non_object_finding_exits_2_instead_of_reporting_none(

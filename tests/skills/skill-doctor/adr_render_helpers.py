@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pytest
 from render_report import main
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 SCAN = "adr_drift/my-repo.json"
 
