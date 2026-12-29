@@ -37,7 +37,8 @@ from eval support. The backend runs invocations one at a time, so a live run
 proves no concurrency behavior and fan-out workers never overlap.
 
 Claude invocations (`_routing_claude`) run `claude -p --output-format stream-json`
-on the operator's stored subscription login. The stream names the model the backend
+on the operator's stored subscription login, or on the gateway when its base URL and
+auth token are both exported. The stream names the model the backend
 served, so a Claude invocation is `EvidenceKind.BACKEND` when it names one. It names
 no reasoning effort, so the observed effort stays `None` and the requested effort is
 `UNVERIFIED`, never honored. A stream whose init event does not read
@@ -73,31 +74,26 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+import _routing_claude as routing_claude
+import _routing_result as routing_result
+import _runtime_harness as runtime_harness
 from _capability_probes import TRUSTED_REQUEST_TEMPLATES
 from _durable_codex import codex_env, parse_codex_run, sandbox_temp_root_overrides
 from _harness_capability import EvidenceKind
 from _routing_backend import IMPLEMENT_INVOCATION_ID, PLAN_INVOCATION_ID
-from _routing_claude import (
-    CLAUDE_SANDBOX_LABEL,
-    claude_routing_argv,
-    claude_routing_env,
-    parse_claude_run,
-)
 from _routing_config import HANDOFF_ARTIFACT
 from _routing_grader import GradeResult, grade, materialize
-from _routing_result import SESSION_MARKER_FRESH, FailureKind, InvocationRequest, Observation
 from _routing_scenario import Scenario
-from _runtime_harness import HARNESS_AUTH_ENV, NON_CREDENTIAL_ENV, probe_version, runtime_env
 
 DEFAULT_TIMEOUT_SECONDS = 900.0
 _SANDBOX_LABEL = {
     "codex": "codex:-s workspace-write",
     "copilot": "copilot:--allow-all-tools",
-    "claude": CLAUDE_SANDBOX_LABEL,
+    "claude": routing_claude.CLAUDE_SANDBOX_LABEL,
 }
 #: Harnesses that run on the operator's own stored login, so the operator must opt in
-#: with `real_home`. Claude has no other mode: its billing guard needs the subscription
-#: login, and an API key in the environment is removed, never used.
+#: with `real_home`. Claude has no other mode: it bills the subscription login, or the
+#: gateway when its pair is exported. An API key in the environment is removed, never used.
 _STORED_LOGIN_HARNESSES = frozenset({"codex", "claude"})
 
 VERSION_PROBE_TIMEOUT_SECONDS = 15.0
@@ -155,7 +151,9 @@ def credential_names(harness: str) -> tuple[str, ...]:
     """Environment variables that count as a credential for `harness`."""
     if harness not in _SANDBOX_LABEL:
         raise LiveGateError(f"no live backend exists for harness {harness!r}")
-    return tuple(sorted(HARNESS_AUTH_ENV[harness] - NON_CREDENTIAL_ENV))
+    return tuple(
+        sorted(runtime_harness.HARNESS_AUTH_ENV[harness] - runtime_harness.NON_CREDENTIAL_ENV)
+    )
 
 
 def _missing_credential(harness: str, env: Mapping[str, str], real_home: bool) -> str | None:
@@ -165,7 +163,8 @@ def _missing_credential(harness: str, env: Mapping[str, str], real_home: bool) -
         return None
     if harness == "claude":
         return (
-            "claude (pass --real-home: it bills the stored subscription login, and "
+            "claude (pass --real-home: it bills the stored subscription login, or the "
+            "gateway when its base URL and auth token are both exported; "
             "ANTHROPIC_API_KEY is removed from its environment, never used)"
         )
     if any(env.get(name, "").strip() for name in names):
@@ -181,7 +180,7 @@ def installed_version(harness: str, runner: Runner = subprocess.run) -> str:
     """
     with tempfile.TemporaryDirectory(prefix=f"routing-version-{harness}-") as profile:
         try:
-            version: str = probe_version(
+            version: str = runtime_harness.probe_version(
                 harness, harness, Path(profile), runner, VERSION_PROBE_TIMEOUT_SECONDS
             )
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -242,7 +241,7 @@ def change_surface(scenario: Scenario) -> str:
     return "\n".join(lines)
 
 
-def role_prompt(request: InvocationRequest, scenario: Scenario) -> str:
+def role_prompt(request: routing_result.InvocationRequest, scenario: Scenario) -> str:
     """The minimal role prompt. Prompt design for a comparison belongs to #5426.
 
     Worker prompts end with `change_surface`. The plan and review prompts write
@@ -269,7 +268,7 @@ def live_argv(harness: str, model: str, effort: str, prompt: str) -> list[str]:
         effort_flag.render(effort),
     ]
     if harness == "claude":
-        claude: list[str] = claude_routing_argv(model, effort, prompt)
+        claude: list[str] = routing_claude.claude_routing_argv(model, effort, prompt)
         return claude
     if harness == "codex":
         head = [
@@ -299,7 +298,7 @@ class _BackendEvidence:
 
 def _claude_evidence(stdout: str, stderr: str) -> _BackendEvidence:
     """Claude backend facts. The stream names no effort, so `effort` stays `None`."""
-    facts = parse_claude_run(stdout, stderr)
+    facts = routing_claude.parse_claude_run(stdout, stderr)
     return _BackendEvidence(
         model="+".join(facts.models) or None,
         effort=None,
@@ -323,7 +322,7 @@ class LiveBackend:
     ) -> None:
         credential_names(harness)
         if harness == "claude" and not real_home:
-            raise LiveGateError("claude runs on the stored subscription login: pass real_home")
+            raise LiveGateError("claude runs on the stored login or the gateway: pass real_home")
         self._real_home = real_home and harness in _STORED_LOGIN_HARNESSES
         self._budget = budget
         self._harness = harness
@@ -358,10 +357,12 @@ class LiveBackend:
 
     def _env(self) -> dict[str, str]:
         if self._harness == "claude":
-            claude: dict[str, str] = claude_routing_env()
+            claude: dict[str, str] = routing_claude.claude_routing_env()
             return claude
         env: dict[str, str] = (
-            codex_env() if self._real_home else runtime_env(self._profile(), self._harness)
+            codex_env()
+            if self._real_home
+            else runtime_harness.runtime_env(self._profile(), self._harness)
         )
         return env
 
@@ -395,7 +396,9 @@ class LiveBackend:
         path = workdir / HANDOFF_ARTIFACT
         return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
-    def invoke(self, request: InvocationRequest, scenario: Scenario) -> Observation:
+    def invoke(
+        self, request: routing_result.InvocationRequest, scenario: Scenario
+    ) -> routing_result.Observation:
         if self._budget is not None:
             self._budget.take()
         argv = live_argv(
@@ -410,7 +413,7 @@ class LiveBackend:
         produced = self._plan_sha(workdir) if request.invocation_id == PLAN_INVOCATION_ID else None
         evidence = self._backend_evidence(stdout, stderr)
         failure = "; ".join(part for part in (detail, evidence.failure) if part)
-        return Observation(
+        return routing_result.Observation(
             session_id=request.session_id,
             start_offset_seconds=start - self._started,
             elapsed_seconds=time.monotonic() - start,
@@ -420,8 +423,8 @@ class LiveBackend:
             input_tokens=evidence.input_tokens,
             output_tokens=evidence.output_tokens,
             tool_sandbox=_SANDBOX_LABEL[self._harness],
-            context_markers=(SESSION_MARKER_FRESH,) if request.fresh_context else (),
-            failure=FailureKind.HARNESS if failure else None,
+            context_markers=(routing_result.SESSION_MARKER_FRESH,) if request.fresh_context else (),
+            failure=routing_result.FailureKind.HARNESS if failure else None,
             failure_detail=failure,
             artifact_sha=produced,
             consumed_artifact_sha=consumed,

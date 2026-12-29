@@ -15,6 +15,9 @@ The default is a dry run: it prints the control sizes and the launch upper
 bound, and starts no process. `--live` spends, and also needs
 `--use-stored-login`, the operator's acknowledgement that the run bills to the
 Claude or Codex login stored on this machine. No credential file is read here.
+With `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` both exported, a Claude run
+goes to that gateway instead, and the gateway decides who pays. The `transport`
+block of `run-summary.json` says which one it was.
 
 `--reviewer-model` adds an independent reviewer launch per accepted task run
 (`_durable_review.py`). Without it `review_findings` is null. A live record also
@@ -26,15 +29,17 @@ into copies of the records. Whether to keep that clause is an open owner decisio
 #5768; the minutes file format is in `_human_minutes.py`.
 
 Exit codes (AGENTS.md): 0 every task produced a record. 1 the comparison is
-WORSE or UNVERIFIED. 2 invalid arguments, corpus, or control files. 3 a
-harness failure left a task without a record. 4 `--live` without
-`--use-stored-login`, or the harness CLI is not on PATH.
+WORSE or UNVERIFIED. 2 invalid arguments, corpus, or control files, or an
+unusable gateway URL. 3 a harness failure left a task without a record, or the
+records gave no valid report. 4 `--live` without `--use-stored-login`, or the
+harness CLI is not on PATH.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -59,6 +64,12 @@ from _durable_review import REVIEWER_CONTROL_SUFFIX, ReviewerSpec, reviewer_iden
 from _outcome_record import DurableOutcomeError
 from _routing_scenario import RoutingCorpusError, Scenario, load_corpus, load_extension_corpus
 from _run_changes import write_patch
+from eval_transport import redaction
+from eval_transport.gateway_check import GatewayUnusableError, base_url_problem
+from eval_transport.record import reported_transport
+
+#: One JSON object of a report.
+JsonFields = dict[str, object]
 
 EXIT_OK = 0
 EXIT_UNVERIFIED_OR_WORSE = 1
@@ -158,7 +169,7 @@ def _validate(args: argparse.Namespace) -> str | None:
         return "--first-repeat must not be negative"
     if args.retry_budget < 0:
         return "--retry-budget must not be negative"
-    return None
+    return base_url_problem(os.environ) if args.live and args.harness == "claude" else None
 
 
 def _reviewer_spec(args: argparse.Namespace) -> ReviewerSpec | None:
@@ -185,7 +196,7 @@ def plan_report(
     scenarios: Sequence[Scenario],
     texts: Mapping[str, str],
     args: argparse.Namespace,
-) -> dict[str, object]:
+) -> JsonFields:
     reviewer = _reviewer_spec(args)
     bound = max_invocations(
         len(scenarios),
@@ -214,18 +225,24 @@ def plan_report(
     }
 
 
+def _write_json(path: Path, value: JsonFields) -> None:
+    path.write_text(json.dumps(redaction.redact_gateway_values(value), indent=2), "utf-8")
+
+
 def _write_jsonl(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
-    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), "utf-8")
+    kept = map(redaction.redact_gateway_values, rows)
+    lines = [json.dumps(row, sort_keys=True) + "\n" for row in kept]
+    path.write_text("".join(lines), "utf-8")
 
 
-def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], int]:
+def _analyze(result: ExperimentResult, out: Path) -> tuple[JsonFields, int]:
     """Write per-control reports and the matched comparison. Return (summary, exit code)."""
-    summary: dict[str, object] = {}
+    summary: JsonFields = {}
     for control, records in result.records.items():
         _write_jsonl(out / f"{control}.jsonl", [record_to_row(r) for r in records])
         if records:
             report = build_report(records)
-            (out / f"report-{control}.json").write_text(json.dumps(report, indent=2), "utf-8")
+            _write_json(out / f"report-{control}.json", report)
             summary[f"{control}_status"] = report["status"]
     if BASELINE_CONTROL not in result.records or CANDIDATE_CONTROL not in result.records:
         summary["comparison"] = "not run: a subset run holds one control"
@@ -237,7 +254,7 @@ def _analyze(result: ExperimentResult, out: Path) -> tuple[dict[str, object], in
     except DurableOutcomeError as exc:
         summary["comparison"] = f"refused: {exc}"
         return summary, EXIT_HARNESS_FAILURE if result.harness_failures else EXIT_CONFIG
-    (out / "comparison.json").write_text(json.dumps(comparison, indent=2), "utf-8")
+    _write_json(out / "comparison.json", comparison)
     summary["comparison"] = comparison["result"]
     return summary, EXIT_UNVERIFIED_OR_WORSE if comparison[
         "result"
@@ -257,7 +274,7 @@ def _codex_version() -> str:
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> dict[str, object]:
+def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> JsonFields:
     """Requested and observed effort. Verified only when the backend named it every time.
 
     `effort_verified` covers producer launches only, so a reviewer on a different
@@ -273,7 +290,7 @@ def _effort_fields(args: argparse.Namespace, result: ExperimentResult) -> dict[s
     reviewers = [i for i in result.invocations if i.control.endswith(REVIEWER_CONTROL_SUFFIX)]
     seen = sorted({e for i in producers for e in i.facts.efforts})
     every = bool(producers) and all(i.facts.efforts for i in producers)
-    fields: dict[str, object] = {
+    fields: JsonFields = {
         "effort_verified": every and seen == [args.effort],
         "effort_observed": seen or "none: no backend frame named an effort",
     }
@@ -312,7 +329,7 @@ def _run_live(
     out: Path = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     for (control, task_id, repeat), patch in result.patches.items():
-        write_patch(out, control, task_id, repeat, patch)
+        write_patch(out, control, task_id, repeat, redaction.redact_gateway_secrets(patch))
     _write_jsonl(out / "invocations.jsonl", [i.summary() for i in result.invocations])
     summary, code = _analyze(result, out)
     summary.update(
@@ -333,8 +350,10 @@ def _run_live(
             "control_bytes": {n: len(t.encode("utf-8")) for n, t in texts.items()},
         }
     )
-    (out / "run-summary.json").write_text(json.dumps(summary, indent=2), "utf-8")
-    print(json.dumps(summary, indent=2))
+    if args.harness == "claude":
+        summary["transport"] = reported_transport(provider="claude-cli", calls=budget.used)
+    _write_json(out / "run-summary.json", summary)
+    print(json.dumps(redaction.redact_gateway_values(summary), indent=2))
     failed = bool(result.harness_failures or result.reviewer_failures)
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 
@@ -359,7 +378,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(plan_report(scenarios, texts, args), indent=2))
         return EXIT_OK
     if not args.use_stored_login:
-        message = f"--live needs --use-stored-login (bills to the stored {args.harness} login)"
+        payer = f"stored {args.harness} login"
+        if args.harness == "claude":
+            payer += ", or the gateway when its base URL and auth token are both exported"
+        message = f"--live needs --use-stored-login (bills to the {payer})"
         print(f"error: {message}", file=sys.stderr)
         return EXIT_AUTH
     if shutil.which(args.harness) is None:
@@ -367,8 +389,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_AUTH
     try:
         return _run_live(scenarios, texts, args)
-    except LiveRunError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except GatewayUnusableError:
+        # The gateway check already printed the cause.
+        return EXIT_HARNESS_FAILURE
+    except (DurableOutcomeError, LiveRunError) as exc:
+        # The text can name a model or a tool that the agent's stream reported.
+        print(f"error: {redaction.redact_gateway_secrets(str(exc))}", file=sys.stderr)
         return EXIT_HARNESS_FAILURE
 
 
