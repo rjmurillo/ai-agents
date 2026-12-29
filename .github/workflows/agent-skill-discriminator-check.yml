@@ -115,7 +115,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANGED_FILES: ${{ steps.changed.outputs.files }}
         run: |
-          python3 scripts/validation/check_agent_skill_discriminator.py --baseline scripts/validation/agent_skill_discriminator_baseline.json
+          python3 scripts/validation/check_agent_skill_discriminator.py --pr-number "${PR_NUMBER}" --baseline scripts/validation/agent_skill_discriminator_baseline.json
 
       - name: "Run discriminator check (full corpus, Issue #4087)"
         if: needs.check-paths.outputs.full-corpus == 'true'

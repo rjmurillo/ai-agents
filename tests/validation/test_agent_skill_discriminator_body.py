@@ -51,8 +51,9 @@ def test_it_returns_the_body_github_holds(monkeypatch: pytest.MonkeyPatch, live:
     fake = _install(monkeypatch, _completed(0, stdout=live))
 
     assert body_module.current_pr_body(REPO, "12") == live
-    assert len(fake.commands) == 1
-    assert fake.commands[0][:3] == ["gh", "api", "repos/owner/repo/pulls/12"]
+    # The filter matters: an unfiltered reply would also score the PR title.
+    target = "repos/owner/repo/pulls/12"
+    assert fake.commands == [["gh", "api", target, "--jq", '.body // ""']]
 
 
 @pytest.mark.parametrize(
@@ -77,11 +78,14 @@ def test_a_read_that_keeps_failing_raises_after_three_attempts(
     assert len(fake.commands) == 3
 
 
-def test_a_transient_failure_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_transient_failure_is_retried_and_reported(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     outcomes = iter([_completed(1, stderr="HTTP 502"), _completed(0, stdout="text")])
     monkeypatch.setattr(body_module.subprocess, "run", lambda *_, **__: next(outcomes))
 
     assert body_module.current_pr_body(REPO, "12") == "text"
+    assert "Body read 1 of 3 failed, owner/repo PR 12: HTTP 502" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -131,17 +135,17 @@ def test_an_older_run_scores_the_current_body(
     assert _run(_candidate_repo(tmp_path), stale, "12") == expected
 
 
-def test_the_workflow_environment_alone_selects_the_live_body(
+def test_an_ambient_pr_number_does_not_reach_github(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The workflow passes no flag, only ``PR_NUMBER`` and the files."""
-    fake = _install(monkeypatch, _completed(0, stdout=TOKEN))
-    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    """Other jobs export ``PR_NUMBER``; only the flag selects the live body."""
+    fake = _install(monkeypatch, _completed(0, stdout="unused"))
     monkeypatch.setenv("PR_NUMBER", "12")
     monkeypatch.setenv("CHANGED_FILES", ".claude/agents/widget.md")
+    repo = str(_candidate_repo(tmp_path))
 
-    assert discriminator.main(["--repo-root", str(_candidate_repo(tmp_path))]) == 0
-    assert len(fake.commands) == 1
+    assert discriminator.main(["--repo-root", repo, "--pr-body", TOKEN]) == 0
+    assert fake.commands == []
 
 
 def test_a_failed_read_never_passes_on_the_older_body(

@@ -32,8 +32,8 @@ An agent scoring 2 or more FAILS the check unless one escape hatch is present:
 - Agent frontmatter contains ``isolation_required: true`` (with a rationale),
   or
 - The PR description carries the token ``[skill-discriminator: <rationale>]``
-  (passed via ``--pr-body`` / ``PR_BODY``; ``--pr-number`` / ``PR_NUMBER``
-  reads the current text instead, issue #7829), or
+  (passed via ``--pr-body`` / ``PR_BODY``; ``--pr-number`` reads
+  the current text instead, issue #7829), or
 - ``--baseline`` names a recorded baseline (issue #4087) and the agent's
   score has not risen above the value recorded there.
 
@@ -655,11 +655,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--pr-number",
-        default=os.environ.get("PR_NUMBER", ""),
-        help=(
-            "Score the current description of this PR in GITHUB_REPOSITORY "
-            "instead of --pr-body (env: PR_NUMBER)."
-        ),
+        default="",
+        help="Score the current description of this PR in GITHUB_REPOSITORY, not --pr-body.",
     )
     parser.add_argument(
         "--baseline",
@@ -920,9 +917,10 @@ def main(argv: list[str] | None = None) -> int:
         pr_body = args.pr_body
         if args.pr_number:
             pr_body = current_pr_body(os.environ.get("GITHUB_REPOSITORY", ""), args.pr_number)
+            print(f"Read the current body of PR {args.pr_number}: {len(pr_body)} characters")
         result = run_check(repo_root, changed, pr_body)
     except BodyReadError as exc:
-        print(f"Could not read the current PR body: {exc}", file=sys.stderr)
+        print(f"Could not read the current body of PR {args.pr_number}: {exc}", file=sys.stderr)
         return 3
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Config error: {exc}", file=sys.stderr)

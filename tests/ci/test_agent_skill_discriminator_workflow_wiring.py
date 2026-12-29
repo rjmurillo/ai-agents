@@ -257,10 +257,12 @@ class TestBodyEditsDoNotCancelRuns:
     def test_the_scoring_step_reads_the_current_body(self) -> None:
         """Edit runs overlap, so none may score the body from its own event."""
         workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
-        env = _changed_files_step(workflow)["env"]
+        step = _changed_files_step(workflow)
+        env = step["env"]
 
         assert "PR_BODY" not in env
         assert env["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+        assert '--pr-number "${PR_NUMBER}"' in step["run"]
         assert env["GH_TOKEN"] == "${{ github.token }}"
         assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
 
