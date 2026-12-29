@@ -74,7 +74,10 @@ def transcript_files(root: Path, slug_contains: list[str], since: datetime) -> l
         message = f"no project directory name contains {slug_contains}"
         raise TranscriptsUnavailableError(message)
     cutoff = since.timestamp()
-    return sorted(f for d in dirs for f in d.glob("*.jsonl") if f.stat().st_mtime >= cutoff)
+    # ``iterdir`` fails on a directory that it cannot read. ``glob`` skips it, and the
+    # sessions in it would silently leave the counts.
+    files = [f for d in dirs for f in d.iterdir() if f.suffix == ".jsonl"]
+    return sorted(f for f in files if f.stat().st_mtime >= cutoff)
 
 
 def is_eval_session(path: Path, branch_prefixes: list[str], cwd_patterns: list[str]) -> bool:
@@ -374,11 +377,14 @@ class SessionRun(NamedTuple):
     failed: bool
 
 
-def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[SessionRun]:
+def failure_runs(
+    files: Iterable[Path], key: str, start: str, end: str, *, worked: bool = False
+) -> list[SessionRun]:
     """List the sessions of a period and mark those that show the failure ``key``.
 
     ``start`` and ``end`` are ISO timestamps, and the counting rules are those of
-    ``tool_failure_findings``.
+    ``tool_failure_findings``. With ``worked``, a session counts only when it shows the
+    failure or holds a reply of the agent: any other session cannot test a fix.
 
     Returns:
         One row for each session, oldest first.
@@ -387,10 +393,15 @@ def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[
     for path in files:
         everything = list(iter_records(path))
         records = [r for r in everything if _own_in_window(r, start, end)]
-        if records:
-            clusters: dict[str, _Cluster] = {}
-            _add_session(clusters, path, records, _paired(everything, start, end))
-            failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
+        if not records:
+            continue
+        clusters: dict[str, _Cluster] = {}
+        _add_session(clusters, path, records, _paired(everything, start, end))
+        failed = any(finding_key(fingerprint) == key for fingerprint in clusters)
+        replied = any(
+            r.get("type") == "assistant" for r in everything if _own_in_window(r, "", end)
+        )
+        if failed or replied or not worked:
             runs.append(SessionRun(path.stem, min(str(r["timestamp"]) for r in records), failed))
     return sorted(runs, key=lambda run: (run.first_seen, run.session_id))
 

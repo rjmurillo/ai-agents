@@ -1,0 +1,112 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/friction-judge-count-refresh",
+  "completes": "20261229T181152Z-fix-friction-judge-count-refresh-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 7,
+    "sol_only": 5
+  },
+  "critic_sha256": "b1f65f4321c29ea4c7690fa1079effc303a4b850de29e27b77a3390c30d02345",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The recount also changes first-time filing and introduces a new filing floor",
+        "file": "scripts/friction_judge/filing.py",
+        "fix": "",
+        "id": "S6",
+        "line": 275,
+        "repro": "",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The generic fallback changes Hub live-check behavior outside the brief",
+        "file": ".project-toolkit/factory/improvement-loop/prompts/live-check.md",
+        "fix": "",
+        "id": "S7",
+        "line": 66,
+        "repro": "",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Unreadable project directories disappear from the transcript glob, so `file` publishes a partial count",
+      "evidence": "transcript_files uses iterdir, which raises on an unreadable directory; test_an_unreadable_project_leaves_the_count_and_says_why",
+      "file": "scripts/friction_judge/transcripts.py",
+      "fix": "enumerate matching directories with an API that propagates permission errors.",
+      "id": "S1",
+      "line": 77,
+      "outcome": "fixed",
+      "repro": "put six failing sessions in one matching project directory and three passing sessions in another, set the first directory to mode 000 and run `file` as a non-root user. The issue changes to 0/3",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A malformed tool-result row is discarded, and the remaining session can count as passing",
+      "evidence": "0 malformed rows in 175 session files on the judge's host, 2026-12-29. The scan uses the same reader. A strict read would let one bad row freeze every tool failure count for up to 14 days, which is the defect this change removes. One lost row hides one session of one cycle's count.",
+      "file": "scripts/friction_judge/transcripts.py",
+      "fix": "use strict transcript reads for recounts.",
+      "id": "S2",
+      "line": 114,
+      "outcome": "disagree",
+      "repro": "start with an open issue at 6/9, replace each failed tool-result row with invalid JSON, and run `file`. The issue changes to 0/9",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The live check settles an entry with unequal sample sizes",
+      "evidence": "Only the moved:false verdict settles early. After-failures already reach before-failures in fewer runs, and more runs cannot lower that count, so the verdict cannot change. moved:true needs equal, nonzero run totals (recount.compare). Documented in pattern-counts.md.",
+      "file": "scripts/friction_judge/recount.py",
+      "fix": "require equal, nonzero sample sizes.",
+      "id": "S3",
+      "line": 269,
+      "outcome": "disagree",
+      "repro": "`test_a_merge_compares_equal_numbers_of_runs` accepts 10/20 before and 10/10 after as measurable",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "Rerunning a workflow after the merge can remove its original result from the baseline and trigger a false closure",
+      "evidence": "a run belongs to the side on which it was created; test_a_rerun_after_the_merge_stays_a_run_from_before_it",
+      "file": "scripts/friction_judge/recount.py",
+      "fix": "use the attempt that completed before the merge, or leave the check pending.",
+      "id": "S4",
+      "line": 160,
+      "outcome": "fixed",
+      "repro": "five completed runs before the merge, three failed, and three green runs after it; move the two pre-merge successes' updated_at past the merge. The result changes from pending to moved true",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A transcript with only a user prompt counts as a passing post-merge run",
+      "evidence": "failure_runs skips a session with no assistant record; test_a_session_with_no_agent_reply_does_not_test_the_fix",
+      "file": "scripts/friction_judge/transcripts.py",
+      "fix": "require evidence of a completed run.",
+      "id": "S5",
+      "line": 390,
+      "outcome": "fixed",
+      "repro": "use a 3/5 baseline and create five post-merge transcripts containing one user record each. The command returns moved true",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "2d39698d83a6e567bcae1a3805c9f46c0143d3fe",
+  "key": "fix/friction-judge-count-refresh",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T18:17:26Z",
+  "verdict": "CHANGES"
+}

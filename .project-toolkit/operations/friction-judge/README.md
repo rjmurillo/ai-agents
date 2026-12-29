@@ -320,7 +320,7 @@ it does not fail the cycle.
 The scheduled runner works in a checkout of `origin/main` and runs:
 
 ```bash
-RUN=$(mktemp -d)
+RUN=$(mktemp -d)  # scan exits 2 unless this is empty: keep logs and notes outside it
 STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 uv run --frozen python -m scripts.friction_judge scan --run-dir "$RUN"
 ```
