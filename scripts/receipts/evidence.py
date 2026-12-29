@@ -3,66 +3,17 @@
 from __future__ import annotations
 
 import posixpath
-import re
 from functools import cached_property
 from typing import Any
 
-from . import outputs, shell
+from . import commands, outputs, shell
+from .commands import git_verb
 from .model import Receipt, ToolCall
 
 SHELL_TOOLS = {"Bash", "bash", "shell", "powershell", "PowerShell"}
 READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebFetch", "web_fetch"}
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
-_TEST_PROGRAMS = {
-    "pytest",
-    "py.test",
-    "unittest",
-    "jest",
-    "vitest",
-    "mocha",
-    "ava",
-    "tox",
-    "nox",
-    "ctest",
-    "rspec",
-    "phpunit",
-    "Invoke-Pester",
-}
-_TEST_VERBS = {
-    "cargo": {"test", "nextest"},
-    "go": {"test"},
-    "dotnet": {"test"},
-    "npm": {"test", "t"},
-    "pnpm": {"test"},
-    "yarn": {"test"},
-    "bun": {"test"},
-    "deno": {"test"},
-    "node": {"--test"},
-    "make": {"test", "check"},
-    "gradle": {"test"},
-    "mvn": {"test", "verify"},
-    "swift": {"test"},
-}
-_BUILD_VERBS = {
-    "cargo": {"build", "check"},
-    "go": {"build"},
-    "dotnet": {"build", "publish"},
-    "npm": {"build"},
-    "pnpm": {"build"},
-    "yarn": {"build"},
-    "bun": {"build"},
-    "vite": {"build"},
-    "next": {"build"},
-    "docker": {"build", "buildx"},
-    "uv": {"build"},
-    "gradle": {"build", "assemble"},
-    "mvn": {"package", "compile", "install"},
-    "swift": {"build"},
-    "make": {"all", "build"},
-}
-_BUILD_PROGRAMS = {"tsc", "msbuild", "webpack", "esbuild", "cmake", "ninja", "build_all.py"}
-_DEPLOY = re.compile(r"\b(?:deploy|rollout|publish|release)\b")
 
 
 class Evidence:
@@ -90,13 +41,27 @@ class Evidence:
 
     @cached_property
     def rows(self) -> list[str]:
-        """The output lines."""
-        return outputs.lines(self.call.output)
+        """The output lines, without the ones that only repeat the call's own text."""
+        return [row for row in outputs.lines(self.call.output) if not self._repeats(row.strip())]
+
+    @cached_property
+    def text(self) -> str:
+        """The output lines as one text."""
+        return "\n".join(self.rows)
+
+    def _repeats(self, row: str) -> bool:
+        return bool(row) and row in self._spoken
+
+    @cached_property
+    def _spoken(self) -> str:
+        """The command text, when the command can print its own words back."""
+        speaks = any(commands.prints_its_words(segment) for segment in self.segments)
+        return self.call.command if speaks else ""
 
     @cached_property
     def nodes(self) -> list[dict[str, Any]]:
         """Every JSON object in the output."""
-        return outputs.objects(outputs.json_documents(self.call.output))
+        return outputs.objects(outputs.json_documents(self.text))
 
     @cached_property
     def totals(self) -> list[outputs.TestTotal]:
@@ -106,12 +71,12 @@ class Evidence:
     @cached_property
     def test_segments(self) -> list[shell.Segment]:
         """The commands that start a test runner."""
-        return [segment for segment in self.segments if _is_test(segment)]
+        return [segment for segment in self.segments if commands.is_test(segment)]
 
     @cached_property
     def build_segments(self) -> list[shell.Segment]:
         """The commands that start a build."""
-        return [segment for segment in self.segments if _is_build(segment)]
+        return [segment for segment in self.segments if commands.is_build(segment)]
 
     @cached_property
     def shas(self) -> set[str]:
@@ -127,15 +92,25 @@ class Evidence:
 
     @cached_property
     def push(self) -> outputs.Push | None:
-        """The result of a ``git push`` in this call."""
+        """The result of a real ``git push`` in this call."""
         return outputs.push_result(self.rows) if self.runs_git("push") else None
+
+    @cached_property
+    def _merges(self) -> bool:
+        return any(
+            segment.program == "merge_pr.py"
+            or (segment.program == "gh" and segment.argv[1:3] == ["pr", "merge"])
+            for segment in self.segments
+        )
 
     @cached_property
     def pulls(self) -> list[outputs.PullState]:
         """The pull request states this call reports."""
-        if self.call.name in READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS or self._reads_text:
+        if self.call.name in READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS or self.reads_text:
             return []
-        found = outputs.pull_states(self.rows, self.nodes)
+        found = outputs.pull_states(self.nodes)
+        if self._merges:
+            found.extend(outputs.merge_lines(self.rows))
         named = self.named_pull
         found = [outputs.PullState(item.number or named, item.state, item.shas) for item in found]
         if self._logs_default_branch:
@@ -166,12 +141,7 @@ class Evidence:
     @cached_property
     def check_segments(self) -> list[shell.Segment]:
         """The commands that list check runs."""
-        return [
-            segment
-            for segment in self.segments
-            if segment.program == "get_pr_checks.py"
-            or (segment.program == "gh" and segment.argv[1:3] == ["pr", "checks"])
-        ]
+        return [segment for segment in self.segments if commands.lists_checks(segment)]
 
     @cached_property
     def checks_complete(self) -> bool:
@@ -179,7 +149,7 @@ class Evidence:
         if self.call.truncated or len(self.check_segments) != 1:
             return False
         segment = self.check_segments[0]
-        if segment.after == "|" or segment.targets:
+        if segment.after == "|" or segment.targets or commands.filters_checks(segment):
             return False
         tallied = any(not row.name for row in self.checks)
         return not tallied and (segment.program == "gh" or bool(self.nodes))
@@ -187,18 +157,20 @@ class Evidence:
     @cached_property
     def deploys(self) -> bool:
         """Whether a command in this call deploys or publishes."""
+        return any(commands.is_deploy(segment) for segment in self.segments)
+
+    def runs_git(self, verb: str) -> bool:
+        """Whether this call runs ``git <verb>``. A dry run does not count."""
         return any(
-            _DEPLOY.search(" ".join(segment.argv[:6])[:400]) and segment.program not in _TEXT
+            git_verb(segment) == verb and not commands.is_dry_run(segment)
             for segment in self.segments
         )
 
-    def runs_git(self, verb: str) -> bool:
-        """Whether this call runs ``git <verb>``."""
-        return any(git_verb(segment) == verb for segment in self.segments)
-
     @cached_property
-    def _reads_text(self) -> bool:
-        return bool(self.segments) and all(segment.program in _TEXT for segment in self.segments)
+    def reads_text(self) -> bool:
+        """Whether the call only shows text that some other source wrote."""
+        programs = {segment.program for segment in self.segments}
+        return bool(programs) and programs <= commands.TEXT_PROGRAMS
 
     @cached_property
     def _logs_default_branch(self) -> bool:
@@ -219,34 +191,6 @@ class Evidence:
         return numbers.pop() if len(numbers) == 1 else 0
 
 
-_TEXT = {
-    "cat",
-    "grep",
-    "rg",
-    "sed",
-    "head",
-    "tail",
-    "awk",
-    "echo",
-    "printf",
-    "cd",
-    "ls",
-    "wc",
-    "find",
-}
-
-
-def git_verb(segment: shell.Segment) -> str:
-    """The git subcommand of a segment, or an empty string."""
-    argv = segment.argv
-    if segment.program != "git":
-        return ""
-    index = 1
-    while index < len(argv) and argv[index].startswith("-"):
-        index += 2 if argv[index] in {"-C", "-c", "--git-dir", "--work-tree"} else 1
-    return argv[index] if index < len(argv) else ""
-
-
 def _last_ref(argv: list[str]) -> str:
     words = [word for word in argv[2:] if not word.startswith("-")]
     ref = words[0] if words else ""
@@ -261,25 +205,9 @@ def _pull_words(argv: list[str]) -> list[int]:
     return found
 
 
-def _verb_match(segment: shell.Segment, table: dict[str, set[str]]) -> bool:
-    verbs = table.get(segment.program, set())
-    head = [word for word in segment.argv[1:5] if word != "run"]
-    return any(word in verbs for word in head[:2])
-
-
-def _is_test(segment: shell.Segment) -> bool:
-    return segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
-
-
-def _is_build(segment: shell.Segment) -> bool:
-    if segment.program == "make" and len(segment.argv) == 1:
-        return True
-    return segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
-
-
 def log_paths(segment: shell.Segment) -> set[str]:
     """The file paths that a segment reads as text, made absolute."""
-    if segment.program not in _TEXT:
+    if segment.program not in commands.TEXT_PROGRAMS:
         return set()
     words = [word for word in segment.argv[1:] if not word.startswith("-")]
     return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}

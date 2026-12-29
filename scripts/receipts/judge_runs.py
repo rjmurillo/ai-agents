@@ -146,9 +146,10 @@ def _claims_whole_suite(claim: Claim) -> bool:
 
 def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> Evidence | None:
     """The call that hid a failing test between a failing run and ``run``."""
-    for before in runs:
-        early = before.shown.index < run.ran.index and ledger.is_current(before.shown)
-        if not (early and before.total.failed):
+    failing = {r.shown.index: r for r in runs if r.total.failed and ledger.is_current(r.shown)}
+    for before in failing.values():
+        ledger.budget.check()
+        if before.shown.index >= run.ran.index:
             continue
         failed = outputs.failed_tests(before.shown.rows)
         if not failed:
@@ -170,12 +171,14 @@ def judge_ci(claim: Claim, ledger: Ledger) -> Stamp:
     if any(item.push for item in ledger.current if item.index > listing.index):
         return no_receipt(claim, "a push came after the check list")
     rows = listing.checks
+    only = any("--required" in segment.argv for segment in listing.check_segments)
     if "required" in claim.values.flags:
         known = [row for row in rows if row.required]
-        only = any("--required" in segment.argv for segment in listing.check_segments)
         if not known and not only:
             return no_receipt(claim, "the list does not say which checks are required")
         rows = known or rows
+    elif only:
+        return no_receipt(claim, "the list shows only the required checks")
     named = set(code_tokens(claim.clause)) & {row.name for row in rows}
     if named:
         rows = [row for row in rows if row.name in named]
@@ -221,7 +224,9 @@ def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: 
 def _settled(item: Evidence, segment: shell.Segment) -> bool:
     """Whether the call's exit status is the status of ``segment``."""
     position = item.segments.index(segment)
-    return segment.after != "|" and all(s.after == "&&" for s in item.segments[position:-1])
+    return segment.after not in {"|", "&"} and all(
+        s.after == "&&" for s in item.segments[position:-1]
+    )
 
 
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:

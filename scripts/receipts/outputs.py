@@ -282,13 +282,19 @@ def _merge_shas(node: dict[str, Any]) -> tuple[str, ...]:
     return tuple(_keyed_shas(nodes))
 
 
-def pull_states(rows: list[str], nodes: list[dict[str, Any]]) -> list[PullState]:
-    """The pull request states that JSON objects and merge lines report."""
+def pull_states(nodes: list[dict[str, Any]]) -> list[PullState]:
+    """The pull request states that JSON objects report."""
     found: list[PullState] = []
     for node in nodes:
         state = _state(node)
         if state:
             found.append(PullState(_number(node), state, _merge_shas(node)))
+    return found
+
+
+def merge_lines(rows: list[str]) -> list[PullState]:
+    """The merge line that ``gh pr merge`` or the merge script prints."""
+    found: list[PullState] = []
     for row in rows:
         match = _MERGE_LINE.search(row)
         if match:

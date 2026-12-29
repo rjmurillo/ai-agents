@@ -79,6 +79,9 @@ def test_an_unfinished_command_still_parses(command: str) -> None:
         ("/x//y", "/r", "/x/y"),
         ("$HOME/a", "/r", ""),
         ("~/a", "/r", ""),
+        ("~/a", "/home/u/r", "/home/u/a"),
+        ("${HOME}/a", "/home/u/r", "/home/u/a"),
+        ("$HOMEWORK/a", "/home/u/r", ""),
         ("a", "", ""),
     ],
 )

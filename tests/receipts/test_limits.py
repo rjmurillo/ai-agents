@@ -74,6 +74,9 @@ def _slowest(pattern: re.Pattern[str]) -> float:
 
 @pytest.mark.parametrize("name", sorted(PATTERNS))
 def test_each_pattern_reads_hostile_text_in_time(name: str) -> None:
+    # Clock kept: AC-20 states this limit in seconds, and the cost sits inside one regex call, where
+    # no count sees it. The slowest of 82 patterns takes 0.16 to 0.19 s of CPU (3 runs at once,
+    # 2026-12-29), so the bound leaves about 5 times headroom. A quadratic pattern takes minutes.
     assert _slowest(PATTERNS[name]) < 1.0
 
 
@@ -100,6 +103,9 @@ def test_the_claim_finder_reads_a_hostile_reply_in_time(seed: str) -> None:
     start = time.process_time()
     claims = find_claims(reply)
 
+    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.17 to 0.20 s
+    # (3 runs at once, 2026-12-29), about 5 times headroom. Without the line cap, the seed
+    # "1 passed, " ran past 120 s.
     assert time.process_time() - start < 1.0
     assert len(claims) <= MAX_CLAIMS
 
@@ -126,6 +132,9 @@ def test_the_judges_read_hostile_output_in_time(seed: str) -> None:
     session = read_session(raw)
     stamps = judge_turn(session, session.turns[0])
 
+    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.58 to 1.05 s for
+    # nine hostile outputs of 100 KB, with the session build included (3 runs at once,
+    # 2026-12-29). A quadratic pattern takes minutes.
     assert time.process_time() - start < 2.0
     assert {stamp.claim.kind for stamp in stamps} == set(KINDS)
 
@@ -137,6 +146,8 @@ def test_the_shell_reader_takes_a_hostile_command_in_time(seed: str) -> None:
     start = time.process_time()
     parse(_hostile(seed))
 
+    # Clock kept: the parser's cost sits in string scans. The slowest seed takes 0.06 to 0.08 s
+    # (3 runs at once, 2026-12-29), about 12 times headroom.
     assert time.process_time() - start < 1.0
 
 
@@ -159,8 +170,25 @@ def test_a_4_mb_transcript_takes_under_2_seconds(build: object) -> None:
     assert judged is not None
     stamps = judge_turn(session, judged)
 
+    # Clock kept: AC-21 states this limit in seconds. The slower format takes 0.07 to 0.08 s with
+    # the session build included (3 runs at once, 2026-12-29), about 25 times headroom.
     assert time.process_time() - start < 2.0
     assert len(stamps) == 4
+
+
+def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
+    rows = "FAILED t.py::test_x - e\n" + "1 failed in 1.00s\n" * 9000
+    failed = {"run": "pytest -q", "out": rows, "ok": False}
+    calls = [failed] * 5 + [{"run": "pytest -q", "out": "9 passed in 1s"}]
+    session = read_session(lines(claude_records([{"calls": calls, "reply": "9 tests pass."}])))
+
+    start = time.process_time()
+    judge_turn(session, session.turns[0])
+
+    # Clock kept: the judge compares failing totals with later runs, a product that a count of
+    # calls does not show. It takes 0.19 to 0.21 s with the session build included (3 runs at
+    # once, 2026-12-29), about 10 times headroom.
+    assert time.process_time() - start < 2.0
 
 
 def test_the_judge_stops_at_its_deadline() -> None:

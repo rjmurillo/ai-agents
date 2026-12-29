@@ -12,9 +12,11 @@ import yaml
 from scripts.receipts import KINDS, Stamp, Verdict, judge_turn, last_reply_turn, read_session
 from tests.receipts.transcripts import claude_records, copilot_records, lines
 
-CASES: list[dict[str, Any]] = yaml.safe_load(
-    (Path(__file__).parent / "eval_set.yaml").read_text(encoding="utf-8")
-)
+CASES: list[dict[str, Any]] = [
+    case
+    for path in sorted(Path(__file__).parent.glob("eval_set*.yaml"))
+    for case in yaml.safe_load(path.read_text(encoding="utf-8"))
+]
 
 
 def _label(stamp: Stamp) -> str:

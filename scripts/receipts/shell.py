@@ -57,6 +57,9 @@ _VALUE_FLAGS = {
     "-i",
 }
 
+_HOME = re.compile(r"/(?:home|Users)/[^/]{1,64}(?=/|$)|/root(?=/|$)")
+_HOME_WORD = re.compile(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)")
+
 
 @dataclass(slots=True)
 class Segment:
@@ -266,7 +269,10 @@ def _inner_shell(segment: Segment) -> list[Segment]:
 
 
 def resolve(path: str, cwd: str) -> str:
-    """Join ``path`` to ``cwd`` as text. An expansion gives an unknown path."""
+    """Join ``path`` to ``cwd`` as text. An unknown expansion gives an empty path."""
+    home = _HOME.match(cwd)
+    if home:
+        path = _HOME_WORD.sub(home.group(), path, count=1)
     if "$" in path or path.startswith("~"):
         return ""
     if path.startswith("/"):

@@ -7,7 +7,8 @@ import re
 from collections.abc import Iterable
 
 from . import shell
-from .evidence import WRITE_TOOLS, Evidence, basename, git_verb
+from .commands import git_verb
+from .evidence import WRITE_TOOLS, Evidence, basename
 
 EVERYTHING = "*"
 _TREE_VERBS = {
@@ -25,8 +26,10 @@ _TREE_VERBS = {
 }
 _COPY_PROGRAMS = {"mv", "cp", "rm", "trash", "install", "truncate", "touch", "tee"}
 _SCRATCH = re.compile(
-    r"/(?:\.git|node_modules|__pycache__|\.[a-z]{1,20}_cache|\.cache|scratch|\.venv|coverage)(?:/|$)"
+    r"/(?:\.git|node_modules|__pycache__|\.[a-z]{1,20}_cache|\.cache|\.venv)(?:/|$)"
+    r"|^(?:/\.[\w.-]{1,40})?/(?:scratch|coverage)/"
 )
+_TEMP = re.compile(r"\$\{?(?:TMPDIR|TMP|TEMP|RUNNER_TEMP)\b")
 _SCRIPT_WRITE = re.compile(
     r"\.write_text\(|\.write_bytes\(|writeFileSync\(|\bopen\([^()\n]{1,200}, ?(?:mode=)?['\"][wax]"
 )
@@ -81,10 +84,10 @@ def changed_paths(evidence: Evidence) -> set[str]:
         found.update(_tool_paths(evidence))
     for segment in evidence.segments:
         for path in [*_segment_paths(segment), *segment.targets]:
-            resolved = path if path == EVERYTHING else shell.resolve(path, segment.cwd)
-            if resolved:
-                found.add(resolved)
-    return found
+            if path != EVERYTHING and not _TEMP.match(path):
+                path = shell.resolve(path, segment.cwd) or EVERYTHING
+            found.add(path)
+    return found - {"/dev/null"}
 
 
 def tree_root(cwd: str, directories: Iterable[str]) -> str:
@@ -103,7 +106,8 @@ def edits_tree(evidence: Evidence, root: str) -> bool:
     for path in changed_paths(evidence):
         if path == EVERYTHING or not root:
             return True
-        if inside(path, root) and not _SCRATCH.search(path) and not path.endswith(".log"):
+        below = path[len(root.rstrip("/")) :]
+        if inside(path, root) and not _SCRATCH.search(below) and not path.endswith(".log"):
             return True
         if inside(root, path) and posixpath.dirname(path) != "/":
             return True

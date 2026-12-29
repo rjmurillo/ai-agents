@@ -49,6 +49,10 @@ class Ledger:
         sources = [logs[path] for path in paths if path in logs and logs[path].index < item.index]
         return max(sources, key=lambda source: source.index) if sources else item
 
+    def has_source(self, item: Evidence) -> bool:
+        """Whether a command made this output, here or in the log that it shows."""
+        return not item.reads_text or self.origin(item) is not item
+
     def _log_index(self) -> dict[str, Evidence]:
         if self._logs is None:
             self._logs = {}

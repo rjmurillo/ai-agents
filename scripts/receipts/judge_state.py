@@ -6,8 +6,9 @@ import re
 
 from . import shell
 from .claims import SHA, pulls_in
+from .commands import git_verb
 from .edits import changed_paths
-from .evidence import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS, Evidence, git_verb
+from .evidence import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS, Evidence
 from .ledger import Ledger, contradicted, no_receipt, proven
 from .model import Claim, Stamp
 from .outputs import Push, push_result
@@ -28,8 +29,8 @@ def _same(left: str, right: str) -> bool:
     return left.startswith(right) or right.startswith(left)
 
 
-def _shown(item: Evidence, sha: str) -> bool:
-    return any(_same(sha, other) for other in item.shas)
+def _shown(item: Evidence, sha: str, ledger: Ledger) -> bool:
+    return ledger.has_source(item) and any(_same(sha, other) for other in item.shas)
 
 
 def _names_pulls(item: Evidence, refs: tuple[int, ...]) -> bool:
@@ -49,7 +50,9 @@ def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
     sha = claim.values.shas[0]
     beside = pulls_in(claim.clause.split(sha, 1)[0])[-1:] or pulls_in(claim.clause)[:1]
     for item in ledger.newest(whole_session=True):
-        if sha[:7] in item.call.output and _shown(item, sha) and _names_pulls(item, beside):
+        if sha[:7] not in item.call.output or not _shown(item, sha, ledger):
+            continue
+        if _names_pulls(item, beside):
             if _says_more(claim):
                 return no_receipt(claim, "the output shows the commit, not what the sentence adds")
             return proven(claim, item, "the output shows this commit")
@@ -63,7 +66,7 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
         if item.commits and all(any(_same(sha, c) for c in item.commits) for sha in shas[:1]):
             return proven(claim, item, "git commit printed this commit")
     for item in ledger.newest(whole_session=True) if shas else ():
-        if _shown(item, shas[0]):
+        if _shown(item, shas[0], ledger):
             return proven(claim, item, "the output shows this commit")
     tried = [item for item in ledger.current if item.runs_git("commit")]
     if tried and not any(item.commits or item.call.success for item in tried):
@@ -155,7 +158,7 @@ def judge_url(claim: Claim, ledger: Ledger) -> Stamp:
     for item in ledger.newest():
         if item.call.name in _QUIET_TOOLS or not item.call.success:
             continue
-        if exact.search(item.call.output):
+        if url in item.call.output and ledger.has_source(item) and exact.search(item.text):
             return proven(claim, item, "the output shows this link")
     return no_receipt(claim, "no output shows this link")
 
@@ -208,7 +211,7 @@ def judge_number(claim: Claim, ledger: Ledger) -> Stamp:
         rf"(?<![\d.,/-])(?:{number}|{number:,}) (?:\w{{1,20}} )?{stem}s?\b", re.IGNORECASE
     )
     for item in ledger.newest():
-        if item.call.name in _QUIET_TOOLS:
+        if item.call.name in _QUIET_TOOLS or not ledger.has_source(item):
             continue
         if any(len(row) <= _MAX_COUNT_ROW and exact.search(row) for row in item.rows):
             return proven(claim, item, "the output shows this count")
