@@ -284,7 +284,10 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
-    inner[0].before, inner[-1].after = segment.before, segment.after
+    for first in inner[:1]:
+        first.before = segment.before
+    for last in inner[-1:]:
+        last.after = last.after if last.after in {"|", "&"} else segment.after
     return inner
 
 

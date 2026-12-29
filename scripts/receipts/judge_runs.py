@@ -279,7 +279,8 @@ def _listing(claim: Claim, ledger: Ledger) -> Evidence | None:
 
 def _judge_rows(claim: Claim, ledger: Ledger, listing: Evidence, states: list[str]) -> Stamp:
     counted = claim.values.counted("passed") is not None
-    tallied = counted and "all" not in claim.values.flags and listing.checks_tallied
+    whole = "all" in claim.values.flags or claim.values.counted("total") is not None
+    tallied = counted and not whole and listing.checks_tallied
     if not listing.checks_complete and not tallied:
         return no_receipt(claim, "the check list is cut or filtered")
     if counted:

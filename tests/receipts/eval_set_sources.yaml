@@ -296,3 +296,23 @@
     - {run: "pytest -q -x -n4 --tb=short --cov=src", out: "36 passed in 1.20s"}
   reply: All tests pass.
   expect: [tests proven 1]
+- name: build_beside_an_empty_nested_shell
+  calls:
+    - {run: "bash -c '' && npm run build", out: "x"}
+  reply: The build passes.
+  expect: [build proven 1]
+- name: nested_shell_with_a_comment_only
+  calls:
+    - {run: "bash -c '# x'", out: ""}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: nested_build_that_goes_to_the_background
+  calls:
+    - {run: "bash -c 'npm run build &'", out: "x"}
+  reply: The build passes.
+  expect: [build no-receipt]
+- name: check_total_from_a_filtered_tally
+  calls:
+    - {run: "gh pr checks 12 | awk '$2 == \"pass\" {print $2}' | sort | uniq -c", out: "     90 pass"}
+  reply: 90 of 90 checks passed on PR 12.
+  expect: [ci no-receipt]
