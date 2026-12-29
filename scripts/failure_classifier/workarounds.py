@@ -80,10 +80,26 @@ _REDACT_INPUT_MAX_CHARS = 20_000
 # and plain characters, joined. A closed quote may span lines, so a multiline
 # secret is masked whole. An open quote runs to the end of its line. ``%s``
 # takes extra characters that end a plain part.
+#
+# In escaped text, a word stops before an escaped quote or line break that starts the next
+# credential name. Else it takes that name with it, and the value of that name stays readable.
+_KEY_NAME = r"(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential|private[_-]?key)"
+_KEY_END = r"[\w.-]{0,24}\\*[\"']?\s*[:=]"
+_NO_NEXT_KEY = (
+    r"(?!(?<!\\)\\+(?:[nrt](?:\\*[\"'])?|[\"'])"
+    rf"[^\s\"'\\]{{0,80}}?(?:{_KEY_NAME}|authorization){_KEY_END})"
+)
 _SHELL_WORD = (
     r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
-    r"|\\[\s\S]|[^\s\"'\\%s])+"
+    rf"|{_NO_NEXT_KEY}\\[\s\S]|[^\s\"'\\%s])+"
 )
+# A value in escaped quotes runs to the same quote with the same number of backslashes. An open
+# one, as in a cut log, runs to the end of its line.
+_ESCAPED_QUOTED = (
+    r"(?P<quote>\\+[\"'])"
+    r"(?:(?:(?!(?<!\\)(?P=quote))[\s\S])*(?<!\\)(?P=quote)|[^\n]*)"
+)
+_SECRET_VALUE = rf"(?:{_ESCAPED_QUOTED}(?:{_SHELL_WORD})?|{_SHELL_WORD})"
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -95,8 +111,8 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"(?i)\b(authorization[\"']?\s*[:=]\s*[\"']?)"
-            r"(?:(?:bearer|basic|token)\s+)?(?:\\.|[^\s\"'&|;\\])+"
+            r"(?i)(?:\b|(?<=\\[nrt]))(authorization\\*[\"']?\s*[:=]\s*\\*[\"']?)"
+            rf"(?:(?:bearer|basic|token)\s+)?(?:{_NO_NEXT_KEY}\\.|[^\s\"'&|;\\])+"
         ),
         r"\1" + _REDACTED,
     ),
@@ -114,15 +130,15 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
     (
         re.compile(
-            r"(?im)((?<!\w)--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
-            r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SHELL_WORD % ""
+            r"(?im)((?:(?<!\w)|(?<=\\[nrt]))"
+            r"--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
+            r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SECRET_VALUE.replace("%s", "")
         ),
         r"\1" + _REDACTED,
     ),
     (
         re.compile(
-            r"(?i)((?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential"
-            r"|private[_-]?key)[\w.-]{0,24}[\"']?\s*[:=]\s*)" + _SHELL_WORD % "&|;<>)",
+            rf"(?i)({_KEY_NAME}{_KEY_END}\s*)" + _SECRET_VALUE.replace("%s", "&|;<>)"),
             re.MULTILINE,
         ),
         r"\1" + _REDACTED,

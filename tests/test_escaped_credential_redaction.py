@@ -1,0 +1,221 @@
+r"""Both ``name=value`` redactors mask a credential in escaped text.
+
+A JSON log holds a line break as a backslash and an ``n``, and a quote as a backslash and a
+quote. A credential on such a line must be masked as on a real line. Each secret here is
+made up.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import TYPE_CHECKING, TypeVar
+
+import pytest
+
+from scripts.failure_classifier.workarounds import redact_text
+from scripts.redact_secrets import redact_ci_sink
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+T = TypeVar("T")
+
+SECRET = "Xk9vvTail"
+OTHER = "Qa1zzHead"
+NAMES = ["my_client_secret", "db_password", "API_KEY", "token"]
+REDACTORS = [
+    pytest.param(lambda text: redact_ci_sink(text).text, id="redact_ci_sink"),
+    pytest.param(redact_text, id="redact_text"),
+]
+SMALL_REPEAT = 1000
+GROWTH = 4
+# Linear work grows by GROWTH, quadratic work by its square. The limit is between them.
+MAX_GROWTH = 10
+NOISE_FLOOR_SECONDS = 0.05
+
+
+def _expect(actual: T, expected: T) -> None:
+    if actual != expected:
+        pytest.fail(f"got {actual!r}, expected {expected!r}")
+
+
+def _expect_masked(cleaned: str) -> None:
+    _expect([part for part in (SECRET, OTHER) if part in cleaned], [])
+
+
+def _escape(text: str, times: int) -> str:
+    """Escape ``text`` as the body of a JSON string, ``times`` times.
+
+    Returns:
+        The escaped text, without the outer quotes.
+    """
+    for _ in range(times):
+        text = json.dumps(text)[1:-1]
+    return text
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("times", [1, 2, 3])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "a\n{name}={secret}",
+        "a\r\n{name}={secret}",
+        "a\t{name}={secret}",
+        "a\n{name}: {secret}\nb",
+        "a\n  - {name}: {secret}",
+        '{{"{name}": "{secret}"}}',
+        '{{"{name}":"{secret}","user":"b"}}',
+        '{{"{name}": "two {secret}"}}',
+        '{{"{name}": "a\\"b {secret}"}}',
+        '{{\n  "a": 1,\n  "{name}": "two {secret}"\n}}',
+        "{name}='two {secret}'",
+    ],
+)
+def test_an_escaped_line_does_not_show_the_value(
+    redactor: Callable[[str], str], name: str, times: int, line: str
+) -> None:
+    text = _escape(line.format(name=name, secret=SECRET), times)
+
+    _expect_masked(redactor(text))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("times", [1, 2])
+@pytest.mark.parametrize("scheme", ["Basic", "Bearer", "token"])
+@pytest.mark.parametrize(
+    "line", ["a\nAuthorization: {scheme} {secret}", '{{"Authorization": "{scheme} {secret}"}}']
+)
+def test_an_escaped_authorization_header_is_masked(
+    redactor: Callable[[str], str], times: int, scheme: str, line: str
+) -> None:
+    text = _escape(line.format(scheme=scheme, secret=SECRET), times)
+
+    _expect_masked(redactor(text))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize("times", [1, 2])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "password={other}\nmy_token: {secret}",
+        "password={other}\nmy_token : {secret}",
+        "password={other}\nb\nc\nspring.my_token: {secret}",
+        'password={other}\n"my_token": "two {secret}"',
+        'password={other}\n{{"my_token": "two {secret}"}}',
+        'password="{other}"\nmy_token: {secret}',
+        'password="{other}"\r\n"my_token" : {secret}',
+        'password: "two {other}"\n"my_token" = "{secret}"',
+        '{{"password":"{other}","my_token": "two {secret}"}}',
+        "Authorization: Basic {other}\nmy_token: {secret}",
+        "password={other}\nAuthorization: Basic {secret}",
+        "password=\nmy_token: {secret}",
+    ],
+)
+def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
+    redactor: Callable[[str], str], times: int, lines: str
+) -> None:
+    """A value that takes the next name with it leaves the next value with no name."""
+    text = _escape(lines.format(other=OTHER, secret=SECRET), times)
+
+    _expect_masked(redactor(text))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        rf"password=ab\n{SECRET}",
+        rf"password=ab\nsecret{SECRET}",
+        rf"password=ab\{SECRET}",
+        rf"password=ab\n{SECRET}\nmy_token=b",
+        rf'{{"Proxy-Authorization":"Basic{SECRET}"}}',
+    ],
+)
+def test_a_backslash_in_a_value_does_not_end_it(redactor: Callable[[str], str], text: str) -> None:
+    _expect_masked(redactor(text))
+
+
+def test_the_sink_masks_all_of_a_quoted_proxy_header() -> None:
+    text = f'{{"Proxy-Authorization":"Basic user:{SECRET}"}}'
+
+    _expect_masked(redact_ci_sink(text).text)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_a_cut_escaped_value_is_masked_to_the_end(redactor: Callable[[str], str]) -> None:
+    _expect_masked(redactor(rf"{{\"password\": \"{OTHER} and {SECRET}"))
+
+
+def test_a_flag_on_an_escaped_line_is_masked() -> None:
+    texts = [rf"a\n--password {SECRET}", rf"run --password \"two {SECRET}\""]
+
+    _expect([text for text in texts if SECRET in redact_text(text)], [])
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_text_around_an_escaped_value_stays(redactor: Callable[[str], str]) -> None:
+    cleaned = redactor(rf"first\npassword={SECRET}\nmy_token={OTHER} last")
+
+    _expect_masked(cleaned)
+    _expect((cleaned.startswith(r"first\npassword="), r"\nmy_token=" in cleaned), (True, True))
+    _expect(cleaned[-5:], " last")
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        r"first\nsecond line\n",
+        r"C:\new\table\readme.txt",
+        r"{\"name\": \"two words\"}",
+        r"the token\nis not here",
+    ],
+)
+def test_escaped_text_without_a_credential_stays(redactor: Callable[[str], str], text: str) -> None:
+    _expect(redactor(text), text)
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
+    cleaned = redactor(rf"a\npassword={SECRET}\n{{\"my_token\": \"two {OTHER}\"}}")
+
+    _expect(redactor(cleaned), cleaned)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        r"password=x\n",
+        r"DB_HOST=h\npassword=x\nPATH=/bin\n",
+        r"{\"password\":\"x\"}",
+        r"password=\"x",
+        r"password=x\na",
+        r"\n",
+        r"\u0061",
+        "\\",
+        "password\\",
+    ],
+)
+@pytest.mark.parametrize("prefix", ["", "password="])
+@pytest.mark.parametrize("redactor", REDACTORS)
+def test_the_time_grows_with_the_text(
+    redactor: Callable[[str], str], prefix: str, unit: str
+) -> None:
+    def seconds(repeat: int) -> float:
+        text = prefix + unit * repeat
+        runs = []
+        for _ in range(3):
+            start = time.perf_counter()
+            redactor(text)
+            runs.append(time.perf_counter() - start)
+        return min(runs)
+
+    small = max(seconds(SMALL_REPEAT), NOISE_FLOOR_SECONDS)
+    large = seconds(SMALL_REPEAT * GROWTH)
+
+    if large > small * MAX_GROWTH:
+        pytest.fail(f"{large:.2f} seconds for {GROWTH} times the text, {small:.2f} before")

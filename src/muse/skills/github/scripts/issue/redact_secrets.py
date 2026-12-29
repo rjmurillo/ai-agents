@@ -127,16 +127,23 @@ _CREDENTIAL_KEY_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
 _CREDENTIAL_PREFIX_BODY = (
     rf"{_CREDENTIAL_KEY_QUOTE}{_CREDENTIAL_KEY}{_CREDENTIAL_KEY_QUOTE}\s*[:=]\s*"
 )
-_CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)((?<![A-Za-z0-9_\\ \t-]){_CREDENTIAL_PREFIX_BODY})")
+# A name can also start right after a backslash: the `n` of an escaped newline then reads as the
+# first letter of the name. A `u` escape is a name character itself. A start inside one would
+# scan a long chain of them again from each one.
+_CREDENTIAL_NAME_START = r"(?:(?<![A-Za-z0-9_\\ \t-])|(?<=\\)(?!u[0-9a-f]{4}))"
+_CREDENTIAL_ASSIGNMENT = re.compile(rf"(?i)({_CREDENTIAL_NAME_START}{_CREDENTIAL_PREFIX_BODY})")
 _CREDENTIAL_ASSIGNMENT_AT_CURSOR = re.compile(rf"(?i)({_CREDENTIAL_PREFIX_BODY})")
 _AUTHORIZATION_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
 _AUTHORIZATION_WRAPPER = re.compile(
-    rf"(?i)((?<![\w-]){_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
+    r"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[ad]))"
+    rf"{_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
     rf"{_AUTHORIZATION_QUOTE}\s*[:=]\s*{_AUTHORIZATION_QUOTE}"
     r"(?:bearer|token|basic)\s+)"
     rf"((?:[A-Za-z0-9._\-+/=~]|{_SERIALIZED_BACKSLASHES}/|"
     rf"{_SERIALIZED_BACKSLASHES}u[0-9a-f]{{4}})+)"
 )
+_ESCAPED_BREAK = re.compile(r"\\+[nrt]")
+_PLAIN_VALUE_STOP = re.compile(r"[\s,;}\]]|\\[nrt]")
 _YAML_BLOCK_HEADER = re.compile(r"[|>](?:(?:[+-][1-9]?)|(?:[1-9][+-]?))?\s*(?:#.*)?")
 
 
@@ -179,6 +186,30 @@ def redact(text: str, *, include_hex: bool = True) -> RedactionResult:
     return _apply_rules(text, [*_shape_rules(include_hex=include_hex), *_EMBEDDED_RULES])
 
 
+def _plain_value_end(text: str, start: int) -> int:
+    """Find the end of the unquoted value at ``start``.
+
+    An escaped line break can be a part of the value. It ends the value only when a credential
+    assignment starts on that escaped line. Without that end, the value takes the next name
+    with it, and the value of that name stays readable.
+
+    Returns:
+        The position after the last character of the value.
+    """
+    line_break = start
+    next_name = len(text)
+    for stop in _PLAIN_VALUE_STOP.finditer(text, start):
+        if next_name < stop.start():
+            return line_break
+        if not stop[0].startswith("\\"):
+            return stop.start()
+        if next_name == len(text):
+            assignment = _CREDENTIAL_ASSIGNMENT.search(text, stop.start())
+            next_name = assignment.start() if assignment else len(text) + 1
+        line_break = stop.start()
+    return line_break if next_name < len(text) else len(text)
+
+
 def redact_ci_sink(
     text: str,
     *,
@@ -214,7 +245,9 @@ def redact_ci_sink(
     def _is_value_boundary(position: int) -> bool:
         if position >= len(out):
             return True
-        return out[position].isspace() or out[position] in ",;}]"
+        if out[position].isspace() or out[position] in ",;}]":
+            return True
+        return _ESCAPED_BREAK.match(out, position) is not None
 
     def _line_end(position: int) -> int:
         newline_positions = [
@@ -340,10 +373,7 @@ def redact_ci_sink(
         quote = _quote_at(start)
         if quote:
             return _quoted_value_end(start, quote)
-        position = start
-        while not _is_value_boundary(position):
-            position += 1
-        return position
+        return _plain_value_end(out, start)
 
     def _redacted_assignment(prefix: str, value: str) -> str | None:
         stripped = value.strip()
