@@ -12,6 +12,7 @@ from scripts.factory.loop_proof import agents, scenarios
 from scripts.factory.loop_proof.process import Setup
 from scripts.factory.loop_proof.sandbox import CHECKOUT, CLONE, JAIL_HOME, WORKTREES, write_files
 from scripts.oneshot_cases.sandbox import SANDBOX_TMP
+from scripts.validation.checks_tooling import MARKDOWNLINT_CLI2_PACKAGE
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +30,14 @@ JUDGE = WORKTREES / "friction-judge"
 BRANCH = "fix/backlog-digest-page"
 PYTHON = ("uv", "run", "--frozen", "python")
 LOOP = (*PYTHON, "scripts/factory/improvement_loop.py")
-OXLINT = ("npm", "ci", "--prefix", "scripts/ci/anti_slop_ts", "--ignore-scripts")
+# Every package that ``pre_pr.py`` gets on demand. The sealed jail has only these caches.
+PACKAGES = (
+    ("npm", "ci", "--prefix", "scripts/ci/anti_slop_ts", "--ignore-scripts"),
+    ("npm", "ci", "--ignore-scripts"),
+    ("npx", "--yes", MARKDOWNLINT_CLI2_PACKAGE, "--help"),
+    ("uv", "run", "--isolated", "--frozen", "--all-extras", "python", "-c", "pass"),
+    ("uv", "run", "--isolated", "--frozen", "--project", "scripts/ci/anti_slop_rules", "true"),
+)
 LABELS = ("friction", "friction-judge", "factory-loop", "friction:attempted", "friction:unmeasured")
 UNPACK = """
 import json, pathlib, sys
@@ -84,7 +92,8 @@ class Chain:
             self.box.worktree(f"task-{number}")
         for folder in (CHECKOUT, JUDGE):
             self.box.check([*PYTHON, "-c", "pass"], folder)
-        self.box.check(OXLINT, CHECKOUT)
+        for command in PACKAGES:
+            self.box.check(command, CHECKOUT)
         self.box.seal()
         self.note("installed")
 

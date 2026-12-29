@@ -129,10 +129,11 @@ class Sandbox:
             folder.mkdir()
         (self.root / "tmp").chmod(0o1777)
         tree = self.root / "work/tree"
-        tree.mkdir()
-        archive = self.root / "work/tree.tar"
-        process.check(["git", "-C", str(repo), "archive", "-o", str(archive), commit])
-        process.check(["tar", "-xf", str(archive), "-C", str(tree)])
+        # A clone, because ``git archive`` leaves out ``.gitignore``.
+        clone = ["git", "clone", "-q", "--shared", "--no-checkout", str(repo.resolve()), str(tree)]
+        process.check(clone)
+        process.check(["git", "-C", str(tree), "checkout", "-q", "--detach", commit])
+        shutil.move(tree / ".git", self.root / "work/imported.git")
         for name in (*HARNESS, PROOF_DOCS):
             if (tree / name).exists():
                 shutil.move(tree / name, self.root / "work" / name.replace("/", "-"))

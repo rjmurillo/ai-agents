@@ -178,13 +178,16 @@ def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> 
 def test_the_origin_refuses_a_push_to_main_and_hides_the_harness(
     repository: Repository, tmp_path: Path
 ) -> None:
-    repository.commit({"scripts/factory/loop_proof/answer.py": "x\n"}, "test: harness")
+    # The real repository hides its ignore rules from ``git archive`` in the same way.
+    ignore = {".gitignore": "*.pyc\n", ".gitattributes": ".gitignore export-ignore\n"}
+    harness = {"scripts/factory/loop_proof/answer.py": "x\n"}
+    repository.commit(ignore | harness, "test: harness")
     box = Sandbox(tmp_path / "run")
     box.build(repository.tree, "HEAD", {"docs/seed.md": "seed\n"})
     git = ["git", "--git-dir", str(box.origin)]
     check_equal(
         process.check([*git, "ls-tree", "-r", "--name-only", "main"]).split(),
-        ["docs/seed.md", "page.md"],
+        [".gitattributes", ".gitignore", "docs/seed.md", "page.md"],
     )
     tree = str(box.root / "work/tree")
     identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
