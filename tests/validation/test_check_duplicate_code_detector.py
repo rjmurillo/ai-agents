@@ -105,11 +105,11 @@ def test_only_the_named_bundled_copies_are_ignored(
     shutil.copy(REPO_ROOT / ".jscpd.json", repo / ".jscpd.json")
     (repo / "scripts" / "source.py").write_text(BLOCK, encoding="utf-8")
     (repo / "scripts" / "other.py").write_text("print('x')\n" * 3, encoding="utf-8")
-    assert gate.main([str(repo), "--init"]) == 0
+    _expect_exit(repo, 0, "--init")
     copy = repo / bundled
     copy.parent.mkdir(parents=True)
     copy.write_text(BLOCK, encoding="utf-8")
-    assert gate.main([str(repo)]) == expected
+    _expect_exit(repo, expected)
 
 
 def _legacy(prints: dict[str, int]) -> str:

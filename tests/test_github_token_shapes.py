@@ -11,8 +11,7 @@ Each token here is made up.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -23,7 +22,12 @@ from scripts.redact_secrets import redact, redact_ci_sink
 from scripts.review_memory_export_security import scan_file
 from tests.skills.claude_skills_import import import_cached_module
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
 SKILLS = ".claude/skills"
+TIME_LIMIT_SECONDS = 5
 prefilter = import_cached_module(
     f"{SKILLS}/panning-for-gold/scripts/prefilter.py", "token_shapes_prefilter"
 )
@@ -81,9 +85,18 @@ REDACTORS = [
 
 
 def _leaked_parts(token: str, text: str) -> list[str]:
-    """Return each run of 8 characters after the prefix of ``token`` that is in ``text``."""
+    """Find the readable parts of ``token``.
+
+    Returns:
+        Each run of 8 characters after the prefix of ``token`` that is in ``text``.
+    """
     body = token.removeprefix("github_pat_").removeprefix(token[:4])
     return [body[i : i + 8] for i in range(len(body) - 7) if body[i : i + 8] in text]
+
+
+def _expect(actual: object, expected: object) -> None:
+    if actual != expected:
+        pytest.fail(f"got {actual!r}, expected {expected!r}")
 
 
 @pytest.mark.parametrize("token", TOKENS)
@@ -94,15 +107,15 @@ def test_no_part_of_the_token_stays(
 ) -> None:
     cleaned = redactor(context.format(token))
 
-    assert _leaked_parts(token, cleaned) == []
-    assert cleaned.endswith(" end")
+    _expect(_leaked_parts(token, cleaned), [])
+    _expect(cleaned[-4:], " end")
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
 def test_a_short_name_with_the_prefix_stays(redactor: Callable[[str], str]) -> None:
     text = "the ghs_token_kind field"
 
-    assert redactor(text) == text
+    _expect(redactor(text), text)
 
 
 @pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
@@ -135,8 +148,8 @@ def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
         return ["Wq12vutz9" in redactor(text) for text in texts]
 
     if not suffix:
-        assert leaks(name)[:2] == [False, False]
-    assert leaks(name + suffix) == leaks("my_client_secret" + suffix)
+        _expect(leaks(name)[:2], [False, False])
+    _expect(leaks(name + suffix), leaks("my_client_secret" + suffix))
 
 
 @pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
@@ -146,8 +159,7 @@ def test_a_token_in_an_email_address_does_not_unmask_the_address(
 ) -> None:
     text = redactor(f"mail jane.doe_{token}@corp.example end")
 
-    assert "jane" not in text
-    assert "corp" not in text
+    _expect([part for part in ("jane", "corp") if part in text], [])
 
 
 @pytest.mark.parametrize(
@@ -166,8 +178,10 @@ def test_a_long_word_does_not_make_the_rules_slow(
 ) -> None:
     start = time.perf_counter()
     redactor(text)
+    seconds = time.perf_counter() - start
 
-    assert time.perf_counter() - start < 5
+    if seconds >= TIME_LIMIT_SECONDS:
+        pytest.fail(f"took {seconds:.1f} seconds, limit {TIME_LIMIT_SECONDS}")
 
 
 @pytest.mark.parametrize("token", TOKENS)
@@ -176,8 +190,8 @@ def test_the_actionability_scan_blocks_the_token(token: str) -> None:
     is_fine_grained = token.startswith("github_pat_")
     pattern = patterns["github-pat-embedded" if is_fine_grained else "github-token-embedded"]
 
-    assert pattern.search(f"value {token} end")
-    assert pattern.search(rf"a\n{token} end")
+    texts = [f"value {token} end", rf"a\n{token} end"]
+    _expect([text for text in texts if not pattern.search(text)], [])
 
 
 @pytest.mark.parametrize("token", TOKENS)
@@ -186,11 +200,11 @@ def test_the_memory_export_review_reports_the_token(token: str, tmp_path: Path) 
     export = tmp_path / "export.json"
     export.write_text(f'{{"value": "{token}"}}', encoding="utf-8")
 
-    assert scan_file(export, quiet=True) != 0
+    _expect(scan_file(export, quiet=True) != 0, expected=True)
 
 
 def test_the_memory_export_review_accepts_a_short_name(tmp_path: Path) -> None:
     export = tmp_path / "export.json"
     export.write_text('{"value": "the ghs_kind field"}', encoding="utf-8")
 
-    assert scan_file(export, quiet=True) == 0
+    _expect(scan_file(export, quiet=True), 0)

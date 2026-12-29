@@ -153,7 +153,11 @@ class RedactionResult:
 
 
 def _apply_rules(text: str, rules: Iterable[tuple[str, re.Pattern[str]]]) -> RedactionResult:
-    """Replace each match of ``rules``, in their order, with its placeholder."""
+    """Replace each match of ``rules``, in their order, with its placeholder.
+
+    Returns:
+        The new text, with one reason per replaced match.
+    """
     reasons: list[str] = []
     out = text
     for reason, pattern in rules:
