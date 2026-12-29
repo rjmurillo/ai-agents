@@ -42,6 +42,13 @@ _ESCAPE = re.compile(
     rb"|\\u[0-9A-Fa-f]{4}|\\[\"\\/bfnrt]"
 )
 
+#: The same without the escapes that hold a letter. In `\new%2Fkey` the `n` can
+#: be the first letter of a secret, so a second search reads it as a letter.
+_ESCAPE_NO_LETTER = re.compile(rb"%[0-9A-Fa-f]{2}|\\[\"\\/]")
+
+#: A fixed word of the result schema, such as `ACCEPTED`.
+_STATUS_WORD = re.compile(r"[A-Z_]+")
+
 
 def _gateway_secrets(env: Mapping[str, str]) -> list[str]:
     """Collect the token, the custom header values and what the base URL can hide.
@@ -82,8 +89,10 @@ def _decode(escape: bytes) -> bytes:
     return text.encode("utf-8", "surrogatepass")
 
 
-def _unescape(data: bytes) -> tuple[bytes, list[tuple[int, int]]]:
-    """Decode each percent-encoded byte and each JSON escape once.
+def _unescape(
+    data: bytes, escapes: re.Pattern[bytes] = _ESCAPE
+) -> tuple[bytes, list[tuple[int, int]]]:
+    """Decode each match of `escapes` once.
 
     Returns:
         The decoded bytes, and pairs of a position there and its position in
@@ -92,7 +101,7 @@ def _unescape(data: bytes) -> tuple[bytes, list[tuple[int, int]]]:
     pieces: list[bytes] = []
     marks = [(0, 0)]
     size = last = 0
-    for match in _ESCAPE.finditer(data):
+    for match in escapes.finditer(data):
         decoded = _decode(match[0])
         pieces += [data[last : match.start()], decoded]
         size += match.start() - last
@@ -124,9 +133,21 @@ def _secret_spans(data: bytes, secrets: set[bytes]) -> Iterator[tuple[int, int]]
         yield from _find_all(data, secret)
     # Search the decoded text, so no spelling of a secret needs its own case. A
     # secret that itself holds an escape can come back with that escape decoded.
-    decoded, marks = _unescape(data)
     looks = {look for part in secrets for look in (_unescape(part)[0], unquote_to_bytes(part))}
-    for secret in secrets | looks:
+    for escapes in (_ESCAPE, _ESCAPE_NO_LETTER):
+        yield from _decoded_spans(data, secrets | looks, escapes)
+
+
+def _decoded_spans(
+    data: bytes, secrets: set[bytes], escapes: re.Pattern[bytes]
+) -> Iterator[tuple[int, int]]:
+    """Find each secret in the decoded text.
+
+    Yields:
+        The start and the end of each match in `data`, in whole characters.
+    """
+    decoded, marks = _unescape(data, escapes)
+    for secret in secrets:
         if len(secret) < _MIN_SECRET_LENGTH:
             continue
         for ends in _find_all(decoded, secret):
@@ -165,10 +186,15 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
     return b"".join([*pieces, data[last:]]).decode("utf-8", "surrogatepass")
 
 
+def _is_status(key: object, value: object) -> bool:
+    return key == "status" and isinstance(value, str) and bool(_STATUS_WORD.fullmatch(value))
+
+
 def redact_gateway_values(value: object) -> object:
     """Apply `redact_gateway_secrets` to each string of a JSON value.
 
-    A key stays: the result schema names every key, and a reader needs it.
+    A key stays: the result schema names every key, and a reader needs it. So
+    does a fixed `status` word, which a header value can equal.
 
     Returns:
         The same shape. A tuple becomes a list, as in JSON.
@@ -177,7 +203,10 @@ def redact_gateway_values(value: object) -> object:
         case str():
             return redact_gateway_secrets(value)
         case dict():
-            return {key: redact_gateway_values(item) for key, item in value.items()}
+            return {
+                key: item if _is_status(key, item) else redact_gateway_values(item)
+                for key, item in value.items()
+            }
         case list() | tuple():
             return [redact_gateway_values(item) for item in value]
         case _:

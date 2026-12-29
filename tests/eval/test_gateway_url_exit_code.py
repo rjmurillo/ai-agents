@@ -51,6 +51,16 @@ def test_a_durable_run_refuses_an_unusable_url(
     _expect_refused(capsys.readouterr().err)
 
 
+def test_a_durable_plan_ignores_an_unusable_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export_gateway(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", _BAD_URL)
+
+    expect_equal(durable_cli.main([]), durable_cli.EXIT_OK)
+    expect_equal(capsys.readouterr().err, "")
+
+
 def test_a_routing_run_refuses_an_unusable_url(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
