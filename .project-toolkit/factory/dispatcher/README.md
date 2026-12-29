@@ -370,9 +370,9 @@ git show "<commit from the output>:.project-toolkit/factory/dispatcher/dispatche
 - An observe-only run writes no ledger. Add `--dry-run`, and put the commit and
   the version in the task receipt.
 - If the command fails, record the failure and continue. A cycle whose ID is
-  the saved `config.cycle` keeps the saved `config.commit`. Any other cycle
-  keeps to one fetched commit, and leaves `config_version` out of its new
-  reservations.
+  the saved `config.cycle` keeps the saved `config.commit` when that is a full
+  40-character SHA. Any other cycle keeps to one fetched commit, and leaves
+  `config_version` out of its new reservations.
 
 Copy `config.version` to `config_version` in each new `pending_launch`, then to
 the worker entry, then to the finished entry. The finished entry also keeps the

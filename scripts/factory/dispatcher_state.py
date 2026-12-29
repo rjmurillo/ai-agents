@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from datetime import UTC, datetime
 from functools import partial
@@ -233,6 +234,9 @@ def pin(
     return {**config, "resumed": False, "changed": changed}
 
 
+RESTORE = "Restore it from the last good record. An empty list hides lost data."
+
+
 def missing_sections(state: JsonObject, schema: JsonObject) -> list[str]:
     return [name for name in cast("list[str]", schema["required"]) if name not in state]
 
@@ -251,11 +255,13 @@ def check(state: JsonObject) -> tuple[list[JsonObject], list[JsonObject]]:
         if "default" not in cast("JsonObject", fields[name]):
             fix = "Set it by hand, as the README record shape shows."
         if name in LIVE_LISTS:
-            fix = "Restore it from the last good record. An empty list hides lost data."
+            fix = RESTORE
         problems.append({"path": name, "problem": "the section is missing", "fix": fix})
     for line in schema_errors({**schema, "required": []}, state):
         path, _, problem = line.partition(": ")
         fix = "Correct the value, as the README record shape shows."
+        if path in LIVE_LISTS:
+            fix = RESTORE
         problems.append({"path": path, "problem": problem, "fix": fix})
     warnings: list[JsonObject] = [
         {
@@ -335,6 +341,7 @@ def cmd_upgrade(args: argparse.Namespace) -> tuple[int, JsonObject]:
         stamp = utc_now().replace(":", "")
         backup = state.path.with_name(f"{state.path.name}.bak-{stamp}")
         with backup.open("xb") as copy:
+            shutil.copymode(state.path, backup)
             copy.write(state.path.read_bytes())
         save_state(state)
     restore = f"mv {backup} {state.path}" if backup else None

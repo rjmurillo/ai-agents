@@ -342,6 +342,12 @@ def test_each_missing_section_is_a_problem_with_a_fix(name: str) -> None:
     assert problems[0]["fix"]
 
 
+@pytest.mark.parametrize("name", ds.LIVE_LISTS)
+def test_an_empty_value_for_a_live_list_needs_the_last_good_record(name: str) -> None:
+    problems, _ = ds.check({**readme_example(), name: None})
+    assert [(row["path"], row["fix"]) for row in problems] == [(name, ds.RESTORE)]
+
+
 def test_a_wrong_type_and_a_bad_outcome_are_problems() -> None:
     state = {**readme_example(), "cycle": "x", "finished": [{"issue": 1, "outcome": "done"}]}
     assert [row["path"] for row in ds.check(state)[0]] == ["cycle", "finished.0.outcome"]
@@ -417,11 +423,13 @@ def test_a_second_upgrade_never_replaces_a_backup(
     monkeypatch.setattr(ds, "utc_now", lambda: NOW)
     command = ("upgrade", "--state-file", state_file, "--history-checked")
     state_file.write_text('{"cycle": 1}', encoding="utf-8")
+    state_file.chmod(0o600)
     assert run(capsys, *command)[0] == 0
     state_file.write_text('{"cycle": 2}', encoding="utf-8")
     assert run(capsys, *command)[0] == 2
     backup = next(state_file.parent.glob("state.json.bak-*"))
     assert backup.read_text(encoding="utf-8") == '{"cycle": 1}'
+    assert backup.stat().st_mode == state_file.stat().st_mode
     assert state_file.read_text(encoding="utf-8") == '{"cycle": 2}'
 
 
