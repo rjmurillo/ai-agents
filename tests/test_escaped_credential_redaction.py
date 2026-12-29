@@ -195,6 +195,22 @@ def test_an_escaped_space_can_follow_the_scheme(
 ) -> None:
     _expect_masked(redactor(rf"a\nAuthorization: {scheme}{gap}{SECRET}"))
     _expect_masked(redactor(rf"a\nmy_token: {scheme}{gap}{SECRET}"))
+    _expect_masked(redactor(rf"a Authorization: {scheme}{gap}{SECRET} b"))
+
+
+@pytest.mark.parametrize("redactor", REDACTORS)
+@pytest.mark.parametrize(
+    "line",
+    [
+        "a\nAuthorization: Bearer\npassword: {secret}",
+        'Authorization: token \nmy_token="{secret}"',
+        "Authorization: Basic\tpassword : {secret}",
+    ],
+)
+def test_a_header_does_not_hide_the_name_after_it(
+    redactor: Callable[[str], str], line: str
+) -> None:
+    _expect_masked(redactor(_escape(line.format(secret=SECRET), 1)))
 
 
 def test_a_header_inside_a_url_is_masked_to_its_end() -> None:

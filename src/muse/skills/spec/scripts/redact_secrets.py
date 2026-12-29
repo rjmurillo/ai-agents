@@ -147,13 +147,22 @@ _ESCAPED_LINE_VALUE = re.compile(
     r"(?P<kind>\\*[\"']|[\[{(|>]|)"
 )
 _AUTHORIZATION_QUOTE = rf"(?:{_SERIALIZED_BACKSLASHES}[\"']|[\"'])?"
-_AUTHORIZATION_WRAPPER = re.compile(
-    rf"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[9ad]))"
+_AUTHORIZATION_NAME = (
     rf"{_AUTHORIZATION_QUOTE}{_AUTHORIZATION_KEY_WORD}"
     rf"{_AUTHORIZATION_QUOTE}\s*[:=]\s*{_AUTHORIZATION_QUOTE}"
-    rf"(?:bearer|token|basic){_ESCAPED_SPACE}+)"
+)
+_AUTHORIZATION_VALUE = (
     rf"((?:[A-Za-z0-9._\-+/=~]|{_SERIALIZED_BACKSLASHES}/|"
     rf"{_SERIALIZED_BACKSLASHES}u[0-9a-f]{{4}})+)"
+)
+_AUTHORIZATION_WRAPPER = re.compile(
+    rf"(?i)((?<![\w-]){_AUTHORIZATION_NAME}(?:bearer|token|basic)\s+){_AUTHORIZATION_VALUE}"
+)
+# This one never runs before the scan for names. The word after an escaped line break can be the
+# name of the next credential, and a mask on the name would hide it from that scan.
+_ESCAPED_AUTHORIZATION = re.compile(
+    rf"(?i)((?:(?<![\w-])|(?<=\\[nrt])|(?<=\\u000[9ad])){_AUTHORIZATION_NAME}"
+    rf"(?:bearer|token|basic){_ESCAPED_SPACE}+){_AUTHORIZATION_VALUE}"
 )
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
 _QUOTE = re.compile(r"\\*[\"']")
@@ -506,6 +515,7 @@ def redact_ci_sink(
             values.append((value_start, value_end))
             cursor = value_end
         values.extend(_escaped_line_values(out, _value_end))
+        values.extend(header.span(2) for header in _ESCAPED_AUTHORIZATION.finditer(out))
 
         # Each value found is masked, so a value from one scan never uncovers another.
         redacted_parts: list[str] = []
@@ -521,6 +531,8 @@ def redact_ci_sink(
         out = "".join([*redacted_parts, out[cursor:]])
         reasons.extend(["credential-assignment"] * assignment_count)
 
+    out, authorization_count = _ESCAPED_AUTHORIZATION.subn(r"\1***", out)
+    reasons.extend(["authorization-header"] * authorization_count)
     embedded = _apply_rules(out, _EMBEDDED_RULES)
     return RedactionResult(
         text=embedded.text,
