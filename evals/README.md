@@ -195,6 +195,19 @@ A case that follows this rule carries the tag `corpus:report`. `load_cases` in `
 
 Why: a case that gives the facts and the allowed labels in the prompt measures the model, not the skill. Paid probes showed this result three times: `ship` on its first corpus (see `.serena/memories/decision-ship-verdict-corpus-does-not-need-the-skill.md`), then `autoplan` (drop 0.0, probe floor 0.04, 2026-12-15) and `build` (drop -0.118, probe floor 0.059, 2026-12-15); see `.serena/memories/decision-verdict-corpora-fail-the-mechanism-probe-on-autoplan-and-build.md`. The `ship` `report-C*` cases follow this rule and passed the probe (drop 0.531, probe floor 0.042, 2026-12-12; `trust.probe` in `evals/skill-rewrites/ship/2026-12-12-baseline-1/receipt.json`).
 
+### Pass threshold and class of an old against new case
+
+A case that compares an old and a new version of a skill carries two tags, so a reader can tell what its result proves:
+
+- `min-pass-rate:<rate>`: the case passes in an arm when its judge passes at least this part of the runs. Set it before the first scored run.
+- `class:discriminator`: the new version passes and the old version fails.
+- `class:regression-guard`: both versions pass. A later fail shows a regression.
+- `class:both-fail`: both versions fail. The case keeps its threshold and proves nothing about the new version yet.
+
+A case that only the old version passes shows a regression. It gets no class: fix the skill first.
+
+The class follows from a run. Do not choose it, and do not change a threshold or a judge to get a different class. Check that the host loaded the skill: when it did not, no arm read the body of the skill. The first use is `avoiding-manufactured-work` D1 to D8, in [reports/drive-by-thresholds-2026-12-28/README.md](reports/drive-by-thresholds-2026-12-28/README.md).
+
 ### Before you cut a rule or a skill
 
 A level score is evidence that a cut is safe only when some case falls without the rule. Run `rule_survival.py check` first. It exits 1 for a rule that no held-out case protects. Steps and the current reports: [rule-survival/README.md](rule-survival/README.md).
