@@ -90,8 +90,10 @@ class DispatchState:
         InputError.unless(held, "the first run on a live state needs 'history', or [] for none")
         self.state["issue_bounds"] = {}
         ended: list[Row] = list(self.state["finished"])
-        # An interrupted move to the archive leaves an entry in both places.
-        ended += [row for row in read_rows(self.facts, "history") if row not in ended]
+        for row in read_rows(self.facts, "history"):
+            # An interrupted move to the archive leaves copies of an entry.
+            if row not in ended:
+                ended.append(row)
         for row in ended:
             if row.get("outcome") in SPENT:
                 self._bounds(read_issue(row, "a row of finished"))["worker_attempts"] += 1

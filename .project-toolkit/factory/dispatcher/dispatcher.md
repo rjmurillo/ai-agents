@@ -55,11 +55,11 @@ Each cycle:
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
    Launch an issue only on the decision `launch`, and store the new state before
-   the launch. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
+   the launch. Record the ID of this cycle as `launch_cycle` on the worker. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
    SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
    `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
-   [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments,
-   `clientRequestId`, and the ID of this cycle as `launch_cycle` before launch. If the response is lost, replay the same
+   [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments and
+   `clientRequestId` before launch. If the response is lost, replay the same
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
    and fetch that object on the checkout host before retrying.

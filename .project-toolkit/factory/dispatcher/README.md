@@ -31,8 +31,8 @@ label, which the friction judge sets from measured cost.
 
 The state record holds seven things:
 
-1. Active workers: issue number, thread id, launch time, and PR number when
-   known. A pinned worker also records `launch_base_sha`, carried forward from
+1. Active workers: issue number, thread id, launch time, `launch_cycle`, and PR
+   number when known. A pinned worker also records `launch_base_sha`, carried forward from
    the reservation only after verifying its checkout. A worker launched on a quota policy route records that
    provider instance, model and effort in `quota_route`. Any worker that takes the [OpenAI fallback](dispatcher.md#openai-fallback) records the switch in `fallback_route`. A worker entry keeps the last stall-nudge request and its T3 run ID
    in `stall_nudge`. `nudged_at` records a stall nudge that spent the worker's allowance and

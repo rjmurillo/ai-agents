@@ -18,7 +18,7 @@ Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json] | Non
 ROUTES_SCHEMA = "factory-dispatch-routes/v1"
 STATE_SCHEMA = "factory-dispatcher-state/v1"
 ROUTES = frozenset({"done", "retry", "fresh_worker", "takeover", "exception"})
-#: JSON true and false. A word such as "false" is neither.
+#: True and false, or 1 and 0. A word such as "false" is neither.
 FLAGS = (True, False)
 LIMITS = (
     "worker_attempts_per_issue",

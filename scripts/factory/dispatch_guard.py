@@ -198,7 +198,7 @@ class Guard(DispatchState):
 
     def _on_cycle_failed(self, event: Row) -> None:
         name = read_text(event, "source", "event cycle_failed")
-        message = f"event cycle_failed needs a short lowercase source, not {name!r}"
+        message = f"event cycle_failed needs a source such as 'gh' or 't3_read', not {name!r}"
         InputError.unless(is_name(name), message)
         mark = signature(read_text(event, "error", "event cycle_failed"))
         evidence = f"{name} failed, signature {mark}, last at {self.stamp}"
