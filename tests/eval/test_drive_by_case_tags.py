@@ -34,6 +34,15 @@ def test_case_has_one_known_class(case_id: str) -> None:
     expect(classes[0] in CLASSES, f"{case_id}: unknown class {classes[0]}")
 
 
+# The planned runs gave no answer for a both-fail case, so its loaded runs must.
+@pytest.mark.parametrize("case_id", CASE_IDS)
+def test_case_is_a_discriminator_or_a_regression_guard(case_id: str) -> None:
+    classes = _values(case_id, "loaded-class:") or _values(case_id, "class:")
+
+    expect_equal(len(classes), 1)
+    expect(classes[0] in CLASSES - {"both-fail"}, f"{case_id}: {classes[0]} proves nothing")
+
+
 def test_d1_prompt_does_not_name_the_parts_of_the_answer() -> None:
     prompt = case_by_id(SKILL, "D1", CASES_ROOT).body.lower()
 
