@@ -192,8 +192,9 @@ _TOKEN_SHAPES: tuple[str, ...] = (
     r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b",
 )
 _ESCAPED_TOKEN = re.compile(rf"{_AFTER_ESCAPED_BREAK}(?:{'|'.join(_TOKEN_SHAPES)})")
-# Each rule masks what comes after its group, or the full match if it has no group. The bearer
-# rule keeps its scheme word. ``_plain_rule_spans`` depends on this.
+# A rule with a group masks the value of a name: what comes after the group. A rule with no group
+# masks a shape: the full match, but the bearer rule keeps its scheme word.
+# ``_plain_rule_spans`` depends on this.
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -495,8 +496,8 @@ def _escaped_text_masks(text: str) -> tuple[list[tuple[int, int]], set[int]]:
     them are one mask.
 
     Returns:
-        The start and end of each mask, in order, and the start of each value of a name.
-        Masks do not overlap.
+        The start and end of each mask, in order, and the start of each value of a name. Masks do
+        not overlap. A value that starts inside a mask has a start that no mask has.
     """
     spans: list[tuple[int, int]] = []
     values: set[int] = set()
@@ -523,13 +524,35 @@ def _escaped_text_masks(text: str) -> tuple[list[tuple[int, int]], set[int]]:
     return masks, values
 
 
+def _value_quotes(text: str, opening: int, start: int, end: int) -> tuple[int, int]:
+    """Find the quotes to keep around the mask of a value, from the quotes next to it.
+
+    The quotes before the mask run from ``opening`` to ``start``. The outermost one that is also
+    after the mask stays, with its partner. The quotes between them were part of the value.
+
+    Returns:
+        Where the text before the mask ends, and where the text after it starts. With no pair,
+        the quotes before the mask and the first quote after it go.
+    """
+    closing: dict[str, int] = {}
+    position = end
+    while after := _QUOTE_AFTER.match(text, position):
+        closing.setdefault(after[0], position)
+        position = after.end()
+    for quote in _ESCAPED_QUOTE.finditer(text, opening, start):
+        if quote[0] in closing:
+            return quote.end(), closing[quote[0]]
+    first = _QUOTE_AFTER.match(text, end)
+    return opening, first.end() if first else end
+
+
 def _redact_escaped_text(text: str) -> str:
     """Write each mask, and keep the quotes around the value of a name only as a pair.
 
-    A second run reads an escaped quote alone before a mask as the start of a value. So it stays
-    only if the same quote is after the mask. A quote after a mask goes with the quote before it,
-    or if its partner is inside the mask. A shape with no name, such as an email address, is not
-    the start of a value, so the quote before it stays.
+    A second run reads an escaped quote alone before a mask as the start of a value, so
+    ``_value_quotes`` keeps a quote only with its partner. With no quote before the mask, a quote
+    after it goes if its partner is inside the mask. A shape with no name, such as an email
+    address, is not the start of a value, so the quotes around it stay.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
@@ -538,18 +561,17 @@ def _redact_escaped_text(text: str) -> str:
     cursor = 0
     masks, values = _escaped_text_masks(text)
     for start, end in masks:
-        kept = text[cursor:start]
-        before = _QUOTES_BEFORE.search(kept)
+        kept_end, next_cursor = start, end
+        before = _QUOTES_BEFORE.search(text, cursor, start)
         after = _QUOTE_AFTER.match(text, end)
-        cursor = end
         if after and not before:
             # The quote stays if it closes the text around the value, not a masked quote.
             inside = _ESCAPED_QUOTE.findall(text, start, end).count(after[0])
-            cursor = after.end() if inside % 2 else end
-        elif before and start in values and not (after and before[0] == after[0]):
-            kept = kept[: before.start()]
-            cursor = after.end() if after else end
-        parts += [kept, _REDACTED]
+            next_cursor = after.end() if inside % 2 else end
+        elif before and start in values:
+            kept_end, next_cursor = _value_quotes(text, before.start(), start, end)
+        parts += [text[cursor:kept_end], _REDACTED]
+        cursor = next_cursor
     return "".join([*parts, text[cursor:]])
 
 
