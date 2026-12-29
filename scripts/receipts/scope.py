@@ -7,7 +7,7 @@ integration checks pass" says which. Evidence for another place proves nothing a
 from __future__ import annotations
 
 import re
-from itertools import pairwise
+from itertools import pairwise, takewhile
 from typing import TYPE_CHECKING
 
 from .claims import SHA, code_tokens, pull_links
@@ -48,11 +48,16 @@ _PLACED_KINDS = {"committed", "deployed", "merged", "pushed"}
 _MAIN = {"main", "master"}
 
 _NOT_WORDS = re.compile(r"`[^`]{0,200}`|https?://\S{1,500}|#\d{1,7}")
-_NEAR = re.compile(
-    r"((?:[`\w][\w`./-]{0,60}(?:, (?:and |or )?| and | or )(?:the )?){0,4}"
-    r"[`\w][\w`./-]{0,60})[ \t]$"
+_JOINT = re.compile(r"(,? (?:and|or) |, | [-\u2013\u2014] |:[*_]{0,3} |; )")
+# "Integration tests: 42 passed" names the tests before the colon.
+_LABEL = re.compile(r"\b(?:tests?|specs?|suites?|checks?)\b", re.IGNORECASE)
+# "I repaired `unit`" is a statement of its own. "The `unit`" is a name in a list.
+_STATEMENT = re.compile(
+    r"\b(?:I|we|you|it|they|is|are|was|were|has|have|had|ran|re-ran|made|wrote|built|pass(?:es)?"
+    r"|\w{2,30}(?:ed|ing))\b",
+    re.IGNORECASE,
 )
-_JOINED = re.compile(r"([`\w][\w`./-]{0,60}) (?:and|or) $")
+_MAX_NAME_WORDS = 4
 _WORD = re.compile(r"[A-Za-z][\w-]{0,60}")
 _PART = re.compile(r"[a-z0-9]{1,60}")
 _PLAIN_TEXT = """
@@ -68,7 +73,11 @@ _TEST_TEXT = """
 _PLAIN_CHECKS = {*_PLAIN_TEXT.split(), *_CHECK_TEXT.split()}
 _PLAIN_TESTS = {*_PLAIN_TEXT.split(), *_TEST_TEXT.split()}
 _ARTICLES = {"all", "every", "our", "the", "these", "those"}
-_SCOPE_FLAGS = {"-k", "-m", "-t", "--deselect", "--ignore", "--ignore-glob", "--filter"}
+_SCOPE_TEXT = (
+    "-k -m -t --deselect --ignore --ignore-glob --filter --lf --last-failed --sw --stepwise"
+)
+_SCOPE_FLAGS = set(_SCOPE_TEXT.split())
+_NO_PATH_FLAGS = {"--cov", "-c", "-p"}  # The word after one of these is no test path.
 
 
 # The stamp, or no receipt when its call is about another repository or target.
@@ -167,17 +176,32 @@ def _names_remote(argv: list[str]) -> bool:
 
 
 # What the claim says about which tests or checks it means: plain words and backticked names.
+# "`unit` and all checks" names no check, because the part with the verb names none.
 def _qualifiers(claim: Claim, plain: set[str]) -> tuple[set[str], set[str]]:
-    before = claim.clause.partition(claim.text)[0]
-    own = _words(claim.text) - plain
-    generic = _WORD.findall(claim.text)[0].lower() in _ARTICLES
-    near = (_JOINED if generic else _NEAR).search(before)
-    if generic and not own and not code_tokens(claim.text):
-        near = None
-    listed = near.group(1) if near else ""
-    if listed.rsplit(" ", 1)[-1].lower() in _ARTICLES:
-        listed = ""  # "`unit` and all checks" is about all checks.
-    return own | (_words(listed) - plain), code_tokens(f"{listed} {claim.text}")
+    parts = _JOINT.split(claim.clause.partition(claim.text)[0])
+    *rest, near = parts[-1].split() or [""]
+    if _WORD.findall(claim.text)[0].lower() in _ARTICLES:
+        rest, near = parts[-1].split(), ""
+    own = f"{near} {claim.text}"
+    if parts[1:] and parts[-2].startswith(":") and _is_name(parts[-3]) and _LABEL.search(parts[-3]):
+        own = f"{parts[-3]} {own}"
+    if not _words(own) - plain and not code_tokens(own):
+        return set(), set()
+    if not {word.lower() for word in rest} - _ARTICLES:
+        own = f"{_listed(parts[:-1])} {own}"
+    return _words(own) - plain, code_tokens(own)
+
+
+# The names before the last "and" of a list, such as "The `unit`, `docs` and ".
+def _listed(parts: list[str]) -> str:
+    if not parts or not re.search(r"\b(?:and|or)\b", parts[-1]):
+        return ""
+    names = takewhile(_is_name, reversed(parts[::2]))
+    return " ".join(names)
+
+
+def _is_name(part: str) -> bool:
+    return len(part.split()) <= _MAX_NAME_WORDS and _STATEMENT.search(part) is None
 
 
 def _words(text: str) -> set[str]:
@@ -243,7 +267,8 @@ def _selects(argv: list[str], name: str) -> bool:
 # Whether a path of the run ends in the area, as one full part of a name: ``hook`` in
 # ``tests/hooks``. A path below it, or one test of a file, is only a part of the area.
 def _runs_area(argv: list[str], area: str) -> bool:
-    paths = [word.lower().rstrip("/") for word in argv[1:] if word[:1] != "-" and "::" not in word]
+    words = [word for flag, word in pairwise(argv) if flag not in _NO_PATH_FLAGS]
+    paths = [word.lower().rstrip("/") for word in words if word[:1] != "-" and "::" not in word]
     ends = [path.rpartition("/")[2] for path in paths]
     parts = {part.rstrip("s") for end in ends for part in _PART.findall(end)}
     asked = {part.rstrip("s") for part in _PART.findall(area.lower())}

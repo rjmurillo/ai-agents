@@ -15,7 +15,13 @@ from .text import Clause, clauses
 MAX_CLAIMS = 100
 _FULL_SHA = 40
 _NUMBER = r"\d{1,3}(?:,\d{3}){1,2}|\d{1,7}"
-_WORDS = r"(?:[ \t]{1,3}[\w`'./*-]{1,40})"
+# A phrase ends where a new statement starts: "3 tests | and the suite", "3 tests | - all".
+_NEW_PART = (
+    r"(?![ \t]{1,3}(?:(?:and|so|then)[ \t]{1,3}(?:I|it|all|every|now|our|the|these|those|full|whole"
+    r"|entire|tests?|suites?|specs|pytest)\b|-[ \t])"
+    r"|(?:(?<=test)|(?<=tests)|(?<=suite)|(?<=specs))[ \t]{1,3}(?:and|so|then)\b)"
+)
+_WORDS = rf"(?:{_NEW_PART}[ \t]{{1,3}}[\w`'./*-]{{1,40}})"
 
 _HEDGE = re.compile(
     r"\b(?:not|never|no|without|if|when|whenever|once|until|unless|should|would|will|could|may|might"
@@ -66,7 +72,10 @@ _COUNT_AFTER = re.compile(
     rf"(?:(?:/| of | out of )(?:the )?({_NUMBER}))?(?![\w.,/:%-]*\w)"
 )
 _COUNT_BEFORE = re.compile(rf"(?<![\w.,#/:-])({_NUMBER}) (?:[\w-]{{1,40}} ){{0,2}}tests?\b")
-_PLACE_PHRASE = re.compile(r"(?:in|of|from|across|under)(?: (?!and |so |then |now )\S{1,80}){0,6}")
+_PLACE_PHRASE = re.compile(
+    r"(?:in|of|from|across|under)"
+    r"(?: (?!(?:and|so|then|now|[-\u2013\u2014])(?:\s|$))\S{1,80}){0,6}"
+)
 _CI_PASS = re.compile(
     rf"\b(?:CI|checks|pipeline|workflows?)\b{_WORDS}{{0,3}}?[ \t]{{1,3}}"
     r"(?:now |all |still |also ){0,2}"
