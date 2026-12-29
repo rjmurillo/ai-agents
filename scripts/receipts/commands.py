@@ -405,8 +405,10 @@ def cuts_rows(segment: Segment) -> bool:
 
 # Whether the segment prints only the matched part of a row, and no failure can match.
 def hides_failures(segment: Segment) -> bool:
-    only = any(map(_ONLY_MATCH.fullmatch, flags(segment)))
-    return only and "fail" not in " ".join(segment.argv).lower()
+    if segment.program not in {"grep", "rg"} or not any(map(_ONLY_MATCH.fullmatch, flags(segment))):
+        return False
+    pattern = next((word for word in segment.argv[1:] if not word.startswith("-")), "")
+    return "fail" not in pattern.lower()
 
 
 # Whether every flag of a check list is known to hide no row.

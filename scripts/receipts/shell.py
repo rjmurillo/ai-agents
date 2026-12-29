@@ -287,6 +287,7 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
+        item.appends |= segment.appends
     for first in inner[:1]:
         first.before = segment.before
     for last in inner[-1:]:

@@ -113,11 +113,14 @@ class CallFacts:
 
     @cached_property
     def copied_files(self) -> set[str]:
-        """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text."""
+        """The files that ``cp`` or ``mv`` put in place. Nothing shows who wrote their text.
+
+        ``folder/*`` stands for every file of a folder.
+        """
         copies = [_operands(s) for s in self.segments if s.program in {"cp", "mv"}]
         cwd = next((s.cwd for s in self.segments if s.program in {"cp", "mv"}), "")
         named = {words[-1] for words in copies if words}
-        named |= {f"{words[-1]}/{basename(old)}" for words in copies for old in words[:-1]}
+        named |= {f"{words[-1]}/{_copied_name(old)}" for words in copies for old in words[:-1]}
         return {shell.resolve(path, cwd) for path in named} - {""}
 
     @cached_property
@@ -192,6 +195,12 @@ def _shown_by(segment: shell.Segment) -> set[str]:
     if segment.program != "wc":
         words += [word for word in segment.sources if word != "/dev/null"]
     return {shell.resolve(word, segment.cwd) or word for word in words}
+
+
+# The name of a copied file, or ``*`` when the command does not say it.
+def _copied_name(path: str) -> str:
+    name = basename(path)
+    return "*" if name in {"", ".", ".."} or set(name) & set("*?[{$") else name
 
 
 # The last part of a path in either separator style.

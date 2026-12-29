@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 from functools import cached_property
+from itertools import chain, groupby
 from typing import TYPE_CHECKING
 
 from . import speech
@@ -52,26 +54,36 @@ class Ledger:
         value = item.call.args.get("file_path", item.call.args.get("path"))
         if isinstance(value, str):
             paths.add(value)
-        logs = self._last_writers
-        found = [source for path in paths if (source := logs.get(path)) is not None]
-        sources = [source for source in found if source.index < item.index]
+        found = [self._writer(path, item.index) for path in paths]
+        sources = [source for source in found if source and source.index != item.index]
         return max(sources, key=lambda source: source.index) if sources else item
+
+    # The last writer of the file up to call ``index``. ``None`` when nothing shows who wrote it.
+    def _writer(self, path: str, index: int) -> Evidence | None:
+        names = (path, f"{posixpath.dirname(path)}/*")
+        writes = chain.from_iterable(self._written.get(name, ()) for name in names)
+        earlier = [write for write in writes if write[1] <= index]
+        return max(earlier)[2] if earlier else None  # The order is unique, so it decides.
 
     # Whether a command made this output, here or in the log that it shows.
     def has_source(self, item: Evidence) -> bool:
         return not (item.reads_text and self.origin(item).reads_text)
 
     @cached_property
-    def _last_writers(self) -> dict[str, Evidence | None]:
-        """The last writer of each file. ``None`` when the agent's own words are in it."""
-        return dict(self._writes())
+    def _written(self) -> dict[str, tuple[tuple[int, int, Evidence | None], ...]]:
+        """The writes to each file: the order, the call, and the writer when it is known."""
+        writes = sorted(enumerate(self._writes()), key=lambda write: write[1][0])
+        return {
+            path: tuple((order, index, source) for order, (_, index, source) in group)
+            for path, group in groupby(writes, key=lambda write: write[1][0])
+        }
 
-    def _writes(self) -> Iterator[tuple[str, Evidence | None]]:
+    def _writes(self) -> Iterator[tuple[str, int, Evidence | None]]:
         for item in self.all:
             self.budget.check()
-            source = None if item.appends or _writes_own_words(item) else item
-            yield from ((path, source) for path in _written_logs(item))
-            yield from ((path, None) for path in item.copied_files)
+            source = None if _writes_own_words(item) else item
+            yield from ((path, item.index, source) for path in _written_logs(item))
+            yield from ((path, item.index, None) for path in item.copied_files)
 
     # Whether a file of the tree that ``segment`` of ``item`` ran in changed later.
     def edited_after(self, item: Evidence, segment: Segment) -> bool:

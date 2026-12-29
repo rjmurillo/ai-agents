@@ -132,6 +132,8 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
         mixed = any(item.test_segments and not item.one_source for item in ledger.current)
         why = "the output can hold an older result" if mixed else "no test run printed this result"
         return no_receipt(claim, why)
+    if run.ran is not run.shown and run.ran.appends:
+        return no_receipt(claim, "the log can hold an older result")
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
