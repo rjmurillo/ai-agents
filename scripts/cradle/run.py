@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from scripts.cradle.proxy import GatewayLog, serving
 from scripts.cradle.record import HTTP_OK, REPO_ROOT, SCHEMA_VERSION, TOKEN_FIELDS, Record
 from scripts.cradle.sandbox import CradleError, Sandbox, check_sandbox, read_upstream
+from scripts.cradle.settings import check_settings
 from scripts.cradle.stream import read_transcript
 from scripts.cradle.tree import Finished, Limit, collect_result, launch, prepare
 from scripts.oneshot_cases.sandbox import SandboxError
@@ -306,8 +307,9 @@ def run_scenario(
     """Run one worker copy from launch base to record. ``stop`` ends the worker early.
 
     Returns:
-        The run record.
+        The run record. ``check_settings`` can refuse the settings before it starts.
     """
+    check_settings(subject.settings, subject.arm)
     work = _work(scenario, subject, venv, repo, stop)
     try:
         record = _fill(scenario, subject, work, read_transcript(work.done.stream))
