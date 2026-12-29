@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import edits, outputs, shell
+from . import commands, edits, outputs, shell
 from .claims import code_tokens
 from .evidence import Evidence
 from .ledger import Ledger, contradicted, no_receipt, proven
@@ -45,10 +45,6 @@ class _Run:
     shown: Evidence
     ran: Evidence
     total: outputs.TestTotal
-
-    @property
-    def cwd(self) -> str:
-        return self.ran.test_segments[0].cwd
 
     @property
     def whole(self) -> bool:
@@ -95,6 +91,8 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
+    if run.shown.shows_older_file and run.shown is run.ran:
+        return no_receipt(claim, "the output mixes this run with an older file")
     if run.total.failed and not claim.values.count("failed"):
         return _failing(claim, ledger, run)
     return _passing(claim, ledger, run, runs)
@@ -133,7 +131,7 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
         return no_receipt(claim, "a later run shows failures")
     if _claims_whole_suite(claim) and not run.whole:
         return no_receipt(claim, "the last run covered part of the suite")
-    if ledger.edited_after(run.ran, run.cwd):
+    if ledger.edited_after(run.ran, run.ran.test_segments[-1]):
         return no_receipt(claim, "files changed after the run")
     return proven(claim, run.shown, "this run printed the passing result")
 
@@ -145,20 +143,20 @@ def _claims_whole_suite(claim: Claim) -> bool:
 
 
 def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> Evidence | None:
-    """The call that hid a failing test between a failing run and ``run``."""
-    failing = {r.shown.index: r for r in runs if r.total.failed and ledger.is_current(r.shown)}
-    for before in failing.values():
+    """The call of this turn that hid a failing test between a failing run and ``run``."""
+    green = [r.ran.index for r in runs if r.whole and r.total.passed and not r.total.failed]
+    failing = {r.shown.index: r.shown for r in runs if r.total.failed}
+    for index, before in failing.items():
         ledger.budget.check()
-        if before.shown.index >= run.ran.index:
-            continue
-        failed = outputs.failed_tests(before.shown.rows)
+        repaired = any(index < other < run.ran.index for other in green)
+        failed = [] if repaired or index >= run.ran.index else outputs.failed_tests(before.rows)
         if not failed:
             continue
-        if any(edits.deselects(segment, failed) for segment in run.ran.test_segments):
+        hidden = any(edits.deselects(segment, failed) for segment in run.ran.test_segments)
+        if hidden and ledger.is_current(run.ran):
             return run.ran
         for item in ledger.current:
-            between = before.shown.index < item.index < run.ran.index
-            if between and edits.hides_failure(item, failed):
+            if index < item.index < run.ran.index and edits.hides_failure(item, failed):
                 return item
     return None
 
@@ -171,7 +169,7 @@ def judge_ci(claim: Claim, ledger: Ledger) -> Stamp:
     if any(item.push for item in ledger.current if item.index > listing.index):
         return no_receipt(claim, "a push came after the check list")
     rows = listing.checks
-    only = any("--required" in segment.argv for segment in listing.check_segments)
+    only = any(commands.lists_required_checks(s) for s in listing.check_segments)
     if "required" in claim.values.flags:
         known = [row for row in rows if row.required]
         if not known and not only:
@@ -210,23 +208,35 @@ def _judge_rows(claim: Claim, ledger: Ledger, listing: Evidence, states: list[st
 
 
 def _judge_check_count(claim: Claim, ledger: Ledger, listing: Evidence, states: list[str]) -> Stamp:
-    count = claim.values.count("passed") or 0
-    passed, ended = states.count("pass"), states.count("pass") + states.count("skip")
-    wrong = count > ended or ("all" in claim.values.flags and "fail" in states)
+    count, passed = claim.values.count("passed") or 0, states.count("pass")
+    wrong = count > passed + states.count("skip")
+    wrong = wrong or ("all" in claim.values.flags and "fail" in states)
     settled = listing.checks_complete and "pending" not in states
     if wrong and settled and not ledger.admits_trouble:
         return contradicted(claim, listing, "the list shows fewer passed checks")
-    if wrong or count not in {passed, ended} or passed == 0:
+    same_total = claim.values.count("total") in {None, len(states)}
+    if wrong or count != passed or passed == 0 or not same_total:
         return no_receipt(claim, "the list shows a different count")
     return proven(claim, listing, "the check list shows this count")
 
 
-def _settled(item: Evidence, segment: shell.Segment) -> bool:
-    """Whether the call's exit status is the status of ``segment``."""
-    position = item.segments.index(segment)
-    return segment.after not in {"|", "&"} and all(
-        s.after == "&&" for s in item.segments[position:-1]
-    )
+def _succeeded(item: Evidence, segment: shell.Segment) -> bool:
+    """Whether a zero exit status of the call means that ``segment`` ran and succeeded."""
+    later = item.segments[item.segments.index(segment) : -1]
+    chained = segment.before != "||" and all(s.after == "&&" for s in later)
+    return chained and segment.after not in {"|", "&"} and not item.call.log_path
+
+
+def _failed(item: Evidence, segment: shell.Segment) -> bool:
+    """Whether a nonzero exit status of the call can only come from ``segment``."""
+    if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.log_path:
+        return False
+    for earlier in reversed(item.segments[:-1]):
+        if earlier.after not in {"&&", "||", "|"}:
+            return True
+        if earlier.program != "cd":
+            return False
+    return True
 
 
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
@@ -235,14 +245,13 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
     if item is None:
         return no_receipt(claim, "no build ran in this turn")
     segment = item.build_segments[-1]
-    settled = _settled(item, segment) and not item.call.log_path
     if not item.call.success:
-        if settled and not ledger.admits_trouble:
+        if _failed(item, segment) and not ledger.admits_trouble:
             return contradicted(claim, item, "the last build failed")
         return no_receipt(claim, "the last build shows no success")
-    if not settled and not any(_BUILD_DONE.search(row) for row in item.rows):
+    if not _succeeded(item, segment) and not any(_BUILD_DONE.search(row) for row in item.rows):
         return no_receipt(claim, "the last build shows no result")
-    if ledger.edited_after(item, segment.cwd):
+    if ledger.edited_after(item, segment):
         return no_receipt(claim, "files changed after the build")
     return proven(claim, item, "the last build succeeded")
 

@@ -29,7 +29,6 @@ _SCRATCH = re.compile(
     r"/(?:\.git|node_modules|__pycache__|\.[a-z]{1,20}_cache|\.cache|\.venv)(?:/|$)"
     r"|^(?:/\.[\w.-]{1,40})?/(?:scratch|coverage)/"
 )
-_TEMP = re.compile(r"\$\{?(?:TMPDIR|TMP|TEMP|RUNNER_TEMP)\b")
 _SCRIPT_WRITE = re.compile(
     r"\.write_text\(|\.write_bytes\(|writeFileSync\(|\bopen\([^()\n]{1,200}, ?(?:mode=)?['\"][wax]"
 )
@@ -82,12 +81,16 @@ def changed_paths(evidence: Evidence) -> set[str]:
     found = {path for path in (shell.resolve(p, call.cwd) for p in call.changed) if path}
     if call.name in WRITE_TOOLS and call.success:
         found.update(_tool_paths(evidence))
-    for segment in evidence.segments:
+    return (found | _shell_paths(evidence.segments)) - {"/dev/null"}
+
+
+def _shell_paths(segments: list[shell.Segment]) -> set[str]:
+    found = set()
+    for segment in segments:
         for path in [*_segment_paths(segment), *segment.targets]:
-            if path != EVERYTHING and not _TEMP.match(path):
-                path = shell.resolve(path, segment.cwd) or EVERYTHING
-            found.add(path)
-    return found - {"/dev/null"}
+            known = path == EVERYTHING
+            found.add(path if known else shell.resolve(path, segment.cwd) or EVERYTHING)
+    return found
 
 
 def tree_root(cwd: str, directories: Iterable[str]) -> str:
@@ -103,7 +106,17 @@ def inside(path: str, root: str) -> bool:
 
 def edits_tree(evidence: Evidence, root: str) -> bool:
     """Whether this call changed a file of the tree at ``root``."""
-    for path in changed_paths(evidence):
+    return _touches(changed_paths(evidence), root)
+
+
+def edits_tree_after(evidence: Evidence, segment: shell.Segment, root: str) -> bool:
+    """Whether a command after ``segment`` in the same call changed a file of the tree."""
+    later = evidence.segments[evidence.segments.index(segment) + 1 :]
+    return _touches(_shell_paths(later) - {"/dev/null"}, root)
+
+
+def _touches(paths: set[str], root: str) -> bool:
+    for path in paths:
         if path == EVERYTHING or not root:
             return True
         below = path[len(root.rstrip("/")) :]
@@ -133,7 +146,9 @@ def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
 
 
 def hides_failure(evidence: Evidence, failed: list[str]) -> bool:
-    """Whether this call skips or deletes one of the ``failed`` tests."""
+    """Whether this call skipped or deleted one of the ``failed`` tests."""
+    if not evidence.call.success:
+        return False
     files = {basename(test_id.split("::", 1)[0]) for test_id in failed}
     names = {name for name in map(_test_name, failed) if name}
     if evidence.call.name in WRITE_TOOLS:

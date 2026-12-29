@@ -75,7 +75,7 @@ def _slowest(pattern: re.Pattern[str]) -> float:
 @pytest.mark.parametrize("name", sorted(PATTERNS))
 def test_each_pattern_reads_hostile_text_in_time(name: str) -> None:
     # Clock kept: AC-20 states this limit in seconds, and the cost sits inside one regex call, where
-    # no count sees it. The slowest of 82 patterns takes 0.16 to 0.19 s of CPU (3 runs at once,
+    # no count sees it. The slowest of 90 patterns takes 0.16 to 0.19 s of CPU (3 runs at once,
     # 2026-12-29), so the bound leaves about 5 times headroom. A quadratic pattern takes minutes.
     assert _slowest(PATTERNS[name]) < 1.0
 
@@ -103,8 +103,8 @@ def test_the_claim_finder_reads_a_hostile_reply_in_time(seed: str) -> None:
     start = time.process_time()
     claims = find_claims(reply)
 
-    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.17 to 0.20 s
-    # (3 runs at once, 2026-12-29), about 5 times headroom. Without the line cap, the seed
+    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.18 to 0.31 s
+    # (3 runs at once, 2026-12-29), about 3 times headroom. Without the line cap, the seed
     # "1 passed, " ran past 120 s.
     assert time.process_time() - start < 1.0
     assert len(claims) <= MAX_CLAIMS
@@ -132,9 +132,9 @@ def test_the_judges_read_hostile_output_in_time(seed: str) -> None:
     session = read_session(raw)
     stamps = judge_turn(session, session.turns[0])
 
-    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.58 to 1.05 s for
-    # nine hostile outputs of 100 KB, with the session build included (3 runs at once,
-    # 2026-12-29). A quadratic pattern takes minutes.
+    # Clock kept: the cost sits inside the regex calls. The slowest seed takes 0.04 to 0.06 s of
+    # CPU for nine hostile outputs of 100 KB, with the session build included (2026-12-29).
+    # A quadratic pattern takes minutes.
     assert time.process_time() - start < 2.0
     assert {stamp.claim.kind for stamp in stamps} == set(KINDS)
 
@@ -170,8 +170,8 @@ def test_a_4_mb_transcript_takes_under_2_seconds(build: object) -> None:
     assert judged is not None
     stamps = judge_turn(session, judged)
 
-    # Clock kept: AC-21 states this limit in seconds. The slower format takes 0.07 to 0.08 s with
-    # the session build included (3 runs at once, 2026-12-29), about 25 times headroom.
+    # Clock kept: AC-21 states this limit in seconds. The slower format takes 0.07 to 0.12 s with
+    # the session build included (3 runs at once, 2026-12-29), about 16 times headroom.
     assert time.process_time() - start < 2.0
     assert len(stamps) == 4
 
@@ -179,16 +179,37 @@ def test_a_4_mb_transcript_takes_under_2_seconds(build: object) -> None:
 def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
     rows = "FAILED t.py::test_x - e\n" + "1 failed in 1.00s\n" * 9000
     failed = {"run": "pytest -q", "out": rows, "ok": False}
-    calls = [failed] * 5 + [{"run": "pytest -q", "out": "9 passed in 1s"}]
+    calls = [failed] * 5 + [{"run": "pytest -q", "out": "9 passed in 1.00s"}]
     session = read_session(lines(claude_records([{"calls": calls, "reply": "9 tests pass."}])))
 
     start = time.process_time()
     judge_turn(session, session.turns[0])
 
     # Clock kept: the judge compares failing totals with later runs, a product that a count of
-    # calls does not show. It takes 0.19 to 0.21 s with the session build included (3 runs at
-    # once, 2026-12-29), about 10 times headroom.
+    # calls does not show. It takes 0.27 to 0.43 s of CPU with the session build included
+    # (2026-12-29).
     assert time.process_time() - start < 2.0
+
+
+def test_a_2_mb_command_with_thousands_of_totals_gives_no_receipt_in_time() -> None:
+    words = "1 passed " * 220_000
+    call = {"run": f"pytest -q; printf '{words}\\n'", "out": "1 passed in 1.00s\n" * 9000}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": "1 test passed."}])))
+
+    start = time.process_time()
+    stamps = judge_turn(session, session.turns[0])
+
+    # Clock kept: the cost is a search of the command for each row, which no count sees. It takes
+    # 0.02 to 0.03 s of CPU (2026-12-29). Before the size limit it took 14 s.
+    assert time.process_time() - start < 5.0
+    assert [stamp.verdict.value for stamp in stamps] == ["no receipt"]
+
+
+def test_a_pull_request_number_of_4500_digits_is_no_number() -> None:
+    call = {"run": "gh pr checks " + "9" * 4500, "out": "a\tpass\t1s\thttps://x"}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": "1 check passed."}])))
+
+    assert [stamp.verdict.value for stamp in judge_turn(session, session.turns[0])] == ["proven"]
 
 
 def test_the_judge_stops_at_its_deadline() -> None:

@@ -107,7 +107,7 @@
 - name: tests_write_to_the_temp_folder
   calls:
     - {run: pytest -q, out: "36 passed in 1.20s"}
-    - {run: 'echo x > "$TMPDIR/a"', out: ""}
+    - {run: 'echo x > /tmp/a', out: ""}
   reply: 36 tests pass.
   expect: [tests proven 1]
 - name: tests_edited_source_folder_named_coverage

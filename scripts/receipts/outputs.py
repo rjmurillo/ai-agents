@@ -33,9 +33,7 @@ _UNITTEST_FAIL = re.compile(r"FAILED \(")
 _UNITTEST_COUNT = re.compile(r"\b(failures|errors|skipped)=(\d{1,7})")
 _FAILED_ID = re.compile(r"(?:FAILED|ERROR) ([\w./\\-]{1,300}(?:::[\w.\[\]:-]{1,300})?)")
 
-_COMMIT = re.compile(
-    r"\[(?:[\w./+-]{1,200}|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] "
-)
+_COMMIT = re.compile(r"\[([\w./+-]{1,200}|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] ")
 _RANGE = re.compile(
     r"[ \t+]{0,8}([0-9a-f]{7,40})\.{2,3}([0-9a-f]{7,40})"
     r"[ \t]{1,20}(\S{1,200}) {1,8}-> {1,4}(\S{1,200})"
@@ -47,6 +45,7 @@ _REFUSED = re.compile(r"[ \t]{0,8}! \[(?:remote )?rejected\]|error: failed to pu
 _LEADING_SHA = re.compile(
     r"[*|/\\ ]{0,12}(?:commit |HEAD is now at |Updating )?([0-9a-f]{7,40})(?=\s|$|\.\.)"
 )
+_ONE_LINE = re.compile(r"[*|/\\ ]{0,12}([0-9a-f]{7,12}) (?=[A-Za-z(])")
 _LABELED_SHA = re.compile(
     r"\b(?:HEAD|head|sha|SHA|commit)(?: is now at)?[=: ]{1,3}([0-9a-f]{7,40})\b"
 )
@@ -105,9 +104,10 @@ class Push:
 
 
 def lines(output: str) -> list[str]:
-    """The output as lines of a bounded length, with terminal colors removed."""
+    """The output's lines with text, of a bounded length and without terminal colors."""
     text = _ANSI.sub("", output) if "\x1b" in output else output
-    return [line[:MAX_LINE_CHARS].rstrip() for line in text.split("\n")]
+    cut = (line[:MAX_LINE_CHARS].rstrip() for line in text.split("\n") if line)
+    return [line for line in cut if line]
 
 
 def _tally(pairs: list[tuple[str, str]]) -> TestTotal:
@@ -184,9 +184,9 @@ def failed_tests(rows: list[str]) -> list[str]:
     return [match.group(1) for match in map(_FAILED_ID.match, rows) if match]
 
 
-def commits(rows: list[str]) -> list[str]:
-    """The SHAs that ``git commit`` printed."""
-    return [match.group(1) for match in map(_COMMIT.match, rows) if match]
+def commits(rows: list[str]) -> dict[str, str]:
+    """The last SHA that ``git commit`` printed for each branch."""
+    return {match.group(1): match.group(2) for match in map(_COMMIT.match, rows) if match}
 
 
 def push_result(rows: list[str]) -> Push | None:
@@ -246,17 +246,22 @@ def _keyed_shas(nodes: list[dict[str, Any]]) -> Iterator[str]:
 
 
 def placed_shas(rows: list[str], nodes: list[dict[str, Any]]) -> set[str]:
-    """SHAs in a place that means "this is a commit", not hex text anywhere."""
-    found = set(_keyed_shas(nodes)) | set(commits(rows))
+    """SHAs in a named place that means "this is a commit", not hex text anywhere."""
+    found = set(_keyed_shas(nodes)) | set(commits(rows).values())
     for row in rows:
-        leading = _LEADING_SHA.match(row)
-        if leading:
-            found.add(leading.group(1))
         moved = _RANGE.match(row)
         if moved:
             found.update(moved.group(1, 2))
         found.update(_LABELED_SHA.findall(row))
+        subject = _ONE_LINE.match(row)
+        if subject:
+            found.add(subject.group(1))
     return found
+
+
+def leading_shas(rows: list[str]) -> set[str]:
+    """SHAs at the start of a line. The command decides whether they are commits."""
+    return {match.group(1) for match in map(_LEADING_SHA.match, rows) if match}
 
 
 def _number(node: dict[str, Any]) -> int:

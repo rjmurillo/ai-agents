@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from .shell import Segment
 
 _TEST_PROGRAMS = {
@@ -69,8 +71,36 @@ _DEPLOY_VERBS = {
     "make": {"deploy"},
 }
 _NO_ACTION = {"--dry-run", "--version", "--help", "-h"}
-_CHECK_FILTERS = ("--jq", "-q", "--template", "-t")
-_SPEAKERS = {"echo", "printf"}
+_PUSH_DRY_RUN = re.compile(r"-[a-zA-Z0-9]{0,20}n[a-zA-Z0-9]{0,20}|--dr[a-z-]{0,6}")
+_COMMIT_FIELD = re.compile(r"commit|oid|head", re.IGNORECASE)
+_OTHER_OBJECT = re.compile(r"%[tT]\b|\^\{(?:tree|blob)\}")
+_COMMIT_VERBS = {
+    "log",
+    "show",
+    "rev-list",
+    "reflog",
+    "merge-base",
+    "ls-remote",
+    "reset",
+    "checkout",
+    "switch",
+    "commit",
+    "pull",
+    "merge",
+    "blame",
+}
+_REQUIRED_ONLY = {"--required", "--required-only"}
+_WHOLE_LIST = {
+    "--json",
+    "--repo",
+    "-R",
+    "--owner",
+    "--pull-request",
+    "--wait",
+    "--timeout-seconds",
+    "--missing-grace-seconds",
+    "--base-branch",
+}
 TEXT_PROGRAMS = {
     "cat",
     "grep",
@@ -99,15 +129,28 @@ def git_verb(segment: Segment) -> str:
     return argv[index] if index < len(argv) else ""
 
 
+def flags(segment: Segment) -> set[str]:
+    """The option words of a segment, each without its ``=value``."""
+    return {word.split("=", 1)[0] for word in segment.argv[1:] if word.startswith("-")}
+
+
 def is_dry_run(segment: Segment) -> bool:
-    """Whether the flags say that the command changes nothing."""
-    flags = {word.split("=", 1)[0] for word in segment.argv[1:]}
-    return bool(flags & _NO_ACTION) or (git_verb(segment) == "push" and "-n" in flags)
+    """Whether the flags say, or can say, that the command changes nothing."""
+    found = flags(segment)
+    if found & _NO_ACTION:
+        return True
+    return git_verb(segment) == "push" and any(_PUSH_DRY_RUN.fullmatch(flag) for flag in found)
 
 
-def prints_its_words(segment: Segment) -> bool:
-    """Whether the command can print text that the agent wrote in it."""
-    return segment.program in _SPEAKERS or bool(segment.heredoc) or segment.argv[1:2] == ["-c"]
+def lists_commits(segment: Segment) -> bool:
+    """Whether a SHA at the start of an output line is a commit, by the command's own rules."""
+    words = " ".join(segment.argv[1:])
+    if segment.program == "gh":
+        return _COMMIT_FIELD.search(words) is not None
+    if _OTHER_OBJECT.search(words):
+        return False
+    verb = git_verb(segment)
+    return verb in _COMMIT_VERBS or (verb == "rev-parse" and ":" not in words)
 
 
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
@@ -140,13 +183,15 @@ def is_deploy(segment: Segment) -> bool:
 
 def lists_checks(segment: Segment) -> bool:
     """Whether the segment lists check runs once. ``--watch`` repeats the list."""
-    if "--watch" in segment.argv:
-        return False
     listed = segment.program == "gh" and segment.argv[1:3] == ["pr", "checks"]
-    return listed or segment.program == "get_pr_checks.py"
+    return (listed or segment.program == "get_pr_checks.py") and "--watch" not in flags(segment)
 
 
-def filters_checks(segment: Segment) -> bool:
-    """Whether the flags of a check list can hide a row."""
-    flags = {word.split("=", 1)[0] for word in segment.argv[1:]}
-    return bool(flags & set(_CHECK_FILTERS))
+def lists_all_checks(segment: Segment) -> bool:
+    """Whether every flag of a check list is known to hide no row."""
+    return flags(segment) <= _WHOLE_LIST | _REQUIRED_ONLY
+
+
+def lists_required_checks(segment: Segment) -> bool:
+    """Whether the segment lists only the required check runs."""
+    return bool(flags(segment) & _REQUIRED_ONLY)

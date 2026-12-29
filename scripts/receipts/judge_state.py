@@ -9,7 +9,7 @@ from .claims import SHA, pulls_in
 from .commands import git_verb
 from .edits import changed_paths
 from .evidence import AGENT_TOOLS, READ_TOOLS, WRITE_TOOLS, Evidence
-from .ledger import Ledger, contradicted, no_receipt, proven
+from .ledger import Ledger, contradicted, no_receipt, proven, same_sha
 from .model import Claim, Stamp
 from .outputs import Push, push_result
 
@@ -23,14 +23,6 @@ _PLAIN_SHA_WORDS = frozenset(
     "latest local main master merge new now of on origin pr pull remote request sha squash "
     "tested the this tip to was".split()
 )
-
-
-def _same(left: str, right: str) -> bool:
-    return left.startswith(right) or right.startswith(left)
-
-
-def _shown(item: Evidence, sha: str, ledger: Ledger) -> bool:
-    return ledger.has_source(item) and any(_same(sha, other) for other in item.shas)
 
 
 def _names_pulls(item: Evidence, refs: tuple[int, ...]) -> bool:
@@ -50,7 +42,7 @@ def judge_sha(claim: Claim, ledger: Ledger) -> Stamp:
     sha = claim.values.shas[0]
     beside = pulls_in(claim.clause.split(sha, 1)[0])[-1:] or pulls_in(claim.clause)[:1]
     for item in ledger.newest(whole_session=True):
-        if sha[:7] not in item.call.output or not _shown(item, sha, ledger):
+        if sha[:7] not in item.call.output or not ledger.shows_commit(item, sha):
             continue
         if _names_pulls(item, beside):
             if _says_more(claim):
@@ -63,10 +55,10 @@ def judge_committed(claim: Claim, ledger: Ledger) -> Stamp:
     """A commit claim against the line that ``git commit`` prints."""
     shas = claim.values.shas
     for item in ledger.newest(whole_session=bool(shas)):
-        if item.commits and all(any(_same(sha, c) for c in item.commits) for sha in shas[:1]):
+        if item.commits and all(any(same_sha(sha, c) for c in item.commits) for sha in shas[:1]):
             return proven(claim, item, "git commit printed this commit")
     for item in ledger.newest(whole_session=True) if shas else ():
-        if _shown(item, shas[0], ledger):
+        if ledger.shows_commit(item, shas[0]):
             return proven(claim, item, "the output shows this commit")
     tried = [item for item in ledger.current if item.runs_git("commit")]
     if tried and not any(item.commits or item.call.success for item in tried):
@@ -91,7 +83,7 @@ def _judge_push(claim: Claim, ledger: Ledger, item: Evidence, push: Push) -> Sta
     if push.refused or push.current or not push.refs:
         return no_receipt(claim, "the last push moved no ref")
     shas = claim.values.shas
-    if shas and not _pushed_sha(shas, push.shas, item, ledger):
+    if shas and not _pushed_sha(shas, push, item, ledger):
         return no_receipt(claim, "the last push does not show this commit")
     return proven(claim, item, "the push output shows the ref update")
 
@@ -103,13 +95,13 @@ def _logged_push(item: Evidence, ledger: Ledger) -> Push | None:
     return push_result(item.rows) if shown else None
 
 
-def _pushed_sha(
-    shas: tuple[str, ...], pushed: tuple[str, ...], item: Evidence, ledger: Ledger
-) -> bool:
-    if pushed:
-        return any(_same(sha, other) for sha in shas for other in pushed)
-    before = [c for e in ledger.current if e.index <= item.index for c in e.commits]
-    return bool(before) and any(_same(sha, before[-1]) for sha in shas)
+def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledger) -> bool:
+    """Whether the push moved a ref to the SHA, or made the branch of the last commit."""
+    if push.shas:
+        return any(same_sha(sha, other) for sha in shas for other in push.shas)
+    made = [e.committed for e in ledger.current if e.index <= item.index and e.committed]
+    last = [sha for branch, sha in made[-1].items() if branch in push.refs] if made else []
+    return any(same_sha(sha, other) for sha in shas for other in last)
 
 
 def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
@@ -124,7 +116,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
         if any(state.state == "MERGED" for state in states):
             shown = [sha for state in states for sha in state.shas]
             wanted = claim.values.shas
-            if wanted and not any(_same(sha, other) for sha in wanted for other in shown):
+            if wanted and not any(same_sha(sha, other) for sha in wanted for other in shown):
                 return no_receipt(claim, "the merge output does not show this commit")
             return proven(claim, item, "the output shows this pull request as merged")
         if states:

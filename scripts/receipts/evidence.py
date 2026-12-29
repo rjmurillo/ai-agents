@@ -6,7 +6,7 @@ import posixpath
 from functools import cached_property
 from typing import Any
 
-from . import commands, outputs, shell
+from . import commands, outputs, shell, speech
 from .commands import git_verb
 from .model import Receipt, ToolCall
 
@@ -41,22 +41,20 @@ class Evidence:
 
     @cached_property
     def rows(self) -> list[str]:
-        """The output lines, without the ones that only repeat the call's own text."""
-        return [row for row in outputs.lines(self.call.output) if not self._repeats(row.strip())]
+        """The output lines, without the ones that can be the command's own words."""
+        own = speech.together(
+            speech.spoken(segment, self.call.command)
+            for segment in self.segments
+            if not speech.to_a_file(segment)
+        )
+        if own is None:
+            return []
+        return [row for row in outputs.lines(self.call.output) if not own.holds(row)]
 
     @cached_property
     def text(self) -> str:
         """The output lines as one text."""
         return "\n".join(self.rows)
-
-    def _repeats(self, row: str) -> bool:
-        return bool(row) and row in self._spoken
-
-    @cached_property
-    def _spoken(self) -> str:
-        """The command text, when the command can print its own words back."""
-        speaks = any(commands.prints_its_words(segment) for segment in self.segments)
-        return self.call.command if speaks else ""
 
     @cached_property
     def nodes(self) -> list[dict[str, Any]]:
@@ -80,15 +78,34 @@ class Evidence:
 
     @cached_property
     def shas(self) -> set[str]:
-        """SHAs in commit positions. File reads and agent reports give none."""
+        """SHAs in a named place. File reads and agent reports give none."""
         if self.call.name in READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS:
             return set()
         return outputs.placed_shas(self.rows, self.nodes)
 
     @cached_property
+    def leading_shas(self) -> set[str]:
+        """SHAs that start a line. They are commits only if ``lists_commits`` is true."""
+        if self.call.name in READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS:
+            return set()
+        return outputs.leading_shas(self.rows)
+
+    @cached_property
+    def lists_commits(self) -> bool:
+        """Whether a line of this call's output starts with a commit, not with a blob or a hash."""
+        if self.call.name not in SHELL_TOOLS:
+            return True
+        return any(commands.lists_commits(segment) for segment in self.segments)
+
+    @cached_property
+    def committed(self) -> dict[str, str]:
+        """The last SHA that a ``git commit`` in this call printed, for each branch."""
+        return outputs.commits(self.rows) if self.runs_git("commit") else {}
+
+    @property
     def commits(self) -> list[str]:
         """The SHAs that a ``git commit`` in this call printed."""
-        return outputs.commits(self.rows) if self.runs_git("commit") else []
+        return list(self.committed.values())
 
     @cached_property
     def push(self) -> outputs.Push | None:
@@ -149,7 +166,7 @@ class Evidence:
         if self.call.truncated or len(self.check_segments) != 1:
             return False
         segment = self.check_segments[0]
-        if segment.after == "|" or segment.targets or commands.filters_checks(segment):
+        if segment.after == "|" or segment.targets or not commands.lists_all_checks(segment):
             return False
         tallied = any(not row.name for row in self.checks)
         return not tallied and (segment.program == "gh" or bool(self.nodes))
@@ -173,8 +190,30 @@ class Evidence:
         return bool(programs) and programs <= commands.TEXT_PROGRAMS
 
     @cached_property
+    def written_files(self) -> set[str]:
+        """The files that this shell call sent output to."""
+        found = {self.call.log_path} if self.call.log_path else set()
+        for segment in self.segments:
+            targets = list(segment.targets)
+            if segment.program == "tee":
+                targets.extend(word for word in segment.argv[1:] if not word.startswith("-"))
+            found.update(shell.resolve(target, segment.cwd) for target in targets)
+        return found - {"", "/dev/null"}
+
+    @cached_property
+    def shows_older_file(self) -> bool:
+        """Whether the output also holds a file that this call did not write."""
+        shown = {
+            path
+            for segment in self.segments
+            if segment.program in {"cat", "head", "tail"}
+            for path in log_paths(segment)
+        }
+        return not shown <= self.written_files
+
+    @cached_property
     def _logs_default_branch(self) -> bool:
-        refs = {"origin/main", "origin/master", "origin/HEAD", "FETCH_HEAD"}
+        refs = {"origin/main", "origin/master", "origin/HEAD"}
         return any(
             git_verb(segment) == "log" and _last_ref(segment.argv) in refs
             for segment in self.segments
@@ -199,17 +238,16 @@ def _last_ref(argv: list[str]) -> str:
 
 def _pull_words(argv: list[str]) -> list[int]:
     flags = {"--pull-request", "--pr", "--number", "-PullRequest"}
-    found = [int(b) for a, b in zip(argv, argv[1:], strict=False) if a in flags and b.isdecimal()]
-    if argv[1:2] == ["pr"]:
-        found.extend(int(word) for word in argv[3:4] if word.isdecimal())
-    return found
+    words = [b for a, b in zip(argv, argv[1:], strict=False) if a in flags]
+    words += argv[3:4] if argv[1:2] == ["pr"] else []
+    return [int(word) for word in words if word.isdecimal() and len(word) < 8]
 
 
 def log_paths(segment: shell.Segment) -> set[str]:
     """The file paths that a segment reads as text, made absolute."""
     if segment.program not in commands.TEXT_PROGRAMS:
         return set()
-    words = [word for word in segment.argv[1:] if not word.startswith("-")]
+    words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
     return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}
 
 
