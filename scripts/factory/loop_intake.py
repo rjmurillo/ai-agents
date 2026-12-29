@@ -144,9 +144,10 @@ def _apply(owner: str, repo: str, action: JsonObject) -> None:
 
 
 def _has_bot_label(repo: RepoInfo, number: int, label: str) -> bool:
-    if label not in github.bot_set_labels(repo.owner, repo.repo, number):
+    # The events come last: they show a person who set the label again a moment ago.
+    if label not in label_names(github.fetch_issue(repo.owner, repo.repo, number)):
         return False
-    return label in label_names(github.fetch_issue(repo.owner, repo.repo, number))
+    return label in github.bot_set_labels(repo.owner, repo.repo, number)
 
 
 def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:
