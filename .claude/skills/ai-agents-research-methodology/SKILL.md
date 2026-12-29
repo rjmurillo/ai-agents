@@ -205,7 +205,7 @@ is a future duplicate proposal.
 |---|---|---|---|
 | 1. Hunch | `decision-<slug>` Serena memory (contradiction log) | Search done; contradiction logged if any | Self-serve |
 | 2. Spike | Probe script + decision memory with version/date | Negative control passed; claim falsifiable | Self-serve, peers via memory |
-| 3. Baseline | Buy-vs-build Quick verdict + written prediction + eval numbers | Go verdict; baseline exists | `buy-vs-build-framework` output; user for spend |
+| 3. Baseline | Buy-vs-build Quick verdict + written prediction + eval numbers | Go verdict; baseline exists | `buy-vs-build-framework` output; user for a purchase. Eval runs need no approval |
 | 4. ADR | `ADR-*.md` + debate log | `adr-review` consensus (max 10 rounds) + human approval | 6-agent debate + user |
 | 5. Ship | Gate/skill + calibration table + tests | `ai-agents-change-control` ladder (pre_pr.py, CI, plugin version-field gate if plugin tree) | CI gates + review |
 | 6. Monitor | Detector-specific telemetry and tier report | Tier not Inert/Harmful | Periodic report from whatever the detector ships |
