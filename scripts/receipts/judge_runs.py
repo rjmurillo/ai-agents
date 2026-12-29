@@ -324,8 +324,8 @@ def _failed(item: Evidence, segment: shell.Segment) -> bool:
     if item.segments[-1] is not segment or segment.after in {"|", "&"} or item.call.log_path:
         return False
     chain = takewhile(lambda s: s.after in {"&&", "||", "|", "&"}, reversed(item.segments[:-1]))
-    if any(s.program == "set" for s in item.segments):
-        return False  # After ``set -e`` an earlier command can end the call.
+    if any(s.program in {"set", "exit"} for s in item.segments):
+        return False  # An earlier command can end the call.
     cd_failed = any("cd: " in row for row in outputs.lines(item.call.output))
     return not cd_failed and all(earlier.program == "cd" for earlier in chain)
 

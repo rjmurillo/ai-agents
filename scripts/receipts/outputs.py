@@ -41,7 +41,9 @@ _UNITTEST_COUNT = re.compile(r"\b(failures|errors|skipped)=(\d{1,7})")
 _FAILED_ID = re.compile(r"(?:FAILED|ERROR) ([\w./\\-]{1,300}(?:::[\w.\[\]:-]{1,300})?)")
 
 _COMMIT = re.compile(r"\[([\w./+-]{1,200}|detached HEAD)(?: \(root-commit\))? ([0-9a-f]{7,40})\] ")
-_OTHER_END = re.compile(r"head|base", re.IGNORECASE)
+_MERGE_KEY = re.compile(
+    r"(?!.{0,99}(?:head|base|potential)).{0,99}merge|(?:sha|commit|oid)$", re.IGNORECASE
+)
 _RANGE = re.compile(
     r"[ \t+]{0,8}([0-9a-f]{7,40})\.{2,3}([0-9a-f]{7,40})"
     r"[ \t]{1,20}(\S{1,200}) {1,8}-> {1,4}(\S{1,200})"
@@ -298,9 +300,8 @@ def _state(node: JsonObject) -> str:
 
 # The merge commits of one pull request. Its head and its base are other commits.
 def _merge_shas(node: JsonObject) -> tuple[str, ...]:
-    own = {key: value for key, value in node.items() if not _OTHER_END.match(key)}
-    nested = [value for key, value in own.items() if "merge" in key.lower()]
-    return tuple(_keyed_shas([own, *(value for value in nested if isinstance(value, dict))]))
+    own = {key: value for key, value in node.items() if _MERGE_KEY.match(key)}
+    return tuple(_keyed_shas([own, *(v for v in own.values() if isinstance(v, dict))]))
 
 
 # The pull request states that JSON objects report.

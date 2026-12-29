@@ -280,12 +280,10 @@ def _inner_shell(segment: Segment) -> list[Segment]:
     shell = segment.program in {"bash", "sh", "zsh"} and flag.startswith("-")
     if not shell or not flag.endswith("c"):
         return []
-    inner = _Lexer(body, 1).run()
+    inner = _Lexer(f"set -e\n{body}" if "e" in flag else body, 1).run()
     for item in inner:
         item.cwd = segment.cwd
         item.targets.extend(segment.targets)
-        if "e" in flag and item.after in {";", "\n"}:
-            item.after = "&&"  # ``bash -e`` stops at the first failure.
     for first in inner[:1]:
         first.before = segment.before
     for last in inner[-1:]:
