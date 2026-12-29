@@ -30,6 +30,8 @@ BY_SUCCESSOR = re.compile(r"\b(?:by|in\s+favou?r\s+of)\b", re.IGNORECASE)
 # superseded by ADR-M" keeps ADR-N.
 THEN_ADR = re.compile(rf"([^.\n]{{0,60}}?)\b{ADR_NUMBER}", re.IGNORECASE)
 ADR_THEN_VERB = re.compile(rf"\b{ADR_NUMBER}[^.\n]{{0,60}}?{SUPERSEDE_VERB}", re.IGNORECASE)
+# "ADR-N was replaced with ADR-M" names ADR-M as the successor, as "replaced by" does.
+REPLACED_WITH = re.compile(r"\b((?:supersed|replac)ed)\s+with\b", re.IGNORECASE)
 SHA_TOKEN = re.compile(r"^[0-9a-f]{40,64}$")
 STATUS_TOKEN = re.compile(r"^[A-Z]\d*$")
 LOG_ARGS = (
@@ -139,6 +141,7 @@ def _names_successor(match: re.Match[str], text: str) -> bool:
 
 def superseded_numbers(text: str) -> set[int]:
     """ADR numbers a commit text says were superseded, replaced, reverted, or dropped."""
+    text = REPLACED_WITH.sub(r"\1 by", text)
     numbers = {
         int(m.group(1)) for m in ADR_THEN_VERB.finditer(text) if not _names_successor(m, text)
     }
