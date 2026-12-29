@@ -24,6 +24,8 @@
     "src/claude/hooks/**",
     "src/claude/skills/review/scripts/**",
     "src/claude/skills/spec/scripts/metrics_writer.py",
+    "src/claude/skills/spec/scripts/redact_secrets.py",
+    "src/claude/skills/github/scripts/issue/redact_secrets.py",
     ".claude/lib/ai_review_common/**",
     ".claude/lib/github_core/**",
     ".claude/lib/hook_utilities/**",
