@@ -8,9 +8,14 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple
+
+from .model import whole_number
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from .model import JsonObject, JsonValue
 
 MAX_LINE_CHARS = 2_000
 _MAX_DOCUMENTS = 40
@@ -66,19 +71,15 @@ _PASSED = {"passed", "passing", "pass"}
 _FAILED = {"failed", "failing", "error", "errors", "fail", "failures"}
 
 
-@dataclass(frozen=True, slots=True)
-class TestTotal:
+class RunTotal(NamedTuple):
     """The end line of one test run."""
-
-    __test__ = False
 
     passed: int
     failed: int
     skipped: int = 0
 
 
-@dataclass(frozen=True, slots=True)
-class PullState:
+class PullState(NamedTuple):
     """What one output says about one pull request. ``number`` 0 means unnamed."""
 
     number: int
@@ -86,8 +87,7 @@ class PullState:
     shas: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class CheckRow:
+class CheckRow(NamedTuple):
     """One check run: ``pass``, ``skip``, ``fail``, or ``pending``."""
 
     name: str
@@ -95,8 +95,7 @@ class CheckRow:
     required: bool | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class Push:
+class Push(NamedTuple):
     """The refs that one push moved, or the fact that the remote refused it.
 
     ``made`` holds the local branches that the push created on the remote.
@@ -109,34 +108,34 @@ class Push:
     made: tuple[str, ...] = ()
 
 
+# The output's lines with text, of a bounded length and without terminal colors.
 def lines(output: str) -> list[str]:
-    """The output's lines with text, of a bounded length and without terminal colors."""
     text = _ANSI.sub("", output) if "\x1b" in output else output
     cut = (line[:MAX_LINE_CHARS].rstrip() for line in text.split("\n") if line)
     return [line for line in cut if line]
 
 
-def _tally(pairs: list[tuple[str, str]]) -> TestTotal:
+def _tally(pairs: list[tuple[str, str]]) -> RunTotal:
     passed = failed = skipped = 0
     for word, number in pairs:
         lowered = word.lower()
         passed += int(number) if lowered in _PASSED else 0
         failed += int(number) if lowered in _FAILED else 0
         skipped += int(number) if lowered == "skipped" else 0
-    return TestTotal(passed, failed, skipped)
+    return RunTotal(passed, failed, skipped)
 
 
-def _line_total(line: str) -> TestTotal | None:
-    """The total on a line that holds a whole summary."""
+# The total on a line that holds a whole summary.
+def _line_total(line: str) -> RunTotal | None:
+    pairs: list[tuple[str, str]] = []
     if _PYTEST_END.match(line) or _JEST.match(line):
         pairs = [(word, number) for number, word in _COUNT_WORD.findall(line)]
-        return _tally(pairs) if pairs else None
-    if _KEYED_ROW.match(line) and "Passed:" in line and "Failed:" in line:
-        return _tally(_KEYED.findall(line))
-    return None
+    elif _KEYED_ROW.match(line) and "Passed:" in line and "Failed:" in line:
+        pairs = _KEYED.findall(line)
+    return _tally(pairs) if pairs else None
 
 
-def _cargo_total(rows: list[str]) -> TestTotal | None:
+def _cargo_total(rows: list[str]) -> RunTotal | None:
     pairs = [
         (word, number)
         for row in rows
@@ -146,35 +145,33 @@ def _cargo_total(rows: list[str]) -> TestTotal | None:
     return _tally(pairs) if pairs else None
 
 
-def _node_total(rows: list[str]) -> TestTotal | None:
+def _node_total(rows: list[str]) -> RunTotal | None:
     pairs = [match.groups() for match in map(_NODE.match, rows) if match]
     found = [(word, number) for word, number in pairs if word and number]
     return _tally(found) if {word for word, _ in found} >= {"pass", "fail"} else None
 
 
-def _mocha_total(rows: list[str]) -> TestTotal | None:
+def _mocha_total(rows: list[str]) -> RunTotal | None:
     passing = [match for match in map(_MOCHA.match, rows) if match]
     if not passing:
         return None
     failing = [match for match in map(_MOCHA_FAIL.match, rows) if match]
-    return TestTotal(int(passing[-1].group(1)), int(failing[-1].group(1)) if failing else 0)
+    return RunTotal(int(passing[-1].group(1)), int(failing[-1].group(1)) if failing else 0)
 
 
-def _unittest_totals(rows: list[str]) -> Iterator[TestTotal]:
-    for position, row in enumerate(rows):
-        match = _UNITTEST.match(row)
-        if match is None:
-            continue
+def _unittest_totals(rows: list[str]) -> Iterator[RunTotal]:
+    starts = [(place, match) for place, match in enumerate(map(_UNITTEST.match, rows)) if match]
+    for position, match in starts:
         for end in rows[position + 1 : position + 4]:
             if end.startswith("OK") or _UNITTEST_FAIL.match(end):
                 counts = {word: int(number) for word, number in _UNITTEST_COUNT.findall(end)}
                 skipped = counts.pop("skipped", 0)
                 failed = max(sum(counts.values()), 0 if end.startswith("OK") else 1)
-                yield TestTotal(max(int(match.group(1)) - failed - skipped, 0), failed, skipped)
+                yield RunTotal(max(int(match.group(1)) - failed - skipped, 0), failed, skipped)
 
 
-def run_totals(rows: list[str]) -> list[TestTotal]:
-    """Every test-run total in the output, in output order."""
+# Every test-run total in the output, in output order.
+def run_totals(rows: list[str]) -> list[RunTotal]:
     totals = [total for total in map(_line_total, rows) if total is not None]
     whole = (_cargo_total(rows), _node_total(rows), _mocha_total(rows))
     totals.extend(total for total in whole if total is not None)
@@ -182,18 +179,18 @@ def run_totals(rows: list[str]) -> list[TestTotal]:
     return totals
 
 
+# The ids that pytest names on its FAILED and ERROR lines.
 def failed_tests(rows: list[str]) -> list[str]:
-    """The ids that pytest names on its FAILED and ERROR lines."""
     return [match.group(1) for match in map(_FAILED_ID.match, rows) if match]
 
 
+# The last SHA that ``git commit`` printed for each branch.
 def commits(rows: list[str]) -> dict[str, str]:
-    """The last SHA that ``git commit`` printed for each branch."""
     return {match.group(1): match.group(2) for match in map(_COMMIT.match, rows) if match}
 
 
+# What ``git push`` printed, or ``None`` when it printed no result.
 def push_result(rows: list[str]) -> Push | None:
-    """What ``git push`` printed, or ``None`` when it printed no result."""
     ranges = [match for match in map(_RANGE.match, rows) if match]
     new = [match for match in map(_NEW_REF.match, rows) if match]
     refused = any(_REFUSED.match(row) for row in rows)
@@ -206,10 +203,10 @@ def push_result(rows: list[str]) -> Push | None:
     return Push(shas, tuple(refs), refused, current, made)
 
 
-def json_documents(output: str) -> list[Any]:
-    """The JSON values that start at the beginning of a line."""
+# The JSON values that start at the beginning of a line.
+def json_documents(output: str) -> list[JsonValue]:
     decoder = json.JSONDecoder()
-    found: list[Any] = []
+    found: list[JsonValue] = []
     position = 0
     for _ in range(_MAX_DOCUMENTS):
         while position < len(output) and output[position] not in "{[":
@@ -226,9 +223,9 @@ def json_documents(output: str) -> list[Any]:
     return found
 
 
-def objects(documents: list[Any]) -> list[dict[str, Any]]:
-    """Every JSON object in ``documents``, parents before children."""
-    found: list[dict[str, Any]] = []
+# Every JSON object in ``documents``, parents before children.
+def objects(documents: list[JsonValue]) -> list[JsonObject]:
+    found: list[JsonObject] = []
     stack = list(reversed(documents))
     for _ in range(_MAX_NODES):
         if not stack:
@@ -242,7 +239,7 @@ def objects(documents: list[Any]) -> list[dict[str, Any]]:
     return found
 
 
-def _keyed_shas(nodes: list[dict[str, Any]]) -> Iterator[str]:
+def _keyed_shas(nodes: list[JsonObject]) -> Iterator[str]:
     for node in nodes:
         for key, value in node.items():
             named = any(part in key.lower() for part in ("sha", "oid", "commit", "head"))
@@ -250,8 +247,8 @@ def _keyed_shas(nodes: list[dict[str, Any]]) -> Iterator[str]:
                 yield value
 
 
-def placed_shas(rows: list[str], nodes: list[dict[str, Any]]) -> set[str]:
-    """SHAs in a named place that means "this is a commit", not hex text anywhere."""
+# SHAs in a named place that means "this is a commit", not hex text anywhere.
+def placed_shas(rows: list[str], nodes: list[JsonObject]) -> set[str]:
     found = set(_keyed_shas(nodes)) | set(commits(rows).values())
     for row in rows:
         moved = _RANGE.match(row)
@@ -261,41 +258,39 @@ def placed_shas(rows: list[str], nodes: list[dict[str, Any]]) -> set[str]:
     return found
 
 
+# Short SHAs at the start of a line with a subject after them.
 def subject_shas(rows: list[str]) -> set[str]:
-    """Short SHAs at the start of a line with a subject after them."""
     return {match.group(1) for match in map(_ONE_LINE.match, rows) if match}
 
 
+# SHAs at the start of a line. The command decides whether they are commits.
 def leading_shas(rows: list[str]) -> set[str]:
-    """SHAs at the start of a line. The command decides whether they are commits."""
     return {match.group(1) for match in map(_LEADING_SHA.match, rows) if match}
 
 
-def _number(node: dict[str, Any]) -> int:
-    for key in ("number", "Number", "pull_request", "PullRequest", "pr"):
-        value = node.get(key)
-        if isinstance(value, int) and not isinstance(value, bool):
-            return value
+def _number(node: JsonObject) -> int:
+    keys = ("number", "Number", "pull_request", "PullRequest", "pr")
+    named = next(filter(None, (whole_number(node.get(key)) for key in keys)), 0)
     url = node.get("url")
     match = _PULL_URL.search(url[:300]) if isinstance(url, str) else None
-    return int(match.group(1)) if match else 0
+    return named or (int(match.group(1)) if match else 0)
 
 
-def _state(node: dict[str, Any]) -> str:
-    if node.get("merged") is True or node.get("mergedAt") or node.get("merged_at"):
+def _state(node: JsonObject) -> str:
+    if node.get("merged") or node.get("mergedAt") or node.get("merged_at"):
         return "MERGED"
     value = node.get("state", node.get("State"))
     known = value.upper() if isinstance(value, str) else ""
     return known if known in {"OPEN", "CLOSED", "MERGED", "PENDING"} else ""
 
 
-def _merge_shas(node: dict[str, Any]) -> tuple[str, ...]:
+def _merge_shas(node: JsonObject) -> tuple[str, ...]:
     nodes = [node, *(value for value in node.values() if isinstance(value, dict))]
     return tuple(_keyed_shas(nodes))
 
 
-def pull_states(nodes: list[dict[str, Any]]) -> list[PullState]:
-    """The pull request states that JSON objects report."""
+# The pull request states that JSON objects report.
+def pull_states(nodes: list[JsonObject]) -> list[PullState]:
     found: list[PullState] = []
     for node in nodes:
         state = _state(node)
@@ -304,8 +299,8 @@ def pull_states(nodes: list[dict[str, Any]]) -> list[PullState]:
     return found
 
 
+# The merge line that ``gh pr merge`` or the merge script prints.
 def merge_lines(rows: list[str]) -> list[PullState]:
-    """The merge line that ``gh pr merge`` or the merge script prints."""
     found: list[PullState] = []
     for row in rows:
         match = _MERGE_LINE.search(row)
@@ -314,8 +309,8 @@ def merge_lines(rows: list[str]) -> list[PullState]:
     return found
 
 
+# Squash-merge rows of ``git log``: a SHA first and ``(#N)`` last.
 def logged_merges(rows: list[str]) -> list[PullState]:
-    """Squash-merge rows of ``git log``: a SHA first and ``(#N)`` last."""
     found: list[PullState] = []
     for row in rows:
         sha, number = _LEADING_SHA.match(row), _SUBJECT_PR.search(row[-12:])
@@ -324,8 +319,8 @@ def logged_merges(rows: list[str]) -> list[PullState]:
     return found
 
 
+# The PR numbers in ``/pull/N`` links.
 def pull_numbers(rows: list[str]) -> list[int]:
-    """The PR numbers in ``/pull/N`` links."""
     return [int(number) for row in rows for number in _PULL_URL.findall(row)]
 
 
@@ -346,29 +341,28 @@ _CHECK_STATES = {
 }
 
 
-def _check_row(node: dict[str, Any]) -> CheckRow | None:
+def _check_row(node: JsonObject) -> CheckRow | None:
     lowered = {key.lower(): value for key, value in node.items()}
     name = lowered.get("name", lowered.get("context"))
     states = [lowered.get(key) for key in ("conclusion", "bucket", "state", "status")]
     first = next((value for value in states if isinstance(value, str) and value), None)
     if not isinstance(name, str) or first is None:
         return None
-    required = lowered.get("isrequired")
-    known = required if isinstance(required, bool) else None
+    known = {"True": True, "False": False}.get(str(lowered.get("isrequired")))
     return CheckRow(name, _CHECK_STATES.get(first.lower(), "pending"), known)
 
 
-def check_rows(rows: list[str], nodes: list[dict[str, Any]]) -> list[CheckRow]:
-    """The check runs of ``gh pr checks`` rows or a JSON check list."""
+# The check runs of ``gh pr checks`` rows or a JSON check list.
+def check_rows(rows: list[str], nodes: list[JsonObject]) -> list[CheckRow]:
     found = [row for row in map(_check_row, nodes) if row is not None]
-    if found:
-        return found
     matches = [match for match in map(_CHECK_ROW.match, rows) if match]
-    return [CheckRow(m.group(1).strip(), _CHECK_STATES.get(m.group(2), "pending")) for m in matches]
+    return found or [
+        CheckRow(m.group(1).strip(), _CHECK_STATES.get(m.group(2), "pending")) for m in matches
+    ]
 
 
-def check_tally(rows: list[str], nodes: list[dict[str, Any]]) -> list[CheckRow]:
-    """Check runs without names, from output that only counts them by state."""
+# Check runs without names, from output that only counts them by state.
+def check_tally(rows: list[str], nodes: list[JsonObject]) -> list[CheckRow]:
     counts: dict[str, int] = {}
     for node in nodes:
         if node and all(key in _CHECK_STATES or key == "pending" for key in node):

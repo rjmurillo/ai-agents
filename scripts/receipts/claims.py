@@ -13,6 +13,7 @@ from .model import Claim, Values
 from .text import Clause, clauses
 
 MAX_CLAIMS = 100
+_FULL_SHA = 40
 _NUMBER = r"\d{1,3}(?:,\d{3}){1,2}|\d{1,7}"
 _WORDS = r"(?:[ \t]{1,3}[\w`'./*-]{1,40})"
 
@@ -129,6 +130,8 @@ _FILE_FLAGS = {
     "removed": "delete",
 }
 
+_COUNT_NAMES = {"skipped": "skipped"}
+
 _Finder = Callable[[Clause], Iterator[Claim]]
 
 
@@ -143,21 +146,21 @@ def _claim(clause: Clause, kind: str, start: int, end: int, values: Values) -> C
 
 def _looks_like_sha(token: str) -> bool:
     mixed = any(c.isdigit() for c in token) and any(c.isalpha() for c in token)
-    return len(token) == 40 or mixed
+    return len(token) == _FULL_SHA or mixed
 
 
+# Commit-like tokens: hex with a digit and a letter, or a full 40 characters.
 def shas_in(text: str) -> tuple[str, ...]:
-    """Commit-like tokens: hex with a digit and a letter, or a full 40 characters."""
     return tuple(m.group() for m in SHA.finditer(text) if _looks_like_sha(m.group()))
 
 
+# The PR numbers a text names, in order, each once.
 def pulls_in(text: str) -> tuple[int, ...]:
-    """The PR numbers a text names, in order, each once."""
     return tuple(dict.fromkeys(int(number) for number in PULL.findall(text)))
 
 
+# The clause's PR numbers, or the one PR that its line names.
 def _refs(clause: Clause) -> tuple[int, ...]:
-    """The clause's PR numbers, or the one PR that its line names."""
     own = pulls_in(clause.text)
     line = () if own else pulls_in(clause.line)
     return own or (line if len(line) == 1 else ())
@@ -174,13 +177,13 @@ def _count_claims(clause: Clause) -> Iterator[Claim]:
         if not words.strip() and not _BARE_COUNT_BEFORE.search(before):
             continue
         kind = _count_kind(words, words if words.strip() else clause.text)
-        if kind is None:
+        if not kind:
             continue
         counts = {"passed": _int(first)}
         if total:
             counts["total"] = _int(total)
-        for number, word in _EXTRA_COUNT.findall(clause.text):
-            counts["skipped" if word.lower() == "skipped" else "failed"] = _int(number)
+        extra = _EXTRA_COUNT.findall(clause.text)
+        counts |= {_COUNT_NAMES.get(word.lower(), "failed"): _int(n) for n, word in extra}
         values = Values(
             counts=tuple(counts.items()),
             refs=_refs(clause),
@@ -189,12 +192,11 @@ def _count_claims(clause: Clause) -> Iterator[Claim]:
         yield _claim(clause, kind, match.start(), match.end(), values)
 
 
-def _count_kind(words: str, context: str) -> str | None:
+def _count_kind(words: str, context: str) -> str:
     if _CI_WORD.search(context):
-        return None if _LOCAL_CHECK.search(context) else "ci"
-    if words.strip() and not _TEST_WORD.search(words):
-        return None
-    return "tests"
+        return "" if _LOCAL_CHECK.search(context) else "ci"
+    other = words.strip() and not _TEST_WORD.search(words)
+    return "" if other else "tests"
 
 
 def _plain_test_claims(clause: Clause) -> Iterator[Claim]:
@@ -222,8 +224,8 @@ def _build_claims(clause: Clause) -> Iterator[Claim]:
         yield _claim(clause, "build", match.start(), match.end(), Values())
 
 
+# Whether the word at ``start`` describes a noun: "the committed file".
 def _is_adjective(text: str, start: int) -> bool:
-    """Whether the word at ``start`` describes a noun: "the committed file"."""
     before = text[max(0, start - 60) : start]
     if _PAIRED.search(before):
         return False
@@ -250,7 +252,7 @@ def _merge_claims(clause: Clause) -> Iterator[Claim]:
     if _is_adjective(clause.text, match.start()):
         return
     refs = _refs(clause)
-    shas = shas_in(clause.text) if len(refs) < 2 else ()
+    shas = shas_in(clause.text) if len(refs) <= 1 else ()
     if not refs:
         yield _claim(clause, "merged", match.start(), match.end(), Values(shas=shas))
         return
@@ -317,15 +319,15 @@ _FINDERS: tuple[_Finder, ...] = (
 )
 
 
+# Whether the clause states a finished fact in the writer's own voice.
 def _asserts(clause: Clause) -> bool:
-    """Whether the clause states a finished fact in the writer's own voice."""
     if _HEDGE.search(URL.sub(" ", clause.text)) or _CONDITION.match(clause.sentence):
         return False
     return not clause.sentence.rstrip("*_`) ").endswith("?")
 
 
+# Every claim in ``reply``, in reading order, up to ``MAX_CLAIMS``.
 def find_claims(reply: str) -> list[Claim]:
-    """Every claim in ``reply``, in reading order, up to ``MAX_CLAIMS``."""
     found: dict[tuple[str, tuple[int, int]], Claim] = {}
     for clause in clauses(reply):
         if not _asserts(clause):
@@ -339,6 +341,6 @@ def find_claims(reply: str) -> list[Claim]:
     return ordered[:MAX_CLAIMS]
 
 
-def code_tokens(text: str) -> list[str]:
-    """The backticked tokens of a text."""
-    return _CODE.findall(text)
+# The backticked tokens of a text.
+def code_tokens(text: str) -> set[str]:
+    return set(_CODE.findall(text))

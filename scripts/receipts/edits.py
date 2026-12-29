@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections.abc import Iterable
+from itertools import pairwise
+from typing import TYPE_CHECKING
 
 from . import shell
+from .calls import WRITE_TOOLS
 from .commands import git_verb
-from .evidence import WRITE_TOOLS, Evidence
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from .evidence import Evidence
 
 EVERYTHING = "*"
+_HOME_DEPTH = 2
 _TREE_VERBS = {
     "merge",
     "pull",
@@ -57,8 +64,8 @@ def _segment_paths(segment: shell.Segment) -> list[str]:
         return words[1:] if verb else words
     if segment.program in {"sed", "perl"} and any(w.startswith(("-i", "-pi")) for w in argv):
         return words[1:]
-    inline = segment.heredoc or (argv[2] if argv[1:2] == ["-c"] and len(argv) > 2 else "")
-    if inline and segment.program.startswith(("python", "node")) and _SCRIPT_WRITE.search(inline):
+    interpreter = segment.program.startswith(("python", "node"))
+    if interpreter and _SCRIPT_WRITE.search(segment.script):
         return [segment.cwd or EVERYTHING]
     return []
 
@@ -68,15 +75,14 @@ def _new_branch(argv: list[str]) -> bool:
 
 
 def _git_root(segment: shell.Segment) -> str:
-    argv = segment.argv
-    for flag, value in zip(argv, argv[1:], strict=False):
+    for flag, value in pairwise(segment.argv):
         if flag == "-C":
             return shell.resolve(value, segment.cwd) or EVERYTHING
     return segment.cwd or EVERYTHING
 
 
+# Absolute paths this call may have changed. ``EVERYTHING`` means unknown.
 def changed_paths(evidence: Evidence) -> set[str]:
-    """Absolute paths this call may have changed. ``EVERYTHING`` means unknown."""
     call = evidence.call
     found = {path for path in (shell.resolve(p, call.cwd) for p in call.changed) if path}
     if call.name in WRITE_TOOLS and call.success:
@@ -93,46 +99,45 @@ def _shell_paths(segments: list[shell.Segment]) -> set[str]:
     return found
 
 
+# The shortest known session directory that holds ``cwd``.
 def tree_root(cwd: str, directories: Iterable[str]) -> str:
-    """The shortest known session directory that holds ``cwd``."""
-    parents = [d for d in directories if d.count("/") > 2 and inside(cwd, d)]
+    parents = [d for d in directories if d.count("/") > _HOME_DEPTH and inside(cwd, d)]
     return min(parents, key=len) if parents else cwd
 
 
+# Whether ``path`` is ``root`` or lies below it.
 def inside(path: str, root: str) -> bool:
-    """Whether ``path`` is ``root`` or lies below it."""
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
+# Whether this call changed a file of the tree at ``root``.
 def edits_tree(evidence: Evidence, root: str) -> bool:
-    """Whether this call changed a file of the tree at ``root``."""
     return _touches(changed_paths(evidence), root)
 
 
+# Whether a command after ``segment`` in the same call changed a file of the tree.
 def edits_tree_after(evidence: Evidence, segment: shell.Segment, root: str) -> bool:
-    """Whether a command after ``segment`` in the same call changed a file of the tree."""
     later = evidence.segments[evidence.segments.index(segment) + 1 :]
     return _touches(_shell_paths(later) - {"/dev/null"}, root)
 
 
 def _touches(paths: set[str], root: str) -> bool:
-    for path in paths:
-        if path == EVERYTHING or not root:
-            return True
-        below = path[len(root.rstrip("/")) :]
-        if inside(path, root) and not _SCRATCH.search(below) and not path.endswith(".log"):
-            return True
-        if inside(root, path) and posixpath.dirname(path) != "/":
-            return True
-    return False
+    return any(_touches_tree(path, root) for path in paths)
+
+
+def _touches_tree(path: str, root: str) -> bool:
+    unknown = path == EVERYTHING or not root
+    scratch = _SCRATCH.search(path[len(root.rstrip("/")) :]) or path.endswith(".log")
+    holds_root = inside(root, path) and posixpath.dirname(path) != "/"
+    return unknown or holds_root or (inside(path, root) and not scratch)
 
 
 def _test_name(test_id: str) -> str:
     return test_id.rsplit("::", 1)[-1].split("[", 1)[0] if "::" in test_id else ""
 
 
+# The old and new text of an edit call.
 def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
-    """The old and new text of an edit call."""
     args = evidence.call.args
     edits = args.get("edits")
     items = edits if isinstance(edits, list) else [args]
@@ -145,16 +150,15 @@ def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
     return pairs
 
 
+# The paths that the files of ``failed`` can have. A runner names them from its own root.
+#
+# Without a known ``cwd`` the names stay relative.
 def test_files(failed: list[str], cwd: str) -> set[str]:
-    """The paths that the files of ``failed`` can have. A runner names them from its own root.
-
-    Without a known ``cwd`` the names stay relative.
-    """
     names = {test_id.split("::", 1)[0] for test_id in failed}
     if not cwd:
         return names
     parts = cwd.split("/")
-    roots = ["/".join(parts[:count]) for count in range(len(parts), 2, -1)]
+    roots = ["/".join(parts[:count]) for count in range(len(parts), _HOME_DEPTH, -1)]
     return {path for name in names for root in roots if (path := shell.resolve(name, root))}
 
 
@@ -163,21 +167,25 @@ def _names_one_of(paths: Iterable[str], files: set[str]) -> bool:
     return any(path in files or (ends and path.endswith(ends)) for path in paths)
 
 
+# Whether this call skipped or deleted one of the ``failed`` tests, which ``files`` hold.
+#
+# A shell call can delete a file and still fail later, so only a refused edit is excluded.
 def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> bool:
-    """Whether this call skipped or deleted one of the ``failed`` tests, which ``files`` hold.
-
-    A shell call can delete a file and still fail later, so only a refused edit is excluded.
-    """
     names = {name for name in map(_test_name, failed) if name}
     if evidence.call.name in WRITE_TOOLS:
         if not evidence.call.success or not _names_one_of(_tool_paths(evidence), files):
             return False
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
-    for segment in evidence.segments:
-        if segment.program in {"rm", "trash"} or git_verb(segment) == "rm":
-            if _names_one_of([shell.resolve(w, segment.cwd) or w for w in segment.argv[1:]], files):
-                return True
-    return False
+    return _names_one_of(removed_paths(evidence), files)
+
+
+# The files that the call's ``rm``, ``trash`` and ``git rm`` commands name.
+def removed_paths(evidence: Evidence) -> list[str]:
+    return [
+        path
+        for segment in evidence.segments
+        for path in shell.removed_paths(segment, git_verb(segment))
+    ]
 
 
 def _hides(old: str, new: str, names: set[str]) -> bool:
@@ -188,18 +196,18 @@ def _hides(old: str, new: str, names: set[str]) -> bool:
     return bool((before - after) & names)
 
 
+# Whether a test command leaves out one of the ``failed`` tests by name.
 def deselects(segment: shell.Segment, failed: list[str]) -> bool:
-    """Whether a test command leaves out one of the ``failed`` tests by name."""
     names = {name for name in map(_test_name, failed) if name}
     files = {test_id.split("::", 1)[0] for test_id in failed}
-    argv = segment.argv
-    for word, following in zip(argv, [*argv[1:], ""], strict=False):
-        flag, _, value = word.partition("=")
-        value = value or following
-        if flag in {"--deselect", "--ignore"} and any(
-            part and part in value for part in names | files
-        ):
-            return True
-        if flag == "-k" and "not " in value and any(name in value for name in names):
-            return True
-    return False
+    pairs = pairwise([*segment.argv, ""])
+    return any(_leaves_out(word, following, names, files) for word, following in pairs)
+
+
+def _leaves_out(word: str, following: str, names: set[str], files: set[str]) -> bool:
+    flag, _, value = word.partition("=")
+    value = value or following
+    if flag == "-k" and "not " in value:
+        return any(name in value for name in names)
+    by_id = flag in {"--deselect", "--ignore"}
+    return by_id and any(part and part in value for part in names | files)

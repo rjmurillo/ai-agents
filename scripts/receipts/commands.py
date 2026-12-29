@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ast
 import re
+from typing import TYPE_CHECKING
 
-from .shell import Segment
+if TYPE_CHECKING:
+    from .shell import Segment
 
 _TEST_PROGRAMS = {
     "pytest",
@@ -275,8 +277,8 @@ _QUIET_GIT = {
 }
 
 
+# The git subcommand of a segment, or an empty string.
 def git_verb(segment: Segment) -> str:
-    """The git subcommand of a segment, or an empty string."""
     argv = segment.argv
     if segment.program != "git":
         return ""
@@ -286,21 +288,20 @@ def git_verb(segment: Segment) -> str:
     return argv[index] if index < len(argv) else ""
 
 
+# The option words of a segment, each without its ``=value``.
 def flags(segment: Segment) -> set[str]:
-    """The option words of a segment, each without its ``=value``."""
     return {word.split("=", 1)[0] for word in segment.argv[1:] if word.startswith("-")}
 
 
+# Whether the flags say, or can say, that the command changes nothing.
 def is_dry_run(segment: Segment) -> bool:
-    """Whether the flags say, or can say, that the command changes nothing."""
     found = flags(segment)
-    if found & _NO_ACTION:
-        return True
-    return git_verb(segment) == "push" and any(_PUSH_DRY_RUN.fullmatch(flag) for flag in found)
+    dry_push = git_verb(segment) == "push" and any(map(_PUSH_DRY_RUN.fullmatch, found))
+    return dry_push or bool(found & _NO_ACTION)
 
 
+# Whether a SHA at the start of an output line is a commit, by the command's own rules.
 def lists_commits(segment: Segment) -> bool:
-    """Whether a SHA at the start of an output line is a commit, by the command's own rules."""
     words = " ".join(segment.argv[1:])
     if segment.program == "gh":
         return _COMMIT_FIELD.search(words) is not None
@@ -310,21 +311,21 @@ def lists_commits(segment: Segment) -> bool:
     return verb in _COMMIT_VERBS or (verb == "rev-parse" and ":" not in words)
 
 
+# Whether a git command prints IDs that can belong to a tree, a blob, or a tag.
 def lists_objects(segment: Segment) -> bool:
-    """Whether a git command prints IDs that can belong to a tree, a blob, or a tag."""
     verb = git_verb(segment)
     if verb == "ls-files" and not flags(segment) & {"-s", "--stage", "--format"}:
         return False
     return verb in _PRINTS_IDS and not lists_commits(segment)
 
 
+# Whether a git command prints a SHA and the subject of its commit on one line.
 def lists_subjects(segment: Segment) -> bool:
-    """Whether a git command prints a SHA and the subject of its commit on one line."""
     return git_verb(segment) in _PRINTS_SUBJECTS
 
 
+# Whether the segment is a ``git log`` of the remote default branch and of nothing else.
 def logs_default_branch(segment: Segment) -> bool:
-    """Whether the segment is a ``git log`` of the remote default branch and of nothing else."""
     if git_verb(segment) != "log":
         return False
     words = segment.argv[segment.argv.index("log") + 1 :]
@@ -336,20 +337,20 @@ def logs_default_branch(segment: Segment) -> bool:
     return known and len(refs) == 1 and refs[0].rsplit("..", 1)[-1] in _DEFAULT_BRANCH
 
 
+# Whether a flag gives the pattern, so that the first plain word is a file.
 def has_pattern_flag(segment: Segment) -> bool:
-    """Whether a flag gives the pattern, so that the first plain word is a file."""
     return any(map(_PATTERN_FLAG.fullmatch, segment.argv[1:]))
 
 
+# Whether the segment prints no result line, or only one from its input or its files.
 def shows_no_result(segment: Segment) -> bool:
-    """Whether the segment prints no result line, or only one from its input or its files."""
-    if not segment.argv or git_verb(segment) in _QUIET_GIT or _lists_rows(segment):
-        return True
-    return segment.program in _QUIET | SHOWS_FILES or _only_computes(segment)
+    quiet_git = git_verb(segment) in _QUIET_GIT or _lists_rows(segment)
+    known = not segment.argv or segment.program in _QUIET | SHOWS_FILES
+    return known or quiet_git or _only_computes(segment)
 
 
+# Whether a ``git log`` or ``git diff`` prints one short row for a commit or a file.
 def _lists_rows(segment: Segment) -> bool:
-    """Whether a ``git log`` or ``git diff`` prints one short row for a commit or a file."""
     verb = git_verb(segment)
     found = {flag for flag in flags(segment) if not _COUNT_FLAG.fullmatch(flag)}
     if verb == "log":
@@ -357,15 +358,12 @@ def _lists_rows(segment: Segment) -> bool:
     return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
 
 
+# Whether this is Python code in the command itself that can start no other process.
+#
+# ``speech`` reads such code for print calls, so its own output is known.
 def _only_computes(segment: Segment) -> bool:
-    """Whether this is Python code in the command itself that can start no other process.
-
-    ``speech`` reads such code for print calls, so its own output is known.
-    """
-    argv = segment.argv
-    code = segment.heredoc or (argv[2] if argv[1:2] == ["-c"] and len(argv) > 2 else "")
     python = segment.program.startswith("python")
-    return python and bool(code) and _is_plain_code(code)
+    return python and bool(segment.script) and _is_plain_code(segment.script)
 
 
 def _is_plain_code(code: str) -> bool:
@@ -390,39 +388,38 @@ def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
     return any(word in verbs for word in head[:2])
 
 
+# Whether the segment starts a test runner.
 def is_test(segment: Segment) -> bool:
-    """Whether the segment starts a test runner."""
     return segment.program in _TEST_PROGRAMS or _verb_match(segment, _TEST_VERBS)
 
 
+# Whether the segment starts a build.
 def is_build(segment: Segment) -> bool:
-    """Whether the segment starts a build."""
     if is_dry_run(segment) or (segment.program == "make" and "-n" in segment.argv):
         return False
     if segment.program == "cmake":
         return "--build" in segment.argv
-    if segment.program == "make" and len(segment.argv) == 1:
-        return True
-    return segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
+    named = segment.program in _BUILD_PROGRAMS or segment.argv[-1:] == ["make"]
+    return named or _verb_match(segment, _BUILD_VERBS)
 
 
+# Whether the segment starts a deploy.
 def is_deploy(segment: Segment) -> bool:
-    """Whether the segment starts a deploy."""
     named = segment.program.startswith("deploy.")
     return (named or _verb_match(segment, _DEPLOY_VERBS)) and not is_dry_run(segment)
 
 
+# Whether the segment lists check runs once. ``--watch`` repeats the list.
 def lists_checks(segment: Segment) -> bool:
-    """Whether the segment lists check runs once. ``--watch`` repeats the list."""
     listed = segment.program == "gh" and segment.argv[1:3] == ["pr", "checks"]
     return (listed or segment.program == "get_pr_checks.py") and "--watch" not in flags(segment)
 
 
+# Whether every flag of a check list is known to hide no row.
 def lists_all_checks(segment: Segment) -> bool:
-    """Whether every flag of a check list is known to hide no row."""
     return flags(segment) <= _WHOLE_LIST | _REQUIRED_ONLY
 
 
+# Whether the segment lists only the required check runs.
 def lists_required_checks(segment: Segment) -> bool:
-    """Whether the segment lists only the required check runs."""
     return bool(flags(segment) & _REQUIRED_ONLY)

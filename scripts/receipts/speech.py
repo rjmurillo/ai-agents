@@ -7,10 +7,12 @@ means that nobody can tell the command's own words from other output.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
 
-from .shell import Segment
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from .shell import Segment
 
 _MAX_CHARS = 20_000
 _MAX_PATTERNS = 100
@@ -26,25 +28,23 @@ _UNQUOTED_HEREDOC = re.compile(r"<<-?[ \t]{0,9}\w")
 _FACT = re.compile(r"\d|://|pass|succe|merged|deploy|publish", re.IGNORECASE)
 
 
-@dataclass(frozen=True, slots=True)
-class Speech:
+class Speech(NamedTuple):
     """The lines a command can repeat: whole lines, and patterns for lines with a value."""
 
     lines: frozenset[str] = frozenset()
     patterns: tuple[re.Pattern[str], ...] = ()
     states_a_fact: bool = False
 
+    # Whether ``row`` can be one of these lines.
     def holds(self, row: str) -> bool:
-        """Whether ``row`` can be one of these lines."""
         text = row.strip()
         return text in self.lines or any(p.fullmatch(text) for p in self.patterns)
 
 
+# The printed lines of ``text``. ``None`` when a line can be anything.
+#
+# An exit status matches a short number. Any other value matches the rest of its line.
 def _speech(text: str) -> Speech | None:
-    """The printed lines of ``text``. ``None`` when a line can be anything.
-
-    An exit status matches a short number. Any other value matches the rest of its line.
-    """
     known = _EXIT_STATUS.sub("\0", text.replace("\\n", "\n"))
     whole: set[str] = set()
     patterns: list[re.Pattern[str]] = []
@@ -69,12 +69,11 @@ def _heredoc(text: str, command: str) -> Speech | None:
     return Speech(lines, (), bool(_FACT.search(text)))
 
 
+# The lines of its own words that ``segment`` can print.
 def spoken(segment: Segment, command: str) -> Speech | None:
-    """The lines of its own words that ``segment`` can print."""
     argv = segment.argv
-    inline = argv[2] if len(argv) > 2 and argv[1] in {"-c", "-e", "-p"} else ""
-    if segment.program.startswith(_INTERPRETERS) and (inline or segment.heredoc):
-        return None if _PRINTS.search(inline or segment.heredoc) else Speech()
+    if segment.program.startswith(_INTERPRETERS) and segment.script:
+        return None if _PRINTS.search(segment.script) else Speech()
     if segment.program not in {"echo", "printf"} and not segment.heredoc:
         return Speech()
     if len(segment.heredoc) + sum(map(len, argv)) > _MAX_CHARS:
@@ -84,12 +83,13 @@ def spoken(segment: Segment, command: str) -> Speech | None:
     if segment.program == "echo":
         flags = {word for word in argv[1:3] if word in {"-e", "-E", "-n", "-ne", "-en"}}
         return _speech(" ".join(argv[1 + len(flags) :])) if flags <= {"-e", "-E"} else None
-    whole = len(argv) == 2 and argv[1].endswith("\\n") and "%" not in argv[1]
-    return _speech(argv[1]) if whole else None
+    text, *rest = argv[1:] or [""]
+    whole = not rest and text.endswith("\\n") and "%" not in text
+    return _speech(text) if whole else None
 
 
+# The lines that several commands can repeat.
 def together(found: Iterable[Speech | None]) -> Speech | None:
-    """The lines that several commands can repeat."""
     lines: set[str] = set()
     patterns: list[re.Pattern[str]] = []
     fact = False
@@ -105,6 +105,6 @@ def together(found: Iterable[Speech | None]) -> Speech | None:
 _DEVICE = re.compile(r"/dev/(?:stdout|stderr|tty|null|fd/\d{1,3})|/proc/self/fd/\d{1,3}")
 
 
+# Whether the output of ``segment`` goes to a file and not to the reader.
 def to_a_file(segment: Segment) -> bool:
-    """Whether the output of ``segment`` goes to a file and not to the reader."""
     return any(not _DEVICE.fullmatch(target) for target in segment.targets)

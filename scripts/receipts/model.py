@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import NamedTuple, TypeAlias
+
+JsonValue: TypeAlias = "bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None"
+JsonObject: TypeAlias = "dict[str, JsonValue]"
+_MAX_DIGITS = 9
 
 KINDS = (
     "tests",
@@ -23,6 +25,12 @@ KINDS = (
 )
 
 
+# The whole number that a JSON value holds, or 0.
+def whole_number(value: JsonValue) -> int:
+    text = str(value)
+    return int(text) if text.isdecimal() and len(text) <= _MAX_DIGITS else 0
+
+
 class Verdict(StrEnum):
     """The three labels a stamp can carry."""
 
@@ -31,22 +39,21 @@ class Verdict(StrEnum):
     NO_RECEIPT = "no receipt"
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class ToolCall:
+class ToolCall(NamedTuple):
     """One completed tool call. A call with no completion record is not evidence.
 
-    ``index`` is the call's 1-based position in the session, which is also the
+    ``number`` is the call's 1-based position in the session, which is also the
     order that freshness uses. ``changed`` holds the paths that the harness
     recorded as changed by this call.
     """
 
     call_id: str
     name: str
-    args: Mapping[str, Any]
+    args: JsonObject
     output: str
     exit_code: int | None = None
     success: bool = True
-    index: int = 0
+    number: int = 0
     turn: int = 0
     cwd: str = ""
     changed: tuple[str, ...] = ()
@@ -62,26 +69,23 @@ class ToolCall:
         return value if isinstance(value, str) else ""
 
 
-@dataclass(frozen=True, slots=True)
-class Turn:
+class Turn(NamedTuple):
     """One main-thread turn: its completed calls and the text after the last one."""
 
-    index: int
+    number: int
     calls: tuple[ToolCall, ...] = ()
     reply: str = ""
     open_call: bool = False
 
 
-@dataclass(frozen=True, slots=True)
-class Session:
+class Session(NamedTuple):
     """Every turn of one transcript, plus the directories the session worked in."""
 
     turns: tuple[Turn, ...]
     directories: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class Values:
+class Values(NamedTuple):
     """The normalized values of one claim. REQ-050 "Normalized claim values"."""
 
     counts: tuple[tuple[str, int], ...] = ()
@@ -89,41 +93,34 @@ class Values:
     urls: tuple[str, ...] = ()
     paths: tuple[str, ...] = ()
     refs: tuple[int, ...] = ()
-    flags: frozenset[str] = field(default_factory=frozenset)
+    flags: frozenset[str] = frozenset()
 
-    def count(self, name: str) -> int | None:
-        """The parsed count called ``name``, or ``None``."""
+    # The parsed count called ``name``, or ``None``.
+    def counted(self, name: str) -> int | None:
         return dict(self.counts).get(name)
 
 
-@dataclass(frozen=True, slots=True)
-class Claim:
+class Claim(NamedTuple):
     """One checkable statement. ``clause`` is the part of the reply it stands in."""
 
     kind: str
     text: str
     span: tuple[int, int]
-    values: Values = field(default_factory=Values)
+    values: Values = Values()
     clause: str = ""
 
 
-@dataclass(frozen=True, slots=True)
-class Receipt:
+class Receipt(NamedTuple):
     """The call that a stamp cites."""
 
-    index: int
+    number: int
     tool: str
 
 
-@dataclass(frozen=True, slots=True)
-class Stamp:
+class Stamp(NamedTuple):
     """The verdict on one claim. ``why`` is a fixed phrase, never tool output."""
 
     claim: Claim
     verdict: Verdict
     receipt: Receipt | None
     why: str
-
-    def __post_init__(self) -> None:
-        if self.verdict is not Verdict.NO_RECEIPT and self.receipt is None:
-            raise ValueError(f"a {self.verdict} stamp needs a receipt")

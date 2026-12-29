@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.receipts.shell import parse, resolve
+from tests.lib.expectations import expect, expect_equal
 
 
 @pytest.mark.parametrize(
@@ -30,7 +31,7 @@ from scripts.receipts.shell import parse, resolve
     ],
 )
 def test_programs(command: str, programs: list[str]) -> None:
-    assert [segment.program for segment in parse(command)] == programs
+    expect_equal([segment.program for segment in parse(command)], programs)
 
 
 @pytest.mark.parametrize(
@@ -46,30 +47,33 @@ def test_programs(command: str, programs: list[str]) -> None:
     ],
 )
 def test_redirect_targets(command: str, targets: list[str]) -> None:
-    assert [target for segment in parse(command) for target in segment.targets] == targets
+    expect_equal([target for segment in parse(command) for target in segment.targets], targets)
 
 
 def test_cd_moves_the_later_segments() -> None:
-    assert [segment.cwd for segment in parse("a; cd sub && b; cd /x; c", "/r")] == [
-        "/r",
-        "/r",
-        "/r/sub",
-        "/r/sub",
-        "/x",
-    ]
+    expect_equal(
+        [segment.cwd for segment in parse("a; cd sub && b; cd /x; c", "/r")],
+        [
+            "/r",
+            "/r",
+            "/r/sub",
+            "/r/sub",
+            "/x",
+        ],
+    )
 
 
 def test_heredoc_text_belongs_to_its_command() -> None:
     (segment,) = parse("python3 - <<'EOF'\nprint(1)\nEOF")
 
-    assert segment.heredoc == "print(1)\n"
+    expect_equal(segment.heredoc, "print(1)\n")
 
 
 @pytest.mark.parametrize(
     "command", ["echo 'open", 'echo "open', "echo $(open", "cat <<EOF\nx", "a \\"]
 )
 def test_an_unfinished_command_still_parses(command: str) -> None:
-    assert parse(command)
+    expect(parse(command), "no segment parsed")
 
 
 @pytest.mark.parametrize(
@@ -86,4 +90,4 @@ def test_an_unfinished_command_still_parses(command: str) -> None:
     ],
 )
 def test_resolve(path: str, cwd: str, expected: str) -> None:
-    assert resolve(path, cwd) == expected
+    expect_equal(resolve(path, cwd), expected)

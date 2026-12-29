@@ -7,8 +7,10 @@ reads the whole line slow, so it is left out too.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 MAX_REPLY_CHARS = 100_000
 MAX_LINE_CHARS = 5_000
@@ -18,8 +20,7 @@ _SENTENCE_END = re.compile(r"(?<=[.!?;])[*_`\")]{0,4}[ \t]{1,8}")
 _CLAUSE_END = re.compile(r",[ \t]{1,4}(?!\d)|[ \t](?:but|while|although|because|since|which)[ \t]")
 
 
-@dataclass(frozen=True, slots=True)
-class Clause:
+class Clause(NamedTuple):
     """One clause, its offset in the reply, and the sentence or row it stands in."""
 
     text: str
@@ -47,9 +48,8 @@ def _pieces(text: str, start: int, pattern: re.Pattern[str]) -> Iterator[tuple[i
     yield start + position, text[position:]
 
 
-def clauses(reply: str) -> list[Clause]:
-    """Every clause of ``reply``, in reading order."""
-    found: list[Clause] = []
+# Every clause of ``reply``, in reading order.
+def clauses(reply: str) -> Iterator[Clause]:
     for line_start, line in _lines(reply):
         row = line.lstrip().startswith("|")
         cells = _pieces(line, line_start, _CELL) if row else iter([(line_start, line)])
@@ -57,8 +57,7 @@ def clauses(reply: str) -> list[Clause]:
             for sentence_start, sentence in _pieces(cell, cell_start, _SENTENCE_END):
                 for start, text in _pieces(sentence, sentence_start, _CLAUSE_END):
                     if text.strip():
-                        found.append(Clause(text, start, sentence, line))
-    return found
+                        yield Clause(text, start, sentence, line)
 
 
 _CELL = re.compile(r"\|")
