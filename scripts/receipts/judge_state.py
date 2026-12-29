@@ -119,7 +119,7 @@ def judge_merged(claim: Claim, ledger: Ledger) -> Stamp:
     mention = re.compile(rf"(?<!\d){ref}(?!\d)")
     mentioned = False
     for item in ledger.newest(whole_session=True):
-        states = [state for state in item.pulls if state.number == ref]
+        states = [s for s in item.pulls if s.number == ref and s.state != "ENDED"]
         if any(state.state == "MERGED" for state in states):
             shown = [sha for state in states for sha in state.shas]
             wanted = claim.values.shas

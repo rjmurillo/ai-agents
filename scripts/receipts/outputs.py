@@ -276,7 +276,8 @@ def _number(node: JsonObject) -> int:
     return named or (int(match.group(1)) if match else 0)
 
 
-# REST calls a merged pull request "closed" too, so that word alone settles nothing.
+# REST calls a merged pull request "closed" too, so that word alone gives "ENDED":
+# not open, and maybe merged.
 def _state(node: JsonObject) -> str:
     match node:
         case {"merged": True | "true"}:
@@ -288,7 +289,7 @@ def _state(node: JsonObject) -> str:
         case {"state": "closed", "merged_at": None}:
             return "CLOSED"
         case {"state": "closed"}:
-            return ""
+            return "ENDED"
     value = node.get("state", node.get("State"))
     known = value.upper() if isinstance(value, str) else ""
     return known if known in {"OPEN", "CLOSED", "MERGED", "PENDING"} else ""

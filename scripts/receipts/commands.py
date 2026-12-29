@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import re
 from typing import TYPE_CHECKING
 
@@ -208,28 +207,6 @@ _QUIET = {
     "wc",
     "}",
 }
-# Modules that start no process and load no other code.
-_PLAIN_MODULES = {
-    "__future__",
-    "ast",
-    "collections",
-    "csv",
-    "datetime",
-    "difflib",
-    "functools",
-    "hashlib",
-    "itertools",
-    "json",
-    "math",
-    "pathlib",
-    "re",
-    "string",
-    "sys",
-    "textwrap",
-    "tomllib",
-    "yaml",
-}
-_LOADS_CODE = {"__import__", "compile", "eval", "exec", "modules", "os"}
 _ANY_GIT = {"--no-pager", "-C", "-c"}
 _FILE_ROWS = {"--name-only", "--name-status", "--numstat", "--quiet", "--shortstat", "--stat"}
 _DIFF_FLAGS = _ANY_GIT | _FILE_ROWS | {"--cached", "--exit-code", "--staged"}
@@ -346,7 +323,7 @@ def has_pattern_flag(segment: Segment) -> bool:
 def shows_no_result(segment: Segment) -> bool:
     quiet_git = git_verb(segment) in _QUIET_GIT or _lists_rows(segment)
     known = not segment.argv or segment.program in _QUIET | SHOWS_FILES
-    return known or quiet_git or _only_computes(segment)
+    return known or quiet_git
 
 
 # Whether a ``git log`` or ``git diff`` prints one short row for a commit or a file.
@@ -356,30 +333,6 @@ def _lists_rows(segment: Segment) -> bool:
     if verb == "log":
         return "--oneline" in found and found <= _LOG_FLAGS
     return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
-
-
-# Whether this is Python code in the command itself that can start no other process.
-#
-# ``speech`` reads such code for print calls, so its own output is known.
-def _only_computes(segment: Segment) -> bool:
-    python = segment.program.startswith("python")
-    return python and bool(segment.script) and _is_plain_code(segment.script)
-
-
-def _is_plain_code(code: str) -> bool:
-    try:
-        nodes = list(ast.walk(ast.parse(code)))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return False
-    used: set[str] = set()
-    for node in nodes:
-        if isinstance(node, ast.Import):
-            used.update(name.name.split(".")[0] for name in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            used.add((node.module or "").split(".")[0])
-    named = {node.id for node in nodes if isinstance(node, ast.Name)}
-    named |= {node.attr for node in nodes if isinstance(node, ast.Attribute)}
-    return used <= _PLAIN_MODULES and not named & _LOADS_CODE
 
 
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:
