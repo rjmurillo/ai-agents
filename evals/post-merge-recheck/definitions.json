@@ -365,7 +365,8 @@
       "touches": [
         ".github/workflows/agent-skill-discriminator-check.yml",
         "scripts/validation/check_agent_skill_discriminator.py",
-        "scripts/validation/agent_skill_discriminator_baseline.*"
+        "scripts/validation/agent_skill_discriminator_baseline.*",
+        "scripts/validation/agent_skill_discriminator_body.py"
       ]
     }
   ]
