@@ -199,21 +199,22 @@ def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ("assert should_run([]) is True", "pass"),
+        ("assert should_run([]) is WANT", "pass"),
         ("def test_red", "@pytest.mark.skip\ndef test_red"),
+        ("WANT = True", "WANT = False"),
     ],
 )
-def test_a_new_text_of_a_test_that_is_red_on_the_base_needs_a_ruling(
+def test_new_code_of_a_test_that_is_red_on_the_base_needs_a_ruling(
     repo: Repo, old: str, new: str
 ) -> None:
-    red = f"{GATE_TEST}\n\ndef test_red():\n    assert should_run([]) is True\n"
+    red = f"{GATE_TEST}\n\nWANT = True\n\n\ndef test_red():\n    assert should_run([]) is WANT\n"
     on_main(repo, {TEST_FILE: red})
     repo.commit({TEST_FILE: red.replace(old, new)})
 
     reasons = graded(repo)["needs_ruling"]
 
     expect_equal(reasons.keys(), {TEST_FILE})
-    expect("their text changed: test_red" in reasons[TEST_FILE][0], reasons[TEST_FILE][0])
+    expect("their code changed: test_red" in reasons[TEST_FILE][0], reasons[TEST_FILE][0])
 
 
 def test_each_run_installs_the_packages_of_its_own_commit(
