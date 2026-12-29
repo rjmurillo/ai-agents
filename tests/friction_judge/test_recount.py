@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, override
 
@@ -437,15 +438,57 @@ def test_a_session_open_at_the_merge_counts_only_before_it(host: Host) -> None:
     expect_equal((seen["measurable"], seen["moved"]), (True, True))
 
 
-def test_a_run_created_before_the_merge_does_not_test_the_fix(host: Host) -> None:
+def _open_red_issue(host: Host) -> None:
     host.gh.add_runs(datetime.fromisoformat(CYCLE_START), "xxx")
     host.open_issue(host.found()[0])
     host.gh.runs.clear()
+
+
+def test_a_run_created_before_the_merge_does_not_test_the_fix(host: Host) -> None:
+    _open_red_issue(host)
     host.gh.add_runs(DAY, "xx.")
     host.gh.add_runs(MERGE - timedelta(minutes=5), "x")
-    host.gh.add_runs(MERGE + timedelta(minutes=5), "...")
+    host.gh.add_runs(MERGE + timedelta(minutes=5), "....")
     seen = host.compare(RED, MERGE)
-    expect_equal((seen["after"]["failed_runs"], seen["after"]["total_runs"]), (0, 3))
+    old, new = seen["before"], seen["after"]
+    expect_equal((old["failed_runs"], old["total_runs"]), (3, 4))
+    expect_equal((new["failed_runs"], new["total_runs"], seen["moved"]), (0, 4, True))
+
+
+def test_a_rerun_after_the_merge_stays_a_run_from_before_it(host: Host) -> None:
+    _open_red_issue(host)
+    host.gh.add_runs(MERGE - timedelta(hours=6), "xxx..")
+    host.gh.add_runs(MERGE, "...")
+    for run in host.gh.runs[3:5]:
+        run["updated_at"] = iso_z(MERGE + timedelta(hours=1))
+    seen = host.compare(RED, MERGE)
+    expect_equal((seen["before"]["total_runs"], seen["measurable"]), (5, False))
+
+
+def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None:
+    host.sessions("a", DAY, "xxx..")
+    stamp = iso_z(MERGE + timedelta(hours=1))
+    row = {"type": "user", "timestamp": stamp, "message": {"content": "start"}}
+    for index in range(5):
+        (host.folder / f"b{index}.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads all")
+def test_an_unreadable_project_leaves_the_count_and_says_why(host: Host) -> None:
+    host.sessions("new", datetime.fromisoformat(CYCLE_START), "xxxxx")
+    body = host.open_issue(host.found()[0])
+    readable = host.folder.with_name(f"{host.folder.name}-2")
+    readable.mkdir()
+    (host.folder / "new00.jsonl").rename(readable / "new00.jsonl")
+    host.folder.chmod(0)
+    try:
+        plan = host.file([])
+    finally:
+        host.folder.chmod(0o700)
+    expect_equal(host.gh.issues[OPEN_ISSUE]["body"], body)
+    expect("transcripts unavailable" in plan["not_updated"][KEY], str(plan["not_updated"]))
 
 
 def test_the_report_agrees_with_the_issue(host: Host) -> None:

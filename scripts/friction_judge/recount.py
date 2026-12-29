@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 _WORKFLOW_PATH = re.compile(
     r"^codebase: (\.github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml)$", re.MULTILINE
 )
+_NO_END = "9999-12-31T00:00:00Z"
 
 
 class SourceError(RuntimeError):
@@ -226,10 +227,14 @@ def _session_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool)
 
 
 def _action_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool) -> list[_Run]:
-    rows = _workflow_runs(host, _workflow_path(host, key), window)
+    # A run tests the code of the moment it was created. The completion time can move past
+    # the end: a rerun keeps the run and changes it.
+    start, end = window
+    rows = _workflow_runs(host, _workflow_path(host, key), (start, _NO_END))
+    rows = [row for row in rows if row["created_at"] < end]
     if whole:
-        rows = [row for row in rows if row["created_at"] >= window[0]]
-    rows.sort(key=lambda row: (actions.completed_at(row), str(row["id"])))
+        rows = [row for row in rows if row["created_at"] >= start]
+    rows.sort(key=lambda row: (row["created_at"], str(row["id"])))
     return [_Run(str(row["id"]), row["conclusion"] != "success") for row in rows]
 
 
