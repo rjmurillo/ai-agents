@@ -219,7 +219,7 @@ def test_new_code_of_a_test_that_is_red_on_the_base_needs_a_ruling(
 
 def test_a_helper_of_a_test_that_is_red_on_the_base_needs_a_ruling(repo: Repo) -> None:
     near, far = "tests/helpers.py", "tests/deep.py"
-    red = "from tests.helpers import want\n\n\ndef test_red():\n    assert want() is True\n"
+    red = "# deep\nfrom tests.helpers import want\n\n\ndef test_red():\n    assert want() is True\n"
     texts = {near: "from tests import deep\n\n\ndef want():\n    return deep.LOW\n"}
     on_main(repo, {**texts, far: "LOW = False\n", TEST_FILE: f"{GATE_TEST}\n\n{red}"})
     repo.commit({near: f"import json\n{texts[near]}", far: "LOW = 1\n"})

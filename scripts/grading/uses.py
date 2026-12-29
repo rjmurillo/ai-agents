@@ -159,13 +159,25 @@ def code_of(source: str, test: str) -> list[str]:
     return reach(source, test.split("::"))[0]
 
 
+def modules_of(source: str) -> set[str]:
+    """
+    Returns:
+        The last part of each name that an import statement of a file can stand for as a module.
+    """
+    tree = ast.walk(ast.parse(source.removeprefix("\ufeff")))
+    imports = [item for item in tree if isinstance(item, ast.Import | ast.ImportFrom)]
+    names = {getattr(item, "module", None) or "" for item in imports}
+    names |= {part.name for item in imports for part in item.names}
+    return {name.rpartition(".")[2] for name in names}
+
+
 def helper_acts(source: str, test: str, old: str, new: str) -> bool:
     """
     Returns:
         Whether the edit of a helper can act on a test in another file. A name counts wherever
-        the test has it from. A new line that the file of the test has too, such as the same
-        import, changes nothing for it.
+        the test has it from. A new import that the file of the test has too changes nothing.
     """
     code, names = reach(source, test.split("::"))
     before, after = reach(old, names)[0], reach(new, names)[0]
-    return before != [item for item in after if item in before or item not in code]
+    same = {item for item in code if item.startswith("Import")} - set(before)
+    return before != [item for item in after if item not in same]

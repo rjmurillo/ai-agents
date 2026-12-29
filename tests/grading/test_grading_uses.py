@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts.grading.uses import code_of, helper_acts
+from scripts.grading.uses import code_of, helper_acts, modules_of
 from tests.lib.expectations import expect, expect_equal
 
 SOURCE = """\
@@ -217,14 +217,21 @@ class Tool:
         ("import pytest", "import json\nimport pytest", False),
         ("import pytest", "import pytest\nfrom tests import json", True),
         ("class", "def more():\n    pass\n\n\nclass", False),
+        ("class", "SIZE = 1\n\n\nclass", True),
     ],
 )
 def test_an_edit_of_a_helper_counts_when_the_test_can_reach_it(
     old: str, new: str, *, acts: bool
 ) -> None:
     source = (
-        "import json\nfrom tests.helpers import Tool, _given\n\n\n"
-        "def test_a(given):\n    assert Tool().test_drive() == json.dumps(given)\n"
+        "import json\nfrom tests.helpers import Tool, _given\n\nSIZE = 1\n\n\n"
+        "def test_a(given):\n    assert Tool().test_drive() == json.dumps([given, SIZE])\n"
     )
 
     expect_equal(helper_acts(source, "test_a", HELPER, HELPER.replace(old, new)), acts)
+
+
+def test_only_an_import_names_a_module() -> None:
+    source = "# far\nimport a.b\nfrom . import near\nfrom .c import d as e\n\nfar.x\n"
+
+    expect_equal(modules_of(source), {"", "b", "near", "c", "d"})

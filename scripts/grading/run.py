@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.grading.files import make_plan, module_name, show
 from scripts.grading.tree import check_out, clean_env, graded_commit, own_clone, set_up
-from scripts.grading.uses import code_of, helper_acts
+from scripts.grading.uses import code_of, helper_acts, modules_of
 from scripts.oneshot_cases.grade import is_report, read_testcases, smoke_report
 from scripts.recheck.tools import Done, run_process, tail
 
@@ -285,7 +285,7 @@ def blame_unseen(repo: Path, pair: Pair, plan: Plan, found: Comparison) -> None:
                 changed = [
                     name for name in unseen[file] if code_of(old, name) != code_of(new, name)
                 ]
-            elif re.search(rf"\b{re.escape(module_name(path))}\b", base):
+            elif module_name(path) in modules_of(base):
                 changed = [name for name in unseen[file] if helper_acts(base, name, old, new)]
             else:
                 # The tests reach it through a third file, so its names say nothing.
