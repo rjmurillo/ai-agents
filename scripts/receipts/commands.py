@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 
 from .shell import Segment
@@ -118,7 +119,18 @@ TEXT_PROGRAMS = {
 }
 
 TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
-SHOWS_FILES = {"cat", "head", "tail", "less", "more", "tac", "zcat"} | TAKES_PATTERN
+SHOWS_FILES = TAKES_PATTERN | {
+    "cat",
+    "cut",
+    "head",
+    "less",
+    "more",
+    "sort",
+    "tac",
+    "tail",
+    "uniq",
+    "zcat",
+}
 _PRINTS_IDS = {
     "log",
     "show",
@@ -155,7 +167,6 @@ _QUIET = {
     "cmp",
     "command",
     "cp",
-    "cut",
     "date",
     "df",
     "done",
@@ -182,8 +193,6 @@ _QUIET = {
     "ruff",
     "set",
     "sleep",
-    "source",
-    "sort",
     "tee",
     "test",
     "touch",
@@ -191,15 +200,60 @@ _QUIET = {
     "trash",
     "true",
     "ulimit",
-    "uniq",
     "unset",
     "uptime",
     "wait",
     "wc",
     "}",
 }
-_STARTS_PROCESS = re.compile(r"subprocess|\bos\.|\bpty\b|\bexec|\beval|import_module|runpy")
-_ONE_LINE_ROWS = {"--oneline", "--stat", "--shortstat", "--name-only", "--name-status", "--quiet"}
+# Modules that start no process and load no other code.
+_PLAIN_MODULES = {
+    "__future__",
+    "ast",
+    "collections",
+    "csv",
+    "datetime",
+    "difflib",
+    "functools",
+    "hashlib",
+    "itertools",
+    "json",
+    "math",
+    "pathlib",
+    "re",
+    "string",
+    "sys",
+    "textwrap",
+    "tomllib",
+    "yaml",
+}
+_LOADS_CODE = {"__import__", "compile", "eval", "exec", "modules", "os"}
+_ANY_GIT = {"--no-pager", "-C", "-c"}
+_FILE_ROWS = {"--name-only", "--name-status", "--numstat", "--quiet", "--shortstat", "--stat"}
+_DIFF_FLAGS = _ANY_GIT | _FILE_ROWS | {"--cached", "--exit-code", "--staged"}
+_LOG_FLAGS = _ANY_GIT | {
+    "--abbrev-commit",
+    "--after",
+    "--all",
+    "--author",
+    "--before",
+    "--date",
+    "--decorate",
+    "--first-parent",
+    "--graph",
+    "--grep",
+    "--max-count",
+    "--merges",
+    "--no-color",
+    "--no-decorate",
+    "--no-merges",
+    "--oneline",
+    "--reverse",
+    "--since",
+    "--until",
+    "-n",
+}
+_COUNT_FLAG = re.compile(r"-n?\d{1,6}")
 _QUIET_GIT = {
     "add",
     "apply",
@@ -289,22 +343,45 @@ def has_pattern_flag(segment: Segment) -> bool:
 
 def shows_no_result(segment: Segment) -> bool:
     """Whether the segment prints no result line, or only one from its input or its files."""
-    verb = git_verb(segment)
-    listed = verb in {"diff", "log"} and bool(flags(segment) & _ONE_LINE_ROWS)
-    if not segment.argv or listed or verb in _QUIET_GIT:
+    if not segment.argv or git_verb(segment) in _QUIET_GIT or _lists_rows(segment):
         return True
     return segment.program in _QUIET | SHOWS_FILES or _only_computes(segment)
 
 
+def _lists_rows(segment: Segment) -> bool:
+    """Whether a ``git log`` or ``git diff`` prints one short row for a commit or a file."""
+    verb = git_verb(segment)
+    found = {flag for flag in flags(segment) if not _COUNT_FLAG.fullmatch(flag)}
+    if verb == "log":
+        return "--oneline" in found and found <= _LOG_FLAGS
+    return verb == "diff" and bool(found & _FILE_ROWS) and found <= _DIFF_FLAGS
+
+
 def _only_computes(segment: Segment) -> bool:
-    """Whether this is Python code in the command itself that starts no other process.
+    """Whether this is Python code in the command itself that can start no other process.
 
     ``speech`` reads such code for print calls, so its own output is known.
     """
     argv = segment.argv
     code = segment.heredoc or (argv[2] if argv[1:2] == ["-c"] and len(argv) > 2 else "")
     python = segment.program.startswith("python")
-    return python and bool(code) and _STARTS_PROCESS.search(code) is None
+    return python and bool(code) and _is_plain_code(code)
+
+
+def _is_plain_code(code: str) -> bool:
+    try:
+        nodes = list(ast.walk(ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    used: set[str] = set()
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            used.update(name.name.split(".")[0] for name in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            used.add((node.module or "").split(".")[0])
+    named = {node.id for node in nodes if isinstance(node, ast.Name)}
+    named |= {node.attr for node in nodes if isinstance(node, ast.Attribute)}
+    return used <= _PLAIN_MODULES and not named & _LOADS_CODE
 
 
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:

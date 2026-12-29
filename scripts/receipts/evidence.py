@@ -253,8 +253,12 @@ def log_paths(segment: shell.Segment) -> set[str]:
     """The file paths that a segment reads as text, made absolute."""
     if segment.program not in commands.TEXT_PROGRAMS:
         return set()
-    words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
+    words = [*_operands(segment), *segment.sources]
     return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}
+
+
+def _operands(segment: shell.Segment) -> list[str]:
+    return [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
 
 
 def _targets(segment: shell.Segment) -> list[str]:
@@ -265,11 +269,11 @@ def _targets(segment: shell.Segment) -> list[str]:
 
 def _shown_by(segment: shell.Segment) -> set[str]:
     """The files whose text the segment prints. An unknown path stays as written."""
-    if segment.program not in commands.SHOWS_FILES:
-        return set()
-    words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
+    words = _operands(segment) if segment.program in commands.SHOWS_FILES else []
     if segment.program in commands.TAKES_PATTERN and not commands.has_pattern_flag(segment):
         words = words[1:]
+    if segment.program != "wc":
+        words += [word for word in segment.sources if word != "/dev/null"]
     return {shell.resolve(word, segment.cwd) or word for word in words}
 
 

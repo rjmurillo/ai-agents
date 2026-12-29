@@ -20,12 +20,14 @@ _MAX_CHECKS = 2_000
 _ANSI = re.compile(r"\x1b\[[0-9;]{0,20}[A-Za-z]")
 _COUNT_WORD = re.compile(r"\b(\d{1,7}) (passed|failed|errors?|skipped|passing|failing)\b")
 _PYTEST_END = re.compile(
-    r"\b(?:passed|failed|errors?|skipped|warnings?)\b[^\n]{0,60}? in \d{1,6}\.\d\ds\b"
+    r"(?:={1,200} )?\d{1,7} [a-z]{1,12}(?: [a-z]{1,12})?"
+    r"(?:, \d{1,7} [a-z]{1,12}(?: [a-z]{1,12})?){0,12} in \d{1,6}\.\d\ds\b"
 )
 _JEST = re.compile(r"[ \t]{0,12}Tests:?[ \t]{1,12}\d")
 _MOCHA = re.compile(r"[ \t]{0,12}(\d{1,7}) passing \(\d")
 _MOCHA_FAIL = re.compile(r"[ \t]{0,12}(\d{1,7}) failing\b")
 _CARGO = re.compile(r"test result: (?:ok|FAILED)\. ")
+_KEYED_ROW = re.compile(r"[ \t]{0,12}(?:(?:Passed|Failed|Skipped)!|Tests Passed:)")
 _KEYED = re.compile(r"\b(Passed|Failed|Skipped): {1,12}(\d{1,7})\b")
 _NODE = re.compile(r"[#\u2139] (pass|fail|skipped) (\d{1,7})$")
 _UNITTEST = re.compile(r"Ran (\d{1,7}) tests? in \d")
@@ -126,10 +128,10 @@ def _tally(pairs: list[tuple[str, str]]) -> TestTotal:
 
 def _line_total(line: str) -> TestTotal | None:
     """The total on a line that holds a whole summary."""
-    if _PYTEST_END.search(line) or _JEST.match(line):
+    if _PYTEST_END.match(line) or _JEST.match(line):
         pairs = [(word, number) for number, word in _COUNT_WORD.findall(line)]
         return _tally(pairs) if pairs else None
-    if "Passed:" in line and "Failed:" in line:
+    if _KEYED_ROW.match(line) and "Passed:" in line and "Failed:" in line:
         return _tally(_KEYED.findall(line))
     return None
 

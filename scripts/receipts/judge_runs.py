@@ -11,9 +11,7 @@ from .evidence import Evidence
 from .ledger import Ledger, contradicted, no_receipt, proven
 from .model import Claim, Stamp
 
-_BUILD_DONE = re.compile(
-    r"\bBuild succeeded\b|\bcompiled successfully\b|\bbuilt in \d|^ {0,8}Finished `", re.IGNORECASE
-)
+_BUILD_DONE = re.compile(r"\bBuild succeeded\b|\bbuilt in \d|^ {0,8}Finished `", re.IGNORECASE)
 _DEPLOY_DONE = re.compile(
     r"\bDeployed\b|\bCurrent Version ID\b|\bsuccessfully rolled out\b"
     r"|\bdeploy(?:ment)? (?:is )?(?:complete|completed|succeeded|successful)\b",
@@ -93,7 +91,9 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
-    if any(_shows_no_total(item) for item in ledger.current if item.index > run.shown.index):
+    ran = {r.ran.index for r in runs}
+    unread = [i for i in ledger.current if i.test_segments and i.index not in ran]
+    if any(item.index > run.shown.index for item in unread):
         return no_receipt(claim, "a later test run shows no total")
     if run.total.failed and not claim.values.count("failed"):
         return _failing(claim, ledger, run)
@@ -145,11 +145,6 @@ def _claims_whole_suite(claim: Claim) -> bool:
     flags = claim.values.flags
     counted = claim.values.count("passed") is not None
     return "part" not in flags and ("full" in flags or ("all" in flags and not counted))
-
-
-def _shows_no_total(item: Evidence) -> bool:
-    """Whether this call ran tests and its result is unknown: no total here or in a log."""
-    return bool(item.test_segments) and not item.totals and not item.written_files
 
 
 @dataclass(frozen=True, slots=True)

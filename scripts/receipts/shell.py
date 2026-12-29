@@ -70,6 +70,7 @@ class Segment:
 
     words: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
     heredoc: str = ""
     before: str = ""
     after: str = ""
@@ -96,7 +97,7 @@ class _Lexer:
         self.current = Segment()
         self.word: list[str] = []
         self.in_word = False
-        self.redirect = False
+        self.sink = "words"
         self.heredocs: list[tuple[str, Segment]] = []
         self.nested: list[Segment] = []
 
@@ -115,13 +116,13 @@ class _Lexer:
             self._substitution(char)
         elif char == "#" and not self.in_word:
             self._comment()
-        elif char == "<" and self._heredoc():
-            pass
+        elif char == "<":
+            self._input()
         elif char in ">&0123456789" and self._redirection():
             pass
         elif char in "\n;|&":
             self._operator()
-        elif char in " \t\r()<":
+        elif char in " \t\r()":
             self._end_word()
             self.pos += 1
         else:
@@ -176,18 +177,18 @@ class _Lexer:
         end = self.text.find("\n", self.pos)
         self.pos = len(self.text) if end < 0 else end
 
-    def _heredoc(self) -> bool:
-        if self.text.startswith("<<<", self.pos):
-            self._end_word()
-            self.pos += 3
-            return True
-        match = _HEREDOC_OPEN.match(self.text, self.pos)
-        if match is None:
-            return False
+    def _input(self) -> None:
         self._end_word()
-        self.heredocs.append((match.group(2), self.current))
-        self.pos = match.end()
-        return True
+        match = _HEREDOC_OPEN.match(self.text, self.pos)
+        if self.text.startswith("<<<", self.pos):
+            self.pos += 3
+        elif match is not None:
+            self.heredocs.append((match.group(2), self.current))
+            self.pos = match.end()
+        else:
+            self.pos += 1
+            if self.text[self.pos : self.pos + 1] != "(":
+                self.sink = "sources"
 
     def _redirection(self) -> bool:
         if self.in_word and self.text[self.pos] != ">":
@@ -198,7 +199,8 @@ class _Lexer:
             return False
         self._end_word()
         self.pos = match.end()
-        self.redirect = not match.group().endswith(tuple("0123456789-"))
+        if not match.group().endswith(tuple("0123456789-")):
+            self.sink = "targets"
         return True
 
     def _digit_in_word(self) -> bool:
@@ -229,16 +231,15 @@ class _Lexer:
 
     def _end_word(self) -> None:
         if self.in_word:
-            word = "".join(self.word)
-            (self.current.targets if self.redirect else self.current.words).append(word)
-            self.redirect = False
+            getattr(self.current, self.sink).append("".join(self.word))
+            self.sink = "words"
         self.word = []
         self.in_word = False
 
     def _end_segment(self, operator: str) -> None:
         self._end_word()
-        self.redirect = False
-        if self.current.words or self.current.targets:
+        self.sink = "words"
+        if self.current.words or self.current.targets or self.current.sources:
             self.current.after = operator
             self.segments.append(self.current)
             self.current = Segment(before=operator)
