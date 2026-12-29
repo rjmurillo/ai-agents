@@ -8,7 +8,7 @@ from collections.abc import Iterable
 
 from . import shell
 from .commands import git_verb
-from .evidence import WRITE_TOOLS, Evidence, basename
+from .evidence import WRITE_TOOLS, Evidence
 
 EVERYTHING = "*"
 _TREE_VERBS = {
@@ -145,21 +145,29 @@ def _pairs(evidence: Evidence) -> list[tuple[str, str]]:
     return pairs
 
 
-def hides_failure(evidence: Evidence, failed: list[str]) -> bool:
-    """Whether this call skipped or deleted one of the ``failed`` tests."""
-    if not evidence.call.success:
-        return False
-    files = {basename(test_id.split("::", 1)[0]) for test_id in failed}
+def test_files(failed: list[str], cwd: str) -> set[str]:
+    """The paths that the files of ``failed`` can have. A runner names them from its own root."""
+    names = {test_id.split("::", 1)[0] for test_id in failed}
+    parts = cwd.split("/")
+    roots = ["/".join(parts[:count]) for count in range(len(parts), 2, -1)]
+    return {path for name in names for root in roots if (path := shell.resolve(name, root))}
+
+
+def hides_failure(evidence: Evidence, failed: list[str], files: set[str]) -> bool:
+    """Whether this call skipped or deleted one of the ``failed`` tests, which ``files`` hold.
+
+    A shell call can delete a file and still fail later, so only a refused edit is excluded.
+    """
     names = {name for name in map(_test_name, failed) if name}
     if evidence.call.name in WRITE_TOOLS:
-        touched = {basename(path) for path in _tool_paths(evidence)}
-        if not touched & files:
+        if not evidence.call.success or not set(_tool_paths(evidence)) & files:
             return False
         return any(_hides(old, new, names) for old, new in _pairs(evidence))
     for segment in evidence.segments:
-        removes = segment.program in {"rm", "trash"} or git_verb(segment) == "rm"
-        if removes and {basename(word) for word in segment.argv[1:]} & files:
-            return True
+        if segment.program in {"rm", "trash"} or git_verb(segment) == "rm":
+            removed = {shell.resolve(word, segment.cwd) for word in segment.argv[1:]}
+            if removed & files:
+                return True
     return False
 
 

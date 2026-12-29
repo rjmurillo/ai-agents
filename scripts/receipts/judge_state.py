@@ -100,7 +100,7 @@ def _pushed_sha(shas: tuple[str, ...], push: Push, item: Evidence, ledger: Ledge
     if push.shas:
         return any(same_sha(sha, other) for sha in shas for other in push.shas)
     made = [e.committed for e in ledger.current if e.index <= item.index and e.committed]
-    last = [sha for branch, sha in made[-1].items() if branch in push.refs] if made else []
+    last = [sha for branch, sha in made[-1].items() if branch in push.made] if made else []
     return any(same_sha(sha, other) for sha in shas for other in last)
 
 

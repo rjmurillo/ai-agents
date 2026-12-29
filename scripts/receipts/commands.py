@@ -117,6 +117,32 @@ TEXT_PROGRAMS = {
     "find",
 }
 
+TAKES_PATTERN = {"grep", "rg", "sed", "awk", "jq"}
+SHOWS_FILES = {"cat", "head", "tail", "less", "more", "tac", "zcat"} | TAKES_PATTERN
+_PRINTS_IDS = {
+    "log",
+    "show",
+    "rev-list",
+    "rev-parse",
+    "cat-file",
+    "ls-tree",
+    "ls-files",
+    "hash-object",
+    "write-tree",
+    "for-each-ref",
+    "diff-tree",
+    "merge-tree",
+    "mktree",
+    "count-objects",
+    "verify-pack",
+}
+_PRINTS_SUBJECTS = {"log", "show", "reflog", "branch", "reset", "checkout", "switch", "rev-list"}
+_DEFAULT_BRANCH = {"origin/main", "origin/master", "origin/HEAD"}
+_ONE_REF_FLAG = re.compile(
+    r"-\d{1,6}|-n\d{0,6}|-i|--(?:oneline|max-count|format|pretty|grep|since|after|until|before"
+    r"|author|first-parent|merges|no-merges|decorate|no-decorate|date|abbrev-commit|no-color)"
+)
+
 
 def git_verb(segment: Segment) -> str:
     """The git subcommand of a segment, or an empty string."""
@@ -151,6 +177,30 @@ def lists_commits(segment: Segment) -> bool:
         return False
     verb = git_verb(segment)
     return verb in _COMMIT_VERBS or (verb == "rev-parse" and ":" not in words)
+
+
+def lists_objects(segment: Segment) -> bool:
+    """Whether a git command prints IDs that can belong to a tree, a blob, or a tag."""
+    verb = git_verb(segment)
+    if verb == "ls-files" and not flags(segment) & {"-s", "--stage", "--format"}:
+        return False
+    return verb in _PRINTS_IDS and not lists_commits(segment)
+
+
+def lists_subjects(segment: Segment) -> bool:
+    """Whether a git command prints a SHA and the subject of its commit on one line."""
+    return git_verb(segment) in _PRINTS_SUBJECTS
+
+
+def logs_default_branch(segment: Segment) -> bool:
+    """Whether the segment is a ``git log`` of the remote default branch and of nothing else."""
+    words = segment.argv[1:]
+    if git_verb(segment) != "log" or not all(map(_ONE_REF_FLAG.fullmatch, flags(segment))):
+        return False
+    after_verb = words[words.index("log") + 1 :]
+    named = after_verb[: after_verb.index("--")] if "--" in after_verb else after_verb
+    refs = [word for word in named if not word.startswith("-") and not word.isdecimal()]
+    return len(refs) == 1 and refs[0].rsplit("..", 1)[-1] in _DEFAULT_BRANCH
 
 
 def _verb_match(segment: Segment, table: dict[str, set[str]]) -> bool:

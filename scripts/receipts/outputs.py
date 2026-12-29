@@ -95,12 +95,16 @@ class CheckRow:
 
 @dataclass(frozen=True, slots=True)
 class Push:
-    """The refs that one push moved, or the fact that the remote refused it."""
+    """The refs that one push moved, or the fact that the remote refused it.
+
+    ``made`` holds the local branches that the push created on the remote.
+    """
 
     shas: tuple[str, ...]
     refs: tuple[str, ...]
     refused: bool
     current: bool = False
+    made: tuple[str, ...] = ()
 
 
 def lines(output: str) -> list[str]:
@@ -167,16 +171,13 @@ def _unittest_totals(rows: list[str]) -> Iterator[TestTotal]:
                 yield TestTotal(max(int(match.group(1)) - failed - skipped, 0), failed, skipped)
 
 
-def test_totals(rows: list[str]) -> list[TestTotal]:
+def run_totals(rows: list[str]) -> list[TestTotal]:
     """Every test-run total in the output, in output order."""
     totals = [total for total in map(_line_total, rows) if total is not None]
     whole = (_cargo_total(rows), _node_total(rows), _mocha_total(rows))
     totals.extend(total for total in whole if total is not None)
     totals.extend(_unittest_totals(rows))
     return totals
-
-
-test_totals.__test__ = False  # type: ignore[attr-defined]
 
 
 def failed_tests(rows: list[str]) -> list[str]:
@@ -198,7 +199,9 @@ def push_result(rows: list[str]) -> Push | None:
     if not (ranges or new or refused or current):
         return None
     refs = [match.group(4) for match in ranges] + [match.group(2) for match in new]
-    return Push(tuple(match.group(2) for match in ranges), tuple(refs), refused, current)
+    shas = tuple(match.group(2) for match in ranges)
+    made = tuple(match.group(1) for match in new)
+    return Push(shas, tuple(refs), refused, current, made)
 
 
 def json_documents(output: str) -> list[Any]:
@@ -253,10 +256,12 @@ def placed_shas(rows: list[str], nodes: list[dict[str, Any]]) -> set[str]:
         if moved:
             found.update(moved.group(1, 2))
         found.update(_LABELED_SHA.findall(row))
-        subject = _ONE_LINE.match(row)
-        if subject:
-            found.add(subject.group(1))
     return found
+
+
+def subject_shas(rows: list[str]) -> set[str]:
+    """Short SHAs at the start of a line with a subject after them."""
+    return {match.group(1) for match in map(_ONE_LINE.match, rows) if match}
 
 
 def leading_shas(rows: list[str]) -> set[str]:

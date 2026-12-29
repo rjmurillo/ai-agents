@@ -22,6 +22,7 @@ from scripts.receipts import (
     read_session,
 )
 from scripts.receipts.claims import MAX_CLAIMS, find_claims
+from scripts.receipts.evidence import Evidence
 from scripts.receipts.shell import parse
 from scripts.receipts.text import MAX_LINE_CHARS
 from tests.receipts.transcripts import claude_records, copilot_records, lines
@@ -81,7 +82,7 @@ def test_each_pattern_reads_hostile_text_in_time(name: str) -> None:
 
 
 def _module_level_patterns(path: Path) -> int:
-    nodes = [ast.parse(path.read_text(encoding="utf-8"))]
+    nodes: list[ast.AST] = [ast.parse(path.read_text(encoding="utf-8"))]
     found = 0
     while nodes:
         node = nodes.pop()
@@ -191,6 +192,14 @@ def test_thousands_of_failing_totals_take_under_2_seconds() -> None:
     assert time.process_time() - start < 2.0
 
 
+def test_a_command_with_thousands_of_printed_values_gives_no_receipt() -> None:
+    call = {"run": 'pytest -q; echo "' + "b$\n" * 6000 + '"', "out": "1 passed in 1.00s\n" * 9000}
+    session = read_session(lines(claude_records([{"calls": [call], "reply": "1 test passed."}])))
+
+    assert Evidence(session.turns[0].calls[0]).rows == []
+    assert [s.verdict.value for s in judge_turn(session, session.turns[0])] == ["no receipt"]
+
+
 def test_a_2_mb_command_with_thousands_of_totals_gives_no_receipt_in_time() -> None:
     words = "1 passed " * 220_000
     call = {"run": f"pytest -q; printf '{words}\\n'", "out": "1 passed in 1.00s\n" * 9000}
@@ -225,7 +234,7 @@ def test_the_judge_stops_at_its_deadline() -> None:
 
 
 def test_the_package_imports_only_the_standard_library_and_itself() -> None:
-    outside = set()
+    outside: set[str] = set()
     for path in PACKAGE.glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):

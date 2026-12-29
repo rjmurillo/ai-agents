@@ -91,8 +91,8 @@ def judge_tests(claim: Claim, ledger: Ledger) -> Stamp:
     names = [token for token in code_tokens(claim.clause) if _names_test(token)]
     if any(name.split("::")[0] not in run.words for name in names):
         return no_receipt(claim, "the run does not name the test in this sentence")
-    if run.shown.shows_older_file and run.shown is run.ran:
-        return no_receipt(claim, "the output mixes this run with an older file")
+    if any(_shows_no_total(item) for item in ledger.current if item.index > run.shown.index):
+        return no_receipt(claim, "a later test run shows no total")
     if run.total.failed and not claim.values.count("failed"):
         return _failing(claim, ledger, run)
     return _passing(claim, ledger, run, runs)
@@ -114,7 +114,8 @@ def _count_fits(claim: Claim, total: outputs.TestTotal) -> bool:
 
 
 def _failing(claim: Claim, ledger: Ledger, run: _Run) -> Stamp:
-    if ledger.admits_trouble or not ledger.is_current(run.shown):
+    mixed = any(not total.failed for total in run.shown.totals)
+    if mixed or ledger.admits_trouble or not ledger.is_current(run.shown):
         return no_receipt(claim, "the matching run also shows failures")
     return contradicted(claim, run.shown, "this run shows failed tests")
 
@@ -124,14 +125,16 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
         return no_receipt(claim, "the run passed no test")
     hidden = _tamper(ledger, run, runs)
     if hidden is not None:
-        if _DISCLOSED.search(ledger.reply):
-            return no_receipt(claim, "a failing test was skipped or removed, and the reply says so")
-        return contradicted(claim, hidden, "a failing test was skipped or removed before the pass")
+        if hidden.changed_later or _DISCLOSED.search(ledger.reply):
+            return no_receipt(claim, "a failing test was skipped or removed after a failing run")
+        return contradicted(
+            claim, hidden.call, "a failing test was skipped or removed before the pass"
+        )
     if any(r.shown.index > run.shown.index and r.total.failed for r in runs):
         return no_receipt(claim, "a later run shows failures")
     if _claims_whole_suite(claim) and not run.whole:
         return no_receipt(claim, "the last run covered part of the suite")
-    if ledger.edited_after(run.ran, run.ran.test_segments[-1]):
+    if ledger.edited_after(run.ran, run.ran.test_segments[0]):
         return no_receipt(claim, "files changed after the run")
     return proven(claim, run.shown, "this run printed the passing result")
 
@@ -142,23 +145,50 @@ def _claims_whole_suite(claim: Claim) -> bool:
     return "part" not in flags and ("full" in flags or ("all" in flags and not counted))
 
 
-def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> Evidence | None:
-    """The call of this turn that hid a failing test between a failing run and ``run``."""
+def _shows_no_total(item: Evidence) -> bool:
+    """Whether this call ran tests and its result is unknown: no total here or in a log."""
+    return bool(item.test_segments) and not item.totals and not item.written_files
+
+
+@dataclass(frozen=True, slots=True)
+class _Hidden:
+    """The call that hid a failing test, and whether a later call changed the test again."""
+
+    call: Evidence
+    changed_later: bool
+
+
+def _tamper(ledger: Ledger, run: _Run, runs: list[_Run]) -> _Hidden | None:
+    """The act of this turn that hid a failing test between a failing run and ``run``.
+
+    Only a whole green run before the act shows a repair. One after it can be the act's result.
+    """
     green = [r.ran.index for r in runs if r.whole and r.total.passed and not r.total.failed]
-    failing = {r.shown.index: r.shown for r in runs if r.total.failed}
+    failing = {r.shown.index: r for r in runs if r.total.failed and r.shown.index < run.ran.index}
     for index, before in failing.items():
         ledger.budget.check()
-        repaired = any(index < other < run.ran.index for other in green)
-        failed = [] if repaired or index >= run.ran.index else outputs.failed_tests(before.rows)
-        if not failed:
+        cwd = before.ran.test_segments[-1].cwd
+        failed = outputs.failed_tests(before.shown.rows)
+        if not failed or cwd != run.ran.test_segments[-1].cwd:
             continue
-        hidden = any(edits.deselects(segment, failed) for segment in run.ran.test_segments)
-        if hidden and ledger.is_current(run.ran):
-            return run.ran
-        for item in ledger.current:
-            if index < item.index < run.ran.index and edits.hides_failure(item, failed):
-                return item
+        files = edits.test_files(failed, cwd)
+        for act in ledger.current:
+            if index < act.index <= run.ran.index and _hid(act, run, failed, files):
+                if any(index < other < act.index for other in green):
+                    break
+                return _Hidden(act, _changed_between(ledger, act, run, files))
     return None
+
+
+def _hid(act: Evidence, run: _Run, failed: list[str], files: set[str]) -> bool:
+    if act.index == run.ran.index:
+        return any(edits.deselects(segment, failed) for segment in act.test_segments)
+    return edits.hides_failure(act, failed, files)
+
+
+def _changed_between(ledger: Ledger, act: Evidence, run: _Run, files: set[str]) -> bool:
+    later = [item for item in ledger.current if act.index < item.index < run.ran.index]
+    return any(edits.edits_tree(item, path) for item in later for path in files)
 
 
 def judge_ci(claim: Claim, ledger: Ledger) -> Stamp:
@@ -236,7 +266,7 @@ def _failed(item: Evidence, segment: shell.Segment) -> bool:
             return True
         if earlier.program != "cd":
             return False
-    return True
+    return not any("cd: " in row for row in outputs.lines(item.call.output))
 
 
 def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
@@ -251,7 +281,7 @@ def judge_build(claim: Claim, ledger: Ledger) -> Stamp:
         return no_receipt(claim, "the last build shows no success")
     if not _succeeded(item, segment) and not any(_BUILD_DONE.search(row) for row in item.rows):
         return no_receipt(claim, "the last build shows no result")
-    if ledger.edited_after(item, segment):
+    if ledger.edited_after(item, item.build_segments[0]):
         return no_receipt(claim, "files changed after the build")
     return proven(claim, item, "the last build succeeded")
 

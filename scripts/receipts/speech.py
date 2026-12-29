@@ -15,7 +15,9 @@ from .shell import Segment
 _MAX_CHARS = 20_000
 _MAX_PATTERNS = 100
 _INTERPRETERS = ("python", "node", "ruby", "perl", "php", "bun", "deno", "bash", "sh", "zsh")
-_PRINTS = re.compile(r"\bprint|\bstdout\b|\bconsole\.|\bputs\b|\becho\b|\bsay\b")
+_PRINTS = re.compile(
+    r"\bprint|\bstd(?:out|err)\b|\bconsole\.|\bputs\b|\becho\b|\bsay\b|\bos\.write\b|\blogging\b|/dev/"
+)
 _EXIT_STATUS = re.compile(
     r"\$\{?(?:\?|PIPESTATUS\[\d\]|pipestatus\[\d\]|(?:rc|ec|ret|status|code|exit)\b)\}?"
 )
@@ -44,10 +46,12 @@ def _speech(text: str) -> Speech | None:
     An exit status matches a short number. Any other value matches the rest of its line.
     """
     known = _EXIT_STATUS.sub("\0", text.replace("\\n", "\n"))
-    whole, patterns, fact = set(), [], bool(_FACT.search(known))
+    whole: set[str] = set()
+    patterns: list[re.Pattern[str]] = []
+    fact = bool(_FACT.search(known))
     for line in filter(None, (line.strip() for line in known.split("\n"))):
         start, *value = _VALUE.split(line, maxsplit=1)
-        if not start:
+        if not start or len(patterns) == _MAX_PATTERNS:
             return None
         if value or "\0" in start:
             body = r"\d{1,3}".join(re.escape(part) for part in start.split("\0"))
@@ -90,7 +94,7 @@ def together(found: Iterable[Speech | None]) -> Speech | None:
     patterns: list[re.Pattern[str]] = []
     fact = False
     for speech in found:
-        if speech is None or len(patterns) > _MAX_PATTERNS:
+        if speech is None or len(patterns) + len(speech.patterns) > _MAX_PATTERNS:
             return None
         lines |= speech.lines
         patterns += speech.patterns
@@ -100,4 +104,4 @@ def together(found: Iterable[Speech | None]) -> Speech | None:
 
 def to_a_file(segment: Segment) -> bool:
     """Whether the output of ``segment`` goes to a file and not to the reader."""
-    return any(target != "/dev/null" for target in segment.targets)
+    return any(not target.startswith(("/dev/", "/proc/")) for target in segment.targets)

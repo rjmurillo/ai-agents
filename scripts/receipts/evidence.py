@@ -15,6 +15,8 @@ READ_TOOLS = {"Read", "view", "Grep", "Glob", "grep", "glob", "WebSearch", "WebF
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "create", "edit", "str_replace"}
 AGENT_TOOLS = {"Agent", "Task", "task", "Workflow", "SendMessage"}
 
+_SOURCE_CODE = (".py", ".pyi", ".ts", ".tsx", ".js", ".mjs", ".cs", ".go", ".rs", ".sh", ".ps1")
+
 
 class Evidence:
     """Lazy facts about one call. Every fact comes from output, never arguments."""
@@ -45,7 +47,7 @@ class Evidence:
         own = speech.together(
             speech.spoken(segment, self.call.command)
             for segment in self.segments
-            if not speech.to_a_file(segment)
+            if self._shown_files or not speech.to_a_file(segment)
         )
         if own is None:
             return []
@@ -64,7 +66,7 @@ class Evidence:
     @cached_property
     def totals(self) -> list[outputs.TestTotal]:
         """Every test-run total in the output."""
-        return outputs.test_totals(self.rows)
+        return [] if self.mixes_older_file else outputs.run_totals(self.rows)
 
     @cached_property
     def test_segments(self) -> list[shell.Segment]:
@@ -91,11 +93,24 @@ class Evidence:
         return outputs.leading_shas(self.rows)
 
     @cached_property
+    def subject_shas(self) -> set[str]:
+        """Short SHAs before a subject. They are commits unless ``lists_objects`` is true."""
+        if self.call.name in READ_TOOLS | WRITE_TOOLS | AGENT_TOOLS:
+            return set()
+        return outputs.subject_shas(self.rows)
+
+    @cached_property
+    def lists_objects(self) -> bool:
+        """Whether a git command in this call can print IDs that are no commits."""
+        return any(commands.lists_objects(segment) for segment in self.segments)
+
+    @cached_property
     def lists_commits(self) -> bool:
         """Whether a line of this call's output starts with a commit, not with a blob or a hash."""
         if self.call.name not in SHELL_TOOLS:
             return True
-        return any(commands.lists_commits(segment) for segment in self.segments)
+        listed = any(commands.lists_commits(segment) for segment in self.segments)
+        return listed and not self.lists_objects
 
     @cached_property
     def committed(self) -> dict[str, str]:
@@ -194,30 +209,29 @@ class Evidence:
         """The files that this shell call sent output to."""
         found = {self.call.log_path} if self.call.log_path else set()
         for segment in self.segments:
-            targets = list(segment.targets)
-            if segment.program == "tee":
-                targets.extend(word for word in segment.argv[1:] if not word.startswith("-"))
-            found.update(shell.resolve(target, segment.cwd) for target in targets)
+            found.update(shell.resolve(target, segment.cwd) for target in _targets(segment))
         return found - {"", "/dev/null"}
 
     @cached_property
-    def shows_older_file(self) -> bool:
-        """Whether the output also holds a file that this call did not write."""
-        shown = {
-            path
-            for segment in self.segments
-            if segment.program in {"cat", "head", "tail"}
-            for path in log_paths(segment)
-        }
-        return not shown <= self.written_files
+    def _shown_files(self) -> set[str]:
+        return {path for segment in self.segments for path in _shown_by(segment)}
+
+    @property
+    def mixes_older_file(self) -> bool:
+        """Whether the output can hold the result of a command and of an older file.
+
+        No total then says which of the two it comes from. Source code holds no results.
+        """
+        shown = {path for path in self._shown_files if not path.endswith(_SOURCE_CODE)}
+        if self.reads_text:
+            return len(shown) > 1
+        named = {target for segment in self.segments for target in _targets(segment)}
+        return not shown <= self.written_files | named
 
     @cached_property
     def _logs_default_branch(self) -> bool:
-        refs = {"origin/main", "origin/master", "origin/HEAD"}
-        return any(
-            git_verb(segment) == "log" and _last_ref(segment.argv) in refs
-            for segment in self.segments
-        )
+        listed = [segment for segment in self.segments if commands.lists_subjects(segment)]
+        return bool(listed) and all(map(commands.logs_default_branch, listed))
 
     @cached_property
     def named_pull(self) -> int:
@@ -228,12 +242,6 @@ class Evidence:
                 return value
         numbers = {number for segment in self.segments for number in _pull_words(segment.argv)}
         return numbers.pop() if len(numbers) == 1 else 0
-
-
-def _last_ref(argv: list[str]) -> str:
-    words = [word for word in argv[2:] if not word.startswith("-")]
-    ref = words[0] if words else ""
-    return ref.rsplit("..", 1)[-1]
 
 
 def _pull_words(argv: list[str]) -> list[int]:
@@ -249,6 +257,22 @@ def log_paths(segment: shell.Segment) -> set[str]:
         return set()
     words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
     return {path for path in (shell.resolve(word, segment.cwd) for word in words) if path}
+
+
+def _targets(segment: shell.Segment) -> list[str]:
+    """The files that a segment sends output to, as the command names them."""
+    tee = segment.argv[1:] if segment.program == "tee" else []
+    return [*segment.targets, *(word for word in tee if not word.startswith("-"))]
+
+
+def _shown_by(segment: shell.Segment) -> set[str]:
+    """The files whose text the segment prints. An unknown path stays as written."""
+    if segment.program not in commands.SHOWS_FILES:
+        return set()
+    words = [w for w in segment.argv[1:] if w[:1] != "-" and not w.lstrip("+").isdecimal()]
+    if segment.program in commands.TAKES_PATTERN:
+        words = words[1:]
+    return {shell.resolve(word, segment.cwd) or word for word in words}
 
 
 def basename(path: str) -> str:

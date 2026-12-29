@@ -80,9 +80,11 @@ class Ledger:
 
     def shows_commit(self, item: Evidence, sha: str) -> bool:
         """Whether a command, and not the agent's words, shows ``sha`` as a commit here."""
-        found = set(item.shas)
-        if self.origin(item).lists_commits:
+        found, origin = set(item.shas), self.origin(item)
+        if origin.lists_commits:
             found |= item.leading_shas
+        if not origin.lists_objects:
+            found |= item.subject_shas
         return self.has_source(item) and any(same_sha(sha, other) for other in found)
 
     @property
