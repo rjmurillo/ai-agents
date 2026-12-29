@@ -39,6 +39,7 @@ _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "agent-skill-discriminator-ch
 _DISCRIMINATOR_SOURCES = (
     "scripts/validation/check_agent_skill_discriminator.py",
     "scripts/validation/agent_skill_discriminator_baseline.py",
+    "scripts/validation/agent_skill_discriminator_body.py",
     "scripts/validation/portability_*.py",
 )
 
@@ -249,20 +250,16 @@ class TestBodyEditsDoNotCancelRuns:
 
     def test_body_edits_still_trigger_the_check(self) -> None:
         workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+
         # PyYAML reads the bare key `on` as the boolean True.
         assert "edited" in workflow[True]["pull_request"]["types"]
 
-        steps = workflow["jobs"]["validate-discriminator"]["steps"]
-        envs = [step["env"] for step in steps if "PR_BODY" in step.get("env", {})]
-        assert len(envs) == 1
-        assert envs[0]["PR_BODY"] == "${{ github.event.pull_request.body }}"
-
-    def test_the_scoring_step_can_read_the_current_body(self) -> None:
-        """Edit runs overlap, so an older run must not score the body from its event."""
+    def test_the_scoring_step_reads_the_current_body(self) -> None:
+        """Edit runs overlap, so none may score the body from its own event."""
         workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
-        steps = workflow["jobs"]["validate-discriminator"]["steps"]
-        env = next(step["env"] for step in steps if "PR_BODY" in step.get("env", {}))
+        env = _changed_files_step(workflow)["env"]
 
+        assert "PR_BODY" not in env
         assert env["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
         assert env["GH_TOKEN"] == "${{ github.token }}"
         assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
@@ -280,9 +277,10 @@ class TestBodyEditsDoNotCancelRuns:
 
         assert workflow["concurrency"]["cancel-in-progress"] is True
 
-    def test_no_job_skips_an_edited_run(self) -> None:
+    def test_no_condition_skips_an_edited_run(self) -> None:
         """A skipped job would replace a failed result on the same commit with a pass."""
-        jobs = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        jobs = workflow["jobs"]
         # Exact conditions, so a new one of any kind fails here.
         changed_paths = "needs.check-paths.outputs.should-run-discriminator"
         assert {name: job.get("if") for name, job in jobs.items()} == {
@@ -291,15 +289,14 @@ class TestBodyEditsDoNotCancelRuns:
             "skip-discriminator": f"{changed_paths} != 'true'",
         }
 
-        manual_or_weekly = (
-            "github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'"
-        )
+        steps = jobs["check-paths"]["steps"] + jobs["validate-discriminator"]["steps"]
+        by_id = {step["id"]: step.get("if") for step in steps if "id" in step}
+        not_a_pr = "github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'"
         changed_files_only = "needs.check-paths.outputs.full-corpus != 'true'"
-        steps = [step for name in jobs for step in jobs[name]["steps"]]
-        conditions = [step["if"] for step in steps if "if" in step]
-        assert conditions == [
-            manual_or_weekly,
-            changed_files_only,
-            changed_files_only,
-            "needs.check-paths.outputs.full-corpus == 'true'",
-        ]
+        assert by_id == {"filter": not_a_pr, "changed": changed_files_only}
+        assert _changed_files_step(workflow)["if"] == changed_files_only
+
+
+def _changed_files_step(workflow: dict[str, Any]) -> dict[str, Any]:
+    steps = workflow["jobs"]["validate-discriminator"]["steps"]
+    return next(step for step in steps if "PR_NUMBER" in step.get("env", {}))

@@ -12,6 +12,7 @@ from scripts.validation import agent_skill_discriminator_body as body_module
 from scripts.validation import check_agent_skill_discriminator as discriminator
 
 REPO = "owner/repo"
+TOKEN = "[skill-discriminator: needs its own context]"
 
 
 class _FakeGh:
@@ -40,19 +41,18 @@ def _completed(code: int, stdout: str = "", stderr: str = "") -> subprocess.Comp
     return subprocess.CompletedProcess([], code, stdout=stdout, stderr=stderr)
 
 
+@pytest.fixture(autouse=True)
+def _no_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(body_module, "_RETRY_DELAY_SECONDS", 0.0)
+
+
 @pytest.mark.parametrize("live", ["new text\n", ""], ids=["edited", "emptied"])
-def test_the_live_body_replaces_the_event_body(monkeypatch: pytest.MonkeyPatch, live: str) -> None:
+def test_it_returns_the_body_github_holds(monkeypatch: pytest.MonkeyPatch, live: str) -> None:
     fake = _install(monkeypatch, _completed(0, stdout=live))
 
-    assert body_module.current_pr_body("old text", REPO, "12") == live
+    assert body_module.current_pr_body(REPO, "12") == live
+    assert len(fake.commands) == 1
     assert fake.commands[0][:3] == ["gh", "api", "repos/owner/repo/pulls/12"]
-
-
-def test_a_run_without_a_pr_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = _install(monkeypatch, _completed(0, stdout="unused"))
-
-    assert body_module.current_pr_body("event text", REPO, "") == "event text"
-    assert fake.commands == []
 
 
 @pytest.mark.parametrize(
@@ -65,54 +65,86 @@ def test_a_run_without_a_pr_reads_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     ],
     ids=["http-error", "silent-exit", "no-gh", "timeout"],
 )
-def test_a_failed_read_warns_and_uses_the_event_body(
+def test_a_read_that_keeps_failing_raises_after_three_attempts(
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     outcome: subprocess.CompletedProcess[str] | Exception,
     detail: str,
 ) -> None:
-    _install(monkeypatch, outcome)
+    fake = _install(monkeypatch, outcome)
 
-    assert body_module.current_pr_body("event text", REPO, "12") == "event text"
-    warning = capsys.readouterr().err
-    assert "WARNING" in warning
-    assert detail in warning
+    with pytest.raises(body_module.BodyReadError, match=detail):
+        body_module.current_pr_body(REPO, "12")
+    assert len(fake.commands) == 3
+
+
+def test_a_transient_failure_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    outcomes = iter([_completed(1, stderr="HTTP 502"), _completed(0, stdout="text")])
+    monkeypatch.setattr(body_module.subprocess, "run", lambda *_, **__: next(outcomes))
+
+    assert body_module.current_pr_body(REPO, "12") == "text"
 
 
 @pytest.mark.parametrize(
-    ("repository", "number"), [("", "12"), (REPO, "12/files"), ("../x/y", "12")]
+    ("repository", "number"), [("", "12"), (REPO, ""), (REPO, "12/files"), ("../x/y", "12")]
 )
 def test_a_malformed_target_never_reaches_gh(
     monkeypatch: pytest.MonkeyPatch, repository: str, number: str
 ) -> None:
     fake = _install(monkeypatch, _completed(0, stdout="unused"))
 
-    assert body_module.current_pr_body("event text", repository, number) == "event text"
+    with pytest.raises(body_module.BodyReadError, match="not a pull request"):
+        body_module.current_pr_body(repository, number)
     assert fake.commands == []
 
 
-@pytest.mark.parametrize(
-    ("live", "expected"),
-    [("[skill-discriminator: needs its own context]", 0), ("no token", 1)],
-    ids=["token-added-later", "token-removed-later"],
-)
-def test_an_older_run_scores_the_current_body(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, live: str, expected: int
-) -> None:
-    """Both overlapping runs reach the same result, whichever one finishes last."""
+def _candidate_repo(tmp_path: Path) -> Path:
+    """Write one agent that scores 2, so only an override token clears it."""
     agent = tmp_path / ".claude" / "agents" / "widget.md"
     agent.parent.mkdir(parents=True)
     agent.write_text("---\nname: widget\n---\n" + "| a | b |\n" * 10, encoding="utf-8")
     skill = tmp_path / ".claude" / "skills" / "flow" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text('Task(subagent_type="widget")\n', encoding="utf-8")
-    _install(monkeypatch, _completed(0, stdout=live))
-    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
-    stale = "no token" if expected == 0 else "[skill-discriminator: old reason]"
+    return tmp_path
 
-    code = discriminator.main(
-        ["--repo-root", str(tmp_path), "--pr-body", stale, "--pr-number", "12"]
+
+def _run(repo: Path, stale_body: str, number: str) -> int:
+    return discriminator.main(
+        ["--repo-root", str(repo), "--pr-body", stale_body, "--pr-number", number]
         + ["--changed-files", ".claude/agents/widget.md"]
     )
 
-    assert code == expected
+
+@pytest.mark.parametrize(
+    ("live", "expected"),
+    [(TOKEN, 0), ("no token", 1)],
+    ids=["token-added-later", "token-removed-later"],
+)
+def test_an_older_run_scores_the_current_body(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, live: str, expected: int
+) -> None:
+    """Overlapping runs reach the same result, whichever one finishes last."""
+    _install(monkeypatch, _completed(0, stdout=live))
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    stale = "no token" if expected == 0 else TOKEN
+
+    assert _run(_candidate_repo(tmp_path), stale, "12") == expected
+
+
+def test_a_failed_read_never_passes_on_the_older_body(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _install(monkeypatch, _completed(1, stderr="HTTP 502"))
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+
+    assert _run(_candidate_repo(tmp_path), TOKEN, "12") == 3
+    assert "HTTP 502" in capsys.readouterr().err
+
+
+def test_a_run_without_a_pr_number_scores_the_given_body(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _install(monkeypatch, _completed(0, stdout="unused"))
+
+    assert _run(_candidate_repo(tmp_path), TOKEN, "") == 0
+    assert fake.commands == []

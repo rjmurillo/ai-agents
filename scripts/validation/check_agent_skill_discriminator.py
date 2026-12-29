@@ -59,6 +59,7 @@ Exit codes follow ADR-035:
         answer or that found no tracked agent; a --update-baseline run
         started from outside the repo root it was told to write into; or a
         --update-baseline that would raise a recorded ceiling score
+    3 - External error: GitHub did not supply the current PR body
 
 Related: ADR-006 (thin workflows / testable modules), ADR-042 (Python-first),
 ADR-036 (Two-Source Agent Templates), ADR-064 (skills are the single
@@ -101,7 +102,10 @@ from scripts.validation.agent_skill_discriminator_baseline import (  # noqa: E40
     refuse_dirty_scoring_inputs,
     validate_baseline_scores,
 )
-from scripts.validation.agent_skill_discriminator_body import current_pr_body  # noqa: E402
+from scripts.validation.agent_skill_discriminator_body import (  # noqa: E402
+    BodyReadError,
+    current_pr_body,
+)
 from scripts.validation.portability_common import (  # noqa: E402
     load_baseline,
     resolve_checked_baseline,
@@ -653,8 +657,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--pr-number",
         default=os.environ.get("PR_NUMBER", ""),
         help=(
-            "Read the current description of this PR in GITHUB_REPOSITORY. "
-            "--pr-body is the fallback when the read fails (env: PR_NUMBER)."
+            "Score the current description of this PR in GITHUB_REPOSITORY "
+            "instead of --pr-body (env: PR_NUMBER)."
         ),
     )
     parser.add_argument(
@@ -913,10 +917,13 @@ def main(argv: list[str] | None = None) -> int:
         changed = changed_override
 
     try:
-        pr_body = current_pr_body(
-            args.pr_body, os.environ.get("GITHUB_REPOSITORY", ""), args.pr_number
-        )
+        pr_body = args.pr_body
+        if args.pr_number:
+            pr_body = current_pr_body(os.environ.get("GITHUB_REPOSITORY", ""), args.pr_number)
         result = run_check(repo_root, changed, pr_body)
+    except BodyReadError as exc:
+        print(f"Could not read the current PR body: {exc}", file=sys.stderr)
+        return 3
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 2

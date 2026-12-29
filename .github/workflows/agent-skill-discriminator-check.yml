@@ -69,6 +69,7 @@ jobs:
               - 'templates/agents/**.shared.md'
               - 'scripts/validation/check_agent_skill_discriminator.py'
               - 'scripts/validation/agent_skill_discriminator_baseline.py'
+              - 'scripts/validation/agent_skill_discriminator_body.py'
               - 'scripts/validation/agent_skill_discriminator_baseline.json'
               - 'scripts/validation/portability_*.py'
               - '.github/workflows/agent-skill-discriminator-check.yml'
@@ -110,7 +111,6 @@ jobs:
       - name: Run discriminator check (changed files)
         if: needs.check-paths.outputs.full-corpus != 'true'
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           CHANGED_FILES: ${{ steps.changed.outputs.files }}
