@@ -58,8 +58,8 @@ Each cycle:
    the launch. This holds before and after cutover. After cutover, resolve the cycle's fetched `origin/main` to its full commit
    SHA. Use `t3_thread_launch` with `workspaceStrategy.type: worktree`, that SHA as
    `workspaceStrategy.baseRef`, and `startFromOrigin: false`. Use the
-   [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments and
-   `clientRequestId` before launch. If the response is lost, replay the same
+   [class pick](#worker-model-routing) as the worker's model selection. Persist the SHA, exact launch arguments,
+   `clientRequestId`, and the ID of this cycle as `launch_cycle` before launch. If the response is lost, replay the same
    arguments and request ID, even after `main` moves. The checkout host must
    have the pinned commit. If it cannot resolve the commit, defer the launch
    and fetch that object on the checkout host before retrying.

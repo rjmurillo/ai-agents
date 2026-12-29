@@ -7,13 +7,16 @@ worker frees its slot, records why, and gives the issue a route in the same stat
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from typing import TypeAlias
 
 from scripts.factory.dispatch_rules import (
     FINISHED_FIELDS,
     OUTAGE,
+    SPENT,
     STATE_SCHEMA,
     InputError,
+    Json,
     Row,
     check_bounds,
     check_exceptions,
@@ -25,27 +28,42 @@ from scripts.factory.dispatch_rules import (
     read_section,
 )
 
+#: The ``launch`` mark of an owner that the program knows already.
+SEEN = "seen"
+Evidence: TypeAlias = "str | list[str] | None"
+
+
+def forget_outage_failures(bounds: Row) -> None:
+    """Remove what an outage caused from the failures of one issue."""
+    rows = bounds["failures"].items()
+    bounds["failures"] = {mark: row for mark, row in rows if row.get("outcome") not in OUTAGE}
+
+
+def shows_new_work(read: Row, still: Row) -> bool:
+    # A failed GitHub read gives null, so null is never new work.
+    progress = read.get("progress")
+    return progress is not None and progress != still["progress"]
+
 
 class DispatchState:
     """The next dispatcher state while one set of facts applies to it."""
 
     def __init__(self, state: Row, facts: Row, config: Row) -> None:
         check_routes(config)
-        if state.get("schema", STATE_SCHEMA) != STATE_SCHEMA:
-            raise InputError(f"the state is not {STATE_SCHEMA}")
-        if not isinstance(state.get("active_workers"), list):
-            raise InputError("the state needs a list in 'active_workers'")
+        held = state.get("schema", STATE_SCHEMA) == STATE_SCHEMA
+        InputError.unless(held, f"the state is not {STATE_SCHEMA}")
+        held = isinstance(state.get("active_workers"), list)
+        InputError.unless(held, "the state needs a list in 'active_workers'")
         self.facts = facts
-        self.now = read_moment(facts.get("now"), "facts 'now'")
+        self.now = read_moment(facts.get("now", ""), "facts 'now'")
         self.cycle = str(facts.get("cycle") or "")
-        if not self.cycle:
-            raise InputError("facts 'cycle' needs the ID of this cycle")
-        self.stamp = self.now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        InputError.unless(self.cycle, "facts 'cycle' needs the ID of this cycle")
+        self.stamp = self.now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.limits: dict[str, int] = config["limits"]
         self.routes: dict[str, Row] = config["outcomes"]
         self.state = copy.deepcopy(state)
-        for key in ("active_workers", "finished", "exceptions"):
-            self.state[key] = read_rows(self.state, key)
+        lists = ("active_workers", "finished", "exceptions")
+        self.state.update({key: read_rows(self.state, key) for key in lists})
         for row in self.state["active_workers"]:
             read_issue(row, "a row of active_workers")
         check_exceptions(self.state["exceptions"])
@@ -66,34 +84,32 @@ class DispatchState:
     def _seed_bounds(self) -> None:
         # The first run counts the workers that ended, and trusts the workers that started,
         # before this program existed.
-        if "issue_bounds" not in self.state:
-            if self.state.get("mode") == "live" and "history" not in self.facts:
-                raise InputError("the first run on a live state needs 'history', or [] for none")
-            self.state["issue_bounds"] = {}
-            ended: list[Row] = list(self.state["finished"])
-            for row in read_rows(self.facts, "history"):
-                # An interrupted move to the archive leaves an entry in both places.
-                if row not in ended:
-                    ended.append(row)
-            for row in ended:
-                if row.get("outcome") in ("stalled", "abandoned"):
-                    self._bounds(read_issue(row, "a row of finished"))["worker_attempts"] += 1
-            for row in self._launched():
-                self._bounds(row["issue"])["launch"] = "before the guard"
+        if "issue_bounds" in self.state:
+            return
+        held = self.state.get("mode") != "live" or isinstance(self.facts.get("history"), list)
+        InputError.unless(held, "the first run on a live state needs 'history', or [] for none")
+        self.state["issue_bounds"] = {}
+        ended: list[Row] = list(self.state["finished"])
+        # An interrupted move to the archive leaves an entry in both places.
+        ended += [row for row in read_rows(self.facts, "history") if row not in ended]
+        for row in ended:
+            if row.get("outcome") in SPENT:
+                self._bounds(read_issue(row, "a row of finished"))["worker_attempts"] += 1
+        for row in self._launched():
+            self._bounds(row["issue"]).update(launch=SEEN)
 
     def _hide_errors(self) -> None:
         """Remove the error text from ``failures``, because the live record is public."""
         rows = self.state.get("failures") or []
-        if not isinstance(rows, list):
-            raise InputError("failures is not a list")
-        rows[:] = [public_failure(row) for row in rows]
+        InputError.unless(isinstance(rows, list), "failures is not a list")
+        if rows:
+            self.state["failures"] = [public_failure(row) for row in rows]
 
     def _launched(self) -> list[Row]:
         pending = self.state.get("pending_launch")
         if not pending:
             return list(self.state["active_workers"])
-        if not isinstance(pending, dict):
-            raise InputError("pending_launch is not an object")
+        InputError.unless(isinstance(pending, dict), "pending_launch is not an object")
         read_issue(pending, "pending_launch")
         return [*self.state["active_workers"], pending]
 
@@ -104,24 +120,29 @@ class DispatchState:
         return row
 
     def _tick(self, counter: Row) -> int:
-        """Count this cycle once, however many times the runner calls the program in it."""
+        """Count this cycle once, however many times the runner calls the program in it.
+
+        Returns:
+            The number of cycles that the counter holds now.
+        """
         if counter.get("cycle") != self.cycle:
             counter["cycle"] = self.cycle
-            counter["cycles"] = counter.get("cycles", 0) + 1
+            counter.setdefault("cycles", 0)
+            counter["cycles"] += 1
         return int(counter["cycles"])
 
     def _worker(self, issue: int) -> Row | None:
         workers: list[Row] = self.state["active_workers"]
         return next((row for row in workers if row["issue"] == issue), None)
 
-    def _is_current(self, issue: int, thread: object) -> bool:
-        """Tell if a thread is the worker that owns the issue now, not an earlier one."""
+    def _is_current(self, issue: int, thread: str | None) -> bool:
+        # A thread can be the worker that owns the issue now, or an earlier one.
         owner = (self._worker(issue) or {}).get("thread_id")
         if not owner and thread and self._ended_entry(issue, thread):
             return False
         return not owner or not thread or owner == thread
 
-    def _ended_entry(self, issue: int, thread: object) -> Row | None:
+    def _ended_entry(self, issue: int, thread: str | None) -> Row | None:
         rows: list[Row] = self.state["finished"]
         same = [row for row in rows if (row.get("issue"), row.get("thread_id")) == (issue, thread)]
         return same[-1] if same else None
@@ -138,19 +159,18 @@ class DispatchState:
         return [row for row in rows if row["exited_at"] is None and row["issue"] == issue]
 
     def _cleared_after(self, issue: int, since: datetime | None) -> bool:
-        """Tell if June cleared the issue after its last abandon, not after an earlier one."""
+        # A clear counts only when June gave it after the last abandon of the issue.
         cleared = self._bounds(issue).get("cleared_at")
-        if not cleared:
-            return False
-        return since is None or read_moment(cleared, "bounds 'cleared_at'") > since
+        since = since or datetime.min.replace(tzinfo=UTC)
+        return bool(cleared and read_moment(cleared, "bounds 'cleared_at'") > since)
 
-    def _decide(self, issue: int | None, outcome: str, **more: object) -> None:
+    def _decide(self, issue: int | None, outcome: str, **more: Json) -> None:
         route = self.routes[outcome]
         self.decisions.append(
             {"issue": issue, "outcome": outcome, "route": route["route"], "to": route["to"], **more}
         )
 
-    def _raise(self, issue: int | None, name: str, evidence: object, source: Row) -> None:
+    def _raise(self, issue: int | None, name: str, evidence: Evidence, source: Row) -> None:
         """Open an exception, or count it again when the same one is already open."""
         key = (issue, name, source.get("step"))
         rows: list[Row] = self.state["exceptions"]
@@ -181,13 +201,13 @@ class DispatchState:
         self._decide(issue, name, exception=row["id"])
 
     def _flaps(self, row: Row) -> bool:
-        """Tell if a failed cycle comes back within a day, which reopens its row."""
+        # A failed cycle that comes back within a day opens its row again.
         closed = self.now - read_moment(row["exited_at"], "exception 'exited_at'")
         return row["name"] == "cycle_failed" and closed < timedelta(
             hours=self.limits["report_hours"]
         )
 
-    def _close(self, row: Row, by: str, disposition: str, evidence: object) -> None:
+    def _close(self, row: Row, by: str, disposition: str, evidence: Evidence) -> None:
         row["exited_at"] = self.stamp
         row["cleared"] = {"by": by, "disposition": disposition, "evidence": evidence}
 
@@ -212,7 +232,7 @@ class DispatchState:
     def _record(self, worker: Row, outcome: str, reason: str, source: Row) -> None:
         entry: Row = {"issue": worker["issue"], "outcome": outcome, "finished_at": self.stamp}
         entry.update({k: worker[k] for k in ("thread_id", "pr", "attempts") if worker.get(k)})
-        entry.update({k: v for k, v in source.items() if k not in ("kind", "issue", "outcome")})
+        entry.update({k: v for k, v in source.items() if k not in {"kind", "issue", "outcome"}})
         if reason != outcome:
             entry["reason"] = reason
         if outcome == "abandoned":
@@ -234,11 +254,15 @@ class DispatchState:
             self._forget_launch(issue)
 
     def _holds_grant(self, issue: int, reason: str, source: Row) -> bool:
-        """Keep the slot of a worker whose merge grant can still act, and tell June."""
-        if self._holds_train(issue):
+        """Keep the slot of a worker whose merge grant can still act, and tell June.
+
+        Returns:
+            True when the worker keeps its slot.
+        """
+        held = self._holds_train(issue)
+        if held:
             self._raise(issue, "unknown", f"{reason} while the worker holds the train", source)
-            return True
-        return False
+        return held
 
     def _stall(self, issue: int, reason: str, source: Row) -> None:
         """End an attempt as stalled and send the issue to its route, or to June at the cap."""
@@ -265,15 +289,9 @@ class DispatchState:
         self._bounds(issue).update(worker_attempts=0, failures={})
         self._decide(issue, "merged")
 
-    def _forget_outage_failures(self, issue: int | None = None) -> None:
-        """Remove what an outage caused, for one issue or for all of them."""
-        rows = self.state["issue_bounds"]
-        for bounds in rows.values() if issue is None else [self._bounds(issue)]:
-            bounds["failures"] = {
-                mark: entry
-                for mark, entry in bounds["failures"].items()
-                if entry.get("outcome") not in OUTAGE
-            }
+    def _reads(self) -> dict[int, Row]:
+        rows = read_rows(self.facts, "workers")
+        return {read_issue(row, "a row of workers"): row for row in rows}
 
     def _forget_before_new_work(self) -> None:
         """Remove the old provider failures of each worker that has new work on GitHub.
@@ -281,14 +299,10 @@ class DispatchState:
         New work shows that runs start. This goes before the failures of this cycle, so an
         old outage and one new failure do not end a worker that made progress.
         """
-        reads = {
-            read_issue(row, "a row of workers"): row for row in read_rows(self.facts, "workers")
-        }
-        for worker in self.state["active_workers"]:
-            still = worker.get("stillness")
-            progress = reads.get(worker["issue"], {}).get("progress")
-            if still is not None and progress not in (None, still["progress"]):
-                self._forget_outage_failures(worker["issue"])
+        for issue, read in self._reads().items():
+            still = (self._worker(issue) or {}).get("stillness")
+            if still and shows_new_work(read, still):
+                forget_outage_failures(self._bounds(issue))
 
     def _restart_clocks(self, issue: int) -> None:
         """Give the live worker of a cleared issue its whole bound again."""
@@ -297,10 +311,10 @@ class DispatchState:
             return
         worker.pop("silence", None)
         if "stillness" in worker:
-            worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": None}
+            worker["stillness"] = {"progress": worker["stillness"]["progress"]}
 
     def _stopped_early(self, events: list[Row]) -> bool:
-        """Tell if this cycle failed before it could read the workers. It then picks nothing."""
+        # A cycle that failed before it could read the workers picks nothing.
         failed = any(
             row["name"] == "cycle_failed" and row["seen"]["cycle"] == self.cycle
             for row in self.state["exceptions"]
@@ -327,22 +341,25 @@ class DispatchState:
             if row["exited_at"] is None
             or self.now - read_moment(row["exited_at"], "exception 'exited_at'") < keep
         ]
-
         self.state["issue_bounds"] = {
             issue: row
             for issue, row in self.state["issue_bounds"].items()
-            if row["worker_attempts"] or row["failures"] or len(row) > 2
+            if row["worker_attempts"]
+            or row["failures"]
+            or set(row) - {"worker_attempts", "failures"}
         }
 
     def _reports(self) -> list[Row]:
-        """List the exceptions that June has not seen, or has not seen for a day."""
+        # June did not see these exceptions yet, or did not see an open one for a day.
         wait = timedelta(hours=self.limits["report_hours"])
-        due = []
-        for row in self.state["exceptions"]:
-            last = row["last_reported_at"]
-            if last is None:
-                due.append(row)
-            elif row["exited_at"] is None and self.now - read_moment(last, "last report") >= wait:
-                due.append(row)
+        due = [
+            row
+            for row in self.state["exceptions"]
+            if row["last_reported_at"] is None
+            or (
+                row["exited_at"] is None
+                and self.now - read_moment(row["last_reported_at"], "last report") >= wait
+            )
+        ]
         keys = ("id", "issue", "name", "entered_at", "exited_at", "seen", "evidence")
         return [{key: row[key] for key in keys} for row in due]

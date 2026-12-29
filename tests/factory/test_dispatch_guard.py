@@ -110,7 +110,7 @@ def test_a_replayed_end_changes_nothing() -> None:
 
 
 def test_the_guard_keeps_the_fields_it_does_not_own() -> None:
-    other = {"quota_reports": [1], "cycle": 9, "tier_b_incidents": {"a": 1}, "new_field": "x"}
+    other: dict = {"quota_reports": [1], "cycle": 9, "tier_b_incidents": {"a": 1}, "new_field": "x"}
     before = new_state({"issue": 7, "saved_route": {"m": 1}}, **other)
     unchanged = copy.deepcopy(before)
     state, _ = run_cycle(before, workers=[worker_read(7)])
@@ -127,7 +127,9 @@ def test_the_cap_counts_workers_across_cycles_and_then_refuses_a_pick() -> None:
     for cycle in range(1, LIMITS["worker_attempts_per_issue"] + 1):
         state, decision = pick(state, cycle * 10)
         expect_equal(decision["action"], "launch")
-        state["active_workers"].append({"issue": 7, "thread_id": f"t{cycle}"})
+        state["active_workers"].append(
+            {"issue": 7, "thread_id": f"t{cycle}", "launch_cycle": cycle * 10}
+        )
         end = {"kind": "ended", "issue": 7, "thread_id": f"t{cycle}", "outcome": "stalled"}
         state, _ = run_cycle(state, cycle * 10 + 1, events=[end], workers=[])
     expect_equal(open_names(state), ["attempt_cap"])
@@ -245,7 +247,7 @@ def test_a_late_failure_of_an_ended_thread_leaves_the_fresh_launch_alone() -> No
     state, _ = run_cycle(state, events=events, workers=[worker_read(7)])
     state, result = run_cycle(state, 1, events=[{"kind": "pick", "issue": 7}])
     expect_equal(result["decisions"][-1]["action"], "launch")
-    state["pending_launch"] = {"issue": 7, "clientRequestId": "q"}
+    state["pending_launch"] = {"issue": 7, "clientRequestId": "q", "launch_cycle": 1}
     state, result = run_cycle(state, 1, events=[failure(4, thread_id="old")])
     expect_equal(result["decisions"][-1]["action"], "counted")
     expect_equal(state["pending_launch"]["clientRequestId"], "q")
@@ -253,13 +255,13 @@ def test_a_late_failure_of_an_ended_thread_leaves_the_fresh_launch_alone() -> No
 
 
 @pytest.mark.parametrize("fresh", [True, False])
-def test_a_late_merge_of_an_ended_thread_changes_its_entry(fresh: bool) -> None:
+def test_a_late_merge_of_an_ended_thread_changes_its_entry(*, fresh: bool) -> None:
     end = {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": "stalled"}
     before = new_state({"issue": 7, "thread_id": "old"})
     state, _ = run_cycle(before, events=[{**end, "evidence": ["why"]}], workers=[])
     if fresh:
         state, _ = pick(state, 2)
-        state["active_workers"].append({"issue": 7, "thread_id": "new"})
+        state["active_workers"].append({"issue": 7, "thread_id": "new", "launch_cycle": 2})
     merge = {**end, "outcome": "merged", "pr": 9}
     reads = [worker_read(7)] if fresh else []
     for cycle in (3, 4):
@@ -270,7 +272,8 @@ def test_a_late_merge_of_an_ended_thread_changes_its_entry(fresh: bool) -> None:
     expect("reason" not in entry, "the merged entry keeps the reason of the stall")
     expect_equal(len(state["active_workers"]), int(fresh))
     expect_equal(open_names(state), [])
-    expect_equal(state["issue_bounds"].get("7", {}).get("worker_attempts", 0), 0)
+    counts = [row["worker_attempts"] for row in state["issue_bounds"].values()]
+    expect(not any(counts), "the merge left a spent attempt")
 
 
 def test_new_work_forgets_old_provider_failures_but_not_old_errors() -> None:
@@ -316,13 +319,9 @@ def test_new_work_on_one_issue_keeps_the_provider_failures_of_another() -> None:
 
 def test_an_unknown_failure_that_repeats_ends_the_worker() -> None:
     state = new_state({"issue": 7})
-    for number in (1, 2, 3):
-        state, _ = run_cycle(
-            state,
-            number,
-            events=[failure(number, outcome="paused")],
-            workers=[worker_read(7)] if number < 3 else [],
-        )
+    for number, reads in ((1, [worker_read(7)]), (2, [worker_read(7)]), (3, [])):
+        lost = failure(number, outcome="paused")
+        state, _ = run_cycle(state, number, events=[lost], workers=reads)
     expect_equal(state["active_workers"], [])
     expect_equal(state["finished"][0]["reason"], "unknown")
     expect_equal([row["name"] for row in state["exceptions"]], ["unknown"])
@@ -336,14 +335,15 @@ def test_a_failure_in_the_cycle_that_ended_a_worker_does_not_open_an_exception()
 
 def test_a_launch_that_never_resolves_leaves_the_queue() -> None:
     state, _ = pick(new_state(), 1)
-    state["pending_launch"] = {"issue": 7, "clientRequestId": "q"}
+    state["pending_launch"] = {"issue": 7, "clientRequestId": "q", "launch_cycle": 1}
     for cycle in range(2, 5):
         expect(state["pending_launch"] is not None, "the reservation left the queue too early")
         event = failure(0, f"timeout kind {cycle}", outcome="launch_unresolved", id="q")
         state, _ = run_cycle(state, cycle, events=[event, event])
     expect_equal(state["pending_launch"], None)
     expect_equal(open_names(state), ["repeat_failure"])
-    expect_equal(state["exceptions"][0]["pending_launch"]["clientRequestId"], "q")
+    [row] = state["exceptions"]
+    expect_equal(row["pending_launch"]["clientRequestId"], "q")
     expect_equal(pick(state, 5)[1]["action"], "refuse")
     expect_equal(pick(state, 5, issue=8)[1]["action"], "launch")
 
@@ -355,14 +355,14 @@ def test_an_unknown_failure_goes_to_june() -> None:
 
 
 def test_the_state_never_holds_error_text() -> None:
-    secret = "token sk-not-a-real-one was refused"
+    text = "token sk-not-a-real-one was refused"
     events = [
-        failure(1, secret),
-        {"kind": "cycle_failed", "source": "gh", "error": secret},
-        {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": secret},
-        {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": secret},
-        failure(2, outcome=secret),
-        failure(2, outcome=secret),
+        failure(1, text),
+        {"kind": "cycle_failed", "source": "gh", "error": text},
+        {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": text},
+        {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": text},
+        failure(2, outcome=text),
+        failure(2, outcome=text),
     ]
     for outage in (None, {"at": "x"}):
         before = new_state({"issue": 7, "thread_id": "t"}, quota_outage=outage)
@@ -382,5 +382,5 @@ def test_the_state_never_holds_error_text() -> None:
         ("no module added", "no module faded", False),
     ],
 )
-def test_a_signature_ignores_only_volatile_values(first: str, second: str, same: bool) -> None:
+def test_a_signature_ignores_only_volatile_values(first: str, second: str, *, same: bool) -> None:
     expect_equal(rules.signature(first) == rules.signature(second), same)

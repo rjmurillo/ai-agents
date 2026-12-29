@@ -89,6 +89,9 @@ All limits are in [`routes.json`](routes.json).
   with no new work on GitHub end the worker and open an exception. A worker that
   waits for the train is exempt. The worker that holds the active train slot keeps
   it, and the exception goes to June.
+- **Launch decision.** A `launch` decision covers one launch in its own cycle. The
+  reservation and the worker carry that cycle as `launch_cycle`. A launch with another
+  cycle or none opens an `unguarded_launch` exception.
 - **Unresolved launch.** The third lost reply moves `pending_launch` into an
   exception. The queue continues, and that issue stays closed to new launches.
 

@@ -48,7 +48,7 @@ The state record holds seven things:
    entry frees the slot; the body does not skip a stalled issue. Every new entry also stores `finished_at` (UTC), the worker's `attempts` list, and, for a merge, the PR number in `pr` ([example](dispatcher.md#attempts-per-merged-pr)). Older entries omit these fields and stay valid.
 3. Skipped issues, each with its reason. The T3 ledger groups the issue numbers
    by reason to fit one cycle's results in the state comment.
-4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried, as `call`, `step`, `count`, and `routes`. Each value is one word with no spaces. In live mode the guard replaces anything else with the signature.
+4. Failures: `source` (`gh`, `t3`, or the tool that failed), `at` (UTC), `error_class`, and a `signature` in place of the error text, because the ledger is public. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried, as `call`, `step`, `count`, and `routes`. `error_class` is `auth`, `conflict`, `invalid_request`, `not_found`, `permission`, `rate_limit`, `rejected`, `server_error`, `timeout`, `transport`, or `unknown`. Each other name is lowercase words joined by `_` or `-`. In live mode the guard replaces any other value with a `signature`, or removes it when the row has a valid one.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
 6. `issue_bounds`: the attempts and the failures of each issue.
 7. `exceptions`: the work that June owns.
@@ -154,11 +154,12 @@ How the ledger meets the contract:
   state with an empty record. The issue is locked, so only collaborators can
   comment or edit.
 - **Write launch intent first.** In live mode, reserve one pick at a time.
-  Persist `pending_launch` with the issue number, reservation time and exact
+  Persist `pending_launch` with the issue number, reservation time, `launch_cycle`
+  (the ID of the cycle that reserves it), and exact
   T3 launch arguments, including a new `clientRequestId`. Confirm this write
   before launching. After T3 returns, move the reservation into `active_workers`
   with the returned thread ID and any `quota_route` in one state write, even if the thread's run
-  failed. If state cannot be written,
+  failed. The worker keeps the `launch_cycle`. If state cannot be written,
   stop launching and leave the last persisted reservation for recovery.
 - **Recover an interrupted launch.** Evaluate the quota outage gate before
   processing `pending_launch`. While outage or parked-worker recovery is in

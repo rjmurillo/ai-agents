@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -44,18 +43,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.factory.dispatch_rules import (
     DISPOSITIONS,
     FAILED,
-    FINISHED_FIELDS,
+    FLAGS,
     NO_CAUSE,
     InputError,
     Row,
+    is_count,
+    is_name,
     known_word,
+    read_end,
     read_issue,
     read_moment,
     read_rows,
     read_text,
     signature,
 )
-from scripts.factory.dispatch_state import DispatchState
+from scripts.factory.dispatch_state import (
+    SEEN,
+    DispatchState,
+    forget_outage_failures,
+    shows_new_work,
+)
 
 EXIT_OK = 0
 EXIT_CONFIG = 2
@@ -67,7 +74,23 @@ DEFAULT_ROUTES = (
 #: The order in which one set of facts applies. A pick comes last, so it sees every result.
 EVENT_ORDER = ("reported", "clear", "ended", "failure", "cycle_failed", "issue_closed", "pick")
 
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+def _note_progress(worker: Row, read: Row) -> bool:
+    """Restart the clock of a worker when GitHub shows new work from it.
+
+    Returns:
+        True when the work is new. The first read of a worker only sets the start.
+    """
+    still, progress = worker.get("stillness"), read.get("progress")
+    if still and not shows_new_work(read, still):
+        return False
+    # The runs of a worker with no work on GitHub count from its first run. An unreadable
+    # thread has no run count, so the next good read sets the start.
+    start = read.get("run_count") if progress else 0
+    worker["stillness"] = {"progress": progress}
+    if start is not None:
+        worker["stillness"]["run"] = start
+    return still is not None
 
 
 class Guard(DispatchState):
@@ -94,8 +117,8 @@ class Guard(DispatchState):
             read_text(event, "by", "event clear"),
             read_text(event, "evidence", "event clear"),
         )
-        if event.get("disposition") not in DISPOSITIONS:
-            raise InputError(f"event clear needs a disposition from {DISPOSITIONS}")
+        held = event.get("disposition") in DISPOSITIONS
+        InputError.unless(held, f"event clear needs a disposition from {DISPOSITIONS}")
         row = self._exception(event)
         if row is None or row["exited_at"] is not None:
             return
@@ -108,7 +131,7 @@ class Guard(DispatchState):
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
-        source = self._end_source(event)
+        source = read_end(event)
         if not self._is_current(issue, read_text(event, "thread_id", "event ended")):
             self._on_stale_end(issue, outcome, source)
         elif outcome == "merged":
@@ -126,21 +149,7 @@ class Guard(DispatchState):
         else:
             self._stall(issue, "unknown", {**source, "reported_as": known_word(outcome)})
 
-    def _end_source(self, event: Row) -> Row:
-        """Check what an ``ended`` event adds to the public ledger, and drop its null fields."""
-        extra = set(event) - FINISHED_FIELDS - {"kind", "issue", "outcome", "thread_id"}
-        if extra:
-            raise InputError(
-                f"event ended has fields that no finished entry holds: {sorted(extra)}"
-            )
-        source = {key: value for key, value in event.items() if value is not None}
-        source.setdefault("evidence", [])
-        for key in ("finished_at", "abandoned_at"):
-            if key in source:
-                read_moment(source[key], f"ended {key!r}")
-        return source
-
-    def _on_stale_end(self, issue: int, outcome: object, source: Row) -> None:
+    def _on_stale_end(self, issue: int, outcome: str | None, source: Row) -> None:
         """Take a late merge from a thread that does not own the issue, and nothing else."""
         earlier = self._ended_entry(issue, source["thread_id"])
         if outcome == "merged" and earlier and earlier["outcome"] != "merged":
@@ -189,8 +198,8 @@ class Guard(DispatchState):
 
     def _on_cycle_failed(self, event: Row) -> None:
         name = read_text(event, "source", "event cycle_failed")
-        if not _SLUG.match(name):
-            raise InputError(f"event cycle_failed needs a short lowercase source, not {name!r}")
+        message = f"event cycle_failed needs a short lowercase source, not {name!r}"
+        InputError.unless(is_name(name), message)
         mark = signature(read_text(event, "error", "event cycle_failed"))
         evidence = f"{name} failed, signature {mark}, last at {self.stamp}"
         self._raise(None, "cycle_failed", evidence, {**event, "step": f"cycle:{name}"})
@@ -229,9 +238,9 @@ class Guard(DispatchState):
         issue = read_issue(event, "event pick")
         self._settle_abandon(issue, event)
         bounds = self._bounds(issue)
-        if bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]:
-            if not self._open_rows(issue):
-                self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
+        capped = bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]
+        if capped and not self._open_rows(issue):
+            self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
         owned = any(row["issue"] == issue for row in self._launched())
         if self._holds_train(issue) and not owned:
             evidence = "the issue holds the merge train and has no worker"
@@ -257,11 +266,15 @@ class Guard(DispatchState):
         )
 
     def _check_launches(self) -> None:
-        """Find each launch and each end that did not go through this program."""
+        """Find each launch and each end that did not go through this program.
+
+        A launch names the cycle that reserved it, because the program can see it first in
+        a later cycle. A decision that nobody used in its cycle covers no launch.
+        """
         self._end_extra_workers()
         live = {row["issue"]: row.get("thread_id") for row in self.state["active_workers"]}
         launched = {row["issue"] for row in self._launched()}
-        for key, bounds in list(self.state["issue_bounds"].items()):
+        for key, bounds in self.state["issue_bounds"].copy().items():
             if bounds.get("launch") != self.cycle and int(key) not in launched:
                 # A decision that nobody used ends with its cycle.
                 bounds.pop("launch", None)
@@ -273,14 +286,15 @@ class Guard(DispatchState):
                 )
         for row in self._launched():
             bounds = self._bounds(row["issue"])
-            if "launch" not in bounds:
-                bounds["launch"] = "not allowed"
-                evidence = "the state holds a launch with no launch decision"
+            allowed = bounds.get("launch")
+            if allowed not in {SEEN, str(row.get("launch_cycle"))}:
+                evidence = "the state holds a launch with no launch decision from its cycle"
                 self._raise(
                     row["issue"], "unguarded_launch", evidence, {"pointer": row.get("thread_id")}
                 )
+            bounds["launch"] = SEEN
         for issue, thread in live.items():
-            self._bounds(issue)["live"] = thread
+            self._bounds(issue).update(live=thread)
 
     def _end_extra_workers(self) -> None:
         """Keep one worker for each issue, the one that this program knew first."""
@@ -289,7 +303,7 @@ class Guard(DispatchState):
             known = self._bounds(row["issue"]).get("live")
             if row["issue"] not in kept or (known and row.get("thread_id") == known):
                 kept[row["issue"]] = row
-        for row in list(self.state["active_workers"]):
+        for row in self.state["active_workers"]:
             issue, thread = row["issue"], row.get("thread_id")
             if row is kept[issue]:
                 continue
@@ -302,41 +316,27 @@ class Guard(DispatchState):
             self._raise(issue, "unguarded_launch", source["evidence"], source)
 
     def _read_workers(self) -> None:
-        reads = {
-            read_issue(row, "a row of workers"): row for row in read_rows(self.facts, "workers")
-        }
+        reads = self._reads()
         workers = list(self.state["active_workers"])
         missing = [row["issue"] for row in workers if row["issue"] not in reads]
-        if missing:
-            raise InputError(f"'workers' has no row for active workers {missing}")
+        InputError.unless(not missing, f"'workers' has no row for active workers {missing}")
         self.cycles["workers_read"] = self.cycle
         if self.state.get("quota_outage"):
             return
-        silent = [row for row in workers if reads[row["issue"]].get("readable") is not True]
+        good = {k for k, v in reads.items() if v.get("readable") in FLAGS and v["readable"]}
+        silent = [row for row in workers if row["issue"] not in good]
         hidden = len(silent) > 1 and len(silent) == len(workers)
         if hidden:
             # One cause can hide every worker, so June hears now and the workers get longer.
             self._on_cycle_failed({"source": "t3_read", "error": "no worker thread was readable"})
         for worker in workers:
             read = reads[worker["issue"]]
-            moved = self._note_progress(worker, read)
-            if read.get("readable") is True:
+            moved = _note_progress(worker, read)
+            if worker["issue"] in good:
                 worker.pop("silence", None)
                 self._read_stillness(worker, read)
             else:
                 self._read_silence(worker, read, hidden=hidden, moved=moved)
-
-    def _note_progress(self, worker: Row, read: Row) -> bool:
-        """Restart the clock of a worker when GitHub shows new work from it."""
-        still, progress = worker.get("stillness"), read.get("progress")
-        if still is not None and progress in (None, still["progress"]):
-            # A failed GitHub read gives null, so null is never new work.
-            return False
-        # The runs of a worker with no work on GitHub count from its first run. Null means
-        # that the thread was unreadable, so the next good read sets the start.
-        start = read.get("run_count") if progress else 0
-        worker["stillness"] = {"progress": progress, "run": start}
-        return still is not None
 
     def _read_silence(self, worker: Row, read: Row, *, hidden: bool, moved: bool) -> None:
         """Count an unreadable cycle, and end the worker at a bound.
@@ -349,7 +349,7 @@ class Guard(DispatchState):
             worker.pop("silence", None)
         silence = worker.setdefault("silence", {"since": self.stamp, "alone": 0})
         if not hidden and silence.get("cycle") != self.cycle:
-            silence["alone"] = silence.get("alone", 0) + 1
+            silence["alone"] += 1
         cycles = self._tick(silence)
         if (
             silence["alone"] < self.limits["unreadable_cycles"]
@@ -372,16 +372,14 @@ class Guard(DispatchState):
 
     def _read_stillness(self, worker: Row, read: Row) -> None:
         issue, runs = worker["issue"], read.get("run_count")
-        if isinstance(runs, bool) or not isinstance(runs, int) or runs < 0:
-            raise InputError(f"the read of worker {issue} needs a whole number in 'run_count'")
+        message = f"the read of worker {issue} needs a whole number in 'run_count'"
+        InputError.unless(is_count(runs, 0), message)
         if self._waits_for_train(issue):
             # The wait restarts the clock. The progress stays, so a push still shows.
             worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": runs}
             return
         still = worker["stillness"]
-        if still["run"] is None:
-            still["run"] = runs
-        cycles, idle = self._tick(still), runs - still["run"]
+        cycles, idle = self._tick(still), runs - still.setdefault("run", runs)
         if (
             idle >= self.limits["runs_without_handoff"]
             or cycles >= self.limits["cycles_without_progress"]
@@ -398,33 +396,31 @@ class Guard(DispatchState):
             and self.cycles.get("workers_read") != self.cycle
         )
 
-    def _events(self, relay_ok: bool) -> list[Row]:
-        """List the events of the facts, with a failed cycle when T3 gave no answer."""
+    def _events(self) -> list[Row]:
         events = list(read_rows(self.facts, "events"))
-        if not relay_ok:
+        if not self.facts["relay_ok"]:
             events.append(
                 {"kind": "cycle_failed", "source": "t3", "error": "the T3 relay gave no answer"}
             )
         for event in events:
-            if event.get("kind") not in EVENT_ORDER:
-                raise InputError(f"event kind {event.get('kind')!r} is not one of {EVENT_ORDER}")
+            kind = event.get("kind")
+            message = f"event kind {kind!r} is not one of {EVENT_ORDER}"
+            InputError.unless(kind in EVENT_ORDER, message)
         return events
 
     def run(self) -> Row:
         """Apply the facts.
 
         Returns:
-            The decisions, and the exceptions to report to June.
-
-        Raises:
-            InputError: a fact breaks its contract. The caller must not store the state.
+            The decisions, and the exceptions to report to June. A fact that breaks its
+            contract raises ``InputError``, and the caller must not store the state.
         """
         relay_ok = self.facts.get("relay_ok")
-        if not isinstance(relay_ok, bool):
-            raise InputError("facts 'relay_ok' must be true or false")
-        events = self._events(relay_ok)
+        InputError.unless(relay_ok in FLAGS, "facts 'relay_ok' must be true or false")
+        events = self._events()
         if self.state.get("quota_outage"):
-            self._forget_outage_failures()
+            for bounds in self.state["issue_bounds"].values():
+                forget_outage_failures(bounds)
         self._check_launches()
         for kind in EVENT_ORDER:
             if kind == "failure" and relay_ok:
@@ -432,8 +428,9 @@ class Guard(DispatchState):
             if kind == "issue_closed" and relay_ok:
                 if "workers" in self.facts:
                     self._read_workers()
-                elif self._needs_read() and not self._stopped_early(events):
-                    raise InputError("the first call of a cycle needs 'workers'")
+                else:
+                    held = not self._needs_read() or self._stopped_early(events)
+                    InputError.unless(held, "the first call of a cycle needs 'workers'")
             for event in events:
                 if event["kind"] == kind:
                     getattr(self, f"_on_{kind}")(event)
@@ -444,11 +441,11 @@ class Guard(DispatchState):
 
 def _load(path: Path) -> Row:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value: Row = json.loads(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise InputError(f"{path.name} is not UTF-8 JSON: {exc}") from exc
-    if not isinstance(value, dict):
-        raise InputError(f"{path.name} does not hold a JSON object")
+        message = f"{path.name} is not UTF-8 JSON: {exc}"
+        raise InputError(message) from exc
+    InputError.unless(isinstance(value, dict), f"{path.name} does not hold a JSON object")
     return value
 
 

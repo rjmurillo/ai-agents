@@ -9,10 +9,9 @@ from __future__ import annotations
 import copy
 import json
 import re
-import subprocess
 import sys
 from datetime import timedelta
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -32,6 +31,12 @@ from tests.factory.dispatch_guard_helpers import (
     worker_read,
 )
 from tests.lib.expectations import expect, expect_equal
+from tests.run_tool_support import run_tool
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.factory.dispatch_guard_helpers import Value
 
 # Abandoned issues.
 
@@ -42,7 +47,7 @@ from tests.lib.expectations import expect, expect_equal
 )
 @pytest.mark.parametrize("archived", [True, False])
 def test_an_old_abandon_goes_to_june_until_the_body_changes(
-    archived: bool, edited: str | None, action: str
+    *, archived: bool, edited: str | None, action: str
 ) -> None:
     since = "2026-12-24T00:00:00Z"
     entry = {"issue": 7, "outcome": "abandoned", "abandoned_at": since}
@@ -61,7 +66,8 @@ def test_a_cleared_abandon_can_launch_and_a_body_edit_clears_it() -> None:
     new = (START + timedelta(hours=1)).isoformat()
     state, decision = pick(state, 3, body_edited_at=new)
     expect_equal(decision["action"], "launch")
-    expect_equal(state["exceptions"][0]["cleared"]["disposition"], "rewrite")
+    [row] = state["exceptions"]
+    expect_equal(row["cleared"]["disposition"], "rewrite")
     expect_equal(pick(state, 4, body_edited_at=new)[1]["action"], "launch")
 
 
@@ -283,7 +289,7 @@ def test_a_state_that_breaks_the_contract_is_refused(fields: dict) -> None:
 # The command line.
 
 
-def _files(tmp_path: Path, state: object, facts: object) -> list[str]:
+def _files(tmp_path: Path, state: Value, facts: dict) -> list[str]:
     for name, value in (("state", state), ("facts", facts)):
         text = value if isinstance(value, str) else json.dumps(value)
         (tmp_path / f"{name}.json").write_text(text, encoding="utf-8")
@@ -296,15 +302,7 @@ FACTS = {"now": "2026-12-29T00:00:00Z", "cycle": "c1", "relay_ok": True}
 
 def test_the_file_runs_alone_and_writes_the_next_state(tmp_path: Path) -> None:
     command = [sys.executable, "-I", str(ROOT / "scripts/factory/dispatch_guard.py")]
-    done = subprocess.run(
-        [*command, *_files(tmp_path, new_state(), FACTS)],
-        capture_output=True,
-        check=False,
-        cwd=tmp_path,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
+    done = run_tool(*command, *_files(tmp_path, new_state(), FACTS), cwd=tmp_path)
     expect_equal((done.returncode, done.stderr), (guard.EXIT_OK, ""))
     expect_equal(json.loads(done.stdout), {"decisions": [], "reports": []})
     written = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
@@ -343,16 +341,38 @@ def test_a_live_state_holds_no_error_text(mode: str) -> None:
         run_cycle(new_state(mode=mode, failures="secret"), history=[])
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("error_class", "PermissionError:/home/example/private-report"),
+        ("error_class", "hunter"),
+        ("source", "home/example/private-report"),
+        ("step", "Zm9vYmFyYmF6cXV4"),
+        ("call", "3f9a1c0de77b42aa9d10"),
+        ("at", "2026-12-29T18:00:00Z private"),
+        ("count", "private"),
+        ("routes", ["t3", "private text"]),
+    ],
+)
+def test_a_live_failure_keeps_only_known_shapes(key: str, value: Value) -> None:
+    good = {"source": "gh", "error_class": "timeout", "call": "t3_thread_list", "count": 3}
+    state, _ = run_cycle(new_state(mode="live", failures=[{**good, key: value}]), history=[])
+    kept = {name: good[name] for name in good if name != key}
+    expect_equal(state["failures"], [{**kept, "signature": rules.signature(str(value))}])
+
+
 def test_the_first_run_on_a_live_state_needs_the_archive() -> None:
     with pytest.raises(rules.InputError, match="history"):
         run_cycle(new_state(mode="live"))
+    with pytest.raises(rules.InputError, match="history"):
+        run_cycle(new_state(mode="live"), history=None)
     state, _ = run_cycle(new_state(mode="live"), history=[])
     run_cycle(state, 2)
 
 
 def test_a_closed_issue_does_not_reset_the_count_of_its_lost_launch() -> None:
     state, _ = pick(new_state(), 1)
-    state["pending_launch"] = {"issue": 7, "clientRequestId": "r"}
+    state["pending_launch"] = {"issue": 7, "clientRequestId": "r", "launch_cycle": 1}
     closed = {"kind": "issue_closed", "issue": 7}
     for cycle in (2, 3, 4):
         lost = failure("r", outcome="launch_unresolved")
@@ -389,7 +409,7 @@ def test_a_cycle_that_fails_before_the_worker_read_still_reaches_june() -> None:
 
 @pytest.mark.parametrize("state", ["{", "[]", {"schema": "other"}])
 def test_bad_input_exits_2_and_writes_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], state: object
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], state: Value
 ) -> None:
     expect_equal(guard.main(_files(tmp_path, state, FACTS)), guard.EXIT_CONFIG)
     expect("dispatch_guard:" in capsys.readouterr().err, "the error is silent")

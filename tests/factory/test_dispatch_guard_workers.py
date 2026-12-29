@@ -7,6 +7,7 @@ the caps, the counts, and the routes in the program that writes the next state.
 from __future__ import annotations
 
 import copy
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -24,10 +25,13 @@ from tests.factory.dispatch_guard_helpers import (
 )
 from tests.lib.expectations import expect, expect_equal
 
+if TYPE_CHECKING:
+    from tests.factory.dispatch_guard_helpers import Value
+
 # Workers that say nothing.
 
 
-def _silent(state: dict, cycles: int, start: int = 1, **read: object) -> tuple[dict, dict]:
+def _silent(state: dict, cycles: int, start: int = 1, **read: Value) -> tuple[dict, dict]:
     result: dict = {}
     row = {"issue": 7, "readable": False, **read}
     for cycle in range(start, start + cycles):
@@ -75,11 +79,17 @@ def test_a_sign_of_life_restarts_the_unreadable_count(between: dict) -> None:
     expect_equal(len(state["active_workers"]), 1)
 
 
+def test_a_word_in_place_of_a_flag_is_not_a_good_read() -> None:
+    state, _ = _silent(new_state({"issue": 7}), LIMITS["unreadable_cycles"], readable="false")
+    expect_equal(state["active_workers"], [])
+
+
 def test_a_second_call_in_one_cycle_does_not_count_twice() -> None:
     state = new_state({"issue": 7})
     for _ in range(LIMITS["unreadable_cycles"] + 1):
         state, _ = run_cycle(state, 1, workers=[{"issue": 7, "readable": False}])
-    expect_equal(state["active_workers"][0]["silence"]["cycles"], 1)
+    [worker] = state["active_workers"]
+    expect_equal(worker["silence"]["cycles"], 1)
 
 
 def test_one_cause_that_hides_every_worker_is_a_failed_cycle_with_a_longer_bound() -> None:
@@ -145,7 +155,7 @@ def test_an_outage_stops_the_failure_count_and_removes_what_it_caused() -> None:
 
 
 def test_a_pick_waits_for_the_end_of_an_outage() -> None:
-    state, decision = pick(new_state(quota_outage={"at": "x"}), 1)
+    _, decision = pick(new_state(quota_outage={"at": "x"}), 1)
     expect_equal(decision["action"], "refuse")
 
 
@@ -194,7 +204,8 @@ def test_a_push_seen_while_unreadable_does_not_count_the_old_runs() -> None:
     state, _ = run_cycle(state, 2, workers=[silent])
     state, _ = run_cycle(state, 3, workers=[worker_read(7, run_count=old + 1, progress="b")])
     expect_equal(len(state["active_workers"]), 1)
-    expect_equal(state["active_workers"][0]["stillness"]["run"], old + 1)
+    [worker] = state["active_workers"]
+    expect_equal(worker["stillness"]["run"], old + 1)
 
 
 def test_a_null_progress_is_never_new_work() -> None:
@@ -240,7 +251,7 @@ def test_a_stuck_worker_that_holds_the_train_reaches_june_and_keeps_its_slot() -
 
 
 @pytest.mark.parametrize("readable", [True, False])
-def test_a_clear_gives_the_worker_that_holds_the_train_a_whole_bound(readable: bool) -> None:
+def test_a_clear_gives_the_worker_that_holds_the_train_a_whole_bound(*, readable: bool) -> None:
     train = {"waiting": [], "active": {"issue": 7}}
     state = new_state({"issue": 7}, merge_train=train)
     limit = LIMITS["cycles_without_progress" if readable else "unreadable_cycles"]
@@ -302,11 +313,24 @@ def test_a_launch_decision_that_nobody_used_ends_with_its_cycle() -> None:
     expect_equal(decision["action"], "launch")
     # A call between two launches of one cycle keeps the decision of the second launch.
     same, _ = run_cycle(state, 1, workers=[])
-    same, _ = run_cycle({**same, "active_workers": [{"issue": 7}]}, 1, workers=[worker_read(7)])
+    owner = {"issue": 7, "launch_cycle": 1}
+    same, _ = run_cycle({**same, "active_workers": [owner]}, 1, workers=[worker_read(7)])
     expect_equal(open_names(same), [])
     state, _ = run_cycle(state, 2, workers=[])
-    state["active_workers"] = [{"issue": 7, "thread_id": "a"}]
+    state["active_workers"] = [{"issue": 7, "thread_id": "a", "launch_cycle": 1}]
     state, _ = run_cycle(state, 3, workers=[worker_read(7)])
+    expect_equal(open_names(state), ["unguarded_launch"])
+
+
+@pytest.mark.parametrize("where", ["active_workers", "pending_launch"])
+@pytest.mark.parametrize("cycle", [2, None])
+def test_an_unused_decision_does_not_cover_a_launch_of_the_next_cycle(
+    where: str, cycle: int | None
+) -> None:
+    state, _ = pick(new_state(), 1)
+    owner = {"issue": 7, "launch_cycle": cycle}
+    state[where] = [owner] if where == "active_workers" else owner
+    state, _ = run_cycle(state, 2, workers=[worker_read(7)] if where == "active_workers" else [])
     expect_equal(open_names(state), ["unguarded_launch"])
 
 
@@ -322,7 +346,7 @@ def test_a_launch_that_the_guard_did_not_allow_reaches_june_once() -> None:
 
 def test_a_launch_that_the_guard_allowed_raises_nothing() -> None:
     state, _ = pick(new_state(), 1)
-    state["pending_launch"] = {"issue": 7}
+    state["pending_launch"] = {"issue": 7, "launch_cycle": 1}
     state, _ = run_cycle(state, 2)
     state["pending_launch"] = None
     state["active_workers"].append({"issue": 7})
@@ -351,7 +375,7 @@ def test_a_refused_pick_allows_no_launch() -> None:
 
 def test_one_launch_decision_covers_one_worker() -> None:
     state, _ = pick(new_state(), 1)
-    state["active_workers"].append({"issue": 7})
+    state["active_workers"].append({"issue": 7, "launch_cycle": 1})
     state, _ = run_cycle(state, 2, workers=[worker_read(7)])
     end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
     state, _ = run_cycle(state, 3, events=[end], workers=[])
@@ -400,7 +424,7 @@ def test_an_end_that_the_runner_wrote_itself_still_counts() -> None:
         cycle = 3 * number + 1
         state, decision = pick(state, cycle)
         expect_equal(decision["action"], "launch")
-        state["active_workers"].append({"issue": 7})
+        state["active_workers"].append({"issue": 7, "launch_cycle": cycle})
         state, _ = run_cycle(state, cycle + 1, workers=[worker_read(7)])
         state["finished"].append({"issue": 7, "outcome": "stalled"})
         state["active_workers"] = []
