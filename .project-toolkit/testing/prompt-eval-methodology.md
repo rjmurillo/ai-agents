@@ -47,10 +47,10 @@ SCENARIOS = [
 ### Runner Skeleton
 
 ```python
+import json
 from pathlib import Path
 
-from scenarios import SCENARIOS  # the list above, saved as scenarios.py
-
+SCENARIOS = json.loads(Path("tests/evals/.../scenarios.json").read_text())  # the list above
 BEFORE = Path(".agents/.../prompt.md").read_text()
 AFTER = Path(".agents/.../prompt.md.after").read_text()
 
