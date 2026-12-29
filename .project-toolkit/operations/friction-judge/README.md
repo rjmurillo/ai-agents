@@ -13,6 +13,7 @@ in this directory. Scorer rubrics: `scorers/`.
 | GitHub Actions on `main` | Workflows whose failed (`failure` or `timed_out`) runs are 25 percent or more of default-branch runs | `agent-tool` |
 | Agent session transcripts | Tool failures that recur across 3 or more sessions; permission denials | `agent-tool`, `agent-requirements` |
 | Scorer verdicts on sampled sessions | Rework, iteration cycles, stage overhead, human steering, re-reads, failed tool calls, flailing | `agent-prior-run`, `agent-tool`, `agent-requirements`, `model-provider` |
+| Messages a person typed (T3 Code threads, terminal sessions) | Corrections that repeat across 2 or more sessions. They become [eval cases](corrections.md), not issues | none |
 | T3 settlement reviews | Settlement attempts that fail maintainer review and cause measured rework | `agent-requirements` |
 
 The [factory violations ledger](../../factory/violations.yaml) is context for
@@ -366,6 +367,10 @@ hold an abort, so the loop fails closed until someone checks the ledger.
 `record` prints the decision. On `lower_cadence` or `reset_cadence`, the runner
 updates the schedule interval to `decision.cadence_minutes`. On `abort`, it
 disables the schedule.
+
+When `window_start` in `$RUN/findings.json` is before 00:00 UTC on this week's Monday, the cycle
+is the first of the week. After `record`, run [Repeated corrections become eval
+cases](corrections.md) and put its line in the receipt.
 
 ## Queue governance
 

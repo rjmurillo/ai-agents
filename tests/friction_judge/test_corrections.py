@@ -1,0 +1,318 @@
+"""Tests for scripts/friction_judge/corrections.py (issue #8207).
+
+The T3 store is a real SQLite file with the three tables the reader joins. The transcripts and
+the host results are real files. Nothing is mocked except the case tree and the clock.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import stat
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts.friction_judge import corrections
+
+NOW = datetime(2026, 12, 29, tzinfo=UTC)
+SINCE, UNTIL = "2026-11-29T00:00:00Z", "2026-12-29T00:00:00Z"
+CONFIG = {
+    "slug_contains": ["ai-agents"],
+    "exclude_branch_prefixes": ["eval/"],
+    "exclude_cwd_patterns": [],
+}
+
+
+def _store(path: Path, messages: list[dict[str, str]]) -> Path:
+    db = sqlite3.connect(path)
+    db.executescript(
+        "CREATE TABLE projection_projects (project_id, title);"
+        "CREATE TABLE orchestration_v2_projection_threads (thread_id, project_id);"
+        "CREATE TABLE orchestration_v2_projection_messages"
+        " (thread_id, role, created_at, payload_json);"
+        "INSERT INTO projection_projects VALUES ('p1', 'ai-agents'), ('p2', 'other');"
+        "INSERT INTO orchestration_v2_projection_threads"
+        " VALUES ('thread-1', 'p1'), ('thread-2', 'p1'), ('thread-other', 'p2');"
+    )
+    for m in messages:
+        payload = json.dumps({"text": m["text"], "createdBy": m.get("by", "user")})
+        db.execute(
+            "INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, ?, ?)",
+            (m.get("thread", "thread-1"), m.get("role", "user"), m["at"], payload),
+        )
+    db.commit()
+    db.close()
+    return path
+
+
+def _transcript(root: Path, records: list[dict[str, Any]], name: str = "s1") -> Path:
+    path = root / "projects" / "-src-ai-agents" / f"{name}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    return path
+
+
+def _said(
+    kind: str, text: object, at: str = "2026-12-20T00:00:00Z", **extra: Any
+) -> dict[str, Any]:
+    return {"type": kind, "timestamp": at, "message": {"content": text}, "cwd": "/w", **extra}
+
+
+def _typed(text: str, at: str = "2026-12-20T00:00:01Z", **extra: Any) -> dict[str, Any]:
+    return _said("user", text, at, promptSource="typed", **extra)
+
+
+@pytest.fixture
+def cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "cases"
+    root.mkdir()
+    monkeypatch.setattr(corrections, "CASES_ROOT", root)
+    monkeypatch.setattr(corrections.cases_by_key, "__defaults__", (root,))
+    return root
+
+
+def _case(root: Path, name: str, key: str) -> None:
+    (root / name / "graders").mkdir(parents=True)
+    tags = json.dumps(["corpus:correction", f"correction:{key}"])
+    text = f'---\nname: "{name}"\nexpected_outcome: "Rule for {key}."\ntags: {tags}\n---\nTask.\n'
+    (root / name / "prompt.md").write_text(text, encoding="utf-8")
+
+
+def _turns(*sessions: str) -> list[dict[str, Any]]:
+    return [
+        {"id": f"c{n}", "session": s, "timestamp": f"2026-12-2{n}T00:00:00Z", "text": "stop that"}
+        for n, s in enumerate(sessions, 1)
+    ]
+
+
+def _label(n: int, key: str = "ask-first", rule: str = "Ask before a change.") -> dict[str, Any]:
+    return {"id": f"c{n}", "correction": True, "key": key, "rule": rule}
+
+
+# --- collect ---
+
+
+def test_t3_reads_only_what_a_person_typed_in_this_project(tmp_path: Path) -> None:
+    store = _store(
+        tmp_path / "s.sqlite",
+        [
+            *(
+                {
+                    "role": "assistant",
+                    "by": "agent",
+                    "at": f"2026-12-20T00:00:0{n}Z",
+                    "text": f"a{n}",
+                }
+                for n in range(1, 6)
+            ),
+            {"at": "2026-12-20T00:01:00Z", "text": "typed"},
+            {"at": "2026-12-20T00:02:00Z", "text": "from an agent", "by": "agent"},
+            {"at": "2026-12-20T00:03:00Z", "text": "other project", "thread": "thread-other"},
+            {"at": "2026-11-01T00:00:00Z", "text": "too old"},
+            {"at": UNTIL, "text": "too new"},
+        ],
+    )
+    turns = corrections.t3_turns(store, "ai-agents", SINCE, UNTIL)
+    assert [(t.session, t.text, t.before) for t in turns] == [
+        ("thread-1", "typed", ["a3", "a4", "a5"])
+    ]
+
+
+def test_a_missing_or_foreign_t3_store_is_unavailable(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.sqlite"
+    broken.write_text("not a database, but long enough to look like one" * 30, encoding="utf-8")
+    for store in (tmp_path / "none.sqlite", broken):
+        with pytest.raises(corrections.CorrectionsError) as caught:
+            corrections.t3_turns(store, "ai-agents", SINCE, UNTIL)
+        assert caught.value.code == 3
+
+
+def test_terminal_sessions_give_typed_prompts_with_the_agent_text_before(tmp_path: Path) -> None:
+    _transcript(
+        tmp_path,
+        [
+            _said("assistant", [{"type": "text", "text": "I did X"}, {"type": "tool_use"}]),
+            _said("user", "a T3 or SDK prompt", promptSource="sdk"),
+            _said("user", [{"type": "tool_result", "content": "output"}]),
+            _typed("no, do Y"),
+            _typed("copied by a fork", forkedFrom={"sessionId": "s0"}),
+            _typed("too old", at="2026-11-01T00:00:00Z"),
+        ],
+    )
+    _transcript(tmp_path, [_typed("eval prompt", gitBranch="eval/x")], name="s2")
+    _transcript(tmp_path, [], name="s3")
+    since = datetime(2026, 11, 29, tzinfo=UTC)
+    turns = corrections.claude_turns(tmp_path, CONFIG, since, UNTIL)
+    assert [(t.session, t.text, t.before) for t in turns] == [("s1", "no, do Y", ["I did X"])]
+
+
+@pytest.mark.usefixtures("cases")
+def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_path: Path) -> None:
+    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
+    result = corrections.collect(tmp_path, store, tmp_path / "no-root", NOW, 30)
+    assert result["turns"] == 1
+    assert result["sources"]["t3"] == {
+        "state": "ok",
+        "turns": 1,
+        "first_turn": "2026-12-20T00:00:00Z",
+    }
+    assert result["sources"]["claude"]["state"].startswith("unavailable: ")
+    written = tmp_path / "corrections.json"
+    assert json.loads(written.read_text("utf-8"))["turns"][0]["id"] == "c1"
+    assert stat.S_IMODE(written.stat().st_mode) == 0o600
+
+
+def test_collect_hides_a_credential_that_a_person_typed(tmp_path: Path, cases: Path) -> None:
+    _case(cases, "one", "ask-first")
+    token = "ghp_" + "a1B2" * 9
+    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": f"use {token}"}])
+    result = corrections.collect(tmp_path, store, tmp_path / "no-root", NOW, 30)
+    assert token not in (tmp_path / "corrections.json").read_text("utf-8")
+    assert result["known"] == [{"key": "ask-first", "rule": "Rule for ask-first."}]
+
+
+def test_collect_with_no_source_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["collect", "--run-dir", str(tmp_path), "--t3-store", str(tmp_path / "none")]
+    assert corrections.main([*argv, "--transcripts", str(tmp_path / "none")]) == 3
+    assert "no source of typed messages" in capsys.readouterr().err
+
+
+# --- report ---
+
+
+def test_a_correction_repeats_only_across_sessions(cases: Path) -> None:
+    turns = _turns("s1", "s2", "s3", "s3", "s1")
+    labels = [
+        _label(1),
+        _label(2),
+        _label(3, "use-tmp"),
+        _label(4, "use-tmp"),
+        {"id": "c5", "correction": False},
+    ]
+    rows = corrections.repeated(corrections.check_labels(labels, turns), turns, {})
+    assert [(r["key"], r["turns"], r["sessions"], r["cases"]) for r in rows] == [
+        ("ask-first", 2, {"s1": "2026-12-21", "s2": "2026-12-22"}, [])
+    ]
+    assert corrections.cases_by_key(cases) == {}
+
+
+@pytest.mark.parametrize(
+    ("label", "message"),
+    [
+        ({"id": "c1", "correction": "yes"}, "must be true or false"),
+        (_label(1, key="Not Kebab"), "kebab-case key"),
+        (_label(1, rule=" "), "needs a rule"),
+        (_label(1, rule="Always run the whole test suite before you push."), "quotes the message"),
+        (_label(9), "no such message"),
+    ],
+)
+def test_a_bad_label_is_refused(label: dict[str, Any], message: str) -> None:
+    turns = _turns("s1")
+    turns[0]["text"] = "please run the whole test suite before you push"
+    with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+        corrections.check_labels([label], turns)
+    assert caught.value.code == 1
+
+
+def test_each_message_needs_exactly_one_label() -> None:
+    with pytest.raises(
+        corrections.CorrectionsError, match="c1: labeled more than once; c2: no label"
+    ):
+        corrections.check_labels([_label(1), _label(1)], _turns("s1", "s2"))
+    with pytest.raises(corrections.CorrectionsError, match="JSON list"):
+        corrections.check_labels({"c1": True}, _turns("s1"))
+
+
+def test_report_exits_1_until_the_repeated_correction_has_a_case(
+    tmp_path: Path, cases: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    collected = {"window": {}, "sources": {}, "turns": _turns("s1", "s2")}
+    (tmp_path / "corrections.json").write_text(json.dumps(collected), encoding="utf-8")
+    labels = tmp_path / "labels.json"
+    labels.write_text(json.dumps([_label(1), _label(2)]), encoding="utf-8")
+    usage = {"input_tokens": 100, "output_tokens": 20, "cache_creation_input_tokens": 3}
+    judge = _transcript(
+        tmp_path, [{**_said("assistant", "x"), "message": {"id": "m", "usage": usage}}]
+    )
+    argv = ["report", "--run-dir", str(tmp_path), "--labels", str(labels)]
+    assert corrections.main([*argv, "--transcript", str(judge)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert (result["corrections"], result["uncovered"]) == (2, ["ask-first"])
+    assert (result["label_tokens"], result["tokens_per_repeated"]) == (123, 123)
+    _case(cases, "asks", "ask-first")
+    assert corrections.main(argv) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["uncovered"], result["repeated"][0]["cases"]) == ([], ["asks"])
+    assert result["label_tokens"] is None
+
+
+def test_report_with_a_missing_file_exits_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["report", "--run-dir", str(tmp_path), "--labels", str(tmp_path / "none")]
+    assert corrections.main(argv) == 2
+    assert "error" in capsys.readouterr().err
+
+
+# --- runs ---
+
+
+def _run(tmp_path: Path, name: str, passed: bool, **changes: Any) -> dict[str, Any]:
+    usage = {"inputTokens": 1, "outputTokens": 10, "cacheCreationInputTokens": 100}
+    usage["cacheReadInputTokens"] = 9000
+    trace = tmp_path / f"{name}.jsonl"
+    record = {"type": "result", "modelUsage": {"m1": usage}}
+    trace.write_text(json.dumps({"type": "system"}) + "\n" + json.dumps(record), encoding="utf-8")
+    graders = [{"name": "g1", "passed": passed}, {"name": "g2", "passed": True}]
+    run = {"passed": passed, "error": None, "tracePath": str(trace), "graders": graders}
+    return {**run, **changes}
+
+
+def _result(tmp_path: Path, tag: str, day: str, **changes: Any) -> dict[str, Any]:
+    arms = {
+        "with": [_run(tmp_path, f"{tag}w", True)],
+        "without": [_run(tmp_path, f"{tag}o", False)],
+    }
+    case = {"dir": "evals/asks", "arms": arms}
+    return {"partial": False, "startedAt": f"{day}T00:00:00Z", "cases": [case], **changes}
+
+
+def test_runs_pools_every_result_and_leaves_out_cache_reads(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["runs", "--case", "asks"]
+    for tag, day in (("a", "2026-12-28"), ("b", "2026-12-29")):
+        path = tmp_path / f"{tag}.json"
+        path.write_text(json.dumps(_result(tmp_path, tag, day)), encoding="utf-8")
+        argv += ["--result", str(path)]
+    assert corrections.main(argv) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "with": {"passed": 2, "total": 2},
+        "without": {"passed": 0, "total": 2},
+        "graders": {"g1": {"with": 2, "without": 0}, "g2": {"with": 2, "without": 2}},
+        "models": ["m1"],
+        "date": "2026-12-29",
+        "tokens": 444,
+    }
+
+
+def test_runs_refuses_a_result_that_would_give_a_wrong_count(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text('{"type": "system"}\n', encoding="utf-8")
+    good = _result(tmp_path, "a", "2026-12-28")
+    failed = _result(tmp_path, "b", "2026-12-28")
+    failed["cases"][0]["arms"]["with"] = [_run(tmp_path, "x", False, error="timeout")]
+    untraced = _result(tmp_path, "c", "2026-12-28")
+    untraced["cases"][0]["arms"]["with"] = [_run(tmp_path, "y", True, tracePath=str(empty))]
+    for bad, message in (
+        ({**good, "partial": True}, "partial"),
+        ({**good, "cases": []}, "does not hold the case"),
+        (failed, "did not finish: timeout"),
+        (untraced, "no usage"),
+    ):
+        with pytest.raises(corrections.CorrectionsError, match=message) as caught:
+            corrections.count_runs([bad], "asks")
+        assert caught.value.code == 1
