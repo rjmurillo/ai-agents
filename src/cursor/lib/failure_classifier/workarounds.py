@@ -127,10 +127,14 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         r"\1" + _REDACTED,
     ),
+    (
+        re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@[\w\-]+(?:\.[A-Za-z][\w\-]*)+", re.UNICODE),
+        _REDACTED,
+    ),
     # The new App token, and a token inside a word, which is also where a token after an
     # escaped newline is. This can also hit a part of a variable name, such as
-    # `highs_x_client_secret`. So it runs after the assignment rule, which needs the name to
-    # mask its value.
+    # `highs_x_client_secret`, or of an email address. So it runs after the assignment rule
+    # and the email rule, which need the whole name and the whole address.
     (
         re.compile(
             # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
@@ -138,10 +142,6 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
             r"|gh[oprsu]_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
             r"|github_pat_[A-Za-z0-9_]{20,}"
         ),
-        _REDACTED,
-    ),
-    (
-        re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@[\w\-]+(?:\.[A-Za-z][\w\-]*)+", re.UNICODE),
         _REDACTED,
     ),
     (re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])"), _REDACTED),

@@ -139,6 +139,17 @@ def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
     assert leaks(name + suffix) == leaks("my_client_secret" + suffix)
 
 
+@pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
+@pytest.mark.parametrize("token", USER_TOKENS)
+def test_a_token_in_an_email_address_does_not_unmask_the_address(
+    redactor: Callable[[str], str], token: str
+) -> None:
+    text = redactor(f"mail jane.doe_{token}@corp.example end")
+
+    assert "jane" not in text
+    assert "corp" not in text
+
+
 @pytest.mark.parametrize(
     "text",
     [
