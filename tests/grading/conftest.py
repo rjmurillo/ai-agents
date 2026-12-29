@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.grading import run
+from scripts.grading import __main__ as cli
+from scripts.grading import run, tree
 from tests.recheck.small_repo import Repo
 
 GATE = "def should_run(changed):\n    return bool(changed)\n"
@@ -29,6 +30,8 @@ def test_no_change_does_not_run():
 def test_each_name_runs(name):
     assert should_run([name])
 """
+NEVER = "def should_run(changed):\n    return False\n"
+GATE_FILE, TEST_FILE = "app/gate.py", "tests/test_gate.py"
 PROJECT = """\
 [project]
 name = "small"
@@ -36,6 +39,10 @@ name = "small"
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
 """
+
+
+def graded(repo: Repo, *, pull_request: int | None = None) -> cli.Record:
+    return cli.grade_pair(repo.path, tree.merge_of(repo.path, "main", "HEAD"), pull_request)
 
 
 def symlink_or_skip(link: Path, target: str) -> None:
