@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from scripts.factory.merge_tokens import main, report
+from scripts.factory.router_capture import attempt_windows
 from scripts.factory.router_hub import QUERY
 
 if TYPE_CHECKING:
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
 SINCE = "2026-12-22T00:00:00.000Z"
 BEFORE = "2026-12-29T00:00:00.000Z"
 MERGED = "2026-12-23T12:00:00.000Z"
+NO_WINDOW = "a session has no window that can join to the hub"
 
 
 def _run(name: str, *prs: int, **changes: object) -> Run:
@@ -25,8 +29,8 @@ def _run(name: str, *prs: int, **changes: object) -> Run:
         {"number": pr, "source": "created", "linkedAt": MERGED, "snapshot": {"mergedAt": MERGED}}
         for pr in prs
     ]
-    run = {"thread_id": name, "run_id": f"run-{name}", "task_class": "worker", "links": links}
-    return cast("Run", {**run, **changes})
+    run = {"thread_id": name, "run_id": f"run-{name}", "ordinal": 1, "task_class": "worker"}
+    return cast("Run", {**run, "links": links, **changes})
 
 
 def _attempt(name: str, first: int = 1, last: int = 2, **changes: object) -> Attempt:
@@ -38,14 +42,14 @@ def _attempt(name: str, first: int = 1, last: int = 2, **changes: object) -> Att
         "started": f"2026-12-23T{first:02}:00:00.000Z",
         "ended": f"2026-12-23T{last:02}:00:00.000Z",
         "overlaps": False,
+        "shared": False,
     }
     return cast("Attempt", {**attempt, **changes})
 
 
-def _capture(runs: list[Run], attempts: list[Attempt], earlier: tuple[str, ...] = ()) -> Capture:
-    timings = [{"thread_id": name, "run_id": f"old-{name}"} for name in earlier]
+def _capture(runs: list[Run], attempts: list[Attempt]) -> Capture:
     capture = {"since": SINCE, "before": BEFORE, "project_id": "example", "runs": runs}
-    return cast("Capture", {**capture, "attempts": attempts, "earlier_runs": timings})
+    return cast("Capture", {**capture, "attempts": attempts, "earlier_runs": []})
 
 
 def _row(index: int, *, files: int = 2) -> HubRow:
@@ -75,35 +79,37 @@ def test_a_pr_that_two_threads_share_counts_once() -> None:
 
 
 @pytest.mark.parametrize(
-    ("capture", "usage", "reason"),
+    ("run", "attempt", "usage", "reason"),
     [
-        ({}, [_row(0)], "the hub has no request for a session"),
-        ({}, [_row(0), _row(1, files=1)], "the hub holds a request twice"),
-        ({"earlier": ("b",)}, [_row(0), _row(1)], "it has runs before the window"),
-        (
-            {"changes": {"overlaps": True}},
-            [_row(0)],
-            "a session has no window that can join to the hub",
-        ),
-        (
-            {"changes": {"session": None}},
-            [_row(0)],
-            "a session has no window that can join to the hub",
-        ),
+        ({}, {}, [_row(0)], "the hub has no request for a session"),
+        ({}, {}, [_row(0), _row(1, files=1)], "the hub holds a request twice"),
+        ({"ordinal": 2}, {}, [_row(0), _row(1)], "a thread has runs before the window"),
+        ({}, {"overlaps": True}, [_row(0)], NO_WINDOW),
+        ({}, {"shared": True}, [_row(0)], NO_WINDOW),
+        ({}, {"session": None}, [_row(0)], NO_WINDOW),
+        ({}, {"started": "2026-11-14T23:00:00.000Z"}, [_row(0), _row(1)], NO_WINDOW),
     ],
 )
 def test_a_merge_without_full_metering_leaves_the_ratio_unknown(
-    capture: dict[str, object], usage: list[HubRow], reason: str
+    run: dict[str, object], attempt: dict[str, object], usage: list[HubRow], reason: str
 ) -> None:
-    changes = cast("dict[str, object]", capture.get("changes", {}))
-    earlier = cast("tuple[str, ...]", capture.get("earlier", ()))
-    second = cast("Attempt", {**_attempt("b"), **changes})
-    data = _capture([_run("a", 1), _run("b", 2, 3)], [_attempt("a"), second], earlier)
+    second = cast("Attempt", {**_attempt("b"), **attempt})
+    data = _capture([_run("a", 1), _run("b", 2, 3, **run)], [_attempt("a"), second])
     result = report(data, usage)
     assert (result["merged_prs"], result["measured_prs"]) == (3, 1)
     assert result["tokens_per_merged_pr"] is None
     assert (result["tokens"], result["tokens_per_measured_pr"]) == (3350, 3350)
     assert result["unmeasured"] == [reason]
+
+
+def test_a_pr_that_another_task_class_shares_is_not_measured() -> None:
+    capture = _capture(
+        [_run("a", 1), _run("b", 2), _run("loop", 2, task_class="loop")],
+        [_attempt("a"), _attempt("b"), _attempt("loop")],
+    )
+    result = report(capture, [_row(0), _row(1)])
+    assert (result["merged_prs"], result["measured_prs"], result["tokens"]) == (2, 1, 3350)
+    assert result["unmeasured"] == ["a thread of another task class shares the PR"]
 
 
 def test_a_thread_without_an_attempt_is_not_measured() -> None:
@@ -180,3 +186,30 @@ def test_an_unusable_input_file_exits_2(
         path.write_text(content, encoding="utf-8")
     assert main(["report", str(path), str(path)]) == 2
     assert "cannot use the input" in capsys.readouterr().err
+
+
+def test_the_capture_flags_a_session_that_two_threads_used() -> None:
+    with closing(sqlite3.connect(":memory:")) as database:
+        database.row_factory = sqlite3.Row
+        database.execute("CREATE TABLE orchestration_v2_projection_runs (run_id, thread_id)")
+        database.execute(
+            "CREATE TABLE orchestration_v2_projection_run_attempts "
+            "(run_id, attempt_id, provider, payload_json)"
+        )
+        rows = [("a1", "a", "both", 1), ("a2", "a", "both", 5), ("b1", "b", "both", 3)]
+        rows += [("c1", "c", "own", 1), ("c2", "c", "own", 5), ("d1", "d", None, 1)]
+        rows += [("e1", "e", None, 1)]
+        for run, thread, session, hour in rows:
+            payload = {"nativeThreadId": session, "startedAt": f"2026-12-23T{hour:02}:00:00.000Z"}
+            payload["completedAt"] = f"2026-12-23T{hour + 1:02}:00:00.000Z"
+            database.execute(
+                "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?)", (run, thread)
+            )
+            database.execute(
+                "INSERT INTO orchestration_v2_projection_run_attempts VALUES (?, ?, ?, ?)",
+                (run, f"attempt-{run}", "claudeAgent", json.dumps(payload)),
+            )
+        attempts = attempt_windows(database, {"a1", "a2", "c1", "c2", "d1"}, BEFORE)
+    assert [row["run_id"] for row in attempts if row["shared"]] == ["a1", "a2"]
+    assert not any(row["overlaps"] for row in attempts)
+    assert "thread_id" not in attempts[0]

@@ -21,13 +21,13 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.factory.router_hub import hub_queries
-from scripts.factory.router_report import TOKEN_FIELDS, hub_window
+from scripts.factory.router_report import LIVE_SINCE, TOKEN_FIELDS, hub_window
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from scripts.factory.loop_core import JsonObject
-    from scripts.factory.router_types import Attempt, Capture, HubRow
+    from scripts.factory.router_types import Attempt, Capture, HubRow, Run
 
 # Reasoning tokens are part of the output tokens, so the total leaves them out.
 BUCKETS = tuple(name for name in TOKEN_FIELDS if name != "reasoning_tokens")
@@ -40,6 +40,20 @@ class Delivery(NamedTuple):
     prs: set[int]
 
 
+def merged_links(run: Run, capture: Capture) -> set[int]:
+    """List the PRs that a run delivered and that merged inside the window.
+
+    Returns:
+        The PR numbers.
+    """
+    return {
+        link["number"]
+        for link in run["links"]
+        if link["source"] in {"agent", "created"}
+        and capture["since"] <= (link["snapshot"]["mergedAt"] or "") < capture["before"]
+    }
+
+
 def deliveries(capture: Capture) -> list[Delivery]:
     """Group the worker threads and the PRs that merged inside the window.
 
@@ -48,12 +62,7 @@ def deliveries(capture: Capture) -> list[Delivery]:
     """
     groups: list[Delivery] = []
     for run in capture["runs"]:
-        merged = {
-            link["number"]
-            for link in run["links"]
-            if link["source"] in {"agent", "created"}
-            and capture["since"] <= (link["snapshot"]["mergedAt"] or "") < capture["before"]
-        }
+        merged = merged_links(run, capture)
         if run["task_class"] != "worker" or not merged:
             continue
         group = Delivery({run["thread_id"]}, merged)
@@ -67,10 +76,37 @@ def deliveries(capture: Capture) -> list[Delivery]:
     return groups
 
 
+def incomplete_threads(capture: Capture, groups: list[Delivery]) -> dict[str, str]:
+    """Find the worker threads whose capture cannot hold all of their traffic.
+
+    Returns:
+        The reason for each thread ID.
+    """
+    reasons: dict[str, str] = {}
+    first: dict[str, int] = {}
+    others: set[int] = set()
+    for run in capture["runs"]:
+        thread = run["thread_id"]
+        first[thread] = min(first.get(thread, run["ordinal"]), run["ordinal"])
+        if run["task_class"] != "worker":
+            others |= merged_links(run, capture)
+    started = {attempt["run_id"] for attempt in merged_spans(capture)}
+    for group in groups:
+        for thread in group.threads:
+            if first[thread] > 1:
+                reasons[thread] = "a thread has runs before the window"
+            elif group.prs & others:
+                reasons[thread] = "a thread of another task class shares the PR"
+            elif thread not in started:
+                reasons[thread] = "a thread has no attempt that started"
+    return reasons
+
+
 def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
     """Join the attempts of each thread and provider session into one window.
 
-    Work between two runs of a thread, such as a background agent, is inside the window.
+    Work of the same session between two runs is inside the window. The hub knows no
+    threads, so a session that two threads used counts as an overlap.
 
     Returns:
         One attempt per thread and session, with the thread ID in place of the run ID.
@@ -88,7 +124,7 @@ def session_spans(capture: Capture, threads: set[str]) -> list[Attempt]:
         )
         span["started"] = min(cast("str", span["started"]), start)
         span["ended"] = max(cast("str", span["ended"]), end)
-        span["overlaps"] = span["overlaps"] or attempt["overlaps"]
+        span["overlaps"] = span["overlaps"] or attempt["overlaps"] or attempt["shared"]
     return list(spans.values())
 
 
@@ -119,15 +155,12 @@ def report(capture: Capture, usage: list[HubRow]) -> JsonObject:
     if len(rows) != len(usage) or not all(0 <= index < len(spans) for index in rows):
         message = "the usage rows do not belong to this capture: run calls again"
         raise ValueError(message)
-    early = {run["thread_id"] for run in capture["earlier_runs"]}
-    unmeasured: dict[str, str] = dict.fromkeys(early, "it has runs before the window")
     groups = deliveries(capture)
-    silent = {t for group in groups for t in group.threads} - {s["run_id"] for s in spans}
-    unmeasured |= dict.fromkeys(silent, "a thread has no attempt that started")
+    unmeasured = incomplete_threads(capture, groups)
     tokens: dict[str, list[int]] = {}
     for index, span in enumerate(spans):
         row = rows.get(index)
-        if not hub_window(span, capture["before"]):
+        if not hub_window(span, capture["before"]) or cast("str", span["started"]) < LIVE_SINCE:
             unmeasured[span["run_id"]] = "a session has no window that can join to the hub"
         elif row is None:
             unmeasured[span["run_id"]] = "the hub has no request for a session"
