@@ -1,7 +1,8 @@
-"""An `--agent` pass deletes the host temp folder after it stores the aggregate."""
+"""An `--agent` pass saves the run traces and deletes the host temp folder."""
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -41,8 +42,8 @@ def _pass(
     """Run one `--agent` pass against a fake host.
 
     Returns:
-        The exit code, the temp folder of the host, and whether the trace existed at the
-        aggregate step.
+        The exit code, the temp folder of the host, and the trace path that the aggregate
+        step reads.
     """
     system = tmp_path / "system"
     system.mkdir()
@@ -56,11 +57,13 @@ def _pass(
     def fake_host(_cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, str | None]:
         seen.box = Path(os.environ["TMPDIR"])
         seen.trace = _host_run(seen.box)
-        (out / "result.json").write_text('{"cases": []}', encoding="utf-8")
+        case = {"arms": {"with": [{"tracePath": str(seen.trace)}]}}
+        (out / "result.json").write_text(json.dumps({"cases": [case]}), encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="", stderr=""), timed_out
 
     def store(*_args: object, **_kwargs: object) -> int:
-        seen.at_aggregate = seen.trace.is_file()
+        result = json.loads((tmp_path / "work" / "result.json").read_text(encoding="utf-8"))
+        seen.at_aggregate = Path(result["cases"][0]["arms"]["with"][0]["tracePath"])
         return 0
 
     monkeypatch.setattr(runner, "_run_host", fake_host)
@@ -71,15 +74,14 @@ def _pass(
     return seen
 
 
-def test_the_pass_reads_the_trace_then_saves_it_and_deletes_the_folder(
+def test_the_aggregate_reads_the_saved_trace_and_the_folder_is_gone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen = _pass(tmp_path, monkeypatch)
     verify_equal(seen.code, 0)
-    verify(seen.at_aggregate, "the aggregate step found no trace")
     verify_equal(list(seen.system.iterdir()), [])
-    saved = tmp_path / "work" / "traces" / f"{RUN_FOLDER}.jsonl"
-    verify_equal(saved.read_text(encoding="utf-8"), TRACE)
+    verify_equal(seen.at_aggregate, tmp_path / "work" / "traces" / f"{RUN_FOLDER}.jsonl")
+    verify_equal(seen.at_aggregate.read_text(encoding="utf-8"), TRACE)
     verify_equal(os.environ["TMPDIR"], str(seen.system))
 
 
@@ -100,20 +102,33 @@ def test_the_folder_stays_when_the_operator_sends_keep_temp(
     verify(seen.trace.is_file(), "the pass deleted a folder that the operator asked to keep")
 
 
-def test_a_trace_that_cannot_be_saved_is_reported_and_does_not_fail_the_pass(
+def test_the_folder_stays_when_the_traces_cannot_be_saved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    system = tmp_path / "system"
-    system.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(system))
+    """The folder then holds the only copy, and the aggregate step still finds the trace."""
+    out = tmp_path / "work"
+
+    def full_disk(*_args: object, **_kwargs: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(run.host_temp, "shutil", SimpleNamespace(copyfile=full_disk))
+    seen = _pass(tmp_path, monkeypatch)
+    verify_equal(seen.code, 0)
+    verify_equal(seen.at_aggregate, seen.trace)
+    verify(seen.trace.is_file(), "the pass deleted the only copy of the trace")
+    verify(f"FAILED: cannot save the traces, kept {seen.box}" in capsys.readouterr().err)
+    verify(not list(out.glob("*.part")))
+
+
+def test_a_host_with_no_trace_leaves_nothing_and_unsets_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     monkeypatch.delenv("TMPDIR", raising=False)
-    out = tmp_path / "out"
-    out.write_text("a file, so no folder fits here", encoding="utf-8")
-    with run.host_temp.host_temp(out):
-        _host_run(Path(os.environ["TMPDIR"]))
-    verify("FAILED: cannot save" in capsys.readouterr().err)
-    verify_equal(list(system.iterdir()), [])
+    with run.host_temp.host_temp(tmp_path / "out"):
+        verify("TMPDIR" in os.environ)
     verify("TMPDIR" not in os.environ, "the variable was not removed again")
+    verify_equal(list(tmp_path.iterdir()), [])
 
 
 def test_a_child_process_puts_its_temp_files_in_the_folder(

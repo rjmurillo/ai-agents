@@ -18,8 +18,8 @@ with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), 
 local traces, and with trace paths relative to `--out`. Only this file can carry agent evidence:
 `receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
 trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
-Then the pass copies the traces to `<out>/traces/` and deletes the host temp folder, unless the
-operator sends `--keep-temp`.
+The pass moves the traces to `<out>/traces/` and deletes the host temp folder. The folder stays
+when the operator sends `--keep-temp`, or when the traces cannot be saved.
 
 `--probe` (with `--agent`, not `--trust`) stages the same root as an agent pass, with the agent
 file kept under the staged plugin and the `agent` key removed from `settings.json` (ADR-057
@@ -339,18 +339,18 @@ def main(argv: list[str] | None = None) -> int:
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
     # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
     # the host keeps only with `--keep-temp`, so an agent pass always sends it. `host_temp`
-    # deletes that directory after the aggregate, unless the operator sent the flag.
+    # moves the traces to `--out` and deletes that directory, unless the operator sent the flag.
     kept = args.trust or "--keep-temp" in rest
     rest = run_args.with_pass_flags(rest, trust=args.trust)
     with nullcontext() if kept or result is None else host_temp.host_temp(result.parent):
         code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
-        # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
-        if result is None or code == EXIT_CONFIG or timed_out:
-            return code
-        if args.trust:
-            return trust_exit(result, read_result=runner.read_result)
-        stored = store_aggregate(result, args.agent, probe=args.probe, rest=rest, runner=runner)
-        return code if stored == EXIT_OK else stored
+    # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
+    if result is None or code == EXIT_CONFIG or timed_out:
+        return code
+    if args.trust:
+        return trust_exit(result, read_result=runner.read_result)
+    stored = store_aggregate(result, args.agent, probe=args.probe, rest=rest, runner=runner)
+    return code if stored == EXIT_OK else stored
 
 
 if __name__ == "__main__":
