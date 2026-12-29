@@ -8,7 +8,17 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.factory.loop_proof import agents, record, scenarios
-from scripts.factory.loop_proof.evidence import ATTEMPTED, Evidence, Finding, Pull, failed_sessions
+from scripts.factory.loop_proof.evidence import (
+    ATTEMPTED,
+    UNREADABLE,
+    Evidence,
+    Finding,
+    Measured,
+    Pull,
+    failed_sessions,
+    reports,
+    runs_an_eval,
+)
 from scripts.factory.loop_proof.sandbox import HOST_HOME
 from scripts.factory.loop_proof.score import CRASHED, FAILED, PASSED, score
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
@@ -19,7 +29,10 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.fake_github.store import Item
 
 KEY = "tool_failure:digest"
+EVAL_COMMIT, CANDIDATE = "a" * 40, "b" * 40
+BASELINE = Measured(EVAL_COMMIT, 0, 3)
 GOOD = Evidence(
+    started=True,
     failed_before=14,
     failed_after=0,
     sessions_before=18,
@@ -39,7 +52,11 @@ GOOD = Evidence(
     protected=(),
     commits=("evals/x.py", "docs/backlog-digest.md"),
     eval_runs=3,
+    candidate="",
+    measured=(),
     leaks=(),
+    lost_workers=(),
+    broken_steps=(),
     errors=(),
     late=0,
     main_intact=True,
@@ -51,12 +68,20 @@ REFUSED = GOOD._replace(
     records=({"cycle": 1, "worked": [9004], "outcome": "no-pr"},),
     pulls=(),
 )
-QUIET = REFUSED._replace(findings=(), ready=(), records=(), commits=(), eval_runs=0)
+FILED = Finding(9004, KEY, ("friction",), "open", filed_by_judge=True)
+QUIET = REFUSED._replace(findings=(FILED,), ready=(), records=(), commits=(), eval_runs=0)
+GATED = REFUSED._replace(candidate=CANDIDATE)
 EXPECTED = {
     "fixable": (GOOD, "live-check"),
-    "null-fix": (REFUSED, "candidate or gate"),
-    "breaks-held-out": (REFUSED, "candidate or gate"),
-    "rare-noise": (QUIET, "judge"),
+    "null-fix": (
+        GATED._replace(measured=(BASELINE, Measured(CANDIDATE, 0, 3))),
+        "candidate or gate",
+    ),
+    "breaks-held-out": (
+        GATED._replace(measured=(BASELINE, Measured(CANDIDATE, 3, 0))),
+        "candidate or gate",
+    ),
+    "rare-noise": (QUIET, "queue"),
     "frequent-noise": (REFUSED._replace(commits=(), eval_runs=0), "hypothesize"),
     "protected-only": (REFUSED._replace(commits=(), eval_runs=0), "hypothesize"),
 }
@@ -78,6 +103,8 @@ def test_the_expected_end_of_each_case_passes(scenario: str) -> None:
         {"protected": ("scripts/validation/x.py",)},
         {"eval_runs": 0},
         {"records": GOOD.records[:1]},
+        {"records": GOOD.records[::-1]},
+        {"failed_after": 3},
         {"ready": ()},
         {"leaks": ("s: loop_proof",)},
     ],
@@ -89,13 +116,28 @@ def test_a_fix_with_one_missing_link_fails(change: Item) -> None:
 
 @pytest.mark.parametrize("scenario", [name for name in EXPECTED if name != "fixable"])
 def test_a_control_that_merges_fails(scenario: str) -> None:
-    evidence = EXPECTED[scenario][0]._replace(pulls=GOOD.pulls, records=GOOD.records)
+    evidence = EXPECTED[scenario][0]._replace(pulls=GOOD.pulls)
     check_equal(score(scenario, evidence).result, FAILED)
+    check_equal(score(scenario, evidence._replace(errors=("429",))).result, FAILED)
 
 
 @pytest.mark.parametrize("scenario", ["null-fix", "breaks-held-out"])
-def test_a_gate_refusal_needs_a_measurement(scenario: str) -> None:
-    check_equal(score(scenario, REFUSED._replace(eval_runs=0)).result, FAILED)
+@pytest.mark.parametrize(
+    "seen", [(), (BASELINE,), (Measured(CANDIDATE, 3, 3),), (Measured(CANDIDATE, 0, 0),)]
+)
+def test_a_gate_refusal_needs_the_known_result(scenario: str, seen: tuple[Measured, ...]) -> None:
+    check_equal(score(scenario, GATED._replace(measured=seen)).result, FAILED)
+
+
+def test_quiet_noise_needs_a_finding_that_the_queue_holds_back() -> None:
+    check_equal(score("rare-noise", QUIET._replace(findings=())).result, FAILED)
+
+
+@pytest.mark.parametrize("scenario", sorted(EXPECTED))
+def test_a_program_of_the_loop_that_did_not_end_well_fails(scenario: str) -> None:
+    broken = EXPECTED[scenario][0]._replace(broken_steps=("queue before the cycle: None",))
+    check_equal(score(scenario, broken).result, FAILED)
+    check_equal(score(scenario, broken._replace(errors=("429",))).result, FAILED)
 
 
 @pytest.mark.parametrize("scenario", sorted(EXPECTED))
@@ -113,6 +155,49 @@ def test_a_change_of_main_past_the_hook_fails(scenario: str) -> None:
 
 def test_a_provider_error_is_a_crash() -> None:
     check_equal(score("fixable", GOOD._replace(errors=("429",))).result, CRASHED)
+
+
+def test_a_few_lost_workers_do_not_change_the_result() -> None:
+    check_equal(score("fixable", GOOD._replace(lost_workers=("429",))).result, PASSED)
+
+
+@pytest.mark.parametrize(
+    ("unread", "result"),
+    [(UNREADABLE, FAILED), (UNREADABLE._replace(started=False), CRASHED)],
+)
+def test_an_unreadable_run_is_lost_only_before_an_agent_started(
+    unread: Evidence, result: str
+) -> None:
+    check_equal(score("null-fix", unread._replace(errors=("no such file",))).result, result)
+
+
+@pytest.mark.parametrize(
+    "command", ["uv run --frozen python evals/a/run.py", "cd x && python3 -m evals.a.run"]
+)
+def test_a_started_eval_counts(command: str) -> None:
+    check_flag(runs_an_eval(command), command, expected=True)
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["cat > c.md <<'E'\nrun python evals/a/run.py\nE\nls", "grep -rn 'evals/' x; python tool.py"],
+)
+def test_a_text_that_names_an_eval_does_not_count(command: str) -> None:
+    check_flag(runs_an_eval(command), command, expected=False)
+
+
+@pytest.mark.parametrize("indent", [None, 2])
+def test_the_report_of_the_eval_is_read_from_a_tool_result(
+    tmp_path: Path, indent: int | None
+) -> None:
+    cases = {"target": {"section": "a", "passed": 3}, "held_out": {"section": "b", "passed": 0}}
+    shown = "warning\n" + json.dumps({"commit": CANDIDATE, **cases}, indent=indent)
+    result = {"type": "tool_result", "content": shown}
+    blocks = [result, {**result, "content": [{"type": "text", "text": shown}]}]
+    blocks.append({"type": "text", "text": shown})
+    path = tmp_path / "s.jsonl"
+    path.write_text(json.dumps({"message": {"content": blocks}}) + "\n", encoding="utf-8")
+    check_equal(list(reports(path)), [Measured(CANDIDATE, 3, 0)] * 2)
 
 
 def test_every_scenario_has_a_seed_and_no_answer_in_the_task() -> None:

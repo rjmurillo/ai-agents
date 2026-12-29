@@ -65,7 +65,7 @@ class Repository:
         """
         server = Server(folder, self.gh.store, folder / "calls.jsonl")
         Thread(target=server.serve_forever, daemon=True).start()
-        env = {**os.environ, "LOOP_PROOF_GH_SOCKET": str(folder / SOCKET_NAME)}
+        env = {**os.environ, "GH_SERVICE_SOCKET": str(folder / SOCKET_NAME)}
         program = [sys.executable, str(gh_client.__file__)]
         try:
             yield lambda *args: process.run([*program, *args], process.Setup(self.tree, env))

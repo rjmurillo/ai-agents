@@ -1,13 +1,14 @@
 """Prove the improvement loop from friction to live check in an isolated setup.
 
-``python -m scripts.factory.loop_proof run`` runs every registered case and keeps one record
-for each run. ``report`` prints the results. The registration names the cases, the repeats,
-and the pass rule: ``.project-toolkit/factory/improvement-loop/proof/README.md``.
+``python -m scripts.factory.loop_proof run`` starts every registered run that is missing, keeps
+one record for each run, and prints the report. ``report`` prints it alone. The registration
+names the cases, the repeats, and the pass rule:
+``.project-toolkit/factory/improvement-loop/proof/README.md``.
 
 EXIT CODES (ADR-035):
     0 - Every case holds the registered rule
     1 - A case does not hold it, or a run is missing
-    2 - Usage: an unknown case, or uncommitted changes before a counted run
+    2 - Usage: an unknown case, uncommitted changes, or repeats other than the registered ones
     3 - External: a program of the setup failed
 """
 
@@ -15,16 +16,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof import process
-from scripts.factory.loop_proof.chain import Chain, now, run
-from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
+from scripts.factory.loop_proof.chain import Chain, LostWorkersError, now, run
+from scripts.factory.loop_proof.evidence import UNREADABLE, Reader, has_started
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.record import write
 from scripts.factory.loop_proof.sandbox import PROOF_DOCS, Sandbox
@@ -38,7 +41,11 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / PROOF_DOCS
-SCRATCH = ROOT / ".project-toolkit/scratch/loop-proof"
+PILOTS = ROOT / ".project-toolkit/scratch/loop-proof/records"
+# An agent sees the path of each mount, so this path must not name the proof or the case.
+SCRATCH = Path.home() / ".cache/ai-agents/boxes"
+PRESSURE = Path("/proc/pressure/cpu")
+CRASH_LIMIT = 3
 BLUEPRINT = DOCS.parent / "blueprint.yaml"
 
 
@@ -50,14 +57,45 @@ class Plan(NamedTuple):
     keep: bool
 
 
-def registration() -> dict[str, int]:
+class Case(NamedTuple):
+    """How many runs of a case count, and how many of them must pass."""
+
+    runs: int
+    passes: int
+
+
+def registration() -> dict[str, Case]:
     """Read the registration.
 
     Returns:
-        The repeats of each case.
+        The rule of each case.
     """
     held: dict[str, dict[str, int]] = json.loads((DOCS / "registration.json").read_text("utf-8"))
-    return held["repeats"]
+    return {name: Case(**rule) for name, rule in held.items()}
+
+
+def setup_id(commit: str) -> str:
+    """Name everything that a run tests: each file of the commit except the kept records.
+
+    Returns:
+        A short hash. Runs with different ones never count together.
+    """
+    listed = process.check(["git", "-C", str(ROOT), "ls-tree", "-r", commit]).splitlines()
+    runs = f"{(DOCS / 'runs').relative_to(ROOT)}/"
+    tested = [row for row in listed if not row.partition("\t")[2].startswith(runs)]
+    return sha256("\n".join(tested).encode()).hexdigest()[:12]
+
+
+def pressure() -> float:
+    """Read how much of the last five minutes work waited for a processor.
+
+    Returns:
+        The percentage, or -1 on a host that does not report it.
+    """
+    match = (
+        re.search(r"avg300=([\d.]+)", PRESSURE.read_text("utf-8")) if PRESSURE.exists() else None
+    )
+    return float(match[1]) if match else -1.0
 
 
 def one(plan: Plan, scenario: str, number: int) -> Verdict:
@@ -67,80 +105,120 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         The verdict. A harness error counts as a crash and has a record too.
     """
     name = f"{scenario}-{number}"
-    started = now()
-    with TemporaryDirectory(prefix=f"{name}-", dir=SCRATCH, delete=not plan.keep) as folder:
-        box = Sandbox(Path(folder) / "run")
-        chain = Chain(box, SCENARIOS[scenario], name)
-        box.build(ROOT, plan.commit, SCENARIOS[scenario].files)
+    head: Item = {
+        "run": name,
+        "scenario": scenario,
+        "expected": SCENARIOS[scenario].expected,
+        "commit": plan.commit,
+        "started_at": now(),
+        "cpu_pressure_at_start": pressure(),
+    }
+    with TemporaryDirectory(prefix="box-", dir=SCRATCH, delete=not plan.keep) as folder:
+        chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name)
         crash = ""
         try:
+            chain.box.build(ROOT, plan.commit, SCENARIOS[scenario].files)
             run(chain, DOCS)
-        except (process.ProgramError, OSError) as error:
+        except (process.ProgramError, LostWorkersError, OSError) as error:
             crash = str(error)
         try:
             evidence = Reader(chain).read(BLUEPRINT)
         except (process.ProgramError, ServiceError, OSError, LookupError, ValueError) as error:
-            evidence = UNREADABLE._replace(errors=(str(error),))
+            evidence = UNREADABLE._replace(started=has_started(chain), errors=(str(error),))
         if crash:
             evidence = evidence._replace(errors=(*evidence.errors, crash))
         verdict = score(scenario, evidence)
-        head: Item = {
-            "run": name,
-            "scenario": scenario,
-            "expected": SCENARIOS[scenario].expected,
-            "commit": plan.commit,
-            "started_at": started,
-            "ended_at": now(),
-        }
+        head |= {"ended_at": now(), "cpu_pressure_at_end": pressure()}
         write(plan.records / f"{name}.json", head, chain, (evidence, verdict))
-    print(f"{name}: {verdict.result} at {verdict.stage}", flush=True)
+        kept = f" in {folder}" if plan.keep else ""
+    print(f"{name}: {verdict.result} at {verdict.stage}{kept}", flush=True)
     return verdict
 
 
-def next_number(records: Path, scenario: str) -> int:
-    taken = [int(path.stem.rpartition("-")[2]) for path in records.glob(f"{scenario}-*.json")]
-    return max(taken, default=0) + 1
+def read_runs(records: Path, scenario: str) -> list[Item]:
+    paths = sorted(records.glob(f"{scenario}-*.json"), key=lambda p: (len(p.stem), p.stem))
+    return [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+
+
+def missing(records: Path, scenario: str, wanted: int) -> list[tuple[str, int]]:
+    """List the runs that a case still needs. A crashed run gets a new one, up to a limit.
+
+    Returns:
+        The case and the number of each run to start.
+    """
+    results = [row["result"] for row in read_runs(records, scenario)]
+    crashed = results.count(CRASHED)
+    if crashed > CRASH_LIMIT:
+        print(f"{scenario}: {crashed} runs crashed, so no new run starts", file=sys.stderr)
+        return []
+    short = wanted - (len(results) - crashed)
+    return [(scenario, len(results) + n) for n in range(1, short + 1)]
+
+
+def start(plan: Plan, jobs: list[tuple[str, int]], at_once: int) -> list[Verdict]:
+    """Run every job. An interrupt stops the programs, and each run still removes its files.
+
+    Returns:
+        The verdicts.
+    """
+    pool = ThreadPoolExecutor(at_once)
+    try:
+        return list(pool.map(lambda job: one(plan, *job), jobs))
+    except BaseException:
+        process.stop_all()
+        raise
+    finally:
+        pool.shutdown(cancel_futures=True)
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    repeats = registration()
-    chosen = args.scenario or list(repeats)
+    rules = registration()
+    chosen = args.scenario or list(rules)
     if unknown := set(chosen) - set(SCENARIOS):
         print(f"unknown case: {', '.join(sorted(unknown))}", file=sys.stderr)
         return 2
-    git = ["git", "-C", str(ROOT)]
-    if not args.pilot and process.check([*git, "status", "--porcelain", "-uno"]):
-        print("commit the harness and the registration before a counted run", file=sys.stderr)
+    if args.repeats and not args.pilot:
+        print("a counted run has the registered repeats", file=sys.stderr)
         return 2
-    records = SCRATCH / "records" if args.pilot else DOCS / "runs"
+    git = ["git", "-C", str(ROOT)]
+    if process.check([*git, "status", "--porcelain", "-uno"]):
+        print("commit every change before a run, because it tests a commit", file=sys.stderr)
+        return 2
+    commit = process.check([*git, "rev-parse", "HEAD"])
+    records = PILOTS if args.pilot else DOCS / "runs" / setup_id(commit)
     records.mkdir(parents=True, exist_ok=True)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     jobs = []
     for scenario in chosen:
-        first = next_number(records, scenario)
-        jobs += [(scenario, first + n) for n in range(args.repeats or repeats[scenario])]
-    plan = Plan(records, process.check([*git, "rev-parse", "HEAD"]), args.keep)
-    with ThreadPoolExecutor(args.at_once) as pool:
-        verdicts = list(pool.map(lambda job: one(plan, *job), jobs))
-    return 0 if all(verdict.result == PASSED for verdict in verdicts) else 1
+        if args.pilot:
+            kept = len(read_runs(records, scenario))
+            jobs += [(scenario, kept + n + 1) for n in range(args.repeats or 1)]
+        else:
+            jobs += missing(records, scenario, rules[scenario].runs)
+    verdicts = start(Plan(records, commit, args.keep), jobs, args.at_once)
+    if args.pilot:
+        return 0 if all(verdict.result == PASSED for verdict in verdicts) else 1
+    return cmd_report(args)
 
 
-def cmd_report(args: argparse.Namespace) -> int:
-    """Print every kept run.
+def show(records: Path) -> bool:
+    """Print every run of one setup.
 
     Returns:
-        0 when each case holds the registered rule, else 1.
+        Whether each case holds the registered rule.
     """
-    records = SCRATCH / "records" if args.pilot else DOCS / "runs"
     held = True
-    for scenario, repeats in registration().items():
-        paths = sorted(records.glob(f"{scenario}-*.json"), key=lambda p: (len(p.stem), p.stem))
-        runs = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    for scenario, rule in registration().items():
+        runs = read_runs(records, scenario)
         counted = [row for row in runs if row["result"] != CRASHED]
         passed = sum(row["result"] == PASSED for row in counted)
-        holds = len(counted) >= repeats and passed == len(counted)
+        missed_runs = len(counted) - passed
+        holds = len(counted) >= rule.runs and missed_runs <= rule.runs - rule.passes
         held = held and holds
-        print(f"{scenario}: {passed} of {len(counted)} passed, {len(runs) - len(counted)} crashed")
+        print(
+            f"{scenario}: {passed} of {len(counted)} passed, {len(runs) - len(counted)} crashed; "
+            f"the rule is {rule.passes} of {rule.runs}: {'holds' if holds else 'does not hold'}"
+        )
         for row in runs:
             facts = row["evidence"]
             missed = [name for name, good in row["checks"].items() if not good]
@@ -150,6 +228,25 @@ def cmd_report(args: argparse.Namespace) -> int:
                 f"{facts['failed_after'] or 0}/{facts['sessions_after']} after"
             )
             print(shown + (f"; not met: {', '.join(missed)}" if missed else ""))
+    return held
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    """Print the runs of every setup, oldest first.
+
+    Returns:
+        0 when the newest setup holds the registered rule, else 1.
+    """
+    folders = [PILOTS] if args.pilot else list((DOCS / "runs").glob("*/"))
+    begun = {
+        min(json.loads(p.read_text("utf-8"))["started_at"] for p in folder.glob("*.json")): folder
+        for folder in folders
+        if any(folder.glob("*.json"))
+    }
+    held = False
+    for moment in sorted(begun):
+        print(f"setup {begun[moment].name}, first run {moment}")
+        held = show(begun[moment])
     print("the rule holds" if held else "the rule does not hold")
     return 0 if held else 1
 
@@ -157,10 +254,10 @@ def cmd_report(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m scripts.factory.loop_proof")
     sub = parser.add_subparsers(required=True)
-    runs = sub.add_parser("run", help="run the registered cases")
+    runs = sub.add_parser("run", help="start the registered runs that are missing")
     runs.add_argument("--scenario", action="append", help="only this case (repeatable)")
-    runs.add_argument("--repeats", type=int, help="instead of the registered repeats")
-    runs.add_argument("--at-once", type=int, default=2, help="how many runs at the same time")
+    runs.add_argument("--repeats", type=int, help="how many pilot runs of each case")
+    runs.add_argument("--at-once", type=int, default=1, help="how many runs at the same time")
     runs.add_argument("--pilot", action="store_true", help="keep the records in scratch only")
     runs.add_argument("--keep", action="store_true", help="keep the throwaway files")
     runs.set_defaults(action=cmd_run)

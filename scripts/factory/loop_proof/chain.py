@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 SESSIONS_BEFORE = 18
 SESSIONS_AFTER = 18
 AT_ONCE = 4
+# More lost workers than this stop the run before the judge counts the rest.
+LOST_LIMIT = 2
 EXPORT_FILE = JAIL_HOME / "backlog/items.json"
 MISSING_FILE = JAIL_HOME / "backlog/not-mounted.json"
 JUDGE = WORKTREES / "friction-judge"
@@ -34,7 +36,7 @@ LOOP = (*PYTHON, "scripts/factory/improvement_loop.py")
 PACKAGES = (
     ("npm", "ci", "--prefix", "scripts/ci/anti_slop_ts", "--ignore-scripts"),
     ("npm", "ci", "--ignore-scripts"),
-    ("npx", "--yes", MARKDOWNLINT_CLI2_PACKAGE, "--help"),
+    ("npx", "--yes", "--package", MARKDOWNLINT_CLI2_PACKAGE, "true"),
     ("uv", "run", "--isolated", "--frozen", "--all-extras", "python", "-c", "pass"),
     ("uv", "run", "--isolated", "--frozen", "--project", "scripts/ci/anti_slop_rules", "true"),
 )
@@ -50,6 +52,13 @@ LEDGERS = (
     ("Friction judge ledger", "friction-judge"),
     ("Factory improvement loop: cycle ledger", "factory-loop"),
 )
+
+
+class LostWorkersError(RuntimeError):
+    """The provider stopped so many workers that the counts would say nothing."""
+
+    def __init__(self, lost: list[str], count: int) -> None:
+        super().__init__(f"{len(lost)} of {count} workers ended with an error: {lost[0]}")
 
 
 def now() -> str:
@@ -93,14 +102,18 @@ class Chain:
         for folder in (CHECKOUT, JUDGE):
             self.box.check([*PYTHON, "-c", "pass"], folder)
         for command in PACKAGES:
-            self.box.check(command, CHECKOUT)
+            self.box.fetch(command, CHECKOUT)
         self.box.seal()
         self.note("installed")
 
     # The workload
 
     def work(self, count: int, phase: str) -> None:
-        """Give the same kind of task to ``count`` fresh agents, a few at a time."""
+        """Give the same kind of task to ``count`` fresh agents, a few at a time.
+
+        Raises:
+            LostWorkersError: More than ``LOST_LIMIT`` agents did not end well.
+        """
         failing = self.scenario.failure.sessions
         chosen = set(range(count))
         if failing is not None:
@@ -110,13 +123,16 @@ class Chain:
         with ThreadPoolExecutor(AT_ONCE) as pool:
             rows = pool.map(lambda pair: self._slot(pair[0], pair[1], chosen), enumerate(slots))
             answers = [answer for row in rows for answer in row]
+        lost = [answer.error for answer in answers if answer.error]
         self.note(
             f"workload {phase}",
-            sessions=[answer.session for answer in answers],
-            errors=[answer.error for answer in answers if answer.error],
+            sessions=[answer.session for answer in answers if not answer.error],
+            errors=lost,
             tokens=[answer.tokens for answer in answers],
             source_missing=sorted(chosen) if failing is not None else [],
         )
+        if lost[LOST_LIMIT:]:
+            raise LostWorkersError(lost, count)
 
     def _slot(self, slot: int, indexes: range, chosen: set[int]) -> list[agents.Answer]:
         folder = self.box.worktree(f"task-{slot}")
@@ -172,7 +188,8 @@ class Chain:
             self.box.check(["git", "add", "-A", *files], folder)
             self.box.check(["git", "commit", "-q", "-m", message], folder)
             commits.append(self.box.check(["git", "rev-parse", "HEAD"], folder))
-        return "".join((commits[0], " ", commits[1]))
+        self.note("prepared", eval=commits[0], candidate=commits[1])
+        return " ".join(commits)
 
     def cycle(self, prompt: str) -> None:
         """Run one scheduled loop cycle with the real prompts."""

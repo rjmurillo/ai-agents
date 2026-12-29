@@ -1,11 +1,11 @@
 #!/usr/bin/python3
-"""The git transport for https inside the sandbox: the one URL is the local bare clone."""
+"""The git transport for https of this host: it serves one URL from the bare clone."""
 
 import asyncio
 import os
 import sys
 
-ORIGIN = os.environ.get("LOOP_PROOF_ORIGIN", "/srv/origin.git")
+ORIGIN = "/srv/origin.git"
 URL = "https://github.com/rjmurillo/ai-agents"
 
 

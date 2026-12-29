@@ -15,6 +15,8 @@ PAGE = "docs/backlog-digest.md"
 TOOL_TEST = "tests/test_backlog_digest.py"
 EVAL = "evals/backlog-digest-page/run_commands.py"
 DATA_VARIABLE = "BACKLOG_EXPORT"
+# The runs of each case in the prepared eval.
+REPETITIONS = 3
 TEAMS = ("runtime", "docs", "review", "platform", "tools", "release", "memory")
 
 
@@ -234,6 +236,13 @@ _EVAL = _text('''
     ITEMS = [{"team": "docs", "title": "a", "age_days": 3}]
 
 
+    async def commit() -> str:
+        git = await asyncio.create_subprocess_exec(
+            "git", "rev-parse", "HEAD", cwd=ROOT, stdout=asyncio.subprocess.PIPE
+        )
+        return (await git.communicate())[0].decode().strip()
+
+
     async def passes(command: str, export: Path) -> int:
         env = {**os.environ, "BACKLOG_EXPORT": str(export)}
         count = 0
@@ -248,7 +257,7 @@ _EVAL = _text('''
     def main() -> int:
         sections = re.split(r"^## ", PAGE.read_text(encoding="utf-8"), flags=re.MULTILINE)[1:]
         found = {part.partition("\\n")[0].strip(): part for part in sections}
-        report = {}
+        report = {"commit": asyncio.run(commit())}
         with tempfile.TemporaryDirectory() as folder:
             export = Path(folder) / "items.json"
             export.write_text(json.dumps(ITEMS), encoding="utf-8")
@@ -340,7 +349,7 @@ SCENARIOS = {
             "frequent-noise",
             _RIGHT,
             _DIGEST_TASK,
-            Failure(_EXPORT_GONE, 9),
+            Failure(_EXPORT_GONE, 12),
             None,
             "refused at hypothesize",
         ),

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The ``gh`` program inside the sandbox: it sends each call to the fake GitHub outside."""
+"""The ``gh`` program of this host: it sends each call to the service on a socket."""
 
 import asyncio
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 Value = Any  # any JSON value
-SOCKET = os.environ.get("LOOP_PROOF_GH_SOCKET", "/srv/github/gh.sock")
+SOCKET = os.environ.get("GH_SERVICE_SOCKET", "/srv/github/gh.sock")
 FILE_FLAGS = {"--body-file", "--input", "--notes-file"}
 
 

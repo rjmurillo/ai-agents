@@ -101,6 +101,7 @@ class Sandbox:
         self.link = root / "github"
         self.base = ""
         self.sealed = False
+        self.fetching = False
         self.bridge: tuple[str, ...] = ()
 
     def host_path(self, jail_path: Path) -> Path:
@@ -119,6 +120,14 @@ class Sandbox:
     def seal(self) -> None:
         """Take the network away from every later command."""
         self.sealed = True
+
+    def fetch(self, command: Sequence[str], cwd: Path) -> None:
+        """Let a package tool fill its cache. One package comes from GitHub over real git."""
+        self.fetching = True
+        try:
+            self.check(command, cwd)
+        finally:
+            self.fetching = False
 
     # Build
 
@@ -151,9 +160,10 @@ class Sandbox:
         hook = self.origin / "hooks/update"
         hook.write_text(PROTECT_MAIN, encoding="utf-8")
         hook.chmod(0o755)
-        for name in ("gh_client.py", "git_remote_https.py"):
-            program = self.root / "work" / name
-            shutil.copyfile(FAKE / name, program)
+        for source in (FAKE / "gh_client.py", FAKE / "git_remote_https.py", Path(relay.__file__)):
+            # The jail shows the path of each mount, so no program comes from this checkout.
+            program = self.root / "work" / source.name
+            shutil.copyfile(source, program)
             program.chmod(0o755)
         self._make_home()
 
@@ -201,6 +211,9 @@ class Sandbox:
         binds: list[str] = []
         for tool in TOOLS:
             binds += ["--ro-bind", str(HOST_HOME / tool), str(JAIL_HOME / tool)]
+        fake_git = ["--ro-bind", str(self.root / "work/git_remote_https.py"), GIT_HTTPS]
+        if self.fetching:
+            fake_git = []
         online = [] if self.sealed else ["--share-net", "--ro-bind-try", RESOLVER, RESOLVER]
         return guarded([
             *_system("--unshare-all"), *online,
@@ -208,14 +221,14 @@ class Sandbox:
             "--bind", str(self.home), str(JAIL_HOME),
             *binds,
             "--bind", str(self.cache), str(JAIL_HOME / ".cache/uv"),
-            "--bind", str(HOST_HOME / TURN_LOCK), str(JAIL_HOME / TURN_LOCK),
+            "--ro-bind", str(HOST_HOME / TURN_LOCK), str(JAIL_HOME / TURN_LOCK),
             "--bind", str(self.origin), ORIGIN,
             "--ro-bind", str(self.origin / "config"), f"{ORIGIN}/config",
             "--ro-bind", str(self.origin / "hooks"), f"{ORIGIN}/hooks",
             "--ro-bind", str(self.link), SERVICES,
-            "--ro-bind", relay.__file__, RELAY,
+            "--ro-bind", str(self.root / "work/relay.py"), RELAY,
             "--ro-bind", str(self.root / "work/gh_client.py"), "/usr/bin/gh",
-            "--ro-bind", str(self.root / "work/git_remote_https.py"), GIT_HTTPS,
+            *fake_git,
             "--chdir", str(cwd), "--", *command,
         ])  # fmt: skip
 

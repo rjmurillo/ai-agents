@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import threading
 from contextlib import suppress
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -41,6 +42,26 @@ class Setup(NamedTuple):
     seconds: float = NO_LIMIT
 
 
+_running: set[int] = set()
+_stopped = threading.Event()
+
+
+def _kill(pid: int) -> None:
+    with suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def running() -> int:
+    return len(_running)
+
+
+def stop_all() -> None:
+    """Stop every program that runs now, and refuse each later one."""
+    _stopped.set()
+    for pid in tuple(_running):
+        _kill(pid)
+
+
 async def _run(command: Sequence[str], setup: Setup) -> Done:
     process = await asyncio.create_subprocess_exec(
         *command,
@@ -51,6 +72,9 @@ async def _run(command: Sequence[str], setup: Setup) -> Done:
         env=setup.env,
         start_new_session=True,
     )
+    _running.add(process.pid)
+    if _stopped.is_set():
+        _kill(process.pid)
     talk = asyncio.ensure_future(process.communicate(setup.text.encode()))
     code: int | None = None
     try:
@@ -58,9 +82,9 @@ async def _run(command: Sequence[str], setup: Setup) -> Done:
         code = process.returncode if talk.done() else None
     finally:
         if process.returncode is None:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            _kill(process.pid)
         out, err = await talk
+        _running.discard(process.pid)
     return Done(code, out.decode(errors="replace"), err.decode(errors="replace"))
 
 

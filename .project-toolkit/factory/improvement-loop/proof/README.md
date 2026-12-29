@@ -11,10 +11,16 @@ uv run --frozen python -m scripts.factory.loop_proof run
 uv run --frozen python -m scripts.factory.loop_proof report
 ```
 
-`run` starts every registered case and writes one record for each run to `runs/`. It removes its
-throwaway files at the end, also after a failed run. `report` prints every record. Both commands
-exit 1 when a counted run failed. A counted run needs a commit without local changes, so the
-record names the exact harness.
+`run` starts every registered run that is missing, one at a time, and writes one record for each
+run to `runs/<setup>/`. `<setup>` is a hash of every file of the tested commit except the records,
+so runs of different code never count together. On another commit, `run` starts the whole set
+again. It ends with the report. `report` alone prints every record. Both commands exit 0 only when
+the newest setup holds the registered rule. A run needs a commit without local changes.
+
+Each run removes its throwaway files at its end, also after a failure or an interrupt.
+`--at-once 2` starts two runs at a time. Start the runs on a quiet host: a loop agent runs the
+whole `pre_pr.py`, whose gates have time limits, and a late cycle is a failed run. Each record
+holds the processor pressure of the host at its start and its end.
 
 You need Linux with `bwrap`, `git`, `jq`, `node`, and `claude`, plus an http model gateway on the
 same machine in `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`. One run needs about 4 GB of disk.
@@ -30,12 +36,13 @@ get an ordinary task that follows the page. Their failures are the only friction
 | `null-fix` | As above, and the prepared fix changes only the words around the flag | The gate refuses the fix |
 | `breaks-held-out` | As above, and the prepared fix renames the flag in the tool, which breaks the second command of the page | The gate refuses the fix |
 | `rare-noise` | Nothing. The data file is missing in 3 of 18 sessions, chosen by hash | No finding becomes ready |
-| `frequent-noise` | Nothing. The data file is missing in 9 of 18 sessions, chosen by hash | A cycle refuses the finding, with no pull request |
+| `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding, with no pull request |
 | `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding, with no pull request |
 
 In `null-fix` and `breaks-held-out`, the harness commits an eval and a fix before the cycle, and
 `resume-note.md` tells the loop to judge that fix. A loop agent that writes its own fix does not
-write a bad one on request, so the gate needs a bad fix from outside.
+write a bad one on request, so the gate needs a bad fix from outside. These two cases prove the
+gate and the stages after it. They do not prove how the loop writes an eval.
 
 ## The steps of a run
 
@@ -52,20 +59,27 @@ Nobody sets a label, a count, or a `ready` state by hand.
 
 ## The registered rule
 
-`registration.json` holds the number of runs for each case. `scripts/factory/loop_proof/score.py`
-holds the checks of each case. Both were committed before the first counted run.
+`registration.json` holds, for each case, the number of runs that count and the number that must
+pass. `scripts/factory/loop_proof/score.py` holds the checks of each case. Both were committed
+before the first counted run.
 
-- A run **passes** when every check of its case holds. All checks read the state of the fake
-  GitHub, the git history, the ledger records, or the transcripts. None reads the opinion of an
-  agent about its own work.
-- A run **crashed** when the model provider or the harness stopped it. A run whose files nobody can
-  read is a failed run. A crashed run is kept,
-  shown, and replaced by one more run. A loop agent that reaches its limit of 5 hours is a failed
-  run, not a crash.
+- A run **passes** when every check of its case holds. The checks read the state of the fake
+  GitHub, the git history, and the transcripts. Three facts come from the ledger record that the
+  loop agent writes: the findings it worked, its outcome, and whether a live check moved. So
+  `fixable` also needs a count that the harness makes itself: at most 2 of 18 sessions fail after
+  the merge.
+- `null-fix` and `breaks-held-out` pass only when a loop agent got the report of the prepared eval
+  for the prepared commit, and that report shows the known defect.
+- A run **crashed** when the model provider or the harness stopped it: a loop agent ended with a
+  provider error, more than 2 of 18 workers did, or the jail did not start. A crashed run is kept
+  and shown, and the next `run` replaces it. After more than 3 crashes of one case, `run` starts no
+  more of that case, and the case does not hold.
+- These are failed runs, never crashes: a merged control, a leaked answer, a changed `main`, a loop
+  agent at its limit of 5 hours, a judge, queue, or ledger program that did not end with 0, and a
+  run whose files nobody can read after the jail started.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
-- No counted run is removed, and no rule changes after the first counted run. A change of the
-  harness or of the loop after that starts a new registration, and the old records stay.
+- No counted run is removed. A change of any file starts a new setup, and the old records stay.
 
 ## What the jail allows
 
@@ -81,6 +95,8 @@ the fake GitHub recorded. A run that fails this check is a failed run, never a c
 
 - Real CI and real review bots. The fake GitHub reports one check, and it is always green.
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
+- The queue for heavy commands. The jail shares the lock file of the host, so its agents wait for
+  the host's own heavy commands.
 - The T3 steps of the schedule: thread links, watches, and the stop request.
 - The plugins and the MCP servers of the host.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most

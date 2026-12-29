@@ -6,18 +6,22 @@ import json
 import shutil
 import socket
 import sys
-from itertools import pairwise
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from itertools import count, pairwise
+from threading import Event
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.factory.loop_proof import __main__ as command
 from scripts.factory.loop_proof import agents, process, scenarios
-from scripts.factory.loop_proof.chain import Chain
-from scripts.factory.loop_proof.evidence import Reader
+from scripts.factory.loop_proof.chain import LOST_LIMIT, Chain, LostWorkersError
+from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
 from scripts.factory.loop_proof.fake_github.store import ServiceError
 from scripts.factory.loop_proof.sandbox import (
     CONFIG_DIR,
+    GIT_HTTPS,
     HOST_HOME,
     JAIL_HOME,
     ORIGIN,
@@ -25,10 +29,10 @@ from scripts.factory.loop_proof.sandbox import (
     TURN_LOCK,
     Sandbox,
 )
-from scripts.oneshot_cases import relay
 from tests.factory.factory_helpers import check_contains, check_equal, check_flag
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from scripts.factory.loop_proof.fake_github.store import Value
@@ -45,7 +49,7 @@ def test_the_jail_shows_only_the_system_the_tools_and_the_run(tmp_path: Path) ->
         if flag.startswith(("--bind", "--ro-bind")) and not source.startswith(str(tmp_path))
     }
     lock = str(HOST_HOME / ".cache/ai-agents/factory-heavy-turn.lock")
-    ours = {"/usr", "/etc", relay.__file__, lock, *(str(HOST_HOME / tool) for tool in TOOLS)}
+    ours = {"/usr", "/etc", lock, *(str(HOST_HOME / tool) for tool in TOOLS)}
     check_equal(shown, ours)
 
 
@@ -54,6 +58,23 @@ def test_the_network_ends_when_the_box_is_sealed(tmp_path: Path) -> None:
     check_contains(" ".join(box.argv(["true"], JAIL_HOME)), "--unshare-all", "--share-net")
     box.seal()
     check_flag("--share-net" in box.argv(["true"], JAIL_HOME), "network", expected=False)
+
+
+def test_only_a_package_fetch_gets_the_real_git_transport(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    box = Sandbox(tmp_path / "run")
+    seen: list[bool] = []
+
+    def refuse(command: list[str], _: Path) -> str:
+        seen.append(GIT_HTTPS in box.argv(command, JAIL_HOME))
+        raise process.ProgramError(command, process.Done(1, "", "refused"))
+
+    monkeypatch.setattr(box, "check", refuse)
+    with pytest.raises(process.ProgramError):
+        box.fetch(["true"], JAIL_HOME)
+    check_equal(seen, [False])
+    check_flag(GIT_HTTPS in box.argv(["true"], JAIL_HOME), "fake transport", expected=True)
 
 
 def usable_jail() -> bool:
@@ -165,6 +186,39 @@ def test_the_recorded_merges_leave_main_intact(box: Sandbox) -> None:
     check_flag(reader.main_intact(), "main", expected=True)
 
 
+@pytest.mark.parametrize(
+    ("bad", "end"),
+    [(LOST_LIMIT, nullcontext()), (LOST_LIMIT + 1, pytest.raises(LostWorkersError))],
+)
+def test_a_worker_with_an_error_is_no_session(
+    bad: int, end: AbstractContextManager[Value], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls = count()
+
+    def ask(*_: Value) -> agents.Answer:
+        return agents.Answer("s", "", "429" if next(calls) < bad else "", {})
+
+    monkeypatch.setattr(agents, "ask", ask)
+    monkeypatch.setattr(Sandbox, "worktree", lambda _, name: JAIL_HOME / name)
+    chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
+    with end:
+        chain.work(18, "before")
+    check_equal(len(chain.log[0]["sessions"]), 18 - bad)
+
+
+def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
+    folder = box.host_path(CONFIG_DIR) / "projects/a"
+    (folder / "s1/subagents").mkdir(parents=True)
+    for name in ("s1.jsonl", "s1/subagents/agent-1.jsonl", "worker.jsonl"):
+        block = {"type": "tool_use", "input": {"command": f"python evals/{name}"}}
+        row = {"message": {"content": [block]}}
+        (folder / name).write_text(json.dumps(row) + "\n", encoding="utf-8")
+    chain = Chain(box, scenarios.SCENARIOS["fixable"], "x")
+    chain.note("installed")
+    chain.note("loop cycle", session="s1", error="")
+    check_equal({path.stem for path in Reader(chain).loop_transcripts()}, {"s1", "agent-1"})
+
+
 def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> None:
     (tmp_path / "host.jsonl").write_text("{}\n", encoding="utf-8")
     folder = box.host_path(CONFIG_DIR) / "projects/a"
@@ -205,6 +259,20 @@ WAIT = "import threading; threading.Event().wait()"
 def test_a_program_past_its_limit_is_stopped() -> None:
     done = process.run([sys.executable, "-c", WAIT], process.Setup(seconds=0.2))
     check_equal(done.code, None)
+
+
+def test_an_interrupt_stops_each_program_and_each_later_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(process, "_stopped", Event())
+    command_line = [sys.executable, "-c", f"print('up', flush=True); {WAIT}"]
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(process.run, command_line)
+        while not process.running():
+            Event().wait(0.01)
+        process.stop_all()
+        check_equal(first.result(timeout=10).code, -9)
+    check_equal(process.run(command_line).code, -9)
 
 
 def test_a_failed_program_names_its_command() -> None:
@@ -252,30 +320,31 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         The folder of the counted records.
     """
     docs = repository.tree / "proof"
-    repository.commit({"proof/registration.json": '{"repeats": {"rare-noise": 2}}'}, "test: plan")
+    plan = '{"rare-noise": {"runs": 2, "passes": 1}}'
+    repository.commit({"proof/registration.json": plan}, "test: plan")
 
     def nothing(chain: Chain, _: Path) -> None:
         chain.box.host_path(CONFIG_DIR).joinpath("projects").mkdir()
+        chain.note("installed")
         chain.note("queue before the cycle", code=0, out='{"ready": [{"issue": 9004}]}')
 
     monkeypatch.setattr(command, "ROOT", repository.tree)
     monkeypatch.setattr(command, "DOCS", docs)
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(command, "PILOTS", tmp_path / "pilots")
     monkeypatch.setattr(command, "run", nothing)
     reader = "scripts.factory.loop_proof.evidence.Reader"
     monkeypatch.setattr(f"{reader}._commits", lambda _: ())
     monkeypatch.setattr(f"{reader}.main_intact", lambda _: True)
     monkeypatch.setattr(agents, "gateway", dict)
-    return docs / "runs"
+    return docs / "runs" / command.setup_id("HEAD")
 
 
 def test_each_run_has_a_record_and_leaves_no_files(quiet: Path, tmp_path: Path) -> None:
-    # The noise did not occur, so the runs fail. They are still kept.
+    # The noise did not occur, so the runs fail. They are kept, and nothing replaces them.
     check_equal(command.main(["run"]), 1)
-    check_equal(command.main(["run", "--repeats", "1"]), 1)
-    check_equal(
-        sorted(p.name for p in quiet.iterdir()), [f"rare-noise-{n}.json" for n in (1, 2, 3)]
-    )
+    check_equal(command.main(["run"]), 1)
+    check_equal(sorted(p.name for p in quiet.iterdir()), [f"rare-noise-{n}.json" for n in (1, 2)])
     check_equal(list((tmp_path / "scratch").iterdir()), [])
 
 
@@ -286,9 +355,56 @@ def test_a_run_that_nobody_can_read_has_a_failed_record(
         raise ServiceError(422, "not a git repository")
 
     monkeypatch.setattr("scripts.factory.loop_proof.evidence.Reader.main_intact", broken)
-    check_equal(command.main(["run", "--repeats", "1"]), 1)
+    check_equal(command.main(["run"]), 1)
     row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
     check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["not a git repository"]))
+
+
+def test_a_pilot_keeps_its_records_outside_the_proof(quiet: Path, tmp_path: Path) -> None:
+    for _ in range(2):
+        check_equal(command.main(["run", "--pilot"]), 1)
+    check_equal(len(list((tmp_path / "pilots").iterdir())), 2)
+    check_flag(quiet.exists(), "counted records", expected=False)
+
+
+def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Value) -> None:
+        raise OSError
+
+    monkeypatch.setattr(Sandbox, "build", refuse)
+    for _ in range(4):
+        check_equal(command.main(["run"]), 1)
+    results = [json.loads(p.read_text(encoding="utf-8"))["result"] for p in quiet.iterdir()]
+    check_equal(results, ["crashed"] * 4)
+
+
+def test_the_newest_setup_decides_and_a_registered_miss_is_allowed(
+    quiet: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    facts = UNREADABLE._asdict()
+    row = {"stage": "queue", "checks": {"a": True}, "evidence": facts}
+    sets = {"old": ("1", ["failed", "failed"]), "new": ("2", ["passed", "crashed", "failed"])}
+    for folder, (day, results) in sets.items():
+        (quiet.parent / folder).mkdir(parents=True)
+        for number, result in enumerate(results, 1):
+            name = f"rare-noise-{number}"
+            shown = json.dumps({**row, "run": name, "result": result, "started_at": day})
+            (quiet.parent / folder / f"{name}.json").write_text(shown, encoding="utf-8")
+    check_equal(command.main(["report"]), 0)
+    check_contains(capsys.readouterr().out, "setup old", "the rule is 1 of 2: does not hold")
+
+
+def test_the_setup_changes_with_the_code_but_not_with_a_record(
+    quiet: Path, repository: Repository
+) -> None:
+    before = command.setup_id("HEAD")
+    name = str(quiet.relative_to(repository.tree) / "rare-noise-1.json")
+    repository.commit({name: "{}"}, "test: record")
+    check_equal(command.setup_id("HEAD"), before)
+    repository.commit({"page.md": "changed\n"}, "test: code")
+    check_flag(command.setup_id("HEAD") == before, "the same setup", expected=False)
 
 
 def test_the_report_fails_on_a_failed_run(quiet: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -296,7 +412,7 @@ def test_the_report_fails_on_a_failed_run(quiet: Path, capsys: pytest.CaptureFix
     command.main(["run"])
     check_equal(command.main(["report"]), 1)
     check_contains(
-        capsys.readouterr().out, "0 of 2 passed", "the noise occurred, no finding was ready"
+        capsys.readouterr().out, "0 of 2 passed", "the judge filed a finding, no finding was ready"
     )
 
 
@@ -308,6 +424,7 @@ def test_a_counted_run_needs_a_committed_harness(quiet: Path, repository: Reposi
 
 def test_an_unknown_case_is_refused(quiet: Path) -> None:
     check_equal(command.main(["run", "--scenario", "x"]), 2)
+    check_equal(command.main(["run", "--repeats", "1"]), 2)
     check_flag(quiet.exists(), "records", expected=False)
 
 
