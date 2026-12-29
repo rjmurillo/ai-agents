@@ -96,6 +96,9 @@ def test_an_edit_counts_for_each_test_that_it_reaches(
         "if gate:\n    def test_plain():\n        pass",
         "try:\n    OTHER = 6\nfinally:\n    pass",
         "gate.patch()",
+        "nope = pytest.importorskip('nope')",
+        "SEEN = OTHER.update(a=1)",
+        "if gate.patch():\n    MORE = 1",
     ],
 )
 def test_new_code_that_acts_on_a_test_counts(more: str) -> None:
@@ -111,12 +114,60 @@ def test_new_code_that_acts_on_a_test_counts(more: str) -> None:
         "def test_new(given):\n    assert given",
         "class TestNew:\n    def test_plainer(self):\n        pass",
         "if TYPE_CHECKING:\n    from pathlib import Path",
+        "def setup_repo():\n    pass",
+        "__all__ = []",
     ],
 )
 def test_new_code_that_no_old_test_reaches_does_not_count(more: str) -> None:
     after = f"{SOURCE}\n\n{more}\n"
 
     expect_equal([name for name in TESTS if code_of(SOURCE, name) != code_of(after, name)], [])
+
+
+SKIPPED = """\
+import pytest
+from app.gate import should_run
+
+
+@pytest.mark.skipif(True, reason="not here")
+def test_skipped():
+    assert should_run([])
+
+
+class TestGroup:
+    def test_inside(self):
+        assert self.size
+"""
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("import should_run", "import GATE, should_run"),
+        ("class", '@pytest.mark.skipif(False, reason="x")\ndef test_new():\n    pass\n\n\nclass'),
+        ("import pytest", "import json\nimport pytest"),
+    ],
+)
+def test_an_edit_for_another_test_does_not_count(old: str, new: str) -> None:
+    after = SKIPPED.replace(old, new, 1)
+
+    expect_equal(code_of(after, "test_skipped"), code_of(SKIPPED, "test_skipped"))
+
+
+def test_code_that_leaves_the_class_counts() -> None:
+    inside, outside = f"{SKIPPED}\n    size = 1\n", f"{SKIPPED}\n\nsize = 1\n"
+
+    name = "TestGroup::test_inside"
+    expect(code_of(inside, name) != code_of(outside, name), "the class is not seen")
+
+
+def test_a_byte_order_mark_hides_nothing() -> None:
+    marked, red = f"\ufeff{SKIPPED}", "assert should_run([])"
+
+    expect(
+        code_of(marked, "test_skipped") != code_of(marked.replace(red, "pass"), "test_skipped"),
+        "the edit is not seen",
+    )
 
 
 def test_a_test_that_calls_another_one_uses_it() -> None:
