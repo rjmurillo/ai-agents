@@ -147,8 +147,9 @@ def _passing(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> Stamp
 
 # Why a passing run does not settle the claim, or an empty string.
 def _doubt(claim: Claim, ledger: Ledger, run: _Run, runs: list[_Run]) -> str:
-    if any(r.ran.index > run.ran.index and r.total.failed for r in runs):
-        return "a later run shows failures"
+    later = [r for r in runs if r.ran.index >= run.ran.index and r.total != run.total]
+    if any(r.total.failed for r in later):
+        return "this run or a later one shows failures"
     if _claims_whole_suite(claim) and not run.whole:
         return "the last run covered part of the suite"
     if any(ledger.edited_after(run.ran, segment) for segment in run.ran.test_segments):

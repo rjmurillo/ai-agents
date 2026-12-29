@@ -399,7 +399,7 @@ def is_build(segment: Segment) -> bool:
         return False
     if segment.program == "cmake":
         return "--build" in segment.argv
-    bare_make = segment.program == "make" and len(segment.argv) == 1
+    bare_make = segment.program == "make" and set(segment.argv[1:]) <= {"make"}
     return bare_make or segment.program in _BUILD_PROGRAMS or _verb_match(segment, _BUILD_VERBS)
 
 
