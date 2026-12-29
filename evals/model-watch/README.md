@@ -145,7 +145,7 @@ prose. `tests/eval/test_model_watch_clock.py` pins the threshold. The deferral
 reasons quoted above must match the code.
 
 The credential preflight is described under "Spend". It defers a model before
-the claim, so a missing secret files no issue and spends nothing.
+the claim, so a live run with no transport set files no issue and makes no call.
 
 Each finished corpus row prints one progress line to stderr (model, corpus,
 status, detail, seconds). A live row keeps `elapsed_s` in `report.json`. In
@@ -175,27 +175,28 @@ the owner's machine). The session exports `ANTHROPIC_BASE_URL` and
 unset, the one call tested failed (2026-12-28). See "Running an eval through a
 local hub" in `scripts/eval/README.md`.
 
-A live run in CI needs an owner decision. ADR-114 and ADR-101 require a job
-that reads a provider secret to declare the `agent-claude` environment. The
-2026-11-25 decision removed every `agent-*` job, so the workflow holds no
-secret other than `GITHUB_TOKEN`. The live enablement is tracked in #8388.
+CI makes no live runs. That is the decision, not a gap. Live runs are
+subscription runs: by hand (`claude-cli` from a `claudex` session) or in a T3
+thread. #8388, which asked for a CI credential, was closed as not planned on
+2026-12-29. The workflow reads no secret other than `GITHUB_TOKEN`. No live run
+waits for an API key or for an owner decision. The standing rule is "Eval runs
+are subscription runs" in `evals/README.md`.
 
-The runners pick their transport from `EVAL_PROVIDER`. The default transport
-needs `ANTHROPIC_API_KEY` (stdlib `urllib`, read from `_anthropic_api.py`).
-`anthropic-sdk` needs the `anthropic` package, the OpenAI-compatible providers
-need `openai`, and the `*-cli` providers need a signed-in CLI
-(`_providers.py`). Install what the chosen provider needs before a by-hand run.
+The runners pick their transport from `EVAL_PROVIDER`, so set it on every live
+run. With it unset, they use the metered API transport (stdlib `urllib` in
+`_anthropic_api.py`), which reads `ANTHROPIC_API_KEY`. This repository sets no
+such key for evals. The `*-cli` providers need a signed-in CLI
+(`_providers.py`).
 
 The Python keeps a credential preflight for the by-hand path. A non-forced,
 non-smoke live run on the default transport with an empty `ANTHROPIC_API_KEY`
-defers the model (DEFERRED, "live run needs EVAL_PROVIDER=claude-cli, or
-ANTHROPIC_API_KEY in the environment") and files nothing. The command prints
-one `::warning title=model-watch::` annotation, and each DEFERRED row names
-the cause. The preflight reads only the environment variable, so a local
-`check --live` with the key only in a repo-root `.env` defers. Export the key
-or force with `--model <id> --live`. A forced `--model` run, a `--smoke` run,
-or another transport has no such check. A missing credential there makes the
-runner fail, and the corpus reports FAILED.
+defers the model (DEFERRED, "live run needs EVAL_PROVIDER=claude-cli") and files nothing.
+The command prints one `::warning title=model-watch::` annotation, and each
+DEFERRED row names the cause. Set `EVAL_PROVIDER=claude-cli` and run it again.
+The preflight reads only the environment variable, not a repo-root `.env`. A
+forced `--model` run, a `--smoke` run, or another transport has no such check.
+A missing credential there makes the runner fail, and the corpus reports
+FAILED.
 
 A live result is comparable to its baseline only on the same transport. The
 code-review baseline records `claude-cli`. The adr-review baseline records no
@@ -236,19 +237,19 @@ a failed write leaves the registry as it was.
 - **Watch issues are the handled-state.** A model with a watch issue is handled,
   so the workflow never commits to the repository.
 - **One live model and five planned models per run.** Bounds spend and job time.
-- **One automatic paid attempt per model.** A live FAILED still files the issue;
-  a retry is a human decision (`check --model <id> --live`).
+- **One automatic live attempt per model.** A live FAILED still files the issue,
+  and no later pass retries it. An agent or a person fixes the cause and runs
+  the live command under "Spend" again. No approval is needed.
 - **No `concurrency` group.** `.github/AGENTS.md` says "A workflow adding a
   concurrency group ... sets `cancel-in-progress: true` unless an ADR says
-  otherwise". That would cancel a paid run mid-way. A group with `cancel-in-progress: false`
+  otherwise". That would cancel a run mid-way. A group with `cancel-in-progress: false`
   is not used either. The rule needs an ADR for it. A new ADR for one leaf
   workflow is heavier than the residual it removes: two overlapping runs
   claiming the same model within one `gh` round trip.
-- **No live run in CI.** The workflow reads no secret other than
-  `GITHUB_TOKEN`, and a test pins that. The `agent-claude` environment that
-  ADR-114 and ADR-101 require for a provider secret is not available, because
-  the 2026-11-25 decision removed all `agent-*` jobs. Re-enabling live CI is an
-  owner decision, tracked in #8388.
+- **No live run in CI.** Live runs are subscription runs, and they start outside
+  CI (see "Spend"). The workflow reads no secret other than `GITHUB_TOKEN`, and
+  a test pins that. #8388, which asked for live CI, was closed as not planned on
+  2026-12-29.
 - **Issues only on the default branch.** The workflow passes `--file-issues-ref`
   with `refs/heads/<default branch>`, and a `schedule` event counts as that ref
   because GitHub runs schedules on the default branch. A run on any other ref is
@@ -261,9 +262,10 @@ a failed write leaves the registry as it was.
   latest semantic version title, as `.github/scripts/set_item_milestone.py`
   does. If none resolves or the lookup fails, the issue is still created
   without one. The report notes it.
-- **Only the default transport in CI.** The runner has no packages or CLIs.
+- **CI plans only.** The runner has no model credential, packages, or CLIs, so
+  it runs each corpus with `--dry-run` only.
 - **Every new model already has an issue from the plan-only pass,** so the
-  daily pass skips it. Run `check --model <id> --live` by hand for each.
+  daily pass skips it. Run the live command under "Spend" for each.
 
 ## Recorded live runs
 
@@ -331,9 +333,9 @@ corpus counts errors in both arms (`table.unassisted.*` and
 
 - **A live diff on the default transport carries a transport note.** All three saved
   baselines differ from that transport: code-review recorded `claude-cli`, the
-  other two recorded none. Deferred alternatives: a control run of the baseline
-  model on the default transport, or a re-baseline on it. Tracked with the live
-  enablement in #8388. A code-review row on `claude-cli` gets no note, because
+  other two recorded none. Two ways give a like-for-like delta: a control run of
+  the baseline model on `claude-cli`, or a new baseline on it. Both are
+  subscription runs and need no approval. A code-review row on `claude-cli` gets no note, because
   the names match. The report does not record the payer, so a hub run is still
   not comparable with that direct-login baseline.
 - **Residual scheme-drift gap.** The 0-match guard fails the run when a pinned

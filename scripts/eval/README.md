@@ -2,6 +2,11 @@
 
 Behavioral evaluation tools for prompt, skill, and agent changes. Implements ADR-057.
 
+Live runs are subscription runs. Set `EVAL_PROVIDER=claude-cli` (or pass
+`--provider claude-cli`) before you drop `--dry-run`. This repository sets no
+API key for evals, and no run needs a spend approval. The rule is in
+[`evals/README.md`](../../evals/README.md#eval-runs-are-subscription-runs).
+
 ## Quick Start
 
 ```bash
@@ -84,7 +89,7 @@ copilot/subscription. `github` and `github-models` are dead; GitHub retired
 GitHub Models on 2026-07-30 and the endpoint still returned HTTP 410 when
 re-probed on 2026-09-16.
 
-Before a paid run, ask what this machine can actually reach:
+Before a live run, ask what this machine can actually reach:
 
 ```bash
 uv run python scripts/eval/eval_billing_matrix.py
@@ -385,8 +390,9 @@ A `billing_error` type also reports `error=billing`, at any status. Any other
 400 keeps `client_error`.
 
 `eval-prompt-change.py` exits 4 (ADR-035, the credential cannot be used) on
-`error=billing`, so CI and agents can tell exit 4 ("fund the key") from exit 3
-(any other external or API failure). Exit 4 can arrive mid-run, after some
+`error=billing`, so CI and agents can tell exit 4 (the account has no credit)
+from exit 3 (any other external or API failure). On exit 4, switch to a
+subscription cell. Do not ask for a funded key. Exit 4 can arrive mid-run, after some
 calls succeeded. Billing is never classified as a provider outage: the billing
 check runs first and exits 4.
 
@@ -847,8 +853,9 @@ whether a response reopens the interaction. Running the corpus live needs a
 CLI that can authenticate inside the isolated profile (`ANTHROPIC_API_KEY` or
 `CLAUDE_CODE_OAUTH_TOKEN` for `claude`; `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or
 `GITHUB_TOKEN` for `copilot`), and the grader credential:
-`ANTHROPIC_API_KEY` for the default `anthropic` provider, or the credential
-the provider matrix above lists for another `--grader-provider`. `--dry-run`
+pass `--grader-provider claude-subscription`, which uses the `claude` login. The
+default `anthropic` grader reads `ANTHROPIC_API_KEY`, which this repository does
+not set. The provider matrix above lists the other credentials. `--dry-run`
 still validates the fixture schema, the instruction files, and the selected
 CLI versions without a model call, and exits 3 (external/unavailable) rather
 than a false pass when a required CLI binary is not installed.
@@ -3069,7 +3076,7 @@ All scripts that call the API support `--dry-run` (validate inputs, no API calls
 
 The credential depends on the transport cell. See "Providers: the harness x billing matrix" in this file.
 
-The default `claude-api` cell reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key.
+Use a subscription cell. With no cell selected, a script uses the metered `claude-api` cell, which reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key, and this repository does not set it for evals.
 
 A `<harness>-subscription` cell needs the harness CLI on PATH and logged in. It needs no API key. For example, `claude-subscription` uses the `claude` CLI credential. See "Credential resolution order for subscription cells".
 
