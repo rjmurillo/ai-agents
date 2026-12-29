@@ -277,6 +277,22 @@ def test_new_work_forgets_old_provider_failures_but_not_old_errors() -> None:
     expect_equal(state["active_workers"], [])
 
 
+@pytest.mark.parametrize("waiting", [[], [{"issue": 7, "pr": 9}]])
+def test_a_push_in_the_cycle_of_the_last_provider_failure_keeps_the_worker(waiting: list) -> None:
+    state = new_state({"issue": 7}, merge_train={"waiting": waiting, "active": None})
+    for number, progress in ((1, "a"), (2, "a"), (3, "b")):
+        lost = [failure(number, outcome="provider_failure")]
+        reads = [worker_read(7, progress=progress)]
+        state, _ = run_cycle(state, number, events=lost, workers=reads)
+    expect_equal(len(state["active_workers"]), 1)
+    kept = state["issue_bounds"]["7"]["failures"].values()
+    expect_equal([len(row["runs"]) for row in kept], [1])
+    for number in (4, 5):
+        lost = [failure(number, outcome="provider_failure")]
+        state, _ = run_cycle(state, number, events=lost, workers=[worker_read(7, progress="b")])
+    expect_equal(state["active_workers"], [])
+
+
 def test_new_work_on_one_issue_keeps_the_provider_failures_of_another() -> None:
     state = new_state({"issue": 7}, {"issue": 8})
     lost = failure(1, outcome="never_started", issue=8)

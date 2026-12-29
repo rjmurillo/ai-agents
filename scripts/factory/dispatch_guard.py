@@ -104,6 +104,7 @@ class Guard(DispatchState):
             # Only June gives an issue a new budget. A worker can edit or close an issue, so
             # neither act does. The launch mark of a live worker stays.
             self._bounds(row["issue"]).update(worker_attempts=0, failures={}, cleared_at=self.stamp)
+            self._restart_clocks(row["issue"])
 
     def _on_ended(self, event: Row) -> None:
         issue, outcome = read_issue(event, "event ended"), event.get("outcome")
@@ -227,9 +228,11 @@ class Guard(DispatchState):
         if bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]:
             if not self._open_rows(issue):
                 self._raise(issue, "attempt_cap", "the issue is at its attempt cap", {})
-        blocked = [row["id"] for row in self._open_rows(issue)]
         owned = any(row["issue"] == issue for row in self._launched())
-        owned = owned or self._holds_train(issue)
+        if self._holds_train(issue) and not owned:
+            evidence = "the issue holds the merge train and has no worker"
+            self._raise(issue, "unknown", evidence, {"step": "merge_train"})
+        blocked = [row["id"] for row in self._open_rows(issue)]
         frozen = self.state.get("quota_outage") or not self.facts["relay_ok"]
         launch = not blocked and not owned and not frozen
         if launch:
@@ -325,11 +328,7 @@ class Guard(DispatchState):
         # that the thread was unreadable, so the next good read sets the start.
         start = read.get("run_count") if progress else 0
         worker["stillness"] = {"progress": progress, "run": start}
-        if still is None:
-            return False
-        # A worker that pushes has runs that start, so its old provider failures are over.
-        self._forget_outage_failures(worker["issue"])
-        return True
+        return still is not None
 
     def _read_silence(self, worker: Row, read: Row, *, hidden: bool, moved: bool) -> None:
         """Count an unreadable cycle, and end the worker at a bound.
@@ -368,7 +367,8 @@ class Guard(DispatchState):
         if isinstance(runs, bool) or not isinstance(runs, int) or runs < 0:
             raise InputError(f"the read of worker {issue} needs a whole number in 'run_count'")
         if self._waits_for_train(issue):
-            worker.pop("stillness")
+            # The wait restarts the clock. The progress stays, so a push still shows.
+            worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": runs}
             return
         still = worker["stillness"]
         if still["run"] is None:
@@ -419,6 +419,8 @@ class Guard(DispatchState):
             self._forget_outage_failures()
         self._check_launches()
         for kind in EVENT_ORDER:
+            if kind == "failure" and relay_ok:
+                self._forget_before_new_work()
             if kind == "issue_closed" and relay_ok:
                 if "workers" in self.facts:
                     self._read_workers()

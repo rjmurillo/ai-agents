@@ -239,6 +239,32 @@ def test_a_stuck_worker_that_holds_the_train_reaches_june_and_keeps_its_slot() -
     expect_equal(open_names(state), ["unknown"])
 
 
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_clear_gives_the_worker_that_holds_the_train_a_whole_bound(readable: bool) -> None:
+    train = {"waiting": [], "active": {"issue": 7}}
+    state = new_state({"issue": 7}, merge_train=train)
+    limit = LIMITS["cycles_without_progress" if readable else "unreadable_cycles"]
+    reads = [worker_read(7, readable=readable)]
+    for cycle in range(1, limit + 1):
+        state, _ = run_cycle(state, cycle, workers=reads)
+    expect_equal(open_names(state), ["unknown"])
+    clear = {
+        "kind": "clear",
+        "id": state["exceptions"][0]["id"],
+        "by": "June",
+        "disposition": "relaunch",
+        "evidence": "the holder works again",
+    }
+    state, _ = run_cycle(state, limit + 1, events=[clear], workers=reads)
+    expect_equal(open_names(state), [])
+    for cycle in range(limit + 2, 2 * limit):
+        state, _ = run_cycle(state, cycle, workers=reads)
+    expect_equal(open_names(state), [])
+    for cycle in range(2 * limit, 2 * limit + 1):
+        state, _ = run_cycle(state, cycle, workers=reads)
+    expect_equal(open_names(state), ["unknown"])
+
+
 def test_an_abandon_keeps_the_slot_of_the_worker_that_holds_the_train() -> None:
     state = new_state({"issue": 7}, merge_train={"waiting": [], "active": {"issue": 7}})
     end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
@@ -249,7 +275,10 @@ def test_an_abandon_keeps_the_slot_of_the_worker_that_holds_the_train() -> None:
 
 def test_an_issue_that_holds_the_train_is_not_launched() -> None:
     state = new_state(merge_train={"waiting": [], "active": {"issue": 7}})
-    expect_equal(pick(state, 1)[1]["action"], "refuse")
+    state, decision = pick(state, 1)
+    expect_equal(decision["action"], "refuse")
+    # The slot has no worker, so nobody else would tell June.
+    expect_equal(open_names(state), ["unknown"])
 
 
 def test_a_stall_takes_the_worker_out_of_the_train_queue() -> None:

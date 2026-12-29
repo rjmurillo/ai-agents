@@ -24,11 +24,13 @@ writes no state on exit 2 or 3, and keeps every state field that it does not own
 
 - `relay_ok` is false when T3 gives no answer to a call that names no worker, such
   as `t3_thread_list`. The program then opens the failed cycle on its own.
-- `workers` needs one row for every active worker in the first call of a cycle. Set `readable` to false when
-  `t3_thread_read` fails, whatever the error. `run_count` is the number of runs on
-  the thread. `progress` is the newest work of that worker on GitHub: the pushed
-  head SHA, or the link of its newest issue comment when it has no branch. Use
-  null when it has none. Read it from GitHub, even when the thread is unreadable.
+- `workers` needs one row for every active worker in the first call of a cycle.
+  Send `[]` when no worker is active. Leave `workers` out of a later call in the
+  same cycle. Set `readable` to false when `t3_thread_read` fails, whatever the
+  error. `run_count` is the number of runs on the thread. `progress` is the newest
+  work of that worker on GitHub: the pushed head SHA, or the link of its newest
+  issue comment when it has no branch. Use null when it has none. Read it from
+  GitHub, even when the thread is unreadable.
 - `events` holds what happened since the last cycle:
 
 | Kind | Fields | Use |
@@ -69,8 +71,8 @@ All limits are in [`routes.json`](routes.json).
 - **Same failure.** The same outcome, step, and error in `same_failure` separate
   runs ends the worker as `stalled`. The signature ignores times, IDs, and
   durations. The count belongs to the issue, so a new cycle or a fresh worker does
-  not restart it. New work on GitHub removes only `never_started` and
-  `provider_failure` from the count, because it shows that runs start again.
+  not restart it. New work on GitHub removes only the older `never_started` and
+  `provider_failure` rows from the count, because it shows that runs start again.
 - **Unreadable worker.** After `unreadable_cycles` cycles the slot is free and the
   issue goes back to the queue. A good read or new work on GitHub restarts the
   count. When two or more workers are active and none is readable, one cause can

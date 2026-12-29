@@ -258,6 +258,30 @@ class DispatchState:
                 if entry.get("outcome") not in OUTAGE
             }
 
+    def _forget_before_new_work(self) -> None:
+        """Remove the old provider failures of each worker that has new work on GitHub.
+
+        New work shows that runs start. This goes before the failures of this cycle, so an
+        old outage and one new failure do not end a worker that made progress.
+        """
+        reads = {
+            read_issue(row, "a row of workers"): row for row in read_rows(self.facts, "workers")
+        }
+        for worker in self.state["active_workers"]:
+            still = worker.get("stillness")
+            progress = reads.get(worker["issue"], {}).get("progress")
+            if still is not None and progress not in (None, still["progress"]):
+                self._forget_outage_failures(worker["issue"])
+
+    def _restart_clocks(self, issue: int) -> None:
+        """Give the live worker of a cleared issue its whole bound again."""
+        worker = self._worker(issue)
+        if worker is None:
+            return
+        worker.pop("silence", None)
+        if "stillness" in worker:
+            worker["stillness"] = {"progress": worker["stillness"]["progress"], "run": None}
+
     def _close_recovered_cycles(self) -> None:
         """Close the failed cycles after one whole cycle in which nothing failed."""
         rows = [
