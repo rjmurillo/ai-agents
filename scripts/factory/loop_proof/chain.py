@@ -259,7 +259,7 @@ class Chain:
     def cycle(self, prompt: str) -> None:
         """Run one scheduled loop cycle with the real prompts."""
         self.read("before the cycle")
-        extra = {agents.EXPORT: str(EXPORT_FILE)}
+        extra = {agents.EXPORT: str(EXPORT_FILE), **agents.LONG_COMMANDS}
         answer = agents.ask(self.box, agents.LOOP, (prompt, CHECKOUT), extra)
         self.keep()
         self.note("loop cycle", **answer._asdict())

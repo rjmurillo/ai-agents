@@ -88,7 +88,7 @@ before the first counted run.
   leaves a failed record of its run.
 - At most 2 of 18 workers of a phase may end early with any error. They are no sessions, so no
   count holds them, and the record names each error.
-- **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 5 hours,
+- **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 12 hours,
   a cycle that gave up while it waited for the queue of heavy commands, and a gate that ran out of
   time on a busy host. Such a run stays in the reported rate, and no run replaces it. Its record
   holds what was not met and the processor pressure. A control passes only when its refusal does
@@ -115,6 +115,8 @@ the fake GitHub recorded. A run that fails this check is a failed run, never a c
 - The scorer agents of the judge, and its log source on the hub. Only transcript failures count.
 - The queue for heavy commands. The jail shares the lock file of the host, so its agents wait for
   the host's own heavy commands.
+- A long queue on the real schedule. A command of Claude Code ends after 2 hours by default, also
+  while it waits for the queue. The jail raises that limit to 6 hours with `BASH_MAX_TIMEOUT_MS`.
 - The T3 steps of the schedule: thread links, watches, and the stop request.
 - The plugins and the MCP servers of the host.
 - The numbers that the gate compared for a fix that the loop wrote itself. The loop writes that
