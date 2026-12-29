@@ -1,0 +1,38 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/scanner-shortcuts-python-ts",
+  "completes": "20261229T051440Z-t3-scanner-shortcuts-python-ts-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 1,
+    "raw": 1,
+    "sol_only": 0
+  },
+  "critic_sha256": "8f7d0d6e80eed6b1f6c04f1e4156f0675c49b68c85ee430086af32beeb058704",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The record parameter regex treats the right operand of `??` as a declared property",
+      "file": "src/claude/skills/test/scripts/doc_accuracy.py",
+      "fix": "reject `??` before a candidate name while preserving a single `?` for nullable types, and add this repro to the binding tests.",
+      "id": "S3",
+      "line": 1976,
+      "outcome": "open",
+      "repro": "`record Options(string Value = null ?? MissingDefault);` reports `MissingDefault` with the base pattern and returns no findings at b0fe0eea9",
+      "severity": "should",
+      "sol_only": false
+    }
+  ],
+  "head_sha": "4689fd1ccd88f602f60c18c460883907152aa6f0",
+  "key": "t3/scanner-shortcuts-python-ts",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T05:16:34Z",
+  "verdict": "CHANGES"
+}
