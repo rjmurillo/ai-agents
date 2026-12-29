@@ -196,9 +196,15 @@ def test_the_capture_flags_a_session_that_two_threads_used() -> None:
             "CREATE TABLE orchestration_v2_projection_run_attempts "
             "(run_id, attempt_id, provider, payload_json)"
         )
-        rows = [("a1", "a", "both", 1), ("a2", "a", "both", 5), ("b1", "b", "both", 3)]
-        rows += [("c1", "c", "own", 1), ("c2", "c", "own", 5), ("d1", "d", None, 1)]
-        rows += [("e1", "e", None, 1)]
+        rows: list[tuple[str, str, str | None, int]] = [
+            ("a1", "a", "both", 1),
+            ("a2", "a", "both", 5),
+            ("b1", "b", "both", 3),
+            ("c1", "c", "own", 1),
+            ("c2", "c", "own", 5),
+            ("d1", "d", None, 1),
+            ("e1", "e", None, 1),
+        ]
         for run, thread, session, hour in rows:
             payload = {"nativeThreadId": session, "startedAt": f"2026-12-23T{hour:02}:00:00.000Z"}
             payload["completedAt"] = f"2026-12-23T{hour + 1:02}:00:00.000Z"
