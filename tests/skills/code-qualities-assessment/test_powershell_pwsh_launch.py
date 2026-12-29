@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.lib.expectations import expect
 from tests.pwsh_launcher_probe import require_working_pwsh
 
 from .test_powershell_coupling import FAKE_PWSH, _fake_pwsh, _mod, assess_content
@@ -53,6 +54,45 @@ def test_broken_parser_results_fail_closed(
         assess_content(Path("Script.ps1"), "Import-Module A\n")
 
     assert message in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("first_line", "returncode"),
+    [
+        ("You must install or update .NET to run this application.", 150),
+        ("You must install .NET to run this application.", 131),
+    ],
+)
+def test_dotnet_host_fault_names_dotnet_root_not_the_parser(
+    monkeypatch: pytest.MonkeyPatch, first_line: str, returncode: int
+) -> None:
+    """The shim never started PowerShell, so the message must not blame the parser."""
+    # Longer than the 500-character tail, so the first line must come from the full output.
+    stderr = first_line + "\n\nApp: /home/u/.dotnet/tools/pwsh\n" + "Learn more: x\n" * 60
+    _fake_pwsh(monkeypatch, returncode=returncode, stderr=stderr, stdout="")
+
+    with pytest.raises(_mod.PowerShellParserError) as excinfo:
+        assess_content(Path("Script.ps1"), "Import-Module A\n")
+
+    message = str(excinfo.value)
+    expect("PowerShell did not start" in message, message)
+    expect(f"exited {returncode}: {first_line}" in message, message)
+    expect("DOTNET_ROOT" in message, message)
+    expect(FAKE_PWSH in message, message)
+    expect("parser exited" not in message, message)
+
+
+def test_exit_150_without_the_host_message_stays_a_parser_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stderr = "Write-Error: docs say You must install .NET first"
+    _fake_pwsh(monkeypatch, returncode=150, stderr=stderr, stdout="")
+
+    with pytest.raises(_mod.PowerShellParserError, match="parser exited 150") as excinfo:
+        assess_content(Path("Script.ps1"), "Import-Module A\n")
+
+    message = str(excinfo.value)
+    expect("DOTNET_ROOT" not in message, message)
 
 
 def test_source_travels_on_stdin_from_an_empty_directory(

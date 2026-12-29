@@ -68,3 +68,13 @@ def _add_doc(root: Path, relpath: str, text: str) -> None:
 def _run(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
     code = checker.main(["--repo-root", str(root), "--base", "main"])
     return code, capsys.readouterr().out
+
+
+def stale_citations_in_doc(tmp_path: Path, text: str) -> list[checker.Finding]:
+    # Commit the text as a new document in a fresh repo and scan its added lines.
+    root = _repo(tmp_path)
+    _add_doc(root, "docs/note.md", text)
+    findings = checker.find_stale_citations(root, "main")
+    if findings is None:
+        pytest.fail("git could not read the fixture repository")
+    return findings
