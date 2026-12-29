@@ -38,6 +38,14 @@ addopts = "--import-mode=importlib"
 """
 
 
+def symlink_or_skip(link: Path, target: str) -> None:
+    """Make a link, or skip the test where the platform denies links."""
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"no symlinks here: {exc}")
+
+
 def on_main(repo: Repo, files: dict[str, str]) -> None:
     """Add a commit to ``main``, and start ``work`` again from there."""
     repo.git("checkout", "-q", "main")

@@ -156,17 +156,19 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
         passed = [case for case, result in cases.items() if result == PASSED]
         if len(passed) < len(cases):
             not_passed.append("::".join(test))
+        now = merge.get(test, {})
+        # A new case that fails is a new file or a new name that breaks the rule of the test.
+        new = [result for case, result in now.items() if case not in cases and result == FAILED]
         if not passed:
+            # A test with an empty list of cases has one skipped case on the base.
+            broken |= dict.fromkeys([test] if new else [], FAILED)
             continue
         speaking.add(test.file)
-        now = merge.get(test)
         if not now:
             broken[test] = "gives no result"
             continue
         # With no case left of those that pass on the base, what is there instead must pass.
         kept = [now[case] for case in passed if case in now] or list(now.values())
-        # A new case that fails is a new file or a new name that breaks the rule of the test.
-        new = [result for case, result in now.items() if case not in cases and result == FAILED]
         worst = max(kept + new, key=ORDER.index)
         if worst != PASSED:
             broken[test] = worst

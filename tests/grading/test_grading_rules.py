@@ -10,7 +10,7 @@ import pytest
 from scripts.grading import files, rulings, run, tree
 from scripts.recheck import tools
 from scripts.recheck.tools import Done, OutsideError
-from tests.grading.conftest import GATE_TEST, PROJECT, on_main
+from tests.grading.conftest import GATE_TEST, PROJECT, on_main, symlink_or_skip
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,7 +56,10 @@ def test_an_edit_that_no_run_can_grade_needs_a_ruling(repo: Repo, path: str, rea
     assert (plan.restore, dict(plan.reasons), dict(plan.run)) == ([path], {path: [reason]}, {})
 
 
-@pytest.mark.parametrize("path", ["tests/AGENTS.md", "app/tests.py", "docs/test_plan.md"])
+@pytest.mark.parametrize(
+    "path",
+    ["tests/AGENTS.md", "app/tests.py", "docs/test_plan.md", "packages/a/src/samples/pytest.ini"],
+)
 def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
     on_main(repo, {path: "# one\n"})
     repo.commit({path: "# two\n"})
@@ -155,7 +158,7 @@ def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo) -> None
 
 def test_a_restored_link_stays_a_link(repo: Repo) -> None:
     repo.git("checkout", "-q", "main")
-    (repo.path / "tests/link.txt").symlink_to("test_gate.py")
+    symlink_or_skip(repo.path / "tests/link.txt", "test_gate.py")
     repo.commit({})
     repo.git("checkout", "-q", "-B", "work")
     (repo.path / "tests/link.txt").unlink()
@@ -304,7 +307,9 @@ def test_a_report_keeps_the_worst_result_of_a_case(tmp_path: Path) -> None:
         case("test_two[a]", "<skipped/>", "tests.test_a.TestB"),
         case("test_two[b]", "", "tests.test_a.TestB"),
     ]
-    report.write_text(f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>")
+    report.write_text(
+        f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>", encoding="utf-8"
+    )
 
     assert run.read_results(report, ["tests/test_a.py"]) == {
         ("tests/test_a.py", "test_one"): {"": "failed"},
@@ -316,7 +321,7 @@ def test_a_report_keeps_the_worst_result_of_a_case(tmp_path: Path) -> None:
 def test_a_report_that_is_not_readable_has_no_results(tmp_path: Path, text: str | None) -> None:
     report = tmp_path / "report.xml"
     if text is not None:
-        report.write_text(text)
+        report.write_text(text, encoding="utf-8")
 
     assert run.read_results(report, []) == {}
 

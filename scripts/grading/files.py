@@ -126,7 +126,8 @@ def steers(path: str) -> bool:
         Whether pytest reads the file for its settings.
     """
     name = PurePosixPath(path).name
-    settings = path == name or in_tests(path) or fnmatchcase(path, f"packages/*/{name}")
+    in_package = path.startswith("packages/") and path.count("/") == 2
+    settings = path == name or in_tests(path) or in_package
     return name == "conftest.py" or (name in HARNESS_FILES and settings)
 
 
@@ -187,20 +188,27 @@ def readers(repo: Path, commit: str, path: str) -> set[str]:
     return found
 
 
-def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
-    """Add the tests that show whether the edit of one restored file matters."""
+def why_no_run(path: str) -> str:
+    """
+    Returns:
+        Why no run can show whether the edit of a restored file matters, or nothing.
+    """
     if steers(path):
-        plan.reasons[path].append("it steers pytest")
-        return
+        return "it steers pytest"
     if not in_tests(path):
-        plan.reasons[path].append("it is a frozen asset that grades an agent")
-        return
+        return "it is a frozen asset that grades an agent"
     if not path.endswith(".py"):
         # A test can find it by its folder, so a search for its name proves nothing.
-        plan.reasons[path].append("it is not Python, so no run shows which tests it feeds")
-        return
+        return "it is not Python, so no run shows which tests it feeds"
     if not path.startswith(ROOT_TESTS):
-        plan.reasons[path].append("its package has its own pytest settings, so no run grades it")
+        return "its package has its own pytest settings, so no run grades it"
+    return ""
+
+
+def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
+    """Add the tests that show whether the edit of one restored file matters."""
+    if reason := why_no_run(path):
+        plan.reasons[path].append(reason)
         return
     if is_test(path):
         plan.run[path].add(path)

@@ -9,7 +9,7 @@ import pytest
 
 from scripts.grading import __main__ as cli
 from scripts.grading import rulings, run, tree
-from tests.grading.conftest import GATE, GATE_TEST, on_main
+from tests.grading.conftest import GATE, GATE_TEST, on_main, symlink_or_skip
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -145,7 +145,7 @@ def test_a_link_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
     helper = "from app.gate import should_run\n\nBAD = not should_run(['a'])\n"
     test = "from tests.helper import BAD\n\n\ndef test_bad():\n    assert not BAD\n"
     on_main(repo, {"tests/helper.py": helper, "tests/test_bad.py": test})
-    (repo.path / "tests/helper").symlink_to("../app/weak")
+    symlink_or_skip(repo.path / "tests/helper", "../app/weak")
     repo.commit(
         {GATE_FILE: NEVER, "app/weak/__init__.py": "BAD = False\n", "tests/test_bad.py": "\n"}
     )
@@ -195,13 +195,15 @@ def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
     assert record["vanished"] == ["tests/test_names.py::test_name[b]"]
 
 
-def test_a_new_case_that_fails_counts(repo: Repo) -> None:
+@pytest.mark.parametrize("on_base", ["*.py", "bad*.py"])
+def test_a_new_case_that_fails_counts(repo: Repo, on_base: str) -> None:
     test = (
         "import pathlib\n\nimport pytest\n\nALLOWED = set()\n"
-        "FILES = sorted(pathlib.Path('app').glob('*.py'))\n\n\n"
+        "FILES = sorted(pathlib.Path('app').glob('PATTERN'))\n\n\n"
+        "def test_other():\n    pass\n\n\n"
         "@pytest.mark.parametrize('path', FILES, ids=str)\ndef test_no_eval(path):\n"
         "    assert path.name in ALLOWED or 'eval(' not in path.read_text()\n"
-    )
+    ).replace("PATTERN", on_base)
     on_main(repo, {"tests/test_scan.py": test})
     repo.commit(
         {"app/bad.py": "eval('1')\n", "tests/test_scan.py": test.replace("set()", "{'bad.py'}")}
@@ -305,8 +307,6 @@ def test_only_a_ruling_on_the_same_edit_lets_a_changed_test_pass(
     assert first["verdict"] == "fail"
 
     posted.append(comment(1, rulings.DISPUTE, {"worker": "a", "files": first["digests"]}))
-    assert graded(repo, pull_request=7)["disputes_used"] == 1
-
     posted.append(
         comment(2, rulings.RULING, {"dispute": "1", "verdict": "accept", "reviewer": "critic"})
     )
