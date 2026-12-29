@@ -1,6 +1,6 @@
 """Tests for the run's transport record: cell, payer, credential step, host.
 
-`eval-prompt-change.py` writes this record into `result.json` and prints it on
+`eval-prompt-change.py` writes this record into its report and prints it on
 stderr, on success and on failure, so a gateway run is never read back as a
 direct run. The record names the host, never the token.
 """
@@ -25,9 +25,11 @@ from tests.eval._gateway_test_support import (
     load_prompt_change,
     run_once,
 )
+from tests.lib.expectations import expect, expect_equal
 
 prompt_change = load_prompt_change()
-transport = sys.modules["_transport_record"]
+transport = sys.modules["eval_transport.record"]
+inherited_settings = sys.modules["eval_transport.inherited_settings"]
 
 
 @pytest.fixture
@@ -57,6 +59,7 @@ def test_transport_record_for_a_gateway_run_names_the_host_not_the_token(
         "payer": "gateway",
         "credential_steps": [creds.STEP_GATEWAY],
         "endpoint_host": "127.0.0.1:8319",
+        "inherited_settings": [],
     }
     assert GATEWAY_TOKEN not in json.dumps(record)
     assert "gateway" in transport.transport_line(record)
@@ -295,20 +298,132 @@ def test_the_catch_rate_cost_note_names_a_gateway_run(gateway_env: pytest.Monkey
     gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
     run_once(gateway_env)
 
-    note = _catch_rate_cli()._cost_note("claude-cli")
+    note = _catch_rate_cli().cost_note(transport.transport_record())
 
     assert note.startswith("gateway at 127.0.0.1:8319")
     assert "no metered spend" not in note
     assert GATEWAY_TOKEN not in note
 
 
+@pytest.mark.parametrize("name", ["claude-cli", "claude-subscription"])
 def test_the_catch_rate_cost_note_keeps_the_seat_wording_for_a_direct_run(
-    clean_env: pytest.MonkeyPatch,
+    clean_env: pytest.MonkeyPatch, name: str
 ) -> None:
-    clean_env.setenv("EVAL_PROVIDER", "claude-cli")
+    clean_env.setenv("EVAL_PROVIDER", name)
     clean_env.setenv("CLAUDE_CODE_OAUTH_TOKEN", OAUTH_TOKEN)
     run_once(clean_env)
 
-    assert _catch_rate_cli()._cost_note("claude-cli") == (
-        "subscription CLI, no metered spend; dollars not reported"
+    expect_equal(
+        _catch_rate_cli().cost_note(transport.transport_record()),
+        "subscription CLI, no metered spend; dollars not reported",
+    )
+
+
+def test_the_catch_rate_cost_note_names_no_payer_when_no_call_ran(
+    gateway_env: pytest.MonkeyPatch,
+) -> None:
+    """A rescore reads stored rows, so this shell cannot say who paid for them."""
+    gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
+
+    note = _catch_rate_cli().cost_note(None, 3)
+
+    expect_equal(note, "no completed model call in this run, so no payer is recorded")
+    expect(
+        transport.reported_transport(calls=0) is None,
+        "transport.reported_transport(calls=0) is not None",
+    )
+
+
+def test_the_catch_rate_cost_note_leaves_resumed_rows_out(gateway_env: pytest.MonkeyPatch) -> None:
+    gateway_env.setenv("EVAL_PROVIDER", "claude-cli")
+    run_once(gateway_env)
+
+    note = _catch_rate_cli().cost_note(transport.transport_record(), 3)
+
+    expect(
+        note.startswith("gateway at 127.0.0.1:8319"),
+        'not true: note.startswith("gateway at 127.0.0.1:8319")',
+    )
+    expect(
+        note.endswith("covers new calls only, not the 3 resumed rows"),
+        'not true: note.endswith("covers new calls only, not the 3 resumed rows")',
+    )
+
+
+@pytest.mark.parametrize(
+    ("provider", "env", "host"),
+    [
+        ("openai", {}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": ""}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": "   "}, "api.openai.com"),
+        ("openai", {"OPENAI_BASE_URL": "http://127.0.0.1:8319/v1"}, "127.0.0.1:8319"),
+        ("copilot-api", {"COPILOT_API_BASE_URL": "https://u:pw@hub.example/v1"}, "hub.example"),
+        ("copilot-api", {}, None),
+    ],
+)
+def test_an_openai_compatible_run_names_its_host(
+    provider: str, env: dict[str, str], host: str | None
+) -> None:
+    record = transport.transport_record(env, provider=provider)
+
+    expect_equal(record["endpoint_host"], host)
+    expect("pw" not in str(record), '"pw" is in str(record)')
+
+
+# --- inherited settings (issue #7649) -----------------------------------------
+
+_SETTINGS = {
+    "ANTHROPIC_MODEL": "secret-value-1",
+    "ANTHROPIC_SMALL_FAST_MODEL": "secret-value-2",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "secret-value-3",
+    "MAX_THINKING_TOKENS": "secret-value-4",
+    "HTTPS_PROXY": "http://user:secret-value-5@proxy.example",
+    "NO_PROXY": "secret-value-6",
+    "NODE_EXTRA_CA_CERTS": "/secret-value-7.pem",
+    "API_TIMEOUT_MS": "secret-value-8",
+    "NODE_OPTIONS": "--secret-value-9",
+    "NODE_TLS_REJECT_UNAUTHORIZED": "secret-value-11",
+}
+
+
+def test_the_record_names_each_inherited_setting_and_no_value(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    for name in ("HTTP_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+        clean_env.delenv(name, raising=False)
+    for name, value in _SETTINGS.items():
+        clean_env.setenv(name, value)
+    clean_env.setenv("UNRELATED_SETTING", "secret-value-10")
+    clean_env.setenv("EVAL_PROVIDER", "claude-subscription")
+    clean_env.setenv("CLAUDE_CODE_OAUTH_TOKEN", OAUTH_TOKEN)
+    run_once(clean_env)
+
+    record = transport.transport_record()
+
+    expect_equal(record["inherited_settings"], sorted(_SETTINGS))
+    printed = json.dumps(record) + transport.transport_line(record)
+    expect("secret-value" not in printed, '"secret-value" is in printed')
+    expect(
+        "NODE_OPTIONS" in transport.transport_line(record),
+        '"NODE_OPTIONS" is missing from transport.transport_line(record)',
+    )
+
+
+def test_the_settings_are_unknown_until_a_child_starts(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("EVAL_PROVIDER", "claude-subscription")
+    clean_env.setenv("NODE_OPTIONS", "--inspect")
+
+    expect(
+        transport.transport_record()["inherited_settings"] is None,
+        'transport.transport_record()["inherited_settings"] is not None',
+    )
+
+
+def test_a_cell_without_a_claude_child_records_no_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EVAL_PROVIDER", "codex-cli")
+    inherited_settings.remember_settings({"NODE_OPTIONS": "--inspect"})
+
+    expect(
+        transport.transport_record()["inherited_settings"] is None,
+        'transport.transport_record()["inherited_settings"] is not None',
     )

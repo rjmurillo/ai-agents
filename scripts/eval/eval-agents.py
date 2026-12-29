@@ -56,6 +56,7 @@ from _eval_common import (
     MalformedProviderMetadataError,
     aggregate_multi_run_scores,
 )
+from eval_transport.record import reported_transport
 
 # ---------------------------------------------------------------------------
 # Agent context loading
@@ -847,6 +848,7 @@ def main() -> None:
         "total_prompts": prompt_count,
         "dimensions": DIMENSIONS,
         "dry_run": bool(args.dry_run),
+        "transport": reported_transport(calls=api_calls if results else 0),
         "results": {},
     }
 

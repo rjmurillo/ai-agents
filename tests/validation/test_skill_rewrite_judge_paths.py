@@ -32,7 +32,7 @@ _JUDGED = "scripts/validation/judged.py"
 # The only ``sys.path`` changes the closure files make, by importer, as ``ast.unparse`` text.
 # Any other change, in any file, fails the walk. They add three directories. The resolver tries
 # the importer's directory, then each directory of _EXTRA_DIRS. It does not model the real
-# ``sys.path`` order.
+# ``sys.path`` order. Python itself adds ``scripts/eval``, the directory of the runner.
 _PATH_STATEMENTS = {
     "scripts/validation/check_skill_rewrite_evidence.py": (
         "sys.path.insert(0, str(Path(__file__).resolve().parent))",
@@ -74,7 +74,7 @@ _PATH_DEFS = {
     },
 }
 _SCRIPT_DIR_DEF = "_SCRIPT_DIR = Path(__file__).resolve().parent\n"
-_EXTRA_DIRS = ("scripts/validation", "src/claude/skills/skillopt/scripts", ".")
+_EXTRA_DIRS = ("scripts/validation", "src/claude/skills/skillopt/scripts", "scripts/eval", ".")
 _PATH_CALLS = {"sys.path.insert", "sys.path.append", "sys.path.extend"}
 
 
@@ -332,7 +332,9 @@ def test_closure_reaches_the_known_deep_imports() -> None:
         "scripts/validation/windows_pipes.py",
     }
     _expect(sorted(deep - check), [])
-    _expect(sorted({"scripts/eval/_providers.py"} - runner), [])
+    # Only a module of the same package imports the schema, by the package name.
+    reached = {"scripts/eval/_providers.py", "scripts/eval/eval_transport/schema.py"}
+    _expect(sorted(reached - runner), [])
 
 
 def test_new_import_outside_the_list_is_reported(tmp_path: Path) -> None:

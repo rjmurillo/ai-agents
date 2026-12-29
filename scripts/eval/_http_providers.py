@@ -36,9 +36,7 @@ if TYPE_CHECKING:  # imported lazily at runtime; typed here for the client facto
 # The GitHub Models endpoint returned HTTP 410 on 2026-09-16.
 # Kept so archived provider strings resolve.
 GITHUB_MODELS_BASE_URL = "https://models.github.ai/inference"
-# The openai SDK's own default endpoint, named so an empty OPENAI_BASE_URL can
-# be replaced with it: the SDK would otherwise read the empty string itself.
-OPENAI_API_BASE_URL = "https://api.openai.com/v1"
+OPENAI_API_BASE_URL = _constants.OPENAI_API_BASE_URL
 
 __all__ = [
     "GITHUB_MODELS_BASE_URL",

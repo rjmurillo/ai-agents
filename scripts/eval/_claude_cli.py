@@ -53,9 +53,10 @@ CLIProxy hub, for example). Because Claude Code ranks the auth token above
 is set. So it is resolved first, recorded as `gateway`, and no OAuth token is
 injected next to it. The gateway decides which account pays, so a `gateway`
 run is not a direct subscription run: `endpoint_host` names the host it
-reached, and `_transport_record` writes it into `eval-prompt-change.py`
-results (other runners do not write it yet).
-Neither the token nor the URL path is recorded. `_claude_gateway` owns the pair.
+reached, and a runner that writes a `transport` block records it through
+`eval_transport.record`. Neither the token nor the URL path is recorded.
+`_claude_gateway` owns the pair. `gateway_check` stops the run in seconds when
+the gateway does not answer.
 
 The base URL and the auth token reach the child only as a pair. A base URL
 exported without the token is stripped, so the OAuth token on the other steps
@@ -116,6 +117,12 @@ from _cli_transport import (
     run_cli,
     validate_timeout,
 )
+from eval_transport.gateway_check import (
+    GatewayUnusableError,
+    print_cause_once,
+    require_reachable_gateway,
+)
+from eval_transport.inherited_settings import remember_settings
 
 __all__ = ["_ClaudeCLIProvider"]
 
@@ -251,12 +258,16 @@ class _ClaudeCLIProvider:
         gateway = credential.step == STEP_GATEWAY
         if gateway and not gateway_configured(os.environ):
             # The step is cached for the process; the pair has since changed.
-            raise RuntimeError(
+            message = (
                 f"{PROVIDER_LABEL} resolved a gateway, but {BASE_URL_ENV} or "
                 f"{AUTH_TOKEN_ENV} is no longer set. Rerun with both exported."
             )
+            print_cause_once(message)
+            raise GatewayUnusableError(message)
         denied = set(_BLOCKED_BILLING_ENV)
-        if not gateway:
+        if gateway:
+            require_reachable_gateway(child_has_proxy=inherit)
+        else:
             denied |= _GATEWAY_ONLY_ENV
         overrides: dict[str, str] = {}
         if credential.secret is not None:
@@ -282,6 +293,7 @@ class _ClaudeCLIProvider:
         else:
             allow = BASE_ENV_ALLOWLIST | (_GATEWAY_ONLY_ENV if gateway else frozenset())
             env = minimal_process_env(allow=allow, blocked=frozenset(denied), overrides=overrides)
+        remember_settings(env)
         return env
 
     @staticmethod

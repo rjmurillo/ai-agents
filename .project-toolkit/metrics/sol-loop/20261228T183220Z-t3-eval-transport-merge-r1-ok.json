@@ -1,0 +1,100 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/eval-transport-merge",
+  "completes": "20261228T182903Z-t3-eval-transport-merge-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 5,
+    "overlap": 0,
+    "raw": 6,
+    "sol_only": 5
+  },
+  "critic_sha256": "ccb26274c61733e7ea7df9f0049c94cb30d440828889f456ad5bd816c6a14624",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The dated model rejection examples are outside the gateway follow-up",
+        "file": "scripts/eval/README.md",
+        "fix": "Drop the model example rewrite.",
+        "id": "S6",
+        "line": 213,
+        "repro": "Inspect the README diff at this line",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The HTTPS probe accepts a TCP connection from a hung listener. The HTTP probe also accepts a peer that closes without sending a status",
+      "evidence": "25898457d9b971b7dc4d306990d36a70a3af9e96: test_an_https_gateway_that_does_not_reply_is_down",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "Require a bounded, credential-free HTTP response for both schemes. Leave certificate validation for model requests to the CLI.",
+      "id": "S1",
+      "line": 113,
+      "outcome": "fixed",
+      "repro": "Point `ANTHROPIC_BASE_URL` at a silent local HTTPS listener and stub the CLI to time out. The probe passed immediately and the adapter started the CLI three times. A local HTTP listener that closed without replying also passed",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "A configured proxy skips the reachability check, so a gateway outage can still incur the full CLI timeout and retries",
+      "evidence": "25898457d9b971b7dc4d306990d36a70a3af9e96: test_a_hub_the_proxy_cannot_reach_is_down",
+      "file": "scripts/eval/_claude_gateway.py",
+      "fix": "Probe through the configured proxy with a short timeout and no gateway credentials.",
+      "id": "S2",
+      "line": 148,
+      "outcome": "fixed",
+      "repro": "Set `HTTP_PROXY=http://127.0.0.1:1`, leave `NO_PROXY` unset, use a closed local gateway port, and stub the CLI to time out. The adapter started the CLI three times",
+      "severity": "blocker",
+      "sol_only": true
+    },
+    {
+      "claim": "The adapter discards the host and setup guidance from `GatewayUnusableError`",
+      "evidence": "25898457d9b971b7dc4d306990d36a70a3af9e96: test_the_retry_loop_tries_a_stopped_hub_once_and_says_why",
+      "file": "scripts/eval/_eval_api_adapter.py",
+      "fix": "Surface the typed gateway diagnostic while keeping generic provider exceptions redacted.",
+      "id": "S3",
+      "line": 565,
+      "outcome": "fixed",
+      "repro": "Call `AnthropicAPIAdapter.call_model` with a closed loopback gateway and `NO_PROXY=127.0.0.1`. It stops after one attempt, but stderr and the result expose only `client_error`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A direct run selected with the documented `claude-subscription` alias is labeled `metered API` in the cost note",
+      "evidence": "25898457d9b971b7dc4d306990d36a70a3af9e96: test_the_catch_rate_cost_note_keeps_the_seat_wording_for_a_direct_run",
+      "file": "scripts/eval/eval_code_review_catch_rate.py",
+      "fix": "Use the payer from the normalized transport record.",
+      "id": "S4",
+      "line": 310,
+      "outcome": "fixed",
+      "repro": "Pass `claude-subscription` and its transport record to `_cost_note`. The record says `subscription` and the note says `metered API`",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "Reports omit endpoint hosts for billing cells whose provider factories know the URL",
+      "evidence": "25898457d9b971b7dc4d306990d36a70a3af9e96: test_an_openai_compatible_run_names_its_host",
+      "file": "scripts/eval/_transport_record.py",
+      "fix": "Record the sanitized host from the effective endpoint for these cells.",
+      "id": "S5",
+      "line": 47,
+      "outcome": "fixed",
+      "repro": "`transport_record({\"COPILOT_API_BASE_URL\": \"https://hub.example/v1\"}, provider=\"copilot-api\")` returns `endpoint_host: null`. The same happens for `openai` with `OPENAI_BASE_URL`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "8d8a0950eeab6c5690c3cda74121267a1017bea7",
+  "key": "t3/eval-transport-merge",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-28T18:32:20Z",
+  "verdict": "CHANGES"
+}

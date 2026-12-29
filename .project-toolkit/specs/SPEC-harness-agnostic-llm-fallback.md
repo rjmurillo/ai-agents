@@ -70,7 +70,7 @@ The design must cache across runs and cap calls and wall time per run.
 - ADR-021 ("AI Review Model Routing Strategy", accepted 2025-12-23): names `claude-haiku-4.5` as a JSON-extraction fallback for CI review. Relevance: covers CI review routing, not this utility, and predates ADR-111. Decision: not binding here.
 - `.claude/rules/plugin-self-containment.md` MUST 4: a shipped plugin script stays stdlib-only at import time. Relevance: applies if this module ever ships in a plugin. Decision: honor by design.
 - `pyproject.toml` import-linter contract `shipped-lib-no-runtime-dependencies`: forbids `anthropic` in `scripts.hook_utilities`, `scripts.github_core`, `scripts.ai_review_common`, `scripts.failure_classifier`. Relevance: it does not cover `scripts.llm_classification` today. The "no vendor SDK" rule here comes from the owner ruling, not this contract. Decision: adapt (a new test enforces it, AC 1).
-- `scripts/eval/_providers.py:104` `EvalProvider`: one `complete(messages, system, model, max_tokens, ...) -> str` protocol over six billing-matrix cells (`_billing_matrix.py:122-244`, read 2026-11-23): Claude, Codex, and Copilot, each with API and subscription billing. Relevance: the repo already owns a transport seam. Decision: adapt (see Open question 1).
+- `scripts/eval/_providers.py:109` `EvalProvider`: one `complete(messages, system, model, max_tokens, ...) -> str` protocol over six billing-matrix cells (`_billing_matrix.py:137-278`, read 2026-12-28): Claude, Codex, and Copilot, each with API and subscription billing. Relevance: the repo already owns a transport seam. Decision: adapt (see Open question 1).
 - (chestertons-fence recommendation: REPLACE `classifier.py` transport, PRESERVE the band, the 0.7 apply threshold, the JSON verdict shape, and the cache normalization in `cache.py`.)
 
 ### Connected context from prior-art search
@@ -128,7 +128,7 @@ Evidence is repo code and tests only (vendor docs unavailable, see Coverage note
 | Hermes | None found | n/a | n/a | Searched `hermes (chat\|-z\|-q\|run)` and `tests/e2e/hermes_runtime.py` |
 
 Not found in the repo: a host-agent handback convention, MCP sampling, prompt-type hooks,
-and any CLIProxyAPI reference. `OPENAI_BASE_URL` is an operator-set endpoint (`_providers.py:150`).
+and any CLIProxyAPI reference. `OPENAI_BASE_URL` is an operator-set endpoint (`_providers.py:155`).
 
 ## User stories
 
@@ -200,7 +200,7 @@ Rank depends on the runtime. The only consumer today runs in CI, which has no ho
 | 2 | Operator-configured OpenAI-compatible HTTP endpoint (non-empty `OPENAI_BASE_URL` plus `OPENAI_API_KEY`). Covers CLIProxyAPI, Azure OpenAI, and any gateway. | Same states. Needs a new secret. |
 | Deferred | `claude-cli` cell with the environment's `CLAUDE_CODE_OAUTH_TOKEN` | The token exists, but the runner would need the `claude` binary and the nested-session question (Open question 4) answered. |
 
-The existing OpenAI-compatible cell imports the `openai` SDK (`_http_providers.py:313`).
+The existing OpenAI-compatible cell imports the `openai` SDK (`_http_providers.py:311`).
 Rank 1 needs a stdlib `urllib` client to meet the no-vendor-SDK rule. See Open question 1.
 
 ### Inside a harness (local runs)

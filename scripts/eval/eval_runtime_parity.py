@@ -56,6 +56,7 @@ from _runtime_parity import (
     verify_worktree_identity,
 )
 from _runtime_path_local_guides import COPILOT_REPO_INSTRUCTIONS_PATH
+from eval_transport.record import reported_transport
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -689,6 +690,24 @@ def _apply_semantic_grading(
     return record, EXIT_OK
 
 
+def _judge_ran(records: Sequence[Mapping[str, object]]) -> bool:
+    """Tell whether the semantic grader was asked about any arm of any fixture.
+
+    Returns:
+        True for a calibration or one graded assertion.
+    """
+    arms = [record.get(harness) for record in records for harness in ("claude", "copilot")]
+    return any(
+        "calibration" in arm
+        or any(
+            item.get("status") == "graded"
+            for item in cast("list[dict[str, object]]", arm.get("assertions") or [])
+        )
+        for arm in arms
+        if isinstance(arm, dict)
+    )
+
+
 def _run_one_harness(
     fixture: Fixture,
     harness: str,
@@ -1069,6 +1088,11 @@ def run_evaluation(
     )
     report["fixtures"] = records
     report["verdict"] = verdict
+    if grader is not None:
+        # The judge's transport only. The arms run their own CLIs.
+        report["grader_transport"] = reported_transport(
+            provider=grader.name, calls=int(_judge_ran(records))
+        )
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report, final_code
 

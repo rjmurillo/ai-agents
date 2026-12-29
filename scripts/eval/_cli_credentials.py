@@ -49,9 +49,12 @@ import select
 import stat
 import sys
 import time
-from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
 
 __all__ = [
     "DOTENV_FILES_ENV",
@@ -314,9 +317,23 @@ def reset_credential_cache() -> None:
     _RESOLVED.clear()
 
 
-def recorded_steps() -> list[str]:
-    """Steps chosen so far in this process, for the report. Never a value."""
-    return sorted({resolved.step for resolved in _RESOLVED.values()})
+def recorded_steps(transport: str | None = None) -> list[str]:
+    """List the steps chosen so far in this process, for the report.
+
+    `transport` keeps the steps of that one transport, real-HOME runs included.
+    An isolated arm resolves its own login under another name, and that login
+    is not the one a judge on the same CLI used.
+
+    Returns:
+        The step names, sorted. Never a credential value.
+    """
+    return sorted(
+        {
+            resolved.step
+            for name, resolved in _RESOLVED.items()
+            if transport in {None, name, name.removesuffix("-real-home")}
+        }
+    )
 
 
 def step_label(step: str) -> str:

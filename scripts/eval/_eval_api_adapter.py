@@ -45,6 +45,7 @@ import _eval_api_adapter_constants as _constants
 import _eval_common
 from _anthropic_response import NON_SCOREABLE_TERMINATIONS
 from _eval_errors import MalformedProviderMetadataError, SpendCeilingReachedError
+from eval_transport.gateway_check import GatewayUnusableError
 
 call_api = anthropic_api.call_api
 load_api_key = anthropic_api.load_api_key
@@ -148,7 +149,12 @@ def _categorize_error(exc: Exception) -> str:
     `ERR_CLIENT_ERROR` (non-transient), not the transient default a few
     lines below. Left unclassified, it fell through to `ERR_SERVER_ERROR`
     and the adapter retried the identical invalid call three times.
+
+    `GatewayUnusableError` is read by type, before any text: a missing half of
+    the pair or a hub that is down is the operator's setup, so a retry repeats it.
     """
+    if isinstance(exc, GatewayUnusableError):
+        return ERR_CLIENT_ERROR
     message = str(exc)
     match = _HTTP_STATUS_RE.search(message)
     if match is None:

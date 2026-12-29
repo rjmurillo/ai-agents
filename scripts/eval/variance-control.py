@@ -46,6 +46,7 @@ if str(_EVAL_DIR) not in sys.path:
 from _anthropic_api import DEFAULT_MODEL
 from _eval_api_adapter import AnthropicAPIAdapter
 from _scoring_engine import extract_verdict, verdict_matches
+from eval_transport.record import reported_transport
 
 DEFAULT_REPS = 20
 
@@ -533,6 +534,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 4
     summary = summarize_variance(records, expected)
+    summary["transport"] = reported_transport()
     report = build_report_md(
         run_id=run_id,
         fixture_id=args.fixture,
