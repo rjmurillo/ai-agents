@@ -257,24 +257,13 @@ def test_a_record_like_name_with_no_number_is_still_unparseable(tmp_path, capsys
     assert [f for f in scan(capsys, repo)["findings"] if f["kind"] == "adr-unparseable-name"]
 
 
-def _refuse_is_file(monkeypatch, name: str) -> None:
-    """Make `Path.is_file` raise for one name, as Python before 3.14 does on EACCES."""
-    real = Path.is_file
-
-    def is_file(self: Path, **kwargs: Any) -> bool:
-        if self.name == name:
-            raise PermissionError(13, "Permission denied", str(self))
-        return real(self, **kwargs)
-
-    monkeypatch.setattr(Path, "is_file", is_file)
-
-
 def test_an_entry_that_cannot_be_statted_is_a_read_error_and_the_scan_continues(
     tmp_path, capsys, monkeypatch
 ):
     repo = seeded_repo(tmp_path / "repo")
     (repo / ADR_DIR / "ADR-002-locked.md").write_text(adr_text(2), encoding="utf-8")
-    _refuse_is_file(monkeypatch, "ADR-002-locked.md")
+    # `Path.is_file` reads this error as False on 3.14, so inject it at `stat`.
+    _deny_stat(monkeypatch, repo.resolve() / ADR_DIR / "ADR-002-locked.md")
 
     result = scan(capsys, repo)
 
@@ -289,7 +278,7 @@ def test_an_unread_format_entry_that_cannot_be_statted_is_a_read_error(
 ):
     repo = seeded_repo(tmp_path / "repo")
     (repo / ADR_DIR / "ADR-002-locked.mdx").write_text(adr_text(2), encoding="utf-8")
-    _refuse_is_file(monkeypatch, "ADR-002-locked.mdx")
+    _deny_stat(monkeypatch, repo.resolve() / ADR_DIR / "ADR-002-locked.mdx")
 
     result = scan(capsys, repo)
 
@@ -302,7 +291,7 @@ def test_a_marker_that_cannot_be_statted_is_a_read_error_and_known_folders_still
 ):
     repo = seeded_repo(tmp_path / "repo")
     (repo / ".adr-dir").write_text("docs/adr\n", encoding="utf-8")
-    _refuse_is_file(monkeypatch, ".adr-dir")
+    _deny_stat(monkeypatch, repo.resolve() / ".adr-dir")
 
     located = _locate(capsys, repo)
 
@@ -421,3 +410,27 @@ def test_adr_discovery_eval_link_target_stat_failure_is_distinct_from_absence(
     else:
         _expect_equal(result["read_errors"], [])
         _expect_equal([finding["evidence"]["target"] for finding in broken], [target])
+
+
+def test_a_cited_path_that_cannot_be_statted_is_a_read_error_not_a_missing_path(
+    tmp_path, capsys, monkeypatch
+):
+    text = adr_text(1, body="See `src/pkg/file.py`.")
+    repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/pkg/file.py": "x\n"})
+    _deny_stat(monkeypatch, repo.resolve() / "src/pkg/file.py")
+
+    result = scan(capsys, repo)
+
+    _expect_equal(kinds(result, "adr-cited-path-missing"), [])
+    _expect_equal([e["path"] for e in result["read_errors"]], ["src/pkg/file.py"])
+
+
+def test_a_read_error_beside_the_record_names_the_path_that_failed(tmp_path, capsys, monkeypatch):
+    text = adr_text(1, body="See `src/gone.py`.")
+    repo = seeded_repo(tmp_path / "repo", {adr_path(1): text, "src/keep.py": "x\n"})
+    _deny_stat(monkeypatch, repo.resolve() / ADR_DIR / "src/gone.py")
+
+    result = scan(capsys, repo)
+
+    _expect_equal(kinds(result, "adr-cited-path-missing"), [])
+    _expect_equal([e["path"] for e in result["read_errors"]], [f"{ADR_DIR}/src/gone.py"])
