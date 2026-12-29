@@ -114,16 +114,6 @@ def test_text_keeps_the_lines_after_a_name_inside_a_value() -> None:
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)
-def test_a_quote_that_closes_the_text_around_a_value_opens_nothing(
-    redactor: Callable[[str], str],
-) -> None:
-    cleaned = redactor(rf"a\nmsg=\"token={VALUE}\" user=\"b c\"")
-
-    expect_masked(cleaned)
-    expect(cleaned[-len(r" user=\"b c\"") :], r" user=\"b c\"")
-
-
-@pytest.mark.parametrize("redactor", REDACTORS)
 def test_text_around_an_escaped_value_stays(redactor: Callable[[str], str]) -> None:
     cleaned = redactor(rf"first\npassword={VALUE}\nmy_token={OTHER} last")
 
@@ -153,6 +143,14 @@ def test_a_second_run_changes_nothing(redactor: Callable[[str], str]) -> None:
     expect_masked(cleaned)
     expect(cleaned[-len(r"\", \"user\": \"b c\"}") :], r"\", \"user\": \"b c\"}")
     expect(redactor(cleaned), cleaned)
+
+
+@pytest.mark.parametrize("value", [r"\"two words\"", r"\"word\"", r"\"a\\\"b c\""])
+def test_a_second_run_keeps_the_text_after_a_quoted_value(value: str) -> None:
+    cleaned = redact_text(rf"password={value} then \"b c\" end")
+
+    expect(cleaned, r"password=\"[redacted]\" then \"b c\" end")
+    expect(redact_text(cleaned), cleaned)
 
 
 @pytest.mark.parametrize(

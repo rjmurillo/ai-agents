@@ -121,8 +121,13 @@ def _shell_word_rule(name: str, stops: str) -> _EscapedTextRule:
         re.compile(name),
         re.compile(rf"{plain}+"),
         re.compile(rf"(?:\\+(?![\\\"'])[\s\S]|{plain})*{_LEADING_QUOTE}"),
-        # The quotes can belong to the text around the value, so a part stays on its line.
-        re.compile(r"\"(?:[^\"\\\n]|\\[\s\S])*(?:\"|$)|'[^'\n]*(?:'|$)|\\[\s\S]", re.MULTILINE),
+        # The quotes can belong to the text around the value. A part thus spans lines only if
+        # its last quote does not open a word there.
+        re.compile(
+            r"\"(?:[^\"\\\n]|\\[\s\S])*\"|\"(?:[^\"\\]|\\[\s\S])*\"(?!(?<!\w\")\w)"
+            r"|'[^'\n]*'|'[^']*'(?!(?<!\w')\w)|[\"'](?:[^\"'\\\n]|\\[\s\S])*$|\\[\s\S]",
+            re.MULTILINE,
+        ),
     )
 
 
@@ -156,6 +161,7 @@ _BEARER = re.compile(r"(?i)bearer\s+")
 _VALUE_EDGE = " \t\r\n\f\v\"'\\"
 
 _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\])]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
+_ESCAPED_QUOTE = re.compile(r"\\+[\"']")
 _OPENING_QUOTE = re.compile(r"(?<!\w)\\*[\"'](?=\w)")
 
 _PRIVATE_KEY = re.compile(
@@ -268,10 +274,6 @@ def _quoted_parts_end(
         end = part.end()
         opening = part.start("quote")
         if opening < 0:
-            break
-        # A quote after other characters, with no word after it, closes the text around the value.
-        if opening > start and _ends_value(text, part["quote"], end):
-            end = opening
             break
         if opening in known:
             end = known[opening]
@@ -387,20 +389,31 @@ def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
             origins = new_origins + origins[cursor:]
 
 
+def _without_edges(text: str, start: int, end: int) -> tuple[int, int]:
+    """Leave out the ``_VALUE_EDGE`` characters at both ends of a value.
+
+    Returns:
+        The new start and end. The end is not after the start if no other character is left.
+    """
+    value = text[start:end]
+    return end - len(value.lstrip(_VALUE_EDGE)), start + len(value.rstrip(_VALUE_EDGE))
+
+
 def _redact_escaped_text(text: str) -> str:
     """Mask each part that the rules for plain text or for escaped text find.
 
-    The mask is the union of both, so it is never smaller than the one of the plain rules.
+    The mask is the union of both, so it covers each character of a value that the plain rules
+    mask. Escaped quotes around a value stay, so a second run finds the same value.
 
     Returns:
         The text with each masked part replaced by ``[redacted]``.
     """
-    spans = list(_plain_rule_spans(text))
+    spans = [
+        _without_edges(text, start, end) if _ESCAPED_QUOTE.match(text, start) else (start, end)
+        for start, end in _plain_rule_spans(text)
+    ]
     for rule in _ESCAPED_TEXT_RULES:
-        for start, end in _escaped_value_spans(text, rule):
-            value = text[start:end]
-            begin = end - len(value.lstrip(_VALUE_EDGE))
-            spans.append((begin, start + len(value.rstrip(_VALUE_EDGE))))
+        spans += [_without_edges(text, *span) for span in _escaped_value_spans(text, rule)]
     parts: list[str] = []
     cursor = 0
     masked_to = -1

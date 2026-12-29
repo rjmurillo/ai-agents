@@ -237,6 +237,9 @@ def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
         rf'a\b password="https://u:p"w@host {VALUE}"',
         rf'a\b password="Bearer {chr(10)}abcdefgh\n{VALUE}',
         rf"a\u000abearer {VALUE}",
+        rf'x\n--password "a{chr(10)}{VALUE}"',
+        rf"password=ab\nmy_token: 'a{chr(10)}{VALUE}'",
+        rf"password=ab\", {VALUE}\"",
     ],
 )
 def test_a_backslash_in_the_text_does_not_uncover_a_nested_value(text: str) -> None:
