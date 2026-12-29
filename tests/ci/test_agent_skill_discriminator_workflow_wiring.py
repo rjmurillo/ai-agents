@@ -280,7 +280,7 @@ def test_the_scoring_step_reads_the_current_body() -> None:
             "CHANGED_FILES": "${{ steps.changed.outputs.files }}",
         },
     )
-    expect('--pr-number "${PR_NUMBER}"' in step["run"], step["run"])
+    expect('--pr-number "${PR_NUMBER}"' in step["run"], f"run: {step['run']}")
     expect_equal(_PARSED["permissions"], {"contents": "read", "pull-requests": "read"})
 
 
