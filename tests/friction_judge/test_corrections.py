@@ -315,7 +315,9 @@ def test_runs_names_a_file_that_is_not_a_host_result(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "r.json"
-    for text in ("{}", "[]"):
+    null_prompt = _result(tmp_path, "a", "2026-12-28")
+    null_prompt["cases"][0]["promptMarkdown"] = None
+    for text in ("{}", "[]", json.dumps(null_prompt)):
         path.write_text(text, encoding="utf-8")
         assert corrections.main(["runs", "--case", "asks", "--result", str(path)]) == 1
         assert "not a host result" in capsys.readouterr().err

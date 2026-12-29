@@ -15,7 +15,8 @@ states the rules for an author. This script enforces them without a model call:
    correction case. A case that stays out of them is one no optimizer sees.
 5. **Frozen.** While a case exists, its prompt, graders, and controls do not change after the
    merge base. Only the ``class:`` tag can. To change more, retire the case and add another:
-   cases rotate, graders do not.
+   cases rotate, graders do not. A new case with the runs of a merged one is that case renamed,
+   and could take a threshold picked after its scores, so it is refused.
 
 EXIT CODES (ADR-035): 0 = no findings; 1 = findings; 2 = git or config error.
 """
@@ -238,17 +239,28 @@ def _frozen_part(name: str, text: str) -> object:
     return meta, body
 
 
-def frozen(repo: Path, base_ref: str) -> list[str]:
-    """Check rule 5 against the merge base with ``base_ref``.
+def merge_base(repo: Path, base_ref: str) -> str:
+    """The commit that rule 5 compares with.
+
+    Returns:
+        The merge base of ``base_ref`` and ``HEAD``.
+
+    Raises:
+        ValueError: There is none, as in a shallow clone.
+    """
+    try:
+        return _git(repo, "merge-base", base_ref, "HEAD").strip()
+    except subprocess.CalledProcessError as exc:
+        reason = exc.stderr.strip() or "no common commit; fetch the full history"
+        raise ValueError(f"no merge base with {base_ref}: {reason}") from exc
+
+
+def frozen(repo: Path, base: str) -> list[str]:
+    """Check rule 5 for the cases that exist at ``base``.
 
     Returns:
         One problem for each changed, added, or removed file of a case that still exists.
     """
-    try:
-        base = _git(repo, "merge-base", base_ref, "HEAD").strip()
-    except subprocess.CalledProcessError as exc:
-        reason = exc.stderr.strip() or "no common commit; fetch the full history"
-        raise ValueError(f"no merge base with {base_ref}: {reason}") from exc
     fixed = re.compile(rf"{ROOT}/([^/]+)/(?:prompt\.md|controls\.json|graders/[^/]+\.md)")
     listed = _git(repo, "ls-tree", "-r", "--name-only", base, "--", ROOT).splitlines()
     before = {name: match[1] for name in listed if (match := fixed.fullmatch(name))}
@@ -269,6 +281,27 @@ def frozen(repo: Path, base_ref: str) -> list[str]:
     return problems
 
 
+def renamed(repo: Path, base: str, cases: list[Path]) -> list[str]:
+    """Find a merged case that came back under another name, for rule 5.
+
+    Returns:
+        One problem for each new case with the digest of a case at ``base``.
+    """
+    listed = _git(repo, "ls-tree", "-r", "--name-only", base, "--", ROOT).splitlines()
+    merged = {}
+    for name in listed:
+        if name.endswith("/provenance.json"):
+            merged[json.loads(_git(repo, "show", f"{base}:{name}"))["runs"]["digest"]] = name
+    names = {Path(name).parent.name for name in merged.values()}
+    problems = []
+    for case in cases:
+        if case.name in names or not (case / "prompt.md").is_file():
+            continue
+        if source := merged.get(case_digest(case)):
+            problems.append(f"{ROOT}/{case.name}: has the task and graders of {source}")
+    return problems
+
+
 def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
     """Check every correction case in ``repo``.
 
@@ -279,7 +312,8 @@ def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
     cases = sorted(p for p in (repo / ROOT).glob("[!_.]*") if p.is_dir())
     problems = [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
     problems += held_out(repo, cases)
-    return len(cases), problems + frozen(repo, base_ref)
+    base = merge_base(repo, base_ref)
+    return len(cases), problems + frozen(repo, base) + renamed(repo, base, cases)
 
 
 def main(argv: list[str] | None = None) -> int:

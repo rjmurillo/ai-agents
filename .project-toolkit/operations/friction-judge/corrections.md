@@ -5,7 +5,8 @@ turns that correction into an eval case. Code: `scripts/friction_judge/correctio
 Cases: `evals/corrections/`. Case rules: [evals/corrections/README.md](../../../evals/corrections/README.md).
 
 Run this in the first judge cycle of each week, after `record` (see
-[One cycle](README.md#one-cycle)). It is outside the
+[One cycle](README.md#one-cycle)). A cycle is the first of the week when `window_start` in
+`$RUN/findings.json` is before 00:00 UTC on this week's Monday. This work is outside the
 cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
 
 ## Steps
@@ -29,10 +30,10 @@ cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
    LABELER=$(find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" \
      -path '*/subagents/agent-AGENT_ID.jsonl')
    uv run --frozen python -m scripts.friction_judge.corrections report --run-dir "$CORR" \
-     --labels "$CORR/labels.json" --transcript "$LABELER"
+     --labels "$CORR/labels.json" ${LABELER:+--transcript "$LABELER"}
    ```
 
-   When no such file exists, leave `--transcript` out and write `unmeasured` for T.
+   When `label_tokens` is `null`, write `unmeasured` for T.
 
    Exit 0: each repeated correction has a case. Exit 1 with an `error`: fix the named labels.
    Exit 1 with `uncovered` keys: continue.
@@ -47,12 +48,14 @@ cycle's scan cost, so it cannot trip the abort rule. It reports its own cost.
 5. **Write a case for each key that is left**, on the branch `eval/correction-KEY` from
    `origin/main`, by the [case rules](../../../evals/corrections/README.md). Read the source
    messages on the host to understand the failure. Never copy them: this repository is public.
-6. **Check the public text** before the commit: the case and the pull request body. Exit 1 names
-   each file that quotes a message. Rewrite it in your own words.
+6. **Check the public text** before the commit: the case, the run ledger, and files that hold the
+   commit message and the pull request body. Exit 1 names each file that quotes a message. Rewrite
+   it in your own words. The command finds 6 or more words in a row, so read the text yourself for
+   a shorter quote, a name, a host, or a private path.
 
    ```bash
    uv run --frozen python -m scripts.friction_judge.corrections check-text --run-dir "$CORR" \
-     evals/corrections/CASE PR_BODY_FILE
+     evals/corrections/CASE evals/skills/ledger.jsonl COMMIT_MESSAGE_FILE PR_BODY_FILE
    ```
 
 7. **Open one pull request for each key.** Put the report's counts, `label_tokens`, and the eval

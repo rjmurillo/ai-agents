@@ -358,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
             loaded = [json.loads(path.read_text(encoding="utf-8")) for path in args.result]
             try:
                 result = count_runs(loaded, args.case)
-            except (KeyError, TypeError) as exc:
+            except (KeyError, TypeError, AttributeError) as exc:
                 raise CorrectionsError(f"not a host result: {exc!r}", 1) from exc
         elif args.command == "check-text":
             result = quoted_in(args.run_dir, args.paths)

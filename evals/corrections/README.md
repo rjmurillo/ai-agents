@@ -36,7 +36,7 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
    [evals/README.md](../README.md). A `both-fail` case stays: it is an open gap.
 5. **Graders are frozen, cases rotate.** After a case merges, its prompt, graders, and controls do
    not change. Only the `class:` tag can, when new runs give another class. To fix a case, remove
-   it and add another under a new name.
+   it and add another under a new name, with a changed task or graders and new runs.
 
 ## Add a case
 
@@ -52,7 +52,8 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
 
 3. Count the runs, and put the output in `provenance.json` as `runs`. Pass every result of the
    case, not only the best one. Its `digest` ties the runs to this task and these graders, so an
-   edit to either needs new runs.
+   edit to either needs new runs. So does a change to `max_turns` or `allowed_tools`, which the
+   digest does not hold.
 
    ```bash
    uv run --frozen python -m scripts.friction_judge.corrections runs --case CASE \

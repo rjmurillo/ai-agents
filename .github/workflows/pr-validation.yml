@@ -334,17 +334,9 @@ jobs:
           # Keep this fetch full-depth; see the taste-lint ratchet step above.
           git fetch origin "$BASE_REF"
           uv run --frozen python3 scripts/validation/check_skill_rewrite_evidence.py --base-ref FETCH_HEAD --head-ref "${HEAD_SHA:-HEAD}"
-
-      # Issue #8207: a repeated owner correction becomes a held-out eval case.
-      # The step checks each case's sources, graders, class, and freeze.
-      # Deterministic, no model call.
+      # Issue #8207: held-out cases from repeated corrections. The step above fetched the base.
       - name: Check correction eval cases
-        env:
-          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-        run: |
-          # Keep this fetch full-depth; see the taste-lint ratchet step above.
-          git fetch origin "$BASE_REF"
-          uv run --frozen python3 scripts/validation/check_correction_cases.py --base-ref FETCH_HEAD
+        run: uv run --frozen python3 scripts/validation/check_correction_cases.py --base-ref FETCH_HEAD
       # Issue #4313: 425 atomic memories are unreachable through the retrieval
       # path AGENTS.md points at. The pre-push ratchet stops the count rising,
       # but every route that skips local hooks reaches the remote unchecked:

@@ -18,6 +18,7 @@ from scripts.validation import check_correction_cases as gate
 
 REPO = Path(__file__).resolve().parents[2]
 CASE = "evals/corrections/asks-first"
+SOURCE = f"{CASE}/provenance.json"
 RUNS = {
     "with": {"passed": 10, "total": 10},
     "without": {"passed": 2, "total": 10},
@@ -180,7 +181,7 @@ def test_runs_of_another_task_or_other_graders_are_refused(
     # A copied case keeps the provenance of its source. Its runs prove nothing about the copy.
     copy = repo / "evals/corrections/second"
     shutil.copytree(repo / CASE, copy)
-    assert _problems(repo) == []
+    assert _problems(repo) == [f"evals/corrections/second: has the task and graders of {SOURCE}"]
     _write(copy, name, content)
     assert [p for p in _problems(repo) if "from another task or other graders" in p] == [
         "evals/corrections/second: provenance.runs are from another task or other graders: "
@@ -275,8 +276,24 @@ def test_new_runs_can_change_the_class_of_a_merged_case(repo: Path) -> None:
 
 
 def test_cases_rotate_whole(repo: Path) -> None:
-    (repo / CASE).rename(repo / "evals/corrections/asks-first-v2")
+    second = repo / "evals/corrections/asks-first-v2"
+    (repo / CASE).rename(second)
+    _write(second, "graders/no-wait.md", _grader("will wait"))
+    path = second / "provenance.json"
+    provenance = json.loads(path.read_text("utf-8"))
+    provenance["runs"]["digest"] = gate.case_digest(second)
+    path.write_text(json.dumps(provenance), encoding="utf-8")
     assert gate.check(repo, "main") == (1, [])
+
+
+def test_a_renamed_case_cannot_take_a_threshold_picked_after_its_scores(repo: Path) -> None:
+    second = repo / "evals/corrections/asks-first-v2"
+    (repo / CASE).rename(second)
+    tags = (*TAGS[:2], "min-pass-rate:0.2", "class:regression-guard")
+    _write(second, "prompt.md", _prompt(*tags))
+    assert _problems(repo) == [
+        f"evals/corrections/asks-first-v2: has the task and graders of {SOURCE}"
+    ]
 
 
 def test_no_common_commit_is_a_config_error_that_says_so(
