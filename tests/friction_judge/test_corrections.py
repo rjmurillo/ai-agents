@@ -71,7 +71,6 @@ def cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "cases"
     root.mkdir()
     monkeypatch.setattr(corrections, "CASES_ROOT", root)
-    monkeypatch.setattr(corrections.cases_by_key, "__defaults__", (root,))
     return root
 
 
@@ -125,9 +124,15 @@ def test_t3_reads_only_what_a_person_typed_in_this_project(tmp_path: Path) -> No
 def test_a_missing_or_foreign_t3_store_is_unavailable(tmp_path: Path) -> None:
     broken = tmp_path / "broken.sqlite"
     broken.write_text("not a database, but long enough to look like one" * 30, encoding="utf-8")
-    for store in (tmp_path / "none.sqlite", broken):
+    # A project that was renamed would otherwise read as a week with no message.
+    renamed = _store(tmp_path / "renamed.sqlite", [])
+    for store, project in (
+        (tmp_path / "none.sqlite", "ai-agents"),
+        (broken, "ai-agents"),
+        (renamed, "new-name"),
+    ):
         with pytest.raises(corrections.CorrectionsError) as caught:
-            corrections.t3_turns(store, "ai-agents", SINCE, UNTIL)
+            corrections.t3_turns(store, project, SINCE, UNTIL)
         assert caught.value.code == 3
 
 
@@ -164,6 +169,15 @@ def test_collect_names_a_source_it_could_not_read_and_writes_a_private_file(tmp_
     written = tmp_path / "corrections.json"
     assert json.loads(written.read_text("utf-8"))["turns"][0]["id"] == "c1"
     assert stat.S_IMODE(written.stat().st_mode) == 0o600
+
+
+@pytest.mark.usefixtures("cases")
+def test_a_transcript_that_cannot_be_read_does_not_lose_the_other_source(tmp_path: Path) -> None:
+    store = _store(tmp_path / "s.sqlite", [{"at": "2026-12-20T00:00:00Z", "text": "typed"}])
+    _transcript(tmp_path, [_typed("x")]).with_name("s2.jsonl").mkdir()
+    result = corrections.collect(tmp_path, store, tmp_path, NOW, 30)
+    assert result["turns"] == 1
+    assert result["sources"]["claude"]["state"].startswith("unavailable: ")
 
 
 @pytest.mark.parametrize("marker", ["directory", "file"])
@@ -232,6 +246,8 @@ def test_a_correction_repeats_only_across_sessions(cases: Path) -> None:
         (_label(1, key="Not Kebab"), "kebab-case key"),
         (_label(1, rule=" "), "needs a rule"),
         (_label(1, rule="Always run the whole test suite before you push."), "quotes the message"),
+        (_label(1, rule="Ask. " * 80), "one sentence of at most 300 characters"),
+        (_label(1, rule="Use ghp_" + "a1B2" * 9), "with no credential"),
         (_label(9), "no such message"),
     ],
 )
@@ -326,6 +342,17 @@ def test_runs_pools_every_result_and_leaves_out_cache_reads(
     }
 
 
+def test_runs_counts_the_last_report_of_a_session(tmp_path: Path) -> None:
+    # A session can report twice. Usage is cumulative, and a crash report has none.
+    result = _result(tmp_path, "a", "2026-12-28")
+    trace = Path(result["cases"][0]["arms"]["with"][0]["tracePath"])
+    usage = {"inputTokens": 5, "outputTokens": 50, "cacheCreationInputTokens": 500}
+    later = [{"type": "result", "modelUsage": {"m1": usage}}, {"type": "result"}]
+    text = "".join("\n" + json.dumps(record) for record in later)
+    trace.write_text(trace.read_text("utf-8") + text, encoding="utf-8")
+    assert corrections.count_runs([result], "asks")["tokens"] == 555 + 111
+
+
 def test_runs_refuses_results_that_do_not_pool(tmp_path: Path) -> None:
     first = _result(tmp_path, "a", "2026-12-28")
     other = _result(tmp_path, "b", "2026-12-28")
@@ -366,6 +393,16 @@ def test_check_text_names_the_file_and_never_the_words(
         assert corrections.main(argv) == 1
         assert json.loads(capsys.readouterr().out)["quotes"] == [f"{case}/graders/g.md: quotes c1"]
     assert corrections.main([*argv, str(tmp_path / "missing.md")]) == 2
+
+
+@pytest.mark.parametrize("ascii_only", [True, False])
+def test_check_text_reads_through_json_escapes(tmp_path: Path, ascii_only: bool) -> None:
+    said = 'please don\u2019t stop\nthe whole batch "early" again'
+    turns = {"turns": [{"id": "c1", "text": said, "before": []}]}
+    (tmp_path / "corrections.json").write_text(json.dumps(turns), encoding="utf-8")
+    public = tmp_path / "controls.json"
+    public.write_text(json.dumps({"bad": [said]}, ensure_ascii=ascii_only), encoding="utf-8")
+    assert corrections.quoted_in(tmp_path, [public])["quotes"] == [f"{public}: quotes c1"]
 
 
 def test_runs_refuses_a_result_that_would_give_a_wrong_count(tmp_path: Path) -> None:

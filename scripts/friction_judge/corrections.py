@@ -17,7 +17,7 @@ the window, with the agent text before it. The file is private to the host, so t
 cannot be in a Git checkout. ``report`` reads
 the judge's labels and lists each correction that repeats in two or more sessions, with the
 eval cases under ``evals/corrections/`` that cover it. ``runs`` counts the host results of a new
-case into the ``runs`` object of its ``provenance.json``, so no one types a count or a cost.
+case into the ``runs`` object of its ``provenance.json``, so no one has to type a count or a cost.
 ``check-text`` reads each file or directory that will be public and names the ones that quote a
 collected message.
 
@@ -50,11 +50,12 @@ from typing import TYPE_CHECKING, Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.eval.skill_cases import CaseTreeError, load_case
+from scripts.failure_classifier import redact_text
 from scripts.friction_judge.filing import private_file
 from scripts.friction_judge.sources import iso_z
 from scripts.friction_judge.transcripts import iter_records, run_tokens
 from scripts.friction_judge.typed_turns import CorrectionsError, Turn, claude_turns, t3_turns
-from scripts.validation.check_correction_cases import digest
+from scripts.validation.check_correction_cases import KEY_TAG, NAME_RE, digest
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -63,12 +64,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CASES_ROOT = REPO_ROOT / "evals" / "corrections"
 CONFIG = REPO_ROOT / ".project-toolkit" / "operations" / "friction-judge" / "config.json"
 T3_STORE = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
-KEY_TAG = "correction:"
-KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REPEAT_SESSIONS = 2
 WINDOW_DAYS = 30
 # A rule that shares this many words in a row with the message is a quote of it.
 QUOTE_WORDS = 6
+MAX_RULE = 300
 
 
 def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) -> dict[str, Any]:
@@ -95,7 +95,7 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
     for name, read in readers.items():
         try:
             found = read()
-        except CorrectionsError as exc:
+        except (CorrectionsError, OSError) as exc:
             sources[name] = {"state": f"unavailable: {exc}", "turns": 0}
             continue
         turns += found
@@ -114,14 +114,14 @@ def collect(run_dir: Path, store: Path, root: Path, now: datetime, days: int) ->
     return {**summary, "turns": len(rows)}
 
 
-def cases_by_key(root: Path = CASES_ROOT) -> dict[str, dict[str, Any]]:
+def cases_by_key(root: Path | None = None) -> dict[str, dict[str, Any]]:
     """The committed correction cases, grouped by the correction each one names.
 
     Returns:
         For each key, the rule its first case states and the case names.
     """
     covered: dict[str, dict[str, Any]] = {}
-    for prompt in sorted(root.glob("*/prompt.md")):
+    for prompt in sorted((root or CASES_ROOT).glob("*/prompt.md")):
         case = load_case(prompt.parent)
         for tag in case.tags:
             if tag.startswith(KEY_TAG):
@@ -132,7 +132,10 @@ def cases_by_key(root: Path = CASES_ROOT) -> dict[str, dict[str, Any]]:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    # JSON and frontmatter write a new line and a curly quote as an escape. Read as text, the
+    # letters of the escape join the next word and hide a quote.
+    text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda code: chr(int(code[1], 16)), text)
+    return re.findall(r"[a-z0-9]+", re.sub(r"\\[bfnrt]", " ", text).lower())
 
 
 def quotes(rule: str, message: str) -> bool:
@@ -154,10 +157,12 @@ def _label_problem(label: dict[str, Any], turn: dict[str, Any]) -> str | None:
     if not label["correction"]:
         return None
     key, rule = label.get("key"), label.get("rule")
-    if not isinstance(key, str) or not KEY_RE.fullmatch(key):
+    if not isinstance(key, str) or not NAME_RE.fullmatch(key):
         return "a correction needs a kebab-case key"
     if not isinstance(rule, str) or not rule.strip():
         return "a correction needs a rule"
+    if len(rule) > MAX_RULE or redact_text(rule) != rule:
+        return f"a rule is one sentence of at most {MAX_RULE} characters, with no credential"
     if quotes(rule, turn["text"]):
         return "the rule quotes the message; write it in your own words"
     return None
@@ -244,12 +249,15 @@ def _run_usage(run: dict[str, Any]) -> tuple[int, set[str]]:
     # The host result holds no token count. Its trace does, and exists only under --keep-temp.
     if run.get("error") or not run.get("tracePath"):
         raise CorrectionsError(f"a run did not finish: {run.get('error')}", 1)
+    # A session can report twice. Its usage is cumulative, so the last report holds all of it.
+    usage: Any = None
     for record in iter_records(Path(run["tracePath"])):
-        if record.get("type") == "result":
-            usage: Any = record["modelUsage"]
-            fields = ("inputTokens", "outputTokens", "cacheCreationInputTokens")
-            return sum(row[f] for row in usage.values() for f in fields), set(usage)
-    raise CorrectionsError(f"no usage in {run['tracePath']}", 1)
+        if record.get("type") == "result" and record.get("modelUsage"):
+            usage = record["modelUsage"]
+    if not usage:
+        raise CorrectionsError(f"no usage in {run['tracePath']}", 1)
+    fields = ("inputTokens", "outputTokens", "cacheCreationInputTokens")
+    return sum(row[f] for row in usage.values() for f in fields), set(usage)
 
 
 def count_runs(results: list[dict[str, Any]], case: str) -> dict[str, Any]:

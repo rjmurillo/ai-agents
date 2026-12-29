@@ -31,6 +31,7 @@ CONTEXT_MESSAGES = 3
 MAX_TEXT = 2000
 _TYPED_MARK = re.compile(rb'"promptSource"\s*:\s*"typed"')
 
+_T3_PROJECT = "SELECT 1 FROM projection_projects WHERE title = ?"
 _T3_TYPED = """
 SELECT m.thread_id, m.created_at, json_extract(m.payload_json, '$.text')
 FROM orchestration_v2_projection_messages AS m
@@ -78,7 +79,7 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
         The typed messages, oldest first.
 
     Raises:
-        CorrectionsError: The store is absent or cannot be read.
+        CorrectionsError: The store is absent, cannot be read, or lacks the project.
     """
     if not store.is_file():
         message = f"no T3 store at {store}"
@@ -86,6 +87,9 @@ def t3_turns(store: Path, project: str, since: str, until: str) -> list[Turn]:
     try:
         db = sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True, timeout=10)
         try:
+            if not db.execute(_T3_PROJECT, (project,)).fetchone():
+                message = f"the T3 store has no project {project}"
+                raise CorrectionsError(message, 3)
             rows = db.execute(_T3_TYPED, (since, until, project)).fetchall()
             return [
                 Turn(
