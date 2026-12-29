@@ -98,6 +98,7 @@ def test_an_edit_counts_for_each_test_that_it_reaches(
         "gate.patch()",
         "nope = pytest.importorskip('nope')",
         "SEEN = OTHER.update(a=1)",
+        "if gate:\n    OTHER = 6",
         "if gate.patch():\n    MORE = 1",
     ],
 )
@@ -128,9 +129,12 @@ SKIPPED = """\
 import pytest
 from app.gate import should_run
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 @pytest.mark.skipif(True, reason="not here")
-def test_skipped():
+def test_skipped(tmp_path: Path):
     assert should_run([])
 
 
@@ -146,6 +150,8 @@ class TestGroup:
         ("import should_run", "import GATE, should_run"),
         ("class", '@pytest.mark.skipif(False, reason="x")\ndef test_new():\n    pass\n\n\nclass'),
         ("import pytest", "import json\nimport pytest"),
+        ("Path\n\n", "Path\n    from collections.abc import Iterator\n\n"),
+        ("class", 'MORE = Path("x").resolve()\nLINE = "not here".join("a")\n\n\nclass'),
     ],
 )
 def test_an_edit_for_another_test_does_not_count(old: str, new: str) -> None:
@@ -176,5 +182,5 @@ def test_a_test_that_calls_another_one_uses_it() -> None:
     expect(code_of(source, "test_b") != code_of(source.replace("1", "2"), "test_b"), "not seen")
 
 
-def test_a_text_that_does_not_parse_has_no_code() -> None:
-    expect_equal(code_of("def test_(", "test_"), None)
+def test_each_edit_of_a_text_that_does_not_parse_counts() -> None:
+    expect(code_of("def test_(", "test_") != code_of("def test_(a", "test_"), "not seen")

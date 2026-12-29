@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,6 +20,8 @@ from tests.grading.conftest import (
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from scripts.recheck.rows import Json
     from tests.recheck.small_repo import Repo
 

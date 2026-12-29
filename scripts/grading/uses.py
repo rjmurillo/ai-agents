@@ -1,4 +1,4 @@
-"""Find the code of its own file that can act on a test (issue #8614).
+"""Find the code in a file that can act on a test (issue #8614).
 
 A run says nothing about a test that the base skips or fails. So there, a new constant,
 fixture, or class decorator counts as much as a new assertion. Only code that the test cannot
@@ -6,7 +6,8 @@ reach by a name is left out, and code that acts without a name always counts.
 
 Limits: an effect that somebody hides on purpose, for example in a default argument, is not
 seen. Who does that can also forge a result, a risk that ADR-101 accepts. A fixture that only
-a fixture of a ``conftest.py`` uses is not seen either.
+a fixture of a ``conftest.py`` uses is not seen either, and neither is a change of an imported
+object by a constant.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ def words(*nodes: ast.AST | None) -> Iterator[str]:
         match part:
             case ast.Name(id=word) | ast.arg(arg=word) | ast.Attribute(attr=word):
                 yield word
-            case ast.keyword(arg=str(word)) | ast.Constant(value=str(word)):
+            case ast.keyword(arg=str(word)) | ast.Constant(value=str(word)) | ast.alias(name=word):
                 yield word
 
 
@@ -53,10 +54,11 @@ def fixture_names(item: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     return names
 
 
-def names_of(item: ast.stmt) -> set[str] | None:
+def names_of(item: ast.stmt, made: Collection[str]) -> set[str] | None:
     """
     Returns:
-        The names by which other code reaches a statement, or None when it needs no name.
+        The names by which other code reaches a statement, or None when it needs no name. A
+        statement that calls a method of a constant made in the file can change that constant.
     """
     names: set[str] = set()
     match item:
@@ -70,30 +72,22 @@ def names_of(item: ast.stmt) -> set[str] | None:
         ):
             if "importorskip" in words(value):
                 return None
-            # The call of a method can change its object.
             calls = [part.func for part in ast.walk(item) if isinstance(part, ast.Call)]
-            names = {
-                name,
-                *words(*(call.value for call in calls if isinstance(call, ast.Attribute))),
-            }
+            objects = [call.value for call in calls if isinstance(call, ast.Attribute)]
+            names = {name, *(set(words(*objects)) & set(made))}
         case ast.FunctionDef() | ast.AsyncFunctionDef():
             names = {item.name, *fixture_names(item)}
         case ast.ClassDef(name=name):
             names = {name}
-        case ast.If(test=ast.Name() | ast.Attribute(), body=body, orelse=other):
-            for inner in map(names_of, body + other):
-                if inner is None:
-                    return None
-                names |= inner
         case _:
             return None
     return None if any(map(UNNAMED.fullmatch, names)) else names
 
 
 def items_of(
-    body: Iterable[ast.stmt], own: Collection[str]
+    body: Iterable[ast.stmt], own: Collection[str], made: Collection[str]
 ) -> Iterator[tuple[ast.stmt, set[str] | None]]:
-    """Take a module apart: each name of an import, and each test in the class of the test.
+    """Take a module apart: imports by name, an ``if`` by statement, the own class by test.
 
     Yields:
         Each statement with its names.
@@ -108,7 +102,12 @@ def items_of(
                 ]
                 rest = [part for part in item.body if part not in apart]
                 yield ast.ClassDef(item.name, bases, options, rest, item.decorator_list), None
-                yield from items_of(apart, own)
+                yield from items_of(apart, own, made)
+            case ast.If(test=ast.Name() | ast.Attribute(), body=yes, orelse=no):
+                for inner, names in items_of(yes, own, made):
+                    yield ast.If(item.test, [inner], []), names
+                for inner, names in items_of(no, own, made):
+                    yield ast.If(item.test, [], [inner]), names
             case ast.Import() | ast.ImportFrom():
                 for part in item.names:
                     single = (
@@ -116,25 +115,46 @@ def items_of(
                         if isinstance(item, ast.Import)
                         else ast.ImportFrom(item.module, [part], item.level)
                     )
-                    yield single, names_of(single)
+                    yield single, names_of(single, made)
             case _:
-                yield item, names_of(item)
+                yield item, names_of(item, made)
 
 
-def code_of(source: str, test: str) -> list[str] | None:
+def made_in(body: Iterable[ast.stmt]) -> set[str]:
     """
     Returns:
-        The code that can act on a test, with no comments and no layout, or None when the text
-        does not parse. The test has its name as in pytest, with its classes.
+        The names that a module gives to its own objects.
     """
-    own = test.split("::")
+    plain = [item for item in body if not isinstance(item, ast.FunctionDef | ast.ClassDef)]
+    parts = (part for item in plain for part in ast.walk(item))
+    return {
+        part.id for part in parts if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store)
+    }
+
+
+def reach(source: str, names: Collection[str]) -> tuple[list[str], set[str]]:
+    """
+    Returns:
+        The code that can act on something that uses the names, with no comments and no layout,
+        and all names that this code uses. A text that does not parse is one piece of code.
+    """
+    known, size = set(names), 0
     try:
-        items = list(items_of(ast.parse(source.removeprefix("\ufeff")).body, own))
+        body = ast.parse(source.removeprefix("\ufeff")).body
     except SyntaxError:
-        return None
-    known, size = set(own), 0
+        return [source], known
+    items = list(items_of(body, names, made_in(body)))
     while size != len(known):
         size = len(known)
-        used = [item for item, names in items if names is None or names & known]
+        used = [item for item, by in items if by is None or by & known]
         known.update(words(*used))
-    return [ast.dump(item) for item in used]
+    return [ast.dump(item) for item in used], known
+
+
+def code_of(source: str, test: str) -> list[str]:
+    """
+    Returns:
+        The code that can act on a test of the file. The test has its name as in pytest, with
+        its classes.
+    """
+    return reach(source, test.split("::"))[0]
