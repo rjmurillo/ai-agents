@@ -49,4 +49,6 @@ if __name__ == "__main__":
     ARM = sys.argv[1]
     if ARM not in {"new", "old", "new-loaded", "old-loaded"}:
         sys.exit(f"unknown arm: {ARM}")
+    if ARM.startswith("old") and "OLD_SKILL_FILE" not in os.environ:
+        sys.exit("set OLD_SKILL_FILE to the old SKILL.md")
     raise SystemExit(run.main(sys.argv[2:], build=build_arm))

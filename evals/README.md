@@ -204,7 +204,9 @@ A case that compares an old and a new version of a skill carries two tags, so a 
 - `class:regression-guard`: both versions pass. A later fail shows a regression.
 - `class:both-fail`: both versions fail. The case keeps its threshold and proves nothing about the new version yet.
 
-The class follows from a run. Do not choose it, and do not change a threshold or a judge to get a different class. Check that the host loaded the skill: when it did not, both arms read the same text. The first use is `avoiding-manufactured-work` D1 to D8, in [reports/drive-by-thresholds-2026-12-28/README.md](reports/drive-by-thresholds-2026-12-28/README.md).
+A case that only the old version passes shows a regression. It gets no class: fix the skill first.
+
+The class follows from a run. Do not choose it, and do not change a threshold or a judge to get a different class. Check that the host loaded the skill: when it did not, no arm read the body of the skill. The first use is `avoiding-manufactured-work` D1 to D8, in [reports/drive-by-thresholds-2026-12-28/README.md](reports/drive-by-thresholds-2026-12-28/README.md).
 
 ### Before you cut a rule or a skill
 
