@@ -433,7 +433,7 @@ def _bot_verdicts(repo: RepoInfo, issues: Sequence[Issue], config: Config) -> di
     found: dict[int, set[str]] = {}
     for issue in issues:
         verdicts = label_names(issue) & verdict_labels(config)
-        if verdicts and github.is_trusted(issue):
+        if verdicts and "pull_request" not in issue and github.is_trusted(issue):
             number = issue["number"]
             found[number] = verdicts & github.bot_set_labels(repo.owner, repo.repo, number)
     return {number: labels for number, labels in found.items() if labels}
