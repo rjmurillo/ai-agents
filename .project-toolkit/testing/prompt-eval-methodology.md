@@ -16,7 +16,7 @@ Structural tests prove a prompt has the right sections. They do not prove the LL
 | Need | Use | Location | Speed | Determinism |
 |------|-----|----------|-------|-------------|
 | Required sections, format, terminology | Structural tests (ADR-023) | `tests/*.Tests.ps1` | Fast (seconds) | Deterministic |
-| LLM interpretation, verdict correctness, regression proof | Behavioral evals (this doc) | `.project-toolkit/security/benchmarks/` or `tests/evals/` | Slow (minutes, API cost) | Probabilistic |
+| LLM interpretation, verdict correctness, regression proof | Behavioral evals (this doc) | `.project-toolkit/security/benchmarks/` or `tests/evals/` | Slow (minutes, model calls) | Probabilistic |
 
 Rule of thumb:
 
@@ -58,7 +58,8 @@ def judge_scenario(prompt_text: str, scenario: dict) -> dict:
 
     Implementations:
     - Use Task tool (subagent_type matching the prompt's agent), or
-    - Call the Anthropic API directly with the prompt as system message.
+    - Use a runner in `scripts/eval/` with `EVAL_PROVIDER=claude-cli`. Eval
+      runs are subscription runs and need no API key (`evals/README.md`).
 
     Return: {"verdict": str, "reason": str, "raw": str}
     """
