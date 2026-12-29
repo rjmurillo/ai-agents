@@ -292,7 +292,7 @@ def _predict_config_error(args: argparse.Namespace, has_api_key: bool) -> str | 
             "comment could read local files into the request. Use another provider"
         )
     if not has_api_key and _needs_anthropic_key(args.provider):
-        return "no provider is set and ANTHROPIC_API_KEY is empty; set EVAL_PROVIDER=claude-cli"
+        return "ANTHROPIC_API_KEY is not set; set EVAL_PROVIDER=claude-cli, which needs no key"
     return None
 
 
