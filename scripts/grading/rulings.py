@@ -10,12 +10,14 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from scripts.recheck.tools import gh
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+
+    from scripts.recheck.rows import Json
 
 DISPUTE, RULING = "<!-- grade-dispute -->", "<!-- grade-ruling -->"
 #: After this many disputes without an acceptance, the work is an exception.
@@ -25,12 +27,22 @@ BLOCK = re.compile(r"```json\s*\n(.*?)\n\s*```", re.DOTALL)
 FIELDS = "{id, body, author_association, created_at, updated_at}"
 
 
+class Row(TypedDict):
+    """One comment, as GitHub gives it."""
+
+    id: int
+    body: str | None
+    author_association: str
+    created_at: str
+    updated_at: str
+
+
 class Comment(NamedTuple):
     """One comment that counts, with the data in it."""
 
     number: int
     kind: str
-    data: Mapping[str, object]
+    data: Mapping[str, Json]
 
 
 class Rulings(NamedTuple):
@@ -40,7 +52,7 @@ class Rulings(NamedTuple):
     used: int
 
 
-def read_comments(rows: Iterable[Mapping[str, object]]) -> list[Comment]:
+def read_comments(rows: Iterable[Row]) -> list[Comment]:
     """Leave out a comment that somebody edited, and one from outside the project.
 
     Returns:
@@ -48,7 +60,7 @@ def read_comments(rows: Iterable[Mapping[str, object]]) -> list[Comment]:
     """
     found = []
     for row in rows:
-        body = str(row["body"] or "").strip()
+        body = (row["body"] or "").strip()
         kind = next((mark for mark in (DISPUTE, RULING) if body.startswith(mark)), None)
         block = BLOCK.search(body)
         trusted = row["author_association"] in MEMBERS and row["created_at"] == row["updated_at"]
@@ -59,7 +71,7 @@ def read_comments(rows: Iterable[Mapping[str, object]]) -> list[Comment]:
         except json.JSONDecodeError:
             continue
         if isinstance(data, dict):
-            found.append(Comment(int(str(row["id"])), kind, data))
+            found.append(Comment(row["id"], kind, data))
     return sorted(found)
 
 

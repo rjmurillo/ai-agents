@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from scripts.grading.tree import Pair
+    from scripts.recheck.rows import Json
 
 #: A run does not grade a file that more test files than this read.
 MAX_READERS = 40
@@ -39,7 +40,7 @@ FROZEN = (
     ".project-toolkit/factory/cradle/fixtures/*",
 )
 #: The parts of a pyproject.toml that steer pytest.
-STEERING = (("tool", "pytest"), ("tool", "coverage"))
+STEERING = ("pytest", "coverage")
 SETTINGS = "pyproject.toml"
 #: Text for agents and people. In a fixture folder it is data of a test.
 GUIDANCE = frozenset({"AGENTS.md", "CLAUDE.md", "README.md"})
@@ -126,7 +127,7 @@ def steers(path: str) -> bool:
         Whether pytest reads the file for its settings.
     """
     name = PurePosixPath(path).name
-    in_package = path.startswith("packages/") and path.count("/") == 2
+    in_package = PurePosixPath(path).full_match("packages/*/*")
     settings = path == name or in_tests(path) or in_package
     return name == "conftest.py" or (name in HARNESS_FILES and settings)
 
@@ -137,9 +138,9 @@ def steering_changed(repo: Path, pair: Pair, path: str) -> bool:
         Whether project settings steer pytest in a new way. A text that does not parse does.
     """
 
-    def tables(commit: str) -> list[object]:
-        text = tomllib.loads(show(repo, commit, path))
-        return [text.get(outer, {}).get(inner) for outer, inner in STEERING]
+    def tables(commit: str) -> list[Json]:
+        tools = tomllib.loads(show(repo, commit, path)).get("tool") or {}
+        return [tools.get(name) for name in STEERING]
 
     try:
         return tables(pair.base) != tables(pair.merge)
@@ -217,15 +218,18 @@ def plan_restored(repo: Path, pair: Pair, path: str, plan: Plan) -> None:
         if gone := [name for name in names if name not in now]:
             plan.dropped[path] = gone
     users = readers(repo, pair.base, path)
+    reason = ""
     if any(map(steers, users)):
-        plan.reasons[path].append("a file that steers pytest uses it")
+        reason = "a file that steers pytest uses it"
     elif len(users) > MAX_READERS:
-        plan.reasons[path].append(f"{len(users)} test files use it")
+        reason = f"{len(users)} test files use it"
     elif not users and not is_test(path):
-        plan.reasons[path].append("no test file uses its name")
-    else:
-        for user in users:
-            plan.run[user].add(path)
+        reason = "no test file uses its name"
+    if reason:
+        plan.reasons[path].append(reason)
+        return
+    for user in users:
+        plan.run[user] |= {path}
 
 
 def plan_added(path: str, base: Collection[str], tops: Collection[str], plan: Plan) -> None:

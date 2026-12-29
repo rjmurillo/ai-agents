@@ -94,8 +94,10 @@ def explain(record: Record) -> str:
         lines += ["Files put back to the base text:", *(f"  {path}" for path in record["restored"])]
     if record["left_out"]:
         lines += ["New files kept out of the run:", *(f"  {path}" for path in record["left_out"])]
-    for path, reasons in record["accepted"].items():
-        lines.append(f"Accepted by a ruling: {path}: {'; '.join(reasons)}")
+    lines += [
+        f"Accepted by a ruling: {path}: {'; '.join(reasons)}"
+        for path, reasons in record["accepted"].items()
+    ]
     if not waiting:
         return "\n".join(lines)
     lines += ["", "These edits need a ruling, because the base tests do not support them:"]
@@ -107,9 +109,9 @@ def explain(record: Record) -> str:
             " have no more. Open an exception with the step `grade`."
         )
     else:
+        count = f"{record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}"
         lines += [
-            f"If the edit is right, post this comment. It is dispute"
-            f" {record['disputes_used'] + 1} of {rulings.MAX_DISPUTES}:",
+            f"If the edit is right, post this comment. It is dispute {count}:",
             "",
             rulings.dispute_text(record["digests"]),
             "",

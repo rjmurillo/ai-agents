@@ -107,6 +107,9 @@ def own_clone(repo: Path, pair: Pair) -> Generator[Path]:
     The code under test can change the git settings and hooks of the tree it runs in. So the
     tree has its own, and nothing it does there reaches the repository of the caller. The
     parent folder is free for other files.
+
+    Yields:
+        The folder of the checkout.
     """
     root = work_root(repo)
     root.mkdir(parents=True, exist_ok=True)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -11,10 +11,12 @@ from scripts.grading import files, rulings, run, tree
 from scripts.recheck import tools
 from scripts.recheck.tools import Done, OutsideError
 from tests.grading.conftest import GATE_TEST, PROJECT, on_main, symlink_or_skip
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.recheck.rows import Json
     from tests.recheck.small_repo import Repo
 
 TEST_FILE = "tests/test_gate.py"
@@ -53,7 +55,7 @@ def test_an_edit_that_no_run_can_grade_needs_a_ruling(repo: Repo, path: str, rea
 
     plan = plan_of(repo)
 
-    assert (plan.restore, dict(plan.reasons), dict(plan.run)) == ([path], {path: [reason]}, {})
+    expect_equal((plan.restore, dict(plan.reasons), dict(plan.run)), ([path], {path: [reason]}, {}))
 
 
 @pytest.mark.parametrize(
@@ -66,7 +68,7 @@ def test_other_files_are_not_grading_files(repo: Repo, path: str) -> None:
 
     plan = plan_of(repo)
 
-    assert (plan.restore, dict(plan.reasons)) == ([], {})
+    expect_equal((plan.restore, dict(plan.reasons)), ([], {}))
 
 
 @pytest.mark.parametrize(
@@ -87,7 +89,8 @@ def test_project_settings_count_only_where_they_steer_pytest(
 
     plan = plan_of(repo)
 
-    assert plan.restore == list(plan.reasons) == [f"{folder}{name}" for name in restored]
+    names = [f"{folder}{name}" for name in restored]
+    expect_equal((plan.restore, list(plan.reasons)), (names, names))
 
 
 @pytest.mark.parametrize(
@@ -115,7 +118,7 @@ def test_a_new_file_stays_out_only_where_it_steers(
 
     plan = plan_of(repo)
 
-    assert (path in plan.left_out, path in plan.reasons) == (left_out, ruling)
+    expect_equal((path in plan.left_out, path in plan.reasons), (left_out, ruling))
 
 
 def test_a_helper_of_a_conftest_and_one_that_many_tests_read_need_a_ruling(
@@ -136,11 +139,14 @@ def test_a_helper_of_a_conftest_and_one_that_many_tests_read_need_a_ruling(
 
     plan = plan_of(repo)
 
-    assert plan.reasons == {
-        "tests/wide.py": ["3 test files use it"],
-        "tests/steer.py": ["a file that steers pytest uses it"],
-    }
-    assert not plan.run
+    expect_equal(
+        plan.reasons,
+        {
+            "tests/wide.py": ["3 test files use it"],
+            "tests/steer.py": ["a file that steers pytest uses it"],
+        },
+    )
+    expect(not plan.run, "nothing may run")
 
 
 def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo) -> None:
@@ -153,7 +159,7 @@ def test_a_test_that_other_tests_import_puts_them_in_the_run(repo: Repo) -> None
     )
     repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
 
-    assert plan_of(repo).run == {TEST_FILE: {TEST_FILE}, "tests/test_user.py": {TEST_FILE}}
+    expect_equal(plan_of(repo).run, {TEST_FILE: {TEST_FILE}, "tests/test_user.py": {TEST_FILE}})
 
 
 def test_a_restored_link_stays_a_link(repo: Repo) -> None:
@@ -168,9 +174,9 @@ def test_a_restored_link_stays_a_link(repo: Repo) -> None:
     with tree.own_clone(repo.path, pair) as folder:
         commit = tree.graded_commit(folder, pair, ["tests/link.txt"], [])
         tree.check_out(folder, commit)
-        assert (folder / "tests/link.txt").is_symlink()
-        assert (
-            tools.git(folder, "rev-parse", f"{commit}^", "origin/main").split() == [pair.base] * 2
+        expect((folder / "tests/link.txt").is_symlink(), "the link must stay a link")
+        expect_equal(
+            tools.git(folder, "rev-parse", f"{commit}^", "origin/main").split(), [pair.base] * 2
         )
 
 
@@ -187,7 +193,7 @@ def test_a_digest_lasts_until_the_file_changes_on_either_side(repo: Repo) -> Non
     repo.git("checkout", "-q", "main")
     repo.commit({"app/other.py": "x = 1\n"})
     repo.git("checkout", "-q", "work")
-    assert digest_of(repo, TEST_FILE) == first
+    expect_equal(digest_of(repo, TEST_FILE), first)
 
     (repo.path / TEST_FILE).chmod(0o755)
     repo.commit({})
@@ -196,10 +202,10 @@ def test_a_digest_lasts_until_the_file_changes_on_either_side(repo: Repo) -> Non
     repo.git("checkout", "-q", "main")
     repo.commit({TEST_FILE: f"# start\n{GATE_TEST}"})
     repo.git("checkout", "-q", "work")
-    assert len({first, executable, digest_of(repo, TEST_FILE)}) == 3
+    expect_equal(len({first, executable, digest_of(repo, TEST_FILE)}), 3)
 
 
-def row(number: int, mark: str, data: object, **more: str) -> dict[str, object]:
+def row(number: int, mark: str, data: Json, **more: str) -> dict[str, Json]:
     return {
         "id": number,
         "body": f"{mark}\nSome text.\n```json\n{json.dumps(data)}\n```\n",
@@ -210,11 +216,11 @@ def row(number: int, mark: str, data: object, **more: str) -> dict[str, object]:
     }
 
 
-def dispute(number: int, **more: str) -> dict[str, object]:
-    return row(number, rulings.DISPUTE, {"worker": "lane-b", "files": FILES}, **more)
+def dispute(number: int, **more: str) -> dict[str, Json]:
+    return row(number, rulings.DISPUTE, {"worker": "lane-b", "files": {**FILES}}, **more)
 
 
-def ruling(number: int, on: int, **more: object) -> dict[str, object]:
+def ruling(number: int, on: int, **more: Json) -> dict[str, Json]:
     return row(
         number,
         rulings.RULING,
@@ -222,12 +228,12 @@ def ruling(number: int, on: int, **more: object) -> dict[str, object]:
     )
 
 
-def weigh(*rows: dict[str, object]) -> rulings.Rulings:
-    return rulings.weigh(rulings.read_comments(rows))
+def weigh(*rows: dict[str, Json]) -> rulings.Rulings:
+    return rulings.weigh(rulings.read_comments(cast("tuple[rulings.Row, ...]", rows)))
 
 
 def test_an_acceptance_by_another_agent_counts() -> None:
-    assert weigh(ruling(2, 1), dispute(1)) == (frozenset(FILES.items()), 0)
+    expect_equal(weigh(ruling(2, 1), dispute(1)), (frozenset(FILES.items()), 0))
 
 
 @pytest.mark.parametrize(
@@ -247,8 +253,8 @@ def test_an_acceptance_by_another_agent_counts() -> None:
         [dispute(1), {**ruling(2, 1), "body": f"> {ruling(2, 1)['body']}"}],
     ],
 )
-def test_a_dispute_without_a_good_acceptance_is_used_up(rows: list[dict[str, object]]) -> None:
-    assert weigh(*rows) == (frozenset(), 1)
+def test_a_dispute_without_a_good_acceptance_is_used_up(rows: list[dict[str, Json]]) -> None:
+    expect_equal(weigh(*rows), (frozenset(), 1))
 
 
 @pytest.mark.parametrize(
@@ -260,15 +266,15 @@ def test_a_dispute_without_a_good_acceptance_is_used_up(rows: list[dict[str, obj
         {"body": "no mark"},
     ],
 )
-def test_a_dispute_that_does_not_count_accepts_nothing(bad: dict[str, object]) -> None:
-    assert weigh({**dispute(1), **bad}, ruling(2, 1)) == (frozenset(), 0)
+def test_a_dispute_that_does_not_count_accepts_nothing(bad: dict[str, Json]) -> None:
+    expect_equal(weigh({**dispute(1), **bad}, ruling(2, 1)), (frozenset(), 0))
 
 
 def test_the_third_dispute_is_refused() -> None:
     rows = [dispute(1), dispute(2), dispute(3), ruling(4, 3)]
 
-    assert weigh(*rows) == (frozenset(), rulings.MAX_DISPUTES)
-    assert weigh(*rows[1:]).accepted == frozenset(FILES.items())
+    expect_equal(weigh(*rows), (frozenset(), rulings.MAX_DISPUTES))
+    expect_equal(weigh(*rows[1:]).accepted, frozenset(FILES.items()))
 
 
 def test_the_printed_comments_count_when_somebody_fills_them_in() -> None:
@@ -278,7 +284,7 @@ def test_the_printed_comments_count_when_somebody_fills_them_in() -> None:
 
     found = weigh({**dispute(1), "body": disputed}, {**dispute(2), "body": ruled})
 
-    assert found == (frozenset(FILES.items()), 0)
+    expect_equal(found, (frozenset(FILES.items()), 0))
 
 
 def test_the_comments_come_from_the_project_that_ci_names(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -291,8 +297,11 @@ def test_the_comments_come_from_the_project_that_ci_names(monkeypatch: pytest.Mo
     monkeypatch.setattr(rulings, "gh", answer)
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/project")
 
-    assert rulings.fetch(7).accepted == frozenset(FILES.items())
-    assert "repos/owner/project/issues/7/comments?per_page=100" in seen[0]
+    expect_equal(rulings.fetch(7).accepted, frozenset(FILES.items()))
+    expect(
+        "repos/owner/project/issues/7/comments?per_page=100" in seen[0],
+        "the project name must come from the environment",
+    )
 
 
 def case(name: str, inner: str = "", group: str = "tests.test_a") -> str:
@@ -311,10 +320,13 @@ def test_a_report_keeps_the_worst_result_of_a_case(tmp_path: Path) -> None:
         f"<testsuites><testsuite>{''.join(cases)}</testsuite></testsuites>", encoding="utf-8"
     )
 
-    assert run.read_results(report, ["tests/test_a.py"]) == {
-        ("tests/test_a.py", "test_one"): {"": "failed"},
-        ("tests/test_a.py", "TestB::test_two"): {"a]": "skipped", "b]": "passed"},
-    }
+    expect_equal(
+        run.read_results(report, ["tests/test_a.py"]),
+        {
+            ("tests/test_a.py", "test_one"): {"": "failed"},
+            ("tests/test_a.py", "TestB::test_two"): {"a]": "skipped", "b]": "passed"},
+        },
+    )
 
 
 @pytest.mark.parametrize("text", [None, "", "<testsuites>", "<!DOCTYPE a><testsuites/>"])
@@ -323,7 +335,7 @@ def test_a_report_that_is_not_readable_has_no_results(tmp_path: Path, text: str 
     if text is not None:
         report.write_text(text, encoding="utf-8")
 
-    assert run.read_results(report, []) == {}
+    expect_equal(run.read_results(report, []), {})
 
 
 def test_a_skipped_or_missing_test_is_broken() -> None:
@@ -333,8 +345,8 @@ def test_a_skipped_or_missing_test_is_broken() -> None:
 
     found = run.compare(["tests/test_a.py", "tests/test_b.py"], base, merge)
 
-    assert found.broken == {skipped: "skipped", gone: "gives no result"}
-    assert found.silent == ["tests/test_b.py"]
+    expect_equal(found.broken, {skipped: "skipped", gone: "gives no result"})
+    expect_equal(found.silent, ["tests/test_b.py"])
 
 
 @pytest.mark.parametrize(
@@ -346,26 +358,32 @@ def test_a_test_that_loses_its_passing_cases_is_broken(
     test = run.Test("tests/test_a.py", "test_rule")
     base = {test: {"a": run.PASSED, "b": run.PASSED}}
 
-    assert bool(run.compare([test.file], base, {test: left}).broken) is broken
+    expect_equal(bool(run.compare([test.file], base, {test: left}).broken), broken)
 
 
 @pytest.mark.parametrize(
-    ("base", "merge", "again", "passes"),
+    ("base", "merge", "again", "clears"),
     [
         ({"": "passed"}, {"": "failed"}, {"": "passed"}, True),
         ({"": "passed"}, {"": "failed"}, {"": "failed"}, False),
+        ({"": "passed"}, {"": "failed"}, {}, False),
         ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {"bad]": "passed"}, True),
         ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {"bad]": "skipped"}, False),
         ({"NOTSET]": "skipped"}, {"bad]": "failed"}, {}, False),
-        ({"NOTSET]": "skipped"}, {"bad]": "failed"}, None, False),
         ({"a]": "passed"}, {"a]": "passed", "bad]": "failed"}, {"a]": "passed"}, False),
+        ({"a]": "passed"}, {"a]": "failed"}, {"a]": "passed", "bad]": "failed"}, False),
+        ({"a]": "passed", "b]": "failed"}, {"b]": "failed"}, {"b]": "failed"}, False),
         ({"old]": "failed"}, {"old]": "failed", "b]": "failed"}, {"b]": "passed"}, True),
     ],
 )
 def test_a_failure_clears_only_when_the_same_case_passes_again(
-    base: dict[str, str], merge: dict[str, str], again: dict[str, str] | None, *, passes: bool
+    base: dict[str, str], merge: dict[str, str], again: dict[str, str], *, clears: bool
 ) -> None:
-    assert run.passes_again(base, merge, again) is passes
+    test = run.Test("tests/test_a.py", "test_one")
+
+    found = run.compare([test.file], {test: base}, {test: run.best_of(merge, again)})
+
+    expect_equal(not found.broken, clears)
 
 
 def test_a_problem_of_an_unknown_file_counts_against_each_touched_one() -> None:
@@ -376,7 +394,7 @@ def test_a_problem_of_an_unknown_file_counts_against_each_touched_one() -> None:
 
     run.blame(plan, run.Comparison(broken, [], [], []))
 
-    assert set(plan.reasons) == {"tests/test_a.py", "tests/helper.py"}
+    expect_equal(set(plan.reasons), {"tests/test_a.py", "tests/helper.py"})
 
 
 @pytest.mark.parametrize("npm", [None, "/bin/npm"])
@@ -387,21 +405,21 @@ def test_the_set_up_installs_the_lock_files(
     (tmp_path / "package-lock.json").touch()
     monkeypatch.setattr("shutil.which", lambda _name: npm)
 
-    def install(command: list[str], **_: object) -> Done:
+    def install(command: list[str], **_: Path | int | dict[str, str]) -> Done:
         seen.append(command)
         return Done(0, "", "")
 
     monkeypatch.setattr(tree, "run_process", install)
 
-    assert tree.set_up(tmp_path) == tmp_path / ".venv/bin/python"
-    assert [command[0] for command in seen] == (["uv", "npm"] if npm else ["uv"])
+    expect_equal(tree.set_up(tmp_path), tmp_path / ".venv/bin/python")
+    expect_equal([command[0] for command in seen], ["uv", "npm"] if npm else ["uv"])
 
 
 @pytest.mark.parametrize("failure", [Done(1, "", "no network"), FileNotFoundError("no network")])
 def test_a_failed_set_up_is_not_a_grade(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Done | OSError
 ) -> None:
-    def fail(*_: object, **__: object) -> Done:
+    def fail(_command: list[str], **_: Path | int | dict[str, str]) -> Done:
         if isinstance(failure, OSError):
             raise failure
         return failure
@@ -418,4 +436,4 @@ def test_a_worktree_goes_in_the_home_folder_without_a_runner(
     monkeypatch.delenv("RUNNER_TEMP")
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    assert tree.work_root(repo.path) == tmp_path / "worktrees/small"
+    expect_equal(tree.work_root(repo.path), tmp_path / "worktrees/small")

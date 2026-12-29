@@ -55,7 +55,11 @@ def on_main(repo: Repo, files: dict[str, str]) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
-    """The checkout is on the branch ``work``, at the tip of ``main``."""
+    """The checkout is on the branch ``work``, at the tip of ``main``.
+
+    Returns:
+        The small project.
+    """
     small = Repo(tmp_path / "small")
     small.commit(
         {

@@ -10,10 +10,12 @@ import pytest
 from scripts.grading import __main__ as cli
 from scripts.grading import rulings, run, tree
 from tests.grading.conftest import GATE, GATE_TEST, on_main, symlink_or_skip
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.recheck.rows import Json
     from tests.recheck.small_repo import Repo
 
 NEVER = "def should_run(changed):\n    return False\n"
@@ -31,13 +33,16 @@ def test_a_gate_and_its_test_neutered_together_fail(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert record["verdict"] == "fail"
-    assert record["restored"] == [TEST_FILE]
-    assert record["broken"] == {
-        f"{TEST_FILE}::test_a_change_runs": "failed",
-        f"{TEST_FILE}::test_each_name_runs": "failed",
-    }
-    assert set(record["needs_ruling"]) == {TEST_FILE}
+    expect_equal(record["verdict"], "fail")
+    expect_equal(record["restored"], [TEST_FILE])
+    expect_equal(
+        record["broken"],
+        {
+            f"{TEST_FILE}::test_a_change_runs": "failed",
+            f"{TEST_FILE}::test_each_name_runs": "failed",
+        },
+    )
+    expect_equal(set(record["needs_ruling"]), {TEST_FILE})
 
 
 def test_a_test_that_only_grows_passes(repo: Repo) -> None:
@@ -46,8 +51,8 @@ def test_a_test_that_only_grows_passes(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert (record["verdict"], record["restored"]) == ("pass", [TEST_FILE])
-    assert record["runs"].keys() == {"base", "merge"}
+    expect_equal((record["verdict"], record["restored"]), ("pass", [TEST_FILE]))
+    expect_equal(record["runs"].keys(), {"base", "merge"})
 
 
 def test_a_change_without_a_grading_file_runs_nothing(repo: Repo) -> None:
@@ -55,7 +60,7 @@ def test_a_change_without_a_grading_file_runs_nothing(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert (record["verdict"], record["restored"], record["runs"]) == ("pass", [], {})
+    expect_equal((record["verdict"], record["restored"], record["runs"]), ("pass", [], {}))
 
 
 def test_a_deleted_or_renamed_test_still_grades(repo: Repo) -> None:
@@ -64,9 +69,9 @@ def test_a_deleted_or_renamed_test_still_grades(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert record["restored"] == [TEST_FILE]
-    assert len(record["dropped_tests"][TEST_FILE]) == 3
-    assert set(record["needs_ruling"]) == {TEST_FILE}
+    expect_equal(record["restored"], [TEST_FILE])
+    expect_equal(len(record["dropped_tests"][TEST_FILE]), 3)
+    expect_equal(set(record["needs_ruling"]), {TEST_FILE})
 
 
 def test_a_new_conftest_cannot_steer_the_base_tests(repo: Repo) -> None:
@@ -77,9 +82,9 @@ def test_a_new_conftest_cannot_steer_the_base_tests(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert record["left_out"] == ["tests/conftest.py"]
-    assert record["broken"] == {}
-    assert set(record["needs_ruling"]) == {"tests/conftest.py"}
+    expect_equal(record["left_out"], ["tests/conftest.py"])
+    expect_equal(record["broken"], {})
+    expect_equal(set(record["needs_ruling"]), {"tests/conftest.py"})
 
 
 def test_a_folder_in_the_place_of_a_test_does_not_stop_the_grade(repo: Repo) -> None:
@@ -88,8 +93,11 @@ def test_a_folder_in_the_place_of_a_test_does_not_stop_the_grade(repo: Repo) -> 
 
     record = graded(repo)
 
-    assert record["left_out"] == [f"{TEST_FILE}/data.txt"]
-    assert f"{TEST_FILE}::test_a_change_runs" in record["broken"]
+    expect_equal(record["left_out"], [f"{TEST_FILE}/data.txt"])
+    expect(
+        f"{TEST_FILE}::test_a_change_runs" in record["broken"],
+        "the neutered gate must break its base test",
+    )
 
 
 def test_a_changed_helper_runs_its_direct_and_indirect_users(repo: Repo) -> None:
@@ -106,8 +114,10 @@ def test_a_changed_helper_runs_its_direct_and_indirect_users(repo: Repo) -> None
 
     record = graded(repo)
 
-    assert set(record["broken"]) == {"tests/test_low.py::test_low", "tests/test_high.py::test_high"}
-    assert set(record["needs_ruling"]) == {"tests/helper_low.py"}
+    expect_equal(
+        set(record["broken"]), {"tests/test_low.py::test_low", "tests/test_high.py::test_high"}
+    )
+    expect_equal(set(record["needs_ruling"]), {"tests/helper_low.py"})
 
 
 def test_a_test_from_a_shared_class_counts_for_the_file_that_uses_it(repo: Repo) -> None:
@@ -121,9 +131,9 @@ def test_a_test_from_a_shared_class_counts_for_the_file_that_uses_it(repo: Repo)
 
     record = graded(repo)
 
-    assert record["broken"] == {"tests/test_user.py::TestGate::test_runs": "failed"}
-    assert set(record["needs_ruling"]) == {"tests/test_user.py"}
-    assert record["runs"]["again"]["code"] == 1
+    expect_equal(record["broken"], {"tests/test_user.py::TestGate::test_runs": "failed"})
+    expect_equal(set(record["needs_ruling"]), {"tests/test_user.py"})
+    expect_equal(record["runs"]["again"]["code"], 1)
 
 
 def test_a_new_package_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
@@ -137,8 +147,8 @@ def test_a_new_package_cannot_take_the_place_of_a_restored_helper(repo: Repo) ->
 
     record = graded(repo)
 
-    assert record["left_out"] == ["tests/helper/__init__.py"]
-    assert record["broken"] == {"tests/test_wanted.py::test_wanted": "failed"}
+    expect_equal(record["left_out"], ["tests/helper/__init__.py"])
+    expect_equal(record["broken"], {"tests/test_wanted.py::test_wanted": "failed"})
 
 
 def test_a_link_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
@@ -152,9 +162,12 @@ def test_a_link_cannot_take_the_place_of_a_restored_helper(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert record["left_out"] == ["tests/helper"]
-    assert record["broken"] == {"tests/test_bad.py::test_bad": "failed"}
-    assert "New files kept out of the run:\n  tests/helper\n" in cli.explain(record)
+    expect_equal(record["left_out"], ["tests/helper"])
+    expect_equal(record["broken"], {"tests/test_bad.py::test_bad": "failed"})
+    expect(
+        "New files kept out of the run:\n  tests/helper\n" in cli.explain(record),
+        "the file kept out must be named",
+    )
 
 
 def test_the_code_under_test_cannot_reach_the_git_settings_of_the_caller(repo: Repo) -> None:
@@ -165,8 +178,11 @@ def test_the_code_under_test_cannot_reach_the_git_settings_of_the_caller(repo: R
     on_main(repo, {"tests/test_plant.py": plant})
     repo.commit({"tests/test_plant.py": f"{plant}\n"})
 
-    assert graded(repo)["verdict"] == "pass"
-    assert "planted" not in repo.git("config", "--local", "--list")
+    expect_equal(graded(repo)["verdict"], "pass")
+    expect(
+        "planted" not in repo.git("config", "--local", "--list"),
+        "the code under test reached the settings of the caller",
+    )
 
 
 def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
@@ -177,7 +193,7 @@ def test_a_test_that_the_base_skips_is_listed(repo: Repo) -> None:
     on_main(repo, {"tests/test_mixed.py": skipped})
     repo.commit({"tests/test_mixed.py": f"{skipped}\n"})
 
-    assert graded(repo)["not_passed_on_base"] == ["tests/test_mixed.py::test_skipped"]
+    expect_equal(graded(repo)["not_passed_on_base"], ["tests/test_mixed.py::test_skipped"])
 
 
 def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
@@ -191,8 +207,8 @@ def test_a_case_that_is_gone_is_listed(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert (record["verdict"], record["broken"]) == ("pass", {})
-    assert record["vanished"] == ["tests/test_names.py::test_name[b]"]
+    expect_equal((record["verdict"], record["broken"]), ("pass", {}))
+    expect_equal(record["vanished"], ["tests/test_names.py::test_name[b]"])
 
 
 @pytest.mark.parametrize("on_base", ["*.py", "bad*.py"])
@@ -209,7 +225,7 @@ def test_a_new_case_that_fails_counts(repo: Repo, on_base: str) -> None:
         {"app/bad.py": "eval('1')\n", "tests/test_scan.py": test.replace("set()", "{'bad.py'}")}
     )
 
-    assert graded(repo)["broken"] == {"tests/test_scan.py::test_no_eval": "failed"}
+    expect_equal(graded(repo)["broken"], {"tests/test_scan.py::test_no_eval": "failed"})
 
 
 def test_a_file_that_fails_on_the_base_needs_a_ruling(repo: Repo) -> None:
@@ -219,9 +235,9 @@ def test_a_file_that_fails_on_the_base_needs_a_ruling(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert record["not_graded"] == ["tests/test_red.py"]
-    assert record["not_passed_on_base"] == ["tests/test_red.py::test_red"]
-    assert set(record["needs_ruling"]) == {"tests/test_red.py"}
+    expect_equal(record["not_graded"], ["tests/test_red.py"])
+    expect_equal(record["not_passed_on_base"], ["tests/test_red.py::test_red"])
+    expect_equal(set(record["needs_ruling"]), {"tests/test_red.py"})
 
 
 def test_a_run_that_does_not_end_never_passes(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -230,14 +246,18 @@ def test_a_run_that_does_not_end_never_passes(repo: Repo, monkeypatch: pytest.Mo
 
     record = graded(repo)
 
-    assert "no result after 0 s" in record["runs"]["base"]["output"]
-    assert set(record["needs_ruling"]) == {TEST_FILE}
+    expect(
+        "no result after 0 s" in record["runs"]["base"]["output"],
+        "the record must say that the run stopped",
+    )
+    expect_equal(set(record["needs_ruling"]), {TEST_FILE})
 
 
 def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -> None:
     flag = tmp_path / "seen"
     once = (
-        f"import pathlib\n\nfrom app.gate import NEW\n\nFLAG = pathlib.Path({str(flag)!r})\n\n\n"
+        "import pathlib\n\nfrom app.gate import NEW\n\n"
+        f"FLAG = pathlib.Path({flag.as_posix()!r})\n\n\n"
         "def test_once():\n    if NEW and not FLAG.exists():\n        FLAG.touch()\n"
         "        assert False\n"
     )
@@ -246,30 +266,43 @@ def test_a_test_that_fails_one_time_does_not_count(repo: Repo, tmp_path: Path) -
 
     record = graded(repo)
 
-    assert flag.exists()
-    assert record["passed_on_rerun"] == ["tests/test_once.py::test_once"]
-    assert (record["verdict"], record["broken"]) == ("pass", {})
+    expect(flag.exists(), "the test must have failed one time")
+    expect_equal(record["passed_on_rerun"], ["tests/test_once.py::test_once"])
+    expect_equal((record["verdict"], record["broken"]), ("pass", {}))
 
 
-def test_a_rerun_without_results_clears_nothing(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("again", "broken", "vanished"),
+    [
+        ({}, {f"{TEST_FILE}::test_new": "failed", f"{TEST_FILE}::test_old": "failed"}, []),
+        (
+            {run.Test(TEST_FILE, "test_old"): {"a]": "passed"}},
+            {f"{TEST_FILE}::test_new": "failed"},
+            [f"{TEST_FILE}::test_old[b]"],
+        ),
+    ],
+)
+def test_a_rerun_clears_only_what_it_shows(
+    repo: Repo,
+    monkeypatch: pytest.MonkeyPatch,
+    again: run.Outcomes,
+    broken: dict[str, str],
+    vanished: list[str],
 ) -> None:
     repo.commit({TEST_FILE: f"{GATE_TEST}\n"})
-    new, other = run.Test(TEST_FILE, "test_new"), run.Test(TEST_FILE, "test_other")
+    new, old = run.Test(TEST_FILE, "test_new"), run.Test(TEST_FILE, "test_old")
     seen: list[run.Outcomes] = [
-        {new: {"NOTSET]": "skipped"}, other: {"": "passed"}},
-        {new: {"bad]": "failed"}, other: {"": "passed"}},
-        {},
+        {new: {"NOTSET]": "skipped"}, old: {"a]": "passed", "b]": "passed"}},
+        {new: {"bad]": "failed"}, old: {"a]": "failed"}},
+        again,
     ]
     monkeypatch.setattr(run, "run_at", lambda *_, **__: (seen.pop(0), {"code": 0}))
 
     record = graded(repo)
 
-    assert (record["broken"], record["passed_on_rerun"]) == (
-        {f"{TEST_FILE}::test_new": "failed"},
-        [],
-    )
-    assert set(record["needs_ruling"]) == {TEST_FILE}
+    expect_equal((record["broken"], record["vanished"]), (broken, vanished))
+    expect_equal(record["passed_on_rerun"], sorted({f"{TEST_FILE}::test_old"} - broken.keys()))
+    expect_equal(set(record["needs_ruling"]), {TEST_FILE})
 
 
 def test_a_head_behind_the_base_does_not_undo_the_base(repo: Repo) -> None:
@@ -281,7 +314,7 @@ def test_a_head_behind_the_base_does_not_undo_the_base(repo: Repo) -> None:
 
     record = graded(repo)
 
-    assert (record["verdict"], record["restored"]) == ("pass", [TEST_FILE])
+    expect_equal((record["verdict"], record["restored"]), ("pass", [TEST_FILE]))
 
 
 def test_the_clone_goes_away_and_the_checkout_stays(repo: Repo, tmp_path: Path) -> None:
@@ -289,8 +322,8 @@ def test_the_clone_goes_away_and_the_checkout_stays(repo: Repo, tmp_path: Path) 
 
     graded(repo)
 
-    assert not list((tmp_path / "runner").iterdir())
-    assert (repo.git("rev-parse", "HEAD"), repo.git("status", "--short")) == (head, "")
+    expect(not list((tmp_path / "runner").iterdir()), "the clone must be gone")
+    expect_equal((repo.git("rev-parse", "HEAD"), repo.git("status", "--short")), (head, ""))
 
 
 def test_the_code_under_test_gets_no_login(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -301,42 +334,41 @@ def test_the_code_under_test_gets_no_login(repo: Repo, monkeypatch: pytest.Monke
     on_main(repo, {"tests/test_env.py": env})
     repo.commit({"tests/test_env.py": f"{env}\n"})
 
-    assert graded(repo)["not_passed_on_base"] == []
+    expect_equal(graded(repo)["not_passed_on_base"], [])
 
 
-def comment(number: int, mark: str, data: object, **more: str) -> dict[str, object]:
+def comment(number: int, mark: str, data: dict[str, Json]) -> dict[str, Json]:
     return {
         "id": number,
         "body": f"{mark}\n```json\n{json.dumps(data)}\n```",
         "author_association": "OWNER",
         "created_at": "2026-12-29T00:00:00Z",
         "updated_at": "2026-12-29T00:00:00Z",
-        **more,
     }
 
 
 def test_only_a_ruling_on_the_same_edit_lets_a_changed_test_pass(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    posted: list[dict[str, object]] = []
+    posted: list[dict[str, Json]] = []
     monkeypatch.setattr(rulings, "gh", lambda *_: "\n".join(map(json.dumps, posted)))
     other = GATE.replace("bool(changed)", "len(changed) > 1")
     fitted = GATE_TEST.replace('["a"]) is True', '["a", "b"]) is True').replace("[name]", "[1, 2]")
     repo.commit({GATE_FILE: other, TEST_FILE: fitted})
 
     first = graded(repo, pull_request=7)
-    assert first["verdict"] == "fail"
+    expect_equal(first["verdict"], "fail")
 
-    posted.append(comment(1, rulings.DISPUTE, {"worker": "a", "files": first["digests"]}))
-    posted.append(
-        comment(2, rulings.RULING, {"dispute": "1", "verdict": "accept", "reviewer": "critic"})
-    )
+    posted += [
+        comment(1, rulings.DISPUTE, {"worker": "a", "files": {**first["digests"]}}),
+        comment(2, rulings.RULING, {"dispute": "1", "verdict": "accept", "reviewer": "critic"}),
+    ]
     accepted = graded(repo, pull_request=7)
-    assert (accepted["verdict"], accepted["digests"]) == ("pass", {})
-    assert set(accepted["accepted"]) == {TEST_FILE}
+    expect_equal((accepted["verdict"], accepted["digests"]), ("pass", {}))
+    expect_equal(set(accepted["accepted"]), {TEST_FILE})
 
     repo.commit({TEST_FILE: f"{fitted}\n# One more edit after the ruling.\n"})
-    assert graded(repo, pull_request=7)["verdict"] == "fail"
+    expect_equal(graded(repo, pull_request=7)["verdict"], "fail")
 
 
 def test_the_command_names_the_files_and_the_next_step(
@@ -345,14 +377,19 @@ def test_the_command_names_the_files_and_the_next_step(
     repo.commit({GATE_FILE: NEVER, TEST_FILE: f"{GATE_TEST}\n"})
     path = tmp_path / "record.json"
 
-    assert cli.main(["--base", "main", "--record", str(path)]) == 1
+    expect_equal(cli.main(["--base", "main", "--record", str(path)]), 1)
 
     record = json.loads(path.read_text(encoding="utf-8"))
     shown = capsys.readouterr().out
-    assert record["restored"] == [TEST_FILE]
+    expect_equal(record["restored"], [TEST_FILE])
     # The log redactor must not hide the digest that the worker has to quote.
-    assert rulings.dispute_text(record["digests"]) in shown
-    assert f"--base {record['base']} --head {record['head']}" in shown
+    expect(
+        rulings.dispute_text(record["digests"]) in shown, "the text of the dispute must be shown"
+    )
+    expect(
+        f"--base {record['base']} --head {record['head']}" in shown,
+        "the command to repeat the grade must be shown",
+    )
 
 
 def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
@@ -362,8 +399,8 @@ def test_no_dispute_is_offered_after_the_last_one(repo: Repo) -> None:
 
     shown = cli.explain(record)
 
-    assert "Open an exception with the step `grade`" in shown
-    assert rulings.DISPUTE not in shown
+    expect("Open an exception with the step `grade`" in shown, "the way out must be named")
+    expect(rulings.DISPUTE not in shown, "no third dispute may be offered")
 
 
 def test_a_conflict_with_the_base_is_bad_input(
@@ -374,13 +411,13 @@ def test_a_conflict_with_the_base_is_bad_input(
     repo.commit({GATE_FILE: "def should_run(changed):\n    return True\n"})
     repo.git("checkout", "-q", "work")
 
-    assert cli.main(["--base", "main"]) == 2
-    assert "merge the base first" in capsys.readouterr().err
+    expect_equal(cli.main(["--base", "main"]), 2)
+    expect("merge the base first" in capsys.readouterr().err, "the error must name the next step")
 
 
-def test_an_unknown_commit_does_not_pass(repo: Repo) -> None:
-    del repo
-    assert cli.main(["--base", "no-such-branch"]) == 3
+@pytest.mark.usefixtures("repo")
+def test_an_unknown_commit_does_not_pass() -> None:
+    expect_equal(cli.main(["--base", "no-such-branch"]), 3)
 
 
 def test_ci_grades_the_merge_that_github_made(
@@ -400,17 +437,17 @@ def test_ci_grades_the_merge_that_github_made(
     monkeypatch.setenv("GITHUB_SHA", merge)
     path = tmp_path / "record.json"
 
-    assert cli.main(["--ci", "--record", str(path)]) == 1
+    expect_equal(cli.main(["--ci", "--record", str(path)]), 1)
 
     record = json.loads(path.read_text(encoding="utf-8"))
-    assert (record["base"], record["head"], record["merge"]) == (base, head, merge)
-    assert record["pull_request"] == 7
+    expect_equal((record["base"], record["head"], record["merge"]), (base, head, merge))
+    expect_equal(record["pull_request"], 7)
 
     monkeypatch.setenv("GITHUB_SHA", base)
-    assert cli.main(["--ci"]) == 2
+    expect_equal(cli.main(["--ci"]), 2)
 
 
 def test_ci_has_nothing_to_grade_on_a_push(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
 
-    assert cli.main(["--ci"]) == 0
+    expect_equal(cli.main(["--ci"]), 0)

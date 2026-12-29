@@ -101,10 +101,10 @@ def read_results(report: Path, files: Collection[str]) -> Outcomes:
     for case in cases:
         file, group = collected_file(case, files)
         function, _, parameters = (case.get("name") or "").partition("[")
-        if case.find("failure") is not None or case.find("error") is not None:
+        marks = {mark.tag for mark in case}
+        result = SKIPPED if "skipped" in marks else PASSED
+        if marks & {"failure", "error"}:
             result = FAILED
-        else:
-            result = PASSED if case.find("skipped") is None else SKIPPED
         test = Test(file, "::".join(filter(None, [group, function])))
         known = results[test].get(parameters, PASSED)
         results[test][parameters] = max(known, result, key=ORDER.index)
@@ -158,12 +158,12 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
         passed = [case for case, result in cases.items() if result == PASSED]
         if len(passed) < len(cases):
             not_passed.append("::".join(test))
-        now = merge.get(test, {})
+        now = merge.get(test) or {}
         # A new case that fails is a new file or a new name that breaks the rule of the test.
         new = [result for case, result in now.items() if case not in cases and result == FAILED]
         if not passed:
             # A test with an empty list of cases has one skipped case on the base.
-            broken |= dict.fromkeys([test] if new else [], FAILED)
+            broken.update((test, result) for result in new)
             continue
         speaking.add(test.file)
         if not now:
@@ -179,20 +179,17 @@ def compare(files: Collection[str], base: Outcomes, merge: Outcomes) -> Comparis
     return Comparison(broken, vanished, not_passed, sorted(set(files) - speaking))
 
 
-def passes_again(
-    base: Mapping[str, str], merge: Mapping[str, str], again: Mapping[str, str] | None
-) -> bool:
-    """A failure is a matter of luck only when the same case runs again and passes.
+def best_of(merge: Mapping[str, str], again: Mapping[str, str]) -> dict[str, str]:
+    """A case that fails only sometimes is not evidence against the change.
 
     Returns:
-        Whether each case that failed on the merge, and not on the base, passes in the rerun.
+        The results of both runs of one test. A case passes when it passes in one of them.
     """
-    blamed = [
-        case
+    settled = {
+        case: PASSED if PASSED in {result, again.get(case)} else result
         for case, result in merge.items()
-        if result == FAILED and base.get(case, PASSED) == PASSED
-    ]
-    return again is not None and all(again.get(case) == PASSED for case in blamed)
+    }
+    return {**again, **settled}
 
 
 def run_at(
@@ -231,19 +228,15 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
     merge, runs["merge"] = run_at(repo, pair, plan, merged=True)
     found = compare(plan.run, base, merge)
     failed = {test for test, how in found.broken.items() if how == FAILED}
-    passes: set[Test] = set()
     if failed:
-        # A test that fails only sometimes is not evidence against the change.
         again, runs["again"] = run_at(repo, pair, plan, merged=True, only=failed)
-        still = compare(plan.run, base, again).broken
-        passes = {t for t in failed - still.keys() if passes_again(base[t], merge[t], again.get(t))}
-        broken = {test: how for test, how in found.broken.items() if test not in passes}
-        found = found._replace(broken=broken)
+        both = {test: best_of(merge[test], again.get(test) or {}) for test in failed}
+        found = compare(plan.run, base, {**merge, **both})
     blame(plan, found)
     return plan, Results(
         runs=runs,
         broken={"::".join(test): how for test, how in found.broken.items()},
-        passed_on_rerun=sorted(map("::".join, passes)),
+        passed_on_rerun=sorted(map("::".join, failed - found.broken.keys())),
         vanished=found.vanished,
         not_passed_on_base=found.not_passed,
         not_graded=found.silent,
@@ -252,18 +245,17 @@ def grade(repo: Path, pair: Pair, edits: Collection[Change]) -> tuple[Plan, Resu
 
 def blame(plan: Plan, found: Comparison) -> None:
     """Give each problem of a test file to the touched files that put it in the run."""
-    by_file: defaultdict[str, list[str]] = defaultdict(list)
-    for test, how in found.broken.items():
-        by_file[test.file].append(f"{test.name} ({how})")
-    problems = {
-        **dict.fromkeys(found.silent, "no test passes on the base, so a run shows nothing"),
-        **{file: f"base tests: {shown(tests)}" for file, tests in by_file.items()},
-    }
+    problems = {test.file: "" for test in found.broken}
+    for file in problems:
+        names = [f"{test.name} ({how})" for test, how in found.broken.items() if test.file == file]
+        problems[file] = f"base tests: {shown(names)}"
+    for file in found.silent:
+        problems.setdefault(file, "no test passes on the base, so a run shows nothing")
     touched = set().union(*plan.run.values())
     for file, problem in sorted(problems.items()):
         # A problem that belongs to no known file counts against each touched one.
         for path in plan.run.get(file, touched):
-            plan.reasons[path].append(problem if path == file else f"{file}: {problem}")
+            plan.reasons[path] += [problem if path == file else f"{file}: {problem}"]
 
 
 def shown(names: Sequence[str], most: int = 5) -> str:
