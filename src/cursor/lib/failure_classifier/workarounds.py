@@ -288,19 +288,21 @@ def _ends_value(text: str, quote: str, position: int) -> bool:
     return stop["slashes"] is None or len(stop["slashes"]) + 1 == len(quote) // 2
 
 
-def _is_masked(text: str, start: int) -> bool:
-    """Tell if the value at ``start`` is already a mask, from an earlier rule or run.
+def _mask_start(text: str, start: int) -> int:
+    """Find the mask that the value at ``start`` already is, from an earlier rule or run.
 
     The rules read on over an escaped quote or an escaped line break after such a value, and
     would mask the text there.
 
     Returns:
-        True for a mask that ends the value. A mask with no quotes ends it only before a space, a
-        line break, or the end of the text. A value goes on after a separator such as a comma.
+        The position of a mask that ends the value, or -1. A mask with no quotes ends it only
+        before a space, a line break, or the end of the text. A value goes on after a separator
+        such as a comma.
     """
     if quoted := _QUOTED_MASK.match(text, start):
-        return _ends_value(text, quoted["quote"], quoted.end())
-    return _MASK.match(text, start) is not None
+        ends = _ends_value(text, quoted["quote"], quoted.end())
+        return quoted.end("quote") if ends else -1
+    return start if _MASK.match(text, start) else -1
 
 
 class _QuoteEnds(NamedTuple):
@@ -421,7 +423,7 @@ def _escaped_value_spans(
     for name in rule.name.finditer(text):
         gap = _ESCAPED_VALUE_START.match(text, name.end())
         start = gap.end() if gap else name.end()
-        if _is_masked(text, start):
+        if _mask_start(text, start) >= 0:
             continue
         if start >= part_end:
             part = rule.part.match(text, start)
@@ -457,7 +459,8 @@ def _plain_rule_spans(text: str) -> Iterator[tuple[int, int]]:
             start = scheme.end() if scheme else kept
             # The rules read on after a mask that one of them wrote, so only a mask from the first
             # text counts.
-            if _is_masked(text, start) and origins[text.index(_REDACTED, start)] >= 0:
+            mask = _mask_start(text, start)
+            if mask >= 0 and origins[mask] >= 0:
                 continue
             masked = [origin for origin in origins[start : match.end()] if origin >= 0]
             if masked:

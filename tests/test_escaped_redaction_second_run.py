@@ -129,6 +129,11 @@ def test_a_quote_that_closes_the_text_around_a_value_ends_it(text: str, expected
     expect(redact_text(cleaned), cleaned)
 
 
+@pytest.mark.parametrize("name", ["password=", "run --token ", "https://u:"])
+def test_a_mask_in_another_case_is_a_mask(name: str) -> None:
+    expect(redact_text(rf"C:\x {name}[REDACTED]\nnext"), rf"C:\x {name}[REDACTED]\nnext")
+
+
 def test_an_open_quote_does_not_close_at_a_word_on_a_later_line() -> None:
     next_lines = "\ninfo\nuser 'bob' ok"
 
@@ -203,6 +208,8 @@ def test_the_sink_keeps_the_text_after_a_masked_header(before: str, after: str) 
         f"Bearer ***${VALUE}",
         rf"Basic CORP\tom:{VALUE}",
         rf"Basic AAAA\"{VALUE}",
+        rf"Basic AAAA\"${VALUE}",
+        rf"Basic AAAA\"/{VALUE}",
         rf"Basic AAAA\"\{VALUE}",
         rf'Basic AAAA""{VALUE}',
         rf"Basic AAAA\n{VALUE}",

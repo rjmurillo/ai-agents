@@ -172,11 +172,12 @@ _ESCAPED_AUTHORIZATION = re.compile(
     rf"(?:bearer|token|basic){_ESCAPED_SPACE}+){_AUTHORIZATION_VALUE}"
 )
 _AUTHORIZATION_PLACEHOLDER = re.compile(r"(?i)(?:bearer|token|basic)\s+\*\*\*")
-# A mask that ends its value. The mask of a header does so only at a closing quote. Other text after
-# it can be the rest of the credential, also an escaped break: `CORP\tom` holds one.
+# A mask that ends its value. The mask of a header does so only at a closing quote with no character
+# of a token or a variable after it. Other text after the mask can be the rest of the credential,
+# also an escaped break: `CORP\tom` holds one.
 _MASKED_VALUE = re.compile(
     rf"{_AUTHORIZATION_PLACEHOLDER.pattern}"
-    rf"(?=(?:\\*[\"'])+(?:\\*{_ESCAPED_BREAK}|(?![\w\\\"'])))"
+    rf"(?=(?:\\*[\"'])+(?:\\*{_ESCAPED_BREAK}|(?![\w\\\"'$+/=~-])))"
     rf"|\*\*\*(?=\\*{_ESCAPED_BREAK})"
 )
 _QUOTE = re.compile(r"\\*[\"']")
