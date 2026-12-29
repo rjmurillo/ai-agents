@@ -44,9 +44,11 @@ that import is checked like any other (``run_retrospective.py`` and
 from __future__ import annotations
 
 import ast
+import functools
 import re
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import tomllib
@@ -55,7 +57,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-from import_closure_paths import sys_path_inserts  # noqa: E402
+from import_closure_paths import bootstrap_depths, sys_path_inserts  # noqa: E402
 from surface_manifest import Finding  # noqa: E402
 
 FINDING_KIND = "UNRESOLVED-IMPORT"
@@ -199,6 +201,35 @@ def _visit(node: ast.AST, deferred: bool) -> Iterator[tuple[ast.Import | ast.Imp
             yield from _visit(child, deferred)
 
 
+@dataclass(frozen=True, slots=True)
+class _Scan:
+    """What one source text imports, before any path decides what resolves."""
+
+    path_depths: tuple[tuple[int, int], ...]
+    # ``(top-level statement index, import, deferred)`` in source order.
+    imports: tuple[tuple[int, ast.Import | ast.ImportFrom, bool], ...]
+
+
+@functools.cache
+def _scan_source(source: str) -> _Scan | None:
+    """Parse ``source`` once; ``None`` when it does not parse.
+
+    The harness trees ship copies of the same scripts, so most files repeat a
+    text already scanned. The key is the whole text and the result holds no
+    path, so a copy can reuse the scan but never another copy's resolution.
+    """
+    try:
+        parsed = ast.parse(source)
+    except SyntaxError:
+        return None
+    imports = tuple(
+        (index, node, deferred)
+        for index, stmt in enumerate(parsed.body)
+        for node, deferred in _unguarded_imports(stmt)
+    )
+    return _Scan(tuple(bootstrap_depths(parsed)), imports)
+
+
 def _relative_target(path: Path, node: ast.ImportFrom) -> str | None:
     """Return the top-level name a relative import needs beside ``path``, or None."""
     if not node.module:
@@ -214,29 +245,30 @@ def _module_findings(
     repo_root: Path, tree: Path, path: Path, allowed: frozenset[str]
 ) -> list[Finding]:
     try:
-        parsed = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    except (OSError, UnicodeDecodeError, SyntaxError):
+        scan = _scan_source(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return []
+    if scan is None:
         return []
     rel = path.relative_to(repo_root).as_posix()
     tree_rel = tree.relative_to(repo_root).as_posix()
-    inserts = sys_path_inserts(tree, path, parsed)
+    inserts = sys_path_inserts(tree, path, scan.path_depths)
     findings: list[Finding] = []
-    for index, stmt in enumerate(parsed.body):
-        for node, deferred in _unguarded_imports(stmt):
-            extra_dirs = tuple(d for i, d in inserts if deferred or i < index)
-            missing: list[str] = []
-            if isinstance(node, ast.Import):
-                tops = [alias.name.split(".")[0] for alias in node.names]
-                missing = [t for t in tops if not _resolves(t, tree, path, allowed, extra_dirs)]
-            elif node.level == 0 and node.module:
-                top = node.module.split(".")[0]
-                missing = [] if _resolves(top, tree, path, allowed, extra_dirs) else [top]
-            elif node.level > 0:
-                target = _relative_target(path, node)
-                missing = [target] if target else []
-            for name in missing:
-                detail = f"module '{name}' is not stdlib, declared, or shipped in {tree_rel}"
-                findings.append(Finding(FINDING_KIND, tree_rel, f"{rel}:{node.lineno}", detail))
+    for index, node, deferred in scan.imports:
+        extra_dirs = tuple(d for i, d in inserts if deferred or i < index)
+        missing: list[str] = []
+        if isinstance(node, ast.Import):
+            tops = [alias.name.split(".")[0] for alias in node.names]
+            missing = [t for t in tops if not _resolves(t, tree, path, allowed, extra_dirs)]
+        elif node.level == 0 and node.module:
+            top = node.module.split(".")[0]
+            missing = [] if _resolves(top, tree, path, allowed, extra_dirs) else [top]
+        elif node.level > 0:
+            target = _relative_target(path, node)
+            missing = [target] if target else []
+        for name in missing:
+            detail = f"module '{name}' is not stdlib, declared, or shipped in {tree_rel}"
+            findings.append(Finding(FINDING_KIND, tree_rel, f"{rel}:{node.lineno}", detail))
     return findings
 
 

@@ -9,6 +9,7 @@ explicit top-level bootstrap idiom counts:
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -56,19 +57,29 @@ def _bootstrap_arg(node: ast.expr) -> ast.expr | None:
     return None
 
 
-def sys_path_inserts(tree: Path, path: Path, parsed: ast.Module) -> list[tuple[int, Path]]:
-    """Return ``(statement index, directory)`` for modeled top-level path inserts.
+def bootstrap_depths(parsed: ast.Module) -> list[tuple[int, int]]:
+    """Return ``(statement index, dirname depth)`` for modeled top-level path inserts.
 
     Only the explicit idiom ``sys.path.insert(0, os.path.dirname(...`` chain
     over ``os.path.abspath(__file__)`` (or ``sys.path.append`` of it) is
-    modeled. Anything else keeps its imports unresolved.
+    modeled. Anything else keeps its imports unresolved. The answer depends on
+    the source text alone, so identical copies share it.
     """
-    inserts: list[tuple[int, Path]] = []
+    depths: list[tuple[int, int]] = []
     for index, stmt in enumerate(parsed.body):
         arg = _bootstrap_arg(stmt.value) if isinstance(stmt, ast.Expr) else None
         depth = _dirname_depth(arg) if arg is not None else None
-        if not depth:
-            continue
+        if depth:
+            depths.append((index, depth))
+    return depths
+
+
+def sys_path_inserts(
+    tree: Path, path: Path, depths: Iterable[tuple[int, int]]
+) -> list[tuple[int, Path]]:
+    """Resolve :func:`bootstrap_depths` for the copy at ``path``, inside ``tree`` only."""
+    inserts: list[tuple[int, Path]] = []
+    for index, depth in depths:
         directory = path.parent
         for _ in range(depth - 1):
             directory = directory.parent

@@ -14,6 +14,7 @@ modules still fail.
 
 from __future__ import annotations
 
+import ast
 import sys
 from pathlib import Path
 
@@ -194,3 +195,41 @@ def test_insert_covers_only_modules_actually_in_the_inserted_directory(tmp_path:
     )
 
     assert _modules(tmp_path) == ["ghost_module"]
+
+
+# --- identical copies: one parse, separate resolution -------------------------
+
+
+def test_identical_copies_parse_once_and_resolve_per_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Six harness trees ship the same scripts, so a parse per copy is waste.
+
+    The shared scan must not share its answer: the insert walks up from each
+    copy's own path, and only the first copy finds the module there.
+    """
+    body = (
+        "import os\nimport sys\n"
+        f"sys.path.insert(0, {SCRIPT_DIR})\n"
+        "from skill_bootstrap import only_in_this_test\n"
+    )
+    _bootstrap(tmp_path)
+    _script(tmp_path, body)
+    _script(tmp_path, body, "src/codex/skills/other/scripts/issue/tool.py")
+    _script(tmp_path, body, "src/muse/skills/demo/scripts/issue/tool.py")
+    parsed: list[str] = []
+    real_parse = ast.parse
+
+    def parse(source: str) -> ast.Module:
+        parsed.append(source)
+        return real_parse(source)
+
+    monkeypatch.setattr(import_closure.ast, "parse", parse)
+
+    findings = import_closure.check_import_closure(tmp_path)
+
+    assert [f.path for f in findings] == [
+        "src/codex/skills/other/scripts/issue/tool.py:4",
+        "src/muse/skills/demo/scripts/issue/tool.py:4",
+    ]
+    assert parsed.count(body) == 1
