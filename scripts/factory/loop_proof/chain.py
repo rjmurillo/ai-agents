@@ -57,10 +57,12 @@ LEDGERS = (
 
 
 class LostWorkersError(RuntimeError):
-    """The provider stopped so many workers that the counts would say nothing."""
+    """So many workers ended with an error that the counts would say nothing."""
 
     def __init__(self, lost: list[str], count: int) -> None:
-        super().__init__(f"{len(lost)} of {count} workers ended with an error: {lost[0]}")
+        outage = [error for error in lost if error.startswith(agents.PROVIDER)]
+        cause = agents.PROVIDER if len(outage) > LOST_LIMIT else "error"
+        super().__init__(f"{cause} in {len(lost)} of {count} workers: {', '.join(lost)}")
 
 
 def now() -> str:

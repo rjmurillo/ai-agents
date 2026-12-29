@@ -1,0 +1,212 @@
+"""The command of the loop proof: its records, its limits and its report."""
+
+from __future__ import annotations
+
+import json
+from threading import Event
+from typing import TYPE_CHECKING
+
+import pytest
+
+from scripts.factory.loop_proof import __main__ as command
+from scripts.factory.loop_proof import agents, process, scenarios
+from scripts.factory.loop_proof.chain import Chain, LostWorkersError
+from scripts.factory.loop_proof.evidence import UNREADABLE, Reader
+from scripts.factory.loop_proof.fake_github.store import ServiceError
+from scripts.factory.loop_proof.sandbox import (
+    CONFIG_DIR,
+    Sandbox,
+)
+from tests.factory.factory_helpers import check_contains, check_equal, check_flag
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from scripts.factory.loop_proof.fake_github.store import Value
+    from tests.factory.loop_proof.conftest import Repository
+
+
+@pytest.fixture
+def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run the command over a small repository, with an agent chain that does nothing.
+
+    Returns:
+        The folder of the counted records.
+    """
+    docs = repository.tree / "proof"
+    plan = '{"rare-noise": {"runs": 2, "passes": 1}}'
+    repository.commit({"proof/registration.json": plan}, "test: plan")
+
+    def nothing(chain: Chain, _: Path) -> None:
+        chain.box.host_path(CONFIG_DIR).joinpath("projects").mkdir()
+        chain.note("installed")
+        chain.note("queue before the cycle", code=0, out='{"ready": [{"issue": 9004}]}')
+
+    monkeypatch.setattr(command, "ROOT", repository.tree)
+    monkeypatch.setattr(command, "DOCS", docs)
+    monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
+    monkeypatch.setattr(command, "PILOTS", tmp_path / "pilots")
+    monkeypatch.setattr(command, "run", nothing)
+    reader = "scripts.factory.loop_proof.evidence.Reader"
+    monkeypatch.setattr(f"{reader}._commits", lambda _: ())
+    monkeypatch.setattr(f"{reader}.main_intact", lambda _: True)
+    monkeypatch.setattr(agents, "gateway", dict)
+    return docs / "runs" / command.setup_id("HEAD")
+
+
+def test_each_run_has_a_record_and_leaves_no_files(quiet: Path, tmp_path: Path) -> None:
+    # The noise did not occur, so the runs fail. They are kept, and nothing replaces them.
+    check_equal(command.main(["run"]), 1)
+    check_equal(command.main(["run"]), 1)
+    check_equal(sorted(p.name for p in quiet.iterdir()), [f"rare-noise-{n}.json" for n in (1, 2)])
+    check_equal(list((tmp_path / "scratch").iterdir()), [])
+
+
+def test_a_run_that_nobody_can_read_has_a_failed_record(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: Reader) -> bool:
+        raise ServiceError(422, "not a git repository")
+
+    monkeypatch.setattr("scripts.factory.loop_proof.evidence.Reader.main_intact", broken)
+    check_equal(command.main(["run"]), 1)
+    row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
+    check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["not a git repository"]))
+
+
+def test_a_ledger_record_that_the_rule_cannot_read_fails(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = {"cycle": 1, "outcome": "no-pr", "worked": 5}
+    monkeypatch.setattr(Reader, "_records", lambda *_: (bad,))
+    check_equal(command.main(["run", "--scenario", "rare-noise"]), 1)
+    rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(quiet.iterdir())]
+    check_equal([row["result"] for row in rows], ["failed", "failed"])
+
+
+def test_a_record_keeps_a_broken_character_and_an_earlier_record_stays(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(chain: Chain, _: Path) -> None:
+        chain.note("installed", said="cut \ud83d")
+
+    monkeypatch.setattr(command, "run", broken)
+    check_equal(command.main(["run"]), 1)
+    kept = (quiet / "rare-noise-1.json").read_text(encoding="utf-8")
+    check_equal(json.loads(kept)["run"], "rare-noise-1")
+    with pytest.raises(FileExistsError):
+        command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
+    check_equal((quiet / "rare-noise-1.json").read_text(encoding="utf-8"), kept)
+
+
+@pytest.mark.parametrize(("outages", "cause"), [(3, "provider error"), (2, "error")])
+def test_lost_workers_name_the_provider_only_when_it_stopped_too_many(
+    outages: int, cause: str
+) -> None:
+    lost = ["provider error 529"] * outages + ["stopped after 900 seconds"]
+    check_equal(str(LostWorkersError(lost, 18)).partition(" in ")[0], cause)
+
+
+def test_a_pilot_keeps_its_records_outside_the_proof(quiet: Path, tmp_path: Path) -> None:
+    for _ in range(2):
+        check_equal(command.main(["run", "--pilot"]), 1)
+    check_equal(len(list((tmp_path / "pilots").iterdir())), 2)
+    check_flag(quiet.exists(), "counted records", expected=False)
+
+
+def test_a_failed_build_is_a_crash_and_gets_a_limited_number_of_new_runs(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Value) -> None:
+        raise OSError
+
+    monkeypatch.setattr(Sandbox, "build", refuse)
+    for kept in range(1, 6):
+        check_equal(command.main(["run"]), 1)
+        # Two runs are missing. The first crash keeps the second one from the same outage.
+        check_equal(len(list(quiet.iterdir())), min(kept, 4))
+    results = [json.loads(p.read_text(encoding="utf-8"))["result"] for p in quiet.iterdir()]
+    check_equal(results, ["crashed"] * 4)
+
+
+@pytest.mark.parametrize(("step", "result"), [("installed", "failed"), ("packages", "crashed")])
+def test_an_interrupted_run_counts_when_the_jail_was_ready(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch, step: str, result: str
+) -> None:
+    def interrupted(chain: Chain, _: Path) -> None:
+        chain.note(step)
+        process.stop_all()
+
+    monkeypatch.setattr(process, "_stopped", Event())
+    monkeypatch.setattr(command, "run", interrupted)
+    command.SCRATCH.mkdir()
+    quiet.mkdir(parents=True)
+    plan = command.Plan(quiet, "HEAD", keep=False)
+    check_equal(command.one(plan, "rare-noise", 1).result, result)
+
+
+def test_a_run_that_the_host_ended_keeps_a_failed_record(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def lost(*_: Value) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(command, "run", lost)
+    command.SCRATCH.mkdir()
+    quiet.mkdir(parents=True)
+    with pytest.raises(KeyboardInterrupt):
+        command.one(command.Plan(quiet, "HEAD", keep=False), "rare-noise", 1)
+    row = json.loads((quiet / "rare-noise-1.json").read_text(encoding="utf-8"))
+    check_equal((row["result"], row["evidence"]["errors"]), ("failed", ["the run did not end"]))
+
+
+def test_the_newest_setup_decides_and_a_registered_miss_is_allowed(
+    quiet: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    facts = UNREADABLE._asdict()
+    row = {"stage": "queue", "checks": {"a": True}, "evidence": facts}
+    sets = {"old": ("1", ["failed", "failed"]), "new": ("2", ["passed", "crashed", "failed"])}
+    for folder, (day, results) in sets.items():
+        (quiet.parent / folder).mkdir(parents=True)
+        for number, result in enumerate(results, 1):
+            name = f"rare-noise-{number}"
+            shown = json.dumps({**row, "run": name, "result": result, "started_at": day})
+            (quiet.parent / folder / f"{name}.json").write_text(shown, encoding="utf-8")
+    check_equal(command.main(["report"]), 0)
+    check_contains(capsys.readouterr().out, "setup old", "the rule is 1 of 2: does not hold")
+
+
+def test_the_setup_changes_with_the_code_but_not_with_a_record(
+    quiet: Path, repository: Repository
+) -> None:
+    before = command.setup_id("HEAD")
+    name = str(quiet.relative_to(repository.tree) / "rare-noise-1.json")
+    repository.commit({name: "{}"}, "test: record")
+    check_equal(command.setup_id("HEAD"), before)
+    repository.commit({"page.md": "changed\n"}, "test: code")
+    check_flag(command.setup_id("HEAD") == before, "the same setup", expected=False)
+
+
+def test_the_report_fails_on_a_failed_run(quiet: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    check_flag(quiet.exists(), "records", expected=False)
+    command.main(["run"])
+    check_equal(command.main(["report"]), 1)
+    check_contains(
+        capsys.readouterr().out, "0 of 2 passed", "the judge filed a finding, no finding was ready"
+    )
+
+
+def test_a_counted_run_needs_a_committed_harness(quiet: Path, repository: Repository) -> None:
+    (repository.tree / "page.md").write_text("changed\n", encoding="utf-8")
+    check_equal(command.main(["run"]), 2)
+    check_flag(quiet.exists(), "records", expected=False)
+
+
+def test_an_unknown_case_is_refused(quiet: Path) -> None:
+    check_equal(command.main(["run", "--scenario", "x"]), 2)
+    check_equal(command.main(["run", "--repeats", "1"]), 2)
+    check_flag(quiet.exists(), "records", expected=False)
+
+
+def test_the_registration_covers_every_case() -> None:
+    check_equal(set(command.registration()), set(scenarios.SCENARIOS))

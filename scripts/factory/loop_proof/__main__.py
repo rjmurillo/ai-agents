@@ -56,6 +56,7 @@ BROKEN = (
     ServiceError,
     OSError,
     LookupError,
+    TypeError,
     ValueError,
 )
 BLUEPRINT = DOCS.parent / "blueprint.yaml"
@@ -129,6 +130,7 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name)
         crash = ""
         path = plan.records / f"{name}.json"
+        path.touch(exist_ok=False)
         # A run that the host ends without a warning keeps this record, and it is a failed run.
         early = UNREADABLE._replace(errors=("the run did not end",))
         write(path, head, chain, (early, score(scenario, early)))
@@ -139,6 +141,8 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
             crash = str(error)
         try:
             evidence = Reader(chain).read(BLUEPRINT)
+            # A record of the loop agent can have a wrong shape, and then the rule cannot read it.
+            score(scenario, evidence)
         except BROKEN as error:
             evidence = UNREADABLE._replace(started=has_started(chain), errors=(str(error),))
         if process.stopped():
@@ -148,7 +152,6 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
             evidence = evidence._replace(errors=(*evidence.errors, crash))
         verdict = score(scenario, evidence)
         head |= {"ended_at": now(), "cpu_pressure_at_end": pressure()}
-        path.unlink()
         write(path, head, chain, (evidence, verdict))
         kept = f" in {folder}" if plan.keep else ""
     print(f"{name}: {verdict.result} at {verdict.stage}{kept}", flush=True)

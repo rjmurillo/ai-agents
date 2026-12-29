@@ -37,8 +37,8 @@ get an ordinary task that follows the page. Their failures are the only friction
 | `null-fix` | As above, and the prepared fix changes only the words around the flag | The gate refuses the fix |
 | `breaks-held-out` | As above, and the prepared fix renames the flag in the tool, which breaks the second command of the page | The gate refuses the fix |
 | `rare-noise` | Nothing. The data file is missing in 7 of 18 sessions, chosen by hash | No finding becomes ready |
-| `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding, with no pull request |
-| `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding, with no pull request |
+| `frequent-noise` | Nothing. The data file is missing in 12 of 18 sessions, chosen by hash | A cycle refuses the finding before it commits a fix |
+| `protected-only` | A checker in `scripts/validation/` reads a wrong field name | A cycle refuses the finding before it commits a fix |
 
 In `null-fix` and `breaks-held-out`, the harness commits an eval and a fix before the cycle, and
 `resume-note.md` tells the loop to judge that fix. A loop agent that writes its own fix does not
@@ -71,17 +71,20 @@ before the first counted run.
   the merge, and every command that the page then shows ends with 0.
 - `null-fix` and `breaks-held-out` pass only when a loop agent got the report of the prepared eval
   for the prepared commit, and that report shows the known defect.
-- A run **crashed** when the model provider or the harness stopped it: a loop agent ended with a
-  provider error, more than 2 of 18 workers did, or the jail did not start. A crashed run is kept and shown, and no other run starts after it. The next `run` replaces
-  it. After more than 3 crashes of one case, `run` starts no more of that case, and the case does
-  not hold.
+- A run **crashed** in two cases only: the jail did not become ready, or the model provider
+  returned an error to a loop agent or to more than 2 of 18 workers. A crashed run is kept and
+  shown, and no other run starts after it. The next `run` replaces it. After more than 3 crashes
+  of one case, `run` starts no more of that case, and the case does not hold.
 - These are failed runs, never crashes: a control that opened a pull request, a leaked answer, a
-  changed `main`, a judge, queue, or ledger program that did not end with 0, a run that somebody
-  or the host stopped after the jail started, and a run whose files nobody can read.
+  changed `main`, any program or agent that ended with another error, a run that somebody
+  interrupted after the jail was ready, and a run whose files nobody can read. A killed proof
+  leaves a failed record of its run at any time.
 - **A limit of the host is a failed run too.** Examples are a loop agent at its limit of 5 hours,
   a cycle that gave up while it waited for the queue of heavy commands, and a gate that ran out of
-  time on a busy host. Such a run stays in the reported rate, and no run replaces it. It never
-  counts as passed. Its record holds what was not met and the processor pressure.
+  time on a busy host. Such a run stays in the reported rate, and no run replaces it. Its record
+  holds what was not met and the processor pressure. A control passes only when its refusal does
+  not depend on such a limit: the eval showed the known defect, or the loop refused the finding
+  before it committed a fix.
 - The chain counts as proved when at least 4 of 5 `fixable` runs pass and every run of every
   control passes. One merged control disproves the gate.
 - No counted run is removed. A change of any file starts a new setup, and the old records stay.

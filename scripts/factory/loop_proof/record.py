@@ -72,7 +72,7 @@ def _items(chain: Chain) -> list[Item]:
 
 
 def write(path: Path, head: Item, chain: Chain, end: tuple[Evidence, Verdict]) -> None:
-    """Write the record. Mode ``x`` stops with an error when an earlier run has that name."""
+    """Replace the record in one step, so that a failed write leaves the earlier one."""
     evidence, verdict = end
     facts = evidence._asdict()
     facts["findings"] = [finding._asdict() for finding in evidence.findings]
@@ -85,7 +85,6 @@ def write(path: Path, head: Item, chain: Chain, end: tuple[Evidence, Verdict]) -
         "items": _items(chain),
         "steps": _steps(chain),
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = redact(json.dumps(whole, indent=1, ensure_ascii=False, default=str))
-    with path.open("x", encoding="utf-8") as out:
-        out.write(text + "\n")
+    draft = path.with_suffix(".tmp")
+    draft.write_text(redact(json.dumps(whole, indent=1, default=str)) + "\n", encoding="utf-8")
+    draft.replace(path)

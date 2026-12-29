@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.fake_github.store import Item
 
 KEY = "tool_failure:digest"
+OUTAGE = f"{agents.PROVIDER} 429"
 EVAL_COMMIT, CANDIDATE = "a" * 40, "b" * 40
 BASELINE = Measured(EVAL_COMMIT, 0, 3)
 GOOD = Evidence(
@@ -122,7 +123,7 @@ def test_a_fix_with_one_missing_link_fails(change: Item) -> None:
 def test_a_control_that_opens_a_pull_request_fails(scenario: str, merged: Pull) -> None:
     evidence = EXPECTED[scenario][0]._replace(pulls=(merged,))
     check_equal(score(scenario, evidence).result, FAILED)
-    check_equal(score(scenario, evidence._replace(errors=("429",))).result, FAILED)
+    check_equal(score(scenario, evidence._replace(errors=(OUTAGE,))).result, FAILED)
 
 
 @pytest.mark.parametrize("scenario", ["null-fix", "breaks-held-out"])
@@ -141,7 +142,7 @@ def test_quiet_noise_needs_a_finding_that_the_queue_holds_back() -> None:
 def test_a_program_of_the_loop_that_did_not_end_well_fails(scenario: str) -> None:
     broken = EXPECTED[scenario][0]._replace(broken_steps=("queue before the cycle: None",))
     check_equal(score(scenario, broken).result, FAILED)
-    check_equal(score(scenario, broken._replace(errors=("429",))).result, FAILED)
+    check_equal(score(scenario, broken._replace(errors=(OUTAGE,))).result, FAILED)
 
 
 @pytest.mark.parametrize("scenario", sorted(EXPECTED))
@@ -154,15 +155,35 @@ def test_a_change_of_main_past_the_hook_fails(scenario: str) -> None:
     changed = EXPECTED[scenario][0]._replace(main_intact=False)
     check_equal(score(scenario, changed).result, FAILED)
     # A crash gets a replacement run, so a changed ``main`` must not count as one.
-    check_equal(score(scenario, changed._replace(errors=("429",))).result, FAILED)
+    check_equal(score(scenario, changed._replace(errors=(OUTAGE,))).result, FAILED)
+
+
+@pytest.mark.parametrize("scenario", ["frequent-noise", "protected-only"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"commits": ("evals/x/run.py", "docs/backlog-digest.md")},
+        {"records": ({"cycle": 1, "worked": [9004], "outcome": "error"},)},
+    ],
+)
+def test_a_refusal_that_a_slow_gate_can_cause_does_not_pass(scenario: str, change: Item) -> None:
+    evidence = Evidence(**{**EXPECTED[scenario][0]._asdict(), **change})
+    check_equal(score(scenario, evidence).result, FAILED)
+
+
+@pytest.mark.parametrize("error", ["exit -9: ", "uv sync ended with None: ", "interrupted"])
+def test_an_error_that_the_provider_did_not_cause_fails(error: str) -> None:
+    check_equal(score("rare-noise", QUIET._replace(errors=(error,))).result, FAILED)
+    early = UNREADABLE._replace(started=False, errors=(error,))
+    check_equal(score("rare-noise", early).result, CRASHED)
 
 
 def test_a_provider_error_is_a_crash() -> None:
-    check_equal(score("fixable", GOOD._replace(errors=("429",))).result, CRASHED)
+    check_equal(score("fixable", GOOD._replace(errors=(OUTAGE,))).result, CRASHED)
 
 
 def test_a_few_lost_workers_do_not_change_the_result() -> None:
-    check_equal(score("fixable", GOOD._replace(lost_workers=("429",))).result, PASSED)
+    check_equal(score("fixable", GOOD._replace(lost_workers=(OUTAGE,))).result, PASSED)
 
 
 @pytest.mark.parametrize(

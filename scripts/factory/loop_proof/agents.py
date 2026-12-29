@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.sandbox import Sandbox
 
 LATE = "stopped after"
+PROVIDER = "provider error"
 GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 EXPORT = "BACKLOG_EXPORT"
 HUB_SETTINGS = Path.home() / ".claude-hub/settings.json"
@@ -67,5 +68,6 @@ def ask(box: Sandbox, agent: Agent, task: tuple[str, Path], extra: dict[str, str
         shown = json.loads(done.out)
     except json.JSONDecodeError:
         return Answer("", "", f"exit {done.code}: {(done.err or done.out).strip()[-500:]}", {})
-    error = str(shown.get("api_error_status") or shown["subtype"]) if shown["is_error"] else ""
+    status = shown.get("api_error_status")
+    error = (f"{PROVIDER} {status}" if status else shown["subtype"]) if shown["is_error"] else ""
     return Answer(shown["session_id"], shown.get("result") or "", error, shown["modelUsage"])
