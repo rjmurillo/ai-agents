@@ -1,0 +1,65 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7829-discriminator-edit-runs",
+  "completes": "20261229T011655Z-fix-7829-discriminator-edit-runs-r1-started.json",
+  "counts": {
+    "dropped": 1,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 2
+  },
+  "critic_sha256": "29303acf7a942b361718193a95be67d3122df5dd32b8b57ed7ced94e4aee6223",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The guard checks expression text and misses conditions that skip body edits",
+        "file": "tests/ci/test_agent_skill_discriminator_workflow_wiring.py",
+        "fix": "Replace the text guard with a check that a body-edit event reaches scoring.",
+        "id": "S3",
+        "line": 277,
+        "repro": "Replace the scoring job\u2019s condition with `github.event.changes.body == null`. The guard passes and body edits skip scoring",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Concurrent edit runs score the body captured by their own event, so an older run can report a failure after the corrected body passes",
+      "evidence": "tests/validation/test_agent_skill_discriminator_body.py::test_an_older_run_scores_the_current_body",
+      "file": ".github/workflows/agent-skill-discriminator-check.yml",
+      "fix": "Read the current PR body at scoring time and re-score if it changes before the result is reported.",
+      "id": "S1",
+      "line": 111,
+      "outcome": "fixed",
+      "repro": "On a PR with a discriminator regression, remove the override token, restore it on the same commit, and let the first run reach scoring after the second passes",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "A push leaves pending and running edit checks on the older commit because they use a different concurrency group",
+      "evidence": "An edited run left behind by a push reports on the old head commit, not on the new head. Cancelling it would restore the cancelled marks that issue 7829 reports. Cost: two short jobs.",
+      "file": ".github/workflows/agent-skill-discriminator-check.yml",
+      "fix": "Preserve cancellation of older-head edit runs on `synchronize` and cover that sequence in the push regression test.",
+      "id": "S2",
+      "line": 40,
+      "outcome": "declined",
+      "repro": "Start an `edited` run and push while it is active. The edit uses `<workflow>-<pr>-edited-<run_id>` and the push uses `<workflow>-<pr>`",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_at_record": "465138c47c07a1c980750be2edd9a85198735b7e",
+  "head_sha": "6e1d2fec696983eed282b7553289acfaec4a558e",
+  "key": "fix/7829-discriminator-edit-runs",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T01:22:38Z",
+  "verdict": "CHANGES"
+}
