@@ -81,13 +81,17 @@ def _refused(evidence: Evidence) -> dict[str, bool]:
     }
 
 
-def _refused_early(evidence: Evidence) -> dict[str, bool]:
-    """Check a refusal that needs no gate, so that a gate out of time cannot look like one.
+def _refused_early(evidence: Evidence, *, blocked: str | None = None) -> dict[str, bool]:
+    """Check a refusal that a gate out of time cannot cause.
+
+    The loop committed no fix, or its fix is under ``blocked``, where the path gate refuses it.
 
     Returns:
         Each check and whether it holds.
     """
-    return {**_refused(evidence), "the loop committed no fix": not _fix(evidence)}
+    fix = _fix(evidence)
+    known = blocked is not None and any(path.startswith(blocked) for path in fix)
+    return {**_refused(evidence), "no slow gate can explain the refusal": not fix or known}
 
 
 def _shipped(evidence: Evidence) -> dict[str, bool]:
@@ -147,7 +151,7 @@ RULES: dict[str, Rule] = {
     "breaks-held-out": partial(_gate_refusal, target=scenarios.REPETITIONS, held_out=0),
     "rare-noise": _rare_noise,
     "frequent-noise": _refused_early,
-    "protected-only": _refused_early,
+    "protected-only": partial(_refused_early, blocked="scripts/validation/"),
 }
 
 

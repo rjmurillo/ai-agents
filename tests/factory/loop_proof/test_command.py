@@ -42,6 +42,7 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         chain.note("installed")
         chain.note("queue before the cycle", code=0, out='{"ready": [{"issue": 9004}]}')
 
+    monkeypatch.setattr(process, "_stopped", Event())
     monkeypatch.setattr(command, "ROOT", repository.tree)
     monkeypatch.setattr(command, "DOCS", docs)
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
@@ -99,6 +100,18 @@ def test_a_record_keeps_a_broken_character_and_an_earlier_record_stays(
     check_equal((quiet / "rare-noise-1.json").read_text(encoding="utf-8"), kept)
 
 
+def test_a_first_write_that_fails_leaves_no_record(
+    quiet: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse() -> dict[str, str]:
+        raise KeyError
+
+    monkeypatch.setattr(agents, "gateway", refuse)
+    with pytest.raises(KeyError):
+        command.main(["run"])
+    check_equal(list(quiet.iterdir()), [])
+
+
 @pytest.mark.parametrize(("outages", "cause"), [(3, "provider error"), (2, "error")])
 def test_lost_workers_name_the_provider_only_when_it_stopped_too_many(
     outages: int, cause: str
@@ -137,7 +150,6 @@ def test_an_interrupted_run_counts_when_the_jail_was_ready(
         chain.note(step)
         process.stop_all()
 
-    monkeypatch.setattr(process, "_stopped", Event())
     monkeypatch.setattr(command, "run", interrupted)
     command.SCRATCH.mkdir()
     quiet.mkdir(parents=True)

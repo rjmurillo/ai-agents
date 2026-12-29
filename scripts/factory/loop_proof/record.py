@@ -86,5 +86,7 @@ def write(path: Path, head: Item, chain: Chain, end: tuple[Evidence, Verdict]) -
         "steps": _steps(chain),
     }
     draft = path.with_suffix(".tmp")
-    draft.write_text(redact(json.dumps(whole, indent=1, default=str)) + "\n", encoding="utf-8")
+    # The private values are plain text, so they must go before the text becomes ASCII.
+    clean = json.loads(redact(json.dumps(whole, ensure_ascii=False, default=str)))
+    draft.write_text(json.dumps(clean, indent=1) + "\n", encoding="utf-8")
     draft.replace(path)

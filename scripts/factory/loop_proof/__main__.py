@@ -115,7 +115,10 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
     """Run one case once, write its record, and remove its files.
 
     Returns:
-        The verdict. A harness error counts as a crash and has a record too.
+        The verdict. A run that ended with an error has a record too.
+
+    Raises:
+        FileExistsError: An earlier run has that name.
     """
     name = f"{scenario}-{number}"
     head: Item = {
@@ -130,7 +133,8 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
         chain = Chain(Sandbox(Path(folder) / "run"), SCENARIOS[scenario], name)
         crash = ""
         path = plan.records / f"{name}.json"
-        path.touch(exist_ok=False)
+        if path.exists():
+            raise FileExistsError(path)
         # A run that the host ends without a warning keeps this record, and it is a failed run.
         early = UNREADABLE._replace(errors=("the run did not end",))
         write(path, head, chain, (early, score(scenario, early)))
