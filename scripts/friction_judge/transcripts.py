@@ -390,7 +390,11 @@ def failure_runs(files: Iterable[Path], key: str, start: str, end: str) -> list[
     for path in files:
         everything = list(iter_records(path))
         records = [r for r in everything if _own_in_window(r, start, end)]
-        if any(r.get("type") == "assistant" for r in records):
+        # A call from before ``start`` can fail inside the window, so any earlier reply counts.
+        replied = any(
+            r.get("type") == "assistant" for r in everything if _own_in_window(r, "", end)
+        )
+        if records and replied:
             clusters: dict[str, _Cluster] = {}
             _add_session(clusters, path, records, _paired(everything, start, end))
             failed = any(finding_key(fingerprint) == key for fingerprint in clusters)

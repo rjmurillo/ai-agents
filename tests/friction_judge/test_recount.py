@@ -475,6 +475,31 @@ def test_a_session_with_no_agent_reply_does_not_test_the_fix(host: Host) -> None
     expect_equal((seen["after"]["total_runs"], seen["measurable"]), (0, False))
 
 
+def test_a_call_from_before_the_window_that_fails_inside_it_counts(host: Host) -> None:
+    host.sessions("a", DAY, "x..")
+    host.session("crossing", DAY - timedelta(days=9), failed=True)
+    path = host.folder / "crossing.jsonl"
+    call, result = path.read_text(encoding="utf-8").splitlines()
+    late = {**json.loads(result), "timestamp": iso_z(DAY + timedelta(hours=5))}
+    path.write_text(f"{call}\n{json.dumps(late)}\n", encoding="utf-8")
+    host.sessions("b", MERGE, "x...")
+    seen = host.compare(KEY, MERGE)
+    expect_equal((seen["before"]["failed_runs"], seen["before"]["total_runs"]), (2, 4))
+    expect_equal((seen["after"]["failed_runs"], seen["moved"]), (1, True))
+
+
+def test_the_red_workflow_report_agrees_with_the_issue_at_the_same_cutoff(host: Host) -> None:
+    end = datetime.fromisoformat(NOW)
+    host.gh.add_runs(datetime.fromisoformat(CYCLE_START), "xxx..")
+    host.gh.add_runs(end - timedelta(minutes=5), "x")
+    host.open_issue(host.found()[0])
+    host.file([])
+    target = recount.Host(CONFIG, host.gh, host.env)
+    report = recount.report(target, end, RED, recurrence.Period(until=NOW))
+    expect_equal((report["failed_runs"], report["total_runs"]), (3, 5))
+    expect_equal(host.status()[:2], (3, 5))
+
+
 @pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads all")
 def test_an_unreadable_project_leaves_the_count_and_says_why(host: Host) -> None:
     host.sessions("new", datetime.fromisoformat(CYCLE_START), "xxxxx")

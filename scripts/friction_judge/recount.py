@@ -175,6 +175,13 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
         ValueError: The judge does not count ``key``, or the number of runs is below 1.
         SourceError: The source of ``key`` cannot give a complete count.
     """
+    return _report(host, now, key, period, by_start=False)
+
+
+def _report(
+    host: Host, now: datetime, key: str, period: recurrence.Period, *, by_start: bool
+) -> PatternReport:
+    # With ``by_start``, a workflow run belongs to the period in which it was created.
     if not is_source_key(key):
         return recurrence.report(host.config, host.gh, now, key, period)
     if period.sessions is not None and period.sessions < 1:
@@ -186,7 +193,7 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
     if key.startswith(TOOL_FAILURE_PREFIX):
         runs = _session_runs(host, key, (start, end), whole=whole)
     else:
-        runs = _action_runs(host, key, (start, end), whole=whole)
+        runs = _action_runs(host, key, (start, end), whole=whole, by_start=by_start)
     runs = runs[: period.sessions]
     failed = [run.run_id for run in runs if run.failed]
     return {
@@ -226,12 +233,18 @@ def _session_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool)
     return [_Run(row.session_id, row.failed) for row in rows]
 
 
-def _action_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool) -> list[_Run]:
-    # A run tests the code of the moment it was created. The completion time can move past
-    # the end: a rerun keeps the run and changes it.
+def _action_runs(
+    host: Host, key: str, window: tuple[str, str], *, whole: bool, by_start: bool
+) -> list[_Run]:
     start, end = window
-    rows = _workflow_runs(host, _workflow_path(host, key), (start, _NO_END))
-    rows = [row for row in rows if row["created_at"] < end]
+    path = _workflow_path(host, key)
+    if by_start:
+        # A run tests the code of the moment it was created. Its completion time can move
+        # past the end: a rerun keeps the run and changes that time.
+        rows = _workflow_runs(host, path, (start, _NO_END))
+        rows = [row for row in rows if row["created_at"] < end]
+    else:
+        rows = _workflow_runs(host, path, window)
     if whole:
         rows = [row for row in rows if row["created_at"] >= start]
     rows.sort(key=lambda row: (row["created_at"], str(row["id"])))
@@ -264,8 +277,8 @@ def compare(host: Host, now: datetime, key: str, merged_at: str) -> MergeReport:
     Returns:
         Both counts, whether they can be compared, and whether the failures went down.
     """
-    before = report(host, now, key, recurrence.Period(until=merged_at))
-    after = report(host, now, key, recurrence.Period(since=merged_at))
+    before = _report(host, now, key, recurrence.Period(until=merged_at), by_start=True)
+    after = _report(host, now, key, recurrence.Period(since=merged_at), by_start=True)
     limit = load_blueprint(DEFAULT_BLUEPRINT)["config"]["min_failed_runs"]
     old = _newest_with(before, limit)
     new = _counts(after, after["scored_sessions"][: old["total_runs"]])

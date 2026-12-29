@@ -85,7 +85,7 @@ uv run --frozen python -m scripts.friction_judge recurrence --key scorer:factory
 `measurable: false` until the same number of runs follows the merge, so a quiet hour does not
 pass for a fix. It is also false when neither side shows a failure. As many failures after
 the merge as before are measurable at once, with `moved: false`: more runs cannot lower
-that count. A workflow run belongs to the side on which it was created.
+that count. Here a workflow run belongs to the side on which it was created.
 
 Add a pattern in a pull request that changes the rubric's table. The `other` rows
 in the ledger show which causes repeat without a name.
