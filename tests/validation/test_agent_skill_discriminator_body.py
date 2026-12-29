@@ -131,6 +131,19 @@ def test_an_older_run_scores_the_current_body(
     assert _run(_candidate_repo(tmp_path), stale, "12") == expected
 
 
+def test_the_workflow_environment_alone_selects_the_live_body(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The workflow passes no flag, only ``PR_NUMBER`` and the files."""
+    fake = _install(monkeypatch, _completed(0, stdout=TOKEN))
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("PR_NUMBER", "12")
+    monkeypatch.setenv("CHANGED_FILES", ".claude/agents/widget.md")
+
+    assert discriminator.main(["--repo-root", str(_candidate_repo(tmp_path))]) == 0
+    assert len(fake.commands) == 1
+
+
 def test_a_failed_read_never_passes_on_the_older_body(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

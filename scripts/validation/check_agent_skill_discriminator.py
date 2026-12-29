@@ -59,7 +59,7 @@ Exit codes follow ADR-035:
         answer or that found no tracked agent; a --update-baseline run
         started from outside the repo root it was told to write into; or a
         --update-baseline that would raise a recorded ceiling score
-    3 - External error: GitHub did not supply the current PR body
+    3 - External error: the current PR body could not be read
 
 Related: ADR-006 (thin workflows / testable modules), ADR-042 (Python-first),
 ADR-036 (Two-Source Agent Templates), ADR-064 (skills are the single

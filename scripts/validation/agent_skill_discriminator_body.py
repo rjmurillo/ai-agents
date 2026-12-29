@@ -3,8 +3,9 @@
 Each body edit starts its own workflow run, and the runs overlap. The event
 payload holds the body from the moment of the edit, so an older run could
 finish last and report a result for text that is gone. A read at scoring time
-gives every overlapping run the same answer. A failed read raises, because a
-result for an old body can pass on an override that the author removed.
+cuts that window to the few seconds between the read and the result. A failed
+read raises, because a result for an old body can pass on an override that the
+author removed.
 """
 
 from __future__ import annotations
