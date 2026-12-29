@@ -9,8 +9,8 @@ A row is blocked when any of these fire:
   environment secrets, authorization headers, URL credentials, the base token
   shapes, emails, and ``credential-assignment``.
 * A pattern in ``BLOCKING_PATTERNS``: vendor token shapes the base redactor lacks,
-  and GitHub token families that follow an underscore, where the base rule's
-  ``\\b`` does not match.
+  and GitHub tokens in more places and forms than the base rule takes, such as with
+  ``_x`` attached. A scan has no value to unmask, so its rule can be wide.
 * A 32+ hex run whose length is not exactly 40, unless the row id is named in
   ``--allow-hex-rows``. A 64 character run is the length of a SHA-256 digest or a hex
   encoded key, so it blocks like any other length.
@@ -68,11 +68,12 @@ BLOCKING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "sendgrid-api-key",
         re.compile(_NOT_ALNUM_BEFORE + r"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"),
     ),
+    # No lookbehind on these two: an escaped newline in a JSON log puts an `n` there.
     (
         "github-token-embedded",
-        re.compile(_NOT_ALNUM_BEFORE + r"(?:ghp|ghs|gho|ghu|ghr)_[A-Za-z0-9]{36,}"),
+        re.compile(r"(?:(?:ghp|gho|ghu|ghr)_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9._-]{36,})"),
     ),
-    ("github-pat-embedded", re.compile(_NOT_ALNUM_BEFORE + r"github_pat_[A-Za-z0-9_]{22,}")),
+    ("github-pat-embedded", re.compile(r"github_pat_[A-Za-z0-9_]{22,}")),
 )
 
 

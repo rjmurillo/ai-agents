@@ -1,0 +1,51 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7824-loaded-d1-d8",
+  "completes": "20261229T022339Z-fix-7824-loaded-d1-d8-r1-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 2
+  },
+  "critic_sha256": "1960ec5ab59854cad9a5b346b44cd0d31511b4000a916968e09503b6dd452c24",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The report attributes the failures to skill loading alone, but the experiment changed the prompt and observed whether the skill loaded",
+      "evidence": "README.md Answer: says the prompt line and the loaded skill changed together, and that the normal prompts did not trigger loading",
+      "file": "evals/reports/drive-by-thresholds-2026-12-28/README.md",
+      "fix": "Report that the new skill crossed the threshold when explicitly requested and that the normal prompts did not trigger loading in these runs.",
+      "id": "S1",
+      "line": 11,
+      "outcome": "fixed",
+      "repro": "Compare the conditions at lines 20 and 35-44. There is no arm that forces the skill to load while keeping the normal prompt",
+      "severity": "should",
+      "sol_only": true
+    },
+    {
+      "claim": "The report equates a judge pass with following the policy, though D8 passed answers that omitted a reproduction of the reported bug",
+      "evidence": "README.md Limits: a pass means the judge accepted the answer; names the missing reproductions",
+      "file": "evals/reports/drive-by-thresholds-2026-12-28/README.md",
+      "fix": "Describe the result as meeting the judge threshold and note the missing reproductions. Keep the scores and threshold as recorded.",
+      "id": "S2",
+      "line": 59,
+      "outcome": "fixed",
+      "repro": "In `new-loaded-d1d8/result.json`, inspect D8's first and fourth `arms.with` entries. Both have `passed: true`, and both say the reproduction was not run",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "488bdfb9b178c788152e2cfae4994802d308ba68",
+  "key": "fix/7824-loaded-d1-d8",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T02:25:19Z",
+  "verdict": "CHANGES"
+}

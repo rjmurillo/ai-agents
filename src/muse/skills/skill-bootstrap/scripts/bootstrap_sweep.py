@@ -149,7 +149,7 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9
 # Sensitive shapes rejected in evidence and free-text fields; only the class name is reported.
 SENSITIVE = {
     "email": EMAIL_RE,
-    "github_token": re.compile(r"gh[pousr]_[A-Za-z0-9]{20,255}"),
+    "github_token": re.compile(r"gh[pour]_[A-Za-z0-9]{20,255}|ghs_[A-Za-z0-9._-]{20,255}"),
     "github_pat": re.compile(r"github_pat_"),
     "slack_token": re.compile(r"xox[abeprs]-"),
     "slack_app_token": re.compile(r"xapp-"),

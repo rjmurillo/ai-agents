@@ -34,7 +34,6 @@ scripts/incoherence.py: ARG001 total_steps in get_step_guidance
 scripts/invoke_pr_maintenance.py: ARG001 owner in classify_prs
 scripts/invoke_pr_maintenance.py: ARG001 repo in classify_prs
 scripts/memory_enhancement/reflection.py: ARG001 repo_root in apply_confidence_decay
-scripts/redact_secrets.py: ARG001 match in redact._sub
 scripts/skillbook.py: ARG001 args in cmd_promote
 scripts/testing/slow_test_report.py: ARG002 exitstatus in SlowReportPlugin.pytest_sessionfinish
 scripts/testing/slow_test_report.py: ARG002 location in SlowReportPlugin.pytest_runtest_logfinish
@@ -67,7 +66,6 @@ src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scan
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_checks
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_preflight
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_rollback
-src/claude/skills/github/scripts/issue/redact_secrets.py: ARG001 match in redact._sub
 src/claude/skills/github/scripts/pr/get_pr_check_logs.py: ARG001 fmt in _write_merge_ref_warning
 src/claude/skills/github/scripts/pr/set_pr_auto_merge.py: ARG001 owner in disable_auto_merge
 src/claude/skills/github/scripts/pr/set_pr_auto_merge.py: ARG001 owner in enable_auto_merge
@@ -81,7 +79,6 @@ src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 owner i
 src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 repo in resolve_pr_conflicts
 src/claude/skills/retrospective/scripts/run_retrospective.py: ARG001 project_dir in _require_fill_path
 src/claude/skills/skillforge/assets/templates/script-template.py: ARG001 options in process
-src/claude/skills/spec/scripts/redact_secrets.py: ARG001 match in redact._sub
 src/claude/skills/technical-writing/scripts/api_examples.py: ARG002 args in _NoRedirect.redirect_request
 src/claude/skills/technical-writing/scripts/api_examples.py: ARG002 kwargs in _NoRedirect.redirect_request
 src/claude/skills/test/scripts/doc_accuracy.py: ARG001 doc_path in _map_doc_to_source

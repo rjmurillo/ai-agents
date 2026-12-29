@@ -131,6 +131,19 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@[\w\-]+(?:\.[A-Za-z][\w\-]*)+", re.UNICODE),
         _REDACTED,
     ),
+    # The new App token, and a token inside a word, which is also where a token after an
+    # escaped newline is. This can also hit a part of a variable name, such as
+    # `highs_x_client_secret`, or of an email address. So it runs after the assignment rule
+    # and the email rule, which need the whole name and the whole address.
+    (
+        re.compile(
+            # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
+            r"|gh[oprsu]_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
+            r"|github_pat_[A-Za-z0-9_]{20,}"
+        ),
+        _REDACTED,
+    ),
     (re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32,}(?![0-9a-fA-F])"), _REDACTED),
 )
 
@@ -416,7 +429,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = _with_count(existing, existing.seen + 1)
+            grouped[key] = existing._replace(seen=existing.seen + 1)
             continue
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
@@ -428,18 +441,6 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             first_index=index,
         )
     return list(grouped.values())
-
-
-def _with_count(candidate: WorkaroundCandidate, count: int) -> WorkaroundCandidate:
-    return WorkaroundCandidate(
-        tool=candidate.tool,
-        failed=candidate.failed,
-        error=candidate.error,
-        succeeded=candidate.succeeded,
-        kind=candidate.kind,
-        seen=count,
-        first_index=candidate.first_index,
-    )
 
 
 UNMARKED_MAX = 20
@@ -487,9 +488,7 @@ def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
         key = _normalize(match.group(0))
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = UnmarkedFailure(
-                existing.command, existing.line, existing.seen + 1, existing.first_index
-            )
+            grouped[key] = existing._replace(seen=existing.seen + 1)
         elif len(grouped) < UNMARKED_MAX:
             grouped[key] = UnmarkedFailure(
                 command=_snippet(_display_text(event), COMMAND_MAX_CHARS),

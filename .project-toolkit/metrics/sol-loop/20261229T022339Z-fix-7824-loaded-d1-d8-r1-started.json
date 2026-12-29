@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7824-loaded-d1-d8",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "1960ec5ab59854cad9a5b346b44cd0d31511b4000a916968e09503b6dd452c24",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "488bdfb9b178c788152e2cfae4994802d308ba68",
+  "key": "fix/7824-loaded-d1-d8",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-29T02:23:39Z",
+  "verdict": ""
+}
