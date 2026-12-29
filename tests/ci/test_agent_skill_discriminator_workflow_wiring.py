@@ -242,3 +242,36 @@ def test_a_rendered_agent_is_scored_under_its_baseline_path(*, with_link: bool) 
 
     if observed != [link]:
         pytest.fail(f"expected {[link]}, got {observed}")
+
+
+class TestBodyEditsDoNotCancelRuns:
+    """A body edit re-runs the check and cancels nothing (issue #7829)."""
+
+    def test_body_edits_still_trigger_the_check(self) -> None:
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        # PyYAML reads the bare key `on` as the boolean True.
+        assert "edited" in workflow[True]["pull_request"]["types"]
+
+        steps = workflow["jobs"]["validate-discriminator"]["steps"]
+        bodies = [step["env"]["PR_BODY"] for step in steps if "PR_BODY" in step.get("env", {})]
+        assert bodies == ["${{ github.event.pull_request.body }}"]
+
+    def test_only_an_edited_run_gets_a_group_of_its_own(self) -> None:
+        """The run id is unique, so no later run shares the group and cancels it."""
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        shared = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+        own = "${{ github.event.action == 'edited' && format('-edited-{0}', github.run_id) || '' }}"
+
+        assert workflow["concurrency"]["group"] == shared + own
+
+    def test_a_push_still_cancels_the_run_on_the_older_commit(self) -> None:
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+
+        assert workflow["concurrency"]["cancel-in-progress"] is True
+
+    def test_no_job_skips_an_edited_run(self) -> None:
+        """A skipped job would replace a failed result on the same commit with a pass."""
+        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+
+        for name, job in workflow["jobs"].items():
+            assert "github.event.action" not in str(job.get("if", "")), name

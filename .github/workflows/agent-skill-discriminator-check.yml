@@ -33,8 +33,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A push replaces the run on the older commit. An `edited` run gets its own
+# group: a superseded run on the same commit would show as cancelled, which
+# reads as a failed check to anyone who watches the PR (Issue #7829).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && format('-edited-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
