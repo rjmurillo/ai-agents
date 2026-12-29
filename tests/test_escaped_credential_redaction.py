@@ -130,6 +130,7 @@ def test_the_value_of_one_line_does_not_hide_the_name_on_the_next(
         rf"password=ab\n{VALUE};token=b",
         rf"password=ab\n{VALUE}&token=b",
         rf'{{"Proxy-Authorization":"Basic{VALUE}"}}',
+        rf'a\npassword="{OTHER}\"}}{VALUE}"',
     ],
 )
 def test_a_backslash_in_a_value_does_not_end_it(redactor: Callable[[str], str], text: str) -> None:
@@ -171,6 +172,13 @@ def test_an_escaped_quote_can_hold_a_real_line_break(redactor: Callable[[str], s
 )
 def test_an_escaped_quote_can_open_inside_a_value(text: str) -> None:
     expect_masked(redact_text(text))
+
+
+@pytest.mark.parametrize("gap", [" ", ", ", "."])
+def test_the_sink_masks_the_text_after_a_quote_in_a_python_string(gap: str) -> None:
+    expect_masked(
+        sink_text(rf"""'{{"a": "\\\\", "password": "{OTHER}\\"{gap}{VALUE}", "n": 1}}'""")
+    )
 
 
 @pytest.mark.parametrize("redactor", REDACTORS)

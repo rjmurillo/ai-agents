@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from typing import TYPE_CHECKING
 
@@ -246,13 +245,13 @@ def test_the_text_after_two_quotes_around_a_value_stays(redactor: Callable[[str]
     expect(cleaned[-5:], " next")
 
 
-@pytest.mark.parametrize("dump", [json.dumps, repr])
-@pytest.mark.parametrize("backslashes", [1, 2])
-def test_the_sink_keeps_the_field_after_a_value_that_ends_in_a_backslash(
-    dump: Callable[[object], str], backslashes: int
+@pytest.mark.parametrize("rest", [', "n": 1}', ",\n 'n': 1}", "}", " ]", "\n", ""])
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_the_sink_keeps_the_text_after_a_value_that_ends_in_a_backslash(
+    quote: str, rest: str
 ) -> None:
-    record = {"cwd": "C:\\work", "password": VALUE + "\\" * backslashes, "user": "bob", "n": 1}
-    expect(sink_text(dump(record)), dump({**record, "password": "***"}))
+    before = rf'{{"cwd": "C:\\work", "password": {quote}'
+    expect(sink_text(rf"{before}{VALUE}\\{quote}{rest}"), f"{before}***{quote}{rest}")
 
 
 @pytest.mark.parametrize("end", [" ", "\n"])

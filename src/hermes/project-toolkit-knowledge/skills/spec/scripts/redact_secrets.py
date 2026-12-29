@@ -187,6 +187,8 @@ _LINE_REST = re.compile(r"[^\r\n]*")
 # end a value in the scan for plain text, so `)` is not one of them.
 _VALUE_STOP = re.compile(rf"(?i)[\s,;}}\]]|\Z|(?P<slashes>\\*){_ESCAPED_BREAK}")
 _QUOTE_TOKEN = re.compile(r"(?<!\\)\\*[\"']")
+# What comes after a string in JSON or in a Python dict.
+_AFTER_STRING = re.compile(r"[ \t]*(?:[}\]]|,\s*[\"'])")
 _QUOTE_IN_WORD = re.compile(r"(?<=\w)\\*[\"'](?=\w)")
 # A scan for a closing bracket can read the whole text and find none. After this many, a value
 # in brackets stops at its line end with no scan, so the time stays linear.
@@ -272,9 +274,13 @@ def _quote_positions(text: str) -> _QuotePositions:
     positions = _QuotePositions(defaultdict(list), defaultdict(list))
     for token in _QUOTE_TOKEN.finditer(text):
         quote = token[0]
+        kinds = {quote}
         # Backslashes escape each other in pairs. After an even number of them the quote can also
-        # be one with no backslash, and the backslashes are then the end of the value.
-        for kind in {quote, quote[-1]} if len(quote) % 2 else {quote}:
+        # be one with no backslash, and the backslashes are then the end of the value. Other text
+        # after the quote can be the rest of the credential.
+        if len(quote) % 2 and _AFTER_STRING.match(text, token.end()):
+            kinds.add(quote[-1])
+        for kind in kinds:
             last_quote, end = _skip_outer_quotes(text, kind, token.end())
             depth = len(last_quote) // 2
             after = _VALUE_STOP.match(text, end)
