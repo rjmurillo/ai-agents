@@ -279,7 +279,7 @@ def _cluster_finding(key: str, cluster: _Cluster, total_sessions: int) -> Findin
     return Finding(
         key=finding_key(key),
         friction_class="agent-requirements" if denial else "agent-tool",
-        title=f"{tool} fails with `{line[:90]}` across {len(cluster.sessions)} sessions",
+        title=f"{tool} fails with `{line[:90]}` in many sessions",
         source="transcripts",
         cost=Cost(unit="failed_tool_calls", value=cluster.occurrences),
         root_cause=(

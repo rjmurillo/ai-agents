@@ -251,6 +251,25 @@ def test_failures_from_before_the_close_file_no_new_issue(host: Host) -> None:
     expect_equal(plan["not_updated"], {KEY: "2 failed runs since its issue closed"})
 
 
+@pytest.mark.parametrize("env", [None, {}])
+def test_nothing_after_the_close_files_no_new_issue(
+    host: Host, env: Mapping[str, str] | None
+) -> None:
+    start = datetime.fromisoformat(CYCLE_START)
+    host.sessions("new", start, "xxxxx")
+    closed = iso_z(start + timedelta(hours=4, minutes=30))
+    plan = host.file(host.found(), {KEY: closed}, env=env)
+    expect_equal(plan["filed"], {})
+    expect("no count since its issue closed" in plan["not_updated"][KEY], "no reason")
+
+
+def test_a_red_workflow_with_no_run_after_the_close_files_no_new_issue(host: Host) -> None:
+    start = datetime.fromisoformat(CYCLE_START)
+    host.gh.add_runs(start, "xxxxx")
+    plan = host.file(host.found(), {RED: iso_z(start + timedelta(hours=4, minutes=30))})
+    expect_equal(plan["filed"], {})
+
+
 def test_the_scan_stores_the_close_time_of_a_tool_failure_issue(host: Host) -> None:
     host.sessions("new", datetime.fromisoformat(CYCLE_START), "xxxxx")
     host.open_issue(host.found()[0])
@@ -441,6 +460,23 @@ def test_the_report_agrees_with_the_issue(host: Host) -> None:
     )
     expect_equal((report["failed_runs"], report["total_runs"]), host.status()[:2])
     expect_equal(report["failed_sessions"], ["a00", "a01", "a03", "a04", "a05"])
+
+
+@pytest.mark.parametrize(("author", "found"), [("stranger", False), ("owner", True)])
+def test_only_a_trusted_issue_names_the_workflow_to_read(
+    host: Host, author: str, found: bool
+) -> None:
+    host.gh.add_runs(datetime.fromisoformat(CYCLE_START), "xxxxx")
+    owner = CONFIG["repo"]["owner"]
+    host.open_issue(host.found()[0], author=owner if author == "owner" else author)
+    target = recount.Host(CONFIG, host.gh, host.env)
+    period = recurrence.Period()
+    if found:
+        report = recount.report(target, datetime.fromisoformat(NOW), RED, period)
+        expect_equal(report["failed_runs"], 5)
+        return
+    with pytest.raises(recount.SourceError, match="names its workflow"):
+        recount.report(target, datetime.fromisoformat(NOW), RED, period)
 
 
 @pytest.mark.parametrize(

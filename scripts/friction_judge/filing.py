@@ -270,18 +270,23 @@ class Filer:
 
     def _source_counts(self, to_file: list[Finding]) -> tuple[list[Finding], list[Finding]]:
         # A tool failure and a red workflow count over the count window, in a new issue and
-        # in an open one. A new finding keeps the counts of this cycle when its source is down.
+        # in an open one. A new finding keeps the counts of this cycle when its source is
+        # down, unless an issue closed: those counts can hold failures from before the close.
         new = {f.key: self._body(f) for f in to_file if is_source_key(f.key)}
         held = {k: issue.body for k, issue in self.held.items() if is_source_key(k)}
         if not new and not held:
             return to_file, []
         host = recount.Host(self.config, self.gh, self.options.get("env") or {})
-        counts = recount.recount(host, recurrence.load_state(self.run_dir), held | new)
+        state = recurrence.load_state(self.run_dir)
+        counts = recount.recount(host, state, held | new)
         self.plan["not_updated"] |= {k: why for k, why in counts.left.items() if k in held}
         kept = []
         for finding in to_file:
             fresh = counts.findings.get(finding.key, finding)
-            if finding.key in new and not self._reaches_floor(fresh):
+            if fresh is finding and finding.key in new.keys() & state["restarts"].keys():
+                reason = f"no count since its issue closed: {counts.left[finding.key]}"
+                self.plan["not_updated"][finding.key] = reason
+            elif finding.key in new and not self._reaches_floor(fresh):
                 reason = f"{fresh.counts['failed_runs']} failed runs since its issue closed"
                 self.plan["not_updated"][finding.key] = reason
             else:

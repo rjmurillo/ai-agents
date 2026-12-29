@@ -43,7 +43,9 @@ if TYPE_CHECKING:
         RunRow,
     )
 
-_WORKFLOW_PATH = re.compile(r"^codebase: (\.github/workflows/\S+)$", re.MULTILINE)
+_WORKFLOW_PATH = re.compile(
+    r"^codebase: (\.github/workflows/[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml)$", re.MULTILINE
+)
 
 
 class SourceError(RuntimeError):
@@ -197,11 +199,16 @@ def report(host: Host, now: datetime, key: str, period: recurrence.Period) -> Pa
     }
 
 
+def _trusted(host: Host) -> TrustedAuthors:
+    return TrustedAuthors(host.gh, host.config, find_ledger(host.gh, host.config))
+
+
 def _count_start(host: Host, key: str, end: str) -> str:
     window = timedelta(hours=host.config["window"]["recurrence_hours"])
     start = iso_z(datetime.fromisoformat(end) - window)
-    trusted = TrustedAuthors(host.gh, host.config, find_ledger(host.gh, host.config))
-    closed = recurrence.restarts_between(host.gh, host.config["label"], trusted, (start, end))
+    closed = recurrence.restarts_between(
+        host.gh, host.config["label"], _trusted(host), (start, end)
+    )
     return max(start, closed.get(key, ""))
 
 
@@ -228,8 +235,11 @@ def _action_runs(host: Host, key: str, window: tuple[str, str], *, whole: bool) 
 
 def _workflow_path(host: Host, key: str) -> str:
     # The key holds a slug of the path, so the issue that carries the key names the path.
+    trusted = _trusted(host)
     for state in ("open", "closed"):
         for issue in host.gh.list_issues(label=host.config["label"], state=state):
+            if not trusted.trusts(issue.get("author", "")):
+                continue
             body = host.gh.issue_body(int(issue["number"]))
             named = _WORKFLOW_PATH.search(body) if recurrence.held_key(body) == key else None
             if named and actions.finding_key(named[1]) == key:

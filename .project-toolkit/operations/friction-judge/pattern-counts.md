@@ -33,7 +33,7 @@ problem repeats. The friction judge adds up the sessions that name the same patt
   remove from the rubric, because no cycle updates it.
 - **Cost.** Two rows of one session that cover the same time count once, with the
   larger token number.
-- **Filing plan.** `updated` lists the open pattern issues whose body `file` replaces.
+- **Filing plan.** `updated` lists the open issues whose body `file` replaces.
   `not_updated` gives the reason for each one it leaves alone. The runner cannot name
   a duplicate for a pattern key.
 - **Old run directory.** `ingest` exits 2 when `recurrence.json` is missing or has
@@ -59,8 +59,8 @@ looks small in every cycle. So `file` counts each open issue with a
 - **No count.** `file` leaves the body alone when the source is unavailable, the run
   history is incomplete, no run is in the window, or the body does not name the failure or
   the workflow of its key. `not_updated` in the filing plan gives the reason.
-- **After a close.** When fewer failures than the scan minimum follow the close, `file`
-  opens no new issue.
+- **After a close.** `file` opens no new issue when fewer failures than the scan minimum
+  follow the close, or when it cannot count the runs since the close.
 - **Trust.** The same rule as for a pattern.
 
 Hub findings keep the count of the cycle that filed them.

@@ -37,7 +37,8 @@ uv run --frozen python -m scripts.friction_judge recurrence --key <key> --merged
 ```
 
 The command compares the newest runs before the merge that hold `min_failed_runs`
-failures with the same number of runs that started after it. Read its output:
+failures, or all runs in the count window when they hold fewer, with the same number of
+runs that started after it. Read its output:
 
 - `measurable: false`: leave the entry pending. Too few runs followed the merge, or
   neither side shows a failure.

@@ -183,7 +183,7 @@ def workflow_finding(path: str, members: list[RunRow]) -> Finding:
     return Finding(
         key=finding_key(path),
         friction_class="agent-tool",
-        title=f"{name} fails on {len(failed)} of {len(members)} default-branch runs",
+        title=f"{name} fails on the default branch",
         source="actions",
         cost=Cost(unit="runner_minutes_on_failed_runs", value=round(minutes, 1)),
         fix_detail=path,
