@@ -117,7 +117,7 @@ can still merge, an `unguarded_launch` of the only worker of its issue, and an
      issue with the evidence.
    - `blocked_human`: the next step meets the
      [blocked:human rule](#the-blockedhuman-label). June applies that rule first.
-4. June posts the [exception clear](dispatcher/README.md#exception-clears) with the
+4. June posts the [exception clear](dispatcher/dispatch-guard.md#exception-clears) with the
    disposition and a link to the evidence. A clear with no evidence is refused.
 
 A `cycle_failed` exception has no issue. One whole cycle in which nothing failed
@@ -146,6 +146,6 @@ entry.
 When a canary run starts, count it as that worker's recovery resume. Nudge each
 still-parked worker once, report recovery once, and resume the normal cycle.
 Canaries and recovery nudges carry no merge train authority.
-Use the [dispatcher runner's quota state](dispatcher/README.md#quota-outage-state)
+Use the [dispatcher runner's quota state](dispatcher/quota-outage.md)
 to preserve these decisions across T3 cycles. Quota recovery runs without
 Richard's intervention.

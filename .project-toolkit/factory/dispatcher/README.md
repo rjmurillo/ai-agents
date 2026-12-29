@@ -50,18 +50,11 @@ The state record holds seven things:
    by reason to fit one cycle's results in the state comment.
 4. Failures: the source (`gh`, `t3`, or the tool that failed), the time, and the error line. A spent [retry budget](dispatcher.md#retry-budget) adds the call, the step, the count, and the routes tried.
 5. `blocked_human_reports`: `{issue, first_reported_at, last_reported_at}` per valid open `blocked:human` label.
-6. `issue_bounds`: for each issue, `worker_attempts`, the `failures` by signature with
-   their run IDs, the `launch` that the guard allowed, `live` with the thread
-   that owns the issue, and `cleared_at`. The ledger
-   is public, so a signature is a hash and never the error text.
-7. `exceptions`: work that June owns. Each row holds `id`, `issue` (null for a failed
-   cycle), `name`, `entered_at`, `exited_at`, `pointer`, `step`, `head`, `evidence`,
-   `seen`, `last_reported_at`, and `cleared`. A closed row stays for 14 days.
+6. `issue_bounds`: the attempts and the failures of each issue.
+7. `exceptions`: the work that June owns.
 
-Only the [dispatch guard](dispatcher.md#dispatch-guard) writes items 6 and 7, the
-`guard_cycles` field, and the `silence` and `stillness` counters on a worker. A
-finished entry that the guard writes has a `reason` when the outcome alone does not
-say why the worker ended.
+Only the dispatch guard writes items 6 and 7. The
+[guard reference](dispatch-guard.md#state-fields) gives their fields.
 
 The ledger also holds the [merge train and verification state](dispatcher.md#merge-train-state).
 
@@ -339,9 +332,6 @@ Record shape (`factory-dispatcher-state/v1`):
 - Older records with no `pending_launch` have no outstanding reservation.
 - Older records with no `quota_outage`, `dispatch_cycles`, `quota_reports`, or
   `blocked_human_reports` start with no outage, history, or pending report.
-- A record with no `issue_bounds` is from before the guard. The first run of the
-  guard counts the stalled and abandoned entries in `finished`, and adds the field.
-  So the seed above omits it. Never add it as an empty object by hand.
 - `written_at` is the runner's own write time. The lost-update check uses the
   confirmed comment body and `updatedAt` from GitHub.
 - `observed_workers` lists live T3 threads whose title starts with
@@ -352,23 +342,6 @@ Record shape (`factory-dispatcher-state/v1`):
 - `would_launch` is the standalone dispatcher's proposed-pick field. Director
   observations report proposed picks in the task thread.
 - `cutover` records who lifted observe-only and when.
-
-### Exception clears
-
-June closes an [exception](../protocol.md#exception-state) with a comment on #8236.
-The comment has the heading `Factory dispatcher exception clear` and a fenced JSON
-block with one event for the [dispatch guard](dispatcher.md#dispatch-guard):
-
-```json
-{"kind": "clear", "id": "<exception id>", "by": "june", "disposition": "relaunch", "evidence": "<link>"}
-```
-
-The runner already reads every comment on #8236 for the finished history. Require
-`rjmurillo` as author and an unedited body, as for an archive comment. Give the
-guard each clear whose `id` is an open exception in the state. Leave out the others,
-because they are done. The issue is locked, so this is the same trust as the ledger.
-A worker never posts there. Before cutover, June's local runner puts the event in
-the facts itself.
 
 ## T3 runner bindings
 
@@ -387,7 +360,7 @@ controls which writes and worker actions each mode permits. See the dispatcher's
 | `gh` CLI working as rjmurillo | Same: `gh` on the workstation, logged in as `rjmurillo` |
 | `gh issue list ... --milestone <m> --state open` (body step 3) | The same command with `--limit 1000`. Without it `gh` returns only 30 issues, and Future held 188 open issues on 2026-12-19, so the oldest issues in a tier would never be seen. If the command returns 1000 rows, treat the queue read as incomplete and stop queue-dependent actions. Include the failure in the cycle receipt and record it in state only when the cycle may write dispatch state. |
 | Queue skips (body step 3) | Read current and archived finished entries for the merge skip and for the abandon time of each pick. Also skip any issue whose number has a verified `merged` entry, including merges that step 2 recorded in the current cycle. In live dispatch, record the issue number under `already merged` in the ledger's compact skip list. The finished entry holds the PR link. A PR can merge while the issue stays open. |
-| Quota outage mode | Use the [quota outage state](#quota-outage-state) to track worker slots, canaries, and reports across live cycles. |
+| Quota outage mode | Use the [quota outage state](quota-outage.md) to track worker slots, canaries, and reports across live cycles. |
 | State file on June's VM | The state comment on issue #8236 (section State) |
 | "Report to the main chat" | The director records every cycle in its task thread. A live dispatch cycle adds event lines only for the events under [Reporting rule](#reporting-rule). |
 | ai-agents project id | `7060a95c-73e3-4abb-864a-2a55212cf633` |
@@ -481,49 +454,6 @@ cannot prove who sent a message, and the mode lives only in the state record.
 The next T3 cycle reads `mode: live` and runs the full body, including
 launches and the reporting rule.
 
-## Quota outage state
-
-Apply the [factory protocol's quota outage rule](../protocol.md#quota-outage-mode)
-before dispatcher step 2 in live cycles and re-evaluate as final outcomes
-arrive. Keep the last two cycles' launch, nudge and train grant run IDs and outcomes in
-`dispatch_cycles`. Check T3 run status and activity before classifying a
-failure. Require at least one of those actions in each cycle. An empty cycle
-or a run with an unknown outcome supplies no outage evidence. Check the
-failure type before applying the normal stall rule. Workers with a
-never-started nudge keep their slots and may supply another nudge result in
-the next cycle while the runner tests for an outage. A cleared `stall_nudge`
-entry does not erase the failure from `dispatch_cycles`.
-
-When the rule triggers, persist `quota_outage` with the entry time, parked
-worker IDs, and canary run ID when available. Keep parked workers in
-`active_workers`. Choose the first parked worker in the ledger's existing
-order and record each cycle's canary request and returned run ID. Every
-outage cycle checks prior canary runs for a non-null `startedAt` before
-handling workers. Send at most one canary when none has started. A failed
-canary leaves the workers parked. A started canary ends the outage and counts
-as its worker's recovery resume. Persist a stable `t3_thread_send` request ID
-before nudging each worker still parked. Reuse it if a
-reply or write is lost, and record the confirmed run ID before advancing to
-the next worker. Use the same rule for the per-cycle canary request. After all
-recovery nudges are confirmed, run the [dispatch guard](dispatcher.md#dispatch-guard)
-while `quota_outage` is still set, then clear the outage and old failure evidence
-before normal dispatch. Skip ordinary stall nudges for workers resumed in
-this cycle. Observe-only cycles never enter outage mode or send
-canaries.
-
-While `quota_outage` is set, keep any `pending_launch` untouched. It still
-uses a worker slot and its issue is ineligible for new picks. The canary and
-recovery nudges, with their configure calls, are the only T3 worker mutations in this mode. Replay the
-pending launch only after the outage has cleared and worker recovery has
-finished.
-
-In the same state PATCH that records an outage entry or recovery, add its
-report to `quota_reports` with a unique transition ID and evidence link.
-Include the ID in the final report line. Before repeating a pending report,
-check the dispatcher task thread for a completed final message with that ID. Remove
-confirmed reports from the outbox. If the message history cannot be verified,
-keep the report pending until a later cycle can confirm it.
-
 ## Reporting rule
 
 In live dispatch, add one line per event with the repo, issue title, outcome,
@@ -540,10 +470,8 @@ and PR or evidence link. Dispatch event lines cover the following:
   First check the task thread for a completed final message with that issue's line, newer than any
   `last_reported_at`. If one exists, record its time and send nothing. The next ledger write sets the times.
 
-- The dispatch guard lists an [exception](../protocol.md#exception-state) under
-  `reports`. Put its `id` in the line. In the next cycle, find that `id` in a completed
-  final message, then give the guard a `reported` event with the time of that message.
-  A runner that gets a receipt for its message at once gives the event at once.
+- The dispatch guard lists an exception under `reports`. Follow
+  [exception reports](dispatch-guard.md#exception-reports).
 - A cycle failed. The line starts with `FAILED CYCLE` and names the source.
 
 Record the compact receipt required by the director charter in the task

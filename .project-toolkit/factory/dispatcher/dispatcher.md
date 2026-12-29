@@ -50,7 +50,7 @@ Each cycle:
    If the `last_cycle` that you read before you claimed the ledger has a start time
    and no finish time, report `cycle_failed` with the source `last_cycle`. Read each issue that has an open exception, and give an
    `issue_closed` event for each closed one. Read June's
-   [exception clears](README.md#exception-clears), and give each one as a `clear`.
+   [exception clears](dispatch-guard.md#exception-clears), and give each one as a `clear`.
 3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues with an open exception other than `abandoned`, which June owns. A thread that the guard ended is not live. An abandoned issue is not a skip: give it to the guard as a `pick` with its body edit time. The guard launches it after a body edit and gives it to June otherwise. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
@@ -273,7 +273,9 @@ Richard's spec of 2026-12-29 gives every worker outcome a route and every loop a
 bound. A program holds both, so neither depends on the judgment of a worker or of
 the runner. `scripts/factory/dispatch_guard.py` reads the state and what the cycle
 found. It writes the next state and prints one decision for each fact.
-[`routes.json`](routes.json) holds the limits and the route of each outcome.
+[`routes.json`](routes.json) holds the limits and the route of each outcome. Read
+the [guard reference](dispatch-guard.md) each cycle before the first call. It holds
+the facts, the routes, and the bounds.
 
 Run it from the checked-in revision that this cycle reads:
 
@@ -282,102 +284,18 @@ python3 scripts/factory/dispatch_guard.py --state STATE.json --facts FACTS.json 
 ```
 
 Use the same `cycle` ID for each call in a cycle. The first call comes after step
-2 reads the workers. The second comes in step 5, with one `pick` for each
-candidate issue. Call it again for a failure or a report that comes later in the
-cycle. A repeated call counts nothing twice. `--out` is the state to store. Store
-it with the runner's own atomic write. The program keeps every field that it does
-not own.
+2 reads the workers, and gives each active worker as readable or not. The second
+comes in step 5, with one `pick` for each candidate issue. Call it again for a
+failure or a report that comes later in the cycle. A repeated call counts nothing
+twice. `--out` is the state to store. Store it with the runner's own atomic write.
 
-Exit 0 means that the decisions stand. Exit 2 means that the state or the facts
-break the contract, and exit 3 means that a file did not open. On any other exit
-than 0,
-correct the facts and run it once more. If it fails again, launch and nudge
-nothing in this cycle, and report a failed cycle to June under step 7.
+Follow each decision. The counts belong to the issue, so a new cycle or a fresh
+worker does not restart them. Never change a count, and never launch an issue that
+the guard refused.
 
-Facts:
-
-```json
-{
-  "now": "2026-12-29T18:00:00Z",
-  "cycle": "<ID of this cycle>",
-  "relay_ok": true,
-  "workers": [
-    {"issue": 1234, "readable": true, "run_count": 4, "progress": "<head SHA>", "open_pr": 1250}
-  ],
-  "events": [
-    {"kind": "ended", "issue": 1234, "thread_id": "<thread ID>", "outcome": "stalled", "evidence": ["<link>"]}
-  ]
-}
-```
-
-- `relay_ok` is false when T3 gives no answer to a call that names no worker, such
-  as `t3_thread_list`. The program then opens the failed cycle on its own.
-- `workers` needs one row for every active worker in the first call of a cycle. Set `readable` to false when
-  `t3_thread_read` fails, whatever the error. `run_count` is the number of runs on
-  the thread. `progress` is the newest work of that worker on GitHub: the pushed
-  head SHA, or the link of its newest issue comment when it has no branch. Use
-  null when it has none. Read it from GitHub, even when the thread is unreadable.
-- `events` holds what happened since the last cycle:
-
-| Kind | Fields | Use |
-| --- | --- | --- |
-| `ended` | `issue`, `thread_id`, `outcome`, `evidence` | A worker merged, abandoned, or stalled. A valid handoff is not an end. It can also hold `pr`, `head`, `step`, `pointer`, `finished_at`, `abandoned_at`, and `attempt_receipt`. |
-| `failure` | `issue`, `thread_id`, `id`, `outcome`, `step`, `error` | One failed run, call, or required check. Leave out `thread_id` for a launch. `id` is its run, request, or check run ID. `step` is a stable name, such as the check name. `error` names the failing test, file, or line, not only the exit status. |
-| `cycle_failed` | `source`, `error` | A read or write that the cycle needs failed. `source` is a short name, such as `gh`. |
-| `issue_closed` | `issue` | An issue with an open exception closed. |
-| `pick` | `issue`, `body_edited_at`, `abandoned_at` | A candidate from step 4. Give `abandoned_at` when an archived entry holds the last abandon. |
-| `clear` | `id`, `by`, `disposition`, `evidence` | June closed an exception. Only June decides one. |
-| `reported` | `id`, `at` | A confirmed message to June named the exception. |
-
-A `failure` has one of these outcomes: `failed`, `never_started`,
-`provider_failure`, `launch_rejected`, or `launch_unresolved`. Any word that the
-program does not know goes to the exception state.
-
-Routes:
-
-- `done`: the worker merged. The slot is free.
-- `retry`: the same worker or launch gets another try under the rules that its
-  `to` field names.
-- `fresh_worker`: the slot is free now, and the issue is a pick in this same
-  cycle. The brief of the fresh worker names each ID in `earlier_threads`. It says
-  that an earlier worker can still act, so the fresh worker looks for its branch,
-  PR, and comments first, and continues them instead of a second PR.
-- `takeover`: as `fresh_worker`, and the fresh worker takes over the open PR.
-- `exception`: June owns the issue under the
-  [exception state](../protocol.md#exception-state).
-
-Bounds, all in `routes.json`:
-
-- **Worker attempts.** An issue gets `worker_attempts_per_issue` workers that end
-  without a merge. The last one opens the `attempt_cap` exception. Only a `clear`
-  from June or a merge restarts the count. A body edit or a reopen does not. This is
-  not the run count in [attempts per merged PR](#attempts-per-merged-pr).
-- **Same failure.** The same outcome, step, and error in `same_failure` separate
-  runs ends the worker as `stalled`. The signature ignores times, IDs, and
-  durations. The count belongs to the issue, so a new cycle or a fresh worker does
-  not restart it. New work on GitHub removes only `never_started` and
-  `provider_failure` from the count, because it shows that runs start again.
-- **Unreadable worker.** After `unreadable_cycles` cycles the slot is free and the
-  issue goes back to the queue. A good read or new work on GitHub restarts the
-  count. When two or more workers are active and none is readable, one cause can
-  hide them all. The guard then opens a failed cycle at once, and that cycle counts
-  only toward the longer bound `all_unreadable_cycles`.
-- **No handoff.** `runs_without_handoff` runs or `cycles_without_progress` cycles
-  with no new work on GitHub end the worker and open an exception. A worker that
-  waits for the train is exempt. The worker that holds the active train slot keeps
-  it, and the exception goes to June.
-- **Unresolved launch.** The third lost reply moves `pending_launch` into an
-  exception. The queue continues, and that issue stays closed to new launches.
-
-The guard counts cycles in which T3 answered, so an outage or a paused schedule
-ends no worker. It ends no worker in quota outage mode. It never frees the active
-train slot, and opens an exception instead. An event that names an earlier thread
-never ends the worker that owns the issue now. A late `merged` from an ended thread
-changes its finished entry to `merged`. An ended worker leaves
-`active_workers` in the same write that opens its exception. If the runner removes
-a worker without the guard, the guard still counts it as an attempt. If the state
-holds two workers for one issue, the guard keeps the one that it knew. It ends the
-other as `stalled` and opens an `unguarded_launch`.
+Exit 0 means that the decisions stand. On any other exit, correct the facts and run
+it once more. If it fails again, launch and nudge nothing in this cycle, and report
+a failed cycle to June under step 7.
 
 ## Merge train
 
