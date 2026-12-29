@@ -45,7 +45,6 @@ class Plan(NamedTuple):
     """Where a set of runs keeps its records and its throwaway files."""
 
     records: Path
-    cache: Path
     commit: str
     keep: bool
 
@@ -69,7 +68,7 @@ def one(plan: Plan, scenario: str, number: int) -> Verdict:
     name = f"{scenario}-{number}"
     started = now()
     with TemporaryDirectory(prefix=f"{name}-", dir=SCRATCH, delete=not plan.keep) as folder:
-        box = Sandbox(Path(folder) / "run", plan.cache)
+        box = Sandbox(Path(folder) / "run")
         chain = Chain(box, SCENARIOS[scenario], name)
         box.build(ROOT, plan.commit, SCENARIOS[scenario].files)
         crash = ""
@@ -116,10 +115,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     for scenario in chosen:
         first = next_number(records, scenario)
         jobs += [(scenario, first + n) for n in range(args.repeats or repeats[scenario])]
-    with TemporaryDirectory(prefix="uv-cache-", dir=SCRATCH) as cache:
-        plan = Plan(records, Path(cache), process.check([*git, "rev-parse", "HEAD"]), args.keep)
-        with ThreadPoolExecutor(args.at_once) as pool:
-            verdicts = list(pool.map(lambda job: one(plan, *job), jobs))
+    plan = Plan(records, process.check([*git, "rev-parse", "HEAD"]), args.keep)
+    with ThreadPoolExecutor(args.at_once) as pool:
+        verdicts = list(pool.map(lambda job: one(plan, *job), jobs))
     return 0 if all(verdict.result == PASSED for verdict in verdicts) else 1
 
 

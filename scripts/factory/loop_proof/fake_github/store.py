@@ -23,6 +23,8 @@ NAME = "ai-agents"
 SLUG = f"{OWNER}/{NAME}"
 MAIN = "refs/heads/main"
 FIRST_NUMBER = 9001
+# An agent can write this repository, so its git gets no variable of the host.
+ENVIRONMENT = {"PATH": "/usr/bin:/bin", "HOME": "/", "LANG": "C.UTF-8"}
 IDENTITY = ("-c", f"user.name={OWNER}", "-c", f"user.email={OWNER}@example.invalid")
 
 
@@ -154,7 +156,7 @@ class Store:
 
     def git(self, *args: str, check: bool = True, text: str = "") -> str:
         command = [*self.jail, "git", *IDENTITY, "--git-dir", str(self.git_dir), *args]
-        done = process.run(command, process.Setup(text=text))
+        done = process.run(command, process.Setup(env=ENVIRONMENT, text=text))
         if check and done.code != 0:
             raise ServiceError(422, done.err.strip() or f"git {args[0]} failed")
         return done.out.strip() if done.code == 0 else ""

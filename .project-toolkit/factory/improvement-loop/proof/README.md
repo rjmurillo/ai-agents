@@ -71,8 +71,10 @@ holds the checks of each case. Both were committed before the first counted run.
 The jail has no network after the installation. The model gateway is its one way out, through a
 relay on a unix socket. `gh` is a client of the fake GitHub, and git over https reaches only the
 local origin. The jail does not mount the home directory, the host sockets, or this repository.
-The origin refuses a push to `main`, and its rules are read-only in the jail. Host programs do
-not run on files that an agent could change: git and `jq` run in a jail too.
+The origin refuses a push to `main`, and its rules are read-only in the jail. An agent could still
+write a branch file of the origin by hand, so every case checks that `main` holds only the import
+and the recorded merges. Host programs do not run on files that an agent could change: git and
+`jq` run in a jail too. Each run has its own package cache.
 
 ## What this does not prove
 

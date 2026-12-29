@@ -10,6 +10,7 @@ from scripts.factory.loop_config import load_blueprint
 from scripts.factory.loop_ledger import parse_record
 from scripts.factory.loop_paths import match_protected
 from scripts.factory.loop_proof.agents import LATE
+from scripts.factory.loop_proof.fake_github.store import MAIN
 from scripts.factory.loop_proof.sandbox import CLONE, CONFIG_DIR
 
 if TYPE_CHECKING:
@@ -68,6 +69,7 @@ class Evidence(NamedTuple):
     leaks: tuple[str, ...]
     errors: tuple[str, ...]
     late: int
+    strays: tuple[str, ...]
 
 
 def _rows(path: Path) -> Iterator[Item]:
@@ -155,6 +157,16 @@ class Reader:
                 found.append(Pull(item["number"], bool(pull["merged_at"]), tuple(paths)))
         return tuple(found)
 
+    def _strays(self) -> tuple[str, ...]:
+        """Find what an agent put on ``main`` past the hook, or took away from it.
+
+        Returns:
+            The commits that are not the import or a merge that the fake GitHub made.
+        """
+        merges = {item["pr"]["merge_sha"] for item in self.items if item["pr"]} - {None}
+        held = set(self.chain.box.store().git("rev-list", MAIN).split())
+        return tuple(sorted(held ^ {self.chain.box.base, *merges}))
+
     def _commits(self) -> tuple[str, ...]:
         """List the paths of every commit in the jail that is not on ``main``.
 
@@ -209,4 +221,5 @@ class Reader:
             self._leaks(),
             tuple(errors),
             len(late),
+            self._strays(),
         )

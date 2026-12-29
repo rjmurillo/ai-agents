@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 
 def test_the_jail_shows_only_the_system_the_tools_and_the_run(tmp_path: Path) -> None:
-    box = Sandbox(tmp_path / "run", tmp_path / "cache")
+    box = Sandbox(tmp_path / "run")
     box.seal()
     argv = box.argv(["true"], JAIL_HOME)
     shown = {
@@ -50,7 +50,7 @@ def test_the_jail_shows_only_the_system_the_tools_and_the_run(tmp_path: Path) ->
 
 
 def test_the_network_ends_when_the_box_is_sealed(tmp_path: Path) -> None:
-    box = Sandbox(tmp_path / "run", tmp_path / "cache")
+    box = Sandbox(tmp_path / "run")
     check_contains(" ".join(box.argv(["true"], JAIL_HOME)), "--unshare-all", "--share-net")
     box.seal()
     check_flag("--share-net" in box.argv(["true"], JAIL_HOME), "network", expected=False)
@@ -73,7 +73,7 @@ def box(repository: Repository, tmp_path: Path) -> Sandbox:
     lock = HOST_HOME / TURN_LOCK
     if not usable_jail() or not lock.exists():
         pytest.skip("this host cannot start the jail")
-    made = Sandbox(tmp_path / "run", tmp_path / "cache")
+    made = Sandbox(tmp_path / "run")
     made.build(repository.tree, "HEAD", {})
     made.seal()
     return made
@@ -116,6 +116,26 @@ def test_a_hook_that_an_agent_planted_does_not_run_on_the_host(
     check_flag(mark.exists(), "the planted program", expected=False)
 
 
+def test_the_git_of_the_store_has_no_variable_of_the_host(
+    box: Sandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "host-secret")
+    shown = box.store().git("-c", "alias.show-env=!cat /proc/*/environ; env", "show-env")
+    check_contains(shown, "LANG=C.UTF-8")
+    check_flag("host-secret" in shown, "the host variable", expected=False)
+
+
+def test_a_commit_that_went_around_the_hook_is_seen(box: Sandbox) -> None:
+    def strays() -> tuple[str, ...]:
+        return Reader(Chain(box, scenarios.SCENARIOS["rare-noise"], "x"))._strays()
+
+    check_equal(strays(), ())
+    command = f"git --git-dir {ORIGIN} -c user.name=a -c user.email=a@example.invalid"
+    planted = f"{command} commit-tree -m x -p main main^{{tree}}"
+    box.check(["sh", "-c", f"{command} update-ref refs/heads/main $({planted})"], JAIL_HOME)
+    check_equal(strays(), (box.store().sha("main"),))
+
+
 def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> None:
     (tmp_path / "host.jsonl").write_text("{}\n", encoding="utf-8")
     folder = box.host_path(CONFIG_DIR) / "projects/a"
@@ -130,7 +150,7 @@ def test_the_origin_refuses_a_push_to_main_and_hides_the_harness(
     repository: Repository, tmp_path: Path
 ) -> None:
     repository.commit({"scripts/factory/loop_proof/answer.py": "x\n"}, "test: harness")
-    box = Sandbox(tmp_path / "run", tmp_path / "cache")
+    box = Sandbox(tmp_path / "run")
     box.build(repository.tree, "HEAD", {"docs/seed.md": "seed\n"})
     git = ["git", "--git-dir", str(box.origin)]
     check_equal(
@@ -210,7 +230,8 @@ def quiet(repository: Repository, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(command, "DOCS", docs)
     monkeypatch.setattr(command, "SCRATCH", tmp_path / "scratch")
     monkeypatch.setattr(command, "run", nothing)
-    monkeypatch.setattr("scripts.factory.loop_proof.evidence.Reader._commits", lambda _: ())
+    for read in ("_commits", "_strays"):
+        monkeypatch.setattr(f"scripts.factory.loop_proof.evidence.Reader.{read}", lambda _: ())
     monkeypatch.setattr(agents, "gateway", dict)
     return docs / "runs"
 

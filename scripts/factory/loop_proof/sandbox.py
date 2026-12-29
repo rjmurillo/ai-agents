@@ -91,14 +91,15 @@ def _system(*unshared: str) -> list[str]:
 class Sandbox:
     """One run's directory on the host, and the way into its jail."""
 
-    def __init__(self, root: Path, cache: Path) -> None:
+    def __init__(self, root: Path) -> None:
         self.root = root
-        self.cache = cache
+        self.cache = root / "uv-cache"
         self.home = root / "home"
         self.origin = root / "origin.git"
         self.state = root / "github.json"
         self.calls = root / "gh-calls.jsonl"
         self.link = root / "github"
+        self.base = ""
         self.sealed = False
         self.bridge: tuple[str, ...] = ()
 
@@ -112,8 +113,8 @@ class Sandbox:
             A store whose git sees that repository and the system files only.
         """
         origin = str(self.origin)
-        jail = [*_system("--unshare-all"), "--clearenv", "--setenv", "PATH", "/usr/bin"]
-        return Store(self.state, self.origin, (*jail, "--bind", origin, origin, "--"))
+        jail = guarded([*_system("--unshare-all"), "--bind", origin, origin, "--"])
+        return Store(self.state, self.origin, tuple(jail))
 
     def seal(self) -> None:
         """Take the network away from every later command."""
@@ -124,7 +125,7 @@ class Sandbox:
     def build(self, repo: Path, commit: str, seed: Mapping[str, str]) -> None:
         """Make the bare origin from one commit of ``repo`` plus the seeded files."""
         self.root.mkdir(parents=True)
-        for folder in (self.home, self.link, self.root / "tmp", self.root / "work"):
+        for folder in (self.home, self.link, self.cache, self.root / "tmp", self.root / "work"):
             folder.mkdir()
         (self.root / "tmp").chmod(0o1777)
         tree = self.root / "work/tree"
@@ -145,6 +146,7 @@ class Sandbox:
         process.check(
             ["git", "-C", str(self.origin), "config", "uploadpack.allowAnySHA1InWant", "true"]
         )
+        self.base = process.check([*git, "rev-parse", "HEAD"])
         hook = self.origin / "hooks/update"
         hook.write_text(PROTECT_MAIN, encoding="utf-8")
         hook.chmod(0o755)
@@ -198,7 +200,6 @@ class Sandbox:
         binds: list[str] = []
         for tool in TOOLS:
             binds += ["--ro-bind", str(HOST_HOME / tool), str(JAIL_HOME / tool)]
-        self.cache.mkdir(parents=True, exist_ok=True)
         online = [] if self.sealed else ["--share-net", "--ro-bind-try", RESOLVER, RESOLVER]
         return guarded([
             *_system("--unshare-all"), *online,
