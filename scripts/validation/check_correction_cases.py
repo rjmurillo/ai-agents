@@ -7,7 +7,7 @@ states the rules for an author. This script enforces them without a model call:
 1. **Traced.** The case names its correction in a ``correction:<key>`` tag, and
    ``provenance.json`` lists two or more distinct sessions that show it.
 2. **More than one discriminating test.** Two or more deterministic, non-route graders each
-   pass the good answer in ``controls.json`` and fail a bad one that no other grader fails. An
+   pass each good answer in ``controls.json`` and fail a bad one that no other grader fails. An
    LLM judge does not count.
 3. **Class from runs.** The ``class:`` tag equals the class that the recorded runs give at the
    ``min-pass-rate:`` threshold. The runs hold their tokens and the digest of the task and
@@ -25,6 +25,7 @@ EXIT CODES (ADR-035): 0 = no findings; 1 = findings; 2 = git or config error.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -47,6 +48,12 @@ MIN_TESTS = 2
 # more in each arm made it 6/13 against 6/13, a both-fail (2026-12-29, issue #8207).
 MIN_RUNS = 10
 _FLAGS = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL}
+# The grader fields that ``digest`` holds. The gate refuses a grader with any other field,
+# because an edit to it would not show in the digest.
+GRADER_TYPES = ("regex", "llm")
+GRADER_FIELDS = ("arm", "target", "pattern", "flags", "match")
+# A case name, and the key of a correction.
+NAME_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
@@ -58,12 +65,11 @@ def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
     Returns:
         A SHA-256 hex digest that does not depend on the order of the graders.
     """
-    fields = ("arm", "target", "pattern", "flags", "match")
     rows = sorted(
         [
             grader["name"],
             grader["type"],
-            *(str(grader["config"].get(field) or "") for field in fields),
+            *(str(grader["config"].get(field) or "") for field in GRADER_FIELDS),
             str(grader.get("graderMarkdown") or "").strip(),
         ]
         for grader in graders
@@ -71,7 +77,6 @@ def digest(prompt: str, graders: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps([prompt.strip(), rows]).encode()).hexdigest()
 
 
-_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError)
 
 
@@ -106,14 +111,15 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
     """Run each counted grader on the control answers.
 
     Returns:
-        The names of the graders that pass the good answer and are the only one to fail some
+        The names of the graders that pass each good answer and are the only one to fail some
         bad answer, then the problems of the others.
 
     Raises:
-        TypeError: ``bad`` is not a list.
+        TypeError: ``good`` or ``bad`` is not a list of answers.
     """
-    if not isinstance(controls["bad"], list):
-        raise TypeError("controls.bad must be a list of answers")
+    for side in ("good", "bad"):
+        if not isinstance(controls[side], list) or not controls[side]:
+            raise TypeError(f"controls.{side} must be a list of answers")
     problems: list[str] = []
     fails: dict[str, set[int]] = {}
     for path in sorted((case_dir / "graders").glob("*.md")):
@@ -124,13 +130,13 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
             problems.append(f"{path.name}: arm must be both, or the baseline is not graded")
             continue
         try:
-            keeps = regex_passes(meta, controls["good"])
+            keeps = all(regex_passes(meta, good) for good in controls["good"])
             caught = {n for n, bad in enumerate(controls["bad"]) if not regex_passes(meta, bad)}
         except (re.error, KeyError) as exc:
             problems.append(f"{path.name}: cannot run the grader: {exc}")
             continue
         if not keeps or not caught:
-            problems.append(f"{path.name}: must pass controls.good and fail one of controls.bad")
+            problems.append(f"{path.name}: must pass every good control and fail a bad one")
         else:
             fails[path.name] = caught
     good = []
@@ -140,6 +146,20 @@ def discriminating(case_dir: Path, controls: dict[str, Any]) -> tuple[list[str],
         else:
             problems.append(f"{name}: needs an answer in controls.bad that only it fails")
     return good, problems
+
+
+def _outside_digest(case_dir: Path) -> list[str]:
+    problems = []
+    for path in sorted((case_dir / "graders").glob("*.md")):
+        meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+        extra = sorted(set(meta) - {"type", *GRADER_FIELDS})
+        if meta.get("type") not in GRADER_TYPES or extra:
+            problems.append(
+                f"{path.name}: the digest covers only the types {', '.join(GRADER_TYPES)}"
+                f" and the fields {', '.join(GRADER_FIELDS)}; found type"
+                f" {meta.get('type')}, extra fields {extra}"
+            )
+    return problems
 
 
 def class_of(runs: dict[str, Any], threshold: float) -> str | None:
@@ -197,8 +217,15 @@ def check_case(case_dir: Path) -> list[str]:
         provenance = json.loads((case_dir / "provenance.json").read_text(encoding="utf-8"))
         controls = json.loads((case_dir / "controls.json").read_text(encoding="utf-8"))
         tests, problems = discriminating(case_dir, controls)
-        if CORPUS_TAG not in tags or len(_values(tags, KEY_TAG)) != 1:
-            problems.append(f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<key> tag")
+        problems += _outside_digest(case_dir)
+        # git stores a link as its target path, so the freeze would read that path as the file.
+        if any(path.is_symlink() for path in (case_dir, *case_dir.rglob("*"))):
+            problems.append("holds a symlink; commit the file itself")
+        keys = _values(tags, KEY_TAG)
+        if CORPUS_TAG not in tags or len(keys) != 1 or not NAME_RE.fullmatch(keys[0]):
+            problems.append(
+                f"needs the tag {CORPUS_TAG} and exactly one {KEY_TAG}<kebab-case key> tag"
+            )
         if len({session["id"] for session in provenance["sessions"]}) < MIN_SESSIONS:
             problems.append(f"provenance.sessions needs {MIN_SESSIONS} distinct sessions")
         if len(tests) < MIN_TESTS:
@@ -220,13 +247,19 @@ def held_out(repo: Path, cases: list[Path]) -> list[str]:
     """
     problems = []
     names = {case.name for case in cases}
-    tasks = {_task(case / "prompt.md") for case in cases if (case / "prompt.md").is_file()}
+    tasks = set()
+    for case in cases:
+        with contextlib.suppress(OSError, CaseTreeError):  # check_case reports it.
+            tasks.add(_task(case / "prompt.md"))
     for prompt in sorted(p for tree in TUNED for p in (repo / tree).glob("*/*/prompt.md")):
         if CORPUS_TAG in prompt.read_text(encoding="utf-8") or _task(prompt) in tasks:
             problems.append(f"{prompt.relative_to(repo)}: a correction case belongs in {ROOT}/")
     for split in sorted(p for tree in TUNED for p in (repo / tree).glob("*/split.json")):
-        members = json.loads(split.read_text(encoding="utf-8")).get("splits", {})
-        used = names & {case for ids in members.values() for case in ids}
+        try:
+            members = json.loads(split.read_text(encoding="utf-8")).get("splits", {})
+            used = names & {case for ids in members.values() for case in ids}
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValueError(f"{split.relative_to(repo)}: not a split: {exc}") from exc
         problems += [
             f"{split.relative_to(repo)}: lists the held-out case {n}" for n in sorted(used)
         ]
@@ -244,6 +277,11 @@ def _git(repo: Path, *args: str) -> str:
         errors="replace",
         timeout=60,
     ).stdout
+
+
+def _listed(repo: Path, base: str) -> list[str]:
+    # Without -z, git quotes a name that is not ASCII, and the rules below would miss it.
+    return _git(repo, "ls-tree", "-r", "-z", "--name-only", base, "--", ROOT).split("\0")
 
 
 def _frozen_part(name: str, text: str) -> object:
@@ -280,8 +318,7 @@ def frozen(repo: Path, base: str) -> list[str]:
         One problem for each changed, added, or removed file of a case that still exists.
     """
     fixed = re.compile(rf"{ROOT}/([^/]+)/(?:prompt\.md|controls\.json|graders/[^/]+\.md)")
-    listed = _git(repo, "ls-tree", "-r", "--name-only", base, "--", ROOT).splitlines()
-    before = {name: match[1] for name in listed if (match := fixed.fullmatch(name))}
+    before = {n: match[1] for n in _listed(repo, base) if (match := fixed.fullmatch(n))}
     kept = {case for case in before.values() if (repo / ROOT / case).is_dir()}
     problems = []
     for name, case in sorted(before.items()):
@@ -306,11 +343,12 @@ def renamed(repo: Path, base: str, cases: list[Path]) -> list[str]:
         One problem for each new case with the digest of a case at ``base`` or of
         another new case.
     """
-    listed = _git(repo, "ls-tree", "-r", "--name-only", base, "--", ROOT).splitlines()
-    sources = [name for name in listed if name.endswith("/provenance.json")]
-    owners = {
-        json.loads(_git(repo, "show", f"{base}:{name}"))["runs"]["digest"]: name for name in sources
-    }
+    sources = [name for name in _listed(repo, base) if name.endswith("/provenance.json")]
+    owners = {}
+    for name in sources:
+        # A file on the base with no digest names no task, and must not fail each later change.
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            owners[json.loads(_git(repo, "show", f"{base}:{name}"))["runs"]["digest"]] = name
     merged = {Path(name).parent.name for name in sources}
     problems = []
     for case in cases:
@@ -337,11 +375,10 @@ def check(repo: Path, base_ref: str) -> tuple[int, list[str]]:
     found = (p for p in (repo / ROOT).glob("*") if p.is_dir() and p.name != "__pycache__")
     cases = sorted(found)
     problems = [f"{ROOT}/{case.name}: {text}" for case in cases for text in check_case(case)]
-    # git quotes other names in its listing, so the freeze would not see them.
     problems += [
         f"{ROOT}/{case.name}: the name must be kebab-case"
         for case in cases
-        if not _NAME.fullmatch(case.name)
+        if not NAME_RE.fullmatch(case.name)
     ]
     problems += held_out(repo, cases)
     base = merge_base(repo, base_ref)

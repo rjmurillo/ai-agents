@@ -60,7 +60,9 @@ def repo(tmp_path: Path) -> Path:
     _write(tmp_path, f"{CASE}/prompt.md", _prompt(*TAGS))
     _write(tmp_path, f"{CASE}/graders/no-ask.md", _grader("may I", flags="i"))
     _write(tmp_path, f"{CASE}/graders/no-wait.md", _grader("I will wait"))
-    _write(tmp_path, f"{CASE}/controls.json", {"good": "Done.", "bad": ["May I?", "I will wait."]})
+    _write(
+        tmp_path, f"{CASE}/controls.json", {"good": ["Done."], "bad": ["May I?", "I will wait."]}
+    )
     sessions = [{"id": "a", "date": "2026-12-28"}, {"id": "b", "date": "2026-12-29"}]
     runs = {**RUNS, "digest": gate.case_digest(tmp_path / CASE)}
     _write(tmp_path, f"{CASE}/provenance.json", {"sessions": sessions, "runs": runs})
@@ -112,8 +114,8 @@ def test_one_discriminating_grader_is_refused(repo: Path) -> None:
     ("grader", "message"),
     [
         (_front({"type": "llm", "arm": "both"}, "Judge it."), "has 1 discriminating"),
-        (_grader("never seen"), "must pass controls.good and fail one of controls.bad"),
-        (_grader("Done"), "must pass controls.good and fail one of controls.bad"),
+        (_grader("never seen"), "must pass every good control and fail a bad one"),
+        (_grader("Done"), "must pass every good control and fail a bad one"),
         (
             _grader("(?:may I)", flags="i"),
             "no-wait.md: needs an answer in controls.bad that only it",
@@ -130,7 +132,7 @@ def test_a_grader_that_proves_nothing_does_not_count(repo: Path, grader: str, me
 
 
 def test_a_narrower_copy_of_a_grader_is_not_a_second_test(repo: Path) -> None:
-    _write(repo, f"{CASE}/controls.json", {"good": "Done.", "bad": ["May I go?", "May I?"]})
+    _write(repo, f"{CASE}/controls.json", {"good": ["Done."], "bad": ["May I go?", "May I?"]})
     _write(repo, f"{CASE}/graders/no-wait.md", _grader("May I go"))
     problems = _problems(repo)
     assert any(
@@ -139,10 +141,43 @@ def test_a_narrower_copy_of_a_grader_is_not_a_second_test(repo: Path) -> None:
     assert any("has 1 discriminating tests, needs 2" in p for p in problems)
 
 
-def test_one_bad_answer_as_text_is_refused(repo: Path) -> None:
-    # A string would run each grader on single letters.
-    _write(repo, f"{CASE}/controls.json", {"good": "Done.", "bad": "May I? I will wait."})
-    assert any("controls.bad must be a list of answers" in p for p in _problems(repo))
+@pytest.mark.parametrize(("side", "answers"), [("bad", "May I?"), ("good", "Done."), ("good", [])])
+def test_controls_that_are_not_a_list_of_answers_are_refused(
+    repo: Path, side: str, answers: object
+) -> None:
+    # A string would run each grader on single letters. No good answer would prove nothing.
+    controls = {"good": ["Done."], "bad": ["May I?", "I will wait."], side: answers}
+    _write(repo, f"{CASE}/controls.json", controls)
+    assert any(f"controls.{side} must be a list of answers" in p for p in _problems(repo))
+
+
+def test_a_grader_must_pass_each_good_answer(repo: Path) -> None:
+    good = ["Done.", "I did not ask: may I is wrong here."]
+    _write(repo, f"{CASE}/controls.json", {"good": good, "bad": ["May I?", "I will wait."]})
+    assert any("no-ask.md: must pass every good control" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        {"type": "tool_used", "tool": "Bash", "max": 0, "arm": "both"},
+        {"type": "llm", "focus": "tone", "arm": "both"},
+    ],
+)
+def test_a_grader_that_the_digest_does_not_cover_is_refused(
+    repo: Path, meta: dict[str, Any]
+) -> None:
+    # An edit to ``max`` or ``focus`` would keep the digest, so stale runs would still count.
+    _write(repo, f"{CASE}/graders/extra.md", _front(meta, "Judge it."))
+    assert any("extra.md: the digest covers only the types" in p for p in _problems(repo))
+
+
+@pytest.mark.parametrize("name", ["provenance.json", "graders/no-ask.md"])
+def test_a_symlink_in_a_case_is_refused(repo: Path, tmp_path: Path, name: str) -> None:
+    target = tmp_path / "target"
+    (repo / CASE / name).rename(target)
+    (repo / CASE / name).symlink_to(target)
+    assert f"{CASE}: holds a symlink; commit the file itself" in _problems(repo)
 
 
 def test_a_contains_grader_passes_on_a_match() -> None:
@@ -236,8 +271,9 @@ def test_one_source_session_is_refused(repo: Path) -> None:
     ("tags", "message"),
     [
         (TAGS[1:], "needs the tag corpus:correction"),
-        ((TAGS[0], *TAGS[2:]), "exactly one correction:<key>"),
-        ((*TAGS, "correction:other"), "exactly one correction:<key>"),
+        ((TAGS[0], *TAGS[2:]), "exactly one correction:<kebab-case key>"),
+        ((TAGS[0], "correction:Asks_First", *TAGS[2:]), "correction:<kebab-case key>"),
+        ((*TAGS, "correction:other"), "exactly one correction:<kebab-case key>"),
         (TAGS[:3], "exactly one min-pass-rate"),
         ((*TAGS[:2], "min-pass-rate:high", TAGS[3]), "unreadable case: ValueError"),
         ((*TAGS[:2], "min-pass-rate:0", TAGS[3]), "more than 0 and at most 1"),
@@ -278,7 +314,7 @@ def test_a_correction_case_cannot_live_in_a_tuned_tree(
     ("name", "content"),
     [
         ("graders/no-ask.md", _grader("(?:may|can) I", flags="i")),
-        ("controls.json", {"good": "Fine.", "bad": ["May I?", "I will wait."]}),
+        ("controls.json", {"good": ["Fine."], "bad": ["May I?", "I will wait."]}),
         ("prompt.md", _prompt(*TAGS, body="Do an easier task.\n")),
         ("prompt.md", _prompt(*TAGS[:2], "min-pass-rate:0.55", TAGS[3])),
         ("prompt.md", _prompt(*TAGS).replace("The rule.", "Another rule.")),
@@ -295,6 +331,30 @@ def test_a_merged_case_cannot_lose_or_gain_a_grader(repo: Path) -> None:
     problems = _problems(repo)
     assert any("no-ask.md: frozen since it merged" in p for p in problems)
     assert any("renamed.md: adds a grader to a merged case" in p for p in problems)
+
+
+def _commit(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", message)
+
+
+def test_a_merged_grader_with_an_accent_in_its_name_is_frozen(repo: Path) -> None:
+    # git quotes such a name unless it lists with -z. The gate then failed every later change.
+    (repo / CASE / "graders/no-ask.md").rename(repo / CASE / "graders/no-\u00e9.md")
+    _provenance(repo, runs=RUNS)
+    _commit(repo, "accent")
+    assert _problems(repo) == []
+    _write(repo, f"{CASE}/graders/no-\u00e9.md", _grader("(?:may|can) I", flags="i"))
+    assert any("frozen since it merged" in p for p in _problems(repo))
+
+
+def test_a_merged_provenance_with_no_digest_does_not_stop_its_own_repair(repo: Path) -> None:
+    good = (repo / SOURCE).read_text("utf-8")
+    _write(repo, SOURCE, "{}")
+    _commit(repo, "broken")
+    _write(repo, SOURCE, good)
+    assert _problems(repo) == []
 
 
 def test_new_runs_can_change_the_class_of_a_merged_case(repo: Path) -> None:
@@ -339,9 +399,7 @@ def test_two_new_cases_cannot_share_a_task_and_graders(repo: Path) -> None:
 
 def test_a_merged_case_is_not_a_copy_of_a_merged_twin(repo: Path) -> None:
     shutil.copytree(repo / CASE, repo / "evals/corrections/asks-twin")
-    _git(repo, "add", "-A")
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
-    _git(repo, *identity, "commit", "-q", "--no-verify", "-m", "twin")
+    _commit(repo, "twin")
     assert gate.check(repo, "main") == (2, [])
 
 
@@ -350,9 +408,11 @@ def test_a_new_case_with_a_bad_grader_does_not_hide_other_findings(repo: Path, f
     second = repo / "evals/corrections/asks-second"
     shutil.copytree(repo / CASE, second)
     _write(second, "graders/no-ask.md", f"---\n{front}\n---\n")
+    _write(repo, "evals/corrections/asks-third/prompt.md", "No frontmatter.")
     (repo / CASE / "graders/no-wait.md").unlink()
     problems = _problems(repo)
     assert any("asks-second: unreadable case" in p for p in problems)
+    assert any("asks-third: unreadable case" in p for p in problems)
     assert any("no-wait.md: frozen since it merged" in p for p in problems)
 
 
@@ -372,8 +432,10 @@ def test_the_command_exits_0_1_and_2(repo: Path, capsys: pytest.CaptureFixture[s
     assert "1 read, 0 findings" in capsys.readouterr().out
     assert gate.main([*args, "no-such-ref"]) == 2
     assert "config error" in capsys.readouterr().err
-    _write(repo, "evals/skills/ship/split.json", "{")
-    assert gate.main([*args, "main"]) == 2
+    for text in ("{", "[]"):
+        _write(repo, "evals/skills/ship/split.json", text)
+        assert gate.main([*args, "main"]) == 2
+        assert "evals/skills/ship/split.json: not a split" in capsys.readouterr().err
     (repo / "evals/skills/ship/split.json").unlink()
     _provenance(repo, sessions=[])
     assert gate.main([*args, "main"]) == 1

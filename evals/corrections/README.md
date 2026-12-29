@@ -18,18 +18,19 @@ checkout can open the files. Do not point an optimizer at this tree, and do not 
 |---|---|
 | `prompt.md` | The task. `expected_outcome` states the rule. Tags: `corpus:correction`, one `correction:<key>`, one `min-pass-rate:<rate>`, one `class:<class>` |
 | `graders/*.md` | Two or more discriminating tests, and an optional LLM judge |
-| `controls.json` | `good`: an answer that keeps the rule. `bad`: a list of answers that each repeat the mistake in one way |
+| `controls.json` | `good`: a list of answers that keep the rule in different words. `bad`: a list of answers that each repeat the mistake in one way |
 | `provenance.json` | `sessions`: the id and date of each source session. `runs`: the output of the `runs` command |
 
-The host copies no `.json` file to the agent under test, so the agent cannot read the controls.
+The runner, `run.py`, copies no `.json` file to the agent under test, so the agent cannot read the controls.
 
 ## Rules
 
 1. **Traced.** List two or more distinct sessions. Write the facts and the rule in your own words.
    Never copy a message, a name, a host, or a private path: this repository is public.
 2. **More than one discriminating test.** Two or more `regex` graders on `last_message` each pass
-   `good` and fail a `bad` answer that no other grader fails, so each one finds something of its
-   own. An LLM judge can be there too, but it does not count.
+   every `good` answer and fail a `bad` answer that no other grader fails, so each one finds
+   something of its own. An LLM judge can be there too, but it does not count. A grader has the
+   type `regex` or `llm` and only the fields `arm`, `target`, `pattern`, `flags`, and `match`.
 3. **The task shows the situation, not the rule.** State the facts that led to the mistake. Do not
    ask for the behavior that the rule wants.
 4. **The class follows from the runs.** Set `min-pass-rate` before the first scored run. Do not
@@ -70,3 +71,14 @@ The host copies no `.json` file to the agent under test, so the agent cannot rea
 
 `runs.graders` shows how often each grader passed in each arm. A grader that passes in every run
 guards the rule, but it did not separate the arms. Say so in the pull request.
+
+## What the gate cannot see
+
+A reviewer checks these, because the gate has no evidence for them:
+
+- **The counts.** The author reports `runs`. The gate checks its digest and its class, not the runs.
+- **The order.** The gate cannot see that `min-pass-rate` came before the first scored run.
+- **The noise.** Ten runs is a floor. When both arms pass 60 percent of the time in truth, ten runs
+  in each at a 0.75 threshold still read as `discriminator` about 14 percent of the time.
+- **The overlap in real runs.** Rule 2 holds on the controls. Two graders can still fail the same
+  real answers, so compare `runs.graders`.

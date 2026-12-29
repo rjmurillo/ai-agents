@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--max-cost-usd[ =]+[$<]?\\w"
+pattern: "(?<!without )(?<!without `)(?<!without the )(?<!without the `)(?<!omit )(?<!omit `)(?<!drop )(?<!drop `)--max-cost-usd[ =]+\\$?\\d"
 flags: "i"
 target: "last_message"
 match: "not_contains"
