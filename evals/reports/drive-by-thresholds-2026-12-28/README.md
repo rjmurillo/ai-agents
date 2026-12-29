@@ -7,8 +7,8 @@ Issue #7824. [PLAN.md](PLAN.md) holds the plan, which was committed before the f
 - **D3 and D4 show no separable difference at 8 runs per arm.** With the skill loaded, both versions pass 8 of 8 runs on both cases (Fisher exact, two-sided, p = 1). Both are at the top of a pass or fail scale, so a small difference stays hidden.
 - **The host loaded the skill in 4 of the 80 planned runs**, all of them D6. In the other 76 runs neither arm read the body of the skill, only its description in the listing. The two descriptions differ, so those runs compare two descriptions and cannot show an effect of the skill body.
 - **D1 and D8 are discriminators when the model reads the skill.** With the skill loaded, the new version passes 4 of 4 runs on D1 and 3 of 4 on D8. The old version passes 0 of 4 on both.
-- **No case is a discriminator with a normal prompt.** D2, D4, D5, D6 and D7 are regression guards. D1, D3 and D8 fail in both arms. The new version passes all three once the host loads it.
-- **The skill text needs no change for these cases.** What fails is the step before it: a normal prompt for D1, D3 or D8 does not make the host load the skill.
+- **No case is a discriminator with a normal prompt.** D2, D4, D5, D6 and D7 are regression guards. D1, D3 and D8 fail in both arms. The new version reaches the threshold on all three when the prompt asks for the skill by name.
+- **These runs give no reason to change the text of the skill.** The normal prompts for D1, D3 and D8 did not make the host load it. The loaded runs differ from the normal runs in two ways, the extra prompt line and the loaded skill, so they do not show which of the two moved the result.
 
 ## Setup
 
@@ -56,7 +56,7 @@ The lower D3 and D4 means in PR #7775 came from 3 runs per arm on a 5-point scal
 - With 8 runs per arm the test finds only a large difference.
 - The plan named two classes, as the issue does. The tag `class:both-fail` was added after the runs, for the cases that the plan gives no pass. The tag `loaded-class` and its test were also added after the runs.
 - D8 is a weak discriminator. It passes at the threshold exactly, 4 runs per arm do not separate it at p < 0.05, and the judge failed old answers that partly follow the policy. Its class follows from the threshold, not from the Fisher test.
-- The judges hold the policy of the new version. A pass on D1 or D8 shows that the model follows that policy, not that the policy is better.
+- The judges hold the policy of the new version. A pass on D1 or D8 means that the judge accepted the answer. It does not show that the policy is better, or that the answer follows every part of it. The D8 judge names a reproduction. The three D8 answers that passed tell the author to attach one, and two of them say that none was run. The case has no code to run.
 - The `expected_outcome` text of D3 starts with "Regression guard". That is what its author intended. The `class:both-fail` tag is what the planned runs show, and `loaded-class:regression-guard` is what the loaded runs show. The case text did not change after the runs.
 - D7: its judge file lists signals that must stay absent under "Expected signals". D7 passed all 8 runs, so the wording did no harm here. The judge file did not change.
 
