@@ -114,6 +114,32 @@ def _find_all(data: bytes, wanted: bytes) -> Iterator[tuple[int, int]]:
         start = data.find(wanted, start + len(wanted))
 
 
+def _secret_spans(data: bytes, secrets: set[bytes]) -> Iterator[tuple[int, int]]:
+    """Find each secret in a text, as written, percent-encoded or JSON-escaped.
+
+    Yields:
+        The start and the end of each match, in whole characters.
+    """
+    for secret in secrets:
+        yield from _find_all(data, secret)
+    # Search the decoded text, so no spelling of a secret needs its own case. A
+    # secret that itself holds an escape can come back with that escape decoded.
+    decoded, marks = _unescape(data)
+    looks = {look for part in secrets for look in (_unescape(part)[0], unquote_to_bytes(part))}
+    for secret in secrets | looks:
+        if len(secret) < _MIN_SECRET_LENGTH:
+            continue
+        for ends in _find_all(decoded, secret):
+            near = [marks[bisect_right(marks, (end, len(data))) - 1] for end in ends]
+            start, stop = (mark[1] + end - mark[0] for mark, end in zip(near, ends, strict=True))
+            # A percent-encoded byte can equal a part of a character. Take it whole.
+            while start and data[start] in _INSIDE_CHARACTER:
+                start -= 1
+            while stop < len(data) and data[stop] in _INSIDE_CHARACTER:
+                stop += 1
+            yield start, stop
+
+
 def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -> str:
     """Remove the gateway token, custom header values and URL credentials.
 
@@ -131,25 +157,8 @@ def redact_gateway_secrets(text: str, environ: Mapping[str, str] = os.environ) -
     if not secrets:
         return text
     data = text.encode("utf-8", "surrogatepass")
-    # Search the decoded text, so no spelling of a secret needs its own case. A
-    # secret that itself holds an escape can come back with that escape decoded.
-    decoded, marks = _unescape(data)
-    spans = [span for secret in secrets for span in _find_all(data, secret)]
-    looks = {look for part in secrets for look in (_unescape(part)[0], unquote_to_bytes(part))}
-    for secret in secrets | looks:
-        if len(secret) < _MIN_SECRET_LENGTH:
-            continue
-        for ends in _find_all(decoded, secret):
-            near = [marks[bisect_right(marks, (end, len(data))) - 1] for end in ends]
-            start, stop = (mark[1] + end - mark[0] for mark, end in zip(near, ends, strict=True))
-            # A percent-encoded byte can equal a part of a character. Take it whole.
-            while start and data[start] in _INSIDE_CHARACTER:
-                start -= 1
-            while stop < len(data) and data[stop] in _INSIDE_CHARACTER:
-                stop += 1
-            spans.append((start, stop))
     pieces, last = [], 0
-    for start, stop in sorted(spans):
+    for start, stop in sorted(_secret_spans(data, secrets)):
         if start >= last:
             pieces += [data[last:start], b"[redacted]"]
         last = max(last, stop)
