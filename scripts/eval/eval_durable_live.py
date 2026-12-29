@@ -169,7 +169,7 @@ def _validate(args: argparse.Namespace) -> str | None:
         return "--first-repeat must not be negative"
     if args.retry_budget < 0:
         return "--retry-budget must not be negative"
-    return None
+    return base_url_problem(os.environ) if args.live and args.harness == "claude" else None
 
 
 def _reviewer_spec(args: argparse.Namespace) -> ReviewerSpec | None:
@@ -358,19 +358,6 @@ def _run_live(
     return EXIT_HARNESS_FAILURE if failed and code == EXIT_OK else code
 
 
-def _live_refusal(args: argparse.Namespace) -> tuple[str, int] | None:
-    """Find what stops `--live` before the first launch: the message and the exit code."""
-    if not args.use_stored_login:
-        payer = f"stored {args.harness} login"
-        if args.harness == "claude":
-            payer += ", or the gateway when its base URL and auth token are both exported"
-        return f"--live needs --use-stored-login (bills to the {payer})", EXIT_AUTH
-    if shutil.which(args.harness) is None:
-        return f"{args.harness} is not on PATH", EXIT_AUTH
-    problem = base_url_problem(os.environ) if args.harness == "claude" else None
-    return (f"live run refused, {problem}", EXIT_CONFIG) if problem else None
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     problem = _validate(args)
@@ -390,11 +377,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.live:
         print(json.dumps(plan_report(scenarios, texts, args), indent=2))
         return EXIT_OK
-    refusal = _live_refusal(args)
-    if refusal is not None:
-        message, code = refusal
+    if not args.use_stored_login:
+        payer = f"stored {args.harness} login"
+        if args.harness == "claude":
+            payer += ", or the gateway when its base URL and auth token are both exported"
+        message = f"--live needs --use-stored-login (bills to the {payer})"
         print(f"error: {message}", file=sys.stderr)
-        return code
+        return EXIT_AUTH
+    if shutil.which(args.harness) is None:
+        print(f"error: {args.harness} is not on PATH", file=sys.stderr)
+        return EXIT_AUTH
     try:
         return _run_live(scenarios, texts, args)
     except GatewayUnusableError:

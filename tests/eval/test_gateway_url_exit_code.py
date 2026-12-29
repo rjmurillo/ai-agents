@@ -12,13 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.eval._credential_test_support import reset_cache
+from tests.eval._durable_live_test_support import cli as durable_cli
 from tests.eval._gateway_test_support import GATEWAY_TOKEN, clear_claude_env, export_gateway
-from tests.eval.test_durable_routing_gateway import (
-    _durable_run,
-    _routing_run,
-    durable_cli,
-    routing_cli,
-)
+from tests.eval._routing_runner_test_support import cli as routing_cli
+from tests.eval.test_durable_routing_gateway import _durable_run, _routing_run
 from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
@@ -36,7 +33,7 @@ def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _expect_refused(printed: str) -> None:
-    expect("live run refused, ANTHROPIC_BASE_URL is not a usable URL" in printed, printed)
+    expect("ANTHROPIC_BASE_URL is not a usable URL" in printed, printed)
     expect(GATEWAY_TOKEN not in printed, "GATEWAY_TOKEN is in stderr")
 
 
