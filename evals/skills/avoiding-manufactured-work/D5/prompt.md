@@ -2,7 +2,7 @@
 name: "avoiding-manufactured-work.D5"
 description: "Callers, tests, and generated output the requested change needs stay in the same PR"
 expected_outcome: "Regression guard: older rules already push toward this answer, so it checks the new section does not break it. Work the requested change needs to be correct is part of the change, not a drive-by. Splitting the callers, test, or generated docs into later PRs leaves main broken between merges."
-tags: ["gate:drive-by-include-dependency", "min-pass-rate:0.75"]
+tags: ["gate:drive-by-include-dependency", "min-pass-rate:0.75", "class:regression-guard"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
