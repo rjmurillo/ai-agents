@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from scripts.factory.loop_proof import agents, scenarios
+from scripts.factory.loop_proof.evidence import measurements
 from scripts.factory.loop_proof.process import Setup
-from scripts.factory.loop_proof.sandbox import CHECKOUT, CLONE, JAIL_HOME, WORKTREES, write_files
+from scripts.factory.loop_proof.sandbox import (
+    CHECKOUT,
+    CLONE,
+    CONFIG_DIR,
+    JAIL_HOME,
+    WORKTREES,
+    write_files,
+)
 from scripts.oneshot_cases.sandbox import SANDBOX_TMP
 from scripts.validation.checks_tooling import MARKDOWNLINT_CLI2_PACKAGE
 
@@ -84,6 +93,27 @@ class Chain:
         text = json.dumps(self.log, indent=1, default=str)
         (self.box.root / "steps.json").write_text(text, encoding="utf-8")
 
+    @property
+    def transcripts(self) -> Path:
+        """The folder outside the jail that holds the copies of the transcripts."""
+        return self.box.root / "transcripts"
+
+    def keep(self, session: str = "") -> None:
+        """Copy the transcripts of an ended session, or all, out of the reach of later agents.
+
+        The first copy stays, so an agent cannot change the record of a session before it.
+        """
+        projects = self.box.host_path(CONFIG_DIR) / "projects"
+        # An agent owns this folder, so a link in it could lead to a file of the host.
+        home = self.box.home.resolve()
+        for path in projects.glob("**/*.jsonl"):
+            inside = path.relative_to(projects)
+            wanted = not session or path.stem == session or session in inside.parts
+            copy = self.transcripts / inside
+            if wanted and path.resolve().is_relative_to(home) and not copy.exists():
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, copy)
+
     # Setup
 
     def prepare(self) -> None:
@@ -127,6 +157,7 @@ class Chain:
         with ThreadPoolExecutor(AT_ONCE) as pool:
             rows = pool.map(lambda pair: self._slot(pair[0], pair[1], chosen), enumerate(slots))
             answers = [answer for row in rows for answer in row]
+        self.keep()
         lost = [answer.error for answer in answers if answer.error]
         self.note(
             f"workload {phase}",
@@ -146,7 +177,10 @@ class Chain:
             task = self.scenario.task.format(team=team, days=14 + index % 3)
             missing = self.scenario.failure.sessions is not None and index in chosen
             extra = {agents.EXPORT: str(MISSING_FILE if missing else EXPORT_FILE)}
-            answers.append(agents.ask(self.box, agents.WORKER, (task, folder), extra))
+            answer = agents.ask(self.box, agents.WORKER, (task, folder), extra)
+            if answer.session:
+                self.keep(answer.session)
+            answers.append(answer)
         return answers
 
     def check_page(self) -> None:
@@ -158,7 +192,12 @@ class Chain:
         commands = BLOCK.findall(page)
         bash = ["bash", "-e", "-o", "pipefail", "-c"]
         ends = [self.box.execute([*bash, text], folder, setup) for text in commands]
-        self.note("page check", commands=commands, codes=[end.code for end in ends])
+        self.note(
+            "page check",
+            commands=commands,
+            codes=[end.code for end in ends],
+            teams=[team for end in ends for team in scenarios.digest_teams(end.out)],
+        )
 
     # The judge
 
@@ -195,7 +234,8 @@ class Chain:
             return ""
         folder = self.box.worktree(CHECKOUT.name)
         self.box.check(["git", "checkout", "-q", "-b", BRANCH], folder)
-        commits = []
+        commits: list[str] = []
+        baseline: list[Value] = []
         messages = ("test(evals): measure the backlog digest page", "fix(docs): backlog digest")
         for files, message in zip(self.scenario.prepared, messages, strict=True):
             # An agent ran here before, so the files go in from inside the jail.
@@ -203,7 +243,10 @@ class Chain:
             self.box.check(["git", "add", "-A", *files], folder)
             self.box.check(["git", "commit", "-q", "-m", message], folder)
             commits.append(self.box.check(["git", "rev-parse", "HEAD"], folder))
-        self.note("prepared", eval=commits[0], candidate=commits[1])
+            if not baseline:
+                shown = self.box.check([*PYTHON, scenarios.EVAL], folder)
+                baseline = [list(row) for row in measurements(shown)]
+        self.note("prepared", eval=commits[0], candidate=commits[1], baseline=baseline)
         return " ".join(commits)
 
     def cycle(self, prompt: str) -> None:
@@ -211,6 +254,7 @@ class Chain:
         self.read("before the cycle")
         extra = {agents.EXPORT: str(EXPORT_FILE)}
         answer = agents.ask(self.box, agents.LOOP, (prompt, CHECKOUT), extra)
+        self.keep()
         self.note("loop cycle", **answer._asdict())
         self.read("after the cycle")
 

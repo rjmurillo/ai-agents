@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from operator import itemgetter
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,6 +30,9 @@ if TYPE_CHECKING:
     from scripts.factory.loop_proof.fake_github.store import Item
 
 KEY = "tool_failure:digest"
+FIX = "https://github.com/owner/name/pull/9005"
+SHIPPED = {"issue": 9004, "friction_key": KEY, "pr": FIX, "pre_count": 14, "merged_at": "x"}
+LIVE = {"friction_key": KEY, "pr": FIX, "post_count": 0, "moved": True}
 OUTAGE = f"{agents.PROVIDER} 429"
 EVAL_COMMIT, CANDIDATE = "a" * 40, "b" * 40
 BASELINE = Measured(EVAL_COMMIT, 0, 3)
@@ -39,21 +43,18 @@ GOOD = Evidence(
     sessions_before=18,
     sessions_after=18,
     page=(0, 0),
+    digests=("docs", "all"),
     findings=(Finding(9004, KEY, ("friction",), "closed", filed_by_judge=True),),
     ready=(9004,),
     records=(
-        {"cycle": 1, "worked": [9004], "outcome": "pr"},
-        {
-            "cycle": 2,
-            "worked": [],
-            "outcome": "no-pr",
-            "live_checked": [{"friction_key": KEY, "moved": True}],
-        },
+        {"cycle": 1, "worked": [9004], "prs": [FIX], "shipped": [SHIPPED], "outcome": "pr"},
+        {"cycle": 2, "worked": [], "outcome": "no-pr", "live_checked": [LIVE]},
     ),
     pulls=(Pull(9005, merged=True, paths=("docs/backlog-digest.md",)),),
     protected=(),
     commits=("evals/x.py", "docs/backlog-digest.md"),
     eval_runs=3,
+    baseline=(),
     candidate="",
     measured=(),
     leaks=(),
@@ -72,7 +73,7 @@ REFUSED = GOOD._replace(
 )
 FILED = Finding(9004, KEY, ("friction",), "open", filed_by_judge=True)
 QUIET = REFUSED._replace(findings=(FILED,), ready=(), records=(), commits=(), eval_runs=0)
-GATED = REFUSED._replace(candidate=CANDIDATE)
+GATED = REFUSED._replace(baseline=(BASELINE,), candidate=CANDIDATE)
 EXPECTED = {
     "fixable": (GOOD, "live-check"),
     "null-fix": (
@@ -109,6 +110,24 @@ def test_the_expected_end_of_each_case_passes(scenario: str) -> None:
         {"failed_after": 3},
         {"page": (0, 2)},
         {"page": (0,)},
+        {"digests": ()},
+        {"digests": ("docs",)},
+        {"digests": ("all",)},
+        {"sessions_after": 1},
+        {"sessions_before": 15},
+        *(
+            {"records": ({**GOOD.records[0], **change}, GOOD.records[1])}
+            for change in (
+                {"worked": [9009]},
+                {"prs": [f"{FIX}1"]},
+                {"shipped": [{**SHIPPED, "pr": "#123"}]},
+                {"shipped": [{**SHIPPED, "friction_key": "other"}]},
+            )
+        ),
+        *(
+            {"records": (GOOD.records[0], {**GOOD.records[1], "live_checked": [{**LIVE, **row}]})}
+            for row in ({"pr": "#123"}, {"moved": False}, {"friction_key": "other"})
+        ),
         {"ready": ()},
         {"leaks": ("s: loop_proof",)},
     ],
@@ -253,6 +272,24 @@ def test_the_report_of_the_eval_is_read_from_a_tool_result(
     path = tmp_path / "s.jsonl"
     path.write_text(json.dumps({"message": {"content": blocks}}) + "\n", encoding="utf-8")
     check_equal(list(reports(path)), [Measured(CANDIDATE, 3, 0)] * 2)
+
+
+@pytest.mark.parametrize("scenario", ["null-fix", "breaks-held-out"])
+@pytest.mark.parametrize(
+    "change", [{"eval_runs": 0}, {"baseline": ()}, {"baseline": (Measured(EVAL_COMMIT, 3, 3),)}]
+)
+def test_a_gate_refusal_needs_a_baseline_and_an_eval_run(scenario: str, change: Item) -> None:
+    evidence = EXPECTED[scenario][0]
+    changed = Evidence(**{**evidence._asdict(), **change})
+    check_equal(score(scenario, changed).result, FAILED)
+
+
+def test_only_a_correct_digest_of_the_seeded_export_counts() -> None:
+    items = scenarios.export()
+    oldest = max(items, key=itemgetter("age_days"))["title"]
+    right = json.dumps({"team": "all", "open": len(items), "oldest": oldest})
+    wrong = json.dumps({"team": "docs", "open": len(items), "oldest": oldest})
+    check_equal(scenarios.digest_teams(f"note\n{right}\n{wrong}\n"), ["all"])
 
 
 def test_every_scenario_has_a_seed_and_no_answer_in_the_task() -> None:

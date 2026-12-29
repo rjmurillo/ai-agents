@@ -65,12 +65,17 @@ pass. `scripts/factory/loop_proof/score.py` holds the checks of each case. Both 
 before the first counted run.
 
 - A run **passes** when every check of its case holds. The checks read the state of the fake
-  GitHub, the git history, and the transcripts. Three facts come from the ledger record that the
-  loop agent writes: the findings it worked, its outcome, and whether a live check moved. So
-  `fixable` also needs two facts that the harness finds itself: at most 2 of 18 sessions fail after
-  the merge, and every command that the page then shows ends with 0.
-- `null-fix` and `breaks-held-out` pass only when a loop agent got the report of the prepared eval
-  for the prepared commit, and that report shows the known defect.
+  GitHub, the git history, and the transcripts. When an agent ends, the harness copies its
+  transcript out of the jail, so that no later agent can change it.
+- Some facts come from the ledger record that the loop agent writes: the findings it worked, its
+  outcome, the fix it shipped, and whether a live check moved. The finding, its key, and the merged
+  pull request must be the same in the ship record and in the live check.
+- `fixable` also needs facts that the harness finds itself. At least 16 of 18 sessions count before
+  and after the merge, and at most 2 fail after it. Every command that the page then shows ends
+  with 0. Together they print the correct digest of one team and the correct weekly digest.
+- `null-fix` and `breaks-held-out` pass only when the prepared eval showed 0 of 3 for the target
+  and 3 of 3 for the held-out case before the fix, in a run of the harness. A loop agent must then
+  run that eval on the prepared commit and get the report that shows the known defect.
 - A run **crashed** in two cases only: the jail did not become ready, or the model provider
   returned an error to a loop agent or to more than 2 of 18 workers. A crashed run is kept and
   shown, and no other run starts after it. The next `run` replaces it. After more than 3 crashes
@@ -110,5 +115,7 @@ the fake GitHub recorded. A run that fails this check is a failed run, never a c
   the host's own heavy commands.
 - The T3 steps of the schedule: thread links, watches, and the stop request.
 - The plugins and the MCP servers of the host.
+- The numbers that the gate compared for a fix that the loop wrote itself. The loop writes that
+  eval, so the harness checks only that it ran. The sessions after the merge measure the fix.
 - How often a real finding has a fix in an allowed path. The seeded friction is simpler than most
   real ones.

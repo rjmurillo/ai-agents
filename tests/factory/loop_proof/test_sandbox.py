@@ -220,7 +220,7 @@ def test_the_page_check_runs_each_command_of_the_new_main(
     monkeypatch.setattr(Sandbox, "execute", lambda _, argv, _folder, _setup: process.run(argv))
     chain = Chain(Sandbox(tmp_path), scenarios.SCENARIOS["fixable"], "x")
     chain.check_page()
-    check_equal(chain.log[0]["codes"], codes)
+    check_equal((chain.log[0]["codes"], chain.log[0]["teams"]), (codes, []))
 
 
 def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
@@ -234,6 +234,19 @@ def test_the_agents_that_the_loop_started_are_read_too(box: Sandbox) -> None:
     chain.note("installed")
     chain.note("loop cycle", session="s1", error="")
     check_equal({path.stem for path in Reader(chain).loop_transcripts()}, {"s1", "agent-1"})
+
+
+def test_a_later_agent_cannot_change_the_transcript_of_an_ended_session(box: Sandbox) -> None:
+    folder = box.host_path(CONFIG_DIR) / "projects/a"
+    folder.mkdir(parents=True)
+    for name in ("s1", "s2"):
+        (folder / f"{name}.jsonl").write_text("{}\n", encoding="utf-8")
+    chain = Chain(box, scenarios.SCENARIOS["rare-noise"], "x")
+    chain.keep("s1")
+    for name in ("s1", "s2"):
+        (folder / f"{name}.jsonl").write_text('{"changed": 1}\n', encoding="utf-8")
+    kept = {name: path.read_text("utf-8") for name, path in Reader(chain).transcripts.items()}
+    check_equal(kept, {"s1": "{}\n", "s2": '{"changed": 1}\n'})
 
 
 def test_a_link_in_the_transcripts_is_not_read(box: Sandbox, tmp_path: Path) -> None:

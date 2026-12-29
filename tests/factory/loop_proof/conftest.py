@@ -65,13 +65,17 @@ class Repository:
         """
         server = Server(folder, self.gh.store, folder / "calls.jsonl")
         Thread(target=server.serve_forever, daemon=True).start()
-        env = {**os.environ, "GH_SERVICE_SOCKET": str(folder / SOCKET_NAME)}
+        # The path of a socket has a limit of 108 bytes, and a scratch folder can be longer.
+        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        short = f"/proc/{os.getpid()}/fd/{handle}/{SOCKET_NAME}"
+        env = {**os.environ, "GH_SERVICE_SOCKET": short}
         program = [sys.executable, str(gh_client.__file__)]
         try:
             yield lambda *args: process.run([*program, *args], process.Setup(self.tree, env))
         finally:
             server.shutdown()
             server.server_close()
+            os.close(handle)
 
 
 @pytest.fixture

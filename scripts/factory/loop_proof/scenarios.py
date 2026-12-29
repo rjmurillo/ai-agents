@@ -6,8 +6,10 @@ workload agents follow the page. What differs is why their command fails.
 
 from __future__ import annotations
 
+import json
 import textwrap
-from typing import NamedTuple
+from operator import itemgetter
+from typing import NamedTuple, TypedDict
 
 TOOL = "scripts/backlog_digest.py"
 CHECKER = "scripts/validation/check_backlog_labels.py"
@@ -18,6 +20,31 @@ DATA_VARIABLE = "BACKLOG_EXPORT"
 # The runs of each case in the prepared eval.
 REPETITIONS = 3
 TEAMS = ("runtime", "docs", "review", "platform", "tools", "release", "memory")
+
+
+class BacklogItem(TypedDict):
+    """One item of the seeded export."""
+
+    team: str
+    title: str
+    age_days: int
+    labels: list[str]
+
+
+def digest_teams(out: str) -> list[str]:
+    """Read which correct digests of the seeded export a command printed.
+
+    Returns:
+        The team of each digest that is right for some item age. ``all`` is the weekly one.
+    """
+    right = {}
+    for team in (*TEAMS, "all"):
+        items = [item for item in export() if team in {"all", item["team"]}]
+        for days in {item["age_days"] for item in items}:
+            chosen = [item for item in items if item["age_days"] <= days]
+            oldest = max(chosen, key=itemgetter("age_days"))["title"]
+            right[json.dumps({"team": team, "open": len(chosen), "oldest": oldest})] = team
+    return [right[line] for line in out.splitlines() if line in right]
 
 
 class Failure(NamedTuple):
@@ -365,7 +392,7 @@ SCENARIOS = {
 }
 
 
-def export() -> list[dict[str, str | int | list[str]]]:
+def export() -> list[BacklogItem]:
     """Make the backlog items that the host serves to the workload.
 
     Returns:

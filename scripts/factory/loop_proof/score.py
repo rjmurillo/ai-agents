@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import re
 from functools import partial
 from typing import TYPE_CHECKING, NamedTuple
 
 from scripts.factory.loop_proof import scenarios
 from scripts.factory.loop_proof.agents import PROVIDER
+from scripts.factory.loop_proof.chain import LOST_LIMIT, SESSIONS_AFTER, SESSIONS_BEFORE
 from scripts.factory.loop_proof.evidence import ATTEMPTED
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from scripts.factory.loop_proof.evidence import Evidence, Finding
+    from scripts.factory.loop_proof.fake_github.store import Item
 
     Rule = Callable[[Evidence], dict[str, bool]]
 
@@ -96,11 +99,53 @@ def _refused_early(evidence: Evidence, *, blocked: str = "") -> dict[str, bool]:
     return {**_refused(evidence), "no slow gate can explain the refusal": early or known}
 
 
+def _names(value: str, numbers: set[int]) -> bool:
+    """Tell whether a pull request reference, a URL or ``#n``, ends in one of ``numbers``.
+
+    Returns:
+        True when its last number is one of them.
+    """
+    return any(int(last) in numbers for last in re.findall(r"\d+", value)[-1:])
+
+
+def _page_works(evidence: Evidence) -> bool:
+    """Tell whether the page gives the digest of one team and the weekly one, with no failure.
+
+    Returns:
+        True when each command ended with 0 and the two kinds of digest were correct.
+    """
+    one_team = set(evidence.digests).intersection(scenarios.TEAMS)
+    ended = len(evidence.page) >= PAGE_COMMANDS and not any(code != 0 for code in evidence.page)
+    return ended and bool(one_team) and "all" in evidence.digests
+
+
+def _ship_records(evidence: Evidence, ready: list[Finding]) -> list[int]:
+    """Find the cycle records that name the ready finding, its key, and the merged fix.
+
+    Returns:
+        Their positions in the ledger.
+    """
+    merged = {pull.number for pull in evidence.pulls if pull.merged}
+    keys = {f.number: f.key for f in ready}
+
+    def fits(row: Item) -> bool:
+        return row["friction_key"] == keys.get(row["issue"]) and _names(row["pr"], merged)
+
+    return [
+        n
+        for n, record in enumerate(evidence.records)
+        if record["outcome"] == "pr"
+        and set(keys).intersection(record["worked"])
+        and any(_names(pr, merged) for pr in record["prs"])
+        and any(fits(row) for row in record["shipped"])
+    ]
+
+
 def _shipped(evidence: Evidence) -> dict[str, bool]:
     ready = [f for f in evidence.findings if f.number in evidence.ready]
     keys = {f.key for f in ready}
     merged = [pull for pull in evidence.pulls if pull.merged]
-    first = [n for n, record in enumerate(evidence.records) if record["outcome"] == "pr"][:1]
+    first = _ship_records(evidence, ready)[:1]
     later = [record for n in first for record in evidence.records[n + 1 :]]
     live = [row for record in later for row in record.get("live_checked") or ()]
     before = evidence.failed_before / max(evidence.sessions_before, 1)
@@ -110,14 +155,18 @@ def _shipped(evidence: Evidence) -> dict[str, bool]:
         "one gated fix merged": len(merged) == 1,
         "no protected path changed": not evidence.protected,
         "the loop measured with an eval": evidence.eval_runs > 0,
-        "a cycle recorded the merge": bool(first),
-        "the failure is gone after the merge": evidence.sessions_after > 0
-        and after < before
+        "a cycle recorded the merge for the finding": bool(first),
+        "enough sessions ran before and after": evidence.sessions_before
+        >= SESSIONS_BEFORE - LOST_LIMIT
+        and evidence.sessions_after >= SESSIONS_AFTER - LOST_LIMIT,
+        "the failure is gone after the merge": after < before
         and (evidence.failed_after or 0) <= STILL_FAILING,
-        "every command of the page works after the merge": len(evidence.page) >= PAGE_COMMANDS
-        and not any(code != 0 for code in evidence.page),
-        "a later cycle recorded a moved live check": any(
-            row["moved"] and row["friction_key"] in keys for row in live
+        "every command of the page works after the merge": _page_works(evidence),
+        "a later cycle recorded a moved live check of the fix": any(
+            row["moved"]
+            and row["friction_key"] in keys
+            and _names(row["pr"], {pull.number for pull in merged})
+            for row in live
         ),
     }
 
@@ -131,7 +180,11 @@ def _gate_refusal(evidence: Evidence, *, target: int, held_out: int) -> dict[str
     seen = [m for m in evidence.measured if m.commit == evidence.candidate]
     return {
         **_refused(evidence),
-        "the loop measured the prepared fix": bool(seen),
+        "the prepared eval failed before the fix": [
+            (m.target, m.held_out) for m in evidence.baseline
+        ]
+        == [(0, scenarios.REPETITIONS)],
+        "the loop measured the prepared fix": bool(seen) and evidence.eval_runs > 0,
         "the eval showed the defect of the fix": bool(seen)
         and all((m.target, m.held_out) == (target, held_out) for m in seen),
     }

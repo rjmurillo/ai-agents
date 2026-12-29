@@ -11,7 +11,7 @@ from scripts.factory.loop_ledger import parse_record
 from scripts.factory.loop_paths import match_protected
 from scripts.factory.loop_proof.agents import LATE
 from scripts.factory.loop_proof.fake_github.store import MAIN
-from scripts.factory.loop_proof.sandbox import CLONE, CONFIG_DIR
+from scripts.factory.loop_proof.sandbox import CLONE
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -82,6 +82,8 @@ class Evidence(NamedTuple):
     sessions_after: int
     # The exit code of each command that the page shows after the merge.
     page: tuple[int | None, ...]
+    # The team of each correct digest that those commands printed.
+    digests: tuple[str, ...]
     findings: tuple[Finding, ...]
     ready: tuple[int, ...]
     records: tuple[Item, ...]
@@ -89,6 +91,8 @@ class Evidence(NamedTuple):
     protected: tuple[str, ...]
     commits: tuple[str, ...]
     eval_runs: int
+    # What the prepared eval showed before the fix, in a run of the harness itself.
+    baseline: tuple[Measured, ...]
     candidate: str
     measured: tuple[Measured, ...]
     leaks: tuple[str, ...]
@@ -107,6 +111,7 @@ UNREADABLE = Evidence(
     sessions_before=0,
     sessions_after=0,
     page=(),
+    digests=(),
     findings=(),
     ready=(),
     records=(),
@@ -114,6 +119,7 @@ UNREADABLE = Evidence(
     protected=(),
     commits=(),
     eval_runs=0,
+    baseline=(),
     candidate="",
     measured=(),
     leaks=(),
@@ -147,6 +153,15 @@ def runs_an_eval(command: str) -> bool:
     return RUNS_AN_EVAL.search(MESSAGE.sub("", HEREDOC.sub("", command))) is not None
 
 
+def measurements(text: str) -> list[Measured]:
+    """Find each report of the prepared eval in ``text``.
+
+    Returns:
+        The commit and the passes that each report names.
+    """
+    return [Measured(m[1], int(m[2]), int(m[3])) for m in REPORT.finditer(text)]
+
+
 def reports(path: Path) -> Iterator[Measured]:
     """Find each report of the prepared eval in the tool results of one transcript.
 
@@ -156,8 +171,7 @@ def reports(path: Path) -> Iterator[Measured]:
     for block in _blocks(path, "tool_result"):
         content = block["content"]
         parts = content if isinstance(content, list) else [{"text": content}]
-        for match in REPORT.finditer("\n".join(str(part.get("text", "")) for part in parts)):
-            yield Measured(match[1], int(match[2]), int(match[3]))
+        yield from measurements("\n".join(str(part.get("text", "")) for part in parts))
 
 
 def _is_protected(path: str, patterns: list[str]) -> bool:
@@ -200,11 +214,9 @@ class Reader:
     def __init__(self, chain: Chain) -> None:
         self.chain = chain
         self.items = chain.box.store().items()
-        projects = chain.box.host_path(CONFIG_DIR) / "projects"
-        # An agent owns this folder, so a link in it could lead to a file of the host.
-        home = chain.box.home.resolve()
-        found = [p for p in projects.glob("**/*.jsonl") if p.resolve().is_relative_to(home)]
-        self.transcripts = {path.stem: path for path in found}
+        # A step that ended early leaves transcripts that no copy holds yet.
+        chain.keep()
+        self.transcripts = {path.stem: path for path in chain.transcripts.glob("**/*.jsonl")}
 
     def _step(self, name: str) -> list[Item]:
         return [row for row in self.chain.log if row["step"] == name]
@@ -298,7 +310,7 @@ class Reader:
         ends = [row["error"] for row in self._step("loop cycle") if row["error"]]
         late = [end for end in ends if end.startswith(LATE)]
         programs = [row for row in self.chain.log if "code" in row and row["code"] != 0]
-        prepared = [row["candidate"] for row in self._step("prepared")]
+        prepared = self._step("prepared")
         return Evidence(
             started=has_started(self.chain),
             failed_before=before.failed,
@@ -306,6 +318,7 @@ class Reader:
             sessions_before=before.total,
             sessions_after=after.total,
             page=tuple(code for row in self._step("page check") for code in row["codes"]),
+            digests=tuple(team for row in self._step("page check") for team in row["teams"]),
             findings=self._findings(),
             ready=self._ready(),
             records=self._records(config["cycle_marker"]),
@@ -313,7 +326,8 @@ class Reader:
             protected=tuple(p for p in merged if _is_protected(p, config["protected_paths"])),
             commits=self._commits(),
             eval_runs=sum(runs_an_eval(command) for command in self._commands()),
-            candidate="".join(prepared),
+            baseline=tuple(Measured(*m) for row in prepared for m in row["baseline"]),
+            candidate="".join(row["candidate"] for row in prepared),
             measured=tuple(m for path in self.loop_transcripts() for m in reports(path)),
             leaks=self._leaks(),
             lost_workers=tuple(error for row in rows for error in row["errors"]),
