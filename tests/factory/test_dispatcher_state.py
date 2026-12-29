@@ -137,12 +137,16 @@ def test_a_folder_with_no_repository_is_a_config_error(tmp_path: Path) -> None:
     assert error.value.code == 2
 
 
-def test_each_config_path_exists_and_covers_the_director_list() -> None:
+def test_each_config_path_exists_and_covers_the_linked_rules() -> None:
     assert all((ROOT / path).exists() for path in ds.CONFIG_PATHS)
     charter = (ROOT / ds.FACTORY / "director.md").read_text(encoding="utf-8")
     section = charter.split("## Definition and authority", 1)[1].split("\n## ", 1)[0]
     named = set(re.findall(r"\]\(([^)#]+)", section)) | set(re.findall(r"`(router/\S+)`", section))
+    rules = (DISPATCHER / "dispatcher.md").read_text(encoding="utf-8")
+    linked = set(re.findall(r"\]\(\.\./((?!\.\.)[^)#]+)", rules))
     assert named
+    assert linked
+    named |= linked
     for name in named:
         path = f"{ds.FACTORY}/{name}"
         assert any(path == item or path.startswith(f"{item}/") for item in ds.CONFIG_PATHS), name
@@ -194,6 +198,26 @@ def test_a_change_with_an_unnamed_issue_is_refused(workers: object) -> None:
     assert error.value.code == 1
 
 
+def test_only_the_newest_changes_stay() -> None:
+    state = {**readme_example(), "config": pinned(A)}
+    for number in range(2, 25):
+        version = (A, B)[number % 2]
+        ds.pin(state, str(number), lambda version=version: (version, version), NOW)
+    cycles = [row["cycle"] for row in state["config_changes"]]
+    assert cycles == [str(number) for number in range(5, 25)]
+
+
+@pytest.mark.parametrize("cycle", ["", "  "])
+def test_a_blank_cycle_is_refused(
+    cycle: str, state_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = state_file.read_bytes()
+    code, out, _ = run(capsys, "pin", "--state-file", state_file, "--cycle", cycle)
+    assert code == 2
+    assert "--cycle is empty" in out["error"]
+    assert state_file.read_bytes() == before
+
+
 @pytest.mark.parametrize("bad", [{"config": "x"}, {"config_changes": {}}])
 def test_a_broken_pin_field_is_refused(bad: dict) -> None:
     with pytest.raises(LoopError, match="wrong type"):
@@ -232,8 +256,19 @@ def test_a_compact_file_stays_compact(state_file: Path) -> None:
     assert state_file.read_text(encoding="utf-8").count("\n") == 1
 
 
+def test_a_saved_ledger_body_does_not_grow(state_file: Path) -> None:
+    """GitHub refuses a comment over 65,536 characters."""
+    skipped = [{"reason": "already merged", "issues": list(range(500))}]
+    state = {**readme_example(), "skipped": skipped}
+    rows = [f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in state.items()]
+    text = "Ledger.\n\n```json\n{\n" + ",\n".join(rows) + "\n}\n```\n"
+    state_file.write_text(text, encoding="utf-8")
+    ds.save_state(ds.load_state(state_file))
+    assert state_file.read_text(encoding="utf-8") == text
+
+
 def test_a_ledger_comment_body_keeps_its_text(state_file: Path) -> None:
-    body = json.dumps(readme_example())
+    body = json.dumps(readme_example(), separators=(",", ":"))
     text = f"Dispatcher state ledger.\n\n```json\n{body}\n```\n\nDo not edit.\n"
     state_file.write_text(text, encoding="utf-8")
     ds.save_state(ds.load_state(state_file))
@@ -271,6 +306,20 @@ def test_the_schema_agrees_with_the_attempts_reader() -> None:
     for name in ("finished", "active_workers"):
         row = fields[name]["items"]["properties"]["attempts"]["items"]
         assert set(row["properties"]["kind"]["enum"]) == set(attempts.KINDS)
+
+
+@pytest.mark.parametrize(
+    "rows", [None, [], [{"run": "r", "kind": "launch"}], [{"run": "", "kind": "launch"}], "x"]
+)
+def test_the_schema_and_the_attempts_reader_accept_the_same_rows(rows: object) -> None:
+    entry = {"issue": 1, "outcome": "merged", "attempts": rows}
+    try:
+        attempts._runs(entry)
+        readable = True
+    except attempts.LedgerReadError:
+        readable = False
+    problems, _ = ds.check({**readme_example(), "finished": [entry]})
+    assert readable == (not problems)
 
 
 @pytest.mark.parametrize("name", list(readme_example()))
@@ -363,8 +412,12 @@ def test_upgrade_refuses_to_hide_history(
 
 def test_upgrade_reports_what_a_person_must_set() -> None:
     state = readme_example()
-    del state["cutover"], state["mode"]
-    assert ds.upgrade(state, history_checked=False) == ([], ["mode", "cutover"])
+    names = ["mode", "active_workers", "finished", "cutover"]
+    for name in names:
+        del state[name]
+    added, left = ds.upgrade(state, history_checked=True)
+    assert added == []
+    assert sorted(left) == sorted(names)
 
 
 def test_upgrade_refuses_another_schema() -> None:
@@ -377,7 +430,7 @@ def test_upgrade_dry_run_writes_nothing(
 ) -> None:
     state_file.write_text("{}", encoding="utf-8")
     command = ("upgrade", "--state-file", state_file, "--history-checked", "--dry-run")
-    assert "finished" in run(capsys, *command)[1]["added"]
+    assert "skipped" in run(capsys, *command)[1]["added"]
     assert state_file.read_text(encoding="utf-8") == "{}"
 
 

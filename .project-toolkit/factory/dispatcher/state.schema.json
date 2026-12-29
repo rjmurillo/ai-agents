@@ -276,7 +276,8 @@
               ],
               "properties": {
                 "run": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1
                 },
                 "kind": {
                   "enum": [
@@ -295,8 +296,7 @@
             }
           }
         }
-      },
-      "default": []
+      }
     },
     "observed_workers": {
       "type": "array",
@@ -362,7 +362,10 @@
             "pattern": "^[0-9a-f]{40}$"
           },
           "attempts": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "object",
               "required": [
@@ -371,7 +374,8 @@
               ],
               "properties": {
                 "run": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1
                 },
                 "kind": {
                   "enum": [
@@ -390,8 +394,7 @@
             }
           }
         }
-      },
-      "default": []
+      }
     },
     "skipped": {
       "type": "array",

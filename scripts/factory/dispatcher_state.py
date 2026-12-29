@@ -60,10 +60,12 @@ CONFIG_PATHS = (
     f"{FACTORY}/dispatcher",
     f"{FACTORY}/router/router.yaml",
     f"{FACTORY}/router/QUOTA.md",
+    f"{FACTORY}/router/ANALYSIS.md",
 )
 NOT_CONFIG = f":(exclude,glob){FACTORY}/**/*.schema.json"
-# "Merge train state" in dispatcher.md wants a history check before these count as empty.
-HISTORY_SECTIONS = ("merge_train", "tier_b_incidents", "tier_a_promotions")
+# An empty value here says "nothing happened", so a person looks for lost history first.
+HISTORY_SECTIONS = ("pending_launch", "merge_train", "tier_b_incidents", "tier_a_promotions")
+MAX_CHANGES = 20
 _FENCE = re.compile(r"^```json[ \t]*\r?\n(?P<body>.*?)^```", re.MULTILINE | re.DOTALL)
 SCRIPT = "uv run python scripts/factory/dispatcher_state.py"
 
@@ -73,7 +75,7 @@ class StateFile(NamedTuple):
 
     path: Path
     data: JsonObject
-    indent: int | None
+    multiline: bool
     before: str = ""
     after: str = "\n"
 
@@ -122,11 +124,22 @@ def load_state(path: Path) -> StateFile:
     if not isinstance(data, dict):
         message = f"the state file {path} holds no JSON object. Pass the whole state record"
         raise LoopError(EXIT_CONFIG, message)
-    return StateFile(path, data, 2 if "\n" in body.strip() else None, before, after)
+    return StateFile(path, data, "\n" in body.strip(), before, after)
+
+
+def _compact(value: Json) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def save_state(state: StateFile) -> None:
-    text = json.dumps(state.data, indent=state.indent, ensure_ascii=False)
+    """Write the record with compact values, because a GitHub comment has a size limit.
+
+    A record that had more than one line gets one line for each top-level field.
+    """
+    text = _compact(state.data)
+    if state.multiline:
+        rows = (f"  {_compact(name)}: {_compact(value)}" for name, value in state.data.items())
+        text = "{\n" + ",\n".join(rows) + "\n}"
     atomic_write_text(state.path, state.before + text + state.after)
 
 
@@ -209,6 +222,7 @@ def pin(
         issues = cast("list[Json]", issues_in_flight(state))
         row: JsonObject = {"cycle": cycle, "at": now, "from": previous}
         changes.append({**row, "to": version, "issues": issues})
+        del changes[:-MAX_CHANGES]
     config: JsonObject = {"cycle": cycle, "commit": commit, "version": version, "pinned_at": now}
     state["config"] = config
     return {**config, "resumed": False, "changed": changed}
@@ -275,9 +289,10 @@ def upgrade(state: JsonObject, *, history_checked: bool) -> tuple[list[str], lis
     unproved = [name for name in HISTORY_SECTIONS if name in missing]
     if unproved and not history_checked:
         message = (
-            f"{', '.join(unproved)} may have history that an empty section hides. Look for train "
-            "entries and tier incidents in the finished history and the issues. If there are "
-            "none, run the command again with --history-checked"
+            f"{', '.join(unproved)} may have history that an empty section hides. Look for a "
+            "launch with no recorded worker, train entries and tier incidents in the finished "
+            "history and the issues. If there are none, run the command again with "
+            "--history-checked"
         )
         raise LoopError(EXIT_LOGIC, message)
     added = [name for name in missing if "default" in fields[name]]
@@ -286,6 +301,10 @@ def upgrade(state: JsonObject, *, history_checked: bool) -> tuple[list[str], lis
 
 
 def cmd_pin(args: argparse.Namespace) -> tuple[int, JsonObject]:
+    if not args.cycle.strip():
+        # Every later cycle would match the blank ID and keep this pin.
+        message = "--cycle is empty. Pass the ID of this cycle, and check that its variable is set"
+        raise LoopError(EXIT_CONFIG, message)
     state = load_state(args.state_file)
     resolve = partial(config_version, args.repo, args.commit)
     result = pin(state.data, args.cycle, resolve, utc_now())
@@ -339,7 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     pinned.add_argument("--cycle", required=True, help="the cycle ID; the same ID keeps its pin")
     pinned.add_argument("--commit", default="origin/main", help="the fetched commit to pin")
     pinned.add_argument("--repo", type=Path, default=REPO_ROOT, help="the clone to read")
-    stated = "state that you looked for train and tier history and found none"
+    stated = "state that you looked for launch, train and tier history and found none"
     children["upgrade"].add_argument("--history-checked", action="store_true", help=stated)
     for name in ("pin", "upgrade"):
         children[name].add_argument("--dry-run", action="store_true", help="change no file")
