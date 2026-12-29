@@ -81,9 +81,9 @@ class TestBlockingPatterns:
         """Plan M1-T9: TOKEN_ghp_... slipped past the base rule until it lost its left `\\b`."""
         assert "github-token-embedded" in _reasons(f"GITHUB_TOKEN_{prefix}_{_ALNUM36}")
 
-    def test_token_with_a_suffix_is_missed_by_the_base_redactor(self) -> None:
+    def test_token_as_the_end_of_a_name_is_missed_by_the_base_redactor(self) -> None:
         """Plan M1-T9: documents why the embedded pattern exists, so removing it is visible."""
-        text = f"ghp_{_ALNUM36}_x"
+        text = f"TOKEN_ghp_{_ALNUM36}=x"
 
         assert "github-token" not in redact(text).reasons
         assert "github-token-embedded" in _reasons(text)

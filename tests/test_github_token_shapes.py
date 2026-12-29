@@ -10,6 +10,7 @@ Each token here is made up.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -57,8 +58,11 @@ CONTEXTS = [
     pytest.param(r'{{"log": "a\n{}"}} end', id="escaped-newline"),
     pytest.param(r'{{"log": "a\u000a{}"}} end', id="escaped-code-point"),
     pytest.param("\x1b[0m{} end", id="terminal-color"),
+    pytest.param("\x1b[K{} end", id="terminal-erase"),
+    pytest.param("my_{}_x end", id="inside-a-name"),
     pytest.param("a%3D{} end", id="url-encoded"),
     pytest.param("https://x-access-token:{}@github.com/a/b end", id="url"),
+    pytest.param("https://{}:x-oauth-basic@github.com/a/b end", id="url-user"),
 ]
 
 ASSIGNMENT_REDACTORS = [
@@ -119,7 +123,30 @@ def test_a_name_that_holds_a_prefix_does_not_unmask_its_value(
     redactor: Callable[[str], str], name: str
 ) -> None:
     """These redactors mask ``name=value``. A token rule that eats the name exposes the value."""
-    assert "Wq12vutz9" not in redactor(f"{name}=Wq12vutz9")
+
+    def leaks(key: str) -> list[bool]:
+        texts = [
+            f"{key}=Wq12vutz9",
+            f'{{"{key}": "Wq12vutz9"}}',
+            rf"a\n{key}=Wq12vutz9",
+            rf"{{\"{key}\": \"Wq12vutz9\"}}",
+        ]
+        return ["Wq12vutz9" in redactor(text) for text in texts]
+
+    assert leaks(name)[:2] == [False, False]
+    assert leaks(name) == leaks("my_client_secret")
+
+
+@pytest.mark.parametrize("prefix", ["xghp_", "xgithub_pat_"])
+@pytest.mark.parametrize("redactor", ASSIGNMENT_REDACTORS)
+def test_a_long_name_does_not_make_the_rules_slow(
+    redactor: Callable[[str], str], prefix: str
+) -> None:
+    """A rule that tries each end of the name again needs over 30 seconds for this text."""
+    start = time.perf_counter()
+    redactor(prefix + "a" * 4000 + "=")
+
+    assert time.perf_counter() - start < 5
 
 
 @pytest.mark.parametrize("token", TOKENS)

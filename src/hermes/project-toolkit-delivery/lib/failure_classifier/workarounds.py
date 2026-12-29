@@ -84,13 +84,10 @@ _SHELL_WORD = (
     r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
     r"|\\[\s\S]|[^\s\"'\\%s])+"
 )
-# Where a GitHub token can start: not inside a word, or right after an escape, whose last
-# letter or digit is no part of the word (`\n`, `\u000a`, `%3D`, and the color code `[0m`).
-# Not inside any word: a rule that takes a part of a name such as `highs_x_secret` hides
-# the name from the assignment rule, and its value stays readable.
-_GITHUB_TOKEN_START = (
-    r"(?:(?<![A-Za-z0-9_])|(?<=\\[nrt])|(?<=\\u[0-9A-Fa-f]{4})|(?<=%[0-9A-Fa-f]{2})|(?<=[0-9]m))"
-)
+# A token rule can also hit a part of a variable name, such as `highs_x_client_secret`. The
+# assignment rule then no longer sees the name and leaves its value readable. So inside a
+# word, which is also where a token after an escaped newline is, no assignment may follow.
+_NO_ASSIGNMENT_AFTER = r"(?![A-Za-z0-9_]|\\*[\"']?\s*[:=])"
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -111,14 +108,17 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             # An App token is `ghs_APPID_JWT` since 2026, and a JWT starts with `eyJ`.
-            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*|"
-            + _GITHUB_TOKEN_START
-            + r"gh[oprsu]_[A-Za-z0-9]{20,}\b"
+            r"ghs_[A-Za-z0-9.-]+_eyJ[A-Za-z0-9]{8}[A-Za-z0-9._-]*"
+            r"|\bgh[oprsu]_[A-Za-z0-9]{20,}\b"
+            r"|gh[oprsu]_[A-Za-z0-9]{20}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
         ),
         _REDACTED,
     ),
     (
-        re.compile(_GITHUB_TOKEN_START + r"github_pat_[A-Za-z0-9]{20,}[A-Za-z0-9_]*"),
+        re.compile(
+            r"\bgithub_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*"
+            r"|github_pat_[A-Za-z0-9]{20}[A-Za-z0-9_]*" + _NO_ASSIGNMENT_AFTER
+        ),
         _REDACTED,
     ),
     (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}\b"), _REDACTED),
