@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/7879-review-local-axes-first",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "6bc64be09f8807bed0ba81b25243b88fd912b9d8770540b71a1eec45ba763c23",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "dc98c2c1aa933924d0b39afcfa63fea40371c503",
+  "key": "fix/7879-review-local-axes-first",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-28T22:23:58Z",
+  "verdict": ""
+}
