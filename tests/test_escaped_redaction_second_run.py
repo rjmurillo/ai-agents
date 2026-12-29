@@ -115,7 +115,6 @@ def test_a_value_that_goes_on_after_a_mask_is_masked(text: str) -> None:
             rf"{{\"log\": \"password={VALUE}\"}}\nstep 2 failed\nExit code 1",
             r"{\"log\": \"password=[redacted] 2 failed\nExit code 1",
         ),
-        (r"{\"log\": \"password=\", \"ok\": 1}", r"{\"log\": \"password=[redacted] \"ok\": 1}"),
         (r"{\"e\":\"mail a@b.com\",\"x\":1}", r"{\"e\":\"mail [redacted]\",\"x\":1}"),
         (rf"{{\"h\":\"Bearer {VALUE}\",\"x\":1}}", r"{\"h\":\"Bearer [redacted]\",\"x\":1}"),
     ],

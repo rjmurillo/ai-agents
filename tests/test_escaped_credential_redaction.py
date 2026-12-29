@@ -242,6 +242,8 @@ def test_the_sink_masks_a_nested_value_on_an_escaped_line() -> None:
         rf"password=ab\", {VALUE}\"",
         rf"password=ab\" {VALUE}\" ok",
         rf"say \"password=ab\"c {VALUE}\" ok",
+        rf"5\" disk password=\", {VALUE}\" ok",
+        rf"5\" disk password=\"){VALUE}\" ok",
         f'an open \\" quote{chr(10)}password=ab\\", {VALUE}\\"',
         rf"password=ab\". {VALUE}\" ok",
         rf"{{\"user\": \"b\", \"password\": ab\", {VALUE}\"}}",

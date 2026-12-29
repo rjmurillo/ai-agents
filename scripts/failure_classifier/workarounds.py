@@ -322,7 +322,8 @@ def _quoted_parts_end(
         opening = part.start("quote")
         if opening < 0:
             break
-        if opening in quotes.closing:
+        # A quote at the start of a part opens it, so a doubtful quote hides text, not a value.
+        if opening > part.start() and opening in quotes.closing:
             end = opening
             break
         if opening in quotes.known:
