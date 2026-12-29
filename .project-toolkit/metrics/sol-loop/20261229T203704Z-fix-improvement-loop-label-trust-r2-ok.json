@@ -1,0 +1,39 @@
+{
+  "author_family": "anthropic",
+  "branch": "fix/improvement-loop-label-trust",
+  "completes": "20261229T203430Z-fix-improvement-loop-label-trust-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 1,
+    "sol_only": 1
+  },
+  "critic_sha256": "f53cbfbbdfb9faf68a2938dc8ac477d73dd69c3ba84b35ddc5afeb2395856470",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "still open: the recheck reads the event history before the current labels, so a human replacement between those reads can still be deleted",
+      "evidence": "_has_bot_label reads the labels first and the events last; the test replaces the label during the recheck",
+      "file": "scripts/factory/loop_intake.py",
+      "fix": "check label presence first and make the provenance lookup the final read before deletion.",
+      "id": "S1",
+      "line": 147,
+      "outcome": "fixed",
+      "repro": "have `bot_set_labels` return `{\"friction:attempted\"}` during the recheck, then simulate a human removing and reapplying the label before `fetch_issue` returns",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "c2712cdea917b87d40dd0e5bc76e00b00a90d894",
+  "key": "fix/improvement-loop-label-trust",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 2,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-29T20:37:04Z",
+  "verdict": "CHANGES"
+}

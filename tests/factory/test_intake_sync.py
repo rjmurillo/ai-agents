@@ -73,6 +73,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Calls:
 @pytest.fixture(autouse=True)
 def _no_bot_label(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(github, "bot_set_labels", lambda _o, _r, _n: set())
+    monkeypatch.setattr(github, "fetch_issue", lambda _o, _r, n: _labeled(n, READY_BODY))
 
 
 def _serve(monkeypatch: pytest.MonkeyPatch, issues: list[Issue]) -> None:

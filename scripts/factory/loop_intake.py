@@ -143,24 +143,27 @@ def _apply(owner: str, repo: str, action: JsonObject) -> None:
     github.add_labels(owner, repo, number, [label])
 
 
+def _has_bot_label(repo: RepoInfo, number: int, label: str) -> bool:
+    # The events come last: they show a person who set the label again a moment ago.
+    if label not in label_names(github.fetch_issue(repo.owner, repo.repo, number)):
+        return False
+    return label in github.bot_set_labels(repo.owner, repo.repo, number)
+
+
 def cmd_intake_sync(args: argparse.Namespace) -> tuple[int, JsonObject]:
     config = load_blueprint(args.blueprint)["config"]
     read = fetch_queue(config)
-    actions = _bot_label_removals(read.bot_labels) + plan_sync(read.issues, read.queue, config)
-    if not args.dry_run:
-        for action in actions:
+    removals = _bot_label_removals(read.bot_labels)
+    done: list[Json] = []
+    for action in removals + plan_sync(read.issues, read.queue, config):
+        applied = not args.dry_run
+        if applied and action in removals:
+            # A person can set the label again after the queue read.
+            applied = _has_bot_label(read.repo, cast("int", action["issue"]), str(action["label"]))
+        if applied:
             _apply(read.repo.owner, read.repo.repo, action)
-    applied = not args.dry_run
-    return EXIT_OK, {
-        "dry_run": args.dry_run,
-        "actions": [{**a, "applied": applied} for a in actions],
-    }
-
-
-def _has_bot_label(repo: RepoInfo, number: int, label: str) -> bool:
-    if label not in github.bot_set_labels(repo.owner, repo.repo, number):
-        return False
-    return label in label_names(github.fetch_issue(repo.owner, repo.repo, number))
+        done.append({**action, "applied": applied})
+    return EXIT_OK, {"dry_run": args.dry_run, "actions": done}
 
 
 def cmd_mark_attempted(args: argparse.Namespace) -> tuple[int, JsonObject]:
