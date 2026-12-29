@@ -102,8 +102,10 @@ def _json_escapes(character: bytes) -> list[bytes]:
     short = "\\/" if text == "/" else json.dumps(text, ensure_ascii=False)[1:-1]
     units = re.findall(r"....", text.encode("utf-16-be", "surrogatepass").hex())
     long = "".join(rf"\\u(?i:{unit})" for unit in units)
-    # Two equal branches would double the time with each character.
-    return [long.encode()] + ([re.escape(short).encode()] if short != text else [])
+    # Two equal branches would double the time with each character, so leave out
+    # a short form that is the character itself or its `\u` form.
+    is_short = short != text and not short.startswith("\\u")
+    return [long.encode()] + ([re.escape(short).encode()] if is_short else [])
 
 
 @lru_cache(maxsize=256)

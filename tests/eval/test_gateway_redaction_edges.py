@@ -52,12 +52,12 @@ def test_the_last_character_goes_in_each_spelling(last: str) -> None:
     expect_equal(seen, ["a [redacted]. b"] * len(spellings))
 
 
-@pytest.mark.parametrize("repeated", ["\\", "J", "%", "%25", r"\/", r"\u005c", "é"])
+@pytest.mark.parametrize("repeated", ["\\", "J", "%", "%25", r"\/", r"\u005c", "é", "\x01"])
 def test_a_near_match_needs_no_exponential_time(repeated: str) -> None:
     env = {"ANTHROPIC_AUTH_TOKEN": repeated * 60 + "key"}
-    text = repeated * 500
+    texts = [repeated * 500, json.dumps(repeated)[1:-1] * 500]
 
-    expect_equal(redaction.redact_gateway_secrets(text, env), text)
+    expect_equal([redaction.redact_gateway_secrets(text, env) for text in texts], texts)
 
 
 def test_a_status_word_stays_when_a_header_value_equals_it(
