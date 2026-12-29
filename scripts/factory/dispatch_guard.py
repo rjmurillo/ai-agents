@@ -137,6 +137,11 @@ def signature(error: str, *scope: str) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
 
 
+def _known(outcome: object) -> str:
+    """Give a known outcome as it is and any other word as a hash, for the public ledger."""
+    return str(outcome) if outcome in ENDED + FAILED else signature(str(outcome))
+
+
 def _moment(value: object, name: str) -> datetime:
     if not isinstance(value, str):
         raise InputError(f"{name} needs a UTC time, not {value!r}")
@@ -228,6 +233,8 @@ class Guard:
         check_routes(config)
         if state.get("schema", STATE_SCHEMA) != STATE_SCHEMA:
             raise InputError(f"the state is not {STATE_SCHEMA}")
+        if not isinstance(state.get("active_workers"), list):
+            raise InputError("the state needs a list in 'active_workers'")
         self.facts = facts
         self.now = _moment(facts.get("now"), "facts 'now'")
         self.cycle = str(facts.get("cycle") or "")
@@ -435,14 +442,18 @@ class Guard:
     def _on_ended(self, event: Row) -> None:
         issue, outcome = _issue(event, "event ended"), event.get("outcome")
         if not self._is_current(issue, _text(event, "thread_id", "event ended")):
-            self.decisions.append({"issue": issue, "outcome": outcome, "action": "ignored"})
+            self.decisions.append({"issue": issue, "outcome": _known(outcome), "action": "ignored"})
             return
         extra = set(event) - FINISHED_FIELDS - {"kind", "issue", "outcome", "thread_id"}
         if extra:
             raise InputError(
                 f"event ended has fields that no finished entry holds: {sorted(extra)}"
             )
-        source = {**event, "evidence": event.get("evidence") or []}
+        source = {key: value for key, value in event.items() if value is not None}
+        source.setdefault("evidence", [])
+        for key in ("finished_at", "abandoned_at"):
+            if key in source:
+                _moment(source[key], f"ended {key!r}")
         if outcome == "merged":
             if self._finish(issue, "merged", "merged", source):
                 self.state["issue_bounds"].pop(str(issue), None)
@@ -456,7 +467,7 @@ class Guard:
         elif outcome == "stalled":
             self._stall(issue, "stalled", source)
         else:
-            self._stall(issue, "unknown", {**source, "reported_as": signature(str(outcome))})
+            self._stall(issue, "unknown", {**source, "reported_as": _known(outcome)})
 
     def _is_current(self, issue: int, thread: object) -> bool:
         """Tell if a thread is the worker that owns the issue now, not an earlier one."""
@@ -471,14 +482,15 @@ class Guard:
             run = f"{run} in cycle {self.cycle}"
         scope = (str(outcome), str(event.get("step")))
         mark = signature("" if outcome in NO_CAUSE else error, *scope)
+        known = _known(outcome)
         if self.state.get("quota_outage"):
-            self.decisions.append({"issue": issue, "outcome": outcome, "action": "quota_outage"})
+            self.decisions.append({"issue": issue, "outcome": known, "action": "quota_outage"})
             return
         failures: Row = self._bounds(issue)["failures"]
         if any(run in entry["runs"] for entry in failures.values()):
-            self.decisions.append({"issue": issue, "outcome": outcome, "action": "ignored"})
+            self.decisions.append({"issue": issue, "outcome": known, "action": "ignored"})
             return
-        runs = failures.setdefault(mark, {"outcome": outcome, "runs": []})["runs"]
+        runs = failures.setdefault(mark, {"outcome": known, "runs": []})["runs"]
         runs.append(run)
         source = {
             "pointer": event["id"],
@@ -492,7 +504,7 @@ class Guard:
                 self._raise(issue, "repeat_failure", source["evidence"], source)
                 self._hold_launch(issue)
             else:
-                self._stall(issue, "same_failure", source)
+                self._stall(issue, "same_failure" if outcome in FAILED else "unknown", source)
         elif outcome in FAILED:
             self._decide(issue, str(outcome), signature=mark, count=len(runs))
         else:
@@ -534,9 +546,10 @@ class Guard:
             for row in abandoned:
                 self._close(row, "issue body edit", "rewrite", edited)
         elif (last.get("outcome") == "abandoned" or since) and not (
-            self._open_rows(issue) or self._bounds(issue).get("cleared_at")
+            self._open_rows(issue) or self._cleared_after(issue, since)
         ):
             # An abandon from before this program has no exception row, and nobody owns it.
+            # The same is true when the issue closed and opened again after the abandon.
             self._raise(issue, "abandoned", last.get("evidence"), {})
         bounds = self._bounds(issue)
         if bounds["worker_attempts"] >= self.limits["worker_attempts_per_issue"]:
@@ -561,6 +574,13 @@ class Guard:
                 ],
             }
         )
+
+    def _cleared_after(self, issue: int, since: datetime | None) -> bool:
+        """Tell if June cleared the issue after its last abandon, not after an earlier one."""
+        cleared = self._bounds(issue).get("cleared_at")
+        if not cleared:
+            return False
+        return since is None or _moment(cleared, "bounds 'cleared_at'") > since
 
     def _check_launches(self) -> None:
         """Find each launch and each end that did not go through this program."""
@@ -601,11 +621,10 @@ class Guard:
         if self.state.get("quota_outage"):
             return
         silent = [row for row in workers if reads[row["issue"]].get("readable") is not True]
-        limit = self.limits["unreadable_cycles"]
-        if len(silent) > 1 and len(silent) == len(workers):
+        hidden = len(silent) > 1 and len(silent) == len(workers)
+        if hidden:
             # One cause can hide every worker, so June hears now and the workers get longer.
             self._on_cycle_failed({"source": "t3_read", "error": "no worker thread was readable"})
-            limit = self.limits["all_unreadable_cycles"]
         for worker in workers:
             read = reads[worker["issue"]]
             moved = self._note_progress(worker, read)
@@ -613,7 +632,7 @@ class Guard:
                 worker.pop("silence", None)
                 self._read_stillness(worker, read)
             else:
-                self._read_silence(worker, read, limit=limit, moved=moved)
+                self._read_silence(worker, read, hidden=hidden, moved=moved)
 
     def _note_progress(self, worker: Row, read: Row) -> bool:
         """Restart the clock of a worker when GitHub shows new work from it."""
@@ -627,13 +646,23 @@ class Guard:
         worker["stillness"] = {"progress": progress, "run": start}
         return still is not None
 
-    def _read_silence(self, worker: Row, read: Row, *, limit: int, moved: bool) -> None:
+    def _read_silence(self, worker: Row, read: Row, *, hidden: bool, moved: bool) -> None:
+        """Count an unreadable cycle, and end the worker at a bound.
+
+        ``cycles`` counts all of them. ``alone`` leaves out the cycles that hid every
+        worker, so the end of a shared cause does not end each worker that it hid.
+        """
         issue = worker["issue"]
         if moved:
             worker.pop("silence", None)
-        silence = worker.setdefault("silence", {"since": self.stamp})
+        silence = worker.setdefault("silence", {"since": self.stamp, "alone": 0})
+        if not hidden and silence.get("cycle") != self.cycle:
+            silence["alone"] = silence.get("alone", 0) + 1
         cycles = self._tick(silence)
-        if cycles < limit:
+        if (
+            silence["alone"] < self.limits["unreadable_cycles"]
+            and cycles < self.limits["all_unreadable_cycles"]
+        ):
             self.decisions.append({"issue": issue, "action": "wait", "unreadable_cycles": cycles})
             return
         thread = worker.get("thread_id")

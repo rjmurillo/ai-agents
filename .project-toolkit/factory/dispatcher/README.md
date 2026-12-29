@@ -22,7 +22,7 @@ evidenced abandon. Richard ordered it on 2026-12-18.
 | New launches per cycle | At most 2 |
 | Workers per issue | At most 3 that end without a merge, then June owns the issue ([dispatch guard](dispatcher.md#dispatch-guard)) |
 | Queue order | Milestones in order (v0.7.0, then Future); inside a milestone `priority:P0`, `P1`, `P2`, `P3`, then unlabeled; oldest issue number first inside a tier |
-| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) (reported to June when it opens and daily), an issue with a verified merge in the T3 state record |
+| Skips | `friction` label, a `blocked:human` label with a valid statement under the [protocol rule](../protocol.md#the-blockedhuman-label) (reported to June when first seen and daily while it stays, never silently; a label whose comment names no step that meets the protocol test is removed and the issue is eligible), an open native blocked-by dependency, an issue owned by an active worker or another live T3 thread, an issue with an open [exception](../protocol.md#exception-state) other than `abandoned` (reported to June when it opens and daily), an issue with a verified merge in the T3 state record |
 
 Priority is the only sort key. Cost reaches the queue through the priority
 label, which the friction judge sets from measured cost.
@@ -235,7 +235,8 @@ How the ledger meets the contract:
   new body is still over 60,000 characters, the runner drops `merged` entries
   for confirmed closed issues oldest first, but none that finished in the last seven days. In live mode, when the current
   state exceeds 50,000 characters, move retained finished entries to archive
-  comments of at most 30,000 characters each until the state fits. Post the
+  comments of at most 30,000 characters each until the state fits. Never archive an
+  `abandoned` entry that has no `abandoned_at`, because the guard then cannot see it. Post the
   archive and confirm it by reading it back before pruning those entries from
   the current comment. Keep the latest `skipped` list in current state. If the
   current write would exceed 60,000 characters after compaction, or a required
@@ -504,7 +505,8 @@ as its worker's recovery resume. Persist a stable `t3_thread_send` request ID
 before nudging each worker still parked. Reuse it if a
 reply or write is lost, and record the confirmed run ID before advancing to
 the next worker. Use the same rule for the per-cycle canary request. After all
-recovery nudges are confirmed, clear the outage and old failure evidence
+recovery nudges are confirmed, run the [dispatch guard](dispatcher.md#dispatch-guard)
+while `quota_outage` is still set, then clear the outage and old failure evidence
 before normal dispatch. Skip ordinary stall nudges for workers resumed in
 this cycle. Observe-only cycles never enter outage mode or send
 canaries.

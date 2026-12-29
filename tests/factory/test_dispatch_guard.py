@@ -280,7 +280,9 @@ def test_an_unknown_failure_that_repeats_ends_the_worker() -> None:
             events=[_failure(number, outcome="paused")],
             workers=[_read(7)] if number < 3 else [],
         )
-    expect_equal(state["finished"][0]["reason"], "same_failure")
+    expect_equal(state["active_workers"], [])
+    expect_equal(state["finished"][0]["reason"], "unknown")
+    expect_equal([row["name"] for row in state["exceptions"]], ["unknown"])
 
 
 def test_a_failure_in_the_cycle_that_ended_a_worker_does_not_open_an_exception() -> None:
@@ -315,9 +317,14 @@ def test_the_state_never_holds_error_text() -> None:
         _failure(1, secret),
         {"kind": "cycle_failed", "source": "gh", "error": secret},
         {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": secret},
+        {"kind": "ended", "issue": 7, "thread_id": "old", "outcome": secret},
+        _failure(2, outcome=secret),
+        _failure(2, outcome=secret),
     ]
-    state, result = _run(_state({"issue": 7}), events=events, workers=[_read(7)])
-    expect("sk-not" not in json.dumps([state, result]), "the error text is in the output")
+    for outage in (None, {"at": "x"}):
+        before = _state({"issue": 7, "thread_id": "t"}, quota_outage=outage)
+        state, result = _run(before, events=events, workers=[_read(7)])
+        expect("sk-not" not in json.dumps([state, result]), "the error text is in the output")
 
 
 @pytest.mark.parametrize(
@@ -403,6 +410,33 @@ def test_one_cause_that_hides_every_worker_is_a_failed_cycle_with_a_longer_bound
     expect_equal([row["step"] for row in state["exceptions"]], ["cycle:t3_read"])
     state, _ = _run(state, LIMITS["all_unreadable_cycles"], workers=rows)
     expect_equal(state["active_workers"], [])
+
+
+def _hidden_for(cycles: int, *issues: int) -> dict:
+    state = _state(*({"issue": issue, "thread_id": f"t{issue}"} for issue in issues))
+    for cycle in range(1, cycles + 1):
+        rows = [{"issue": issue, "readable": False} for issue in issues]
+        state, _ = _run(state, cycle, workers=rows)
+    return state
+
+
+def test_one_worker_that_comes_back_does_not_end_the_others() -> None:
+    hidden, limit = LIMITS["unreadable_cycles"] + 8, LIMITS["unreadable_cycles"]
+    state = _hidden_for(hidden, 1, 2, 3, 4, 5, 6)
+    rows = [_read(1), *({"issue": issue, "readable": False} for issue in range(2, 7))]
+    for cycle in range(hidden + 1, hidden + limit):
+        state, _ = _run(state, cycle, workers=rows)
+    expect_equal(len(state["active_workers"]), 6)
+    state, _ = _run(state, hidden + limit, workers=rows)
+    expect_equal([row["issue"] for row in state["active_workers"]], [1])
+
+
+def test_a_merge_does_not_end_the_other_worker_that_the_same_cause_hid() -> None:
+    hidden = LIMITS["unreadable_cycles"] + 8
+    state = _hidden_for(hidden, 7, 8)
+    end = {"kind": "ended", "issue": 8, "thread_id": "t8", "outcome": "merged"}
+    state, _ = _run(state, hidden + 1, events=[end], workers=[{"issue": 7, "readable": False}])
+    expect_equal([row["issue"] for row in state["active_workers"]], [7])
 
 
 @pytest.mark.parametrize(
@@ -631,6 +665,23 @@ def test_a_cleared_abandon_can_launch_and_a_body_edit_clears_it() -> None:
     expect_equal(_pick(state, 4, body_edited_at=new)[1]["action"], "launch")
 
 
+def test_a_clear_does_not_cover_a_later_abandon() -> None:
+    end = {"kind": "ended", "issue": 7, "outcome": "abandoned"}
+    state, _ = _run(_state({"issue": 7}), events=[{**end, "thread_id": "t"}], workers=[])
+    clear = {"kind": "clear", "id": state["exceptions"][0]["id"], "by": "june"}
+    clear = {**clear, "disposition": "relaunch", "evidence": "link"}
+    state, _ = _run(state, 2, events=[clear])
+    state, decision = _pick(state, 3)
+    expect_equal(decision["action"], "launch")
+    state["active_workers"].append({"issue": 7, "thread_id": "t2"})
+    state, _ = _run(state, 4, events=[{**end, "thread_id": "t2"}], workers=[])
+    state, _ = _run(state, 5, events=[{"kind": "issue_closed", "issue": 7}])
+    expect_equal(_open(state), [])
+    state, decision = _pick(state, 6)
+    expect_equal(decision["action"], "refuse")
+    expect_equal(_open(state), ["abandoned"])
+
+
 def test_an_edit_counts_from_the_abandon_and_not_from_the_guard() -> None:
     times = [(START + timedelta(minutes=m)).isoformat() for m in (10, 40)]
     end = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "abandoned"}
@@ -753,6 +804,33 @@ def _pick_capped() -> tuple[dict, dict]:
 
 # Input that breaks the contract.
 
+STALLED = {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled"}
+
+
+def test_a_null_field_of_an_end_is_a_field_that_is_not_there() -> None:
+    event = {**STALLED, "outcome": "abandoned", "abandoned_at": None, "evidence": None}
+    state, _ = _run(_state({"issue": 7}), events=[event], workers=[])
+    entry = state["finished"][0]
+    expect_equal((entry["abandoned_at"], entry["evidence"]), (entry["finished_at"], []))
+
+
+def test_a_state_with_no_workers_field_is_refused() -> None:
+    state = _state()
+    del state["active_workers"]
+    with pytest.raises(guard.InputError, match="active_workers"):
+        _run(state)
+
+
+def test_the_example_facts_in_the_dispatcher_run() -> None:
+    text = guard.DEFAULT_ROUTES.with_name("dispatcher.md").read_text(encoding="utf-8")
+    examples = re.findall(r"^```json\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    facts = next(json.loads(block) for block in examples if '"relay_ok"' in block)
+    thread = facts["events"][0]["thread_id"]
+    state = _state({"issue": facts["events"][0]["issue"], "thread_id": thread})
+    applied = guard.Guard(state, facts, copy.deepcopy(CONFIG))
+    applied.run()
+    expect_equal(applied.state["active_workers"], [])
+
 
 @pytest.mark.parametrize(
     "facts",
@@ -768,11 +846,9 @@ def _pick_capped() -> tuple[dict, dict]:
         {"events": ["x"]},
         {"events": [{"kind": "snooze"}]},
         {"events": [{"kind": "ended", "issue": 0}]},
-        {
-            "events": [
-                {"kind": "ended", "issue": 7, "thread_id": "t", "outcome": "stalled", "log": "x"}
-            ]
-        },
+        {"events": [{**STALLED, "log": "x"}]},
+        {"events": [{**STALLED, "finished_at": "soon"}]},
+        {"events": [{**STALLED, "abandoned_at": 5}]},
         {"events": [{"kind": "failure", "issue": 7, "id": "r", "error": " "}]},
         {"events": [{"kind": "cycle_failed", "source": "Raw Text!", "error": "x"}]},
         {"events": [{"kind": "ended", "issue": 7, "outcome": "stalled"}]},

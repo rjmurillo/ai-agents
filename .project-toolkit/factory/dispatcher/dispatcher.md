@@ -47,11 +47,11 @@ Each cycle:
    Record each worker run that started, and close the count of each finished
    attempt, under [attempts per merged PR](#attempts-per-merged-pr).
    Apply the [retry budget](#retry-budget) to every call in the cycle.
-   If the last cycle has no finish time, report `cycle_failed` with the source
-   `last_cycle`. Read each issue that has an open exception, and give an
+   If the `last_cycle` that you read before you claimed the ledger has a start time
+   and no finish time, report `cycle_failed` with the source `last_cycle`. Read each issue that has an open exception, and give an
    `issue_closed` event for each closed one. Read June's
    [exception clears](README.md#exception-clears), and give each one as a `clear`.
-3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues with an open exception, which June owns. A thread that the guard ended is not live. An abandoned issue is not a skip: give it to the guard as a `pick` with its body edit time. The guard launches it after a body edit and gives it to June otherwise. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
+3. Pull the queue in milestone order: first the v0.7.0 milestone (gh issue list --repo rjmurillo/ai-agents --milestone "v0.7.0" --state open). When the current milestone has no eligible issues left, fall through to the next milestone in order, which today is Future (gh issue list --repo rjmurillo/ai-agents --milestone "Future" --state open). Work one milestone at a time: never pull from a later milestone while an earlier one still has eligible issues. Skip, recording the reason in state: issues labeled friction (the self-improvement loop thread owns those), issues labeled blocked:human that carry a valid statement under the protocol's [blocked:human rule](../protocol.md#the-blockedhuman-label) (report each one to June, see step 6), issues with an open blocked-by dependency (read the issue's native dependency relationships, not comments), issues already owned by an active worker or another live T3 thread, and issues with an open exception other than `abandoned`, which June owns. A thread that the guard ended is not live. An abandoned issue is not a skip: give it to the guard as a `pick` with its body edit time. The guard launches it after a body edit and gives it to June otherwise. A blocked:human label is invalid unless a comment names a step that meets the protocol test (a step only Richard can perform, or an irreversible decision, with hard block proof). A check disposition, design choice, review call, or agent or June judgment never meets it. For an invalid label, reread the issue in the same cycle. If it is still invalid, post a comment that links the rule, then remove the label with `set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --remove-labels blocked:human`. Reread the comments once more. If a valid statement appeared, restore the label and skip the issue (`set_issue_labels.py --owner rjmurillo --repo ai-agents --issue <n> --labels blocked:human`). Otherwise apply the other skip conditions above; an issue that passes them is eligible.
 4. Capacity: at most 6 active workers, at most 2 new launches per cycle. Pick in priority order inside the active milestone: priority:P0 before priority:P1 before priority:P2 before priority:P3 before unlabeled, then oldest issue number within a tier. Priority is the only sort key; do not re-rank a tier by measured cost, because cost is expressed through the priority label.
 5. Give each candidate to the [dispatch guard](#dispatch-guard) as a `pick`.
    Launch an issue only on the decision `launch`, and store the new state before
@@ -304,7 +304,9 @@ Facts:
   "workers": [
     {"issue": 1234, "readable": true, "run_count": 4, "progress": "<head SHA>", "open_pr": 1250}
   ],
-  "events": [{"kind": "ended", "issue": 1234, "outcome": "stalled", "evidence": ["<link>"]}]
+  "events": [
+    {"kind": "ended", "issue": 1234, "thread_id": "<thread ID>", "outcome": "stalled", "evidence": ["<link>"]}
+  ]
 }
 ```
 
@@ -354,11 +356,11 @@ Bounds, all in `routes.json`:
   runs ends the worker as `stalled`. The signature ignores times, IDs, and
   durations. The count belongs to the issue, so a new cycle or a fresh worker does
   not restart it.
-- **Unreadable worker.** After `unreadable_cycles` cycles in a row the slot is free
-  and the issue goes back to the queue. New work on GitHub restarts the count. When
-  two or more workers are active and none is readable, one cause can hide them all.
-  The guard then opens a failed cycle at once, and the bound is
-  `all_unreadable_cycles`.
+- **Unreadable worker.** After `unreadable_cycles` cycles the slot is free and the
+  issue goes back to the queue. A good read or new work on GitHub restarts the
+  count. When two or more workers are active and none is readable, one cause can
+  hide them all. The guard then opens a failed cycle at once, and that cycle counts
+  only toward the longer bound `all_unreadable_cycles`.
 - **No handoff.** `runs_without_handoff` runs or `cycles_without_progress` cycles
   with no new work on GitHub end the worker and open an exception. A worker that
   waits for the train is exempt.
@@ -553,7 +555,9 @@ active quota policy.
 ## Quota outage mode
 
 Apply [quota outage mode](../protocol.md#quota-outage-mode) before step 2.
-Its handling takes precedence over steps 2 through 5.
+Its handling takes precedence over steps 2 through 5. In each cycle that has
+`quota_outage` set, run the [dispatch guard](#dispatch-guard) once before you clear
+the outage. It then removes the failures that the outage caused from the counts.
 
 ## Runner note
 
